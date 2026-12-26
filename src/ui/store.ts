@@ -336,6 +336,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
       : undefined,
     webUI: !!page && !!webUIEntry(page.url),
     switching: s.panel?.kind === 'switcher',
+    mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),
     file: !!page && !!localFile(page.url),
     easel: !!page?.url.startsWith('arc://easel/'),
@@ -617,7 +618,10 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
       edit(draft)
       if (draft.editing && draft.pinRenames?.[draft.editing.id])
         delete draft.pinRenames[draft.editing.id]
-      if (draft.edgeFromKey && (!draft.edge || !draft.layout.sidebarHidden || !draft.focused))
+      if (
+        draft.edgeFromKey &&
+        (!draft.edge || !(draft.layout.sidebarHidden || draft.mediaFullscreen) || !draft.focused)
+      )
         draft.edgeFromKey = undefined
       if (
         draft.sidebarRing &&

@@ -368,7 +368,7 @@ export function escape() {
     leavePlayer(s.mediaFullscreen)
     return
   }
-  if (s.peek) {
+  if (s.peek && !s.mediaFullscreen) {
     closePeek()
     return
   }
@@ -514,6 +514,18 @@ function runForTab(id: string, tab: Tab) {
         })
       break
   }
+}
+
+// The button *inside* the revealed sidebar explicitly docks it. The
+// window shortcut over a player only toggles the temporary overlay.
+export function dockSidebar() {
+  const id = get().mediaFullscreen
+  if (!id) return execute('sidebar')
+  leavePlayer(id)
+  update((s) => {
+    s.layout.sidebarHidden = false
+    s.edge = false
+  })
 }
 
 export function execute(binding: string) {
@@ -785,10 +797,9 @@ export function execute(binding: string) {
       break
     case 'sidebar':
       if (state.mediaFullscreen) {
-        leavePlayer(state.mediaFullscreen)
         update((s) => {
-          s.layout.sidebarHidden = false
-          s.edge = false
+          s.edge = !s.edge
+          s.edgeFromKey = s.edge || undefined
         })
         break
       }
@@ -808,14 +819,14 @@ export function execute(binding: string) {
     case 'reveal':
       update((s) => {
         if (!tab) return
-        if (s.layout.sidebarHidden) {
+        if (s.layout.sidebarHidden || s.mediaFullscreen) {
           s.edge = !s.edge
           if (!s.edge) return
           s.edgeFromKey = true
         }
         revealItem(s, tab.id)
         s.sidebarReveal = { spaceId: space.id, id: tab.id }
-        if (!s.layout.sidebarHidden && !usesToolbar(s)) {
+        if (!s.layout.sidebarHidden && !s.mediaFullscreen && !usesToolbar(s)) {
           hidePanel(s)
           s.find = undefined
           s.library = undefined

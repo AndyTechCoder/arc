@@ -1464,3 +1464,9 @@ The [December 22 mouse checks](https://github.com/crabrowser/cra/blob/main/docs/
 [The original sidebar measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#duplicate-arc-11731-live-19-nov-2026-issue-600) put the new item after its source and leave the source selected. [An Arc user’s account](https://github.com/crabrowser/cra/issues/2575) puts the copy next on Control-Tab. Arc’s saved file doesn’t record a visit at this point, so the exact lifetime is unknown. A duplicate pin stays unloaded until chosen, with its eligibility for Recent Tabs kept in memory in the copying window. Recent Tabs treats a duplicate split as one card. The test assigns ⌥⌘D in that Profile. The shipped shortcut remains unassigned, as in the 1.178.2 menu resources.
 
 Tests check both directions of the switch with an unsent draft, duplication through the Command Bar, closing Site Control Center during Control-Tab and one Undo for a selection of Today tabs.
+
+### 0.25.0 · Full-screen playback
+
+[An Arc user reports](https://github.com/crabrowser/cra/issues/1171) that ⌘S can bring up the sidebar during full-screen playback. It now toggles the floating sidebar over the live page. The View menu, shortcut hint and Command Bar follow the overlay until the player exits. A second press, Escape or an outside click sends the overlay away. The three-second pause before it leaves an unattended pointer follows the existing Reveal Tab interaction and is an estimate. Clicking the docking control itself still leaves the player and docks the sidebar.
+
+Tests cover originally hidden and originally docked sidebars. A canvas stream plays in a video element in Chromium full screen. Its clock must advance with the overlay open. Selecting a different page must release the first element and restore the window.

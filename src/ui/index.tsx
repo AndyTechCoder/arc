@@ -1,6 +1,7 @@
 import { visualBoost } from './browser/boost'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { webURL } from '../shared/urls'
+import { sidebarCommand } from '../shared/pageCommands'
 import { watchSidebarDrops } from './sidebar/externalDrop'
 import { watchPins } from './sidebar/renameOnPin'
 import { runExtension } from './browser/site'
@@ -97,6 +98,8 @@ function trackWindow() {
       (s.panel?.kind === 'switcher') === (previous.panel?.kind === 'switcher') &&
       s.awake === previous.awake &&
       s.webUIHistory === previous.webUIHistory &&
+      s.mediaFullscreen === previous.mediaFullscreen &&
+      (!s.mediaFullscreen || s.edge === previous.edge) &&
       s.data.items === previous.data.items &&
       s.data.profiles === previous.data.profiles &&
       s.data.settings.devLocalhost === previous.data.settings.devLocalhost &&
@@ -328,7 +331,8 @@ async function start() {
     }
     let title = shortcutIndex.get(cmd)?.title
     if (!title) return
-    if (cmd === 'sidebar') title = s.layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
+    if (cmd === 'sidebar')
+      title = sidebarCommand(s.layout.sidebarHidden, s.mediaFullscreen ? s.edge : undefined)
     if (cmd === 'toolbar') title = s.layout.toolbar ? 'Hide Toolbar' : 'Show Toolbar'
     if (cmd === 'fullscreen') title = s.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen'
     toast(

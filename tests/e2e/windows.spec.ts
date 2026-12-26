@@ -1,5 +1,5 @@
-import { test, expect, mod, type Desktop } from './browser'
-import { dockAction } from './nativeMenu'
+import { test, expect, mod, primary, type Desktop } from './browser'
+import { dockAction, applicationAction } from './nativeMenu'
 import type { Page } from 'playwright'
 
 async function closeNative(d: Desktop, page: Page) {
@@ -582,4 +582,70 @@ test('the macOS Dock creates the requested window even when a different mode is 
   expect(await open('incognito')).toBe('incognito')
   expect(await open('newWindow')).toBe('browser')
   expect(d.app.windows()).toHaveLength(3)
+})
+
+test('Show Sidebar over a full-screen player toggles an overlay and preserves both docking preferences', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const root = p.locator('.app')
+  const title = () =>
+    d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('sidebar')?.label)
+  const isFull = () => d.guest('!!document.fullscreenElement')
+  const overlay = p.getByRole('dialog', { name: 'Browser controls' })
+  async function enter() {
+    await d.guest(
+      `document.querySelector('h1').addEventListener('click',()=>document.body.requestFullscreen(),{once:true});true`,
+    )
+    await d.guestClick('h1')
+    await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
+    await p.mouse.move(656, 400)
+    await expect.poll(isFull).toBe(true)
+    await expect.poll(title).toBe('Show Sidebar')
+    await expect(root).not.toContainClass('edge')
+  }
+  async function reveal() {
+    await d.guestKey('S', [primary])
+    await expect(root).toContainClass('edge')
+    await expect(overlay).toBeVisible()
+    await expect.poll(title).toBe('Hide Sidebar')
+    await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5, y: 5 })
+    expect(await isFull()).toBe(true)
+  }
+  async function hidden() {
+    await expect(root).not.toContainClass('edge')
+    await expect(overlay).not.toBeVisible()
+    await expect.poll(title).toBe('Show Sidebar')
+    expect(await isFull()).toBe(true)
+  }
+  await enter()
+  await reveal()
+  await d.snap(info.outputPath('player-sidebar.png'))
+  await p.keyboard.press(mod + '+s')
+  await hidden()
+  await applicationAction(d, 'sidebar')
+  await expect(overlay).toBeVisible()
+  await p.keyboard.press('Escape')
+  await hidden()
+  await reveal()
+  await p.mouse.click(650, 383)
+  await hidden()
+  await d.guestKey('Escape')
+  await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
+  await expect(root).not.toHaveClass(/fullscreen|sidebar-hidden/)
+  await expect.poll(title).toBe('Hide Sidebar')
+  await applicationAction(d, 'sidebar')
+  await expect(root).toContainClass('sidebar-hidden')
+  await enter()
+  await reveal()
+  await expect(overlay).not.toBeVisible({ timeout: 5200 })
+  await hidden()
+  await d.guestKey('Escape')
+  await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
+  await expect(root).not.toHaveClass(/fullscreen/)
+  await expect(root).toContainClass('sidebar-hidden')
+  await expect.poll(title).toBe('Show Sidebar')
 })

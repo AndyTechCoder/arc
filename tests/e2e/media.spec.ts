@@ -863,3 +863,35 @@ test('a same-origin embedded call keeps the recording marker through cloning and
   await expect(call).toHaveCount(0)
   await expect.poll(protectedTabs).not.toContain(id)
 })
+
+test('the full-screen video keeps advancing behind Show Sidebar until a new page takes focus', async ({
+  desktop: d,
+}, info) => {
+  await film(d)
+  const p = d.page
+  await d.guest(
+    "document.querySelector('h1').addEventListener('click',()=>movie.requestFullscreen(), {once:true});true",
+  )
+  await d.guestClick('h1')
+  await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
+  await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
+  await p.mouse.move(656, 400)
+  const stamp = await d.guest<number>('movie.currentTime')
+  await d.guestKey('S', [primary])
+  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5, y: 5 })
+  await expect
+    .poll(() => d.guest('document.fullscreenElement === movie && !movie.paused && movie.currentTime'))
+    .toBeGreaterThan(stamp + 0.2)
+  await d.snap(info.outputPath('movie-sidebar.png'))
+  await start(d)
+  await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
+  await expect(p.locator('.app')).not.toHaveClass(/fullscreen|sidebar-hidden/)
+  await expect(p.locator('.side-row.current')).toContainText('Getting Started')
+  await expect
+    .poll(() =>
+      background(d).evaluate((el: Electron.WebviewTag) =>
+        el.executeJavaScript('document.fullscreenElement === null', false),
+      ),
+    )
+    .toBe(true)
+})

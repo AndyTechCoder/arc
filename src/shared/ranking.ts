@@ -1,5 +1,5 @@
 import { maxEnabled } from './max'
-import { allowsPageCommand, type PageMenu } from './pageCommands'
+import { allowsPageCommand, sidebarCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
 import { pageCaption } from './tabTitles'
 import { activeBoost } from './boost'
@@ -341,7 +341,7 @@ function actionTitle(args: Query, action: Command) {
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }
-  if (id === 'sidebar') return args.layout?.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar'
+  if (id === 'sidebar') return sidebarCommand(!!args.layout?.sidebarHidden, args.menu?.mediaSidebar)
   if (id === 'toolbar') {
     if ((tab && tab.pages.length > 1) || (args.fullscreen && args.layout?.sidebarHidden)) return
     return args.layout?.toolbar ? 'Hide Toolbar' : 'Show Toolbar'

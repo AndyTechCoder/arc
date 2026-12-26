@@ -59,6 +59,9 @@ export interface WindowState {
     easel?: boolean
     webUI?: boolean
     switching?: boolean
+    // Omitted unless a page element owns the screen. In this case the
+    // menu reflects the temporary overlay, independently of docking.
+    mediaSidebar?: boolean
     developer?: boolean
     library?: LibrarySection
     selection?: { rows: number; pages: number; pin?: 'pin' | 'unpin' }

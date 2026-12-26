@@ -156,6 +156,8 @@ export function useResults(
     weights,
     state.layout,
     state.fullscreen,
+    state.mediaFullscreen,
+    state.edge,
     state.webUIHistory,
     status?.loading,
     status?.back,

@@ -21,7 +21,7 @@ import { extensionKeys, namedExtensionCommands } from '../shared/extensionAction
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
-import { allowsPageCommand, pageCommands } from '../shared/pageCommands'
+import { allowsPageCommand, pageCommands, sidebarCommand } from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
@@ -111,7 +111,7 @@ export function syncViewMenu(ctx: WindowContext) {
     main && paneCount < 2 && !fixedToolbar,
     layout.toolbar || fixedToolbar ? 'Hide Toolbar' : 'Show Toolbar',
   )
-  command('sidebar', main, layout.sidebarHidden ? 'Show Sidebar' : 'Hide Sidebar')
+  command('sidebar', main, sidebarCommand(layout.sidebarHidden, active?.mediaSidebar))
   const collapsed = layout.collapsed[space.id] ?? space.collapsed
   const pinnedSection = browser && !!space.pinned.length
   command('expandPins', pinnedSection && collapsed)

@@ -63,7 +63,7 @@ import {
 } from '../common/Icons'
 import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import { changeActivePage, guestAction, openBar, openURL, replacePage, focusContent } from './navigation'
-import { copyPages, execute } from './actions'
+import { copyPages, dockSidebar, execute } from './actions'
 import { CopyButton } from './CopyButton'
 import { siteEdit } from '../settings/Permissions'
 import { setGrant } from '../../shared/permissions'
@@ -362,7 +362,7 @@ export function WindowHeader({ movingLights }: { movingLights?: boolean }) {
           action="sidebar"
           label={s.layout.sidebarHidden || s.mediaFullscreen ? 'Show Sidebar' : 'Hide Sidebar'}
           className="sidebar-button"
-          onClick={() => execute('sidebar')}
+          onClick={dockSidebar}
         >
           <SidebarIcon size={19} />
         </IconButton>

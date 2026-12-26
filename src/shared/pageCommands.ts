@@ -2,6 +2,10 @@ import type { WindowState } from './bridge'
 
 export type PageMenu = NonNullable<WindowState['menu']>
 
+export function sidebarCommand(hidden: boolean, mediaSidebar?: boolean) {
+  return (mediaSidebar ?? !hidden) ? 'Hide Sidebar' : 'Show Sidebar'
+}
+
 // Only commands supported by the active surface are actionable. Both the
 // application menu and the Command Bar consume this same capability table.
 const documentActions = new Set([
