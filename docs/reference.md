@@ -1374,3 +1374,9 @@ The [December capture, item 17](https://github.com/crabrowser/cra/issues/2320) s
 ### 0.23.0 · Media introduction
 
 [Item 18](https://github.com/crabrowser/cra/issues/2320) shows a 248 × 254 pt card centered below Search. The illustration is about 44 × 36 pt and the button is 42 pt high. Dismissing the card shows the empty Media view and **Learn more**, also on a return to the Library. The new illustration is drawn here. The privacy line includes a direct way to choose the sources before enabling them. Learn more reopens the card. Closing the card changes only the running app’s presentation state.
+
+### 0.23.0 · Space deletion and icons
+
+In [items 19–22](https://github.com/crabrowser/cra/issues/2320), deleting a Space shows **Space deleted! Use ⌘Z to undo.** Undo restores the original ID, order and appearance, including for an empty Space. A live Space’s symbol changes immediately while its picker stays in place. The draft form returns to its name field after a choice. On a Space, a plain click on a supported hand or person opens six variants. The strip fits below the first row and flips above lower rows to stay in the picker. Tab icons retain their hold, right-click and keyboard shortcuts. The English tags include both “scared” and “fearful” for 😨. The new-Space subtitle follows Arc 1.178.2’s English text.
+
+The 272 pt popover uses the system accent for its segment and search ring. The 114 pt segment group centers with the remove button when an icon is present. The variant strip is 196 × 37 pt. Grid positions are independent of selection.

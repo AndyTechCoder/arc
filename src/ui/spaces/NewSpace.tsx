@@ -175,8 +175,8 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
           <CreationArt creating={creating} name={name} icon={icon} />
           <h2>Create a Space</h2>
           <p>
-            Separate the parts of your life,
-            <br /> with their own tabs and themes.
+            Separate your tabs for life,
+            <br /> work, projects, and more.
           </p>
           <div className="draft-fields">
             <div className="draft-name">
@@ -308,6 +308,7 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
       </aside>
       {drawer === 'emoji' && (
         <IconPicker
+          space
           value={icon}
           anchor={iconButton.current?.getBoundingClientRect()}
           close={() => {

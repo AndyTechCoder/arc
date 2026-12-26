@@ -15,6 +15,15 @@ test('the desktop emoji catalogue has eight ordered groups and searches both lab
     ['😀', '🐵', '🍇', '🎃', '🌍', '👓', '🏧', '🏁'],
   )
   assert.equal(searchEmoji(all, '+1')[0]?.value, '👍')
+  for (const query of ['  SCARED ', 'fearful'])
+    assert.deepEqual(
+      searchEmoji(all, query).map(({ value }) => value),
+      ['😨'],
+    )
+  assert.deepEqual(
+    searchEmoji(all, 'thumbs').map(({ value }) => value),
+    ['👍', '👎'],
+  )
   assert.equal(searchEmoji(all, ':wave:')[0]?.value, '👋')
   assert.equal(searchEmoji(all, 'MAN_FACEPALMING')[0]?.value, '🤦‍♂️')
   assert.equal(searchEmoji(all, '✌🏽')[0]?.typed, '✌🏽')

@@ -77,11 +77,19 @@ interface Props {
   value: string
   anchor?: Anchor
   folder?: boolean
+  space?: boolean
   onPick: (icon: string) => void
   close?: () => void
 }
 
-export function IconPicker({ value, anchor, folder = false, onPick, close = dismiss }: Props) {
+export function IconPicker({
+  value,
+  anchor,
+  folder = false,
+  space = false,
+  onPick,
+  close = dismiss,
+}: Props) {
   const [symbols, change] = useState(folder || !!symbolName(value))
   const [query, search] = useState('')
   const [hot, select] = useState(-1)
@@ -118,7 +126,21 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
     el.scrollTop = !symbols && !query ? topRow(chosen) * pitch : 0
     move(Math.floor(el.scrollTop / pitch))
     select(-1)
-  }, [symbols, query, chosen])
+    // Reveal the previous selection when entering a category or clearing
+    // search. Picking a different icon must not move the grid under it.
+  }, [symbols, query])
+
+  function choose(i: number, tile?: HTMLElement | null, alternate = false) {
+    const item = items[i]
+    if (!item || tones.panel) return
+    const mark = shown(item, i)
+    if (item.tones && (alternate || (space && !item.typed))) {
+      const button = tile ?? list.current?.querySelector<HTMLElement>('[data-cell="' + i + '"]')
+      if (button) tones.show(button, item, mark)
+      return
+    }
+    onPick(mark)
+  }
   function key(e: KeyboardEvent) {
     if (e.nativeEvent.isComposing || tones.panel) return
     if ((e.altKey && e.key === 'ArrowDown') || e.key === 'ContextMenu') {
@@ -143,7 +165,7 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
     if (e.key === 'Enter' && !(e.target instanceof HTMLButtonElement)) {
       e.preventDefault()
       const i = hot >= 0 ? hot : query ? 0 : index
-      if (items[i]) onPick(shown(items[i], i))
+      choose(i)
       return
     }
     if (!items.length || e.shiftKey || e.metaKey || e.altKey || e.ctrlKey) return
@@ -174,7 +196,12 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
     >
       <div
         ref={box}
-        className={'icon-picker' + (above ? ' upward' : '') + (folder ? ' folder-only' : '')}
+        className={
+          'icon-picker' +
+          (above ? ' upward' : '') +
+          (folder ? ' folder-only' : '') +
+          (space ? ' space-icons' : '')
+        }
         style={style}
         role="dialog"
         aria-label="Change Icon"
@@ -265,11 +292,7 @@ export function IconPicker({ value, anchor, folder = false, onPick, close = dism
                   onMouseMove={() => {
                     if (hot >= 0) select(-1)
                   }}
-                  onClick={(e) => {
-                    if (tones.panel) return
-                    if (e.altKey && item.tones) tones.show(e.currentTarget, item, mark)
-                    else onPick(mark)
-                  }}
+                  onClick={(e) => choose(idx, e.currentTarget, e.altKey)}
                   style={{ left: (idx % cols) * pitch, top: topRow(idx) * pitch }}
                 >
                   <SymbolMark icon={mark} size={18} />
@@ -320,12 +343,15 @@ export function ChooseIcon({ id, space }: { id: string; space?: boolean }) {
     <IconPicker
       value={selected?.icon ?? ''}
       folder={isFolder}
+      space={space}
       anchor={s.anchor}
       onPick={(icon) => {
         organize(space ? 'Change Space Icon' : 'Change Icon', (d) => {
           const item = space ? d.data.spaces.find((v) => v.id === id) : d.data.items[id]
           if (item) item.icon = icon
-          hidePanel(d)
+          // The existing Space is a live preview. The new-Space form
+          // handles its own one-shot selection.
+          if (!item || !icon || !space) hidePanel(d)
         })
       }}
     />

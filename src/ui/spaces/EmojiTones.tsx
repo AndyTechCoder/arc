@@ -92,7 +92,8 @@ export function useEmojiTones(pick: (icon: string) => void, restore: () => void)
     }
   }
 
-  const left = choice ? Math.max(5, Math.min(71, choice.x - 98)) : 0
+  const left = choice ? Math.max(0, Math.min(76, choice.x - 98)) : 0
+  const above = !!choice && choice.y + 43 + 38 > 267
   const panel = choice && (
     <div
       className="tone-backdrop"
@@ -105,8 +106,10 @@ export function useEmojiTones(pick: (icon: string) => void, restore: () => void)
     >
       <div
         ref={menu}
-        className="emoji-tones"
-        style={{ left, top: choice.y - 49, '--tip': choice.x - left + 'px' } as CSSProperties}
+        className={'emoji-tones' + (above ? ' above' : '')}
+        style={
+          { left, top: choice.y + (above ? -49 : 43), '--tip': choice.x - left + 'px' } as CSSProperties
+        }
         role="menu"
         aria-label={'Skin tone for ' + choice.name}
         onKeyDown={(e) => {
@@ -144,7 +147,10 @@ export function useEmojiTones(pick: (icon: string) => void, restore: () => void)
               if (e.currentTarget !== document.activeElement)
                 e.currentTarget.focus({ preventScroll: true })
             }}
-            onClick={() => pick(icon)}
+            onClick={() => {
+              close()
+              pick(icon)
+            }}
           >
             {icon}
           </button>
