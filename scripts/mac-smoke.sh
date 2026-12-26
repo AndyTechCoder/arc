@@ -43,6 +43,9 @@ codesign --verify --deep --strict --verbose=2 "$bundle"
 if [[ "$kind" = packaged ]]; then
   native_arch="$(uname -m)"
   lipo "$bundle/Contents/MacOS/$app" -verify_arch "$native_arch"
+  tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
+  codesign --verify --strict "$tile"
+  lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch "$native_arch"
   node_modules/.bin/electron scripts/verify-switch.cjs "$bundle/Contents/Resources/app.asar"
 fi
 swiftc scripts/window-check.swift -o "$stage/window-check"

@@ -10,6 +10,7 @@ files:
   - "!**/*.map"
   - "!**/*.d.ts"
   - "!dist/installer/**"
+  - "!dist/PlugIns/**"
 asar: true
 asarUnpack:
   - dist/window.node
@@ -35,11 +36,17 @@ mac:
   target:
     - dmg
     - zip
+  extraFiles:
+    - from: dist/PlugIns/ArcRebuilt.docktileplugin
+      to: PlugIns/ArcRebuilt.docktileplugin
+  binaries:
+    - Contents/PlugIns/ArcRebuilt.docktileplugin
   extraResources:
     - from: src/mac/ArcRebuilt.sdef
       to: ArcRebuilt.sdef
   extendInfo:
     NSAppleScriptEnabled: true
+    NSDockTilePlugIn: ArcRebuilt.docktileplugin
     CFBundleDocumentTypes:
       - CFBundleTypeName: Browser Document
         CFBundleTypeRole: Viewer

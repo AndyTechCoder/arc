@@ -270,6 +270,11 @@ jobs:
             codesign --verify --deep --strict --verbose=2 "$bundle"
             plutil -lint "$bundle/Contents/Info.plist"
             test -r "$bundle/Contents/Resources/ArcRebuilt.sdef"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :NSDockTilePlugIn' "$bundle/Contents/Info.plist")" = ArcRebuilt.docktileplugin
+            tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
+            codesign --verify --deep --strict "$tile"
+            lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch arm64 x86_64
+            for i in {1..6}; do test -s "$tile/Contents/Resources/icon-$i.png"; done
             xmllint --noout "$bundle/Contents/Resources/ArcRebuilt.sdef"
             /usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$bundle/Contents/Info.plist" || xcrun vtool -show-build "$bundle/Contents/MacOS/Arc Rebuilt"
             lipo -archs "$bundle/Contents/MacOS/Arc Rebuilt"
@@ -366,6 +371,22 @@ jobs:
             test-detail/**/*.png
             test-detail/**/error-context.md
           retention-days: 7
+      - name: Load the signed Dock tile, change icons and detach
+        run: |
+          check="$(mktemp -d)/check"
+          xcrun clang -fobjc-arc -Werror -framework AppKit tests/mac/dockTile.m -o "$check"
+          "$check" "$PWD/dist/PlugIns/ArcRebuilt.docktileplugin"
+      - name: Check that the signed application contains the Dock plug-in
+        if: ${{ inputs.mac_checks }}
+        run: |
+          node_modules/.bin/electron-builder --mac --dir --publish never --config.electronDist=node_modules/electron/dist
+          bundles=(release/mac*/"Arc Rebuilt.app")
+          test "${#bundles[@]}" = 1
+          bundle="${bundles[0]}"
+          codesign --verify --deep --strict "$bundle"
+          tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
+          codesign --verify --strict "$tile"
+          lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch arm64 x86_64
       - name: Repeat Profile confirmation and a fresh hover over Library
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test archiveActions.spec.ts downloadProgress.spec.ts -g 'Restore uses the explicit Space|a direct URL has' --repeat-each=3 --retries=0 --output=test-return

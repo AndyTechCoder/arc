@@ -94,6 +94,8 @@ In Split View, drag a pane by its toolbar to move it. Drag the divider to resize
 
 Use **Mute All Tabs** or **Unmute All Tabs** from ⌘T to control loaded tabs in the current Profile across windows. Incognito stays separate. Each pane can also be muted from its sidebar speaker. **Reset All Tabs in This Space** returns pins and Favorites to their saved addresses, including those in folders.
 
+Choose one of seven Dock icons in **Settings → Icon**. The packaged app includes a Dock tile plug-in so macOS can show your choice while the browser is closed. Finder keeps the signed app’s original icon.
+
 Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 
 Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**. Follow a link to reveal the Back arrow. At the first page, ⌘[ leaves Little Arc open and a two-finger swipe back closes it.

@@ -58,6 +58,7 @@ import {
   ipcMain,
   ShareMenu,
   shell,
+  systemPreferences,
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
@@ -168,8 +169,19 @@ async function openProtocol(ctx: WindowContext, text: string) {
 export function applyIcon(index: number) {
   if (!Number.isInteger(index) || index < 0 || index > 6) return
   const file = join(__dirname, index ? 'icon-' + index + '.png' : 'icon.png')
-  if (process.platform === 'darwin') app.dock?.setIcon(file)
-  else for (const c of windows.values()) c.window.setIcon(file)
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(file)
+    // Only the installed app owns this defaults domain. Development and
+    // test copies keep their icon inside the current Electron process.
+    if (app.isPackaged) {
+      try {
+        systemPreferences.setUserDefault('DockIconChoice', 'integer', index)
+        systemPreferences.postNotification('com.andytechcoder.arc-rebuilt.dockIconChanged', {}, true)
+      } catch (error) {
+        console.warn('Could not update the inactive Dock tile.', error)
+      }
+    }
+  } else for (const c of windows.values()) c.window.setIcon(file)
 }
 
 export function serveIPC(

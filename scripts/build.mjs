@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { buildFilters } from './filters.mjs'
 import { buildLocalModel } from './local-model.mjs'
+import { buildDockTile } from './dock-tile.mjs'
 import { buildMacWindow } from './mac-window.mjs'
 import { spaceTextures } from './space-textures.mjs'
 import { buildIcons } from './icons.mjs'
@@ -49,7 +50,7 @@ await Promise.all(
   ),
 )
 const [, , main, ui] = await Promise.all([
-  buildIcons(),
+  buildIcons().then(buildDockTile),
   Promise.all(
     [
       'index.html',
