@@ -6,6 +6,7 @@ import type { WindowContext } from './windows'
 import { Worker } from 'node:worker_threads'
 import type { unpackUpdate } from './verifyExtension'
 import { storeRootFor } from './extensionPaths'
+import { requestsNativeMessaging, nativeMessagingNotice } from '../shared/extensionCompatibility'
 import { additionalAccess } from './extensionAccess'
 
 const endpoint = 'https://clients2.google.com/service/update2/crx'
@@ -128,7 +129,9 @@ export async function updateStorePackage(
   if (added.length) {
     const review = { state: 'review', version: next.manifest.version } as const
     if (!interactive) return review
-    const detail = added
+    const detail = (
+      requestsNativeMessaging(next.manifest) ? [nativeMessagingNotice, '', ...added] : added
+    )
       .map((v) => v.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gu, ' '))
       .join('\n')
     if (detail.length > 3500) throw Error('Review this update on the Chrome Web Store.')

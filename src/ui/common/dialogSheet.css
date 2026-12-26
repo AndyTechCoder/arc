@@ -136,6 +136,18 @@
   overscroll-behavior: contain;
   user-select: text;
 }
+/* The companion-app notice and the actions stay visible together. The
+   permission list surrenders height first on a short window. */
+.dialog-sheet.install[open]:has(p + .sheet-access) {
+  display: flex;
+  flex-direction: column;
+}
+.dialog-sheet.install[open]:has(p + .sheet-access) > :not(.sheet-access) {
+  flex: none;
+}
+.dialog-sheet.install p + .sheet-access {
+  min-height: 78px;
+}
 .sheet-access b {
   font-weight: 600;
 }

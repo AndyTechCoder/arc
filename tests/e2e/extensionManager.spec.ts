@@ -16,6 +16,7 @@ async function fixture(d: Desktop, name: string) {
     action: { default_popup: 'popup.html' },
     options_ui: { page: 'options.html', open_in_tab: false },
     permissions: ['storage', 'activeTab'],
+    ...(name === 'Journal' && { optional_permissions: ['nativeMessaging'] }),
     host_permissions: ['https://*.example/*'],
     content_scripts: [{ matches: ['http://127.0.0.1/*'], js: ['marker.js'] }],
   }
@@ -558,6 +559,7 @@ test('Site permissions groups requests in this Profile and follows real enable c
   await expect(list.getByText('Postcards')).toHaveCount(0)
   await list.getByText('Journal').click()
   await expect(web).toHaveAttribute('data-view', loaded[0].id)
+  await expect(web).toContainText('Arc Rebuilt doesn’t support native messaging')
   const enabled = web.getByRole('switch', { name: 'Enable Journal' })
   await enabled.click()
   await expect(enabled).toHaveAttribute('aria-checked', 'false')

@@ -1,3 +1,4 @@
+import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import { askApplication } from '../browserQuestions'
 import { join, dirname } from 'node:path'
 import { renameSync } from 'node:fs'
@@ -75,7 +76,8 @@ export async function reviewExtension(
     if (!next) return error('The Chrome Web Store has no compatible package for this extension.')
     if (!live() || !ctx.window.isFocused() || api.getExtension(id) || inactive()) return cancelled
     const title = packageTitle(next.manifest, next.files)
-    const { permissions, hosts } = manifestAccess(next.manifest)
+    const accessInfo = manifestAccess(next.manifest)
+    const { permissions, hosts } = accessInfo
     const access = [...new Set([...shortcutAccess(next.manifest), ...permissions, ...hosts])]
     const shortcuts = ctx.store.data.profiles.find((p) => p.id === dest.id)?.extensionShortcuts
     const bindings = Object.entries(shortcuts ?? {})
@@ -89,6 +91,7 @@ export async function reviewExtension(
       ...(item.enabled
         ? []
         : ['This extension was off in Arc. It will stay off until you enable it in Manage Extensions.']),
+      ...(accessInfo.nativeMessaging ? [nativeMessagingNotice] : []),
       ...(bindings.length ? ['Saved Mac shortcuts · ' + bindings.join(', ')] : []),
       '',
       access.length
@@ -137,8 +140,7 @@ export async function reviewExtension(
           name: title,
           version: next.manifest.version,
           path: join(directory, version),
-          permissions,
-          hosts,
+          ...accessInfo,
           disabled: true,
         }
         ctx.library.put(key, [...disabled, off])

@@ -1068,10 +1068,17 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await d.skip()
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
-  const packages = ['Morning', 'Evening'].map((name, index) => {
+  const packages = ['Dawn', 'Morning', 'Evening'].map((name, index) => {
     const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
     const id = publisherID(pair.publicKey.export({ type: 'spki', format: 'der' }))
-    const manifest = { manifest_version: 3, name, version: '2.0', action: {}, permissions: ['storage'] }
+    const manifest = {
+      manifest_version: 3,
+      name,
+      version: '2.0',
+      action: {},
+      permissions: ['storage'],
+      ...(name === 'Morning' && { optional_permissions: ['nativeMessaging'] }),
+    }
     const bytes = signedExtension(
       zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)) }),
       pair.privateKey,
@@ -1080,7 +1087,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       location: 1,
       from_webstore: true,
       state: 1,
-      disable_reasons: index === 0 ? [1] : [],
+      disable_reasons: index === 1 ? [1] : [],
       manifest,
     }
     return { id, source, body: bytes.toString('base64') }
@@ -1096,7 +1103,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       extensions: { settings: Object.fromEntries(packages.map((p) => [p.id, p.source])) },
     }),
   )
-  const [off, on] = packages.map((p) => p.id)
+  const [missing, off, on] = packages.map((p) => p.id)
   type Runtime = typeof globalThis & {
     switchTest: { requests: string[]; prompts: string[]; loads: string[] }
   }
@@ -1112,6 +1119,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       if (url.hostname !== 'clients2.google.com') return original(input, init)
       const id = new URLSearchParams(url.searchParams.get('x')!).get('id')!
       state.requests.push(id)
+      if (id === packages[0].id) return new Response(null, { status: 204 })
       return new Response(Buffer.from(packages.find((p) => p.id === id)!.body, 'base64'))
     }
     dialog.showMessageBox = async (...args: unknown[]) => {
@@ -1129,7 +1137,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   let report = modal(d)
   const open = async () => {
     await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
-    await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+    await report.locator('summary').filter({ hasText: 'Extensions (3)' }).click()
   }
   await open()
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
@@ -1138,24 +1146,50 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       profileId: studio.id,
       manager,
     })
+  await expect(report).toContainText('Arc Rebuilt doesn’t support native messaging')
+  const dawn = report.getByRole('checkbox', { name: /Dawn/ })
+  const morning = report.getByRole('checkbox', { name: /Morning/ })
+  await expect(morning).toContainText('Requests native messaging')
+  await button(d, 'Clear selection').click()
+  await expect(button(d, 'Review 0…')).toBeDisabled()
+  await expect(dawn).not.toBeChecked()
+  await morning.click()
+  await expect(button(d, 'Review 1…')).toBeEnabled()
+  await button(d, 'Select all').click()
   expect((await calls()).requests).toEqual([])
+  await button(d, 'Review 3…').click()
+  await expect(report.getByRole('alert')).toContainText('no compatible package')
+  await expect(dawn).not.toBeChecked()
+  await expect(dawn).toContainText('Choose Review to retry')
+  await expect(morning).toBeChecked()
+  expect((await calls()).requests).toEqual([missing])
+  expect((await calls()).prompts).toEqual([])
+  await dawn.scrollIntoViewIfNeeded()
+  await d.page.evaluate(
+    () =>
+      new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready()))),
+  )
+  await d.snap(info.outputPath('switch-extension-retry.png'))
   await button(d, 'Review 2…').click()
   await expect.poll(async () => (await calls()).prompts.length).toBe(1)
   await expect(button(d, 'Review 2…')).toBeEnabled()
-  expect((await calls()).requests).toEqual([off])
+  expect((await calls()).requests).toEqual([missing, off])
   expect((await calls()).prompts[0]).toContain('Add and Keep Off')
+  expect((await calls()).prompts[0]).toContain('Arc Rebuilt doesn’t support native messaging')
   expect(await list(true)).toHaveLength(0)
   await button(d, 'Review 2…').click()
   await expect(report.getByRole('status')).toContainText('2 of 2 extensions installed')
   await expect(report.getByLabel('Installed and off')).toBeVisible()
-  expect((await calls()).requests).toEqual([off, off, on])
+  expect((await calls()).requests).toEqual([missing, off, off, on])
   expect((await calls()).loads).not.toContain(off)
   expect((await calls()).loads).toContain(on)
   expect(await list(false)).toMatchObject([{ id: on }])
   expect(await list(true)).toMatchObject([
     { id: on, unpacked: false },
-    { id: off, disabled: true, unpacked: false, permissions: ['storage'] },
+    { id: off, disabled: true, unpacked: false, permissions: ['storage'], nativeMessaging: true },
   ])
+  await report.getByLabel('Installed and off').scrollIntoViewIfNeeded()
+  await expect(report.locator('.switch-extension-row').first()).toHaveText(/Dawn/)
   await d.snap(info.outputPath('switch-kept-off.png'))
   await button(d, 'Done').click()
   await d.restart()
@@ -1169,7 +1203,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   report = modal(d)
   await open()
   await expect(report.getByLabel('Installed and off')).toBeVisible()
-  await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(0)
+  await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
+  await expect(report.getByText('Choose Review to retry', { exact: false })).toHaveCount(0)
   await button(d, 'Done').click()
   await d.page.evaluate((args) => window.arc.request('extensions', { op: 'enable', ...args }), {
     profileId: studio.id,

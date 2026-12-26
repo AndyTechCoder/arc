@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
+import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import {
   delayedSheet,
   sheetActionDelay,
@@ -457,6 +458,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
       onConfirm={(suppress) => answer(suppress ? 'suppress' : 'accept')}
       extension={extension}
     >
+      {extension?.nativeMessaging && <p>{nativeMessagingNotice}</p>}
       {extension &&
         (extension.access.length ? (
           <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">
@@ -470,7 +472,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
             </ul>
           </section>
         ) : (
-          <p>This extension requires no special permissions.</p>
+          !extension.nativeMessaging && <p>This extension requires no special permissions.</p>
         ))}
     </DialogSheet>
   )

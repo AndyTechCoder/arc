@@ -1,4 +1,5 @@
 import type { Extension } from 'electron'
+import { requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { extensionKeyword } from '../shared/extensionOmnibox'
 
 type Manifest = Extension['manifest']
@@ -34,7 +35,11 @@ export function manifestAccess(manifest: Manifest) {
       ...scripts(manifest).flatMap((s) => strings(s.matches)),
     ]),
   ].sort()
-  return { permissions: access, hosts }
+  return {
+    permissions: access,
+    hosts,
+    ...(requestsNativeMessaging(manifest) && { nativeMessaging: true }),
+  }
 }
 
 // Display labels can combine overlapping site requests. For an update,
