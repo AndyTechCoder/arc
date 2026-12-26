@@ -1,3 +1,4 @@
+import { askApplication } from './browserQuestions'
 import { answerPermission } from './permissionPrompts'
 import { filterStorage } from './filters'
 import { appearance } from './appearance'
@@ -54,7 +55,6 @@ import {
   clipboard,
   ClipboardItem,
   nativeImage,
-  dialog,
   ipcMain,
   ShareMenu,
   shell,
@@ -155,7 +155,7 @@ function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
 async function openProtocol(ctx: WindowContext, text: string) {
   const url = URL.parse(text)
   if (!url || !['mailto:', 'tel:', 'sms:'].includes(url.protocol)) return
-  const { response } = await dialog.showMessageBox(ctx.window, {
+  const { response } = await askApplication(ctx.window, {
     type: 'question',
     message: 'Open this link in another application?',
     detail: text.slice(0, 250),
@@ -400,7 +400,7 @@ export function serveIPC(
             app.setAsDefaultProtocolClient('https')
             app.setAsDefaultProtocolClient('http')
           } else {
-            void dialog.showMessageBox(win, {
+            void askApplication(win, {
               message: 'Install the packaged app to set it as your default browser.',
             })
           }

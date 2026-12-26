@@ -138,7 +138,8 @@ export function runResult(
           row?.scrollIntoView({ block: 'nearest' })
           row?.focus({ preventScroll: true })
         })
-      } else if (state.little || state.peek) promote(spaceId)
+      } else if (state.little || state.peek)
+        void promote(spaceId, undefined, result.kind === 'folder' ? result.id : undefined)
       else if (tab)
         moveTo(
           [tab.id],

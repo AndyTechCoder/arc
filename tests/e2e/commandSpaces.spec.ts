@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newProfile, newSpace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, makeFolder, newProfile, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, primary } from './browser'
 
 test('keyboard, Dock and swipe switch the Space under the open search and refresh its results', async ({
@@ -219,4 +219,89 @@ test('switching to a lower pin puts it ahead of an equally named match, without 
   await p.locator('.command input').fill('Catalog')
   await expect(p.locator('.result.selected strong').first()).toHaveText(names[1])
   await expect(rows.locator('.row-title')).toHaveText(names)
+})
+
+test('Pin to scrolls through every folder and a transposed word moves the live page to its nested destination', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.animations = false
+  const [personal, work] = data.spaces
+  const tab = openTab(data, d.url, { zone: 'today', spaceId: personal.id })
+  const root = { zone: 'pinned' as const, spaceId: work.id }
+  const group = makeFolder(data, root, 'Design')!
+  const leaf = makeFolder(data, { ...root, folderId: group }, '🪴 Reléase notes')!
+  for (let i = 1; i <= 360; i++) makeFolder(data, root, 'Collection ' + i)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guest("window.folderDraft='in progress'")
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  const rows = p.getByRole('listbox')
+  const active = rows.getByRole('option', { selected: true })
+  await field.fill('Pin to')
+  await expect(active).toHaveAttribute('aria-posinset', '1')
+  await expect(active).toHaveAttribute('aria-setsize', '364')
+  await expect(active).toContainText('Pin to')
+  await expect(rows.getByRole('option').nth(1)).toContainText('Pin to Personal / Arc Basics')
+  await expect(rows.getByRole('option').nth(3)).toContainText('Pin to Work / Design / 🪴 Reléase notes')
+  await d.snap(info.outputPath('pin-to.png'))
+  expect(await rows.getByRole('option').count()).toBeLessThan(42)
+  expect(await rows.evaluate((el) => el.scrollHeight)).toBe(364 * 50 - 4)
+  await field.press('ArrowUp')
+  await expect(active).toHaveAttribute('aria-posinset', '364')
+  await expect(active).toHaveText('Pin to Work / Collection 360')
+  await expect(active).toBeInViewport()
+  await field.press('ArrowDown')
+  await expect(active).toHaveAttribute('aria-posinset', '1')
+  await expect(active).toBeInViewport()
+  await rows.evaluate((el) => {
+    el.scrollTop = 8750
+  })
+  await expect(rows.getByText('Pin to Work / Collection 172', { exact: true })).toBeInViewport()
+  await expect(active).toHaveCount(1)
+  await field.fill('pin to work relaese')
+  await expect(rows.getByRole('option')).toHaveCount(2)
+  await field.press('ArrowDown')
+  await expect(active).toContainText('🪴 Reléase notes')
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  const after = await d.snapshot()
+  expect(after.items[leaf]).toMatchObject({ kind: 'folder', children: [tab.id] })
+  expect(after.spaces[0].today).not.toContain(tab.id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('window.folderDraft')).toBe('in progress')
+})
+
+test('Pin to from a Peek keeps the preview document in the chosen folder and leaves its owner in Today', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const owner = (await d.snapshot()).spaces[0].activeId!
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const peek = p.locator('.page-frame.visible.peek')
+  await expect(peek).toBeVisible()
+  await d.guest("window.garden='a live preview'")
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.fill('pin to arc basics')
+  await p.getByRole('option').filter({ hasText: 'Pin to Personal / Arc Basics' }).click()
+  await expect(peek).toHaveCount(0)
+  const data = await d.snapshot()
+  const space = data.spaces[0]
+  const folder = data.items[space.pinned[1]]
+  expect(space.today).toContain(owner)
+  expect(space.activeId).not.toBe(owner)
+  expect(folder.kind === 'folder' && folder.children.at(-1)).toBe(space.activeId)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('window.garden')).toBe('a live preview')
 })

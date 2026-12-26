@@ -1,4 +1,5 @@
-import { app, clipboard, dialog, shell } from 'electron'
+import { askApplication } from './browserQuestions'
+import { app, clipboard, shell } from 'electron'
 import { basename, join } from 'node:path'
 import { dragFileIcon } from './fileIcons'
 import { trayDragImage } from './trayDrag'
@@ -109,7 +110,7 @@ export async function libraryMedia(ctx: WindowContext, request: MediaRequest): P
     }
     case 'trash': {
       const path = await requireMedia(request.id)
-      const { response } = await dialog.showMessageBox(ctx.window, {
+      const { response } = await askApplication(ctx.window, {
         type: 'warning',
         message: 'Move “' + basename(path) + '” to the Trash?',
         detail:

@@ -47,6 +47,8 @@ export function watchExtensionActions(profileId: string, receive: Listener) {
 export async function runExtension(profileId: string, id: string, guestId: number, anchor?: Rect) {
   const item = (await state(profileId)).find((a) => a.id === id)
   if (!item) throw Error('The extension is no longer available.')
+  const { popup, enabled } = tabAction(item, guestId)
+  if (enabled === false) return
   if (
     await ipcRenderer.invoke('arc:request', 'extensionPanel', {
       op: 'action',
@@ -56,7 +58,6 @@ export async function runExtension(profileId: string, id: string, guestId: numbe
     })
   )
     return
-  const { popup } = tabAction(item, guestId)
   if (popup) {
     await ipcRenderer.invoke('arc:request', 'extensions', {
       profileId,

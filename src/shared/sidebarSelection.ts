@@ -1,6 +1,6 @@
 import type { ID, Space, Workspace } from './types'
 import { listedChildren, type FolderLayout } from './folderListing'
-import { descendants, profileFor, selectionContents, tabById, tabsIn } from './workspace'
+import { descendants, pinsCollapsed, profileFor, selectionContents, tabById, tabsIn } from './workspace'
 
 export type RowSelection = { multi: ID[]; multiAnchor?: ID }
 
@@ -16,7 +16,7 @@ function visiblePins(data: Workspace, space: Space, layout: FolderLayout, active
       return [id, ...rows(listedChildren(data, item, layout, active))]
     })
   }
-  return rows(space.pinned, layout.collapsed[space.id] ?? space.collapsed)
+  return rows(space.pinned, pinsCollapsed(data, space, layout))
 }
 
 export function selectRow(

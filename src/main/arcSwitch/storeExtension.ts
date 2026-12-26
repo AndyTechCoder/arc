@@ -1,4 +1,4 @@
-import { dialog } from 'electron'
+import { askApplication } from '../browserQuestions'
 import { join, dirname } from 'node:path'
 import { renameSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
@@ -100,7 +100,7 @@ export async function reviewExtension(
       return error(
         'Review the full permissions on the Chrome Web Store before installing this extension.',
       )
-    const choice = await dialog.showMessageBox(ctx.window, {
+    const choice = await askApplication(ctx.window, {
       type: 'question',
       message: 'Add “' + title + '” to Arc Rebuilt?',
       detail,

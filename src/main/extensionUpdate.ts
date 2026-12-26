@@ -1,4 +1,5 @@
-import { dialog, type Extension, type Session } from 'electron'
+import { askApplication } from './browserQuestions'
+import { type Extension, type Session } from 'electron'
 import { basename, dirname, join } from 'node:path'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import type { WindowContext } from './windows'
@@ -131,7 +132,7 @@ export async function updateStorePackage(
       .map((v) => v.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gu, ' '))
       .join('\n')
     if (detail.length > 3500) throw Error('Review this update on the Chrome Web Store.')
-    const { response } = await dialog.showMessageBox(ctx.window, {
+    const { response } = await askApplication(ctx.window, {
       type: 'warning',
       buttons: ['Cancel', 'Update Extension'],
       cancelId: 0,

@@ -716,6 +716,10 @@
   position: relative;
   pointer-events: none;
 }
+[aria-disabled='true'] > .action-icon {
+  filter: grayscale(1);
+  opacity: 0.52;
+}
 .action-icon img {
   display: block;
   object-fit: contain;

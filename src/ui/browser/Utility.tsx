@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useActionIcons } from './ExtensionIcon'
 import { Plus, Puzzle } from 'lucide-react'
 import type { ClearKind, ExtensionInfo, Requests } from '../../shared/bridge'
 import type { ID } from '../../shared/types'
@@ -151,15 +152,18 @@ export function ExtensionMenu() {
   const s = useUI()
   const profile = current(s).profile
   const { items, busy } = useExtensions(profile.id)
+  const icon = useActionIcons(profile.id, !!items.length, current(s).status?.guestId)
   return (
     <Popover width={255} className="extension-menu">
       {items.map((item) => (
         <button
           className="menu-line"
           key={item.id}
-          onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
+          aria-disabled={icon.disabled(item)}
+          data-tip={icon.hint(item)}
+          onClick={(e) => !icon.disabled(item) && runExtension(profile.id, item, e.currentTarget)}
         >
-          {item.icon ? <img src={item.icon} alt="" height={18} width={18} /> : <Puzzle />}
+          {icon(item, 18)}
           <span className="truncate">{item.name}</span>
         </button>
       ))}

@@ -60,7 +60,9 @@ Play a video and choose **Extensions → Picture in Picture**, or search for **O
 
 Use ⌃⌘← and ⌃⌘→ to go backward and forward through the tabs you visited in this window. Under **Settings → Shortcuts**, select **Open Command Bar (Alternate)** to add another key alongside ⌘L. Back and Forward also have separate alternate bindings.
 
-In the Command Bar, use ↑ and ↓ to preview up to fifteen matches. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
+In the Command Bar, type **Pin to** while a tab is open to see every folder. Add a Space or folder name to narrow the list. For example, **pin to work notes** can find **Work / Projects / Release Notes**. Selecting a folder takes the tab with you to that Space. To reveal a folder without moving your tab, type its name and choose **Open**.
+
+Use ↑ and ↓ to preview up to fifteen regular search matches. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
 

@@ -15,6 +15,7 @@ import {
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
   descendants,
+  pinsCollapsed,
   selectionContents,
   selectionRoots,
   duplicate,
@@ -48,7 +49,7 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
     return { target: { spaceId: spaceButton.dataset.space, zone: 'pinned' } }
   // The collapsed name spans both gutters, including the area we would
   // otherwise offer for the first Favorite when its grid is empty.
-  if (space.pinned.length && (state.layout.collapsed[spaceId] ?? space.collapsed)) {
+  if (space.pinned.length && pinsCollapsed(state.data, space, state.layout)) {
     const header = document.querySelector('.space-page.outgoing .space-heading.collapsed')
     const deck = header?.closest('.space-deck')?.getBoundingClientRect()
     const box = header?.getBoundingClientRect()

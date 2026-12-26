@@ -28,6 +28,7 @@ import { Keys } from '../common/Controls'
 import { useSiteColor } from './useSiteColor'
 import { ChatGlyph } from './ChatGlyph'
 import { CommandGlyph } from './CommandGlyph'
+import { ResultRows } from './ResultRows'
 import { SuggestionsNotice } from './SuggestionsNotice'
 import { replacePage } from '../browser/navigation'
 import { startInstant } from './instant'
@@ -64,7 +65,7 @@ function ResultIcon({
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
   if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
-  if (r.kind === 'space')
+  if (r.kind === 'space' || (r.kind === 'folder' && !r.pin))
     return (
       <SystemSymbol name="commandFocus">
         <ArrowRight size={16} strokeWidth={2.25} />
@@ -557,88 +558,104 @@ export function CommandBar({ bar }: { bar: Bar }) {
             id="suggestions"
             onMouseLeave={() => hover(undefined)}
           >
-            {results.map((result, i) => (
-              <div
-                key={i}
-                className={
-                  'result' + (i === selected ? ' selected' : '') + (i === hovered ? ' hovered' : '')
-                }
-                role="option"
-                id={'result-' + i}
-                aria-selected={i === selected}
-                aria-description={
-                  result.kind === 'search' && result.trailing && !result.chat
-                    ? 'Search ' + result.trailing
-                    : undefined
-                }
-                onMouseMove={(e) => {
-                  if ((e.movementX || e.movementY) && hovered !== i) hover(i)
-                }}
-                onClick={(e) => run(result, e.metaKey || e.ctrlKey)}
-              >
-                <div className={'result-icon result-' + result.kind}>
-                  <ResultIcon result={result} />
-                </div>
+            <ResultRows list={list} results={results} selected={selected}>
+              {(result, i) => (
                 <div
+                  key={i}
                   className={
-                    'result-main truncate' +
-                    (result.kind === 'space' || (result.kind === 'move' && !moving) ? ' target-row' : '')
+                    'result' + (i === selected ? ' selected' : '') + (i === hovered ? ' hovered' : '')
                   }
+                  role="option"
+                  aria-setsize={results.length}
+                  aria-posinset={i + 1}
+                  id={'result-' + i}
+                  aria-selected={i === selected}
+                  aria-description={
+                    result.kind === 'search' && result.trailing && !result.chat
+                      ? 'Search ' + result.trailing
+                      : undefined
+                  }
+                  onMouseMove={(e) => {
+                    if ((e.movementX || e.movementY) && hovered !== i) hover(i)
+                  }}
+                  onClick={(e) => run(result, e.metaKey || e.ctrlKey)}
                 >
-                  <strong>{result.title}</strong>
-                  {result.subtitle && !compact && (
-                    <span className="result-detail"> — {result.subtitle}</span>
-                  )}
-                  {(result.kind === 'space' || (result.kind === 'move' && !moving)) && (
-                    <span className="move-target">
-                      {result.icon && (
-                        <span className="target-glyph" aria-hidden>
-                          <SymbolMark icon={result.icon} size={13} />
+                  <div className={'result-icon result-' + result.kind}>
+                    <ResultIcon result={result} />
+                  </div>
+                  <div
+                    className={
+                      'result-main truncate' +
+                      (result.kind === 'space' ||
+                      ((result.kind === 'move' || result.kind === 'folder') && !moving)
+                        ? ' target-row'
+                        : '')
+                    }
+                  >
+                    {result.kind === 'folder' && result.folderName && !moving ? (
+                      <>
+                        <strong>{result.title.slice(0, -result.folderName.length)}</strong>
+                        <span className="move-target">
+                          <strong className="truncate">{result.folderName}</strong>
                         </span>
-                      )}
-                      <strong className="truncate">{result.trailing}</strong>
-                    </span>
+                      </>
+                    ) : (
+                      <strong>{result.title}</strong>
+                    )}
+                    {result.subtitle && !compact && (
+                      <span className="result-detail"> — {result.subtitle}</span>
+                    )}
+                    {(result.kind === 'space' || (result.kind === 'move' && !moving)) && (
+                      <span className="move-target">
+                        {result.icon && (
+                          <span className="target-glyph" aria-hidden>
+                            <SymbolMark icon={result.icon} size={13} />
+                          </span>
+                        )}
+                        <strong className="truncate">{result.trailing}</strong>
+                      </span>
+                    )}
+                  </div>
+                  {result.kind === 'command' ? (
+                    <Keys action={result.action.id} />
+                  ) : result.kind === 'extension' && result.item.shortcut ? (
+                    <Keys keys={result.item.shortcut} />
+                  ) : (
+                    result.trailing &&
+                    (result.kind !== 'search' || result.chat) &&
+                    result.kind !== 'space' &&
+                    (result.kind !== 'move' || moving) && (
+                      <span className="result-trailing">{result.trailing}</span>
+                    )
+                  )}
+                  {result.kind === 'history' && (
+                    <button
+                      className="delete-suggestion"
+                      aria-label="Delete Suggestion"
+                      data-tip="Delete Suggestion"
+                      data-tip-cursor=""
+                      data-tip-keys="Mod+Alt+Backspace"
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        remove(result.url, i)
+                      }}
+                    >
+                      <SystemSymbol name="commandRemove">
+                        <X size={16} strokeWidth={1.9} />
+                      </SystemSymbol>
+                    </button>
+                  )}
+                  {(result.kind === 'tab' || (result.kind === 'search' && result.chat)) && (
+                    <div className="result-arrow">
+                      <SystemSymbol name="commandSwitch">
+                        <ArrowRight size={18} strokeWidth={2.5} />
+                      </SystemSymbol>
+                    </div>
                   )}
                 </div>
-                {result.kind === 'command' ? (
-                  <Keys action={result.action.id} />
-                ) : result.kind === 'extension' && result.item.shortcut ? (
-                  <Keys keys={result.item.shortcut} />
-                ) : (
-                  result.trailing &&
-                  (result.kind !== 'search' || result.chat) &&
-                  result.kind !== 'space' &&
-                  (result.kind !== 'move' || moving) && (
-                    <span className="result-trailing">{result.trailing}</span>
-                  )
-                )}
-                {result.kind === 'history' && (
-                  <button
-                    className="delete-suggestion"
-                    aria-label="Delete Suggestion"
-                    data-tip="Delete Suggestion"
-                    data-tip-cursor=""
-                    data-tip-keys="Mod+Alt+Backspace"
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      remove(result.url, i)
-                    }}
-                  >
-                    <SystemSymbol name="commandRemove">
-                      <X size={16} strokeWidth={1.9} />
-                    </SystemSymbol>
-                  </button>
-                )}
-                {(result.kind === 'tab' || (result.kind === 'search' && result.chat)) && (
-                  <div className="result-arrow">
-                    <SystemSymbol name="commandSwitch">
-                      <ArrowRight size={18} strokeWidth={2.5} />
-                    </SystemSymbol>
-                  </div>
-                )}
-              </div>
-            ))}
+              )}
+            </ResultRows>
             {!results.length && !site && (
               <div className="no-result">
                 {actions

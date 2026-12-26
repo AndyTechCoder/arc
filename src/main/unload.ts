@@ -1,8 +1,9 @@
+import { askApplicationSync } from './browserQuestions'
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
 import { deferDuringFocus } from './desktopFrame'
 import { downloadCloseCheck } from './downloads'
 import { whenDestroyed, whenMoved } from './windows'
-import { app, dialog, type WebContents } from 'electron'
+import { app, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { localFile } from '../shared/localFile'
 import { documentURL, webURL } from '../shared/urls'
@@ -29,7 +30,7 @@ function decide(entry: Document, timeout = false, context = entry.context) {
   if (context.window.isMinimized()) context.window.restore()
   if (!context.window.isVisible()) context.window.show()
   return (
-    dialog.showMessageBoxSync(context.window, {
+    askApplicationSync(context.window, {
       type: 'warning',
       title: origin,
       message: timeout ? 'Page is not responding. Leave site?' : 'Leave site?',

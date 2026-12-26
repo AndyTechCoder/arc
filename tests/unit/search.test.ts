@@ -475,3 +475,60 @@ test('custom Site Search artwork comes only from the same origin and Profile and
   assert.equal(db.siteSearchIcon('b', template), icon)
   db.close()
 })
+
+test('Pin to lists every destination under the web search and recognizes the real folder path', () => {
+  const data = createWorkspace()
+  const [first, work] = data.spaces
+  const root = { zone: 'pinned' as const, spaceId: work.id }
+  const main = makeFolder(data, root, 'Design / Product')!
+  const leaf = makeFolder(data, { ...root, folderId: main }, '🪴 Reléase notes')!
+  const alt = makeFolder(data, { ...root, spaceId: first.id }, 'Release Notes')!
+  const winter = makeFolder(data, root, '冬の旅行')!
+  const clients = Array.from({ length: 27 }, (_, i) => makeFolder(data, root, 'Client ' + (i + 1)))
+  const run = (
+    input: string,
+    currentId: string | undefined,
+    mode: 'new' | 'actions' | 'split' | 'location' = 'new',
+  ) =>
+    matches({
+      data,
+      space: first,
+      currentId,
+      input,
+      mode,
+      actionsOnly: mode === 'actions',
+      history: [],
+      recent: [],
+      suggestions: ['Pin to a website'],
+    })
+  const pin = (q: string) =>
+    run(q, first.activeId!).flatMap((r) => (r.kind === 'folder' && r.pin ? [r.id] : []))
+  const all = run(' Pin  To   ', first.activeId!)
+  assert.equal(all[0].kind, 'search')
+  assert.equal(all.length, 33)
+  assert.ok(all.slice(1).every((r) => r.kind === 'folder' && r.pin))
+  assert.equal(pin('Pin to ').length, 32)
+  assert.deepEqual(pin('pin to work notes'), [leaf])
+  assert.deepEqual(pin('pin to Design product relea'), [leaf])
+  assert.deepEqual(pin('pin to relaese'), [alt, leaf])
+  assert.deepEqual(pin('pin to releases'), [alt, leaf])
+  assert.deepEqual(pin('pin to relese'), [alt, leaf])
+  assert.deepEqual(pin('pin to 🪴'), [leaf])
+  assert.deepEqual(pin('pin to 旅行'), [winter])
+  assert.deepEqual(pin('pin to 22'), [clients[21]])
+  assert.deepEqual(pin('pin to work / des'), [main, leaf])
+  assert.deepEqual(pin('pin to 999'), [])
+  assert.deepEqual(pin('reléase'), [alt, leaf])
+  assert.deepEqual(pin('Relaese'), [alt, leaf])
+  assert.ok(run('pin to', undefined).every((r) => r.kind !== 'folder'))
+  assert.ok(run('pin to', first.activeId!, 'split').every((r) => r.kind !== 'folder'))
+  assert.ok(run('pin to', first.activeId!, 'actions').every((r) => r.kind === 'folder' && r.pin))
+  assert.equal(
+    run('pin to work notes', first.activeId!, 'location')[1]?.title,
+    'Pin to Work / Design / Product / 🪴 Reléase notes',
+  )
+  assert.equal(
+    run('open release notes', first.activeId!).some((r) => r.kind === 'folder' && r.pin),
+    false,
+  )
+})

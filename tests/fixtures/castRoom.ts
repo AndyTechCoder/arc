@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { createDecipheriv } from 'node:crypto'
 import { castReceiver } from './castReceiver'
 
-export async function room(clockSkew = 0) {
+export async function room(clockSkew = 0, audioPause = 0) {
   const folder = await mkdtemp(join(process.cwd(), 'node_modules', '.cast-room-'))
   const tv = await castReceiver()
   const root = tv.roots.revocation.raw.toString('base64')
@@ -27,6 +27,38 @@ export async function room(clockSkew = 0) {
     if (${clockSkew}) Object.defineProperty(performance,'timeOrigin',{
       value: performance.timeOrigin + ${clockSkew}
     })
+    // Simulate a temporary interruption of the captured audio device. The
+    // real track and encoder stay alive and video continues on its own.
+    if (${audioPause}) {
+      const NativeProcessor = MediaStreamTrackProcessor
+      globalThis.MediaStreamTrackProcessor = class extends NativeProcessor {
+        constructor(options) {
+          super(options)
+          if (options.track.kind !== 'audio') return
+          const stream = this.readable
+          const open = stream.getReader.bind(stream)
+          stream.getReader = () => {
+            const reader = open()
+            const read = reader.read.bind(reader)
+            let frames = 0, resume
+            reader.read = async () => {
+              for (;;) {
+                const packet = await read()
+                if (packet.done) return packet
+                if (frames >= 24000 && resume === undefined) resume = performance.now() + ${audioPause}
+                if (resume && performance.now() < resume) {
+                  packet.value.close()
+                  continue
+                }
+                frames += packet.value.numberOfFrames
+                return packet
+              }
+            }
+            return reader
+          }
+        }
+      }
+    }
     const stopTrack = MediaStreamTrack.prototype.stop
     MediaStreamTrack.prototype.stop = function(){
       Reflect.apply(stopTrack,this,[])
@@ -78,6 +110,7 @@ export async function room(clockSkew = 0) {
     throw error
   }
   const frames: { video: Buffer[]; audio: Buffer[] } = { video: [], audio: [] }
+  const audioTimes: number[] = []
   const parts = new Map<string, Map<number, Buffer>>()
   tv.udp.on('message', (data) => {
     if (data[1] === 200 || data.length < 20) return
@@ -92,11 +125,12 @@ export async function room(clockSkew = 0) {
     sent.set(data.readUInt16BE(14), data.subarray(data[12] & 1 ? 23 : 19))
     if (sent.size !== data.readUInt16BE(16) + 1) return
     parts.delete(name)
+    if (kind === 'audio') audioTimes.push(data.readUInt32BE(4))
     const iv = Buffer.from(track.aesIvMask, 'hex')
     iv[11] ^= id
     const decrypt = createDecipheriv('aes-128-ctr', Buffer.from(track.aesKey, 'hex'), iv)
     const body = Buffer.concat(Array.from({ length: sent.size }, (_, i) => sent.get(i)!))
     frames[kind].push(Buffer.concat([decrypt.update(body), decrypt.final()]))
   })
-  return { entry, dispose, frames, traces: tv.traces }
+  return { entry, dispose, frames, audioTimes, traces: tv.traces }
 }

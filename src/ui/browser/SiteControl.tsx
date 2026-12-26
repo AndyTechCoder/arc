@@ -363,8 +363,12 @@ function WebControls({ panel }: SiteProps) {
                       <div key={item.id} className={'site-ext' + (chosen === item ? ' chosen' : '')}>
                         <IconButton
                           label={item.name}
+                          aria-disabled={icon.disabled(item)}
+                          data-tip={icon.hint(item) ?? item.name}
                           onContextMenu={(e) => extensionMenu(e, profile.id, item, status?.guestId)}
-                          onClick={(e) => runExtension(profile.id, item, e.currentTarget)}
+                          onClick={(e) =>
+                            !icon.disabled(item) && runExtension(profile.id, item, e.currentTarget)
+                          }
                         >
                           {icon(item, 16)}
                         </IconButton>

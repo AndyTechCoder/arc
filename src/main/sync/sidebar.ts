@@ -1,7 +1,14 @@
 import type { Patch } from 'immer'
 import type { ID, SidebarItem, Space, Tab, Workspace } from '../../shared/types'
 import { webURL } from '../../shared/urls'
-import { newSpace, pageFor, tabsIn, uid, validateWorkspace } from '../../shared/workspace'
+import {
+  newSpace,
+  numberUnnamedSpaces,
+  pageFor,
+  tabsIn,
+  uid,
+  validateWorkspace,
+} from '../../shared/workspace'
 import { checkedId, row, same, type Order, type Sidebar, type TabInfo } from './records'
 
 type Zone = Exclude<Order['zone'], 'spaces'>
@@ -46,7 +53,7 @@ export function project(data: Workspace): Sidebar {
   for (const [index, space] of data.spaces.entries()) {
     const { id, name, icon, theme } = space
     result[checkedId(id)] = row(
-      { kind: 'space', name, icon, theme },
+      { kind: 'space', name, automaticName: space.automaticName || undefined, icon, theme },
       { parent: '', zone: 'spaces', index },
     )
     list(space.pinned, id, 'pinned')
@@ -239,6 +246,7 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
       ...(previous ?? newSpace(body.name, current.profiles[0].id)),
       id,
       name: body.name,
+      automaticName: body.automaticName,
       icon: body.icon,
       theme: body.theme,
       pinned: [],
@@ -247,6 +255,7 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
   }
   if (!spaces.length)
     throw Error('The combined sidebar would have no Spaces. Create a Space and try again.')
+  numberUnnamedSpaces(spaces)
   const byId = new Map(spaces.map((s) => [s.id, s]))
   for (const id of ordered) {
     const { body } = rows[id]

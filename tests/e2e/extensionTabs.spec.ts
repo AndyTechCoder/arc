@@ -1,10 +1,10 @@
 import { addStudioProfile } from './studio'
-import { applicationAction, focusNativeWindow } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 
-async function notebook(d: Desktop, secondProfile = false, worker?: string) {
+async function notebook(d: Desktop, secondProfile = false, worker?: string, search = false) {
   await d.skip()
   if (secondProfile) await addStudioProfile(d)
   const directory = join(d.profile, 'Notebook')
@@ -16,7 +16,7 @@ async function notebook(d: Desktop, secondProfile = false, worker?: string) {
       manifest_version: 3,
       name: 'Notebook',
       version: '1.0',
-      permissions: ['tabs'],
+      permissions: search ? ['tabs', 'search'] : ['tabs'],
       options_page: 'options.html',
       background: worker ? { service_worker: 'worker.js' } : undefined,
     }),
@@ -50,6 +50,7 @@ test('a background extension tab keeps its opener active and reports the real se
   desktop: d,
 }) => {
   const options = await notebook(d)
+  expect(await options.evaluate(() => typeof chrome.search)).toBe('undefined')
   const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
   expect(first).toMatchObject({ url: d.url, active: true })
   const second = await options.evaluate(
@@ -833,4 +834,101 @@ test('a bad highlight index leaves the current selection intact and later reques
   await expect.poll(ids).toEqual([gardens.id, hotel.id])
   await d.page.locator('.today .side-row.tab.current').click()
   await expect.poll(ids).toEqual([gardens.id])
+})
+
+async function gardenSearch(d: Desktop) {
+  const options = await notebook(
+    d,
+    true,
+    [
+      'chrome.runtime.onMessage.addListener((query,_,respond)=>{',
+      '  chrome.search.query(query,()=>respond(chrome.runtime.lastError?.message??"done"))',
+      '  return true',
+      '})',
+    ].join('\n'),
+    true,
+  )
+  await focusNativeWindow(d, d.page)
+  await d.open('arc://settings/searchEngines')
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = web.locator('.ws-editor')
+  await form.getByLabel('Name', { exact: true }).fill('Gardens')
+  await form.getByLabel('Shortcut', { exact: true }).fill('garden')
+  await form.getByLabel(/URL with/).fill(d.url + '?plants=%s')
+  await form.getByRole('button', { name: 'Add' }).click()
+  await pick(
+    d,
+    web.getByRole('button', { name: 'More actions for Gardens (garden)' }),
+    ['Make default'],
+    false,
+    'left',
+  )
+  await expect(web.getByText('Gardens (Default)')).toBeVisible()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const active = () => options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const search = (args: chrome.search.QueryInfo) =>
+    options.evaluate((args) => chrome.search.query(args), args)
+  const worker = (args: chrome.search.QueryInfo) =>
+    options.evaluate((args) => chrome.runtime.sendMessage(args), args)
+  return { options, active, search, worker }
+}
+
+test('extension searches use the selected provider for address-like text, a background tab and a new window', async ({
+  desktop: d,
+}) => {
+  const { active, search, worker, options } = await gardenSearch(d)
+  const first = await active()
+  expect(first.url).toBe(d.url + 'next')
+  const text = 'https://local.test/?x=1 & Café'
+  expect(await worker({ text })).toBe('done')
+  await d.ready('A postcard from Rome')
+  await expect
+    .poll(active)
+    .toMatchObject({ id: first.id, url: d.url + '?plants=' + encodeURIComponent(text) })
+  await search({ text: 'peonies', disposition: 'NEW_TAB' })
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=peonies' })
+  const second = await active()
+  expect(second.id).not.toBe(first.id)
+  await search({ text: 'Red & Green', tabId: first.id })
+  await expect
+    .poll(() => options.evaluate((id) => chrome.tabs.get(id!), first.id))
+    .toMatchObject({
+      active: false,
+      url: d.url + '?plants=Red%20%26%20Green',
+    })
+  expect((await active()).id).toBe(second.id)
+  const main = d.page
+  const opened = d.app.waitForEvent('window')
+  expect(await worker({ text: 'roses', disposition: 'NEW_WINDOW' })).toBe('done')
+  d.page = await opened
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + '?plants=roses')
+  await d.page.close()
+  d.page = main
+  await focusNativeWindow(d, main)
+  await expect.poll(active).toMatchObject({ id: second.id })
+})
+
+test('an extension cannot redirect a search into another Profile and worker callbacks report invalid targets', async ({
+  desktop: d,
+}) => {
+  const { worker, search, active } = await gardenSearch(d)
+  const first = await active()
+  await expect(search({ text: '' })).rejects.toThrow(/Empty text/)
+  expect(await worker({ text: 'literal', disposition: 'CURRENT_TAB', tabId: first.id })).toMatch(
+    /Cannot set both/,
+  )
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'content-sample')
+  await d.ready('Document rules')
+  const other = await d.app.evaluate(
+    ({ webContents }) =>
+      webContents.getAllWebContents().find((c) => c.getURL().endsWith('/content-sample'))!.id,
+  )
+  await expect(search({ tabId: other, text: 'query' })).rejects.toThrow(/No such tab/)
+  expect(await worker({ text: 'query' })).toMatch(/No active browser/)
+  expect(await d.guest('location.href')).toBe(d.url + 'content-sample')
 })

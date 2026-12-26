@@ -17,6 +17,7 @@ import {
   validateWorkspace,
   newSpace,
   newProfile,
+  numberUnnamedSpaces,
   defaults,
   tabById,
   MAX_ARCHIVE,
@@ -253,6 +254,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const dest = destinations.get(p.id)!
     const first = !dest.spaceId
     const target = newSpace(space.name, p.id, space.theme, space.icon)
+    if (space.automaticName) target.automaticName = true
     target.id = targetIds.get(space)!
     data.spaces.push(target)
     if (first) dest.spaceId = target.id
@@ -328,7 +330,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       const n = space.favorites.length
       for (const [i, fav] of space.favorites.entries())
         importer.add(fav, i < MAX_FAVORITES ? 'favorites' : 'pinned')
-      if (!n) data.profiles.find((v) => v.id === p.id)!.dismissedFavorites = true
+      if (!n) data.profiles.find((v) => v.id === p.id)!.dismissedFavorites ??= true
     }
     for (const tab of space.pinned) importer.add(tab, 'pinned')
     for (const tab of space.today) importer.add(tab, 'today')
@@ -399,6 +401,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
   if (use('previews') && Object.keys(plan.previews).length)
     report.counts.previews = Object.keys(plan.previews).length
+  numberUnnamedSpaces(data.spaces)
   validateWorkspace(data)
   return {
     data,
@@ -509,5 +512,6 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     const skipped = targets.filter((t) => !t).length
     if (skipped) report.skipped.push(skipped + ' routes had no selected destination.')
   }
+  numberUnnamedSpaces(next.spaces)
   return validateWorkspace(next)
 }

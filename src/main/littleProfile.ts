@@ -1,4 +1,4 @@
-import { dialog } from 'electron'
+import { askApplication } from './browserQuestions'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { findPage, littleSpace, locate } from '../shared/workspace'
@@ -39,7 +39,7 @@ export async function openSidebarLittle(
   if (pending.has(ctx) || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
   pending.add(ctx)
   try {
-    const answer = await dialog.showMessageBox(ctx.window, {
+    const answer = await askApplication(ctx.window, {
       type: 'question',
       message: 'Open this page outside Incognito?',
       detail: 'Little Arc uses your regular Profile. This address can appear in your browsing history.',
@@ -84,7 +84,7 @@ export async function changeLittleProfile(
   try {
     let remember = false
     if (!ctx.library.get(bypass, false)) {
-      const answer = await dialog.showMessageBox(ctx.window, {
+      const answer = await askApplication(ctx.window, {
         type: 'question',
         message: 'Change Profile to “' + profile.name + '”?',
         detail:

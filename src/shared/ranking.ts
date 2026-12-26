@@ -1,6 +1,7 @@
 import { maxEnabled } from './max'
 import { allowsPageCommand, sidebarCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
+import { folderSearch } from './folderSearch'
 import { pageCaption } from './tabTitles'
 import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
@@ -11,7 +12,15 @@ import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
-import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, titleOf } from './workspace'
+import {
+  activePage,
+  MAX_PANES,
+  MAX_FAVORITES,
+  hiddenSpaceHeader,
+  profileFor,
+  tabById,
+  titleOf,
+} from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
@@ -21,7 +30,7 @@ export type Result = Base &
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | { kind: 'history' | 'address' | 'search'; url: string; favicon?: string; chat?: boolean }
-    | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean }
+    | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean; folderName: string }
     | { kind: 'answer'; value: string }
   )
 
@@ -338,6 +347,7 @@ function actionTitle(args: Query, action: Command) {
       : 'Convert to Horizontal Split View'
   if (id === 'fullscreen') return args.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen'
   if (id === 'expandPins' || id === 'collapsePins') {
+    if (hiddenSpaceHeader(args.data, args.space)) return
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }
@@ -362,20 +372,6 @@ function actionTitle(args: Query, action: Command) {
   return action.title
 }
 
-function folders(data: Workspace, space: Space) {
-  const targets: { id: ID; name: string; path: string }[] = []
-  function visit(ids: ID[], prefix: string) {
-    for (const id of ids) {
-      const folder = data.items[id]
-      if (folder?.kind !== 'folder') continue
-      const path = prefix + ' / ' + folder.name
-      targets.push({ id, name: folder.name, path })
-      visit(folder.children, path)
-    }
-  }
-  visit(space.pinned, space.name)
-  return targets
-}
 function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[]) {
   return Math.max(
     scoreText(q, fields.label, tokens),
@@ -532,6 +528,7 @@ export function matches(args: Query): Result[] {
   const moving = mode === 'move'
   const active = tabById(data, currentId)
   const pinned = active && activePage(active).home
+  const destination = folderSearch(q, moving)
   if (!site && !split && (q || moving) && args.windowMode !== 'blank') {
     for (const target of data.spaces) {
       if (moving) {
@@ -571,14 +568,19 @@ export function matches(args: Query): Result[] {
         }
       }
       if (args.windowMode === 'little') continue
-      for (const folder of folders(data, target)) {
-        const match = q.replace(/^(?:open|pin to) +/i, '')
-        const score = matchScore(match, folder.name)
-        if (score < 40 && !moving) continue
-        const base = { id: folder.id, spaceId: target.id, kind: 'folder' as const }
-        if (!moving && !/^pin to /i.test(q))
+      if (destination.pin && !active) continue
+      for (const folder of tabIndex(data, target).folders) {
+        const score = destination.score(folder) || (moving ? matchScore(q, folder.name) : 0)
+        if (!score) continue
+        const base = {
+          id: folder.id,
+          spaceId: target.id,
+          kind: 'folder' as const,
+          folderName: folder.name,
+        }
+        if (!moving && !destination.pin)
           add(score + 1, { ...base, pin: false, title: 'Open ' + folder.path })
-        if ((moving || active) && !/^open /i.test(q))
+        if ((moving || active) && !destination.open)
           add(score, {
             ...base,
             pin: true,
@@ -589,6 +591,18 @@ export function matches(args: Query): Result[] {
     }
   }
   if (moving) return ranked()
+  if (destination.pin && options.some(({ item }) => item.kind === 'folder' && item.pin)) {
+    // The full folder list is scrollable. Keep a plain search available,
+    // with an unfiltered “Pin to” always starting on that search.
+    const url = !actionsOnly && navigateTo(q, profile)
+    if (url) add(84, { kind: 'search', url, title: q, trailing: searchProvider(profile)?.name })
+    const targets = ranked().filter((row) => row.kind === 'folder' || row.kind === 'search')
+    if (destination.empty && url) {
+      const index = targets.findIndex((row) => row.kind === 'search')
+      if (index > 0) targets.unshift(...targets.splice(index, 1))
+    }
+    return targets
+  }
   if (!site && !split && (actionsOnly || q)) {
     const learned = (id: string) =>
       Math.log2(1 + (memory?.usage[id] ?? 0)) + (memory?.activity?.[id] ?? 0)

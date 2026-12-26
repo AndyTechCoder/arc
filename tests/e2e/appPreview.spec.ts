@@ -388,6 +388,9 @@ test('the Calendar grid, clock and gears use the active appearance and track the
   desktop: d,
 }, info) => {
   await fixture(d, '<div role="main"><div data-calendar-view></div></div>')
+  // Match the reference capture's clock, including the 25 on the tile.
+  // Leave native events and the preview reveal animation on real time.
+  await d.page.clock.setFixedTime(new Date(2030, 11, 25, 16, 42))
   await enable(d, 'Google Calendar')
   const tile = await pin(d, calendarHome)
   const p = d.page
@@ -411,6 +414,9 @@ test('the Calendar grid, clock and gears use the active appearance and track the
       panel.getByRole('button', { name: 'Calendar Settings' }).boundingBox(),
       panel.getByRole('button', { name: 'New Event' }).boundingBox(),
     ])
+    await expect
+      .poll(async () => (await panel.locator('.calendar-now').boundingBox())!.y - bounds!.y)
+      .toBeCloseTo(41.4, 1)
     expect(gear!.x - bounds!.x).toEqual(157)
     expect(plus!.x - gear!.x).toEqual(39.5)
     expect(gear!.y - bounds!.y).toEqual(213.5)

@@ -1,3 +1,4 @@
+import { actionEnabled } from './extensionButtons'
 import { hostOfGuest } from './windows'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
@@ -75,7 +76,7 @@ export async function extensionWindow(
   const { op, tabId } = request
   const popup = op === 'open'
   const path = popup ? (request.popup ?? item.popup) : item.options
-  if (!path) return
+  if (!path || (popup && !actionEnabled(ses, item.id, tabId))) return
   if (tabId !== undefined) {
     const guest = webContents.fromId(tabId)
     if (

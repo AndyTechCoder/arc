@@ -41,6 +41,7 @@ import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arc
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
 import {
   createWorkspace,
+  hiddenSpaceHeader,
   tabById,
   uid,
   validateWorkspace,
@@ -1639,4 +1640,94 @@ test('only the current Arc Dock choice selects one of the seven built-in icons',
     '<false/>',
   ])
     assert.equal(read(value).icon, undefined)
+})
+
+test('a single unnamed Space honors the optional header setting only when Arc preferences are selected', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.spaces.splice(0, 4)
+  container.spaceIDs.splice(1)
+  const space = container.spaces[1]
+  delete space.title
+  delete space.customInfo.iconType
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>showSpaceHeaderOnSingleUnnamedSpaces</key><true/></dict></plist>',
+  )
+  function restored(prefs = false) {
+    writeFileSync(file, JSON.stringify(sidebar))
+    const plan = read()
+    const first = plan.profiles.find((p) => p.summary.directory === 'Default')!
+    const staged = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [first.summary.id],
+      categories: prefs ? ['preferences'] : [],
+      reopen: false,
+    })
+    const data = combine(createWorkspace(), staged)
+    assert.equal(data.spaces.length, 1)
+    assert.equal(data.spaces[0].name, 'Space 1')
+    return hiddenSpaceHeader(data, data.spaces[0])
+  }
+  assert.equal(restored(), true)
+  assert.equal(restored(true), false)
+  space.customInfo.iconType = { emoji_v2: '🌵' }
+  assert.equal(restored(), false)
+  delete space.customInfo.iconType
+  space.title = 'Space 1'
+  assert.equal(restored(), false)
+})
+
+test('the Favorites invitation follows the original Profile, including a deliberate empty list', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.items.apps.childrenIds = []
+  container.items['work-apps'].childrenIds = []
+  writeFileSync(file, JSON.stringify(sidebar))
+  const run = (setting: string, prefs = true) => {
+    writeFileSync(
+      join(root, 'company.thebrowser.Browser.plist'),
+      '<plist version="1.0"><dict>' + setting + '</dict></plist>',
+    )
+    const plan = read()
+    const { data } = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: prefs ? ['profile'] : [],
+      reopen: false,
+    })
+    return data.profiles.map((p) => [p.favorites.length, p.dismissedFavorites])
+  }
+  const key = '<key>topAppsEmptyStateDismissedForProfiles</key>'
+  const custom = { custom: { _0: { directoryBasename: 'Profile 2' } } }
+  const packed = (v: unknown) =>
+    key + '<data>' + Buffer.from(JSON.stringify(v)).toString('base64') + '</data>'
+  assert.deepEqual(run(packed([custom])), [
+    [0, false],
+    [0, true],
+  ])
+  assert.deepEqual(run(packed([{ default: {} }, true, custom, false])), [
+    [0, true],
+    [0, false],
+  ])
+  assert.deepEqual(run(key + '<array/>'), [
+    [0, false],
+    [0, false],
+  ])
+  assert.deepEqual(run(key + '<array/>', false), [
+    [0, true],
+    [0, true],
+  ])
+  assert.deepEqual(run(packed([{}])), [
+    [0, true],
+    [0, true],
+  ])
+  assert.deepEqual(run('<key>topAppsEmptyStateDismissed</key><false/>'), [
+    [0, false],
+    [0, true],
+  ])
 })

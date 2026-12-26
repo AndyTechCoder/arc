@@ -24,6 +24,7 @@ import {
   MAX_PANES,
   newProfile,
   newSpace,
+  numberUnnamedSpaces,
   pageFor,
   profileFor,
   tabById,
@@ -62,6 +63,7 @@ export type ImportItem =
 
 export interface ImportSpace {
   arcSpaceId?: string
+  automaticName?: boolean
   name: string
   icon: string
   profile: string
@@ -466,7 +468,9 @@ export function readSidebar(
   const sharedFavorites = new Map<string, ImportItem[]>()
   for (const value of spaces) {
     const profile = profileKey(value.profile)
-    const space = reader.space(string(value.title ?? value.name), profile)
+    const label = string(value.title ?? value.name)
+    const space = reader.space(label, profile)
+    if (!title(label)) space.automaticName = true
     space.icon = iconFor(value)
     const source = originalSpace(value.id)
     if (source) space.arcSpaceId = source
@@ -580,6 +584,7 @@ function readLocalSidebar(data: Dict) {
     const profile = profiles.get(string(raw.profileId))
     if (!profile) throw Error('A Space in this file is missing its Profile.')
     const space = reader.space(title(raw.name), profile.name)
+    if (raw.automaticName === true) space.automaticName = true
     space.pinned = children(raw.pinned)
     space.today = children(raw.today)
     space.favorites = profile.favorites
@@ -736,6 +741,7 @@ export function importPlan(
       source.theme ?? themeList[data.spaces.length % themeList.length],
       source.icon,
     )
+    if (source.automaticName) space.automaticName = true
     if (plan.source === 'Arc sidebar' && source.arcSpaceId) space.arcSpaceId = source.arcSpaceId
     data.spaces.push(space)
     inserted.push(space.id)
@@ -759,6 +765,7 @@ export function importPlan(
     const tab = tabById(data, id)
     if (tab && target && target !== id) tab.referrerId = target
   }
+  numberUnnamedSpaces(data.spaces)
   return { inserted, imported }
 }
 

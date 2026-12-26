@@ -2,8 +2,10 @@ import { useLayoutEffect, useState, type FormEvent } from 'react'
 import {
   changeProfile,
   newProfile,
+  numberUnnamedSpaces,
   spaceById,
   removeSpace,
+  renameSpace,
   spaceIntoFolder,
 } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
@@ -44,6 +46,7 @@ export function moveSpaceAt(id: ID, to: number) {
     if (index < 0 || to < 0 || to >= spaces.length) return
     const [space] = spaces.splice(index, 1)
     spaces.splice(to, 0, space)
+    numberUnnamedSpaces(spaces)
   })
 }
 
@@ -51,7 +54,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
   const state = useUI()
   const space = state.data.spaces.find((s) => s.id === p.id)
   const destination = state.data.spaces.find((s) => s.id === p.to)
-  const [name, rename] = useState(space?.name ?? '')
+  const [name, rename] = useState(space?.automaticName ? '' : (space?.name ?? ''))
   const editing = p.action === 'rename'
   const removing = p.action === 'delete'
   const unavailable =
@@ -78,7 +81,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         : '')
   const primary = editing ? 'Rename' : removing ? 'Delete' : 'Export'
   async function finish() {
-    if (!space || (editing && !name.trim())) return
+    if (!space) return
     if (
       !editing &&
       (removing || space.profileId !== destination?.profileId) &&
@@ -92,7 +95,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
       const current = s.data.spaces.find((sp) => sp.id === p.id)
       if (!current) return
       if (editing) {
-        current.name = name.trim()
+        renameSpace(s.data, current.id, name)
         return
       }
       if (removing) {
@@ -125,13 +128,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
     if (exported) toast('Space turned into folder')
   }
   return (
-    <DialogSheet
-      variant={p.action}
-      title={title}
-      action={primary}
-      disabled={editing && !name.trim()}
-      onConfirm={finish}
-    >
+    <DialogSheet variant={p.action} title={title} action={primary} onConfirm={finish}>
       {editing ? (
         <input
           className="field"

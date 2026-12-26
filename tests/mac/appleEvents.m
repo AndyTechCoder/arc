@@ -420,8 +420,84 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// A synchronous AppKit confirmation runs its own modal loop. Drive just
+// the fixture's application panel there, without outside input permission.
+static NSDictionary *lastQuestion;
+static napi_value browserQuestion(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  napi_get_null(env, &result);
+  size_t count = 1;
+  char command[120] = {0};
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok) return result;
+  if (!count) {
+    if (!lastQuestion) return result;
+    NSData *encoded = [NSJSONSerialization dataWithJSONObject:lastQuestion options:0 error:nil];
+    if (encoded) napi_create_string_utf8(env, encoded.bytes, encoded.length, &result);
+    return result;
+  }
+  if (napi_get_value_string_utf8(env, arg, command, sizeof command, NULL) != napi_ok) return result;
+  NSString *action = [NSString stringWithUTF8String:command];
+  lastQuestion = nil;
+  __block int attempts = 0;
+  NSTimer *timer = [NSTimer timerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *timer) {
+    attempts++;
+    NSWindow *sheet = nil;
+    for (NSWindow *candidate in NSApp.windows) {
+      if (candidate.isVisible && [candidate.identifier isEqualToString:@"ArcBrowserMessage"]) {
+        sheet = candidate;
+        break;
+      }
+    }
+    if (!sheet || !sheet.isKeyWindow) {
+      if (attempts > 150) {
+        [timer invalidate];
+        if (sheet) [sheet cancelOperation:nil];
+      }
+      return;
+    }
+    [timer invalidate];
+    NSButton *choice = nil, *checkbox = nil;
+    NSString *primary = @"";
+    BOOL scroll = NO;
+    NSMutableArray *titles = [NSMutableArray array];
+    for (NSView *view in sheet.contentView.subviews) {
+      if ([view isKindOfClass:NSButton.class]) {
+        NSButton *button = (NSButton *)view;
+        [titles addObject:button.title];
+        if ([button.title isEqualToString:action]) choice = button;
+        if ([button.title isEqualToString:@"Don’t ask again"]) checkbox = button;
+        if ([button.keyEquivalent isEqualToString:@"\r"]) primary = button.title;
+      }
+      for (NSView *child in view.subviews)
+        if ([child isKindOfClass:NSScrollView.class]) scroll = YES;
+    }
+    lastQuestion = @{
+      @"title": sheet.title, @"buttons": titles, @"primary": primary,
+      @"attached": sheet.sheetParent ? @YES : @NO, @"scroll": scroll ? @YES : @NO,
+      @"fits": sheet.frame.size.height < sheet.screen.visibleFrame.size.height ? @YES : @NO
+    };
+    if (checkbox) [checkbox performClick:nil];
+    if (choice) [choice performClick:nil];
+    else if ([action isEqualToString:@"Return"] || [action isEqualToString:@"Escape"]) {
+      BOOL enter = [action isEqualToString:@"Return"];
+      NSString *key = enter ? @"\r" : @"\e";
+      NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+                            timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
+                            context:nil characters:key charactersIgnoringModifiers:key
+                            isARepeat:NO keyCode:enter ? 36 : 53];
+      if (![sheet performKeyEquivalent:event]) [sheet cancelOperation:nil];
+    } else [sheet cancelOperation:nil];
+  }];
+  [NSRunLoop.mainRunLoop addTimer:timer forMode:NSDefaultRunLoopMode];
+  [NSRunLoop.mainRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "browserQuestion", NAPI_AUTO_LENGTH, browserQuestion, NULL, &fn);
+  napi_set_named_property(env, exports, "browserQuestion", fn);
   napi_create_function(env, "pageQuestion", NAPI_AUTO_LENGTH, pageQuestion, NULL, &fn);
   napi_set_named_property(env, exports, "pageQuestion", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);

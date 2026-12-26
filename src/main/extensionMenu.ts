@@ -1,5 +1,6 @@
+import { askApplication } from './browserQuestions'
 import { hostOfGuest } from './windows'
-import { Menu, MenuItem, dialog, webContents } from 'electron'
+import { Menu, MenuItem, webContents } from 'electron'
 import { panelController } from './extensionPanels'
 import { extensionHost } from './extensionHost'
 import { extensionPageMenus } from './extensionPageMenus'
@@ -128,7 +129,7 @@ export async function extensionMenu(
     return null
   }
   if (choice === 'remove') {
-    const { response } = await dialog.showMessageBox(ctx.window, {
+    const { response } = await askApplication(ctx.window, {
       type: 'question',
       message: 'Remove “' + item.name + '”?',
       detail: item.unpacked

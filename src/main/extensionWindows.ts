@@ -1,10 +1,15 @@
 import { screen, webContents, type BaseWindow, type Session, type WebContents } from 'electron'
-import { webURL } from '../shared/urls'
+import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
-import { extensionHost, handleBrowserRequest } from './extensionHost'
+import {
+  extensionHost,
+  handleBrowserRequest,
+  addExtensionMethod,
+  selectedExtensionProfile,
+} from './extensionHost'
 import { restoreFrame, type Reopening } from './windowSession'
 import { fromGuest, hostOfGuest, send, windows, type WindowContext } from './windows'
 
@@ -212,6 +217,52 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     const highlight = bindTabMethods(ses, candidates, owner, change, (context, guest) =>
       openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id),
     )
+    addExtensionMethod(ses, 'search.query', async (extension, raw) => {
+      if (
+        !Array.isArray(extension.manifest.permissions) ||
+        !extension.manifest.permissions.includes('search')
+      )
+        throw Error('This extension needs the search permission.')
+      const { tabId, disposition, text } = (raw ?? {}) as chrome.search.QueryInfo
+      if (typeof text !== 'string' || !text.length) throw Error('Empty text parameter.')
+      if (text.length > 65536) throw Error('Search text is too long.')
+      if (tabId !== undefined && disposition !== undefined)
+        throw Error("Cannot set both 'disposition' and 'tabId'.")
+      if (disposition !== undefined && !['CURRENT_TAB', 'NEW_TAB', 'NEW_WINDOW'].includes(disposition))
+        throw Error('Invalid search disposition.')
+      const profile = ctx.shared.data.profiles.find((p) => p.id === profileId)
+      // Use the selected engine with the entire query as literal text.
+      // An address-looking term must not turn into a direct navigation.
+      const url = profile && searchURL(text, profile)
+      if (!url) throw Error('Missing default search provider.')
+      if (disposition === 'NEW_WINDOW') {
+        await createWindow({ url })
+        return
+      }
+      if (disposition === 'NEW_TAB') {
+        await createTab({ url, active: true })
+        return
+      }
+      const target = owner()
+      const current = target && selectedExtensionProfile(target, profileId)
+      const tab =
+        tabId === undefined
+          ? current && store.getActiveTabFromWindow(target.window)
+          : Number.isSafeInteger(tabId) && store.getTabById(tabId)
+      if (!tab && tabId === undefined && current) {
+        await createTab({ url, windowId: target.window.id, active: true })
+        return
+      }
+      if (
+        !tab ||
+        tab.isDestroyed() ||
+        tab.session !== ses ||
+        !store.tabs.has(tab) ||
+        fromGuest(tab)?.shared !== ctx.shared
+      )
+        throw Error(tabId === undefined ? 'No active browser.' : 'No such tab in this Profile.')
+      await tab.loadURL(url)
+    })
     store.on('window-added', (win) => {
       const id = win.id
       if (win.isFocused()) store.lastFocusedWindowId = id

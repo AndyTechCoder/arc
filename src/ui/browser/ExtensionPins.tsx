@@ -25,11 +25,12 @@ function Pins({
   return items.map((item) => (
     <IconButton
       label={item.name}
-      data-tip={undefined}
+      data-tip={icon.hint(item)}
+      aria-disabled={icon.disabled(item)}
       className="extension-pin"
       key={item.id}
       onContextMenu={(e) => extensionMenu(e, profile.id, item, tabId)}
-      onClick={(e) => runExtension(profile.id, item, e.currentTarget, tabId)}
+      onClick={(e) => !icon.disabled(item) && runExtension(profile.id, item, e.currentTarget, tabId)}
     >
       {icon(item, size)}
     </IconButton>

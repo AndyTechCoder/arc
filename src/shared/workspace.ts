@@ -204,6 +204,44 @@ export function spaceById(data: Workspace, id: ID) {
   return data.spaces.find((s) => s.id === id) ?? data.spaces[0]
 }
 
+export function renameSpace(data: Workspace, id: ID, text: string) {
+  const index = data.spaces.findIndex((s) => s.id === id)
+  const space = data.spaces[index]
+  if (!space) return
+  const name = text.trim()
+  if (name) delete space.automaticName
+  else space.automaticName = true
+  space.name = name || 'Space ' + (index + 1)
+}
+
+// Only generated labels follow the current order. Replace the row instead
+// of mutating the source workspace when appending an imported sidebar.
+export function numberUnnamedSpaces(spaces: Space[]) {
+  for (const [i, space] of spaces.entries()) {
+    if (!space.automaticName) continue
+    const name = 'Space ' + (i + 1)
+    if (space.name !== name) spaces[i] = { ...space, name }
+  }
+}
+
+export function optionalSpaceHeader(data: Workspace, space: Space) {
+  return data.spaces.length === 1 && space.automaticName === true && !space.icon
+}
+
+export function hiddenSpaceHeader(data: Workspace, space: Space) {
+  return optionalSpaceHeader(data, space) && !data.settings.showSingleSpaceHeader
+}
+
+// A collapsed state can arrive from an imported layout or another window.
+// With no disclosure button every pin must still be reachable.
+export function pinsCollapsed(
+  data: Workspace,
+  space: Space,
+  layout?: { collapsed?: Record<ID, boolean> },
+) {
+  return !hiddenSpaceHeader(data, space) && (layout?.collapsed?.[space.id] ?? space.collapsed)
+}
+
 export function profileFor(data: Workspace, space: Space, options?: { mode: Mode; profileId?: ID }) {
   // A Little Arc owns its Profile even if its original Space is reassigned.
   const independent = options?.mode === 'little' && data.profiles.find((p) => p.id === options.profileId)
@@ -276,7 +314,7 @@ export function tabsIn(
 ) {
   const ids = [
     ...(includeFavorites ? profileFor(data, space).favorites : []),
-    ...(visibleOnly && (layout?.collapsed[space.id] ?? space.collapsed)
+    ...(visibleOnly && pinsCollapsed(data, space, layout)
       ? []
       : descendants(data, space.pinned, visibleOnly, layout)),
     ...space.today,
@@ -776,6 +814,7 @@ export function spaceIntoFolder(data: Workspace, sourceId: ID, destinationId: ID
   if (data.settings.defaultLittleSpace === sourceId) data.settings.defaultLittleSpace = destinationId
   for (const route of data.settings.routes) if (route.target === sourceId) route.target = destinationId
   data.spaces.splice(data.spaces.indexOf(source), 1)
+  numberUnnamedSpaces(data.spaces)
   return folder.id
 }
 
@@ -784,6 +823,7 @@ export function removeSpace(data: Workspace, id: ID) {
   if (!space || data.spaces.length === 1) return false
   for (const child of [...space.today, ...space.pinned]) closeItem(data, child, id, 'removed')
   data.spaces.splice(data.spaces.indexOf(space), 1)
+  numberUnnamedSpaces(data.spaces)
   if (data.lastSpaceId === id) data.lastSpaceId = data.spaces[0].id
   if (data.settings.defaultSpace === id) delete data.settings.defaultSpace
   if (data.settings.defaultLittleSpace === id) delete data.settings.defaultLittleSpace

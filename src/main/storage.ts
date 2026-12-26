@@ -48,6 +48,34 @@ export class WorkspaceStore {
   private warned = false
   onWriteError?: (error: unknown) => void
   onSidebarChange?: () => void
+  private profileObservers = new Map<ID, Set<(profile: Workspace['profiles'][number]) => void>>()
+
+  watchProfile(id: ID, callback: (profile: Workspace['profiles'][number]) => void) {
+    const observers = this.profileObservers.get(id) ?? new Set()
+    this.profileObservers.set(id, observers)
+    observers.add(callback)
+    return () => observers.delete(callback)
+  }
+
+  private notifyProfiles(previous: Workspace['profiles']) {
+    const next = this.data.profiles
+    if (previous === next || !this.profileObservers.size) return
+    for (const profile of next) {
+      const observers = this.profileObservers.get(profile.id)
+      if (!observers?.size || previous.includes(profile)) continue
+      // Only committed snapshots reach observers. A worker cannot delay
+      // validation, affect the accepted revision or abort publication.
+      queueMicrotask(() => {
+        for (const callback of observers) {
+          try {
+            callback(profile)
+          } catch (error) {
+            console.warn('Profile observer failed.', error)
+          }
+        }
+      })
+    }
+  }
 
   constructor(directory?: string, initial = createWorkspace()) {
     this.data = initial
@@ -102,6 +130,7 @@ export class WorkspaceStore {
   // sender retries against the latest tree instead of overwriting other edits.
   commit(revision: number, patches: Patch[]) {
     if (revision !== this.revision) return this.snapshot()
+    const previousProfiles = this.data.profiles
     try {
       const next = applyWorkspacePatches(this.data, patches)
       this.validation.check(next, this.data, patches)
@@ -117,6 +146,7 @@ export class WorkspaceStore {
       }
     }
     this.revision++
+    this.notifyProfiles(previousProfiles)
     if (
       this.onSidebarChange &&
       patches.some((p) => !p.path.length || ['items', 'spaces'].includes(String(p.path[0])))
@@ -137,8 +167,10 @@ export class WorkspaceStore {
     this.backups.save(this.data, 'restore')
     atomicWrite(this.file + '.bak', JSON.stringify(this.data))
     atomicWrite(this.file, JSON.stringify(replacement))
+    const previousProfiles = this.data.profiles
     this.data = replacement
     this.revision++
+    this.notifyProfiles(previousProfiles)
     this.onSidebarChange?.()
     this.dirty = false
     this.backedUp = true
@@ -156,8 +188,10 @@ export class WorkspaceStore {
     this.backup()
     const encoded = JSON.stringify(next)
     atomicWrite(this.file, encoded)
+    const previousProfiles = this.data.profiles
     this.data = next
     this.revision++
+    this.notifyProfiles(previousProfiles)
     this.dirty = false
     this.backedUp = true
   }

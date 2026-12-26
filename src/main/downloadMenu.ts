@@ -1,4 +1,5 @@
-import { clipboard, dialog, shell } from 'electron'
+import { askApplication } from './browserQuestions'
+import { clipboard, shell } from 'electron'
 import { basename } from 'node:path'
 import { downloadItems } from '../shared/downloadMenu'
 import { webURL } from '../shared/urls'
@@ -37,7 +38,7 @@ export async function downloadMenu(ctx: WindowContext, id: string) {
     case 'trash': {
       if (!data.fileVersion) return
       await checkDownload(ctx, data)
-      const { response } = await dialog.showMessageBox(ctx.window, {
+      const { response } = await askApplication(ctx.window, {
         type: 'warning',
         message: 'Move “' + basename(data.path) + '” to the Trash?',
         detail:

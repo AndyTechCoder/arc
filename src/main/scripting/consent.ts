@@ -1,5 +1,6 @@
+import { askApplicationSync } from '../browserQuestions'
 import { focusedHost } from '../desktopFrame'
-import { dialog, Menu, type MenuItemConstructorOptions } from 'electron'
+import { Menu, type MenuItemConstructorOptions } from 'electron'
 
 // Only a deliberate action in the native menu can enable this for the
 // running browser. No persisted setting or renderer command can enable it.
@@ -20,7 +21,7 @@ export function javascriptMenuItem(): MenuItemConstructorOptions {
       if (permitted) permitted = false
       else if (win)
         permitted =
-          dialog.showMessageBoxSync(win, {
+          askApplicationSync(win, {
             type: 'warning',
             message: 'Allow JavaScript from Apple Events?',
             detail:

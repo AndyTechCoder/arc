@@ -4,6 +4,8 @@ import {
   combine,
   createWorkspace,
   newFolder,
+  hiddenSpaceHeader,
+  renameSpace,
   newProfile,
   openTab,
   tabById,
@@ -207,4 +209,24 @@ test('local pages in mixed folders stay in their Profile when a shared parent mo
   assert.equal(next.items[local.id], data.items[local.id])
   assert.deepEqual(changes(data, next).removed, [pin.pages[0].id])
   validateWorkspace(next)
+})
+
+test('unnamed Spaces keep their identity on a second Mac while header visibility stays local', () => {
+  const first = createWorkspace()
+  first.spaces.pop()
+  first.spaces[0].icon = ''
+  renameSpace(first, first.lastSpaceId, '')
+  first.settings.showSingleSpaceHeader = true
+  function remote() {
+    return live(readReplica(JSON.parse(JSON.stringify(edited({}, {}, project(first), a)))))
+  }
+  const second = materialize(createWorkspace(), remote())
+  assert.equal(second.spaces[0].name, 'Space 1')
+  assert.equal(hiddenSpaceHeader(second, second.spaces[0]), true)
+  assert.equal(hiddenSpaceHeader(first, first.spaces[0]), false)
+  renameSpace(first, first.lastSpaceId, 'Space 1')
+  const named = materialize(second, remote())
+  assert.equal(named.spaces[0].name, 'Space 1')
+  assert.equal(hiddenSpaceHeader(named, named.spaces[0]), false)
+  assert.deepEqual(project(named), project(first))
 })

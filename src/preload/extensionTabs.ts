@@ -6,9 +6,14 @@ import { contextBridge, ipcRenderer } from 'electron'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
+  buttonIcon: (details: unknown) => Promise<void>
+  buttonPopup: (options?: chrome.action.OpenPopupOptions) => Promise<void>
+  buttonChanged: Signal
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
   visited: Signal
@@ -131,6 +136,110 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.search && manifest.permissions?.includes('search')) {
+    Object.assign(chrome.search, {
+      Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
+      query: (options: chrome.search.QueryInfo, callback?: () => void) =>
+        invoke(api.searchQuery(options), callback),
+    })
+  }
+  if (manifest.manifest_version === 3 && manifest.action && chrome.action) {
+    type Done = (value: unknown) => void
+    const toggle = (op: string) => (id?: number | Done, callback?: Done) =>
+      typeof id === 'function' ? invoke(api.button(op), id) : invoke(api.button(op, id), callback)
+    const get = (op: string) => (details?: chrome.action.TabDetails | Done, callback?: Done) =>
+      typeof details === 'function'
+        ? invoke(api.button(op), details)
+        : invoke(api.button(op, details?.tabId), callback)
+    // Let Chromium parse CSS colors in both a worker and a document.
+    // Two distinct starting colors distinguish invalid input from black.
+    function components(input: unknown) {
+      if (typeof input !== 'string' || input.length > 256) return input
+      const context = new OffscreenCanvas(1, 1).getContext('2d')
+      if (!context) return input
+      context.fillStyle = '#010101'
+      context.fillStyle = input
+      const parsed = context.fillStyle
+      context.fillStyle = '#020202'
+      context.fillStyle = input
+      if (context.fillStyle !== parsed) return null
+      context.fillRect(0, 0, 1, 1)
+      return [...context.getImageData(0, 0, 1, 1).data]
+    }
+    const set =
+      (op: string, key: string) =>
+      (details: Record<string, unknown> & { tabId?: number }, callback?: Done) => {
+        const value = details[key]
+        return invoke(
+          api.button(op, details.tabId, key === 'color' ? components(value) : value),
+          callback,
+        )
+      }
+    async function setIcon(details: chrome.action.TabIconDetails) {
+      const { tabId, path, imageData } = details
+      if (!imageData) {
+        if (!path) throw Error('Expected an icon path or ImageData.')
+        return api.buttonIcon({ tabId, path })
+      }
+      if (path) throw Error('Specify either path or imageData.')
+      let pixels = 0
+      async function encode(image: ImageData) {
+        if (
+          !(image instanceof ImageData) ||
+          image.width < 1 ||
+          image.height < 1 ||
+          image.width > 512 ||
+          image.height > 512 ||
+          (pixels += image.width * image.height) > 524288
+        )
+          throw Error('Invalid icon image.')
+        const canvas = new OffscreenCanvas(image.width, image.height)
+        const context = canvas.getContext('2d')
+        if (!context) throw Error('Cannot draw this icon.')
+        context.putImageData(image, 0, 0)
+        const blob = await canvas.convertToBlob({ type: 'image/png' })
+        return new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result))
+          reader.onerror = () => reject(Error('Failed to read extension image.'))
+          reader.readAsDataURL(blob)
+        })
+      }
+      if (imageData instanceof ImageData)
+        return api.buttonIcon({ tabId, imageData: await encode(imageData) })
+      const sizes = Object.entries(imageData)
+      if (!sizes.length || sizes.length > 16) throw Error('Invalid icon sizes.')
+      const encoded: Record<string, string> = {}
+      for (const [size, image] of sizes) {
+        if (!/^[1-9][0-9]{0,2}$/.test(size)) throw Error('Invalid icon size.')
+        encoded[size] = await encode(image)
+      }
+      return api.buttonIcon({ tabId, imageData: encoded })
+    }
+    Object.assign(chrome.action, {
+      enable: toggle('enable'),
+      disable: toggle('disable'),
+      isEnabled: toggle('isEnabled'),
+      getUserSettings: (callback?: Done) => invoke(api.button('getUserSettings'), callback),
+      onUserSettingsChanged: event(api.buttonChanged),
+      openPopup: (options?: chrome.action.OpenPopupOptions | Done, callback?: Done) =>
+        typeof options === 'function'
+          ? invoke(api.buttonPopup(), options)
+          : invoke(api.buttonPopup(options), callback),
+      getTitle: get('getTitle'),
+      setTitle: set('setTitle', 'title'),
+      getPopup: get('getPopup'),
+      setPopup: set('setPopup', 'popup'),
+      getBadgeText: get('getBadgeText'),
+      setBadgeText: set('setBadgeText', 'text'),
+      getBadgeTextColor: get('getBadgeTextColor'),
+      setBadgeTextColor: set('setBadgeTextColor', 'color'),
+      getBadgeBackgroundColor: get('getBadgeBackgroundColor'),
+      setBadgeBackgroundColor: set('setBadgeBackgroundColor', 'color'),
+      setIcon: (details: chrome.action.TabIconDetails, callback?: Done) =>
+        invoke(setIcon(details), callback),
+    })
+  }
   if (chrome.contextMenus && manifest.permissions?.includes('contextMenus')) {
     type Key = string | number
     type Handler = NonNullable<chrome.contextMenus.CreateProperties['onclick']>
@@ -267,12 +376,21 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    button: (op: string, tab?: number, value?: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'browserAction.state', op, tab, value),
+    buttonIcon: (details: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'browserAction.setIcon', details),
+    buttonPopup: (options?: chrome.action.OpenPopupOptions) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'browserAction.openPopup', options),
+    buttonChanged: signal('action.onUserSettingsChanged'),
     editMenu: (op: string, id?: string | number, settings?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
     detectLanguage: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    searchQuery: (query: chrome.search.QueryInfo) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
     getVisits: (details: chrome.history.Url) =>

@@ -1588,8 +1588,47 @@ The page, frame, selected text and link or media target come from the actual nat
 [The Mac Dock observation](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#the-app-icon-on-the-app-arc-11741-victors-arc-22-nov-2026) identifies `currentAppIconName = arc.schoolbook`. The English labels in 1.178.2 give the spelling and case of the seven icon names. The other six use that same namespace here. The switch reads just the current choice. Unknown values leave the local choice in place. The selected drawing is already part of the build. No path, image, Finder metadata or code is imported.
 
 [Apple’s Dock tile plug-in](https://developer.apple.com/documentation/appkit/nsdocktileplugin) runs in a system process. The [Info.plist key](https://developer.apple.com/documentation/bundleresources/information-property-list/nsdocktileplugin) names a signed, universal AppKit bundle in Contents/PlugIns. It reads a single integer from the packaged app’s defaults and draws an embedded alternate, leaving the original tile to macOS for zero or an unknown value. A change notification has no payload. Tests load the plug-in, exercise it with a stand-in tile and check the package signatures. Finder still shows the original drawing. The app never writes custom icon metadata to its own signed bundle.
+
+### 0.29.0 · Extension actions
+
+The [Chrome action API](https://developer.chrome.com/docs/extensions/reference/api/action) and its [Chromium implementation](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/extensions/api/extension_action/extension_action_api.cc) distinguish the extension’s defaults from a tab’s overrides. Chrome also distinguishes a blank badge from a cleared tab override. The extension host alone returned success for enable and disable operations, always returned a pinned action and discarded Manifest V3 canvas drawings.
+
+A real extension worker now changes its action on a page, sends a drawing from an OffscreenCanvas and receives the pin and unpin events. Tests check the live badge colors, enabled state, title, icon and popup. A new document clears local overrides. A same-document change keeps them. A disabled action can still be managed from its context menu. This does not implement declarative content rules. The icon path accepts up to 16 ImageData sizes with at most 512 pixels on a side and 524,288 pixels in all.
+
+### 0.29.0 · Searches from extensions
+
+[Chrome’s search API](https://developer.chrome.com/docs/extensions/reference/api/search) and [the browser implementation](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/extensions/api/search/search_api.cc) use the default provider for the entire query. An extension that declares `search` can display results in the current tab, a specific tab, a new tab or a separate browser window. A tab ID cannot be combined with a disposition. A URL-shaped query still goes to the search engine. The integration tests select a local custom default, send an accented query with an ampersand, and check a worker callback when the target belongs to another Profile.
+
+### 0.29.0 · One unnamed Space
+
+[Arc 1.171 measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#one-space-arc-1171-static) and Arc 1.178.2’s “Show Space Header” and “Hide Space Header” menu titles distinguish an untitled Space with no icon from a named Space or one with an icon. The switch remembers that difference and reads `showSpaceHeaderOnSingleUnnamedSpaces` with Arc preferences.
+
+With the sidebar address field visible, the line dividing Today sits 54.5 pt below the Favorites or address field when the header is shown. With the header hidden, the gaps measure 18.5 pt below Favorites and 15.5 pt below the address field. Each pinned row adds 41 pt. The first Today row begins 11.5 pt below the line. The tests exercise each combination and a folded section restored from disk. A hidden header always leaves its pins accessible.
+
+### 0.29.0 · Website questions on Intel Tahoe
+
+In the [standalone Cocoa check](https://github.com/AndyTechCoder/arc/actions/runs/51921736879), AppKit created a panel, attached it to a window and focused its response field. The system alert on the same Mac blocked inside `NSAlert.init` while decoding the system nib. This reproduces the problem on the hosted macOS 26 Intel image without Electron. It does not establish that every Mac has this issue.
+
+On Intel macOS 26 the browser builds its attached panel directly with AppKit controls. The prompt still belongs to the page that opened it. Closing, replacing or navigating away from that document cancels the response. Both implementations use the same test for the displayed origin, editor focus, selection, Return, Escape, repeated questions, a long scrolling message and a Unicode response.
+
+### 0.30.0 · Command Bar folder destinations
+
+[Observed in Arc 1.174.3](https://github.com/crabrowser/cra/issues/1040), Open and Pin to show the Space, ancestor folders and final name separately. A plain parent name lists that folder. The Pin action appends to the destination and follows the running tab to its new Space. An explicit [Pin to search](https://github.com/crabrowser/cra/issues/2798) offers the full list below the literal search. The matching rules for a misspelled word, a path prefix or a name with accents are estimates.
+
+The tests cover an open page and a live Peek, 363 folders, a jump to the last row, scrolling away from the highlighted option, then narrowing to a nested destination. The scrolling list keeps its active accessibility option mounted and a 50 pt row pitch. The folder query stays out of online search suggestions.
+
+### 0.30.0 · Favorites invitation
+
+Closing the [empty Favorites card](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#favorites-empty-state-arc-1171-live-3-nov-issue-157) writes `topAppsEmptyStateDismissedForProfiles`. This is a separate choice from removing the last Favorite. The switch reads it with the other Profile preferences. The supported list and map encodings are estimates tested on synthetic property lists. The old single value applies only to Default. A missing or unreadable preference leaves the previous behavior in place for empty Profiles.
+
 ### 0.30.0 · Website alerts and confirmations
 
 [Electron’s JavaScript dialog handler](https://github.com/electron/electron/blob/v45.8.2/lib/browser/api/web-contents.ts) normally opens a message box, which [creates an NSAlert on macOS](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/message_box_mac.mm). The browser keeps Chromium’s `alert` and `confirm` entry points and presents their requests through the same attached sheet as a prompt. This gives the three APIs a shared origin label and suppression choice. Only a text prompt has an editor.
 
 The per-guest adapter depends on the internal `-run-dialog` and `-cancel-dialogs` events in Electron 45. Recheck both on upgrades. The browser test leaves DevTools dialogs unanswered so it sees the actual sheet. It exercises all three questions in one task, checks the JavaScript return types, then navigates and checks the new document can ask again. These tests cover active documents, a same-origin frame, a restricted document and a background tab.
+
+### 0.30.0 · Audio after an interrupted Cast
+
+[Chromium’s Opus encoder](https://github.com/chromium/chromium/blob/main/media/audio/audio_opus_encoder.cc) bases output time on the first input timestamp and a count of the samples encoded. A pause in capture can leave every later packet outside the sender’s 800 ms window, even while video continues. The sender now remembers where the audio timeline skips so packets already in the encoder keep their old times and later packets return to the live video clock.
+
+The loopback test interrupts capture for 1.2 seconds without stopping the track. It checks continuous delivery before and after the gap, the jump on the 48 kHz RTP clock and decoded sound from the recovered packets. Unit tests also cover an interruption halfway through a packet, an input clock reset, a backed-up encoder and rounding with 128-sample inputs.

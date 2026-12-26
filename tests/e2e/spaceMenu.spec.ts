@@ -995,3 +995,75 @@ test('Clear holds its pressed tone off the word, cancels outside and keeps the d
   expect((await line.boundingBox())!.width).toBe(long)
   expect((await host.boundingBox())!.width).toBe(full)
 })
+
+for (const favorites of [false, true])
+  for (const pinned of [false, true])
+    test(
+      'a single unnamed Space aligns Today with favorites=' + favorites + ' and pins=' + pinned,
+      async ({ desktop: d }, info) => {
+        const data = createWorkspace()
+        data.onboarded = true
+        data.settings.animations = false
+        data.settings.devLocalhost = false
+        data.settings.toolbar = false
+        data.items = {}
+        data.spaces.pop()
+        data.profiles[0].dismissedFavorites = true
+        const space = data.spaces[0]
+        space.automaticName = true
+        space.icon = ''
+        space.name = 'Space 1'
+        space.pinned = []
+        space.today = []
+        space.collapsed = true
+        const spaceId = space.id
+        if (favorites) openTab(data, d.url + '?favorite', { spaceId, zone: 'favorites' }, 'Saved', false)
+        if (pinned) openTab(data, d.url + '?kept', { spaceId, zone: 'pinned' }, 'Kept', false)
+        openTab(data, d.url, { spaceId, zone: 'today' })
+        await d.shutdown()
+        await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+        await d.launch()
+        await d.ready('Hotel de Russie')
+        async function geometry(shown: boolean, folded = false) {
+          const p = d.page
+          await expect(p.locator('.space-heading')).toHaveCount(shown ? 1 : 0)
+          await expect(p.locator('.pinned .side-row')).toHaveCount(pinned && !folded ? 1 : 0)
+          const offset = (shown ? 54.5 : favorites ? 18.5 : 15.5) + (pinned && !folded ? 41 : 0)
+          const layout = () =>
+            p.evaluate((hasFavorites) => {
+              const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+              const divider = box('.space-list .rule')
+              const line = divider.top + divider.height / 2 - 0.5
+              return [
+                line - box(hasFavorites ? '.favorites' : '.sidebar .address').bottom,
+                box('.new-tab').top - line,
+              ]
+            }, favorites)
+          await expect.poll(layout).toEqual([offset, 11.5])
+        }
+        await geometry(false)
+        if (pinned && favorites) await d.snap(info.outputPath('single-unnamed.png'))
+        await pick(d, d.page.locator('.space-deck'), ['Show Space Header'])
+        await geometry(true, true)
+        if (pinned) {
+          await d.page.locator('.collapse-space').click()
+          await geometry(true)
+        }
+        await pick(d, d.page.locator('.space-heading'), ['Hide Space Header'])
+        await geometry(false)
+        if (pinned || favorites) return
+        await pick(d, d.page.locator('.space-deck'), ['Rename Space…'])
+        const input = d.page.getByLabel('Space name', { exact: true })
+        await expect(input).toHaveValue('')
+        await input.fill('Space 1')
+        await input.press('Enter')
+        await geometry(true)
+        await d.restart()
+        await geometry(true)
+        await d.page.locator('.space-name').click()
+        const edit = d.page.getByLabel('Space name', { exact: true })
+        await edit.fill('')
+        await edit.press('Enter')
+        await geometry(false)
+      },
+    )

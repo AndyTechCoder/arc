@@ -4,6 +4,9 @@ import { produce } from 'immer'
 import {
   createWorkspace,
   makeFolder,
+  renameSpace,
+  removeSpace,
+  tabsIn,
   openTab,
   tabById,
   combine,
@@ -84,4 +87,29 @@ test('turn a Space into a folder without losing nested pins, split weights or ro
   )
   assert.equal(activePage(split).home?.url, activePage(first).url)
   validateWorkspace(next)
+})
+
+test('only generated Space numbers follow the list and a hidden disclosure cannot trap pins', () => {
+  const data = createWorkspace()
+  const [first, other] = data.spaces
+  other.icon = ''
+  renameSpace(data, other.id, ' ')
+  assert.equal(other.name, 'Space 2')
+  const pin = openTab(data, 'https://example.com/', { spaceId: other.id, zone: 'pinned' })
+  other.collapsed = true
+  const menu = () =>
+    spaceMenu(data, data.spaces.at(-1)!, 'sidebar').find((i) => i.id === 'toggleHeader')?.label
+  assert.equal(menu(), undefined)
+  assert.deepEqual(tabsIn(data, other, true), [])
+  assert.equal(removeSpace(data, first.id), true)
+  const only = data.spaces[0]
+  assert.equal(only.name, 'Space 1')
+  assert.equal(menu(), 'Show Space Header')
+  assert.deepEqual(tabsIn(data, only, true), [pin.id])
+  data.settings.showSingleSpaceHeader = true
+  assert.equal(menu(), 'Hide Space Header')
+  assert.deepEqual(tabsIn(data, only, true), [])
+  renameSpace(data, only.id, 'Space 1')
+  assert.equal(only.automaticName, undefined)
+  assert.equal(menu(), undefined)
 })

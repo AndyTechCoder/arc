@@ -1,6 +1,7 @@
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { taskDocument } from './guestInfo'
+import { actionEnabled } from './extensionButtons'
 import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
 import { ExtensionPanelView } from './extensionPanelView'
@@ -238,6 +239,7 @@ class Panels {
     return this.library.get<Record<string, boolean>>(this.actionKey, {})[id] === true
   }
   action(ctx: WindowContext, id: string, tabId: number, direct = false) {
+    if (!direct && !actionEnabled(this.ses, id, tabId)) return true
     if (!allowsPanel(this.ses.extensions.getExtension(id))) return false
     const ext = this.available(ctx, id, tabId)
     if (!ext || !(direct || this.behavior(id))) {

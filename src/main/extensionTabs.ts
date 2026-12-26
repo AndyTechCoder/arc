@@ -1,6 +1,7 @@
 import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
 import type { Requests } from '../shared/bridge'
+import { resetActionTab } from './extensionButtons'
 import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById } from '../shared/workspace'
 import { moveLiveTabs } from './standalone'
@@ -364,6 +365,7 @@ export function registerExtensionTab(
     })
   })
   guest.on('did-navigate', () => {
+    resetActionTab(ses, guest.id)
     slot.detecting?.finish()
     delete slot.language
   })

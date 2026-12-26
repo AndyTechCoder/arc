@@ -26,6 +26,7 @@ import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
 import {
   activePage,
+  hiddenSpaceHeader,
   duplicate,
   locate,
   makeFolder,
@@ -779,6 +780,7 @@ export function execute(binding: string) {
       break
     case 'expandPins':
     case 'collapsePins':
+      if (hiddenSpaceHeader(state.data, space)) break
       update((s) => {
         s.layout.collapsed[space.id] = id === 'collapsePins'
       })

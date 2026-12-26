@@ -1,4 +1,5 @@
 import { BrowserWindow, type Session } from 'electron'
+import type { ActionDetails } from '../shared/extensionActions'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import type { WindowContext } from './windows'
 
@@ -29,9 +30,15 @@ type ExtensionCaller = { extension: Electron.Extension } & (
 // Adapt the pinned host implementation here. Its public API has no entry
 // points for action menus, binding a command or dispatching its event.
 export function extensionHost(ses: Session) {
+  type Button = ActionDetails & {
+    icon?: unknown
+    tabs: Record<number, ActionDetails & { icon?: unknown }>
+  }
   type Host = {
     ctx?: {
       store: {
+        getCurrentWindow(): Electron.BaseWindow | undefined
+        getWindowById(id: number): Electron.BaseWindow | undefined
         getActiveTabFromWindow(win: Electron.BaseWindow): Electron.WebContents | undefined
         on(event: 'active-tab-changed', callback: () => void): void
         on(event: 'window-added', callback: (win: Electron.BaseWindow) => void): void
@@ -57,7 +64,14 @@ export function extensionHost(ses: Session) {
         sendEvent(id: string, event: string, ...args: unknown[]): void
       }
     }
-    api?: { commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> } }
+    api?: {
+      commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> }
+      browserAction?: {
+        actionMap: Map<string, Button>
+        getAction(id: string): Button
+        onUpdate(): void
+      }
+    }
   }
   return ElectronChromeExtensions.fromSession(ses) as unknown as Host | undefined
 }

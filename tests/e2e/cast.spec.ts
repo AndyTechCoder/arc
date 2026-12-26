@@ -58,7 +58,7 @@ import { room } from '../fixtures/castRoom'
 test('a real tab casts pictures and sound to a local test receiver and releases the source on Stop', async ({
   desktop: d,
 }, info) => {
-  const tv = await room(-3000)
+  const tv = await room(-3000, 1200)
   try {
     await d.shutdown()
     await d.launch(tv.entry)
@@ -109,6 +109,21 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     await expect.poll(() => tv.frames.video.length).toBeGreaterThan(2)
     await expect.poll(() => tv.frames.audio.length, { message: 'First Opus packet' }).toBeGreaterThan(0)
     await expect.poll(() => tv.frames.audio.length, { message: 'Continuous audio' }).toBeGreaterThan(15)
+    // The test capture stops supplying audio for longer than the sender's
+    // 800 ms stale-packet limit. Recovered sound must rejoin live video.
+    const rejoined = () =>
+      tv.audioTimes.findIndex((v, i, a) => {
+        if (i === 0) return false
+        const elapsed = (v - a[i - 1]) >>> 0
+        return elapsed > 48000 && elapsed < 48000 * 10
+      })
+    await expect.poll(rejoined, { message: 'Opus resumes on the live timeline' }).toBeGreaterThan(0)
+    const recovered = rejoined()
+    await expect
+      .poll(() => tv.frames.audio.length - recovered, {
+        message: 'Continuous audio after the interruption',
+      })
+      .toBeGreaterThan(15)
     await d.open(d.url + 'next')
     await d.ready('Italian Gardens')
     await expect(stop).toBeVisible()
@@ -159,7 +174,10 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
         sound.close()
         return { pixel, peak }
       },
-      { key: video.toString('base64'), audio: tv.frames.audio.map((data) => data.toString('base64')) },
+      {
+        key: video.toString('base64'),
+        audio: tv.frames.audio.slice(recovered).map((data) => data.toString('base64')),
+      },
     )
     expect(decoded.pixel[1]).toBeGreaterThan(180)
     expect(decoded.pixel[0]).toBeLessThan(64)
