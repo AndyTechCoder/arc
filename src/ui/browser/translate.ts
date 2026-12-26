@@ -70,7 +70,7 @@ class Engine {
       this.worker.postMessage({ name, id, args }, transfer)
     })
   }
-  async process({ from, to }: Session, lines: string[]) {
+  async process({ from, to }: Pick<Session, 'from' | 'to'>, lines: string[]) {
     const models = translationRoute(from, to)
     if (!models.length) throw Error('Language pair unavailable')
     if (!this.loaded) {
@@ -99,6 +99,19 @@ class Engine {
     if (translated.length !== lines.length) throw Error('Incomplete result')
     return translated.map(({ target }) => target.text.trim())
   }
+}
+
+// A selection must not share the page's pending job or update its DOM.
+// Release model memory on every change of language or dismissal.
+export function translateText(text: string, from: string, to: string) {
+  const engine = new Engine()
+  const lines = text.split(/(\n+)/)
+  const segments = lines.filter((line) => line.trim())
+  const result = engine.process({ from, to }, segments).then((values) => {
+    let index = 0
+    return lines.map((line) => (line.trim() ? values[index++] : line)).join('')
+  })
+  return { result, dispose: () => engine.dispose() }
 }
 
 export function disposeTranslation(id: string) {

@@ -79,6 +79,7 @@ export type Panel =
   | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
   | { kind: 'github'; spaceId: ID; id?: ID }
   | { kind: 'translate'; id: ID }
+  | { kind: 'translateSelection'; id: ID; url: string; document: string; text: string; target: string }
   | { kind: 'site'; cycle?: number; released?: boolean; details?: boolean }
   | { kind: 'theme'; spaceId: ID }
   | { kind: 'newSpace'; move?: ID[]; convert?: ID; swipe?: number }
@@ -524,9 +525,14 @@ function reconcile(s: BrowserState) {
   if (s.toast?.retry && selection(s, data).page?.id !== s.toast.retry.pageId) s.toast = undefined
   if (s.toast?.restored && !data.items[s.toast.restored]) s.toast = undefined
   const panel = s.panel
-  if (panel?.kind === 'navigationMenu') {
+  if (panel?.kind === 'navigationMenu' || panel?.kind === 'translateSelection') {
     const active = selection(s, data).page
-    if (active?.id !== panel.id || active.url !== panel.url) hidePanel(s)
+    if (
+      active?.id !== panel.id ||
+      active.url !== panel.url ||
+      (panel.kind === 'translateSelection' && s.awake[panel.id]?.language?.document !== panel.document)
+    )
+      hidePanel(s)
   }
   if (panel?.kind === 'switcher') {
     const remaining = panel.ids.filter((id) => switcherTab(data.items[id], s.unopenedCopies))

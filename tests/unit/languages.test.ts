@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { selectionLanguage } from '../../src/shared/selectionLanguage'
 import {
   languages,
   languageCode,
@@ -147,4 +148,13 @@ test('Chromium translation preferences accept known pairs and unambiguous exact 
     }),
     undefined,
   )
+})
+
+test('selected language follows the highlighted passage with the displayed language as a fallback', () => {
+  assert.equal(selectionLanguage('La vie est belle.', 'en'), 'fr')
+  assert.equal(selectionLanguage('Wie geht es dir?', 'zh-Hant'), 'de')
+  assert.equal(selectionLanguage('こんにちは', 'fr'), 'ja')
+  assert.equal(selectionLanguage('2025', 'fr-FR'), 'fr')
+  assert.equal(selectionLanguage('2025'), undefined)
+  assert.equal(selectionLanguage('Life is beautiful.', 'en-US'), 'en')
 })

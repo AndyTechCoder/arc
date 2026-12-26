@@ -23,7 +23,7 @@ import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
 import { allowsPageCommand, pageCommands, sidebarCommand } from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
-import { languageName, targetLanguage } from '../shared/languages'
+import { languageName, maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
 import { MAX_PANES, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
@@ -542,6 +542,15 @@ export function pageMenu(
   const profile = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId), ctx.options)
   const engine = searchProvider(profile)
   const selection = p.selectionText.trim()
+  const targetCode = targetLanguage(ctx.store.data.settings, app.getLocale(), profile)
+  const translatePage: MenuEntry = {
+    label: 'Translate to ' + languageName(targetCode),
+    enabled: !!webURL(url),
+    click: () => {
+      if (!guest.isDestroyed() && guest.getURL() === url)
+        send(ctx, 'context', { id: guest.id, link: url, action: 'translate' })
+    },
+  }
   // Some platforms leave the link outside the DOM selection on a
   // secondary click. Use Chromium's hit-tested text for the link actions.
   const linkedText = link && p.mediaType === 'none' ? p.linkText.trim() : ''
@@ -701,6 +710,41 @@ export function pageMenu(
     const target = quoteURL(url, selected)
     if (target) items.push({ label: 'Copy link to highlight', click: () => clipboard.writeText(target) })
     if (link) items.push(search)
+    // Only the native selection can open the translation panel. Link
+    // labels, form controls and editable text have separate menu paths.
+    if (
+      selection &&
+      p.formControlType === 'none' &&
+      p.mediaType === 'none' &&
+      webURL(url) &&
+      /\p{L}/u.test(selection)
+    ) {
+      const frame = p.frame
+      const main = guest.mainFrame
+      if (selection.length > maxSelectionText) items.push(translatePage)
+      else if (frame && webURL(frame.url))
+        items.push({
+          label: 'Translate Selection to ' + languageName(targetCode),
+          click: () => {
+            if (
+              guest.isDestroyed() ||
+              guest.getURL() !== url ||
+              main.detached ||
+              frame.detached ||
+              !webURL(frame.url) ||
+              guest.mainFrame !== main
+            )
+              return
+            send(ctx, 'context', {
+              id: guest.id,
+              link: url,
+              action: 'translateSelection',
+              text: selection,
+              target: targetCode,
+            })
+          },
+        })
+    }
     if (selection && ctx.store.data.settings.sharedQuotes && permitsQuote(url))
       items.push({
         label: 'Share Quote',
@@ -721,16 +765,7 @@ export function pageMenu(
       command('Save As…', 'save'),
       print,
       command('Cast…', 'cast'),
-      {
-        label:
-          'Translate to ' +
-          languageName(targetLanguage(ctx.store.data.settings, app.getLocale(), profile)),
-        enabled: !!webURL(url),
-        click: () => {
-          if (!guest.isDestroyed() && guest.getURL() === url)
-            send(ctx, 'context', { id: guest.id, link: url, action: 'translate' })
-        },
-      },
+      translatePage,
       divider,
     )
   }

@@ -11,6 +11,7 @@ import { ShareBoost } from './tools/BoostShare'
 import { BoostEditor } from './tools/BoostEditor'
 import { Capture } from './tools/Capture'
 import { TranslateBubble } from './browser/Translation'
+import { SelectionTranslation } from './browser/SelectionTranslation'
 import { SiteControl, SplitMenu } from './browser/SiteControl'
 import { OpenIn } from './browser/LittleArc'
 import { NewSpace } from './spaces/NewSpace'
@@ -151,6 +152,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <OpenIn />
     case 'translate':
       return <TranslateBubble id={p.id} />
+    case 'translateSelection':
+      return <SelectionTranslation key={p.document} panel={p} />
     case 'site':
       return <SiteControl panel={p} />
     case 'extensions':

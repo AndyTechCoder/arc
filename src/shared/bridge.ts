@@ -671,6 +671,7 @@ export interface Events {
   cancelSwitcher: undefined
   context:
     | { id: number; link: string; action: 'quote' | 'translate' }
+    | { id: number; link: string; action: 'translateSelection'; text: string; target: string }
     | {
         id: number
         link: string

@@ -20,6 +20,10 @@ export function languageCode(value: string | undefined) {
   }
   return undefined
 }
+// Limit selection work to a single bounded, explicit text request. Longer
+// selections use the page translator, which streams batches from the guest.
+export const maxSelectionText = 5000
+
 export type TranslationRules = {
   disabled?: boolean
   target?: string

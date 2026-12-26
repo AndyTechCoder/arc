@@ -303,3 +303,141 @@ test('Language Settings follows the caller in an already open Settings window an
   await expect.poll(profile).toEqual({ target: 'es' })
   await expect(button).toHaveText('Translation Available')
 })
+
+async function selectAndTranslate(d: Desktop, selector = 'h1') {
+  await d.guest(
+    'document.getSelection().selectAllChildren(document.querySelector(' +
+      JSON.stringify(selector) +
+      '))',
+  )
+  await pick(d, () => d.guestClick(selector, [], undefined, 'right'), ['Translate Selection to English'])
+  const bubble = d.page.getByRole('dialog', { name: 'Translate Selection' })
+  await expect(bubble).toBeVisible()
+  return bubble
+}
+
+test('Translate Selection keeps the page unchanged, switches language tabs and can hand off to Translate Full Page', async ({
+  desktop: d,
+}, info) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const heading = () => d.guest('document.querySelector("h1").textContent')
+  const before = await d.snapshot()
+  const bubble = await selectAndTranslate(d)
+  const target = bubble.getByRole('tab', { name: 'English' })
+  const passage = bubble.getByRole('tabpanel')
+  await expect(target).toHaveAttribute('aria-selected', 'true')
+  await expect(passage).toHaveText('Life is beautiful.', { timeout: fixture ? 16000 : 125000 })
+  expect(await heading()).toBe('La vie est belle.')
+  // Share Quote takes the sidebar label while the passage stays selected.
+  await expect(d.page.locator('.translate-button.applied')).toHaveCount(0)
+  await expect(d.page.locator('.sidebar').getByRole('button', { name: 'Share Quote' })).toBeVisible()
+  await d.snap(info.outputPath('selection-translated.png'))
+  await bubble.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect
+    .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe('Life is beautiful.')
+  await bubble.getByRole('tab', { name: 'French' }).click()
+  await expect(passage).toHaveText('La vie est belle.')
+  await target.click()
+  await expect(passage).toHaveText('Life is beautiful.')
+  expect(JSON.stringify(await d.snapshot())).not.toMatch(/La vie est belle|Life is beautiful/)
+  expect((await d.snapshot()).profiles).toEqual(before.profiles)
+  await bubble.getByRole('button', { name: 'Translate Full Page' }).click()
+  await expect(bubble).toBeHidden()
+  await expect.poll(heading, { timeout: 16000 }).toBe('Life is beautiful.')
+  await d.guest('document.getSelection().removeAllRanges()')
+  await expect(d.page.locator('.translation-available')).toHaveText('Translated')
+})
+
+test('selection translation detects a different language from its page, stays local and ends with the document', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("h1").textContent="La vie est belle."')
+  const bubble = await selectAndTranslate(d)
+  await expect(bubble.getByRole('tab', { name: 'French' })).toBeVisible()
+  await expect(bubble.getByRole('tabpanel')).toHaveText('Life is beautiful.', {
+    timeout: fixture ? 16000 : 125000,
+  })
+  await expect(d.page.locator('.translation-available')).toHaveCount(0)
+  await d.guest('location.assign("/next")')
+  await d.ready('Italian Gardens')
+  await expect(bubble).toBeHidden()
+  await expect(d.page.getByText('Life is beautiful.')).toHaveCount(0)
+})
+
+test('a same-language selection waits for a new target and lets you recover from an unavailable model', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const phrase = 'The sky is blue.'
+  await d.guest('document.querySelector("h1").textContent=' + JSON.stringify(phrase))
+  await d.app.evaluate(({ net }) => {
+    const attempted: string[] = []
+    Object.assign(net, { attempted })
+    const offline = async (address: unknown) => {
+      attempted.push(String(address))
+      throw Error('Offline')
+    }
+    globalThis.fetch = offline
+    net.fetch = offline
+  })
+  const requests = () => d.app.evaluate(({ net }) => Reflect.get(net, 'attempted') as string[])
+  const panel = await selectAndTranslate(d)
+  await expect(panel.getByText(phrase)).toBeVisible()
+  expect(await requests()).toEqual([])
+  await pick(
+    d,
+    panel.getByRole('button', { name: 'Choose source language…' }),
+    ['English'],
+    false,
+    'left',
+  )
+  await expect(panel.getByText('English', { exact: true })).toHaveCount(1)
+  await expect(panel.getByText(phrase)).toBeVisible()
+  expect(await requests()).toEqual([])
+  await pick(
+    d,
+    panel.getByRole('button', { name: 'Choose Another Language…' }),
+    ['Spanish'],
+    false,
+    'left',
+  )
+  await expect(panel.getByRole('alert')).toContainText('Couldn’t translate')
+  const asked = await requests()
+  expect(asked.length).toBeGreaterThan(0)
+  expect(
+    asked.every(
+      (url) =>
+        url.startsWith('https://storage.googleapis.com/moz-fx-translations-data') &&
+        !url.includes('sky') &&
+        !url.includes('127.0.0.1'),
+    ),
+  ).toBe(true)
+  await panel.getByRole('button', { name: 'Try Again' }).click()
+  await expect.poll(async () => (await requests()).length).toBeGreaterThan(asked.length)
+  await panel.getByRole('tab', { name: 'English' }).click()
+  await expect(panel.getByText(phrase)).toBeVisible()
+  await pick(
+    d,
+    panel.getByRole('button', { name: 'Translate Options' }),
+    ['Selection Not in English', 'French'],
+    false,
+    'left',
+  )
+  await expect(panel.getByRole('tab', { name: 'French' })).toBeVisible()
+  await expect(panel.getByRole('alert')).toBeVisible()
+  await d.snap(info.outputPath('selection-offline.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  expect(await d.guest('document.querySelector("h1").textContent')).toBe(phrase)
+  expect((await d.snapshot()).profiles[0].translation?.target).toBeUndefined()
+})

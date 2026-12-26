@@ -224,6 +224,10 @@ test('native page menus put selected text and link actions in their own order', 
       text.indexOf('Copy link to highlight') + 1,
     ),
   ).toEqual(['Search Google for "Hotel de Russie"', 'Copy', 'Copy link to highlight'])
+  expect(text).toContain('Translate Selection to English')
+  expect(link).not.toContain('Translate Selection to English')
+  await d.guest('document.getSelection().removeAllRanges();document.querySelector("input").select()')
+  expect(await labels(d, 'input')).not.toContain('Translate Selection to English')
 })
 
 test('a page in a Peek or Little Arc keeps its own menu without adding a pane to the underlying tab', async ({

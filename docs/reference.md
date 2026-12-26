@@ -1668,3 +1668,9 @@ Arc 1.178.2 includes a Folder subtitle in the Archive, a “Folder restored to �
 The importer uses ordered child identifiers as it does for the sidebar. Links require a unique source and compatible parent, exclude cyclic paths and stop at 64 ancestors. Library restore gathers the remaining children in one undoable operation. Reopen Last Closed Tab restores the folder structure first and places tabs at their saved positions as they return. The ordering of mixed tabs, nested lists and splits is an implementation choice pending a recording of that case. Folder rows never contain copies of their tabs.
 
 `npm run test:switch -- limits --review --folders` exercises the built worker, sidebar version choices, staging, restart and restore with 12,000 folders and 108,000 explicitly linked pins alongside one million visits.
+
+### 0.31.0 · Translate Selection
+
+Arc 1.178.2’s English Chromium resources include “Translate Selection to …” (7776), “Selection Not in …” (11062), “Translate Options” (11070) and “Translate Full Page” (11074). [Chromium’s partial translation view](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/views/translate/partial_translate_bubble_view.cc) puts a language tab strip between a translation glyph and Options and Close. The selected passage is selectable, with 20 pt horizontal insets on the tabs.
+
+The panel here uses the same local Bergamot models as page translation. Source correction, retry and switching languages stay within the current document. A separate worker prevents a pending page translation from overwriting the selection or vice versa. A 368 pt width, top placement, dedicated Copy button, 5,000-character limit and fallback when both languages match are implementation choices. The bundled strings establish the labels, but do not establish which Arc versions and platforms enabled the item.

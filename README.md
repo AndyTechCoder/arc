@@ -228,6 +228,8 @@ To let sites adapt to your Space, enable **Settings → Advanced → Allow websi
 
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
+To translate a passage, select text on a web page and right-click **Translate Selection to…**. Switch between the language tabs, copy the result or choose **Translate Full Page**. Under **Translate Options**, correct the source language or choose another target. The choices apply to this passage.
+
 In **More Settings → Languages**, choose the destination and add languages to **Automatically translate these languages** or **Never offer to translate these languages**. Each Profile has its own choices. New pages translate when you bring them forward. Choose **Use Original** to keep that document in its original language until the next load. Imported automatic pairs start off. Click **Enable** beside each pair you want to use.
 
 Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that exact hostname through HTTP and HTTPS and across ports within the current Profile. Localhost, its subdomains and 127.0.0.1 start in Developer Mode. Site permissions stay separate for each origin.

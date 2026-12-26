@@ -606,6 +606,18 @@ async function start() {
     if (!page || page.url !== e.link) return
     if (e.action === 'quote') void shareQuote(page)
     if (e.action === 'translate') void translate(page)
+    if (e.action === 'translateSelection' && current(state).page?.id === page.id) {
+      const language = state.awake[page.id]?.language
+      if (language)
+        present({
+          kind: 'translateSelection',
+          id: page.id,
+          document: language.document,
+          url: page.url,
+          text: e.text,
+          target: e.target,
+        })
+    }
     if (e.action === 'captureImage' && current(state).page?.id === page.id)
       update((s) => {
         s.panel = { kind: 'capture', mode: 'image', box: e.box }
