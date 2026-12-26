@@ -60,6 +60,7 @@ import {
   present,
   libraryDestination,
   showLibrary,
+  syncPeeks,
   request,
   selectInWindow,
   subscribe,
@@ -619,6 +620,37 @@ export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMess
   focusContent()
 }
 
+export function previewArchive(id: ID, source: HTMLElement) {
+  const state = get()
+  if (state.library !== 'archive' || state.archivePreview) return
+  const { profile } = current(state)
+  const entry = state.data.archive.find((a) => a.id === id && a.profileId === profile.id)
+  if (!entry) return
+  const page = activePage(entry.tab)
+  if (!documentURL(page.url) && !internalURL(page.url)) return
+  const { x, y, width, height } = source.getBoundingClientRect()
+  // Do not reuse the archived page ID. Following a link, restoring the row
+  // from another window or dismissing the preview must leave its history alone.
+  const preview = pageFor(page.url, page.title)
+  update((s) => {
+    hidePanel(s)
+    if (s.peek && s.peekOwner) s.parked[s.peekOwner] = s.peek
+    s.archivePreview = {
+      id: preview.id,
+      spaceId: s.spaceId,
+      profileId: profile.id,
+      under: !s.peekOwner ? s.peek : undefined,
+    }
+    s.library = undefined
+    s.peek = preview
+    s.peekOwner = undefined
+    s.peekNew = preview.id
+    s.peekOrigins[preview.id] = { rect: { x, y, width, height } }
+    s.find = undefined
+  })
+  focusContent()
+}
+
 let closing: ID | undefined
 
 export function askClosePeek(reason: 'escape' | 'call') {
@@ -654,6 +686,19 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   await animatePeek(id, true)
   if (closing === id) closing = undefined
   if (get().peek?.id !== id) return
+  if (get().archivePreview?.id === id) {
+    update((s) => {
+      const under = s.archivePreview?.under
+      s.archivePreview = undefined
+      s.peek = under
+      s.peekNew = undefined
+      if (!under) syncPeeks(s, current(s).tab?.id)
+      s.library = 'archive'
+      s.find = undefined
+      hidePanel(s)
+    })
+    return
+  }
   organize('Close Peek', (s) => {
     if (s.peek) archiveTab(s.data, tabFor(s.peek), { spaceId: s.spaceId, zone: 'today' }, 'peek')
     s.peek = undefined
@@ -1197,8 +1242,8 @@ export async function restoreEntry(entryId?: ID) {
   const state = get()
   const profile = current().profile.id
   const entry = entryId
-    ? state.data.archive.find((a) => a.id === entryId)
-    : state.data.archive.find((a) => a.profileId === profile)
+    ? state.data.archive.find((a) => a.id === entryId && a.profileId === profile)
+    : state.data.archive.find((a) => a.profileId === profile && a.reason !== 'little')
   const pin = !entryId && state.closedPins.find((row) => row.profileId === profile)
   const folder = !entryId && state.closedFolders.find((tree) => tree.profileId === profile)
   if (folder && (!entry || folder.when >= entry.when) && (!pin || folder.when >= pin.when)) {

@@ -169,6 +169,9 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   closedFolders: ClosedFolder[]
   closedPins: { profileId: ID; spaceId: ID; id: ID; activePage: ID; pages: Page[]; when: number }[]
   peek?: Page
+  // The Library remains mounted behind this independent Peek. Expanding it
+  // returns to the Space the reader left, regardless of site routing rules.
+  archivePreview?: { id: ID; spaceId: ID; profileId: ID; under?: Page }
   peekOwner?: ID
   peekNew?: ID
   peekClose?: { id: ID; reason: 'call' | 'escape'; expires: number }
@@ -290,9 +293,11 @@ export function promotionSpace(s = state) {
   const target =
     s.options.mode === 'little'
       ? s.data.spaces.find((v) => v.id === s.littleTarget)
-      : s.peek && s.options.mode === 'browser'
-        ? routedSpace(s.data, s.peek.url)
-        : undefined
+      : s.archivePreview
+        ? s.data.spaces.find((space) => space.id === s.archivePreview?.spaceId)
+        : s.peek && s.options.mode === 'browser'
+          ? routedSpace(s.data, s.peek.url)
+          : undefined
   return target || spaceById(s.data, s.spaceId)
 }
 
@@ -372,6 +377,7 @@ export function pendingSplit(s: BrowserState) {
 export function pageById(s: BrowserState, id: ID) {
   if (s.peek?.id === id) return s.peek
   if (s.little?.id === id) return s.little
+  if (s.archivePreview?.under?.id === id) return s.archivePreview.under
   const parked = Object.values(s.parked).find((p) => p.id === id)
   if (parked) return parked
   return current(s).tab?.pages.find((page) => page.id === id) ?? findPage(s.data, id)?.page
@@ -380,7 +386,7 @@ export function pageById(s: BrowserState, id: ID) {
 // A Peek is attached to a tab. Selecting a different tab hides the card
 // without tearing down its guest or losing scroll position and form state.
 export function syncPeeks(s: BrowserState, id?: ID | null) {
-  if (s.peekOwner === id && s.peek) return
+  if (!s.archivePreview && s.peekOwner === id && s.peek) return
   if (s.peek && s.peekOwner) s.parked[s.peekOwner] = s.peek
   s.peek = id ? s.parked[id] : undefined
   if (id && s.peek) delete s.parked[id]
@@ -464,6 +470,16 @@ function reconcile(s: BrowserState) {
       !(s.layout.collapsed[space.id] ?? space.collapsed))
   )
     s.concealedPin = undefined
+  if (s.archivePreview) {
+    const preview = s.archivePreview
+    if (s.peek?.id !== preview.id) s.archivePreview = undefined
+    else if (space.id !== preview.spaceId || profile.id !== preview.profileId) {
+      // A paired window may have removed the Space while the preview was open.
+      s.archivePreview = undefined
+      s.peek = s.peekNew = undefined
+      syncPeeks(s, tab?.id)
+    }
+  }
   if (s.peekOwner && s.peekOwner !== tab?.id) syncPeeks(s, tab?.id)
   if (
     s.status &&
@@ -531,6 +547,7 @@ function reconcile(s: BrowserState) {
     if (pageById(s, id)?.url !== history.entries[history.index]?.url) delete s.webUIHistory[id]
   }
   const live = livePages(data, isDraft(s.awake) ? original(s.awake)! : s.awake)
+  if (s.archivePreview?.under) live.add(s.archivePreview.under.id)
   for (const [owner, preview] of Object.entries(s.parked)) {
     const parent = tabById(data, owner)
     const pos = parent && locate(data, owner, s.spaceId)
@@ -767,6 +784,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.closedPins = []
       s.closedFolders = []
       s.peek = undefined
+      s.archivePreview = undefined
       s.peekOwner = undefined
       s.peekNew = undefined
       s.peekClose = undefined

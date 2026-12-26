@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { Expand, Columns2, PhoneOff, X } from 'lucide-react'
+import { Columns2, PhoneOff, X } from 'lucide-react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
 import { documentURL } from '../../shared/urls'
@@ -55,7 +55,7 @@ function Frame({
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
-  const showToolbar = useUI(usesToolbar)
+  const showToolbar = useUI((s) => usesToolbar(s) || s.archivePreview?.id === page.id)
   const easelPeek = peek && page.url.startsWith('arc://easel/')
   // With View → Show Toolbar off, the sidebar already follows the Peek.
   // Even above a split or a developer page, avoid a second URL field.
@@ -203,6 +203,7 @@ export function Panes() {
       className={
         'panes' +
         (s.peek ? ' has-peek' : '') +
+        (s.archivePreview && !s.mediaFullscreen ? ' archive-preview' : '') +
         (s.drag && !s.drag.external ? ' dragging' : '') +
         (reorder ? ' reordering-pane' : '') +
         (s.mediaFullscreen ? ' media-fullscreen' : '')
@@ -310,13 +311,25 @@ export function Panes() {
             className={'peek-close' + (s.peekClose ? ' confirm' : '')}
             onClick={() => void closePeek()}
           >
-            {s.peekClose?.reason === 'call' ? <PhoneOff size={15} /> : <X size={17} />}
+            {s.peekClose?.reason === 'call' ? <PhoneOff size={15} /> : <X size={20} strokeWidth={2.2} />}
             <span aria-hidden={!s.peekClose}>Confirm</span>
           </IconButton>
           <IconButton label="Expand Peek" action="moveHere" onClick={() => promote()}>
-            <Expand size={16} />
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.65"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M1.8 7V1.8H7M2.1 2.1L6.9 6.9M9 14.2h5.2V9M13.9 13.9L9.1 9.1" />
+            </svg>
           </IconButton>
-          {!s.peek.url.startsWith('arc://easel/') && (
+          {!s.archivePreview && !s.peek.url.startsWith('arc://easel/') && (
             <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
               <Columns2 size={15} />
             </IconButton>

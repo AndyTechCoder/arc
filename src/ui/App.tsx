@@ -117,7 +117,9 @@ export function App() {
   const little = state.options.mode === 'little'
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'
-  const showingLibrary = !!state.library
+  const section =
+    state.library ?? (state.archivePreview && !state.mediaFullscreen ? 'archive' : undefined)
+  const showingLibrary = !!section
   const full = state.fullscreen || !!state.mediaFullscreen
   const hidden =
     (state.layout.sidebarHidden || !!state.mediaFullscreen) &&
@@ -130,7 +132,7 @@ export function App() {
   const edge = (state.edge || held) && hidden
   const transition = useLibraryTransition(
     root,
-    state.library,
+    section,
     !!stage,
     !!state.data.settings.animations &&
       !state.intro &&

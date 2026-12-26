@@ -216,7 +216,9 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
 
 function Refresh({ page }: { page?: Page }) {
   const status = useUI((s) => page && s.awake[page.id])
-  const dev = useUI((s) => s.options.mode !== 'little' && page && developer(page, s))
+  const dev = useUI(
+    (s) => s.options.mode !== 'little' && page && s.peek?.id !== page.id && developer(page, s),
+  )
   const force = useUI((s) => page && ignoresCache(page, s))
   const bindings = useUI((s) => s.data.settings.shortcuts)
   const [shown, setShown] = useState(false)

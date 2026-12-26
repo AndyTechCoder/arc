@@ -354,6 +354,17 @@ webview {
   --peek-left: calc(10% - 8px);
   --peek-width: calc(80% + 16px);
 }
+/* A preview from Archive is centered in the window, not in the visible
+   slice of the page to the right of Library. Preserve the underlying
+   site's viewport and the scroll position of the filtered collection. */
+.app.with-library .panes.archive-preview {
+  --peek-left: calc(10vw - var(--library-width));
+  --peek-width: 80vw;
+  z-index: 10;
+}
+.app.with-library .archive-preview .peek-backdrop {
+  left: calc(0px - var(--library-width));
+}
 .panes.has-peek:not(.media-fullscreen) > .page-frame.visible:not(.peek) {
   opacity: 0.3;
   pointer-events: none;

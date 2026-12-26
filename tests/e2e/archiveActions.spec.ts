@@ -1,10 +1,10 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, newSpace, pageFor, tabFor } from '../../src/shared/workspace'
-import { expect, test, type Desktop } from './browser'
+import { expect, test, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
-async function archives(d: Desktop) {
+async function archives(d: Desktop, routed = false) {
   await d.shutdown()
   const data = createWorkspace()
   data.onboarded = true
@@ -12,6 +12,10 @@ async function archives(d: Desktop) {
   const office = newProfile('Office')
   data.profiles.push(office)
   const home = data.spaces[0]
+  if (routed)
+    data.settings.routes = [
+      { id: 'travel', match: 'contains', pattern: 'next', target: data.spaces[1].id },
+    ]
   const privateSpace = newSpace('Studio', office.id)
   data.spaces.push(privateSpace)
   const reasons = ['closed', 'auto', 'little', 'closed'] as const
@@ -87,4 +91,89 @@ test('Archive closure filters replace one another and clearing requires confirma
   await expect(p.getByRole('dialog', { name: 'Archived Tabs' })).toContainText('arrow to restore')
   await by('Done').click()
   await expect(p.getByLabel('Search Archive')).toBeVisible()
+})
+
+test('Archive title opens a live preview and preserves the filtered Library until expanded into the original Space', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(75_000)
+  await archives(d, true)
+  const p = d.page
+  const preview = p.locator('.page-frame.visible.peek')
+  const rows = p.locator('.library-row')
+  const search = p.getByLabel('Search Archive')
+  const entries = async () => (await d.snapshot()).archive
+  const before = await entries()
+  await d.open(d.url + '?original')
+  await d.ready('A postcard from Rome')
+  await d.guest("window.originalMarker = 'kept'")
+  await p.getByLabel('Library', { exact: true }).click()
+  await search.fill('Rome')
+  await expect(rows).toHaveCount(1)
+  await rows.locator('.row-info').click()
+  await expect(preview).toBeVisible()
+  await d.ready('A postcard from Rome')
+  await expect(preview.locator('.peek-toolbar')).toBeVisible()
+  await expect(preview.getByLabel('Reload Options')).toHaveCount(0)
+  await expect(p.getByLabel('Open in Split View', { exact: true })).toHaveCount(0)
+  const width = await p.evaluate(() => innerWidth)
+  await expect.poll(async () => (await preview.boundingBox())!.width).toBeCloseTo(width * 0.8, 1)
+  const rect = (await preview.boundingBox())!
+  expect(rect.x).toBeCloseTo(width * 0.1, 1)
+  expect(rect.y).toBe(12)
+  await d.snap(info.outputPath('archive-preview.png'))
+  expect(await d.guest('location.search')).toBe('?archive=0')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await p.mouse.click(48, 290, { button: 'right' })
+  await expect(preview).toBeVisible()
+  await p.mouse.click(48, 290)
+  await expect(preview).toHaveCount(0)
+  expect(await entries()).toEqual(before)
+  await expect(search).toHaveValue('Rome')
+  expect(await d.guest('window.originalMarker')).toBe('kept')
+  await rows.locator('.row-info').click()
+  await expect(preview).toBeVisible()
+  await d.ready('A postcard from Rome')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await d.guest("document.querySelector('input').value='field retained'")
+  await d.guestKey('O', [primary])
+  await expect(preview).toHaveCount(0)
+  await expect(p.locator('.library')).toHaveCount(0)
+  await d.ready('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('field retained')
+  const { spaces } = await d.snapshot()
+  expect(spaces.map((s) => s.today.length)).toEqual([2, 0, 0])
+  await d.guestKey('[', [primary])
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.search')).toBe('?archive=0')
+})
+
+test('Reopen Closed Tab skips Little Arc entries and keeps them available in the Archive', async ({
+  desktop: d,
+}) => {
+  await archives(d)
+  const main = d.page
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guestKey('W', [primary])
+  await expect
+    .poll(async () => (await d.snapshot()).archive[0].tab.pages[0].url)
+    .toBe(d.url + 'elsewhere')
+  const created = d.app.waitForEvent('window')
+  await main.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url + 'next')
+  const little = await created
+  d.page = little
+  await d.ready('Italian Gardens')
+  await d.guestKey('W', [primary])
+  await expect.poll(() => little.isClosed()).toBe(true)
+  d.page = main
+  await d.waitForWindowFocus(main)
+  await expect.poll(async () => (await d.snapshot()).archive[0].reason).toBe('little')
+  await main.keyboard.press((primary === 'meta' ? 'Meta' : 'Control') + '+Shift+t')
+  await d.ready('Around Rome')
+  expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url + 'next')
+  await main.getByLabel('Library', { exact: true }).click()
+  await expect(main.locator('.library-row').first()).toContainText('Italian Gardens')
 })

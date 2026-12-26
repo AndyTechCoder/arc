@@ -22,7 +22,7 @@ import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadRow } from './DownloadRow'
 import { execute } from '../browser/actions'
-import { focusContent, restoreEntry } from '../browser/navigation'
+import { focusContent, previewArchive, restoreEntry } from '../browser/navigation'
 import { ArchiveRows } from './ArchiveRows'
 import { LibrarySpaces } from './LibrarySpaces'
 import { BoostList, Documents } from './Collections'
@@ -159,7 +159,11 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
               void menu(item)
             }}
           >
-            <button onClick={() => restoreEntry(item.id)} className="row-info" title={page.url}>
+            <button
+              onClick={(event) => previewArchive(item.id, event.currentTarget)}
+              className="row-info"
+              title={page.url}
+            >
               <i className="archive-image">
                 <Favicon {...page} icon={item.tab.icon} />
               </i>

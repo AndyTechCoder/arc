@@ -500,3 +500,41 @@ test('a Favorite retains the Peek icon above the corner, including when parked, 
   await expect(badge).toHaveCount(0)
   await expect(tile.locator('.developer-outline')).toBeVisible()
 })
+
+test('a reopened Peek owns both directions of navigation and ignores a secondary click outside the card', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("window.ownerPageMarker='intact'")
+  const card = p.locator('.page-frame.visible.peek')
+  const host = p.locator('.page-frame.visible:not(.peek)')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await d.guest("location.assign('/elsewhere')")
+  await d.ready('Around Rome')
+  const edge = (await card.boundingBox())!.x - 26
+  await p.mouse.click(edge, 280, { button: 'right' })
+  await expect(card).toBeVisible()
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  await p.mouse.click(edge, 280)
+  await expect(card).toHaveCount(0)
+  expect((await d.snapshot()).archive[0].reason).toBe('peek')
+  await d.guestKey('T', [primary, 'shift'])
+  await expect(card).toBeVisible()
+  await d.ready('Around Rome')
+  await d.guestKey('[', [primary])
+  await d.ready('Italian Gardens')
+  await d.guestKey(']', [primary])
+  await d.ready('Around Rome')
+  expect(await d.guest('window.ownerPageMarker', '.page-frame.visible:not(.peek) webview')).toBe(
+    'intact',
+  )
+  await d.guestKey('Escape')
+  await expect(card).toHaveCount(0)
+  await expect(host).toBeVisible()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('window.ownerPageMarker')).toBe('intact')
+})
