@@ -499,6 +499,15 @@ test('the official collection picker reconnects board positions and imports a se
   )
 })
 
+// Restored pages also appear as Playwright windows. The first event can
+// belong to a page that finished loading before its owning browser.
+async function restoredBrowser(d: Desktop) {
+  const front = d.page
+  const others = () => d.app.windows().filter((w) => w !== front && w.url() === front.url())
+  await expect.poll(() => others().length).toBe(1)
+  return others()[0]
+}
+
 test('a switch can open additional regular windows with the same Space and different folder state', async ({
   desktop: d,
 }) => {
@@ -513,9 +522,8 @@ test('a switch can open additional regular windows with the same Space and diffe
   const restore = modal(d).getByRole('checkbox', { name: /Restore other windows/ })
   await expect(restore).not.toBeChecked()
   await restore.click()
-  const opened = d.app.waitForEvent('window')
   await button(d, 'Start Switch').click()
-  const other = await opened
+  const other = await restoredBrowser(d)
   await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   const folder = (p: typeof d.page) => p.getByRole('button', { name: 'Collection', exact: true })
@@ -542,9 +550,8 @@ test('Switch resolves content IDs and older window bindings to different active 
   await dialog.getByRole('checkbox', { name: /Browsing history/ }).uncheck()
   await dialog.getByRole('checkbox', { name: /Restore other windows/ }).check()
   await dialog.getByRole('checkbox', { name: /Reopen active/ }).check()
-  const second = d.app.waitForEvent('window')
   await button(d, 'Start Switch').click()
-  const back = await second
+  const back = await restoredBrowser(d)
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await expect(dialog).toHaveCount(0)

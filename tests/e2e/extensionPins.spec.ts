@@ -315,6 +315,8 @@ test('an extension launches by name or native menu in the right Profile and disa
 test('disabled store and unpacked scripts stay out of the session on restart, preserving pins', async ({
   desktop: d,
 }, info) => {
+  // Three cold restarts in one test. Keep the same per-interaction timeouts.
+  test.setTimeout(90_000)
   const { generateKeyPairSync, createHash } = await import('node:crypto')
   await d.skip()
   const profileId = (await d.snapshot()).profiles[0].id

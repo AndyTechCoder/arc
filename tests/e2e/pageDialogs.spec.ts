@@ -55,6 +55,9 @@ test('prompt cancellations, empty answers and the repeat control stay distinct a
   expect(await d.guest("prompt('again')")).toBe(null)
   await d.guest('location.assign("/next"); void 0')
   await d.ready('Italian Gardens')
+  // Only a foreground page may show a question. Check that the sheet
+  // gave focus back before exercising the next document's prompt policy.
+  await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
   await ask(d)
   await dialog.check('Where to next?', 'Roma')
   await dialog.act('cancel')
