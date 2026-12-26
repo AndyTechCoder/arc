@@ -136,6 +136,7 @@
   box-shadow: 0 2px 16px #0002;
 }
 .results {
+  overflow-anchor: none;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -205,6 +206,7 @@
 }
 .result-icon.result-command,
 .result-icon.result-space,
+.result-icon.result-folder:has([data-system-symbol='commandFocus']),
 .result-arrow {
   background: rgb(var(--panel-rgb) / 0.055);
   color: rgb(var(--panel-rgb) / 0.55);

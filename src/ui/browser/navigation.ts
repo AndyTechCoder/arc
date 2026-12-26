@@ -773,7 +773,7 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   focusContent()
 }
 
-export async function promote(destination?: ID, axis?: Axis) {
+export async function promote(destination?: ID, axis?: Axis, folderId?: ID) {
   const state = get()
   const spaceId = destination ?? promotionSpace(state).id
   const page = state.peek ?? state.little
@@ -784,7 +784,10 @@ export async function promote(destination?: ID, axis?: Axis) {
   } else {
     const target = state.data.spaces.find((space) => space.id === spaceId)
     if (!target) return
-    if (closing === page.id) return
+    const hasDestination = (s: typeof state) =>
+      !folderId ||
+      (s.data.items[folderId]?.kind === 'folder' && locate(s.data, folderId)?.spaceId === spaceId)
+    if (!hasDestination(state) || closing === page.id) return
     let suppressProfileWarning = false
     if (current(state).profile.id !== target.profileId) {
       if (localFile(page.url)) return toast('Open this file again in the destination Profile.')
@@ -792,6 +795,7 @@ export async function promote(destination?: ID, axis?: Axis) {
         const next = get()
         const space = next.data.spaces.find((s) => s.id === spaceId)
         return (
+          hasDestination(next) &&
           next.peek?.id === page.id &&
           next.peek.url === page.url &&
           next.awake[page.id]?.guestId === state.awake[page.id]?.guestId &&
@@ -815,7 +819,7 @@ export async function promote(destination?: ID, axis?: Axis) {
     openURL(page.url, {
       page,
       suppressProfileWarning,
-      destination: { spaceId, zone: 'today' },
+      destination: folderId ? { spaceId, zone: 'pinned', folderId } : { spaceId, zone: 'today' },
       axis,
       referrerId: state.peekOwner,
     })

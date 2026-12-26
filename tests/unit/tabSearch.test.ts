@@ -6,6 +6,7 @@ import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/
 import { matches, resultKey, TabScores } from '../../src/shared/ranking'
 import {
   createWorkspace,
+  makeFolder,
   newProfile,
   newSpace,
   openTab,
@@ -192,4 +193,46 @@ test('recently selected tabs break text ties without changing the order for an e
   for (let i = 0; i < 80; i++) recordSwitch(activity, space.profileId, String(i), 200_001 + i)
   assert.equal(activity.length, 80)
   assert.equal(switchWeights(activity, space.profileId, 200_100).has(a.id), false)
+})
+
+test('the idle folder index follows renamed parents and preserves slash characters in the leaf name', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'pinned' } as const
+  const parent = makeFolder(data, pos, 'Café')!
+  const leaf = makeFolder(data, { ...pos, folderId: parent }, 'Plans / Events')!
+  freeze(data, true)
+  for (const _ of prepareTabSearch(data, space.profileId)) {
+    /* idle slices */
+  }
+  const find = (next: Workspace, input: string) =>
+    matches({
+      data: next,
+      space: next.spaces[0],
+      currentId: space.activeId!,
+      input,
+      mode: 'new',
+      history: [],
+      recent: [],
+      suggestions: [],
+      actionsOnly: false,
+    }).filter((r) => r.kind === 'folder' && r.pin)
+  assert.equal(find(data, 'pin to cafe events')[0]?.title, 'Pin to Personal / Café / Plans / Events')
+  const after = produce(data, (d) => {
+    const folder = d.items[parent]
+    if (folder.kind === 'folder') folder.name = 'Garden'
+  })
+  assert.equal(find(after, 'pin to cafe events').length, 0)
+  assert.deepEqual(find(after, 'pin to garden events'), [
+    {
+      kind: 'folder',
+      pin: true,
+      id: leaf,
+      spaceId: space.id,
+      title: 'Pin to Personal / Garden / Plans / Events',
+      folderName: 'Plans / Events',
+      trailing: undefined,
+    },
+  ])
+  assert.equal(find(data, 'pin to cafe events').length, 1)
 })

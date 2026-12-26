@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useExtensions } from '../browser/Utility'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
+import { pinQuery } from '../../shared/folderSearch'
 import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
@@ -78,6 +79,7 @@ export function useResults(
       site ||
       moving ||
       actions ||
+      pinQuery(query) ||
       query.length < 2 ||
       query.length > 140 ||
       asAddress(query) ||

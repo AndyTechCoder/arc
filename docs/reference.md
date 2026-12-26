@@ -1610,3 +1610,9 @@ With the sidebar address field visible, the line dividing Today sits 54.5 pt bel
 In the [standalone Cocoa check](https://github.com/AndyTechCoder/arc/actions/runs/51921736879), AppKit created a panel, attached it to a window and focused its response field. The system alert on the same Mac blocked inside `NSAlert.init` while decoding the system nib. This reproduces the problem on the hosted macOS 26 Intel image without Electron. It does not establish that every Mac has this issue.
 
 On Intel macOS 26 the browser builds its attached panel directly with AppKit controls. The prompt still belongs to the page that opened it. Closing, replacing or navigating away from that document cancels the response. Both implementations use the same test for the displayed origin, editor focus, selection, Return, Escape, repeated questions, a long scrolling message and a Unicode response.
+
+### 0.30.0 · Command Bar folder destinations
+
+[Observed in Arc 1.174.3](https://github.com/crabrowser/cra/issues/1040), Open and Pin to show the Space, ancestor folders and final name separately. A plain parent name lists that folder. The Pin action appends to the destination and follows the running tab to its new Space. An explicit [Pin to search](https://github.com/crabrowser/cra/issues/2798) offers the full list below the literal search. The matching rules for a misspelled word, a path prefix or a name with accents are estimates.
+
+The tests cover an open page and a live Peek, 363 folders, a jump to the last row, scrolling away from the highlighted option, then narrowing to a nested destination. The scrolling list keeps its active accessibility option mounted and a 50 pt row pitch. The folder query stays out of online search suggestions.

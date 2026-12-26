@@ -1,3 +1,4 @@
+import { type FolderTarget, prepareFolder } from './folderSearch'
 import type { ID, Page, Space, Tab, Workspace } from './types'
 import { pageCaption } from './tabTitles'
 import { activePage, profileFor } from './workspace'
@@ -52,23 +53,27 @@ export function searchFields(row: Row) {
 // synchronously by the first real query if it arrives during idle work.
 class SpaceIndex {
   readonly rows: Row[] = []
+  readonly folders: FolderTarget[] = []
   favorites = 0
   readonly build: Generator<void>
   constructor(data: Workspace, space: Space) {
     const target = this
     let count = 0
-    function* add(ids: ID[]): Generator<void> {
+    function* add(ids: ID[], parent?: FolderTarget): Generator<void> {
       for (const id of ids) {
         const item = data.items[id]
-        if (item?.kind === 'folder') yield* add(item.children)
-        else if (item?.kind === 'tab') target.rows.push(...rowsFor(item))
+        if (item?.kind === 'folder' && parent) {
+          const folder = { id, name: item.name, path: parent.path + ' / ' + item.name, parent }
+          target.folders.push(folder)
+          yield* add(item.children, folder)
+        } else if (item?.kind === 'tab') target.rows.push(...rowsFor(item))
         if (++count % 64 === 0) yield
       }
     }
     function* fill() {
       yield* add(profileFor(data, space).favorites)
       target.favorites = target.rows.length
-      yield* add(space.pinned)
+      yield* add(space.pinned, { id: space.id, name: space.name, path: space.name })
       yield* add(space.today)
     }
     this.build = fill()
@@ -99,6 +104,10 @@ export function* prepareTabSearch(data: Workspace, profileId: ID) {
     const index = indexFor(data, space)
     while (!index.build.next().done) yield
     let count = 0
+    for (const folder of index.folders) {
+      prepareFolder(folder)
+      if (++count % 64 === 0) yield
+    }
     for (const row of index.rows) {
       searchFields(row)
       if (++count % 64 === 0) yield
