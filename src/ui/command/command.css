@@ -550,6 +550,15 @@
   font-weight: 725;
   letter-spacing: -0.027em;
 }
+/* At 1× the Mac system face rounds a selected command's ascenders down
+   at 13 pt. Keep its 18 pt line box and the shortcut's original size. */
+@media (resolution < 1.5dppx) {
+  .mac .centered .result.selected .result-command + .result-main strong {
+    font-size: 13.25px;
+    font-weight: 695;
+    letter-spacing: -0.0345em;
+  }
+}
 .mac .result-detail {
   font-weight: 610;
   letter-spacing: -0.0125em;
