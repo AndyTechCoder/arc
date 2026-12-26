@@ -216,6 +216,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       name: filename,
       path: ask || hold ? '' : destination,
       source: item.getURL(),
+      mime: item.getMimeType(),
       bytes: 0,
       size: item.getTotalBytes(),
       state: 'progressing',
@@ -316,6 +317,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       delete transfer.item
       if (!current()) return hold?.discard()
       data.state = state
+      data.finished = Date.now()
       snapshot()
       if (!hold || target) void finish()
     })
@@ -556,6 +558,7 @@ export function cancelDownloads(privateWindow?: WindowContext) {
     discard?.()
     if (data.path) {
       data.state = 'cancelled'
+      data.finished = Date.now()
       delete data.bytesPerSecond
       owner.library.saveDownload(data)
     }

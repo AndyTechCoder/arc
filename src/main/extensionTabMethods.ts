@@ -5,7 +5,7 @@ import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { extensionAccess } from '../shared/extensionActions'
-import { addTabMethod, extensionHost } from './extensionHost'
+import { addExtensionMethod, extensionHost } from './extensionHost'
 import { fromGuest, type WindowContext } from './windows'
 
 function readable(ext: Extension, url: string) {
@@ -34,21 +34,21 @@ export function bindTabMethods(
     if (!guest || !context || !candidates().includes(context)) throw Error('Tab is no longer available.')
     return { guest, context }
   }
-  addTabMethod(ses, 'tabs.detectLanguage', (_, id) => {
+  addExtensionMethod(ses, 'tabs.detectLanguage', (_, id) => {
     const guest = liveTab(id === undefined ? store.getActiveTabOfCurrentWindow()?.id : id).guest
     if (!webURL(guest.getURL())) throw Error('Language detection requires a web page.')
     return detectTabLanguage(guest)
   })
   const zoomTarget = (id: unknown) =>
     liveTab(id === undefined || id === -1 ? store.getActiveTabOfCurrentWindow()?.id : id).guest
-  addTabMethod(ses, 'tabs.getZoom', (_, id) => {
+  addExtensionMethod(ses, 'tabs.getZoom', (_, id) => {
     const guest = zoomTarget(id)
     return guestPreferences.get(guest.id)?.zoom ?? guest.getZoomFactor()
   })
-  addTabMethod(ses, 'tabs.getZoomSettings', (_, id) =>
+  addExtensionMethod(ses, 'tabs.getZoomSettings', (_, id) =>
     zoomSettings(guestPreferences.get(zoomTarget(id).id)?.defaultZoom),
   )
-  addTabMethod(ses, 'tabs.setZoom', async (_, id, factor) => {
+  addExtensionMethod(ses, 'tabs.setZoom', async (_, id, factor) => {
     const guest = zoomTarget(id)
     const host = webURL(guest.getURL())?.hostname
     if (!host || host === 'chromewebstore.google.com') throw Error('Zoom is unavailable on this page.')
@@ -77,7 +77,7 @@ export function bindTabMethods(
   // Indices for the next move must be based on the completed sidebar
   // mutation, including when two requests name different leading tabs.
   let previous = Promise.resolve()
-  addTabMethod(ses, 'tabs.move', (extension, ids, options) => {
+  addExtensionMethod(ses, 'tabs.move', (extension, ids, options) => {
     const run = async () => {
       const requested = Array.isArray(ids) ? ids : [ids]
       const { windowId, index } = (options ?? {}) as chrome.tabs.MoveProperties
@@ -113,7 +113,7 @@ export function bindTabMethods(
     )
     return result
   })
-  addTabMethod(ses, 'tabs.duplicate', async (extension, id) => {
+  addExtensionMethod(ses, 'tabs.duplicate', async (extension, id) => {
     const { guest, context } = liveTab(id)
     const created = await duplicate(context, guest)
     return describe(created, extension)

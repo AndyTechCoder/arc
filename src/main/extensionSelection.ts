@@ -2,7 +2,7 @@ import type { Extension, Session, WebContents } from 'electron'
 import type { TabChange } from '../shared/bridge'
 import { extensionHighlight } from '../shared/extensionHighlight'
 import { findPage } from '../shared/workspace'
-import { addTabMethod } from './extensionHost'
+import { addExtensionMethod } from './extensionHost'
 import { extensionRows } from './extensionTabs'
 import { browserFullScreen } from './fullscreen'
 import { fromGuest, type WindowContext } from './windows'
@@ -55,7 +55,7 @@ export function bindHighlights(
       throw Error('Tab selection is no longer available.')
   }
 
-  addTabMethod(ses, 'tabs.highlight', (extension, options) =>
+  addExtensionMethod(ses, 'tabs.highlight', (extension, options) =>
     enqueue(async () => {
       const { tabs, windowId } = (options ?? {}) as chrome.tabs.HighlightInfo
       const context =

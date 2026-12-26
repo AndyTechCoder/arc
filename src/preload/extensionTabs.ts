@@ -8,6 +8,11 @@ type Signal = (receive: Listener) => () => void
 function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  downloadsSearch: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>
+  downloadsErase: (query: chrome.downloads.DownloadQuery) => Promise<number[]>
+  downloadsPause: (id: number) => Promise<void>
+  downloadsResume: (id: number) => Promise<void>
+  downloadsCancel: (id: number) => Promise<void>
   highlighted: Signal
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
@@ -61,6 +66,20 @@ function install(api: {
     type Callback = (value: T | undefined) => void
     return (id?: number | Callback, callback?: Callback) =>
       typeof id === 'function' ? invoke(request(), id) : invoke(request(id), callback)
+  }
+  // The host provides the permission-scoped events. Replace only the
+  // methods backed by the browser's real transfer list.
+  if (chrome.downloads && chrome.runtime.getManifest().permissions?.includes('downloads')) {
+    function method<T, R>(fn: (value: T) => Promise<R>) {
+      return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
+    }
+    Object.assign(chrome.downloads, {
+      search: method(api.downloadsSearch),
+      erase: method(api.downloadsErase),
+      pause: method(api.downloadsPause),
+      resume: method(api.downloadsResume),
+      cancel: method(api.downloadsCancel),
+    })
   }
   Object.assign(tabs, {
     detectLanguage: read(api.detectLanguage),
@@ -126,6 +145,13 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    downloadsSearch: (query: chrome.downloads.DownloadQuery) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.search', query),
+    downloadsErase: (query: chrome.downloads.DownloadQuery) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.erase', query),
+    downloadsPause: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.pause', id),
+    downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
+    downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),
     highlighted: signal('tabs.onHighlighted'),
     zoomChanged: signal('tabs.onZoomChange'),
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),

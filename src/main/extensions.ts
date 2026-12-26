@@ -1,3 +1,4 @@
+import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
 import { watchStore } from './extensionSchedule'
 import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from './extensionTabs'
@@ -74,6 +75,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   windowAPI.bind()
+  bindExtensionDownloads(ses, library, profileId, owner)
   for (const type of ['frame', 'service-worker'] as const) {
     ses.registerPreloadScript({
       id: 'arc-extension-tabs-' + type,

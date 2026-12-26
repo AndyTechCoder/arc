@@ -103,7 +103,7 @@ export function handleBrowserRequest(
 
 // For browser methods we add to the host, require an extension document
 // or a background worker under that extension's own origin.
-export function addTabMethod(
+export function addExtensionMethod(
   ses: Session,
   name: string,
   run: (extension: Electron.Extension, ...args: unknown[]) => unknown,

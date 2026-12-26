@@ -1,38 +1,8 @@
-import { createServer, type ServerResponse } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { transfers } from './transfers'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 import { pick } from './nativeMenu'
-
-async function transfers(d: Desktop, work: (finish: () => void) => Promise<void>) {
-  let pipe: ServerResponse | undefined
-  const server = createServer((_, res) => {
-    pipe = res
-    res.writeHead(200, {
-      'Content-Type': 'text/plain',
-      'Content-Length': 160000,
-      'Content-Disposition': 'attachment; filename=Guide.txt',
-    })
-    res.write('A'.repeat(64000))
-  })
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
-  try {
-    await d.skip()
-    await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
-    await d.open()
-    await d.ready('Hotel de Russie')
-    await d.guest(
-      'document.querySelector("#file").href="http://127.0.0.1:' +
-        (server.address() as AddressInfo).port +
-        '/files"',
-    )
-    await work(() => pipe!.end('B'.repeat(96000)))
-  } finally {
-    server.closeAllConnections()
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-  }
-}
 
 test('a live ring moves into the tray, back to the dock and straight to the completed file', async ({
   desktop: d,

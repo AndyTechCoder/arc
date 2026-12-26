@@ -243,6 +243,7 @@ export class WorkspaceStore {
 export class LibraryDB {
   private db: DatabaseSync
   private reader?: HistoryReader
+  private readonly transfers = new Map<ID, (before?: Download, after?: Download) => void>()
   private file?: string
   readonly firstDay?: string
   readonly visits: VisitLog
@@ -261,6 +262,7 @@ export class LibraryDB {
       CREATE INDEX IF NOT EXISTS history_date ON history(profile,lastVisit DESC);
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
+      CREATE TABLE IF NOT EXISTS downloadNumbers(number INTEGER PRIMARY KEY AUTOINCREMENT, download TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS savedPages(download TEXT PRIMARY KEY, profile TEXT, document TEXT, payload TEXT);
       CREATE INDEX IF NOT EXISTS saved_documents ON savedPages(profile,document);
       CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT);
@@ -521,7 +523,13 @@ export class LibraryDB {
     this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM savedPages WHERE profile=?').run(id)
+    this.db
+      .prepare(
+        'DELETE FROM downloadNumbers WHERE download IN (SELECT id FROM downloads WHERE profile=?)',
+      )
+      .run(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
+    this.transfers.delete(id)
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
     this.put('store-updates-' + id, {})
@@ -560,7 +568,33 @@ export class LibraryDB {
       throw error
     }
   }
+  watchDownloads(profile: ID, listener?: (before?: Download, after?: Download) => void) {
+    if (listener) this.transfers.set(profile, listener)
+    else this.transfers.delete(profile)
+  }
+
+  // Extension API numbers must survive INSERT OR REPLACE, a relaunch and
+  // history deletion. Never recycle an old number for a different file.
+  downloadNumber(id: ID) {
+    const row = this.db.prepare('SELECT number FROM downloadNumbers WHERE download=?').get(id)
+    if (row) return Number(row.number)
+    return Number(
+      this.db.prepare('INSERT INTO downloadNumbers(download) VALUES(?)').run(id).lastInsertRowid,
+    )
+  }
+
+  numberedDownload(profile: ID, number: number): Download | undefined {
+    const row = this.db
+      .prepare(
+        'SELECT payload FROM downloads JOIN downloadNumbers ON downloads.id=downloadNumbers.download WHERE number=? AND profile=?',
+      )
+      .get(number, profile)
+    return row ? JSON.parse(row.payload as string) : undefined
+  }
+
   saveDownload(item: Download, manifest?: SavedResources) {
+    const changed = this.transfers.get(item.profileId)
+    const previous = changed && this.download(item.id)
     this.db
       .prepare('INSERT OR REPLACE INTO downloads VALUES(?,?,?,?)')
       .run(item.id, item.profileId, item.started, JSON.stringify(item))
@@ -568,6 +602,7 @@ export class LibraryDB {
       this.db
         .prepare('INSERT OR REPLACE INTO savedPages VALUES(?,?,?,?)')
         .run(item.id, item.profileId, manifest.document, JSON.stringify(manifest))
+    changed?.(previous, item)
   }
 
   savedResources(profile: ID, file: ChosenFile): SavedResources | undefined {
@@ -625,8 +660,11 @@ export class LibraryDB {
   }
 
   forgetDownload(id: ID) {
+    const previous = this.download(id)
     this.db.prepare('DELETE FROM savedPages WHERE download=?').run(id)
     this.db.prepare('DELETE FROM downloads WHERE id=?').run(id)
+    if (previous) this.transfers.get(previous.profileId)?.(previous)
+    this.db.prepare('DELETE FROM downloadNumbers WHERE download=?').run(id)
   }
 
   get<T>(key: string, fallback: T): T {

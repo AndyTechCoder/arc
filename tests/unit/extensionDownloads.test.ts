@@ -1,0 +1,122 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  describeTransfer,
+  downloadFilter,
+  transferDelta,
+  visibleTransfer,
+} from '../../src/main/extensionDownloadItems'
+import { LibraryDB } from '../../src/main/storage'
+import type { Download } from '../../src/shared/types'
+
+const guide: Download = {
+  id: 'guide',
+  profileId: 'trip',
+  path: '/folder/Guide.pdf',
+  name: 'Guide.pdf',
+  source: 'https://rome.example/files/Guides',
+  state: 'progressing',
+  bytes: 42,
+  size: 101,
+  mime: 'application/pdf',
+  started: Date.UTC(2026, 11, 24),
+}
+
+test('the extension download boundary covers only real web transfers and publishes no local directory', () => {
+  assert.ok(visibleTransfer(guide))
+  for (const patch of [
+    { imported: true as const },
+    { path: '' },
+    { mime: undefined },
+    { source: 'file:///local' },
+    { source: 'arc://downloads' },
+    { source: 'blob:https://example/id' },
+    { source: 'https://name@site.test/guide.pdf' },
+    { finished: NaN },
+  ])
+    assert.equal(visibleTransfer({ ...guide, ...patch }), false)
+  const item = describeTransfer({ ...guide, name: guide.path }, 17)
+  assert.equal(item.filename, guide.name)
+  assert.equal(item.id, 17)
+  assert.equal(JSON.stringify(item).includes('/folder'), false)
+  assert.equal(item.referrer, '')
+  assert.equal(item.fileSize, -1)
+  assert.equal(transferDelta(item, { ...item, bytesReceived: 45 }), undefined)
+  const paused = describeTransfer({ ...guide, state: 'paused', bytes: 45 }, 17)
+  assert.deepEqual(transferDelta(item, paused), {
+    id: 17,
+    paused: { previous: false, current: true },
+    canResume: { previous: false, current: true },
+  })
+})
+
+test('downloads search honors all constraints, date and numeric ordering, and rejects unsupported filters', () => {
+  const started = guide.started
+  const rows = [
+    describeTransfer(guide, 8),
+    describeTransfer(
+      {
+        ...guide,
+        name: 'Guide.pdf',
+        size: 11,
+        started: started + 1000,
+        finished: started + 1200,
+        state: 'completed',
+      },
+      12,
+    ),
+    describeTransfer(
+      { ...guide, name: 'Notes.pdf', size: 52, started: started + 100, state: 'paused' },
+      10,
+    ),
+  ]
+  const select = (query: unknown) =>
+    downloadFilter(query)
+      .select(rows)
+      .map((row) => row.id)
+  assert.deepEqual(select({ id: 12, state: 'interrupted' }), [])
+  assert.deepEqual(select({ query: ['ROME', '-notes'], orderBy: ['-startTime'], limit: 1 }), [12])
+  assert.deepEqual(
+    select({ startedBefore: rows[1].startTime, totalBytesGreater: 40, orderBy: ['totalBytes'] }),
+    [10, 8],
+  )
+  assert.deepEqual(select({ endedAfter: rows[0].startTime }), [12])
+  assert.deepEqual(select({ state: 'in_progress', paused: true }), [10])
+  assert.deepEqual(select({ orderBy: ['filename', 'totalBytes'] }), [12, 8, 10])
+  for (const bad of [
+    null,
+    [],
+    { id: '8' },
+    { urlRegex: 'unused' },
+    { limit: -1 },
+    { query: [42] },
+    { orderBy: ['unknown'] },
+    { startedAfter: 'later' },
+  ])
+    assert.throws(() => downloadFilter(bad), /Unsupported/)
+})
+
+test('numeric transfer handles stay in one Profile and are never recycled after a removal', () => {
+  const db = new LibraryDB()
+  try {
+    const changes: string[][] = []
+    db.watchDownloads('trip', (old, next) => changes.push([old?.state ?? '', next?.state ?? '']))
+    db.saveDownload(guide)
+    const id = db.downloadNumber(guide.id)
+    db.saveDownload({ ...guide, state: 'cancelled' })
+    assert.equal(db.downloadNumber(guide.id), id)
+    assert.equal(db.numberedDownload('other', id), undefined)
+    assert.equal(db.numberedDownload('trip', id)?.state, 'cancelled')
+    db.forgetDownload(guide.id)
+    assert.equal(db.numberedDownload('trip', id), undefined)
+    db.saveDownload({ ...guide, id: 'second', profileId: 'other' })
+    assert.ok(db.downloadNumber('second') > id)
+    assert.deepEqual(changes, [
+      ['', 'progressing'],
+      ['progressing', 'cancelled'],
+      ['cancelled', ''],
+    ])
+  } finally {
+    db.close()
+  }
+})

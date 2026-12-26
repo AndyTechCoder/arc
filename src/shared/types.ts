@@ -436,6 +436,10 @@ export interface HistoryEntry extends Bookmark {
 }
 
 export interface Download {
+  // Present only on new Chromium transfers. Imported history, saved
+  // documents and generated files have no extension-facing download.
+  mime?: string
+  finished?: number
   // Bind file operations to the version that actually finished downloading.
   fileVersion?: string
   openWhenDone?: true
