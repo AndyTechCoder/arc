@@ -154,7 +154,15 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
     y = NSMaxY(body.frame) + 8;
   }
   [heading setFrameOrigin:NSMakePoint(16, y)];
-  NSImage *image = warning ? [NSImage imageNamed:NSImageNameCaution] : nil;
+  // Looking up the stock caution image can itself load the alert nib on Intel Tahoe.
+  NSImage *image = nil;
+  if (warning) {
+    NSImage *symbol = [NSImage imageWithSystemSymbolName:@"exclamationmark.triangle.fill"
+                               accessibilityDescription:@"Warning"];
+    NSImageSymbolConfiguration *colors = [NSImageSymbolConfiguration
+      configurationWithPaletteColors:@[NSColor.blackColor, NSColor.systemYellowColor]];
+    image = [symbol imageWithSymbolConfiguration:colors];
+  }
   NSImageView *icon = [NSImageView imageViewWithImage:image ?: NSApp.applicationIconImage];
   icon.imageScaling = NSImageScaleProportionallyUpOrDown;
   icon.frame = NSMakeRect(124, NSMaxY(heading.frame) + 18, 64, 64);
