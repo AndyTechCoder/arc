@@ -1,5 +1,5 @@
 import type { Extension, Session, WebContents } from 'electron'
-import { planExtensionMove } from './extensionTabs'
+import { changeTabWindow, planExtensionMove } from './extensionTabs'
 import type { TabChange } from '../shared/bridge'
 import { extensionAccess } from '../shared/extensionActions'
 import { addTabMethod, extensionHost } from './extensionHost'
@@ -59,16 +59,18 @@ export function bindTabMethods(
         throw Error('Invalid tab move.')
       const tabs = requested.map(liveTab)
       const context = tabs[0].context
-      if (
-        tabs.some((t) => t.context !== context) ||
-        (windowId !== undefined &&
-          (windowId === -2 ? store.lastFocusedWindowId : windowId) !== context.window.id)
-      )
-        throw Error('Choose tabs in one window.')
+      if (tabs.some((t) => t.context !== context)) throw Error('Choose tabs in one window.')
       const guests = tabs.map((t) => t.guest)
-      const move = planExtensionMove(context, guests, index)
-      if (!move) throw Error('Choose tabs in the same part of the sidebar.')
-      await change(guests[0], { move })
+      const id = windowId === -2 ? store.lastFocusedWindowId : windowId
+      if (windowId === undefined || id === context.window.id) {
+        const move = planExtensionMove(context, guests, index)
+        if (!move) throw Error('Choose tabs in the same part of the sidebar.')
+        await change(guests[0], { move })
+      } else {
+        const target = candidates().find((c) => c.window.id === id)
+        if (!target || !changeTabWindow(context, target, guests, index))
+          throw Error('Only live Today tabs can move to another window in the same Profile.')
+      }
       const moved = guests.map((guest) => describe(guest, extension))
       return Array.isArray(ids) ? moved : moved[0]
     }

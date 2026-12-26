@@ -476,3 +476,96 @@ test('tabs.move keeps a form alive, returns final positions and sends one onMove
   ])
   expect(await order()).toEqual([a, b, c])
 })
+
+test('an extension moves a live Today tab into a new window and back with its document and tab ID', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Moves require a native page view')
+  const options = await notebook(d)
+  const main = d.page
+  const first = await options.evaluate(async () => {
+    const [active] = await chrome.tabs.query({ active: true })
+    const reports: unknown[] = []
+    chrome.tabs.onDetached.addListener((id, info) =>
+      reports.push(['from', id, info.oldWindowId, info.oldPosition]),
+    )
+    chrome.tabs.onAttached.addListener((id, info) =>
+      reports.push(['to', id, info.newWindowId, info.newPosition]),
+    )
+    Object.assign(globalThis, { reports })
+    return active
+  })
+  const reports = () => options.evaluate(() => Reflect.get(globalThis, 'reports'))
+  await d.guest('document.getElementById("link").click()')
+  await d.ready('Italian Gardens')
+  await d.guest('document.querySelector("input").value="same draft"')
+  const opening = d.app.waitForEvent('window')
+  const other = await options.evaluate((tabId) => chrome.windows.create({ tabId }), first.id)
+  expect(other?.id).toBeGreaterThan(0)
+  expect(other.id).not.toBe(first.windowId)
+  d.page = await opening
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('same draft')
+  await expect.poll(reports).toEqual([
+    ['from', first.id, first.windowId, 0],
+    ['to', first.id, other.id, 0],
+  ])
+  const live = await options.evaluate((id) => chrome.tabs.get(id!), first.id)
+  expect(live).toMatchObject({ id: first.id, windowId: other.id, index: 0 })
+  const moved = await options.evaluate(
+    ({ id, windowId }) => chrome.tabs.move(id!, { windowId, index: 0 }),
+    first,
+  )
+  expect(moved).toMatchObject({ id: first.id, windowId: first.windowId, index: 0 })
+  d.page = main
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('same draft')
+  await expect.poll(reports).toEqual([
+    ['from', first.id, first.windowId, 0],
+    ['to', first.id, other.id, 0],
+    ['from', first.id, other.id, 0],
+    ['to', first.id, first.windowId, 0],
+  ])
+  await options.evaluate((id) => chrome.tabs.goBack(id!), first.id)
+  await d.ready('Hotel de Russie')
+})
+
+test('tabs.move can hand a live document to a regular window sharing the same workspace', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Moves require a native page view')
+  const options = await notebook(d)
+  const main = d.page
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  await d.guest('document.querySelector("input").value="move to second"')
+  const opening = d.app.waitForEvent('window')
+  await main.evaluate(
+    (url) => window.arc.request('openWindow', { mode: 'browser', url }),
+    d.url + 'content-sample',
+  )
+  d.page = await opening
+  await d.ready('Document rules')
+  const before = await options.evaluate(async () =>
+    (await chrome.tabs.query({})).map(({ id, windowId }) => ({ id, windowId })),
+  )
+  const second = before.find((t) => t.windowId !== first.windowId)!
+  expect(second.windowId).toBeGreaterThan(0)
+  const result = await options.evaluate(
+    ({ id, windowId }) => chrome.tabs.move(id!, { windowId, index: 0 }),
+    { id: first.id, windowId: second.windowId },
+  )
+  expect(result).toMatchObject({ id: first.id, windowId: second.windowId, index: 0 })
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('move to second')
+  await expect
+    .poll(() =>
+      options.evaluate(async () =>
+        (await chrome.tabs.query({})).map(({ id, index, windowId }) => ({ id, index, windowId })),
+      ),
+    )
+    .toEqual([
+      { id: first.id, index: 0, windowId: second.windowId },
+      { id: second.id, index: 1, windowId: second.windowId },
+    ])
+  d.page = main
+})

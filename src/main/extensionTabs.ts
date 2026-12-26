@@ -1,6 +1,7 @@
 import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
-import { descendants, tabById } from '../shared/workspace'
+import { descendants, findPage, tabById } from '../shared/workspace'
+import { moveLiveTabs } from './standalone'
 import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
 import { whenMoved, type WindowContext } from './windows'
@@ -155,6 +156,34 @@ export function extensionInsertion(
       row = Math.min(row, slot.position.index)
   }
   return row
+}
+
+export function changeTabWindow(
+  source: WindowContext,
+  target: WindowContext,
+  guests: WebContents[],
+  index: number,
+) {
+  const first = slots.get(guests[0])
+  if (!first || first.context !== source) return false
+  const to = target.store.data.spaces.find((s) => s.id === target.state.spaceId)
+  if (!to || to.profileId !== first.profileId) return false
+  const rows = new Set<string>()
+  const own = new Set(
+    [...(live.get(first.ses) ?? [])]
+      .filter((s) => s.context === source && !s.guest.isDestroyed())
+      .map((s) => s.pageId),
+  )
+  for (const guest of guests) {
+    const slot = slots.get(guest)
+    if (!slot || slot.context !== source || slot.ses !== first.ses) return false
+    const tab = findPage(source.store.data, slot.pageId)?.tab
+    if (!tab || !tab.pages.every((page) => own.has(page.id))) return false
+    rows.add(tab.id)
+  }
+  const position =
+    index < 0 ? to.today.length : extensionInsertion(target, first.ses, first.profileId, false, index)
+  return position !== undefined && moveLiveTabs(source, target, [...rows], first.profileId, position)
 }
 
 export function planExtensionMove(context: WindowContext, guests: WebContents[], index: number) {

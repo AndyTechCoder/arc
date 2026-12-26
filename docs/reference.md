@@ -1298,3 +1298,9 @@ This implementation uses the Profile’s main-frame request callback and Chromiu
 ### Duplicating a tab from an extension
 
 The [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-duplicate) can address an individual document. When an extension calls `chrome.tabs.duplicate`, one live web page gets its own tab and a copy of the saved Back and Forward list in the same Profile. A pin stays next to the original, in its existing folder. A Favorite duplicates into Today. A split pane opens on its own. Test coverage includes a promise in an extension document, a callback in a Manifest V3 worker, independent Back navigation and the original form draft. Arc’s own sidebar Duplicate command continues to duplicate the whole item in the background.
+
+### Moving a tab from an extension
+
+The [tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-move) uses live document positions. Within a window, `tabs.move` maps that index back into the original folder, Space and section, keeping a split or a named Today group together. A move of several rows keeps the order in the request and needs one source list. A move that would only change sleeping neighbors leaves them alone. A pin or a reorder in the sidebar can fire `tabs.onMoved` for the items being moved. Neighboring tabs that slide one spot do not emit the event.
+
+Between windows, `tabs.move` and `windows.create({ tabId })` reuse the native transfer used for a sidebar drag. This path requires live Today tabs in the visible Space, the same Profile at the destination and a movable page for every pane. A cross-window move of a pin is unavailable because a normal pin tear-off creates a copy and a different ID. The tests check the original document, an unsent draft, Back and the same extension ID for the tab on both sides of `tabs.onDetached` and `tabs.onAttached`.

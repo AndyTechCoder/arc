@@ -2,7 +2,7 @@ import { screen, webContents, type BaseWindow, type Session, type WebContents } 
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
-import { extensionInsertion } from './extensionTabs'
+import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
 import { extensionHost, handleBrowserRequest } from './extensionHost'
 import { restoreFrame, type Reopening } from './windowSession'
@@ -131,12 +131,18 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     if (
       !from ||
       details.incognito ||
-      details.tabId !== undefined ||
+      (details.tabId !== undefined &&
+        (details.url !== undefined || !Number.isSafeInteger(details.tabId))) ||
       (details.type && details.type !== 'normal' && details.type !== 'popup') ||
       urls.length > 32 ||
       !urls.every(validURL)
     )
       throw Error('This window cannot be opened.')
+    const guest =
+      details.tabId === undefined ? undefined : extensionHost(ses)?.ctx?.store.getTabById(details.tabId)
+    const source = guest && !guest.isDestroyed() && guest.session === ses ? fromGuest(guest) : undefined
+    if (details.tabId !== undefined && (!source || !candidates().includes(source)))
+      throw Error('Tab is no longer available.')
     if (!urls.length) urls.push('about:blank')
     const bounds = from.window.getNormalBounds()
     const frame = restoreFrame(
@@ -159,6 +165,13 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         minimized: details.state === 'minimized',
       },
     )
+    if (guest && source) {
+      if (!changeTabWindow(source, target, [guest], 0)) {
+        target.window.close()
+        throw Error('Only a live Today tab can be moved into a new window.')
+      }
+      return target.window
+    }
     for (const [index, url] of urls.entries())
       await openTab(target, ses, profileId, { url, active: index === 0, index })
     return target.window
