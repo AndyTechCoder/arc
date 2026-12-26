@@ -304,14 +304,25 @@ async function start() {
       s.extensionPanel = panel ?? undefined
     }),
   )
-  on('extensionAction', (id) => {
-    if (modal() || get().shortcutRecording) return
-    const { profile } = current()
-    if (get().options.mode === 'incognito') return
-    void request('extensions', { profileId: profile.id, op: 'list' }).then((items) => {
-      const found = items.find((item) => item.id === id)
-      if (found && profile.id === current().profile.id) runExtension(profile.id, found)
-    })
+  on('extensionAction', ({ id, profileId, pageId, guestId }) => {
+    function matches() {
+      const { profile, page, status } = current()
+      return (
+        !modal() &&
+        !get().shortcutRecording &&
+        get().options.mode !== 'incognito' &&
+        profile.id === profileId &&
+        page?.id === pageId &&
+        status?.guestId === guestId
+      )
+    }
+    if (!matches()) return
+    void request('extensions', { profileId, op: 'list' })
+      .then((items) => {
+        const found = items.find((item) => item.id === id)
+        if (found && matches()) runExtension(profileId, found)
+      })
+      .catch(notifyError)
   })
   on('littleTarget', (spaceId) =>
     update((s) => {

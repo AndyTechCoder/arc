@@ -1,7 +1,6 @@
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
-import { taskDocument } from './guestInfo'
-import { actionEnabled } from './extensionButtons'
+import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
 import { ExtensionPanelView } from './extensionPanelView'
@@ -64,14 +63,7 @@ class Panels {
     return ctx.library === this.library && selectedExtensionProfile(ctx, this.profile)
   }
   private active(ctx: WindowContext) {
-    const store = extensionHost(this.ses)?.ctx?.store
-    const page = ctx.state.activePageId
-    if (!page || !store) return
-    const current = store.getActiveTabFromWindow(ctx.window)
-    const matches = (guest: WebContents) =>
-      !guest.isDestroyed() && fromGuest(guest) === ctx && taskDocument(guest)?.pageId === page
-    if (current && matches(current)) return current
-    return [...store.tabs].find(matches)
+    return activeExtensionTab(this.ses, ctx)
   }
   private tab(tabId: number) {
     const tab = extensionHost(this.ses)?.ctx?.store.getTabById(tabId)

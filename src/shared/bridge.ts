@@ -600,7 +600,7 @@ export interface Events {
   sidebarInput: { type: 'wheel' | 'button'; x: number; y: number; time: number; amount: number }
   edgePoint: { x: number; y: number }
   extensionPanel: import('./extensionPanel').PanelHeading | null
-  extensionAction: ID
+  extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
   extensionsChanged: ID
   extensionTab: {
     key: string
