@@ -630,11 +630,48 @@
   right: 0;
   opacity: 0;
 }
-.boost-site-row:is(:hover, :focus-within) .site-setting {
-  padding-right: 26px;
+.boost-site-row .site-setting > span {
+  flex: 1;
 }
-.boost-site-row:hover .icon-btn,
-.boost-site-row .icon-btn:focus {
+.boost-site-row .site-boost-title {
+  position: relative;
+  white-space: pre;
+  overflow: hidden;
+}
+.site-boost-title > span {
+  display: block;
+  width: max-content;
+  clip-path: inset(0 max(0px, 100% - var(--whole, 100%)) 0 0);
+  transition: clip-path 100ms ease-in;
+}
+.site-boost-title em {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: inherit;
+  transform: translateX(var(--whole));
+  opacity: var(--dots);
+  transition:
+    transform 100ms ease-in-out,
+    opacity 100ms;
+}
+.site-boost-title em::before {
+  content: '…';
+}
+.boost-site-row:is(:hover, :has(:focus-visible)) .site-boost-title > span {
+  clip-path: inset(0 max(0px, 100% - var(--short, 100%)) 0 0);
+  transition-duration: 20ms;
+}
+.boost-site-row:is(:hover, :has(:focus-visible)) .site-boost-title em {
+  transform: translateX(var(--short));
+  opacity: var(--edit-dots);
+}
+.boost-site-row .icon-btn {
+  transition:
+    opacity 100ms ease-in-out,
+    background 100ms;
+}
+.boost-site-row:is(:hover, :has(:focus-visible)) .icon-btn {
   opacity: 1;
 }
 /* The editor shares the top-right corner with Close and Expand Peek.

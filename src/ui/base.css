@@ -313,7 +313,10 @@ a {
   height: auto;
   padding-block: 6.5px;
   line-height: 15px;
-  border-radius: 12px 12px 12px 4px;
+  border-radius: 12px 12px 12px 2px;
+}
+.tip-pin {
+  border-top-left-radius: 2px;
 }
 .tip-extension.compact > .truncate {
   max-width: 62px;

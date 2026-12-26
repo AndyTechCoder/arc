@@ -277,8 +277,8 @@
   --site-title: rgb(255 255 255 / 0.84);
   --site-sub: rgb(255 255 255 / 0.5);
   --site-tile: rgb(255 255 255 / 0.058);
-  --site-active: var(--tone-light, #f0f1fe);
-  --site-inactive: color-mix(in srgb, var(--site-active) 33%, transparent);
+  --site-active: #f0f0f0;
+  --site-inactive: rgb(255 255 255 / 28%);
   box-shadow:
     0 0 2px #0003,
     0 5px 21px #0004;
@@ -380,7 +380,7 @@
   filter: brightness(1.1);
 }
 .site-grid .icon-btn:hover {
-  background: rgb(var(--rgb) / 0.083);
+  background: var(--site-tile);
 }
 .site-card h3 {
   font-weight: 680;
@@ -396,7 +396,7 @@
   margin-bottom: 15px;
 }
 .site-card :is(.site-extensions, .site-preferences) h3 button {
-  transition: opacity 160ms ease-in-out;
+  transition: opacity 100ms ease-in-out;
   color: var(--site-sub);
   opacity: 0;
   font-weight: 500;
@@ -417,10 +417,10 @@
   height: 14px;
   border-radius: 50%;
   opacity: 0;
-  color: color-mix(in srgb, var(--site-active) 41%, transparent);
+  color: var(--site-inactive);
   transition:
-    opacity 110ms ease-in-out,
-    color 120ms ease,
+    opacity 100ms ease-in-out,
+    color 100ms ease,
     transform 120ms var(--spring);
 }
 .pin-ext i {
@@ -445,9 +445,6 @@
 }
 .site-ext .pin-ext[aria-pressed='true'] {
   color: var(--site-active);
-}
-.site-ext:has(.pin-ext[aria-pressed='true']) .icon-btn {
-  mask-image: radial-gradient(circle at 44px 28px, transparent 7.25px, black 8px);
 }
 .site-ext.chosen::after {
   content: '';
@@ -500,13 +497,15 @@
   border-radius: 50%;
   background: var(--site-inactive);
   transition:
-    background 130ms,
-    transform 120ms var(--spring);
+    background 100ms,
+    transform 100ms ease-in-out;
   flex: none;
 }
+.boost-site-row:hover .site-setting i,
 .site-setting:hover i {
   transform: scale(1.025);
 }
+.boost-site-row .site-setting:active i,
 .site-setting:active i {
   transform: scale(0.975);
 }
@@ -544,9 +543,7 @@
   background: var(--site-tile);
   padding: 0 10px;
   min-width: 82px;
-  transition:
-    background 100ms,
-    transform 120ms var(--spring);
+  transition: none;
 }
 .site-card footer .site-lock {
   width: 82px;

@@ -79,9 +79,9 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
   if (element.closest('.little-toolbar'))
     return { element, text: tip, shortcut, anchor: 'little', x: centerX, y: 46 }
   if (element.matches('.pin-ext'))
-    return { element, text: tip, anchor: 'pin', x: centerX + 1, y: centerY + 1.5 }
+    return { element, text: tip, anchor: 'pin', x: centerX + 1, y: centerY + 2 }
   if (element.closest('.site-grid'))
-    return { element, text: tip, shortcut, anchor: 'extension', x: rect.x + 42, y: rect.y + 14 }
+    return { element, text: tip, shortcut, anchor: 'extension', x: rect.x + 42, y: rect.y + 6 }
   if (element.closest('.site-tools'))
     return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
   if (element.closest('.url-actions'))
@@ -317,12 +317,19 @@ export function Tooltips() {
     if (!tip || !box) return
     const centered = tip.anchor === 'space' || tip.anchor === 'little' || tip.anchor === 'conflict'
     const x = centered ? tip.x - box.offsetWidth / 2 : tip.x
-    const y = tip.anchor === 'site' ? tip.y - box.offsetHeight / 2 : tip.y
+    // The extension caption grows around the same center line when the
+    // name needs two rows. Pin and Unpin instead grow below the badge.
+    const y =
+      tip.anchor === 'site'
+        ? tip.y - box.offsetHeight / 2
+        : tip.anchor === 'extension'
+          ? tip.y + Math.round((box.offsetHeight - 28) / 2)
+          : tip.y
     const gap = tip.anchor === 'little' ? 7 : 3
     box.style.left = Math.max(gap, Math.min(x, innerWidth - box.offsetWidth - gap)) + 'px'
     box.style.top =
       (tip.anchor === 'conflict' || tip.anchor === 'extension'
-        ? Math.max(gap, tip.y - box.offsetHeight)
+        ? Math.max(gap, y - box.offsetHeight)
         : y + box.offsetHeight + 2 > innerHeight
           ? Math.max(3, y - box.offsetHeight - 21)
           : Math.max(3, y)) + 'px'

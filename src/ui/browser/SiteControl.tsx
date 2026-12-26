@@ -4,7 +4,7 @@ import { previewSource, previewApps } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
 import { siteSettingsEntry } from '../../shared/browserSettings'
 import { localFile } from '../../shared/localFile'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -48,12 +48,56 @@ import { developer, orderedExtensions, pinExtension, runExtension, toggleDevelop
 import { extensionMenu } from './extensionMenu'
 import { useExtensions } from './Utility'
 
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+// When Edit appears the last letters vanish immediately. Move the
+// ellipsis independently and reveal whole letters again on the way out.
+function BoostTitle({ title }: { title: string }) {
+  const ref = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const row = ref.current!
+    const label = row.firstElementChild!
+    const text = label.firstChild
+    if (!text || !row.offsetWidth) return
+    const scale = row.getBoundingClientRect().width / row.offsetWidth
+    if (!scale) return
+    const dots = row.lastElementChild!.getBoundingClientRect().width / scale
+    const full = label.getBoundingClientRect().width / scale
+    const range = document.createRange()
+    range.setStart(text, 0)
+    const wide = row.offsetWidth
+    const narrow = wide - 28
+    let rest = 0,
+      over = 0
+    for (const { index, segment } of letters.segment(title)) {
+      range.setEnd(text, index + segment.length)
+      const width = range.getBoundingClientRect().width / scale
+      if (width + dots > wide) break
+      if (segment.trim()) {
+        rest = width
+        if (width + dots <= narrow) over = width
+      }
+    }
+    row.style.setProperty('--whole', (full <= wide ? full : rest) + 'px')
+    row.style.setProperty('--short', (full <= narrow ? full : over) + 'px')
+    row.style.setProperty('--dots', full <= wide ? '0' : '1')
+    row.style.setProperty('--edit-dots', full <= narrow ? '0' : '1')
+  }, [title])
+  return (
+    <strong ref={ref} className="site-boost-title">
+      <span>{title}</span>
+      <em aria-hidden />
+    </strong>
+  )
+}
+
 function Setting({
   title,
   subtitle,
   enabled,
   onClick,
   children,
+  boost,
   disabled,
   hint,
 }: {
@@ -62,6 +106,7 @@ function Setting({
   enabled: boolean
   onClick: () => void
   children: ReactNode
+  boost?: boolean
   disabled?: boolean
   hint?: string
 }) {
@@ -78,7 +123,7 @@ function Setting({
     >
       {children}
       <span>
-        <strong className="truncate">{title}</strong>
+        {boost ? <BoostTitle title={title} /> : <strong className="truncate">{title}</strong>}
         <small>{subtitle}</small>
       </span>
     </button>
@@ -349,6 +394,7 @@ function WebControls({ panel }: SiteProps) {
                 {boosts.map((item) => (
                   <div key={item.id} className="boost-site-row">
                     <Setting
+                      boost
                       title={item.name}
                       enabled={item.enabled}
                       subtitle={item.enabled ? 'Enabled' : 'Disabled'}
