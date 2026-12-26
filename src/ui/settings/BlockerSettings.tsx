@@ -1,126 +1,13 @@
-import { useEffect, useState } from 'react'
-import type { ExtensionInfo } from '../../shared/bridge'
-import type { Profile } from '../../shared/types'
+import { useState } from 'react'
+import { type BlockerRow, ChooseBlockers, useBlockers } from '../common/Blockers'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { DialogSheet } from '../common/DialogSheet'
 import { Toggle } from '../common/Controls'
-import { request, patchWorkspace, useUI } from '../store'
+import { patchWorkspace, useUI } from '../store'
 import { Card, InfoButton, Row } from './Fields'
 import { FilterLists } from './FilterLists'
 
 const switches = ['blockAds', 'blockTrackers', 'blockCookieBanners'] as const
-
-function useBlockers() {
-  const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join('|'))
-  const [lists, update] = useState<Record<string, ExtensionInfo[]>>({})
-  useEffect(() => {
-    let stopped = false
-    const revisions = new Map<string, number>()
-    function read(profileId: string) {
-      const revision = (revisions.get(profileId) ?? 0) + 1
-      revisions.set(profileId, revision)
-      void request('extensions', { profileId, op: 'activeBlockers' })
-        .then((items) => {
-          if (!stopped && revisions.get(profileId) === revision)
-            update((prev) => ({ ...prev, [profileId]: items }))
-        })
-        .catch(() => {})
-    }
-    for (const id of profiles.split('|')) read(id)
-    const off = window.arc.on('extensionsChanged', read)
-    return () => {
-      stopped = true
-      off()
-    }
-  }, [profiles])
-  return lists
-}
-
-type Affected = { profile: Profile; items: ExtensionInfo[] }
-function ChooseBlockers({ rows, close }: { rows: Affected[]; close: () => void }) {
-  const [choices, choose] = useState<Record<string, string>>(() =>
-    Object.fromEntries(rows.map(({ profile }) => [profile.id, profile.useExtensionBlocker ?? ''])),
-  )
-  const [busy, save] = useState(false)
-  const [error, fail] = useState(false)
-  async function apply() {
-    if (busy) return
-    save(true)
-    fail(false)
-    try {
-      for (const { profile, items } of rows) {
-        const profileId = profile.id
-        const chosen = choices[profileId]
-        const enabled = await request('extensions', { profileId, op: 'activeBlockers' })
-        if (chosen && !enabled.some((item) => item.id === chosen))
-          throw Error('The selected extension is no longer active.')
-        // Only disable the blockers shown to the user in this dialog.
-        for (const item of items)
-          if (chosen !== item.id && enabled.some((ext) => ext.id === item.id))
-            await request('extensions', { profileId, id: item.id, op: 'disable' })
-        patchWorkspace((data) => {
-          const target = data.profiles.find((p) => p.id === profileId)
-          if (!target) return
-          if (chosen) target.useExtensionBlocker = chosen
-          else {
-            delete target.useExtensionBlocker
-            if (!data.settings.blockAds && !data.settings.blockTrackers) {
-              setBlocking(data.settings, 'blockAds', true)
-              setBlocking(data.settings, 'blockTrackers', true)
-            }
-          }
-        })
-      }
-      close()
-    } catch {
-      fail(true)
-      save(false)
-    }
-  }
-  return (
-    <DialogSheet
-      variant="info"
-      title="Speed up Arc by choosing one ad blocker"
-      action="Confirm"
-      disabled={busy}
-      onConfirm={() => void apply()}
-      onCancel={() => {
-        if (!busy) close()
-      }}
-    >
-      <p>
-        Choose one blocker for each Profile. Arc Rebuilt will disable the other blockers shown here. You
-        can turn extensions back on in Manage Extensions.
-      </p>
-      <div className="blocker-options">
-        {rows.map(({ profile, items }) => (
-          <fieldset key={profile.id}>
-            <legend>{profile.name}</legend>
-            {[{ id: '', name: 'Arc’s Ad Blocker' }, ...items].map(({ id, name }) => (
-              <label key={id}>
-                <input
-                  type="radio"
-                  name={profile.id}
-                  disabled={busy}
-                  value={id}
-                  checked={choices[profile.id] === id}
-                  onChange={() => choose((prev) => ({ ...prev, [profile.id]: id }))}
-                />
-                {name}
-              </label>
-            ))}
-          </fieldset>
-        ))}
-      </div>
-      {error && (
-        <p role="alert">The active blockers changed. Check your extensions before trying again.</p>
-      )}
-      <button disabled={busy} className="preview-more" onClick={close}>
-        Cancel
-      </button>
-    </DialogSheet>
-  )
-}
 
 function FilterOption({
   name,
@@ -151,8 +38,8 @@ export function BlockerSettings() {
   const profiles = useUI((s) => s.data.profiles)
   const prefs = useUI((s) => s.data.settings)
   const [panel, show] = useState<'cookies' | 'lists'>()
-  const [managing, manage] = useState<Affected[]>()
-  const blockers = useBlockers()
+  const [managing, manage] = useState<BlockerRow[]>()
+  const blockers = useBlockers(profiles.map((profile) => profile.id))
   const affected = profiles
     .map((profile) => ({ profile, items: blockers[profile.id] ?? [] }))
     .filter(

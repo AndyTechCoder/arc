@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ChevronRight, ExternalLink, Puzzle } from 'lucide-react'
 import type { SwitchDestination } from '../../shared/arcSwitch'
+import { knownBlocker } from '../../shared/contentBlocking'
 import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import { openURL } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
@@ -65,6 +66,28 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
   const multiple = pending.length > 1
   const selected = pending.filter((e) => !omitted.has(key(e.id)))
   const all = pending.length === selected.length
+  // Arc lists active ad blockers separately at import. Disabled packages
+  // can still be reviewed and installed without starting them.
+  const blockers = pending.filter((e) => e.enabled && knownBlocker(e))
+  const included = blockers.filter((e) => !omitted.has(key(e.id)))
+  const blockerChoice =
+    included.length === 0
+      ? 'none'
+      : included.length === blockers.length
+        ? 'all'
+        : included.length === 1
+          ? included[0].id
+          : 'custom'
+  function selectBlocker(choice: string) {
+    omit((existing) => {
+      const next = new Set(existing)
+      for (const e of blockers) {
+        if (choice === 'all' || choice === e.id) next.delete(key(e.id))
+        else next.add(key(e.id))
+      }
+      return next
+    })
+  }
   function select(ids: string[], checked: boolean) {
     omit((existing) => {
       const next = new Set(existing)
@@ -150,6 +173,33 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
       </p>
       {extensions.some((e) => e.nativeMessaging) && (
         <p className="switch-extension-info">{nativeMessagingNotice}</p>
+      )}
+      {blockers.length > 1 && (
+        <div className="switch-select switch-blockers">
+          <span>
+            Ad blockers
+            <small>Choose one to avoid slowing down this Profile.</small>
+          </span>
+          <select
+            aria-label="Ad blockers to review"
+            value={blockerChoice}
+            disabled={busy}
+            onChange={(e) => selectBlocker(e.target.value)}
+          >
+            {blockerChoice === 'custom' && (
+              <option value="custom" disabled>
+                Custom selection
+              </option>
+            )}
+            <option value="none">Skip imported ad blockers</option>
+            {blockers.map((item) => (
+              <option value={item.id} key={item.id}>
+                {item.name}
+              </option>
+            ))}
+            <option value="all">Use all imported ad blockers</option>
+          </select>
+        </div>
       )}
       {multiple && (
         <div>

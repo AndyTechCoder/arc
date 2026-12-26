@@ -3,7 +3,14 @@ import assert from 'node:assert/strict'
 import { FiltersEngine, Request as NetworkRequest } from '@ghostery/adblocker'
 import { defaults } from '../../src/shared/workspace'
 import { filterSources, optionalSources, availableSources } from '../../src/shared/filterSources'
-import { applies, setBlocking, setList, chosen, knownBlocker } from '../../src/shared/contentBlocking'
+import {
+  applies,
+  setBlocking,
+  setList,
+  chosen,
+  knownBlocker,
+  blockerCombination,
+} from '../../src/shared/contentBlocking'
 import { compileFilters } from '../../src/main/filterCompiler'
 import { downloadRules } from '../../src/main/filterDownload'
 
@@ -110,4 +117,21 @@ test('Developer Mode’s JSON Formatter never competes with the content blocker'
   assert.equal(knownBlocker({ id: 'bcjindcccaagfpapjjmafapmmgkkhgoa', name: 'JSON Formatter' }), false)
   assert.equal(knownBlocker({ id: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', name: 'Localized title' }), true)
   assert.equal(knownBlocker({ id: 'local', name: 'uBlock Origin Lite' }), true)
+})
+
+test('ad blocker suggestions reflect the active combination independent of load order and banner filters', () => {
+  const builtIn = { blockAds: true, blockTrackers: false }
+  const cookieOnly = { blockAds: false, blockTrackers: false, blockCookieBanners: true }
+  const one = { id: 'one' }
+  const two = { id: 'two' }
+  assert.equal(blockerCombination(builtIn, undefined, []), undefined)
+  assert.equal(blockerCombination(cookieOnly, undefined, [one, one]), undefined)
+  assert.equal(blockerCombination(builtIn, one.id, [one]), undefined)
+  assert.equal(blockerCombination(builtIn, one.id, [two, one]), 'one/two')
+  assert.equal(blockerCombination(cookieOnly, undefined, [one, two]), 'one/two')
+  assert.equal(blockerCombination(builtIn, undefined, [one, two]), 'built-in/one/two')
+  assert.equal(
+    blockerCombination({ ...cookieOnly, blockTrackers: true }, undefined, [one]),
+    'built-in/one',
+  )
 })

@@ -1928,3 +1928,9 @@ The two original Gmail marks have their centers 110 points apart. The regression
 The saved extension list and a fresh package can declare different permissions. The switch labels requests for native messaging on the saved list and evaluates the new package independently at review time. Electron’s [supported extension APIs](https://github.com/electron/electron/blob/v45.8.2/docs/api/extensions.md#chromeruntime) do not provide this desktop integration. The warning also appears on Web Store installs, update prompts and extension Details.
 
 A [three-package test](../tests/e2e/arcSwitch.spec.ts) exercises an unavailable package, cancellation, an extension that must stay off and a successful install. Each request waits for the previous approval. Selection changes and retry flags stay in memory and remain separate by Profile.
+
+### 0.39.0 · Ad blocker selection
+
+Arc’s [2023 macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe choosing one ad blocker at import and prompting members about extra blockers. The 1.178.2 bundle includes a “Use all imported ad blockers” option, a “Takes ten seconds” sidebar subtitle and a per-Profile selector with a Next action. It also distinguishes returning members who can keep their previous blockers.
+
+Switch begins with the original extension selection. Narrowing the blocker list only changes which packages are queued for review. The sidebar uses the update banner’s location, with update and Auto-Archive notices taking priority. Its measurements and gauge symbol are estimates. Dismissing a combination in one Profile leaves other Profiles untouched. The General sheet keeps choices pending through the final Profile and rechecks the extensions before applying them.

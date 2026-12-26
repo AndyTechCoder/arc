@@ -240,6 +240,8 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.
 
+When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.
+
 Choose **Edit Theme Color…** from the Space menu. In **Library → Spaces**, click the paintbrush on a Space card to edit its colors alongside the card. The palette can extend outside the browser window. Drag the wave to adjust intensity. Click the center of the dial to cycle through Grain, Denim and Tweed. Drag the rim or scroll over it to change the amount. Use ⌘Z or ⇧⌘Z to undo or redo edits while the picker is open. Dismissing it saves the result.
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.

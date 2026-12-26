@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
+import { addStudioProfile } from './studio'
 
 const description =
   'For short trips, long weekends and your next adventure. Save a place and revisit your favorite destinations in the Italian countryside.'
@@ -578,4 +579,117 @@ test('Site permissions groups requests in this Profile and follows real enable c
   await expect(enabled).toHaveAttribute('aria-checked', 'true')
   await web.getByRole('button', { name: 'Site permissions', exact: true }).click()
   await expect(list.getByRole('button', { name: /Specific sites 2 extensions/ })).toBeVisible()
+})
+
+test('Speed up Arc follows active blockers, remembers a dismissal and asks again for a new combination', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open(d.url)
+  await d.ready('Hotel de Russie')
+  const { profileId, loaded } = await add(d, ['Travel', 'uBlock Origin Lite'])
+  const chosen = loaded.find((ext) => ext.name === 'uBlock Origin Lite')!
+  const banner = () => d.page.locator('.blocker-offer')
+  const manage = () => banner().getByRole('button', { name: /Speed up Arc/ })
+  const list = () =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      profileId,
+    )
+  await expect(manage()).toBeVisible()
+  await expect(banner()).toContainText('Takes ten seconds')
+  await d.snap(info.outputPath('blocker-banner.png'))
+  await banner().getByRole('button', { name: 'Dismiss ad blocker suggestion' }).click()
+  await expect(banner()).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).profiles[0].dismissedBlockers).toContain(chosen.id)
+  await d.restart()
+  expect(await list()).toHaveLength(2)
+  await expect(banner()).toHaveCount(0)
+  const extra = await fixture(d, 'Adblock Plus')
+  await choose(d, [extra.dir])
+  await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'add' }),
+    profileId,
+  )
+  await manage().click()
+  const dialog = d.page.getByRole('dialog', { name: /Speed up Arc by choosing/ })
+  await expect(dialog.getByRole('radio')).toHaveCount(3)
+  await expect(dialog.getByRole('radio', { name: 'Travel' })).toHaveCount(0)
+  await dialog.getByRole('radio', { name: chosen.name }).check()
+  await d.snap(info.outputPath('blocker-dialog.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  expect((await list()).filter((e) => e.disabled)).toHaveLength(0)
+  await manage().click()
+  await dialog.getByRole('radio', { name: chosen.name }).check()
+  await dialog.getByRole('button', { name: 'Confirm' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(banner()).toHaveCount(0)
+  expect((await list()).filter((e) => e.disabled).map((e) => e.name)).toEqual(['Adblock Plus'])
+  await expect.poll(async () => (await d.snapshot()).profiles[0].useExtensionBlocker).toBe(chosen.id)
+  expect((await d.snapshot()).profiles[0].dismissedBlockers).toBeUndefined()
+  await d.restart()
+  expect((await list()).filter((e) => e.disabled).map((e) => e.name)).toEqual(['Adblock Plus'])
+  await expect(banner()).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].useExtensionBlocker).toBe(chosen.id)
+})
+
+test('blocker choices wait for the last Profile and preflight a change from another window', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const { profileId } = await add(d, ['Adblock Plus', 'Travel'])
+  const studio = (await d.snapshot()).profiles[1].id
+  const adguard = await fixture(d, 'AdGuard AdBlocker')
+  const later = await fixture(d, 'Privacy Badger')
+  await choose(d, [adguard.dir, later.dir])
+  const install = () =>
+    d.page.evaluate((profileId) => window.arc.request('extensions', { profileId, op: 'add' }), studio)
+  const list = (profileId: string) =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      profileId,
+    )
+  await install()
+  const original = (await list(studio))[0]
+  const next = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings', section: 'General' }))
+  const p = await next
+  const manage = p.getByRole('button', { name: 'Speed up Arc' })
+  const dialog = p.getByRole('dialog', { name: /Speed up Arc/ })
+  const first = async () => {
+    await manage.click()
+    await expect(dialog.getByRole('group')).toHaveAccessibleName('Default · 1 of 2')
+    await dialog.getByRole('radio', { name: 'Arc’s Ad Blocker' }).check()
+    await dialog.getByRole('button', { name: 'Next' }).click()
+    await expect(dialog.getByRole('group')).toHaveAccessibleName('Studio · 2 of 2')
+    await dialog.getByRole('radio', { name: 'AdGuard AdBlocker' }).check()
+  }
+  await first()
+  await dialog.getByRole('button', { name: 'Back' }).click()
+  await dialog.getByRole('button', { name: 'Next' }).click()
+  await expect(dialog.getByRole('radio', { name: 'AdGuard AdBlocker' })).toBeChecked()
+  await dialog.getByText('Cancel', { exact: true }).click()
+  const untouched = async () => {
+    expect((await list(profileId)).some((e) => e.disabled)).toBe(false)
+    expect((await list(studio)).some((e) => e.disabled)).toBe(false)
+    expect((await d.snapshot()).profiles.some((pr) => !!pr.useExtensionBlocker)).toBe(false)
+  }
+  await untouched()
+  await first()
+  await install()
+  await dialog.getByRole('button', { name: 'Confirm' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('active blockers changed')
+  await untouched()
+  await dialog.getByText('Cancel', { exact: true }).click()
+  await first()
+  await expect(dialog.getByRole('radio', { name: 'Privacy Badger' })).toBeVisible()
+  await p.screenshot({ path: info.outputPath('blocker-studio.png'), animations: 'disabled' })
+  await dialog.getByRole('button', { name: 'Confirm' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).profiles[1].useExtensionBlocker).toBe(original.id)
+  expect((await list(profileId)).filter((e) => e.disabled).map((e) => e.name)).toEqual(['Adblock Plus'])
+  expect((await list(studio)).filter((e) => e.disabled).map((e) => e.name)).toEqual(['Privacy Badger'])
+  await expect(d.page.locator('.blocker-offer')).toHaveCount(0)
 })

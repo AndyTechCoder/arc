@@ -480,6 +480,9 @@
   margin: 0 12px 12px 40px;
   font-size: 12px;
 }
+.switch-follow .switch-blockers {
+  margin: 0;
+}
 .switch-extension-row > .checkbox {
   flex: 1;
   min-width: 0;

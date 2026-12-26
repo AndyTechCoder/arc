@@ -67,3 +67,16 @@ export function knownBlocker(item: { id: string; name: string }) {
     )
   )
 }
+
+// The cookie-banner filter is independent of ad and tracker protection.
+// Keep dismissal local to the same set of blockers, regardless of load
+// order. Newly installed extensions deserve a fresh choice.
+export function blockerCombination(
+  prefs: Pick<Preferences, 'blockAds' | 'blockTrackers'>,
+  selected: string | undefined,
+  items: readonly { id: string }[],
+) {
+  const active = new Set(items.map((item) => item.id))
+  if (!selected && (prefs.blockAds || prefs.blockTrackers)) active.add('built-in')
+  return active.size > 1 ? [...active].sort().join('/') : undefined
+}

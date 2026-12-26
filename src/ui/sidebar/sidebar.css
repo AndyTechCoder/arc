@@ -2881,6 +2881,46 @@
   padding-right: 22px;
 }
 
+.build-offer.blocker-offer {
+  height: 48px;
+}
+.blocker-message {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  padding: 0 24px 0 10px;
+  gap: 8px;
+  height: 100%;
+}
+.blocker-message > span:last-child {
+  min-width: 0;
+}
+.blocker-message strong,
+.blocker-message small {
+  display: block;
+}
+.blocker-message strong {
+  font-size: 13px;
+  font-weight: 610;
+  letter-spacing: -0.01em;
+}
+.blocker-message small {
+  margin-top: 1px;
+  font-size: 11px;
+  opacity: 0.67;
+}
+.blocker-gauge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 18px;
+}
+.blocker-offer .build-close {
+  opacity: 0.53;
+  right: 4px;
+  top: 50%;
+}
+
 /* The installed notice ends on the same baseline as the update pill.
    Its header is 24 pt tall, then two 24 pt actions in 4 pt insets. */
 .build-offer.open.build-installed {
