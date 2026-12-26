@@ -19,6 +19,7 @@ import { libraryDownloadIcon, previewDownload } from './previewDownload'
 import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
+import { manageBookmarks } from './bookmarkManager'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
@@ -553,6 +554,7 @@ export function serveIPC(
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
+    bookmarks: manageBookmarks,
     visits: (ctx, query) => ctx.library.visits.list(query),
     forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
     history: (ctx, arg) => ctx.library.search(ctx.window.id, arg),

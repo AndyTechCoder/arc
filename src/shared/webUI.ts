@@ -1,3 +1,4 @@
+import { bookmarkKey } from './bookmarks'
 import type { PageHistory } from './bridge'
 import { settingsEntry, settingsRoute, siteSettingsEntry, siteSettingsOrigin } from './browserSettings'
 
@@ -9,6 +10,19 @@ export function historyView(url: string): HistoryView | undefined {
 }
 export function historyURL(view: HistoryView) {
   return 'arc://history' + (view === 'date' ? '' : '/' + view)
+}
+
+export function bookmarkView(url: string) {
+  const found = /^arc:\/\/bookmarks\/?(?:\?(?:id=(\d+)|q=([^\s&#]{1,2048})))?$/i.exec(url)
+  if (!found || (found[1] && !bookmarkKey(found[1]))) return
+  const query = found[2] ? (new URLSearchParams('q=' + found[2]).get('q') ?? '') : ''
+  return { folder: found[1] && found[1] !== '0' ? found[1] : '1', query }
+}
+export function bookmarkURL(folder: string, query = '') {
+  return (
+    'arc://bookmarks' +
+    (query ? '/?q=' + encodeURIComponent(query) : folder === '1' ? '' : '/?id=' + folder)
+  )
 }
 
 export function extensionView(url: string): string | undefined {
@@ -30,6 +44,7 @@ export const browserPages = [
   'acknowledgements',
   'archive',
   'boosts',
+  'bookmarks',
   'chrome-urls',
   'credits',
   'downloads',
@@ -55,6 +70,8 @@ export function webUIEntry(url: string): Entry | undefined {
   if (origin) return siteSettingsEntry(origin)
   const settings = settingsRoute(url)
   if (settings !== undefined) return settingsEntry(settings)
+  const shelf = bookmarkView(url)
+  if (shelf) return { url: bookmarkURL(shelf.folder, shelf.query), title: 'Bookmarks' }
   const view = historyView(url)
   if (view) return { url: historyURL(view), title: 'History' }
   const ext = extensionView(url)

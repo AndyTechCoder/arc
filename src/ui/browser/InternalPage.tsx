@@ -13,7 +13,8 @@ import { SharedPage } from '../sidebar/Share'
 import { SharedBoost } from '../tools/BoostShare'
 import { isShareURL, isBoostShareURL } from '../../shared/urls'
 import { settingsRoute } from '../../shared/browserSettings'
-import { historyView, extensionView } from '../../shared/webUI'
+import { BookmarkManager } from '../webui/BookmarkManager'
+import { historyView, extensionView, bookmarkView } from '../../shared/webUI'
 import { HistoryPage } from '../webui/History'
 import { BrowserSettings } from '../webui/BrowserSettings'
 import { Reconnect } from '../setup/Reconnect'
@@ -84,6 +85,8 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
   const view = historyView(page.url)
   if (view) return <HistoryPage page={page} view={view} />
+  const bookmarks = bookmarkView(page.url)
+  if (bookmarks) return <BookmarkManager page={page} view={bookmarks} visible={visible} />
   const extensions = extensionView(page.url)
   if (extensions) return <ExtensionsPage page={page} view={extensions} />
   if (page.url === 'arc://welcome' || page.url === 'arc://welcome/')

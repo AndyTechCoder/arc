@@ -1,0 +1,278 @@
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { test, expect, mod, type Desktop } from './browser'
+import type { Locator } from '@playwright/test'
+
+async function show(d: Desktop, url = 'arc://bookmarks') {
+  await d.open(url)
+  const web = d.page.locator('.web-bookmarks')
+  await expect(web.getByRole('treeitem', { name: 'Bookmarks bar' })).toBeAttached()
+  return web
+}
+function action(web: Locator, name: string) {
+  return web.getByRole('menuitem', { name, exact: true }).click()
+}
+async function more(web: Locator, name: string) {
+  await web.getByRole('button', { name: 'More actions', exact: true }).click()
+  await action(web, name)
+}
+async function add(web: Locator, title: string, url?: string) {
+  await more(web, url ? 'Add new bookmark' : 'Add new folder')
+  const box = web.getByRole('dialog')
+  await box.getByLabel('Name', { exact: true }).fill(title)
+  if (url) await box.getByLabel('URL').fill(url)
+  await box.getByRole('button', { name: 'Save' }).click()
+  await expect(web.getByRole('option', { name: title, exact: true })).toBeVisible()
+}
+
+test('Bookmarks uses the Profile tree, editable names, ordering, search, folder navigation and one-step undo', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const web = await show(d, 'chrome://bookmarks/')
+  const tree = web.getByRole('tree')
+  const options = web.getByRole('option')
+  await expect(web.getByText('This folder is empty')).toBeVisible()
+  await add(web, 'Reading')
+  await add(web, 'Rome', d.url)
+  await add(web, 'Gardens', d.url + 'next')
+  await expect(options).toHaveCount(3)
+  await expect(options.nth(1)).toHaveCSS('height', '40px')
+  await expect(tree.getByRole('treeitem').first()).toHaveCSS('height', '33px')
+  await expect(tree).toHaveCSS('width', '256px')
+  await d.snap(info.outputPath('bookmarks.png'))
+  await more(web, 'Sort by name')
+  await expect(options.nth(1)).toHaveAttribute('aria-label', 'Gardens')
+  await web.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(options.nth(1)).toHaveAttribute('aria-label', 'Rome')
+  await options.nth(1).click({ button: 'right' })
+  await action(web, 'Edit')
+  const dialog = web.getByRole('dialog')
+  await dialog.getByLabel('Name', { exact: true }).fill('A postcard')
+  await dialog.getByLabel('URL').fill('javascript:alert(1)')
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await dialog.getByLabel('URL').fill(d.url)
+  await d.snap(info.outputPath('bookmark-editor.png'))
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(options.nth(1)).toHaveAttribute('aria-label', 'A postcard')
+  await options.nth(1).click()
+  await p.keyboard.press(mod + '+x')
+  await tree.getByRole('treeitem', { name: 'Reading' }).click()
+  await expect(options).toHaveCount(0)
+  await expect(web.getByRole('listbox')).toBeFocused()
+  await p.keyboard.press(mod + '+v')
+  await expect(options).toHaveCount(1)
+  await tree.getByRole('treeitem', { name: 'Bookmarks bar' }).click()
+  await expect(options).toHaveCount(2)
+  await web.getByRole('searchbox').fill('postcard')
+  await expect(options).toHaveCount(1)
+  await options.first().getByRole('button').click()
+  await d.snap(info.outputPath('bookmark-menu.png'))
+  await action(web, 'Show in folder')
+  await expect(tree.getByRole('treeitem', { name: 'Reading' })).toHaveAttribute('aria-selected', 'true')
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true')
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await expect(options).toHaveCount(2)
+  await options.first().click()
+  await p.keyboard.press('Delete')
+  await web.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(options).toHaveCount(1)
+  await web.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(options).toHaveCount(2)
+  await options.first().dblclick()
+  await expect(options).toHaveCount(1)
+  await options.first().dblclick()
+  await d.ready('Hotel de Russie')
+})
+
+async function seed(d: Desktop, count: number) {
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.page.evaluate(
+    async ({ count, profileId, url }) => {
+      const snapshot = (await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } }))
+        .snapshot!
+      await window.arc.request('bookmarks', {
+        profileId,
+        op: {
+          kind: 'edit',
+          revision: snapshot.revision,
+          edits: Array.from({ length: count }, (_, i) => ({
+            kind: 'create' as const,
+            entry: {
+              title: 'Saved page ' + (i + 1),
+              url: url + 'fixture/' + i,
+              parentId: '1',
+            },
+          })),
+        },
+      })
+    },
+    { count, profileId, url: d.url },
+  )
+  return profileId
+}
+
+test('Bookmarks keeps keyboard selection and copy order through a long folder, compact drawer and restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profileId = await seed(d, 800)
+  const web = await show(d)
+  const p = d.page
+  const body = web.getByRole('listbox')
+  const rows = web.getByRole('option')
+  await expect(rows.first()).toHaveAttribute('aria-setsize', '800')
+  expect(await rows.count()).toBeLessThan(80)
+  await body.focus()
+  await p.keyboard.press('End')
+  await p.keyboard.press('Shift+ArrowUp')
+  await p.keyboard.press('Shift+ArrowUp')
+  await expect(web.getByText('3 selected')).toBeVisible()
+  await expect(web.getByRole('option', { name: 'Saved page 798' })).toBeInViewport()
+  await p.keyboard.press(mod + '+c')
+  await expect(web.getByText('Items copied')).toBeVisible()
+  await p.keyboard.press('Escape')
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => {
+    w.setMinimumSize(640, 500)
+    w.setSize(816, 608)
+  })
+  await web.getByRole('button', { name: 'Main menu' }).click()
+  await d.snap(info.outputPath('bookmark-drawer.png'))
+  await web.getByRole('treeitem', { name: 'Other bookmarks' }).click()
+  await expect(body).toBeFocused()
+  await p.keyboard.press(mod + '+v')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first()).toHaveAttribute('aria-label', 'Saved page 798')
+  await expect(rows.last()).toHaveAttribute('aria-label', 'Saved page 800')
+  await body.focus()
+  await p.keyboard.press(mod + '+a')
+  await expect(web.getByText('3 selected')).toBeVisible()
+  await p.keyboard.press('Backspace')
+  await expect(rows).toHaveCount(0)
+  await p.keyboard.press(mod + '+z')
+  await expect(rows).toHaveCount(3)
+  await d.restart()
+  const children = await d.page.evaluate(async (profileId) => {
+    const saved = await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })
+    return saved.snapshot!.root.children!.map((item) => item.children?.length)
+  }, profileId)
+  expect(children).toEqual([800, 3, 0])
+})
+
+test('Bookmarks drag uses a real insertion gap and accepts multiple selected links on a folder', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await seed(d, 4)
+  const web = await show(d)
+  const rows = web.getByRole('option')
+  await rows.nth(0).dragTo(rows.nth(2), { targetPosition: { x: 30, y: 34 } })
+  await expect(rows.nth(2)).toHaveAttribute('aria-label', 'Saved page 1')
+  await add(web, 'Kept for later')
+  await rows.first().click()
+  await rows.nth(1).click({ modifiers: ['Shift'] })
+  await expect(web.getByText('2 selected')).toBeVisible()
+  const folder = web.getByRole('treeitem', { name: 'Kept for later' })
+  await rows.nth(1).dragTo(folder)
+  await expect(rows).toHaveCount(3)
+  await folder.click()
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toHaveAttribute('aria-label', 'Saved page 2')
+  await expect(rows.last()).toHaveAttribute('aria-label', 'Saved page 3')
+})
+
+test('Bookmarks updates another window, invalidates undo, and never overwrites newer edits from stale dialogs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = await seed(d, 1)
+  const a = await show(d)
+  await add(a, 'Reading')
+  await expect(a.getByRole('button', { name: 'Undo', exact: true })).toBeVisible()
+  const next = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+n')
+  const second = await next
+  const bar = second.getByRole('combobox', { name: /Search or Enter URL/ })
+  await bar.fill('arc://bookmarks')
+  await bar.press('Enter')
+  const b = second.locator('.web-bookmarks')
+  await expect(b.getByRole('option')).toHaveCount(2)
+  await add(b, 'Planning')
+  await expect(a.getByRole('option')).toHaveCount(3)
+  await expect(a.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+  await b.getByRole('button', { name: 'More actions for Reading' }).click()
+  await action(b, 'Rename')
+  await b.getByRole('dialog').getByLabel('Name', { exact: true }).fill('Stale')
+  await d.page.evaluate(async (profileId) => {
+    const old = (await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })).snapshot!
+    const id = old.root.children![0].children![1].id
+    await window.arc.request('bookmarks', {
+      profileId,
+      op: {
+        kind: 'edit',
+        revision: old.revision,
+        edits: [{ kind: 'update', id, changes: { title: 'Fresh' } }],
+      },
+    })
+  }, profileId)
+  await expect(a.getByRole('option', { name: 'Fresh' })).toBeVisible()
+  await b.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await expect(b.getByText(/Bookmarks changed/)).toBeVisible()
+  await expect(b.getByRole('option', { name: 'Fresh' })).toBeVisible()
+  await expect(b.getByRole('option', { name: 'Stale' })).toHaveCount(0)
+})
+
+test('Bookmark file pickers round-trip nested HTML in the current Profile without affecting sidebar pins', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const web = await show(d)
+  const file = join(d.profile, 'Bookmarks')
+  const out = join(d.profile, 'saved.html')
+  const raw = JSON.stringify({
+    roots: {
+      bookmark_bar: {
+        type: 'folder',
+        name: 'Bookmarks bar',
+        children: [
+          {
+            type: 'folder',
+            name: 'Places',
+            children: [{ type: 'url', name: 'A & B', url: d.url + '?a=1&b=2' }],
+          },
+          { type: 'folder', name: 'New ideas', children: [] },
+          { type: 'url', name: 'Unsafe', url: 'javascript:throw 1' },
+        ],
+      },
+    },
+  })
+  await writeFile(file, raw)
+  const state = await d.snapshot()
+  await d.app.evaluate(
+    ({ dialog }, { file, out }) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: out })
+    },
+    { file, out },
+  )
+  await more(web, 'Import bookmarks')
+  await expect(web.getByRole('option')).toHaveCount(2)
+  await expect(web.getByText(/Skipped 1/)).toBeVisible()
+  expect(await readFile(file, 'utf8')).toBe(raw)
+  await more(web, 'Export bookmarks')
+  await expect(web.getByText('Bookmarks exported')).toBeVisible()
+  const saved = await readFile(out, 'utf8')
+  expect(saved).toContain('A &amp; B')
+  expect(saved).toContain('New ideas')
+  expect(saved).not.toContain('javascript:')
+  await d.app.evaluate(({ dialog }, out) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [out] })
+  }, out)
+  await more(web, 'Import bookmarks')
+  await expect(web.getByRole('option')).toHaveCount(4)
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(state.spaces[0].pinned)
+  await web.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(web.getByRole('option')).toHaveCount(2)
+})

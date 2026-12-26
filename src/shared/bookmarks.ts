@@ -63,3 +63,21 @@ export function matchesBookmark(item: Pick<BookmarkNode, 'title' | 'url'>, words
   const url = item.url?.toLowerCase()
   return words.every((word) => label.includes(word) || !!url?.includes(word))
 }
+
+export type BookmarkOperation =
+  | { kind: 'read' }
+  | { kind: 'edit'; edits: BookmarkEdit[]; revision: number }
+  | { kind: 'copy'; ids: string[]; destination: BookmarkPosition; revision: number }
+  | { kind: 'sort'; parentId: string; revision: number }
+  | { kind: 'undo'; revision: number }
+  | { kind: 'import'; revision: number }
+  | { kind: 'export' }
+  | { kind: 'used'; id: string; url: string }
+
+export interface BookmarkReply {
+  snapshot?: BookmarkSnapshot
+  canceled?: boolean
+  imported?: number
+  skipped?: number
+  changedIds?: string[]
+}

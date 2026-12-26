@@ -1,4 +1,5 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
+import { bookmarkAncestors, distinctBookmarks, indexBookmarks } from '../shared/bookmarkTree'
 import type { ImportItem } from '../shared/transfer'
 import { webURL } from '../shared/urls'
 import {
@@ -9,6 +10,7 @@ import {
   bookmarkTitle,
   bookmarkWords,
   matchesBookmark,
+  type BookmarkPosition,
   type BookmarkEdit,
   type BookmarkEvent,
   type BookmarkNode,
@@ -420,6 +422,146 @@ export class BookmarkModel {
     return this.apply((events) => {
       const now = Date.now()
       return edits.map((edit) => this.change(edit, events, now))
+    }, expected)
+  }
+  // Duplicate from a fixed tree to keep a paste into a descendant finite.
+  // Validate provenance here. The renderer only supplies local IDs.
+  copy(ids: string[], destination: BookmarkPosition, expected: number) {
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 1000)
+      throw Error('Select between 1 and 1,000 bookmarks.')
+    return this.apply((events) => {
+      const parent = this.destination(destination.parentId)
+      const tree = indexBookmarks(this.tree('0'))
+      const rows = distinctBookmarks(
+        tree,
+        [...new Set(ids)].map((id) => {
+          const item = tree.get(id)
+          if (!item) throw missing()
+          if (special(id)) throw readOnly()
+          return item
+        }),
+      )
+      const now = Date.now()
+      const size = tree.get(parent)!.children!.length
+      const gap = checkIndex(destination.index, size)
+      if (gap < size) this.shift(parent, gap, rows.length)
+      const depth = bookmarkAncestors(tree, parent).length + 1
+      let count = tree.size - 4
+      let seq = Number(
+        this.sql('SELECT sequence FROM bookmarkState WHERE profile=?').get(this.profile)!.sequence,
+      )
+      const add = (row: BookmarkNode, parentId: string, index: number, level: number) => {
+        if (++count > bookmarkLimit) throw full()
+        if (level > bookmarkDepth) throw tooDeep()
+        const id = String(++seq)
+        const dates = { dateAdded: now, ...(!row.url && { dateGroupModified: now }) }
+        this.insert(id, parentId, index, row.title, row.url, dates)
+        const copy: BookmarkNode = {
+          id,
+          title: row.title,
+          index,
+          parentId,
+          syncing: false,
+          ...dates,
+          ...(row.url && { url: row.url }),
+        }
+        if (events.length <= 256) events.push({ type: 'onCreated', args: [id, copy] })
+        row.children?.forEach((child, i) => add(child, id, i, level + 1))
+        return id
+      }
+      const result = rows.map((row, i) => add(row, parent, gap + i, depth))
+      this.touch(parent, now)
+      this.sql('UPDATE bookmarkState SET sequence=? WHERE profile=?').run(seq, this.profile)
+      if (events.length > 256)
+        events.splice(
+          0,
+          events.length,
+          { type: 'onImportBegan', args: [] },
+          { type: 'onImportEnded', args: [] },
+        )
+      return result
+    }, expected)
+  }
+  sort(id: string, expected: number) {
+    return this.apply((events) => {
+      this.destination(id)
+      const rows = this.children(id)
+      const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+      rows.sort((a, b) => Number(!!a.url) - Number(!!b.url) || compare.compare(a.title, b.title))
+      let changed = false
+      for (const [index, row] of rows.entries()) {
+        if (row.index === index) continue
+        changed = true
+        this.sql('UPDATE bookmarks SET slot=? WHERE profile=? AND id=?').run(
+          index,
+          this.profile,
+          Number(row.id),
+        )
+      }
+      if (changed) {
+        this.touch(id, Date.now())
+        events.push({ type: 'onChildrenReordered', args: [id, { childIds: rows.map((row) => row.id) }] })
+      }
+    }, expected)
+  }
+  // Undo receives a main-process snapshot of this Profile. Never restore
+  // a renderer-supplied tree or reuse its sequence for new identifiers.
+  restore(before: BookmarkSnapshot, expected: number) {
+    if (before.revision + 1 !== expected) throw Error('This change can no longer be undone.')
+    return this.apply((events) => {
+      const prior = this.list()
+      const current = new Map(prior.map((row) => [row.id, row]))
+      const replacement = new Set<string>()
+      this.sql('DELETE FROM bookmarks WHERE profile=?').run(this.profile)
+      const visit = (item: BookmarkNode) => {
+        if (replacement.has(item.id) || !bookmarkKey(item.id)) throw Error('Invalid bookmark.')
+        replacement.add(item.id)
+        const previous = current.get(item.id)
+        const used = previous?.url === item.url ? previous?.dateLastUsed : undefined
+        this.insert(item.id, item.parentId ?? null, item.index ?? null, item.title, item.url, {
+          ...item,
+          dateLastUsed: used ?? item.dateLastUsed,
+        })
+        if (!special(item.id)) {
+          const { children: _, ...flat } = item
+          if (!previous) events.push({ type: 'onCreated', args: [item.id, flat] })
+          else {
+            if (previous.title !== item.title || previous.url !== item.url)
+              events.push({
+                type: 'onChanged',
+                args: [item.id, { title: item.title, ...(item.url && { url: item.url }) }],
+              })
+            if (previous.parentId !== item.parentId || previous.index !== item.index)
+              events.push({
+                type: 'onMoved',
+                args: [
+                  item.id,
+                  {
+                    oldIndex: previous.index!,
+                    oldParentId: previous.parentId!,
+                    index: item.index!,
+                    parentId: item.parentId!,
+                  },
+                ],
+              })
+          }
+        }
+        item.children?.forEach(visit)
+      }
+      visit(before.root)
+      for (const item of prior) {
+        if (!replacement.has(item.id) && item.parentId && replacement.has(item.parentId)) {
+          const { parentId, index, ...removed } = item
+          events.push({ type: 'onRemoved', args: [item.id, { parentId, index: index!, node: removed }] })
+        }
+      }
+      if (!events.length || events.length > 256)
+        events.splice(
+          0,
+          events.length,
+          { type: 'onImportBegan', args: [] },
+          { type: 'onImportEnded', args: [] },
+        )
     }, expected)
   }
   used(id: string, url: string) {

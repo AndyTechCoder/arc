@@ -4,7 +4,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { BookmarkEvent } from '../../src/shared/bookmarks'
-import { parseImport } from '../../src/shared/transfer'
+import { exportBookmarkTree, parseImport } from '../../src/shared/transfer'
+import { asAddress } from '../../src/shared/urls'
+import { bookmarkURL, bookmarkView } from '../../src/shared/webUI'
+import {
+  bookmarkMoves,
+  distinctBookmarks,
+  indexBookmarks,
+  shownBookmarks,
+} from '../../src/shared/bookmarkTree'
 import { LibraryDB } from '../../src/main/storage'
 
 function shelf(t: TestContext) {
@@ -198,4 +206,125 @@ test('switch preserves root identity independently of language and strips privat
   const next = db.bookmarks.forProfile('mac')
   assert.deepEqual(next.snapshot(), snapshot)
   assert.equal(next.read('getChildren', '3')[0].title, 'Italien')
+})
+
+test('sort, multi-edit undo and HTML round trips keep stable links, empty folders and escaped text', (t) => {
+  const { book, second, create, events } = shelf(t)
+  const two = create('News 2 & <2>', '1', 'https://site.test/a?x=3&y=4')
+  const one = create('News 1', '1', 'https://daily.test/')
+  const folder = create('Weekend', '1')
+  create('', '3', 'https://mobile.test/')
+  const before = book.snapshot()
+  book.sort('1', before.revision)
+  assert.deepEqual(
+    book.read('getChildren', '1').map((b) => b.id),
+    [folder.id, one.id, two.id],
+  )
+  assert.equal(events.at(-1)?.type, 'onChildrenReordered')
+  book.restore(before, book.revision)
+  assert.deepEqual(book.snapshot().root, before.root)
+  const next = book.snapshot()
+  book.batch(
+    [
+      { kind: 'remove', id: two.id },
+      { kind: 'move', id: one.id, destination: { parentId: folder.id } },
+    ],
+    next.revision,
+  )
+  book.restore(next, book.revision)
+  assert.deepEqual(book.snapshot().root, before.root)
+  assert.throws(() => book.restore(next, book.revision))
+  const html = exportBookmarkTree(before.root)
+  assert.match(html, /News 2 &amp; &lt;2&gt;/)
+  assert.match(html, /x=3&amp;y=4/)
+  const parsed = parseImport(html)
+  assert.equal(second.import(parsed.spaces[0].pinned), 3)
+  assert.equal(second.read('getChildren', '1')[0].url, two.url)
+  assert.equal(second.read('getChildren', '3')[0].title, '')
+  assert.deepEqual(second.read('getTree')[0].children![0].children![2].children, [])
+})
+
+test('bookmark routes normalize Chromium aliases and cannot escape to external destinations', () => {
+  assert.equal(asAddress('chrome://bookmarks/'), 'arc://bookmarks')
+  assert.equal(asAddress('chrome://bookmarks/?id=7824'), 'arc://bookmarks/?id=7824')
+  assert.deepEqual(bookmarkView(bookmarkURL('1', 'food & drink? ☕️')), {
+    folder: '1',
+    query: 'food & drink? ☕️',
+  })
+  for (const path of [
+    '?id=-1',
+    '/?id=012',
+    '/?id=3&history=1',
+    '/https://a.test',
+    '/??q=ok',
+    '/?id=x',
+    '@a.test',
+  ]) {
+    assert.equal(bookmarkView('arc://bookmarks' + path), undefined)
+  }
+})
+
+test('dragging a noncontiguous selection into any gap preserves visual order, including across folders', (t) => {
+  const { create, book } = shelf(t)
+  const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((s) => create(s, '1', 'https://' + s + '.test'))
+  const extra = create('g', '2', 'https://g.test')
+  const baseline = book.snapshot()
+  const tree = indexBookmarks(baseline.root)
+  for (const pattern of [1, 2, 7, 9, 15, 21, 31, 42, 63]) {
+    const selected = items.filter((_, i) => pattern & (1 << i)).concat(extra)
+    for (let i = 0; i <= items.length; i++) {
+      const before = items.slice(0, i).filter((n) => !selected.includes(n))
+      const after = items.slice(i).filter((n) => !selected.includes(n))
+      const changes = bookmarkMoves(tree, selected, { parentId: '1', index: i })
+      const prior = book.snapshot()
+      book.batch(changes, book.revision)
+      assert.deepEqual(
+        book.read('getChildren', '1').map((n) => n.id),
+        [...before, ...selected, ...after].map((n) => n.id),
+      )
+      book.restore(prior, book.revision)
+    }
+  }
+})
+
+test('search, move and copy handle overlapping selections, empty folders and local IDs without recursion', (t) => {
+  const { create, book, second } = shelf(t)
+  const root = create('Travel archive', '1')
+  const sub = create('Travel journals', root.id)
+  const link = create('New York', sub.id, 'https://travel.test/2026')
+  create('Empty', root.id)
+  const tree = indexBookmarks(book.snapshot().root)
+  const search = shownBookmarks(tree, '1', 'travel')
+  assert.deepEqual(
+    search.map((n) => n.id),
+    [root.id, sub.id, link.id],
+  )
+  assert.deepEqual(
+    shownBookmarks(tree, '1', 'travel "new york"').map((n) => n.id),
+    [link.id],
+  )
+  assert.deepEqual(
+    distinctBookmarks(tree, search).map((n) => n.id),
+    [root.id],
+  )
+  assert.deepEqual(bookmarkMoves(tree, search, { parentId: sub.id }), [])
+  const revision = book.revision
+  const destination = { parentId: sub.id, index: 0 }
+  const [id] = book.copy([root.id, sub.id, link.id, root.id], destination, revision)
+  assert.notEqual(id, root.id)
+  const copied = book.read('getSubTree', id)[0]
+  assert.deepEqual(
+    copied.children?.map((n) => n.title),
+    ['Travel journals', 'Empty'],
+  )
+  const rows = copied.children![0].children!
+  assert.equal(rows.length, 1)
+  assert.notEqual(rows[0].id, link.id)
+  assert.equal(rows[0].url, link.url)
+  assert.equal(book.read('getChildren', sub.id)[1].id, link.id)
+  assert.throws(() => book.copy([link.id], destination, revision), /changed/)
+  assert.throws(() => second.copy([id], { parentId: '2' }, second.revision))
+  assert.throws(() => book.copy(['1'], destination, book.revision))
+  assert.throws(() => book.copy([id], { parentId: '0' }, book.revision))
+  assert.equal(book.revision, revision + 1)
 })

@@ -35,10 +35,16 @@ import type { ArcDocumentLink } from './types'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
 import { webUIEntry } from './webUI'
-import { bookmarkLimit, bookmarkTitle, type BookmarkDates, type BookmarkRoot } from './bookmarks'
+import {
+  bookmarkLimit,
+  bookmarkTitle,
+  type BookmarkDates,
+  type BookmarkRoot,
+  type BookmarkNode,
+} from './bookmarks'
+import { repositoryNames } from './pulls'
 
 type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string }
-import { repositoryNames } from './pulls'
 
 export type ImportItem =
   | {
@@ -207,11 +213,25 @@ function readMarkdown(body: string) {
   return reader.finish()
 }
 
+// Keep ordinary sidebar import items compact. A bookmark can have a
+// longer (or intentionally empty) title than its sidebar representation.
+function withBookmark(item: ImportItem, details: ImportedBookmark) {
+  const shown = item.type === 'tab' ? item.pages[0].title : item.name
+  if (details.title === shown) delete details.title
+  const fields = Object.entries(details).filter(([, v]) => v !== undefined)
+  if (fields.length) item.bookmark = Object.fromEntries(fields)
+  return item
+}
+
 function readHtml(body: string) {
   const reader = new Reader('Bookmarks')
   const root = reader.space('Bookmarks').pinned
   const stack: ImportItem[][] = [root]
   let next: ImportItem[] | undefined
+  let attributes: Record<string, string> = {}
+  function stamp(value: string) {
+    return /^[1-9]\d{0,11}$/.test(value) ? Number(value) * 1000 : undefined
+  }
   let capturing = '',
     label = '',
     url = ''
@@ -227,21 +247,42 @@ function readHtml(body: string) {
           label = ''
           capturing = name
           url = attrs.href
+          attributes = attrs
         }
       },
       ontext(text) {
-        if (capturing && label.length < 512) label += text
+        if (capturing && label.length < 4096) label += text
       },
       onclosetag(name) {
         if (name === 'dl' && stack.length > 1) stack.pop()
         if (name !== capturing) return
         capturing = ''
+        const bookmark: ImportedBookmark = {
+          title: bookmarkTitle(label),
+          dateAdded: stamp(attributes.add_date),
+        }
         if (name === 'h3') {
           next = []
-          stack.at(-1)!.push({ type: 'group', name: title(label) || 'Untitled', children: next })
+          bookmark.dateGroupModified = stamp(attributes.last_modified)
+          if (stack.at(-1) === root) {
+            const hint = attributes['data-bookmarks-root']
+            if (attributes.personal_toolbar_folder?.toLowerCase() === 'true')
+              bookmark.root = 'bookmarks-bar'
+            else if (hint === 'other' || hint === 'mobile') bookmark.root = hint
+          }
+          stack
+            .at(-1)!
+            .push(
+              withBookmark(
+                { type: 'group', name: title(label) || 'Untitled', children: next },
+                bookmark,
+              ),
+            )
         } else if (name === 'a') {
           const link = reader.link(url, label)
-          if (link) stack.at(-1)!.push(link)
+          if (link) {
+            stack.at(-1)!.push(withBookmark(link, bookmark))
+          }
         }
       },
     },
@@ -282,13 +323,12 @@ function readBookmarkJson(data: Dict) {
       // Empty custom folders are meaningful. Do not copy empty permanent
       // roots into the sidebar just because Chrome always writes them.
       if (children.length || !root)
-        into.push({ type: 'group', name: name || 'Untitled', children, bookmark })
+        into.push(withBookmark({ type: 'group', name: name || 'Untitled', children }, bookmark))
     } else if (item.url || item.uri) {
       const link = reader.link(item.url ?? item.uri, raw)
       if (link) {
         bookmark.dateLastUsed = bookmarkDate(item.date_last_used)
-        link.bookmark = bookmark
-        into.push(link)
+        into.push(withBookmark(link, bookmark))
       }
     }
   }
@@ -861,14 +901,54 @@ function escapeHTML(s: string) {
     .replaceAll('"', '&quot;')
 }
 
-export function exportBookmarks(data: Workspace) {
-  const out = [
+function bookmarkHeader() {
+  return [
     '<!DOCTYPE NETSCAPE-Bookmark-file-1>',
     '<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">',
     '<TITLE>Bookmarks</TITLE>',
     '<H1>Bookmarks</H1>',
     '<DL><p>',
   ]
+}
+
+export function exportBookmarkTree(root: BookmarkNode) {
+  const out = bookmarkHeader()
+  const date = (key: string, ms?: number) => (ms ? ' ' + key + '="' + Math.floor(ms / 1000) + '"' : '')
+  function write(item: BookmarkNode, level: number) {
+    const pad = '    '.repeat(level)
+    const title = escapeHTML(item.title)
+    const added = date('ADD_DATE', item.dateAdded)
+    if (item.url !== undefined) {
+      if (webURL(item.url))
+        out.push(pad + '<DT><A HREF="' + escapeHTML(item.url) + '"' + added + '>' + title + '</A>')
+      return
+    }
+    const kind =
+      item.folderType === 'bookmarks-bar'
+        ? ' PERSONAL_TOOLBAR_FOLDER="true"'
+        : item.folderType
+          ? ' DATA-BOOKMARKS-ROOT="' + item.folderType + '"'
+          : ''
+    out.push(
+      pad +
+        '<DT><H3' +
+        added +
+        date('LAST_MODIFIED', item.dateGroupModified) +
+        kind +
+        '>' +
+        title +
+        '</H3>',
+      pad + '<DL><p>',
+    )
+    for (const child of item.children ?? []) write(child, level + 1)
+    out.push(pad + '</DL><p>')
+  }
+  for (const item of root.children ?? []) write(item, 1)
+  return [...out, '</DL><p>', ''].join('\n')
+}
+
+export function exportBookmarks(data: Workspace) {
+  const out = bookmarkHeader()
   function group(name: string, depth: number, contents: () => void) {
     const pad = '    '.repeat(depth)
     out.push(pad + '<DT><H3>' + escapeHTML(name) + '</H3>', pad + '<DL><p>')

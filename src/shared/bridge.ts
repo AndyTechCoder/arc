@@ -417,6 +417,10 @@ export interface Requests {
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openExternal: [string, void]
+  bookmarks: [
+    { profileId: ID; op: import('./bookmarks').BookmarkOperation },
+    import('./bookmarks').BookmarkReply,
+  ]
   visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
   forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[] }, void]
   history: [
@@ -655,6 +659,7 @@ export interface Events {
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
   visitRecorded: ID
+  bookmarksChanged: { profileId: ID; revision: number }
   patch: { revision: number; patches: Patch[] }
   littleTarget: ID
   muteTabs: { profileId: ID; mute: boolean }
