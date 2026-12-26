@@ -1810,3 +1810,13 @@ Switch can keep checked website icons with a bookmark even when both History and
 The manager now writes each changed slot once per action. In a local in-memory SQLite fixture with 10,000 siblings, moving the first 100 links to the end took 119–123 ms, down from 1,933 ms. Removing the first 100 after undo took 64–89 ms, down from 2,047 ms. The times cover the model operation including tree lookup. They exclude UI rendering and disk flushes.
 
 The unit suite also moves 1,251 noncontiguous bookmarks in reverse order, checks every remaining index and restores the tree after a delete. Small changes replay as individual events. The observer tests check the source index and destination index at each step, including selections from three folders.
+
+### 0.35.0 · Library and Downloads at rest
+
+On a standard-density display, the resting dot in [the 263 pt sidebar](https://github.com/crabrowser/cra/issues/2206) straddles the boundary between the ninth and tenth rows in a 32 pt button. The star reaches the left edge of column ten. Four further recordings confirm the position of the triangle. On the 22 × 23 px crop around the icon the root mean square error in normalized ink coverage fell from 0.051 in the [0.34 Mac sample](https://github.com/AndyTechCoder/arc/actions/runs/51968495103) to 0.019 in the local render. The test samples the actual dot, star, triangle, slot and the gap above the box at rest. The Retina artwork and raised positions are unchanged.
+
+Removing a system file from the top of the hover list used to invalidate every visible folder reference. The other rows disappeared while the folder was reread. Chromium also sent `pointerover` to an exposed sidebar label while the mouse was still. The tray now keeps the remaining references, revokes the dismissed one and waits for movement or an exit.
+
+### 0.35.0 · Resizing over a live page
+
+At 948 × 598 the centered bar had already moved when one window capture still showed the 824 × 550 page’s right and bottom edges. A layout change now submits the native view's new bounds in ResizeObserver, before rendering the new controls. A small marker outside the sampled paths identifies the resized guest surface independently of the controls. Both must be in the frame used to compare against the original shadow intensities. The comparison distances, target values and tolerance are unchanged.
