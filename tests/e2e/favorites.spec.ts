@@ -212,3 +212,37 @@ test('repeated Close on Favorites walks only the live pages shown since opening 
   await expect(d.page.locator('.favorite')).toHaveCount(3)
   await expect(d.page.locator('webview')).toHaveCount(1)
 })
+
+test('lifting a Favorite past the window opens a separate copy and keeps the original page and draft', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const source = d.page
+  await command(d, 'favorite')
+  const tile = source.locator('.favorite')
+  await expect(tile).toHaveCount(1)
+  await d.guest('document.querySelector("input").value = "Original draft"')
+  const [id] = (await d.snapshot()).profiles[0].favorites
+  const box = (await tile.boundingBox())!
+  await drag(d, tile, 100, box.y + box.height + 35)
+  await source.mouse.move(-42, box.y + box.height + 60, { steps: 10 })
+  const opened = d.app.waitForEvent('window', { timeout: 8000 })
+  await source.mouse.up()
+  const target = await opened
+  await expect(target.locator('.blank-header')).toContainText('This Window')
+  await expect(tile).toHaveAttribute('data-item', id)
+  const data = await d.snapshot()
+  expect(data.profiles[0].favorites).toEqual([id])
+  expect(data.spaces[0].today).toEqual([])
+  expect(await d.guest('document.querySelector("input").value')).toBe('Original draft')
+  d.page = target
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+  const copy = await d.snapshot()
+  expect(copy.spaces[0].today).toHaveLength(1)
+  expect(copy.spaces[0].activeId).not.toBe(id)
+  expect(copy.spaces[0].profileId).toBe(data.spaces[0].profileId)
+  expect(copy.profiles[0].favorites).toEqual([])
+})
