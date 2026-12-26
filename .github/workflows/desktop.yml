@@ -510,6 +510,11 @@ jobs:
             playwright-report/
           retention-days: 7
       # An upload can fail at artifact creation even after all tests pass.
+      # Give the runner time to recover its DNS connection. An immediate
+      # retry can hit the same outage, before the artifact is even created.
+      - name: Wait for the upload service before retrying
+        if: ${{ !cancelled() && steps.screenshots.outcome == 'failure' }}
+        run: sleep 45
       # Use a fresh name on the retry in case the first transfer was partial.
       - name: Retry saving browser test screenshots
         if: ${{ !cancelled() && steps.screenshots.outcome == 'failure' }}

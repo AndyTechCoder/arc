@@ -166,15 +166,15 @@ test('a new copy notification survives the previous dismissal and inertial scrol
   await expect(note).toBeVisible()
   await note.hover()
   await note.evaluate((el) => {
-    el.addEventListener(
-      'animationstart',
-      (event) => {
-        if ((event as AnimationEvent).animationName !== 'toast-swipe') return
-        document.body.dataset.recopied = 'yes'
-        void window.arc.request('command', { id: 'copy' })
-      },
-      { once: true },
-    )
+    // Another animation (including the incoming notification or one
+    // of its children) can start before the outgoing swipe.
+    function recopy(event: Event) {
+      if (event.target !== el || (event as AnimationEvent).animationName !== 'toast-swipe') return
+      el.removeEventListener('animationstart', recopy)
+      document.body.dataset.recopied = 'yes'
+      void window.arc.request('command', { id: 'copy' })
+    }
+    el.addEventListener('animationstart', recopy)
   })
   await p.mouse.wheel(-72, 0)
   await expect(p.locator('body')).toHaveAttribute('data-recopied', 'yes')
