@@ -56,6 +56,15 @@ export interface Anchor {
   height: number
 }
 
+// The first edit happens in the toolbar. Hand its selection and undo point
+// to the same Command Bar used for ⌘L, without reselecting the address.
+export interface DeveloperEdit {
+  before: { text: string; start: number; end: number }
+  start: number
+  end: number
+  inputType: string
+}
+
 export type Panel =
   | { kind: 'restoreData' }
   | { kind: 'blockers'; row: import('./common/Blockers').BlockerRow }
@@ -69,6 +78,7 @@ export type Panel =
       destination?: Position
       before?: boolean
       placement?: 'compact' | 'developer'
+      developerEdit?: DeveloperEdit
     }
   | { kind: 'plus' }
   | {
@@ -202,6 +212,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   libraryDownload?: ID
   anchor?: Anchor
   editing?: { id: ID; space?: boolean; fresh?: boolean }
+  developerDraft?: string
   themePreview?: Theme
   edge: boolean
   edgeFromKey?: boolean
@@ -538,6 +549,27 @@ function reconcile(s: BrowserState) {
         : !tab?.pages.some((p) => p.id === s.status?.pageId))
   )
     s.status = undefined
+  if (s.developerDraft !== undefined || (s.panel?.kind === 'bar' && s.panel.placement === 'developer')) {
+    // A draft is window-local, never part of Page or Workspace. A Space
+    // change on the same Favorite also ends the edit.
+    const before = current(state)
+    const { page } = selection(s, data)
+    if (
+      !page ||
+      page.id !== before.page?.id ||
+      page.url !== before.page.url ||
+      space.id !== before.space.id ||
+      profile.id !== before.profile.id ||
+      !developerMode(
+        data.profiles.find((p) => p.id === s.awake[page.id]?.profileId) ?? profile,
+        page,
+        data.settings.devLocalhost,
+      )
+    ) {
+      s.developerDraft = undefined
+      if (s.panel?.kind === 'bar' && s.panel.placement === 'developer') hidePanel(s)
+    }
+  }
   if (s.find && selection(s, data).page?.id !== s.find.pageId) s.find = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && selection(s, data).page?.id !== s.toast.retry.pageId) s.toast = undefined

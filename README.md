@@ -258,7 +258,9 @@ In **More Settings → Languages**, choose the destination and add languages to 
 
 Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that exact hostname through HTTP and HTTPS and across ports within the current Profile. Localhost, its subdomains and 127.0.0.1 start in Developer Mode. Site permissions stay separate for each origin.
 
-In Developer Mode, click the chevron beside Reload and choose **Refresh (Ignore Cache)**. The double arrow indicates that subsequent reloads will skip the cache for this host in the current Profile. Choose **Reload** in the same menu to switch back.
+In Developer Mode, click anywhere in the URL to edit at that character, or press ⌘L to select the whole address. Start typing for suggestions. Click back into the page to keep an unfinished edit. Press Return in the address to go there or Escape to discard it. Switching tabs clears the draft.
+
+Click the chevron beside Reload and choose **Refresh (Ignore Cache)**. The double arrow indicates that subsequent reloads will skip the cache for this host in the current Profile. Choose **Reload** in the same menu to switch back.
 
 In Developer Mode, JSON responses open as a collapsible tree. **Raw** shows the original text. ⌘-click a disclosure triangle to expand or collapse siblings. Use **More Settings → System → JSON Formatter in Developer Mode** to choose a theme or turn it off for this Profile. While the viewer is active, the DevTools console has a `json` value for the response.
 

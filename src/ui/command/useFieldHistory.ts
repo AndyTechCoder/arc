@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react'
+import type { DeveloperEdit } from '../store'
 
 type Edit = { text: string; complete: boolean; start: number; end: number }
 
@@ -11,6 +12,7 @@ export function useFieldHistory(
   complete: boolean,
   scope: string,
   change: (next: string, complete?: boolean) => void,
+  firstEdit?: DeveloperEdit,
 ) {
   const past = useRef<Edit[]>([])
   const future = useRef<Edit[]>([])
@@ -39,7 +41,16 @@ export function useFieldHistory(
     past.current.length = future.current.length = 0
     group.current = selection.current = undefined
   }
-  useLayoutEffect(reset, [scope])
+  const initial = useRef(firstEdit)
+  useLayoutEffect(() => {
+    reset()
+    const first = initial.current
+    if (first) {
+      initial.current = undefined
+      past.current.push({ ...first.before, complete: false })
+      group.current = { type: first.inputType, at: performance.now(), cursor: first.start }
+    }
+  }, [scope])
   useLayoutEffect(() => {
     const field = input.current!
     const saved = selection.current

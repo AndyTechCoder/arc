@@ -52,7 +52,7 @@ export function beginPaneDrag(e: ReactPointer<HTMLElement>, pageId: ID) {
     e.ctrlKey ||
     e.metaKey ||
     e.altKey ||
-    target.closest('input,button:not(.toolbar-url),a,textarea,[contenteditable=true],.dev-results')
+    target.closest('input,button:not(.toolbar-url),a,textarea,[contenteditable=true]')
   )
     return
   const state = get()

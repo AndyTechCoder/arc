@@ -51,7 +51,7 @@ export function SidebarSearch() {
     if (row) showSidebarRow(row)
   }, [ring])
   function search(value: string) {
-    if (value && get().sidebarRing) openBar('new', value, undefined, undefined, true)
+    if (value && get().sidebarRing) openBar('new', value, { compact: true })
   }
   function key(e: KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing || e.key === 'Process') return

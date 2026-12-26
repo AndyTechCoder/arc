@@ -20,7 +20,7 @@ test('Developer bar, site preferences, split controls and zoom follow the active
   const field = developer.getByRole('combobox')
   await field.click()
   await field.fill(d.url + 'next')
-  await expect(field).toBeFocused()
+  await expect(p.locator('.developer .command input')).toBeFocused()
   // Return transfers focus to the live page. Dispatch the full keystroke
   // to the focused window before the guest can take the key-up from CDP.
   const win = await d.app.browserWindow(p)
@@ -669,4 +669,114 @@ test('HTTPS Site Controls remember Allowed and Blocked independently and keep th
   await expect
     .poll(async () => (await d.snapshot()).profiles[0].sites[new URL(address).origin].pictureInPicture)
     .toBe(true)
+})
+
+test('Developer URL transfers the first edit and caret, keeps unsent text on blur and drops it on tab changes', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  const p = d.page
+  const dev = p.locator('.page-frame.active.visible .dev-toolbar')
+  const field = dev.locator('.dev-field input')
+  const editor = p.locator('.developer .command input')
+  const range = (target: typeof field) =>
+    target.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])
+  const bounds = (await dev.boundingBox())!
+  const original = (await field.boundingBox())!
+  expect(original.x - bounds.x).toBe(41)
+  await expect(field).toHaveValue(d.url)
+  await field.click({ position: { x: 52, y: 7 } })
+  await expect(editor).toHaveCount(0)
+  expect(await range(field)).toEqual([8, 8])
+  expect(await field.boundingBox()).toEqual(original)
+  await d.snap(info.outputPath('developer-caret.png'))
+  await p.keyboard.type('8')
+  await expect(editor).toBeFocused()
+  const changed = d.url.slice(0, 8) + '8' + d.url.slice(8)
+  await expect(editor).toHaveValue(changed)
+  expect(await range(editor)).toEqual([9, 9])
+  expect((await editor.boundingBox())!.x - bounds.x).toBe(49)
+  await editor.press(mod + '+z')
+  await expect(editor).toHaveValue(d.url)
+  expect(await range(editor)).toEqual([8, 8])
+  await editor.press(mod + '+Shift+z')
+  await expect(editor).toHaveValue(changed)
+  await editor.fill(d.url + 'garden?note=flight')
+  await expect(p.locator('.developer .result.selected')).toContainText('garden?note=flight')
+  await d.snap(info.outputPath('developer-completions.png'))
+  await p.mouse.click(bounds.x + 230, bounds.y + 411)
+  await expect(editor).toHaveCount(0)
+  await expect(field).toHaveValue(d.url + 'garden?note=flight')
+  await expect(field).not.toBeFocused()
+  expect(await d.guest('location.href')).toBe(d.url)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('note=flight')
+  await d.snap(info.outputPath('developer-draft.png'))
+  await field.click()
+  await expect(editor).toHaveCount(0)
+  await p.keyboard.press('End')
+  await p.keyboard.type('s')
+  await expect(editor).toHaveValue(d.url + 'garden?note=flights')
+  await p.mouse.click(bounds.x + 230, bounds.y + 411)
+  await expect(editor).toHaveCount(0)
+  await expect(field).toHaveValue(d.url + 'garden?note=flights')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect(field).toHaveValue(d.url + 'next')
+  await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await expect(field).toHaveValue(d.url)
+})
+
+test('Developer URL returns to the loaded address on Escape and commits the retained draft on Return', async ({
+  desktop: d,
+}) => {
+  await start(d)
+  const p = d.page
+  const dev = p.locator('.page-frame.active.visible .dev-toolbar')
+  const field = dev.locator('.dev-field input')
+  const editor = p.locator('.developer .command input')
+  const bounds = (await dev.boundingBox())!
+  await field.fill(d.url + 'discard')
+  await expect(editor).toBeFocused()
+  await editor.press('Escape')
+  await expect(editor).toHaveCount(0)
+  await expect(field).toHaveValue(d.url)
+  await field.fill(d.url + 'next')
+  await expect(editor).toBeFocused()
+  await p.mouse.click(bounds.x + 230, bounds.y + 411)
+  await expect(editor).toHaveCount(0)
+  await expect(field).toHaveValue(d.url + 'next')
+  await field.press('Enter')
+  await d.ready('Italian Gardens')
+  await expect(field).toHaveValue(d.url + 'next')
+  expect(await d.guest('location.href')).toBe(d.url + 'next')
+})
+
+test('Developer URL keeps composition in the original field until the IME commits', async ({
+  desktop: d,
+}) => {
+  await start(d)
+  const p = d.page
+  const field = p.locator('.page-frame.active .dev-field input')
+  const editor = p.locator('.developer .command input')
+  const cdp = await p.context().newCDPSession(p)
+  try {
+    await field.click()
+    await field.press('End')
+    await cdp.send('Input.imeSetComposition', { text: 'さわ', selectionStart: 2, selectionEnd: 2 })
+    await expect(field).toHaveValue(d.url + 'さわ')
+    await expect(editor).toHaveCount(0)
+    await cdp.send('Input.imeSetComposition', { text: '渡され', selectionStart: 3, selectionEnd: 3 })
+    await expect(field).toHaveValue(d.url + '渡され')
+    await expect(editor).toHaveCount(0)
+    await cdp.send('Input.insertText', { text: '渡された' })
+    await expect(editor).toBeFocused()
+    await expect(editor).toHaveValue(d.url + '渡された')
+    await editor.press(mod + '+z')
+    await expect(editor).toHaveValue(d.url)
+    await editor.press('Escape')
+    await expect(field).toHaveValue(d.url)
+  } finally {
+    await cdp.detach()
+  }
 })

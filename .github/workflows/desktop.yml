@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Mac developer reload control and stopped tab
+      - name: Check Mac address handoff with editing composition and click away
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test tasks.spec.ts refresh.spec.ts loading.spec.ts -g 'stops immediately|keeps its arrow|matches the separate|developer refresh choice|ending one background' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test site.spec.ts command.spec.ts commandEditing.spec.ts tooltip.spec.ts automaticDownloads.spec.ts extensionOmnibox.spec.ts -g 'Developer URL|Developer bar|neutral developer|background Return|keyword labels|Not Now and navigation|editor undo' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

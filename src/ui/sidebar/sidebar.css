@@ -200,6 +200,20 @@
   font-weight: 510;
   line-height: 16px;
 }
+.address-warning {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  color: rgb(255 69 58 / 0.64);
+}
+.address-warning > * {
+  scale: 0.8;
+}
+.address-warning + .address-body {
+  padding-left: 0;
+}
 .address > .blocked-popups {
   width: 28px;
   height: 28px;

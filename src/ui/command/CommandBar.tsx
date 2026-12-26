@@ -4,17 +4,7 @@ import { maxEnabled } from '../../shared/max'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import {
-  ArrowRight,
-  Calculator,
-  Globe,
-  Info,
-  LockKeyhole,
-  LockKeyholeOpen,
-  Puzzle,
-  Search,
-  X,
-} from 'lucide-react'
+import { ArrowRight, Calculator, Globe, Info, Puzzle, Search, X } from 'lucide-react'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -23,7 +13,8 @@ import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite } from '../../shared/search'
-import { current, dismiss, isMac, pageAddress, request, useUI } from '../store'
+import { current, dismiss, isMac, pageAddress, request, useUI, update } from '../store'
+import { DeveloperInfo } from '../common/ConnectionIcon'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
 import { useSiteColor } from './useSiteColor'
@@ -133,6 +124,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const moving = bar.mode === 'move'
   const split = bar.mode === 'split' || bar.mode === 'vertical'
   const [initial] = useState(() => {
+    if (developer && state.developerDraft !== undefined) return state.developerDraft
     if (bar.text !== undefined) return actionQuery(bar.text, bar.mode) ?? bar.text
     if (!location || !page) return ''
     const file = localFile(page.url)
@@ -153,7 +145,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const [index, setIndex] = useState(0)
   const [picked, pick] = useState<string>()
   const [notice, showNotice] = useState(false)
-  const [completion, allowCompletion] = useState(false)
+  const [completion, allowCompletion] = useState(
+    bar.developerEdit?.inputType === 'insertText' && bar.developerEdit.start === initial.length,
+  )
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [hovered, hover] = useState<number>()
@@ -166,7 +160,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }, [space.id])
   const before = useRef('')
   const previousScope = useRef('')
-  const selectAll = useRef(location)
+  const transfer = useRef(bar.developerEdit)
+  const selectAll = useRef(location && !transfer.current)
   const query = text.trim()
   const [keyword, setKeyword] = useState<KeywordScope>()
   const scope = keyword?.name ?? site?.name ?? (actions ? 'Actions' : '')
@@ -276,7 +271,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
   useLayoutEffect(() => {
     const field = input.current!
     field.focus()
-    if (selectAll.current) {
+    const edit = transfer.current
+    transfer.current = undefined
+    if (edit && !suffix) {
+      field.setSelectionRange(edit.start, edit.end)
+    } else if (selectAll.current) {
       field.select()
       selectAll.current = false
     } else if (preview !== undefined) {
@@ -297,6 +296,13 @@ export function CommandBar({ bar }: { bar: Bar }) {
     return () => dip?.cancel()
   }, [scope, state.data.settings.animations])
   function change(next: string, complete = false) {
+    if (developer)
+      update((s) => {
+        // Retain only what was typed, never the selected row, completion
+        // tail or the contents of a scoped search.
+        if (s.panel?.kind === 'bar' && s.panel.placement === 'developer')
+          s.developerDraft = scope || next === page?.url ? undefined : next
+      })
     setText(next)
     pick(undefined)
     setIndex(0)
@@ -309,6 +315,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     preview === undefined && completion,
     scope,
     change,
+    bar.developerEdit,
   )
   function enterKeyword(item: Keyword) {
     before.current = text
@@ -329,6 +336,10 @@ export function CommandBar({ bar }: { bar: Bar }) {
     change(restoreInitial ? initial : before.current)
   }
   function run(result?: Result, background = false, force = false) {
+    if (developer && !background)
+      update((s) => {
+        s.developerDraft = undefined
+      })
     if (keyword) {
       const disposition = background ? 'newBackgroundTab' : location ? 'currentTab' : 'newForegroundTab'
       if (
@@ -534,11 +545,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 ) : site ? (
                   <Search size={14} strokeWidth={2.4} />
                 ) : developer ? (
-                  page?.url.startsWith('https:') ? (
-                    <LockKeyhole size={15} />
-                  ) : (
-                    <LockKeyholeOpen size={15} />
-                  )
+                  <DeveloperInfo />
                 ) : location && (!value || value === initial) && page ? (
                   <Favicon {...page} size={16} />
                 ) : (

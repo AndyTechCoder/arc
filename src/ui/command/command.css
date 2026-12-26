@@ -507,21 +507,25 @@
   min-width: 235px;
 }
 .developer .command {
-  border-radius: 10px;
+  border-radius: 6px;
 }
 .developer .command-input {
-  height: 40px;
+  height: 41px;
   margin: 0;
-  padding: 0 8px;
-  box-shadow: inset 0 -0.5px var(--line);
+  padding: 0 12px;
+  gap: 13px;
+  box-shadow: inset 0 -1px var(--line);
 }
+/* The 36-character URL in the Mac capture spans 234 pt in both
+   fields. Keep that advance through the handoff and across fallback fonts. */
+.dev-field input,
 .developer .command-input input {
   font:
-    12px ui-monospace,
+    600 11px/16px ui-monospace,
     'SFMono-Regular',
     'Menlo',
     monospace;
-  letter-spacing: 0.005em;
+  letter-spacing: calc(6.5px - 1ch);
 }
 .bar-dark .command {
   color: #d6d6d6;
@@ -636,6 +640,10 @@
 }
 .bar-dark .command-input input {
   caret-color: inherit;
+}
+.dev-field input,
+.command-layer.developer .command-input input {
+  caret-color: var(--system-accent, #0a84ff);
 }
 .bar-dark .command {
   box-shadow:
