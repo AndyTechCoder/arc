@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   describeTransfer,
   downloadFilter,
+  extensionDownload,
   transferDelta,
   visibleTransfer,
 } from '../../src/main/extensionDownloadItems'
@@ -119,4 +120,53 @@ test('numeric transfer handles stay in one Profile and are never recycled after 
   } finally {
     db.close()
   }
+})
+
+test('a requested extension download can only suggest one visible file and a web GET', () => {
+  const url = 'https://files.example/Trip%20notes.txt?save=1#notes'
+  assert.deepEqual(extensionDownload({ url }), {
+    name: 'Trip notes.txt',
+    address: new URL(url.split('#')[0]),
+  })
+  assert.equal(
+    extensionDownload({
+      url,
+      filename: '泊まる.pdf',
+      method: 'GET',
+      saveAs: true,
+      conflictAction: 'prompt',
+    }).name,
+    '泊まる.pdf',
+  )
+  for (const suffix of ['', '.%2E', '.env', 'foo%2Fbar', 'foo%5Cbar', '%', 'a%00', '%E2%80%AEexe.txt'])
+    assert.equal(extensionDownload({ url: 'https://files.example/' + suffix }).name, 'Download')
+  for (const patch of [
+    { url: 'http://untrusted.example' },
+    { url: 'data:text/plain,foo' },
+    { url: 'file:///tmp/file.txt' },
+    { url: 'https://user@files.example' },
+    { url: 'chrome-extension://id/file.txt' },
+    { url: 'about:blank' },
+    { method: 'POST' },
+    { headers: [] },
+    { body: 'text' },
+    { conflictAction: 'overwrite' },
+    { saveAs: 0 },
+    ...[
+      '',
+      '.',
+      '..',
+      '.hidden',
+      'file.',
+      ' ',
+      'a/b',
+      'a\\b',
+      'a:b',
+      'a\nb',
+      'a\u202eb',
+      'a\ud800',
+      '▲'.repeat(75),
+    ].map((filename) => ({ filename })),
+  ])
+    assert.throws(() => extensionDownload({ url, ...patch }))
 })

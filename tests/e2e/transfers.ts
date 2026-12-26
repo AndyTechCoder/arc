@@ -2,9 +2,14 @@ import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { Desktop } from './browser'
 
-export async function transfers(d: Desktop, work: (finish: () => void) => Promise<void>) {
+export async function transfers(
+  d: Desktop,
+  work: (finish: () => void, requests: () => number) => Promise<void>,
+) {
   let pipe: ServerResponse | undefined
+  let requests = 0
   const server = createServer((_, res) => {
+    requests++
     pipe = res
     res.writeHead(200, {
       'Content-Type': 'text/plain',
@@ -24,7 +29,10 @@ export async function transfers(d: Desktop, work: (finish: () => void) => Promis
         (server.address() as AddressInfo).port +
         '/files"',
     )
-    await work(() => pipe!.end('B'.repeat(96000)))
+    await work(
+      () => pipe!.end('B'.repeat(96000)),
+      () => requests,
+    )
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))

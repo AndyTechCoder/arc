@@ -20,6 +20,7 @@ import { hostOf } from '../shared/urls'
 import { onDevice } from './localModel'
 import { downloadInteraction, multipleDownloadDecision, type AskDownload } from './automaticDownloads'
 import { chosenDownload, holdDownload, type DownloadTarget } from './downloadHolding'
+import { claimExtensionDownload } from './extensionDownloadRequest'
 import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
 import { downloadName, fileStamp, moveDownload, nameInput, type NameInput } from './downloadRename'
@@ -143,10 +144,18 @@ export function downloadAs(guest: WebContents, url: string) {
 // A burst of attachments gets one permission prompt. If this Profile
 // asks where to save each file, present only one Save sheet at a time.
 const panels = new WeakMap<WindowContext, Promise<void>>()
-function chooseHeldFile(ctx: WindowContext, destination: () => string, current: () => boolean) {
+export function chooseHeldFile(
+  ctx: WindowContext,
+  destination: () => string,
+  current: () => boolean,
+  message?: string,
+) {
   const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
     if (!current() || ctx.window.isDestroyed()) return
-    const choice = await dialog.showSaveDialog(ctx.window, { defaultPath: destination() })
+    const choice = await dialog.showSaveDialog(ctx.window, {
+      defaultPath: destination(),
+      ...(message && { title: message, message }),
+    })
     if (!choice.canceled && choice.filePath && current()) return chosenDownload(choice.filePath)
     return
   })
@@ -162,18 +171,18 @@ function chooseHeldFile(ctx: WindowContext, destination: () => string, current: 
 
 export function listenForDownloads(ses: Session, profileId: ID, askPermission: AskDownload) {
   ses.on('will-download', (event, item, guest: WebContents) => {
-    const ctx = fromGuest(guest)
+    const request = claimExtensionDownload(guest, item, profileId)
+    const ctx = request?.ctx ?? fromGuest(guest)
     if (!ctx) {
       event.preventDefault()
       return
     }
-    const access = multipleDownloadDecision(
-      ctx,
-      guest,
-      profileId,
-      item.getInitiatorOrigin(),
-      askPermission,
-    )
+    // A one-shot extension request has already shown a native Save panel.
+    // Use the same private holding directory and publish checks as a site
+    // waiting for permission, even for an instant or zero-byte response.
+    const access = request
+      ? Promise.resolve(true)
+      : multipleDownloadDecision(ctx, guest, profileId, item.getInitiatorOrigin(), askPermission)
     if (access === false) {
       event.preventDefault()
       return
@@ -181,9 +190,9 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const pointer = screen.getCursorScreenPoint()
     const bounds = ctx.window.getContentBounds()
     const point = { x: pointer.x - bounds.x, y: pointer.y - bounds.y }
-    const filename = item.getFilename()
+    const filename = request ? basename(request.target.path) : item.getFilename()
     const nextDestination = () => availablePath(downloadsDirectory(ctx, profileId), filename)
-    let destination = nextDestination()
+    let destination = request?.target.path ?? nextDestination()
     const pending = prompted.get(guest)
     const explicit =
       pending &&
@@ -194,6 +203,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     pointerDown.delete(guest)
     if (explicit) prompted.delete(guest)
     const ask =
+      !!request ||
       explicit ||
       (ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
         ctx.store.data.settings.askDownload)
@@ -202,9 +212,13 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       try {
         hold = holdDownload(app.getPath('temp'), basename(destination))
         item.setSavePath(hold.path)
-        item.pause()
+        // The extension chooser has already returned. Pausing an item
+        // before Chromium has assigned its target and immediately resuming
+        // can leave the network pipe stalled until the server closes it.
+        if (!request) item.pause()
       } catch {
         hold?.discard()
+        request?.fail()
         event.preventDefault()
         return
       }
@@ -217,6 +231,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       path: ask || hold ? '' : destination,
       source: item.getURL(),
       mime: item.getMimeType(),
+      ...(request && { requestedBy: request.requestedBy }),
       bytes: 0,
       size: item.getTotalBytes(),
       state: 'progressing',
@@ -256,6 +271,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (data.state === 'progressing') data.bytesPerSecond = item.getCurrentBytesPerSecond()
       else delete data.bytesPerSecond
     }
+    let started = request?.started
     const report = (confirmed = true) => {
       if (confirmed && provisional && launch) {
         provisional = false
@@ -264,6 +280,10 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       }
       if (!confirmed || (!data.path && (ask || data.state === 'cancelled'))) return
       ctx.library.saveDownload(data)
+      if (started) {
+        started(ctx.library.downloadNumber(data.id))
+        started = undefined
+      }
       broadcast(ctx.store, 'download', data)
       windowProgress(ctx)
       if (
@@ -277,16 +297,29 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       }
     }
     let last = 0
+    let trailing: NodeJS.Timeout | undefined
+    const sample = () => {
+      trailing = undefined
+      if (!current() || !transfer.item) return
+      last = Date.now()
+      snapshot()
+      report()
+    }
     item.on('updated', (_, state) => {
       if (!current() || (hold && !target)) return
       // Only a terminal interruption is a failure. A stalled item with
       // resumable data must keep its Resume action and progress ring.
       const next = item.isPaused() || (state === 'interrupted' && item.canResume()) ? 'paused' : state
-      if (next === data.state && Date.now() - last < 100) return
-      last = Date.now()
+      // A server can send an initial chunk and then wait indefinitely.
+      // Publish the last change in a burst even if there is no next one.
+      const remaining = 100 - (Date.now() - last)
+      if (next === data.state && remaining > 0) {
+        trailing ??= setTimeout(sample, remaining)
+        return
+      }
+      clearTimeout(trailing)
       data.state = next
-      snapshot()
-      report()
+      sample()
     })
     const finish = async () => {
       if (hold && target && data.state === 'completed') {
@@ -314,6 +347,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         .finally(() => pendingNames.delete(data.id))
     }
     item.once('done', (_, state) => {
+      clearTimeout(trailing)
       delete transfer.item
       if (!current()) return hold?.discard()
       data.state = state
@@ -327,21 +361,22 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       return
     }
     const cancel = () => {
+      request?.fail()
       if (!running.delete(data.id)) return
       transfer.item?.cancel()
       hold?.discard()
     }
     const authorize = async () => {
       if (!(await access) || !current() || ctx.window.isDestroyed()) return cancel()
-      const chosen = ask
-        ? await chooseHeldFile(ctx, nextDestination, current)
-        : { path: nextDestination() }
+      const chosen =
+        request?.target ??
+        (ask ? await chooseHeldFile(ctx, nextDestination, current) : { path: nextDestination() })
       if (!chosen || !current() || inUse(chosen.path)) return cancel()
       target = chosen
       destination = data.path = chosen.path
       data.name = basename(chosen.path)
       if (!transfer.item) return finish()
-      item.resume()
+      if (!request) item.resume()
       if (transfer.item) {
         snapshot()
         report()

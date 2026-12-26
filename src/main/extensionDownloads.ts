@@ -1,15 +1,23 @@
-import type { Extension, Session } from 'electron'
+import { BrowserWindow, type Extension, type Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import { runningDownload } from '../shared/downloads'
-import { controlDownload, downloadFile } from './downloads'
+import {
+  availablePath,
+  chooseHeldFile,
+  controlDownload,
+  downloadFile,
+  downloadsDirectory,
+} from './downloads'
+import { beginExtensionDownload } from './extensionDownloadRequest'
 import {
   describeTransfer,
   downloadFilter,
+  extensionDownload,
   transferDelta,
   visibleTransfer,
 } from './extensionDownloadItems'
-import { addExtensionMethod, extensionHost } from './extensionHost'
+import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
@@ -63,6 +71,63 @@ export function bindExtensionDownloads(
     const row = library.numberedDownload(profile, id)
     return visibleTransfer(row) && row.profileId === profile ? row : undefined
   }
+
+  let requesting = false
+  addExtensionMethod(ses, 'downloads.download', async (ext, options) => {
+    requirePermission(ext)
+    const { address, name } = extensionDownload(options)
+    const ctx = owner()
+    if (!ctx || ctx.library !== library || !selectedExtensionProfile(ctx, profile))
+      throw Error('Open a window in this Profile first.')
+    if (requesting) throw Error('Another extension download is waiting.')
+    const focused = () => {
+      if (ctx.window.isDestroyed()) return false
+      if (ctx.window.isFocused()) return true
+      const page = BrowserWindow.getFocusedWindow()?.webContents
+      if (!page || page.isDestroyed() || page.session !== ses) return false
+      const url = URL.parse(page.getURL())
+      return url?.protocol === 'chrome-extension:' && url.hostname === ext.id
+    }
+    if (!focused()) throw Error('Use an active window to request a download.')
+    let unloaded = false
+    const invalidate = (_: unknown, other: Extension) => {
+      if (other.id === ext.id) unloaded = true
+    }
+    const current = () =>
+      !unloaded &&
+      selectedExtensionProfile(ctx, profile) &&
+      permitted(ses.extensions.getExtension(ext.id))
+    requesting = true
+    ses.extensions.on('extension-unloaded', invalidate)
+    try {
+      const by =
+        ext.name
+          .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')
+          .trim()
+          .slice(0, 80) || 'Extension'
+      const target = await chooseHeldFile(
+        ctx,
+        () => availablePath(downloadsDirectory(ctx, profile), name),
+        () => current() && focused(),
+        'Download from ' + address.origin + ' requested by “' + by + '”',
+      )
+      if (!target || !current() || !focused()) throw Error()
+      return await beginExtensionDownload(ses, {
+        ctx,
+        profileId: profile,
+        address,
+        target,
+        requestedBy: { id: ext.id, name: by },
+        current,
+      })
+    } catch {
+      // Do not surface local pathnames or filesystem errors to the caller.
+      throw Error('The download was cancelled or could not be started.')
+    } finally {
+      ses.extensions.off('extension-unloaded', invalidate)
+      requesting = false
+    }
+  })
 
   addExtensionMethod(ses, 'downloads.search', async (ext, query) => {
     requirePermission(ext)

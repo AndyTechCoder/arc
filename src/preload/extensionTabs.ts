@@ -8,6 +8,7 @@ type Signal = (receive: Listener) => () => void
 function install(api: {
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  downloadsDownload: (options: chrome.downloads.DownloadOptions) => Promise<number>
   downloadsSearch: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>
   downloadsErase: (query: chrome.downloads.DownloadQuery) => Promise<number[]>
   downloadsPause: (id: number) => Promise<void>
@@ -83,6 +84,7 @@ function install(api: {
       return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
     }
     Object.assign(chrome.downloads, {
+      download: method(api.downloadsDownload),
       search: method(api.downloadsSearch),
       erase: method(api.downloadsErase),
       pause: method(api.downloadsPause),
@@ -172,6 +174,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    downloadsDownload: (options: chrome.downloads.DownloadOptions) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.download', options),
     downloadsSearch: (query: chrome.downloads.DownloadQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.search', query),
     downloadsErase: (query: chrome.downloads.DownloadQuery) =>

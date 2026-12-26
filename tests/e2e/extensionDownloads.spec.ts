@@ -45,7 +45,8 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
     const seen = []
     chrome.downloads.onCreated.addListener(item => seen.push(item.id))
     chrome.runtime.onMessage.addListener((id, _, reply) => {
-      chrome.downloads.search({ id }, rows => reply({seen, rows}))
+      if (id?.url) chrome.downloads.download(id, value => reply(value))
+      else chrome.downloads.search({ id }, rows => reply({seen, rows}))
       return true
     })
   `,
@@ -190,4 +191,165 @@ test('Manifest V3 workers receive onCreated and can search the same transfer thr
       .poll(() => request(id))
       .toMatchObject({ seen: [id], rows: [{ id, fileSize: 160000, state: 'complete' }] })
   })
+})
+
+test('a worker gets a real tray ID only after the user picks a file, with no transfer before approval', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { id: extensionId, options } = await manager(
+      d,
+      (await d.snapshot()).profiles[0].id,
+      true,
+      true,
+    )
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    const output = join(d.profile, 'Rome in winter.txt')
+    await d.app.evaluate(({ dialog }, output) => {
+      dialog.showSaveDialog = async (_, options?: Electron.SaveDialogOptions) => {
+        Reflect.set(globalThis, 'ask', options)
+        return new Promise((resolve) =>
+          Reflect.set(globalThis, 'allowDownload', () => resolve({ canceled: false, filePath: output })),
+        )
+      }
+    }, output)
+    const result = options.evaluate(
+      (url) => chrome.runtime.sendMessage({ url, filename: 'Italy.txt', saveAs: false }),
+      url,
+    )
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'ask')))
+      .toMatchObject({
+        defaultPath: join(d.profile, 'Italy.txt'),
+        message: expect.stringContaining(new URL(url).origin + ' requested by “Transfer manager”'),
+      })
+    expect(requests()).toBe(0)
+    expect(await search(options)).toEqual([])
+    await d.app.evaluate(() => Reflect.get(globalThis, 'allowDownload')())
+    const id = await result
+    expect(id).toBeGreaterThan(0)
+    expect(requests()).toBe(1)
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([
+        {
+          id,
+          byExtensionId: extensionId,
+          byExtensionName: 'Transfer manager',
+          filename: 'Rome in winter.txt',
+          state: 'in_progress',
+          url,
+          bytesReceived: 64000,
+        },
+      ])
+    await expect(d.page.locator('.download-bin')).toHaveAttribute('data-state', 'progressing')
+    await expect.poll(() => events(options)).toContainEqual(['created', expect.objectContaining({ id })])
+    await options.evaluate((id) => chrome.downloads.pause(id), id)
+    await expect(d.page.locator('.download-bin')).toHaveAttribute('data-state', 'paused')
+    await options.evaluate((id) => chrome.downloads.resume(id), id)
+    finish()
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([{ state: 'complete', fileSize: 160000, exists: true }])
+    expect(await readFile(output, 'utf8')).toBe('A'.repeat(64000) + 'B'.repeat(96000))
+    expect(requests()).toBe(1)
+    await d.ready('Hotel de Russie')
+  })
+})
+
+test('declining an extension download leaves no request, file, event or approval for a later tab', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    await d.app.evaluate(({ dialog }) => {
+      let count = 0
+      dialog.showSaveDialog = async () => {
+        Reflect.set(globalThis, 'asks', ++count)
+        return { canceled: true, filePath: '' }
+      }
+    })
+    const start = (filename: string) =>
+      options.evaluate(
+        async ({ url, filename }) => {
+          try {
+            return await chrome.downloads.download({ url, filename })
+          } catch {
+            return 'declined'
+          }
+        },
+        { url, filename },
+      )
+    expect(await start('../not-here.txt')).toBe('declined')
+    expect(await start('Italy.txt')).toBe('declined')
+    expect(await d.app.evaluate(() => Reflect.get(globalThis, 'asks'))).toBe(1)
+    expect(requests()).toBe(0)
+    expect(await search(options)).toEqual([])
+    expect(await events(options)).toEqual([])
+    await d.guestClick('#file')
+    await expect.poll(() => search(options)).toMatchObject([{ filename: 'Guide.txt' }])
+    finish()
+    await expect.poll(() => search(options)).toMatchObject([{ state: 'complete', exists: true }])
+    expect(requests()).toBe(1)
+  })
+})
+
+test('a same-URL page download cannot use a pending extension Save panel and replacement needs the chosen file', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { options, id: extensionId } = await manager(d, (await d.snapshot()).profiles[0].id)
+  const output = join(d.profile, 'Chosen.txt')
+  await writeFile(output, 'Prior text')
+  await d.app.evaluate(({ dialog }, output) => {
+    dialog.showSaveDialog = async () =>
+      new Promise((resolve) => {
+        Reflect.set(globalThis, 'saveRequested', () => resolve({ canceled: false, filePath: output }))
+      })
+  }, output)
+  const url = d.url + 'download'
+  const result = options.evaluate((url) => chrome.downloads.download({ url, saveAs: true }), url)
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'saveRequested')))
+    .toBe('function')
+  await d.guestClick('#file')
+  await expect.poll(() => search(options)).toMatchObject([{ filename: 'Rome.txt', state: 'complete' }])
+  expect((await search(options))[0].byExtensionId).toBeUndefined()
+  expect(await readFile(output, 'utf8')).toBe('Prior text')
+  await d.app.evaluate(() => Reflect.get(globalThis, 'saveRequested')())
+  const id = await result
+  await expect
+    .poll(() => search(options, id))
+    .toMatchObject([{ filename: 'Chosen.txt', state: 'complete', byExtensionId: extensionId }])
+  expect(await readFile(output, 'utf8')).toBe('Travel journal')
+  expect(await readFile(join(d.profile, 'Rome.txt'), 'utf8')).toBe('Travel journal')
+  expect(await search(options)).toHaveLength(2)
+})
+
+test('an extension cannot publish a file from a different origin after the user approves the original host', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+  const output = join(d.profile, 'Stay.txt')
+  await writeFile(output, 'Keep this text')
+  await d.app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, output)
+  const result = await options.evaluate(async (url) => {
+    try {
+      return await chrome.downloads.download({ url })
+    } catch {
+      return 'declined'
+    }
+  }, d.url + 'little-redirect')
+  expect(result).toBe('declined')
+  expect(await readFile(output, 'utf8')).toBe('Keep this text')
+  expect(await search(options)).toEqual([])
 })

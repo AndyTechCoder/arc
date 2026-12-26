@@ -26,6 +26,7 @@ export function describeTransfer(d: Download, id: number): Item {
     url: d.source,
     finalUrl: d.source,
     referrer: '',
+    ...(d.requestedBy && { byExtensionId: d.requestedBy.id, byExtensionName: d.requestedBy.name }),
     filename: d.name.replace(/^.*[\\/]/, ''),
     incognito: false,
     danger: openableDownload(d) ? 'safe' : 'file',
@@ -168,4 +169,53 @@ export function downloadFilter(raw: unknown) {
       return result.slice(0, limit)
     },
   }
+}
+
+// A requested filename is one visible component. Do not let an extension
+// choose a directory, disguise the suffix with bidi controls, or pass
+// text to the Save panel that a filesystem would silently truncate.
+function visibleName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.trim() === value &&
+    !!value &&
+    !/^[.]|[.]$|[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(value) &&
+    value.isWellFormed() &&
+    Buffer.byteLength(value) <= 220
+  )
+}
+
+export function extensionDownload(raw: unknown) {
+  function unsupported(): never {
+    throw Error('Choose an HTTPS link and a plain filename for this download.')
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) unsupported()
+  const { url, filename, method, saveAs, conflictAction } = raw as Record<string, unknown>
+  if (
+    Object.keys(raw).some(
+      (key) => !['url', 'filename', 'method', 'saveAs', 'conflictAction'].includes(key),
+    ) ||
+    typeof url !== 'string' ||
+    url.length > 16_384 ||
+    /[\p{Cc}\\]/u.test(url) ||
+    (filename !== undefined && !visibleName(filename)) ||
+    (saveAs !== undefined && typeof saveAs !== 'boolean') ||
+    (method !== undefined && method !== 'GET') ||
+    (conflictAction !== undefined && conflictAction !== 'uniquify' && conflictAction !== 'prompt')
+  )
+    unsupported()
+  const address = webURL(url)
+  if (
+    !address ||
+    (address.protocol !== 'https:' && !['127.0.0.1', '[::1]', 'localhost'].includes(address.hostname))
+  )
+    unsupported()
+  address.hash = ''
+  let suggested
+  try {
+    suggested = decodeURIComponent(address.pathname.split('/').pop() ?? '')
+  } catch {
+    /* use the default name */
+  }
+  return { address, name: filename ?? (visibleName(suggested) ? suggested : 'Download') }
 }

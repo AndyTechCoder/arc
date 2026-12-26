@@ -1,7 +1,7 @@
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { taskDocument } from './guestInfo'
-import { addExtensionMethod, extensionHost } from './extensionHost'
+import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
 import { ExtensionPanelView } from './extensionPanelView'
 import type { LibraryDB } from './storage'
@@ -12,15 +12,6 @@ type Entries = Map<number | undefined, View>
 const controllers = new WeakMap<Session, Panels>()
 const attached = new WeakMap<WindowContext, Set<Panels>>()
 const visible = new WeakMap<WindowContext, View>()
-
-function inProfile(ctx: WindowContext, profileId: string) {
-  if (ctx.window.isDestroyed() || !ctx.ready) return false
-  if (ctx.options.mode === 'blank') return ctx.options.profileId === profileId
-  return (
-    ctx.options.mode === 'browser' &&
-    ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId === profileId
-  )
-}
 
 export function selectPanel(ctx: WindowContext, focus = false) {
   const sources = attached.get(ctx)
@@ -69,7 +60,7 @@ class Panels {
     })
   }
   private profileWindow(ctx: WindowContext) {
-    return ctx.library === this.library && inProfile(ctx, this.profile)
+    return ctx.library === this.library && selectedExtensionProfile(ctx, this.profile)
   }
   private active(ctx: WindowContext) {
     const store = extensionHost(this.ses)?.ctx?.store
@@ -329,7 +320,8 @@ export const panelController = (ses: Session) => controllers.get(ses)
 export function controlExtensionPanel(ctx: WindowContext, input: ExtensionPanelRequest) {
   if (!('key' in input)) return false
   const view = visible.get(ctx)
-  if (!view || view.heading.key !== input.key || !inProfile(ctx, view.heading.profileId)) return false
+  if (!view || view.heading.key !== input.key || !selectedExtensionProfile(ctx, view.heading.profileId))
+    return false
   switch (input.op) {
     case 'layout':
       if (!Number.isFinite(input.width) || input.width < 0 || typeof input.covered !== 'boolean')

@@ -19,6 +19,7 @@ import { join } from 'node:path'
 import { pdfAttachment } from '../shared/pdf'
 import { webURL } from '../shared/urls'
 import type { WorkspaceStore } from './storage'
+import { blocksDownloadRedirect } from './extensionDownloadRequest'
 
 const indexes = new Map<string, FiltersEngine | null>()
 const directory = () => join(app.getPath('userData'), 'Content Filters')
@@ -163,6 +164,7 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
   ses.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (request, callback) => {
+      if (blocksDownloadRedirect(request.webContents, request.url)) return callback({ cancel: true })
       if (request.resourceType === 'mainFrame') {
         if (request.webContents) mainRequest(request.webContents, request.method)
         const mode = store.data.profiles.find((p) => p.id === profileId)?.httpsFirst

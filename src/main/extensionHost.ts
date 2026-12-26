@@ -1,5 +1,15 @@
 import type { MenuItem, Session } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
+import type { WindowContext } from './windows'
+
+export function selectedExtensionProfile(ctx: WindowContext, profileId: string) {
+  if (ctx.window.isDestroyed() || !ctx.ready) return false
+  if (ctx.options.mode === 'blank') return ctx.options.profileId === profileId
+  return (
+    ctx.options.mode === 'browser' &&
+    ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId === profileId
+  )
+}
 
 type Handler = (event: unknown, ...args: unknown[]) => unknown
 type ExtensionCaller = { extension: Electron.Extension } & (
