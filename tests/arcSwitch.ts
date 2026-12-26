@@ -109,6 +109,7 @@ export function writeArcFolder(root: string, extra = 0) {
     https_first_mode_incognito_enabled: true,
     download: { prompt_for_download: true },
     plugins: { always_open_pdf_externally: true },
+    enable_do_not_track: true,
     extensions: {
       pinned_extensions: [arcAddon],
       pinned_by_default: true,

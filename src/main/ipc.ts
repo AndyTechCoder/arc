@@ -71,6 +71,7 @@ import {
   extensionSize,
   extensions,
   profileSession,
+  refreshDoNotTrack,
   refreshLanguages,
   refreshSpelling,
   refreshPermissions,
@@ -813,13 +814,16 @@ export function serveIPC(
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
       extensionMembershipChanged(ctx, patches, moved)
+      const trackingEdits = new Set<number>()
       const languageEdits = new Set<number>()
       const spellingEdits = new Set<number>()
       for (const { path } of patches) {
         if (path[0] !== 'profiles' || typeof path[1] !== 'number') continue
+        if (!path[2] || path[2] === 'doNotTrack') trackingEdits.add(path[1])
         if (path[2] === 'webLanguages') languageEdits.add(path[1])
         if (path[2] === 'spellcheck') spellingEdits.add(path[1])
       }
+      for (const index of trackingEdits) refreshDoNotTrack(ctx, index)
       for (const index of languageEdits) refreshLanguages(ctx, index)
       for (const index of spellingEdits) refreshSpelling(ctx, index)
       if (patches.some((p) => p.path[0] === 'profiles' && (!p.path[2] || p.path[2] === 'activeSites')))

@@ -150,6 +150,12 @@ If the server does not accept a secure connection, **Continue to site** can send
 
 When the main switch is off, the second switch can apply warnings only in newly opened Incognito windows. The Arc switch copies supported HTTPS preferences. Previous decisions to visit HTTP sites stay behind.
 
+## Do Not Track
+
+In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" request with your browsing traffic** to send `DNT: 1` on HTTP and HTTPS requests from that Profile. New Incognito windows inherit the choice. Switching it off stops sending the header on the next request, including requests from pages that are already open.
+
+This is a voluntary signal. Sites can still track you. The switch leaves the separate ad and tracker filters unchanged. Electron controls the JavaScript value of `navigator.doNotTrack`, so a site that checks only that value may miss the request.
+
 ## DNS and internal settings
 
 When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.

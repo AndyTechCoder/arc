@@ -62,7 +62,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   passwords: 'manage passwords fill credentials logins username',
   payments: 'autofill credit debit cards fill payments',
   addresses: 'autofill fill saved contact phone number email street shipping zip code',
-  privacy: 'cookie banners ad blockers tracker',
+  privacy: 'cookie banners ad blockers tracker do not track dnt',
   security:
     'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',

@@ -325,6 +325,10 @@ export function profilePreferences(
     changes.spellcheck = spelling
     count++
   }
+  if (prefs.enable_do_not_track === true) {
+    changes.doNotTrack = true
+    count++
+  }
   const pdf = dict(prefs.plugins).always_open_pdf_externally
   if (typeof pdf === 'boolean') {
     changes.downloadPDFs = pdf

@@ -76,6 +76,8 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles.map((p) => p.name)).toEqual(['Home', 'Studio'])
   expect(data.profiles[0].translation).toBeUndefined()
   expect(data.profiles[1].webLanguages).toEqual(['de-CH', 'fr-CA', 'it'])
+  expect(data.profiles[1].doNotTrack).toBe(true)
+  expect(data.profiles[0].doNotTrack).toBeUndefined()
   expect(data.profiles[1].spellcheck).toBe(false)
   expect(data.profiles[0].spellcheck).toBeUndefined()
   expect(data.profiles[1].httpsFirst).toBe('balanced')

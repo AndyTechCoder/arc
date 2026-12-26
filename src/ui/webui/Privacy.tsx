@@ -8,6 +8,7 @@ import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 import { SecureDNS } from './SecureDNS'
 import { Permissions } from './Permissions'
+import { SettingsDialog } from './SettingsDialog'
 
 function Protection({ name, label, detail }: { name: BlockingSwitch; label: string; detail: string }) {
   const value = useUI((s) => s.data.settings[name])
@@ -18,6 +19,43 @@ function Protection({ name, label, detail }: { name: BlockingSwitch; label: stri
       value={value}
       change={(next) => patchWorkspace((d) => setBlocking(d.settings, name, next))}
     />
+  )
+}
+
+function DoNotTrack({ profile }: SectionProps) {
+  const [confirming, confirm] = useState(false)
+  const set = (enabled: boolean) => {
+    confirm(false)
+    editProfile(profile.id, (p) => {
+      p.doNotTrack = enabled
+    })
+  }
+  return (
+    <>
+      <Switch
+        label={'Send a "Do Not Track" request with your browsing traffic'}
+        value={profile.doNotTrack === true}
+        change={(enabled) => (enabled ? confirm(true) : set(false))}
+      />
+      {confirming && !profile.doNotTrack && (
+        <SettingsDialog className="ws-site-confirm" title="Do Not Track" close={() => confirm(false)}>
+          <h2>Do Not Track</h2>
+          <p>
+            This Profile will ask websites not to track you by sending a header with your web requests.
+            Each website decides whether to honor the request. Sites can still collect and use your
+            browsing data.
+          </p>
+          <div className="ws-actions">
+            <button className="ws-button" onClick={() => confirm(false)}>
+              Cancel
+            </button>
+            <button className="ws-button main" onClick={() => set(true)}>
+              Confirm
+            </button>
+          </div>
+        </SettingsDialog>
+      )}
+    </>
   )
 }
 
@@ -194,6 +232,7 @@ export function Privacy(props: SectionProps) {
           />
         </Group>
         <Group>
+          <DoNotTrack key={props.profile.id} {...props} />
           <Protection
             label="Block cookie banners"
             name="blockCookieBanners"
