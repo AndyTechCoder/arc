@@ -1,16 +1,11 @@
+import { dropLines, dropURL, maxDroppedTabs, type LinkFormat } from './dropLinks'
 import type { ID, Position, Profile, Workspace } from './types'
 import { fileHint, localFile } from './localFile'
 import { asAddress, navigateTo, webURL } from './urls'
 import { addTab, listAt, locate, MAX_FAVORITES, pageFor } from './workspace'
 
-export const maxDroppedTabs = 32
+export { maxDroppedTabs }
 export type DroppedDocument = { url: string; title?: string }
-
-const invalid = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
-function link(value: string) {
-  if (value.length > 8192 || /[\t\r\n]/.test(value)) return
-  return webURL(value)?.href
-}
 
 // Paste as New Tab accepts copied links, including Copy All Links. Never
 // turn a line of unrelated clipboard text into a search or visit a partial list.
@@ -20,43 +15,27 @@ export function pastedLinks(text: string) {
 
 // A drag can include several representations of the very same link.
 // Never feed a rejected URL, a local path, or a drag's HTML to a search engine.
-export function droppedText(
-  format: 'text/uri-list' | 'text/x-moz-url' | 'text/plain',
-  input: string,
-  profile: Profile,
-): DroppedDocument[] {
+export function droppedText(format: LinkFormat, input: string, profile: Profile): DroppedDocument[] {
   return parseText(format, input, profile)
 }
-function parseText(
-  format: 'text/uri-list' | 'text/x-moz-url' | 'text/plain',
-  input: string,
-  search?: Profile,
-): DroppedDocument[] {
-  if (!input || input.length > 131072 || invalid.test(input)) return []
-  const lines = input.split(/\r\n?|\n/).map((s) => s.trim())
+function parseText(format: LinkFormat, input: string, search?: Profile): DroppedDocument[] {
+  const values = dropLines(format, input)
   if (format !== 'text/plain') {
-    // Mozilla uses pairs of URL and caption. Titles come from the page
-    // itself so a drag cannot present a different host as the destination.
-    const values =
-      format === 'text/uri-list'
-        ? lines.filter((s) => s && !s.startsWith('#'))
-        : lines.filter((s, i) => s && i % 2 === 0)
     if (!values.length || values.length > maxDroppedTabs) return []
     const links: DroppedDocument[] = []
     for (const value of values) {
-      const url = link(value)
+      const url = dropURL(value)
       if (!url) return []
       links.push({ url })
     }
     return links
   }
-  const values = lines.filter(Boolean)
   if (!values.length) return []
   const addresses: DroppedDocument[] = []
   for (const value of values) {
     if (fileHint(value) || value.startsWith('//') || value.length > 8192) return []
     const address = asAddress(value)
-    const url = address && link(address)
+    const url = address && dropURL(address)
     if (url) addresses.push({ url })
     else if (address || /^[a-z][a-z0-9+.-]*\s*:/i.test(value) || /^[^\s/@]+:[^\s/@]*@/.test(value))
       return []

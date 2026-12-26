@@ -1,3 +1,4 @@
+import { webURL } from './webURL'
 import { fileHint, localFile } from './localFile'
 import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
@@ -20,11 +21,7 @@ export function documentURL(input: string) {
   return webURL(input) ?? (localFile(input) ? URL.parse(input) : null)
 }
 
-export function webURL(text: string): URL | null {
-  if (!/^https?:\/\//i.test(text)) return null
-  const url = URL.parse(text)
-  return url && !url.username && !url.password && ['http:', 'https:'].includes(url.protocol) ? url : null
-}
+export { webURL }
 
 export const SHARE_PREFIX = 'arc://share/#'
 export const BOOST_SHARE_PREFIX = 'arc://share/boost/#'

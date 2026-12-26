@@ -9,7 +9,8 @@ import {
 } from '../../shared/droppedTabs'
 import { offeredSlot } from '../../shared/sidebar'
 import { profileFor, selectTab } from '../../shared/workspace'
-import { focusContent, focusSpace } from '../browser/navigation'
+import { linkFormat as format, droppedLink } from '../../shared/dropLinks'
+import { focusContent, focusSpace, openURL } from '../browser/navigation'
 import { pulse } from '../common/haptics'
 import {
   current,
@@ -23,9 +24,6 @@ import {
   wake,
 } from '../store'
 import { dragScroll, dragTravel, externalTarget } from './drag'
-
-const formats = ['text/uri-list', 'text/x-moz-url', 'text/plain'] as const
-const format = (data: DataTransfer) => formats.find((type) => data.types.includes(type))
 
 async function place(data: DataTransfer, target: Position) {
   // Read every DataTransfer field before yielding. The OS revokes the
@@ -195,6 +193,15 @@ export function watchSidebarDrops(modal: () => boolean) {
     }
   })
 
+  function emptyCard(event: DragEvent) {
+    return (
+      (event.target as Element).closest('.panes > .empty-page') &&
+      !current().tab &&
+      !get().peek &&
+      !event.dataTransfer!.types.includes('Files')
+    )
+  }
+
   function over(event: DragEvent) {
     if (!allow(event)) return clear()
     const el = event.target as Element
@@ -204,6 +211,12 @@ export function watchSidebarDrops(modal: () => boolean) {
         s.edge = true
       })
       event.preventDefault()
+      return
+    }
+    if (emptyCard(event)) {
+      clear(false)
+      event.preventDefault()
+      event.dataTransfer!.dropEffect = 'copy'
       return
     }
     if (!el.closest('.sidebar')) return clear()
@@ -236,7 +249,18 @@ export function watchSidebarDrops(modal: () => boolean) {
   })
   window.addEventListener('dragend', () => clear())
   window.addEventListener('drop', (event) => {
-    if (!allow(event) || !(event.target as Element).closest('.sidebar')) return clear()
+    if (!allow(event)) return clear()
+    if (emptyCard(event)) {
+      event.preventDefault()
+      const url = droppedLink(event.dataTransfer!)
+      clear(!url)
+      if (url) {
+        openURL(url)
+        void request('window', 'activateDrop').catch(notifyError)
+      }
+      return
+    }
+    if (!(event.target as Element).closest('.sidebar')) return clear()
     const target = position(event.clientX, event.clientY)
     event.preventDefault()
     clear(!target)

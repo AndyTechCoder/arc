@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { droppedLink } from '../../src/shared/dropLinks'
 import assert from 'node:assert/strict'
 import {
   droppedText,
@@ -158,4 +159,24 @@ test('Paste as New Tab is all or nothing and never falls back to searching clipb
     'https://docs.example\n'.repeat(maxDroppedTabs + 1),
   ])
     assert.deepEqual(pastedLinks(text), [])
+})
+
+test('a document accepts one explicit dropped address and never searches captions or consults a weaker type', () => {
+  const url = 'https://link.test/a#b'
+  const read = (map: Record<string, string>) =>
+    droppedLink({ types: Object.keys(map), getData: (key) => map[key] })
+  assert.equal(read({ 'text/uri-list': '# A comment\r\n' + url }), url)
+  assert.equal(read({ 'text/x-moz-url': url + '\r\nCaption' }), url)
+  assert.equal(read({ 'text/plain': url }), url)
+  assert.equal(read({ 'text/plain': 'unrelated text' }), undefined)
+  assert.equal(read({ Files: '', 'text/uri-list': url }), undefined)
+  for (const bad of [
+    url + '\n' + url,
+    'https://name@link.test/',
+    'file:///local',
+    'javascript:void 0',
+    'arc://history',
+    'data:text/plain,value',
+  ])
+    assert.equal(read({ 'text/plain': url, 'text/uri-list': bad }), undefined)
 })

@@ -146,6 +146,7 @@ export type GuestOp =
 export type DownloadOp =
   'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
 export type WindowOp =
+  | 'activateDrop'
   | 'close'
   | 'minimize'
   | 'hideArc'

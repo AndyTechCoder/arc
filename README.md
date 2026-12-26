@@ -42,6 +42,8 @@ On the first launch, click the arrow and choose **Start Browsing**. Use **Pick a
 9. When a call asks to present, choose **Arc Tab**, **Window**, or **Entire Screen**. Pick a source and click **Share**. A shared tab has a yellow outline. Hover over a different loaded tab and choose **Share this tab instead** to switch during a call. [Screen sharing and privacy](docs/privacy.md#screen-sharing)
 10. Choose **View → Cast** or right-click a page and choose **Cast…**. Select a Cast receiver to mirror the tab with sound. For an entire display, choose **Sources → Cast screen**, select a receiver and then select a screen. Click **Stop casting** to disconnect. Physical receiver compatibility is unverified.
 
+Drag one web link from another browser onto an empty window to open it in a new tab. Drop it on a web page to open a Peek while keeping the page in place. The page’s own drop targets and editable fields take priority.
+
 With ⌘T open, use ⌥⌘← or ⌥⌘→ to switch Spaces. Your query stays with you in the same Profile. Switching Profiles clears the field, suggestions and search scope. Search for a page in any pane of a Split View, then press Return on **Switch to Split View** to focus that pane.
 
 In **Library → Spaces**, use **Clear** on a card to archive its unused Today tabs. The page behind the Library and tabs in use in other windows stay open. Choose **Undo** to restore the group. Drag a tab between cards, onto a folder or along the edge to reach a Space offscreen. Drag a card by its bottom handle to reorder Spaces. Escape cancels the drag.

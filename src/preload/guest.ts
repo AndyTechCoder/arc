@@ -1,6 +1,7 @@
 import { sendGuestMessage } from './guestMessage'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
+import { watchLinkDrops } from './dropLink'
 import { watchHoverLinks } from './linkHover'
 import './siteTheme'
 import './sitePrompt'
@@ -46,6 +47,9 @@ let config = {
 }
 
 const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
+
+if (window === top && /^https?:$/.test(location.protocol))
+  watchLinkDrops(() => config.visible && !config.little && !config.peekPage)
 
 // A first paint can precede DOMContentLoaded by several seconds. Let the
 // first frame through even while images, scripts or slow subframes load.

@@ -319,3 +319,110 @@ if (virtualDisplay) {
     }
   })
 }
+
+async function pageLink(d: Desktop, url: string) {
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((v) => (v as Electron.WebviewTag).getWebContentsId())
+  await d.app.evaluate(
+    async ({ webContents }, { id, data }) => {
+      const guest = webContents.fromId(id)!
+      guest.debugger.attach()
+      try {
+        for (const type of ['dragEnter', 'dragOver', 'drop']) {
+          await guest.debugger.sendCommand('Input.dispatchDragEvent', {
+            type,
+            x: 148,
+            y: 190,
+            data: { ...data, dragOperationsMask: 1 },
+          })
+        }
+      } finally {
+        guest.debugger.detach()
+      }
+    },
+    { id, data: links(url) },
+  )
+}
+
+test('a dropped link activates an empty window, then Peeks over the page without taking focus', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
+  const empty = p.locator('.panes .empty-page')
+  await expect(empty).toBeVisible()
+  const invalid = await incoming(d, empty, links('file:///not-an-import'))
+  await invalid()
+  await expect(empty).toBeVisible()
+  const win = await d.app.browserWindow(p)
+  const other = await d.app.evaluate(({ BrowserWindow }) => {
+    const w = new BrowserWindow({ show: false, width: 240, height: 128 })
+    return w.id
+  })
+  const focusOther = async () => {
+    await d.app.evaluate(({ BrowserWindow }, id) => {
+      const w = BrowserWindow.fromId(id)!
+      w.show()
+      w.focus()
+    }, other)
+    await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
+  }
+  try {
+    await focusOther()
+    await (
+      await incoming(d, empty, links(d.url))
+    )()
+    await d.ready('Hotel de Russie')
+    await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(true)
+    await d.guest("window.originalDraft = 'Paris'")
+    await focusOther()
+    await pageLink(d, d.url + 'next')
+    await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
+    await d.ready('Italian Gardens')
+    expect(await win.evaluate((w) => w.isFocused())).toBe(false)
+    expect(await d.guest('window.originalDraft', '.page-frame.visible:not(.peek) webview')).toBe('Paris')
+    await expect(p.locator('.today .side-row.tab')).toHaveCount(1)
+  } finally {
+    await d.app.evaluate(({ BrowserWindow }, id) => BrowserWindow.fromId(id)?.destroy(), other)
+    await win.dispose()
+  }
+})
+
+test('links dropped on a site target, inside an editor or by a synthetic event do not launch Peek', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const peek = d.page.locator('.page-frame.peek')
+  const url = d.url + 'next'
+  await d.guest(`{
+    const zone = document.createElement('div')
+    zone.style.cssText = 'position:fixed;inset:0;z-index:5000;background:white'
+    document.body.append(zone)
+    window.received = []
+    zone.addEventListener('dragover', (e) => e.preventDefault(), { once: true })
+    zone.addEventListener('drop', (e) => {
+      e.preventDefault()
+      received.push(e.dataTransfer.getData('text/uri-list'))
+      zone.contentEditable = 'true'
+    }, { once: true })
+    window.zone = zone
+  }`)
+  await pageLink(d, url)
+  await expect.poll(() => d.guest('window.received')).toEqual([url])
+  await expect(peek).toHaveCount(0)
+  await pageLink(d, url)
+  await expect.poll(() => d.guest('zone.innerText')).not.toBe('')
+  await d.guest(`{
+    zone.contentEditable = 'false'
+    const dataTransfer = new DataTransfer()
+    dataTransfer.setData('text/uri-list', ${JSON.stringify(url)})
+    for(const type of ['dragover','drop'])
+      zone.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+  }`)
+  await expect(peek).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+})

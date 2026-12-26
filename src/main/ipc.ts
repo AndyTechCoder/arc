@@ -301,6 +301,14 @@ export function serveIPC(
     window: async (ctx, op) => {
       const win = ctx.window
       switch (op) {
+        case 'activateDrop':
+          // Only the shell sends this, after accepting an address on
+          // an empty content card. A drop into a page never activates us.
+          if (win.isVisible() && !win.isFocused()) {
+            win.show()
+            win.focus()
+          }
+          break
         case 'stayOnTop':
           win.setAlwaysOnTop(!win.isAlwaysOnTop(), 'floating')
           syncViewMenu(ctx)
