@@ -1982,3 +1982,9 @@ The browser now delivers these events to the loaded version’s own worker, merg
 Arc 1.178.2 includes the labels `autoPIPOnAppSwitchDisabled` and `autoPictureInPictureOnWindowOccluded`. The latter might be a feature flag. The shipped default and delay are unconfirmed. This build requires opt-in, accepts only the former as an inverted Boolean in a reviewed import, and waits 220 ms for the window to settle.
 
 [Electron 45’s Mac delegate](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/cocoa/electron_ns_window_delegate.mm) reports macOS window occlusion through hide and show and ignores synthetic notifications. A partial overlap or a loss of keyboard focus leaves playback inline. The regular browser must have a playing web video in the active pane at the transition. A manual player, a call, a capture stream, an origin pause or an existing floating player prevents automatic entry. The browser asks Chromium to return only the video it opened.
+
+### 0.40.0 · Crashed tab layout
+
+The first [Arc capture in #2360](https://github.com/crabrowser/cra/issues/2360) has an 811 × 649 pt page. The background is #222222. The eye pixels center 68 pt above the page center. The reload line spans 227 pt, centered 82 pt below the page center. The final digit of the process code ends about 20 pt from the right edge. The earlier placeholder used the ordinary page color and stacked the code under the message.
+
+The reconstruction uses a 96 pt face height, 64 pt gap and 16 pt line. It keeps the actual exit code reported by Electron. The fixed charcoal background in light appearance and the short-pane fallback are inferred. End the background tab from Task Manager, reload it by link and go Back. In a split, press ⌘R after selecting the stopped pane and check the other pane’s draft survives.

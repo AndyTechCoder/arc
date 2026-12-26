@@ -275,40 +275,72 @@ webview {
 .load-failed.sad-tab {
   text-align: center;
   container-type: size;
+  background: #222;
+  color: #646464;
+  grid-template-columns: minmax(0, 1fr);
+  place-content: safe center;
+  justify-items: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+.app:not(.mac) .sad-tab {
+  letter-spacing: -0.24px;
 }
 .sad-tab > div {
-  padding: clamp(12px, 5cqmin, 32px);
+  padding: 0 12px;
+  display: grid;
+  justify-items: center;
+  gap: clamp(16px, 100cqb - 190px, 64px);
 }
 .sad-tab svg {
-  display: block;
-  width: min(96px, 28cqi, 25cqb);
-  height: auto;
-  margin: 0 auto clamp(12px, 4cqmin, 28px);
-  color: var(--muted);
-  opacity: 0.6;
+  width: auto;
+  height: min(96px, 55cqi);
+  margin: 0;
+  color: inherit;
 }
 .sad-tab h1 {
-  font-size: 16px;
-  line-height: 1.4;
-  font-weight: 500;
-  letter-spacing: -0.02em;
+  font: inherit;
+  letter-spacing: inherit;
   margin: 0;
   text-wrap: balance;
 }
 .sad-tab h1 button {
-  font: inherit;
-  letter-spacing: inherit;
   text-decoration: underline;
-  text-underline-offset: 2px;
-  color: var(--blue);
+  text-underline-offset: 1px;
   cursor: pointer;
 }
 .sad-tab h1 button:active {
   opacity: 0.7;
 }
+.sad-tab h1 button:focus-visible {
+  outline-color: #fff;
+}
 .sad-tab small {
-  margin: 10px 0 0;
-  font-size: 12px;
+  position: absolute;
+  right: 20px;
+  bottom: 20px;
+  color: inherit;
+  font: inherit;
+  margin: 0;
+}
+@container (height < 212px) {
+  .sad-tab svg {
+    display: none;
+  }
+}
+@container (height < 132px) or (width < 155px) {
+  .sad-tab small {
+    position: static;
+    margin-top: 12px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (prefers-contrast: more) {
+  .load-failed.sad-tab {
+    color: #ddd;
+  }
 }
 .page-toolbar {
   display: flex;

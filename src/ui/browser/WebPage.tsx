@@ -979,11 +979,11 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
             aria-hidden="true"
             fill="none"
             stroke="currentColor"
-            strokeWidth="14"
+            strokeWidth="13.94"
             strokeLinecap="round"
           >
-            <path d="M8 7.5 34 33.5M34 7.5 8 33.5M62 7.5 89 33.5M89 7.5 62 33.5" />
-            <path d="M12 95 Q49 74 87 95" />
+            <path d="M7.5 7.1 34.25 33.75M34.25 7.1 7.5 33.55M61.9 7.1 88.65 33.75M88.65 7.1 61.9 33.55" />
+            <path d="M11.75 95Q29.25 84.85 49.35 84.85T86.95 95" strokeWidth="14" />
           </svg>
           <h1>
             Tab crashed. Maybe{' '}
@@ -996,8 +996,8 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
             </button>{' '}
             the page?
           </h1>
-          {Number.isInteger(error.exitCode) && <small>Error code {error.exitCode}</small>}
         </div>
+        {Number.isInteger(error.exitCode) && <small>Error code: {error.exitCode}</small>}
       </div>
     )
   if (extensionDocumentId(get().awake[id]?.initialURL ?? ''))
