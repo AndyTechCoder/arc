@@ -5,8 +5,8 @@
 // AppKit's normalized positions are fractions of the physical trackpad.
 // Keep only one two-finger gesture and forget it when the wheel stream ends.
 typedef struct {
-  bool valid, linked, cancelled, sent;
-  double startX, lastY, travel, vertical, updated, previous;
+  bool valid, linked, cancelled;
+  double startX, lastY, travel, vertical, updated;
 } ArcHistoryTouch;
 
 static inline void advanceHistoryTouch(ArcHistoryTouch *touch, bool began, double x,
@@ -38,4 +38,25 @@ static inline double historyProgress(ArcHistoryTouch *touch, bool inverted) {
   // Match Chromium's Mac HistorySwiper. Expose bounded progress only.
   double progress = fmin(1.0, x / 0.08);
   return ((touch->travel < 0) != inverted) ? -progress : progress;
+}
+
+// A phased scroll with no two-finger contacts uses Cocoa points. Keep
+// its unbounded sum so moving back after a long swipe correctly unwinds
+// the distance beyond the edge. Send just the clipped value to the page.
+typedef struct {
+  bool cancelled;
+  double horizontal, vertical;
+} ArcHistoryWheel;
+
+static inline double advanceHistoryWheel(ArcHistoryWheel *wheel, double x, double y) {
+  if (wheel->cancelled) return NAN;
+  wheel->horizontal -= x;
+  wheel->vertical += y;
+  double lateral = fabs(wheel->horizontal), vertical = fabs(wheel->vertical);
+  if (!isfinite(lateral) || !isfinite(vertical) ||
+      (vertical > 30 && vertical > 1.5 * lateral)) {
+    wheel->cancelled = true;
+    return NAN;
+  }
+  return fmin(1.0, fmax(-1.0, wheel->horizontal / 200.0));
 }

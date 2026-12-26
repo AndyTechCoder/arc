@@ -129,6 +129,22 @@ test('native trackpad progress refines only a trusted wheel and cannot reverse d
       { id, amount },
     )
   const send = (v: Events['scrollPhase'] | number) => webGesture(d, v)
+  // The Mac has “Swipe between pages” off. An ordinary horizontal
+  // wheel remains usable on the page but cannot start history navigation.
+  await send('begin')
+  await travel(null)
+  await send(300)
+  await send('end')
+  await d.guest('1')
+  expect(await hash()).toBe('#first')
+  await expect(arrow).not.toHaveClass(/shown/)
+  await send('begin')
+  await travel(0)
+  await send(299)
+  await travel(-199 / 200)
+  await expect(arrow).toHaveClass('history-swipe shown')
+  await send('end')
+  expect(await hash()).toBe('#first')
   await send('begin')
   await travel(-1)
   await send('end')
@@ -193,6 +209,30 @@ test('a script, a vertical start and a mid-gesture URL change cannot navigate on
   await send('end')
   await expect(arrow).not.toHaveClass(/shown/)
   expect(await d.guest('location.hash')).toBe('#two')
+})
+
+test('a later window wheel listener can keep a gesture inside its page', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`history.pushState({}, "", "#detail")
+    window.kept = 0
+    window.addEventListener("wheel", event => {
+      event.preventDefault()
+      if (event.defaultPrevented) window.kept++
+    }, {passive:false})
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
+  await webGesture(d, 'begin')
+  await webGesture(d, 185)
+  await expect.poll(() => d.guest('kept')).toBe(1)
+  await expect(d.page.locator('.page-frame.visible .history-swipe')).not.toHaveClass(/shown/)
+  await webGesture(d, 'end')
+  await d.page.waitForTimeout(300)
+  expect(await d.guest('location.hash')).toBe('#detail')
+  await webGesture(d, 195)
+  await expect.poll(() => d.guest('kept')).toBe(2)
+  await d.page.waitForTimeout(185)
+  expect(await d.guest('location.hash')).toBe('#detail')
 })
 
 test('settings history accepts trackpad gestures over the scrollable content and holds the route through cancellation', async ({

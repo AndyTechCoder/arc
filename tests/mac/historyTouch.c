@@ -24,5 +24,19 @@ int main(void) {
   assert(pairHistoryTouch(&pair, 5.02));
   advanceHistoryTouch(&pair, false, 0.5, 0.5, 5.07);
   assert(historyProgress(&pair, true) == 1);
+  ArcHistoryWheel mouse = {0};
+  assert(advanceHistoryWheel(&mouse, 0, 0) == 0);
+  assert(advanceHistoryWheel(&mouse, 100, 4) == -0.5);
+  assert(advanceHistoryWheel(&mouse, 99, -4) > -1);
+  assert(advanceHistoryWheel(&mouse, 101, 0) == -1);
+  assert(advanceHistoryWheel(&mouse, -100, 0) == -1);
+  assert(advanceHistoryWheel(&mouse, -200, 0) == 0);
+  assert(advanceHistoryWheel(&mouse, -200, 0) == 1);
+  mouse = (ArcHistoryWheel){0};
+  assert(advanceHistoryWheel(&mouse, 10, 30) == -0.05);
+  assert(isnan(advanceHistoryWheel(&mouse, 0, 1)));
+  assert(isnan(advanceHistoryWheel(&mouse, 800, -31)));
+  mouse = (ArcHistoryWheel){.cancelled = true};
+  assert(isnan(advanceHistoryWheel(&mouse, -200, 0)));
   return 0;
 }

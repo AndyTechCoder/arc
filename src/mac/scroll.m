@@ -33,6 +33,10 @@ static napi_threadsafe_function sink = NULL;
 static bool touching = false;
 static __weak NSWindow *touchWindow;
 static ArcHistoryTouch touchState;
+static __weak NSWindow *historyWindow;
+static ArcHistoryWheel historyWheel;
+static double sentTravel = NAN;
+static bool usingTouches;
 
 static void forgetTouch(void) {
   touchWindow = nil;
@@ -80,27 +84,51 @@ static void observeTouch(NSEvent *event) {
     advanceHistoryTouch(&touchState, began, point.x / 2, point.y / 2, event.timestamp);
 }
 
-static void reportTravel(NSEvent *event, uintptr_t code) {
-  if (!sink || touchWindow != event.window || !touchState.valid) return;
-  if (code == 1 && !pairHistoryTouch(&touchState, event.timestamp)) {
-    forgetTouch();
-    return;
-  }
-  if (!touchState.linked || code > 2) return;
-  if (!touchState.sent && !touchState.cancelled && !touchState.travel && !touchState.vertical) return;
-  double fraction = historyProgress(&touchState, event.isDirectionInvertedFromDevice);
-  // One cancellation is enough for the entire vertical scroll. Keep a
-  // retreat all the way to zero, even when it retraces the exact path.
+static void sendTravel(double fraction) {
   double amount = isfinite(fraction) ? fraction : 2;
-  if (touchState.sent && touchState.previous == amount) return;
+  if (!sink || sentTravel == amount) return;
   WheelSample *sample = calloc(1, sizeof(WheelSample));
   if (!sample) return;
   sample->phase = 16;
   sample->amount = amount;
   if (napi_call_threadsafe_function(sink, sample, napi_tsfn_nonblocking) == napi_ok) {
-    touchState.sent = true;
-    touchState.previous = amount;
+    sentTravel = amount;
   } else free(sample);
+}
+
+static void reportTravel(NSEvent *event, uintptr_t code) {
+  if (code == 1) {
+    historyWindow = event.window;
+    sentTravel = NAN;
+    // This is the Mac's “Swipe between pages” preference. Do not stop
+    // delivering scroll phases to other gestures such as Space paging.
+    historyWheel = (ArcHistoryWheel){.cancelled = !NSEvent.swipeTrackingFromScrollEventsEnabled};
+    usingTouches = touchWindow == historyWindow && pairHistoryTouch(&touchState, event.timestamp);
+    if (!usingTouches) forgetTouch();
+  }
+  if (!historyWindow || event.window != historyWindow || code > 2) return;
+  if (historyWheel.cancelled) {
+    sendTravel(NAN);
+    return;
+  }
+  if (usingTouches) {
+    sendTravel(touchWindow == historyWindow && touchState.linked
+               ? historyProgress(&touchState, event.isDirectionInvertedFromDevice) : NAN);
+    return;
+  }
+  // Magic Mouse gestures deliver phases but no touches. Chromium uses
+  // deltas from the changed phase, excluding the initial and inertial ones.
+  if (code == 1) sendTravel(0);
+  else if (event.phase == NSEventPhaseChanged)
+    sendTravel(advanceHistoryWheel(&historyWheel, event.scrollingDeltaX, event.scrollingDeltaY));
+}
+
+static void resetHistory(void) {
+  historyWindow = nil;
+  historyWheel = (ArcHistoryWheel){0};
+  usingTouches = false;
+  sentTravel = NAN;
+  forgetTouch();
 }
 
 bool arcHasLiveScroll(void) {
@@ -135,7 +163,7 @@ static void stopPhases(void *unused) {
   monitor = nil;
   columns = nil;
   touching = false;
-  forgetTouch();
+  resetHistory();
   if (sink) napi_release_threadsafe_function(sink, napi_tsfn_abort);
   sink = NULL;
 }
@@ -281,7 +309,7 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
         napi_call_threadsafe_function(sink, (void *)code, napi_tsfn_nonblocking);
       }
       if (code == 1) reportTravel(event, code);
-      else if (code) forgetTouch();
+      else if (code) resetHistory();
       return event;
     }];
   if (!monitor || napi_add_env_cleanup_hook(env, stopPhases, NULL) != napi_ok) {
