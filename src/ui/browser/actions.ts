@@ -1,5 +1,5 @@
 import { visualBoost } from './boost'
-import { editableBoost, activeBoost } from '../../shared/boost'
+import { editableBoost, activeBoost, originalBoostEdits } from '../../shared/boost'
 import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomForPage, zoomLabel } from '../../shared/pageZoom'
@@ -286,21 +286,10 @@ export function editBoost(id?: ID) {
         host,
         name: 'My Boost',
         enabled: true,
-        hue: 0,
-        saturation: 100,
-        brightness: 100,
-        contrast: 100,
-        invert: false,
-        font: '',
-        size: 100,
-        case: 'none',
-        hidden: [],
-        css: '',
-        js: '',
-        jsEnabled: false,
+        ...originalBoostEdits(),
       })
     })
-  present({ kind: 'boost', id: boostId })
+  present({ kind: 'boost', id: boostId, fresh: !existing })
 }
 
 export function zoom(delta: number) {

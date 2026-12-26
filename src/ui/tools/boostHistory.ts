@@ -36,7 +36,7 @@ export function useBoostHistory(boost: Boost | undefined) {
     const b = seen.current
     if (!b) return
     const next = { ...b, ...part }
-    if (part.size !== undefined) delete next.zoomOverrides
+    if (part.size !== undefined && part.size !== b.size) delete next.zoomOverrides
     if ((Object.keys(next) as (keyof Boost)[]).every((key) => b[key] === next[key])) return
     if (single || boundary.current) save(b)
     boundary.current = single

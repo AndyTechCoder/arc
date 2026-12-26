@@ -106,6 +106,63 @@ export function nextCase(value: Boost['case']) {
   return caseCycle[(caseCycle.indexOf(value) + 1) % caseCycle.length]
 }
 
+export const neutralBoostColors = {
+  hue: 0,
+  darkOffset: undefined,
+  strength: undefined,
+  saturation: 100,
+  brightness: 100,
+  contrast: 100,
+  invert: false,
+}
+
+export function originalBoostEdits() {
+  return {
+    ...neutralBoostColors,
+    font: '',
+    size: 100,
+    case: 'none' as const,
+    hidden: [] as string[],
+    css: '',
+    js: '',
+    jsEnabled: false,
+    jsOrigin: undefined,
+  }
+}
+
+export function hasBoostEdits(b: Boost) {
+  return !!(
+    tintFor(b) ||
+    b.hidden.length ||
+    b.css ||
+    b.js ||
+    b.font ||
+    b.size !== 100 ||
+    b.case !== 'none'
+  )
+}
+
+// Only return visual controls. Site code, Zaps, activation and the
+// attribution of a shared design must survive a Shuffle and its undo.
+export function shuffleBoost(random = Math.random) {
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)]
+  // The wheel displays half the stored value. Stay in the middle half
+  // of each slider’s travel to keep text readable after a random change.
+  const slider = () => 2 * (25 + Math.floor(random() * 51))
+  return {
+    hue: random() * 360,
+    strength: 0.15 + random() * 0.8,
+    darkOffset: random() * 360 - 180,
+    invert: random() < 0.5,
+    saturation: slider(),
+    brightness: slider(),
+    contrast: slider(),
+    font: pick(boostFonts)[1],
+    case: pick(caseCycle),
+    size: pick(sizeCycle),
+  }
+}
+
 // A Profile can keep more than one design for a site. The paint pipeline
 // renders one design, so all activation paths must agree on which one.
 export function setBoostEnabled(data: Workspace, id: string, enabled: boolean) {

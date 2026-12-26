@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect } from './browser'
+import { pick } from './nativeMenu'
 
 test('editing a disabled Boost previews only its design, leaving the active Boost and both scripts alone', async ({
   desktop: d,
@@ -68,6 +69,19 @@ test('editing a disabled Boost previews only its design, leaving the active Boos
   await tile.click()
   await expect(tile).toHaveAttribute('aria-pressed', 'true')
   await d.snap(info.outputPath('preview-disabled-boost.png'))
+  const model = async () => (await d.snapshot()).boosts[1]
+  const before = await model()
+  await pick(d, editor.locator('.boost-title'), ['Shuffle'], false, 'left')
+  await expect.poll(async () => (await model()).strength).toBeDefined()
+  const shuffled = await model()
+  expect(shuffled.hidden).toEqual(before.hidden)
+  expect(shuffled.css).toBe(before.css)
+  expect(shuffled.js).toBe(before.js)
+  expect(shuffled.jsEnabled).toBe(true)
+  expect(shuffled.enabled).toBe(false)
+  expect(await d.guest('!!window.experimentRan')).toBe(false)
+  await editor.getByLabel('Undo').click()
+  await expect.poll(model).toEqual(before)
   expect((await d.snapshot()).boosts.map((b) => b.enabled)).toEqual([true, false])
   await editor.getByLabel('Undo').click()
   await expect(tile).toHaveAttribute('aria-pressed', 'false')

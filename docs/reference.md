@@ -1402,3 +1402,9 @@ Arc’s utility palette can extend outside the window. Here the editor stays ins
 [Items 26, 27 and 30](https://github.com/crabrowser/cra/issues/2320) show each Size click advancing through 100%, 110%, 125%, 150%, 90% and back to 100%. The original 110%, 125%, 150% and 90% swatches under the pointer measure about (209,139,51), (199,71,34), (194,20,26) and (30,0,211) in the recording. The same warm hues mark AA, aa and Aa. Clicking a selected font tile restores the site’s own face. Exact fonts depend on the ones installed on the Mac.
 
 A manual zoom, including a reset, takes precedence for that host in the Profile until the next Size change. Switching a design off brings back the last manual choice. The manual override is local to the device and omitted from a shared design. Inactive previews apply style, zoom and Zaps only while editing. The editor does not activate a disabled design or run its scripts. The enabled design keeps its original script permissions.
+
+### 0.24.0 · Boost menu and Shuffle
+
+[Items 28 and 29](https://github.com/crabrowser/cra/issues/2320) show Rename, Delete and Reset dimmed in the initial editor. After a first edit, Reset clears the appearance, Zaps and code together. The saved design remains in the list with its name, and Rename and Delete stay available. Undo reverses the reset. A design saved with Done is available on the next visit.
+
+Shuffle can change both color handles, inversion, the three advanced sliders, font, case and Size in one action. It preserves Zaps, CSS and scripts. The distributions are estimates. We keep the sliders between 25 and 75 for legibility.

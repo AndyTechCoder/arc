@@ -1,28 +1,30 @@
 import { useEffect, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 import { Ban, Braces, ChevronDown, Lightbulb, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
-import { boostFonts as fonts, caseLabels, nextCase, nextSize, restingStrength } from '../../shared/boost'
+import {
+  boostFonts as fonts,
+  caseLabels,
+  nextCase,
+  nextSize,
+  restingStrength,
+  hasBoostEdits,
+  shuffleBoost,
+  neutralBoostColors as neutral,
+  originalBoostEdits,
+  tintFor,
+} from '../../shared/boost'
 import { useBoostHistory } from './boostHistory'
 import { hostOf } from '../../shared/urls'
 import { clamp } from '../../shared/colors'
-import { current, dismiss, request, showToast, update, useUI } from '../store'
+import { current, dismiss, get, request, showToast, update, useUI } from '../store'
 import { IconButton, LineEdit } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { confirm, execute } from '../browser/actions'
 import { BoostWheel } from './BoostWheel'
 import { BoostCode } from './BoostCode'
 
-const neutral = {
-  hue: 0,
-  darkOffset: undefined,
-  strength: undefined,
-  saturation: 100,
-  brightness: 100,
-  contrast: 100,
-  invert: false,
-}
 type Control = 'advanced'
 
-export function BoostEditor({ id }: { id: string }) {
+export function BoostEditor({ id, fresh }: { id: string; fresh?: boolean }) {
   const s = useUI()
   const { page, profile } = current(s)
   const b = s.data.boosts.find((v) => v.id === id)
@@ -30,6 +32,11 @@ export function BoostEditor({ id }: { id: string }) {
   const [right, setRight] = useState(10)
   const [code, widen] = useState(false)
   const [rename, renaming] = useState(false)
+  const [saved, markSaved] = useState(!fresh)
+  const edited = !!b && hasBoostEdits(b)
+  useEffect(() => {
+    if (edited) markSaved(true)
+  }, [edited])
   const [control, open] = useState<Control>()
   const { edit, canUndo, undo, startGesture } = useBoostHistory(b)
   const panel = useRef<HTMLDivElement>(null)
@@ -69,12 +76,7 @@ export function BoostEditor({ id }: { id: string }) {
   }, [control])
   if (!b || !page) return null
   const boost = b
-  const noTint =
-    b.strength === undefined &&
-    !b.invert &&
-    b.brightness === 100 &&
-    b.contrast === 100 &&
-    b.saturation === 100
+  const noTint = !tintFor(b)
   function popup(key: Control) {
     open(control === key ? undefined : key)
   }
@@ -113,34 +115,23 @@ export function BoostEditor({ id }: { id: string }) {
   async function menu() {
     const action = await request('menu', {
       items: [
-        { id: 'rename', label: 'Rename this Boost…' },
+        { id: 'rename', label: 'Rename this Boost…', disabled: !saved },
         { id: 'random', label: 'Shuffle' },
-        { id: 'reset', label: 'Reset all Edits' },
-        { id: 'delete', label: 'Delete this Boost' },
+        { id: 'reset', label: 'Reset all Edits', disabled: !edited },
+        { id: 'delete', label: 'Delete this Boost', disabled: !saved },
         {},
         { id: 'list', label: 'All Boosts…' },
       ],
     })
-    if (action === 'rename') renaming(true)
-    if (action === 'random')
-      edit({
-        hue: Math.random() * 360,
-        strength: 0.15 + Math.random() * 0.8,
-        darkOffset: Math.random() * 150 - 50,
-        font: fonts[Math.floor(Math.random() * fonts.length)][1],
-      })
-    if (action === 'reset')
-      edit({
-        ...neutral,
-        hidden: [],
-        css: '',
-        js: '',
-        jsEnabled: false,
-        font: '',
-        size: 100,
-        case: 'none',
-      })
-    if (action === 'delete')
+    const active = get().panel
+    if (active?.kind !== 'boost' || active.id !== boost.id) return
+    if (action === 'rename' && saved) renaming(true)
+    if (action === 'random' || (action === 'reset' && edited)) {
+      const look = action === 'random' ? shuffleBoost() : originalBoostEdits()
+      edit(look)
+      if (look.size !== boost.size) showToast({ message: look.size + '%', click: 'dismiss' })
+    }
+    if (action === 'delete' && saved)
       confirm(
         'Delete this Boost?',
         'This will remove your edits from ' + boost.host + '.',

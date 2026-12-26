@@ -113,7 +113,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'clearData':
       return <ClearData id={p.profileId} />
     case 'boost':
-      return <BoostEditor key={p.id} id={p.id} />
+      return <BoostEditor key={p.id} id={p.id} fresh={p.fresh} />
     case 'capture':
       return <Capture panel={p} />
     case 'developer':

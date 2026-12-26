@@ -99,7 +99,7 @@ export type Panel =
       action: string
       target?: string
     }
-  | { kind: 'boost'; id: ID }
+  | { kind: 'boost'; id: ID; fresh?: boolean }
   | {
       kind: 'capture'
       mode: 'area' | 'image' | 'full' | 'visible' | 'portrait'

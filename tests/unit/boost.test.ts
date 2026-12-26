@@ -1,6 +1,16 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { boostFonts, caseLabels, nextSize, nextCase, tintColor, type Tint } from '../../src/shared/boost'
+import {
+  boostFonts,
+  caseLabels,
+  nextSize,
+  nextCase,
+  tintColor,
+  type Tint,
+  shuffleBoost,
+  originalBoostEdits,
+  hasBoostEdits,
+} from '../../src/shared/boost'
 
 const palette: Tint = {
   hue: 210,
@@ -78,4 +88,48 @@ test('Size and Case each cycle once, and the second and last font samples stay i
   }
   assert.equal(boostFonts[1][0], 'Helvetica Neue')
   assert.equal(boostFonts.at(-1)?.[0], 'Wingdings')
+})
+
+test('a visual shuffle varies both handles, all three adjustments, inversion, text and zoom without touching code or Zaps', () => {
+  const clean = {
+    ...originalBoostEdits(),
+    id: 'fixture',
+    profileId: 'profile',
+    name: 'Shared',
+    enabled: false,
+    host: 'example.com',
+  }
+  assert.equal(hasBoostEdits(clean), false)
+  for (const field of [
+    { hidden: ['aside'] },
+    { css: 'p{}' },
+    { js: '/*saved*/' },
+    { size: 110 },
+    { font: 'Avenir' },
+    { invert: true },
+    { strength: 0 },
+  ])
+    assert.equal(hasBoostEdits({ ...clean, ...field }), true)
+  const designs = Array.from({ length: 15 }, (_, index) => shuffleBoost(() => index / 15))
+  for (const key of [
+    'hue',
+    'strength',
+    'darkOffset',
+    'contrast',
+    'saturation',
+    'brightness',
+    'invert',
+    'case',
+    'font',
+    'size',
+  ] as const) {
+    assert.ok(new Set(designs.map((b) => b[key])).size > 1, key)
+  }
+  for (const look of designs) {
+    for (const v of [look.brightness, look.contrast, look.saturation]) assert.ok(v >= 50 && v <= 150)
+    assert.ok(look.strength > 0 && look.strength <= 1)
+    assert.ok(look.darkOffset >= -180 && look.darkOffset <= 180)
+    for (const key of ['hidden', 'css', 'js', 'jsOrigin', 'jsEnabled', 'enabled', 'name', 'sharedBy'])
+      assert.ok(!(key in look), key)
+  }
 })
