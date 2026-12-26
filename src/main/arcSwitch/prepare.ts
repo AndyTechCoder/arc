@@ -6,7 +6,13 @@ import type {
   SwitchDestination,
   SwitchCounts,
 } from '../../shared/arcSwitch'
-import { switchCategories, countSwitch, assignedSpaces, availableCounts } from '../../shared/arcSwitch'
+import {
+  boostDestination,
+  switchCategories,
+  countSwitch,
+  assignedSpaces,
+  availableCounts,
+} from '../../shared/arcSwitch'
 import {
   validateWorkspace,
   newSpace,
@@ -69,6 +75,8 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   const candidates = choice.categories.includes('profile')
     ? selected.filter((p) => p.profile.defaultSearch).map((p) => p.id)
     : []
+  if (choice.boostTarget !== undefined && !choice.profiles.includes(choice.boostTarget))
+    throw new SwitchError('Choose a selected Profile for your Boosts.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
@@ -366,7 +374,15 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       }
     }
   }
-  if (use('boosts')) data.boosts = plan.boosts.filter((b) => destinations.has(b.profileId))
+  if (use('boosts')) {
+    data.boosts = plan.boosts.filter((b) => destinations.has(b.profileId))
+    if (plan.sharedBoosts.length) {
+      const profileId = boostDestination(report.profiles, choice)
+      const target = destinations.get(profileId)!
+      target.counts.boosts = (target.counts.boosts ?? 0) + plan.sharedBoosts.length
+      for (const boost of plan.sharedBoosts) data.boosts.push({ ...boost, profileId })
+    }
+  }
   if (use('media'))
     data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
   const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []

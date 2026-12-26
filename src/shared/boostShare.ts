@@ -1,4 +1,4 @@
-import { boostFonts, boostSizes, setBoostEnabled } from './boost'
+import { boostFonts, boostSizes, extraFamily, setBoostEnabled } from './boost'
 import { sharedCSS, zapSelector } from './boostRules'
 import { BOOST_SHARE_PREFIX, hostOf, isBoostShareURL } from './urls'
 import type { Boost, Workspace } from './types'
@@ -91,7 +91,8 @@ export function shareCard(
 
 function message({ design: d, author, signature }: BoostCard) {
   const font = d.font ? boostFonts.findIndex(([, css]) => css === d.font) : -1
-  if (d.font && font < 0) return
+  const family = font === -1 && d.font ? extraFamily(d.font) : undefined
+  if (d.font && font < 0 && !family) return
   return JSON.stringify({
     version: 1,
     kind: 'Boost',
@@ -107,6 +108,7 @@ function message({ design: d, author, signature }: BoostCard) {
     size: d.size,
     case: d.case,
     font,
+    ...(family && { family }),
     css: d.css,
     hidden: d.hidden,
     author,
@@ -160,6 +162,10 @@ function readMessage(str: string): BoostCard | undefined {
     !Number.isSafeInteger(font) ||
     font < -1 ||
     font >= boostFonts.length ||
+    (obj.family !== undefined &&
+      (font !== -1 ||
+        typeof obj.family !== 'string' ||
+        extraFamily('"' + obj.family + '"') !== obj.family)) ||
     !Array.isArray(hidden) ||
     hidden.length > 40 ||
     !hidden.every((s) => typeof s === 'string' && zapSelector(s) === s)
@@ -179,7 +185,7 @@ function readMessage(str: string): BoostCard | undefined {
     invert,
     size,
     case: obj.case,
-    font: boostFonts[font]?.[1] ?? '',
+    font: boostFonts[font]?.[1] ?? (obj.family ? '"' + obj.family + '"' : ''),
     css,
     hidden,
   }

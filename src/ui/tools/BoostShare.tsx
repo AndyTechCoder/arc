@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Check, Heart, Image as Photo, Link as LinkIcon, X } from 'lucide-react'
-import { activeBoost, boostFonts } from '../../shared/boost'
+import { activeBoost, boostFonts, extraFamily } from '../../shared/boost'
 import {
   boostLink,
   exportRules,
@@ -22,7 +22,7 @@ import { loadImage } from './easelDrawing'
 import { BoostSample, CropPreview, Miniature, SignaturePad } from './BoostMedia'
 
 function DesignDetails({ look: d }: { look: BoostCard['design'] }) {
-  const font = boostFonts.find(([, value]) => value === d.font)?.[0]
+  const font = boostFonts.find(([, value]) => value === d.font)?.[0] ?? extraFamily(d.font)
   return (
     <details className="boost-review">
       <summary>Review changes</summary>

@@ -97,6 +97,17 @@ test('A signed Boost retains exactly the preview pixels and no original image me
   assert.equal(boostLink({ ...card, signature: [[0, -1]] }), undefined)
 })
 
+test('an older Boost can share a single local font family and a 125% zoom', () => {
+  const card = share()
+  card.design.font = '"Georgia"'
+  card.design.size = 125
+  assert.deepEqual(readBoost(boostLink(card)!), card)
+  for (const name of ['"Two", "Names"', '"A; color: red"', 'url(a)', '"Bad\\0"']) {
+    card.design.font = name
+    assert.equal(boostLink(card), undefined)
+  }
+})
+
 test('Malformed hosts, scripts, unknown fields, selectors, fonts and invalid share fragments do not install or search', () => {
   const payload = boostLink(share())!.slice(BOOST_SHARE_PREFIX.length)
   const obj = JSON.parse(Buffer.from(payload, 'base64url').toString().slice(0, -1))
@@ -112,6 +123,10 @@ test('Malformed hosts, scripts, unknown fields, selectors, fonts and invalid sha
     { version: 2 },
     { enabled: true },
     { font: 50 },
+    { font: -1, family: 'Georgia", "Other' },
+    { font: -1, family: 'Georgia; color: red' },
+    { font: -1, family: ['Georgia'] },
+    { family: 'Georgia' },
     { hidden: ['a{color:blue}'] },
     { hidden: [null] },
     { css: '* { background: url(external); }' },

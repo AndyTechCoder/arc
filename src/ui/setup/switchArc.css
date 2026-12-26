@@ -558,6 +558,9 @@
   font-size: 12px;
   font-weight: 520;
 }
+.switch-override > small + .checkbox {
+  margin-top: 12px;
+}
 .switch-override > small {
   margin: 5px 0 0 23px;
 }

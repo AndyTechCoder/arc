@@ -45,6 +45,7 @@ import {
 } from '../../src/shared/workspace'
 import { switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
 import { newSpace } from '../../src/shared/workspace'
+import { boostFolder } from '../arcBoostCache'
 import { SourceFolder } from '../../src/main/arcSwitch/files'
 
 function fixture(t: TestContext, extra = 0) {
@@ -95,6 +96,116 @@ function fixture(t: TestContext, extra = 0) {
   }
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
+
+test('a live Arc Boost cache contributes only current visual designs to one selected Profile', (t) => {
+  const { temp, root, hash } = fixture(t)
+  const cache = join(temp, 'firestore', 'Arc', 'bcny-arc-server', 'main')
+  boostFolder(cache)
+  const input = { root, standard: root, preferences: '', ticket: uid(), setup: true }
+  assert.equal(readSource(input).sharedBoosts.length, 0)
+  assert.equal(
+    readSource({ ...input, boostCache: true, standard: join(temp, 'other') }).sharedBoosts.length,
+    0,
+  )
+  const before = hash()
+  const files = () =>
+    readdirSync(cache).map((name) => [
+      name,
+      lstatSync(join(cache, name)).mtimeMs,
+      readFileSync(join(cache, name)),
+    ])
+  const fixed = files()
+  const plan = readSource({ ...input, boostCache: true })
+  const [home, studio] = plan.profiles
+  assert.deepEqual(hash(), before)
+  assert.deepEqual(files(), fixed)
+  assert.equal(plan.preview.counts.boosts, 2)
+  assert.equal(plan.boosts.length, 1)
+  assert.match(plan.preview.problems.join(' '), /2 cached Boost records/)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /hostPattern|Paperback|journal\.example|not imported|creatorID/,
+  )
+  const choice: SwitchChoice = {
+    ticket: input.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['boosts'],
+    reopen: false,
+  }
+  const original = prepareSwitch(plan, choice)
+  assert.equal(original.report.profiles[0].counts.boosts, 3)
+  const next = prepareSwitch(plan, { ...choice, boostTarget: studio.id })
+  assert.deepEqual(
+    next.report.profiles.map((p) => p.counts.boosts),
+    [1, 2],
+  )
+  assert.equal(next.report.counts.boosts, 3)
+  const designs = next.data.boosts
+  assert.deepEqual(designs.map((b) => b.name).sort(), ['Library', 'Paperback', 'Reading mode'])
+  assert.ok(designs.every((b) => !b.enabled && !b.js && !b.jsEnabled))
+  const changed = designs.find((b) => b.name === 'Paperback')!
+  assert.equal(changed.profileId, studio.id)
+  assert.equal(changed.host, 'journal.example')
+  assert.equal(changed.font, '"Georgia"')
+  assert.equal(changed.size, 125)
+  assert.equal(changed.case, 'uppercase')
+  assert.equal(changed.hue, 200.1)
+  assert.equal(changed.strength, 0.67)
+  assert.equal(changed.darkOffset, 16.8)
+  assert.equal(changed.invert, true)
+  assert.deepEqual([changed.contrast, changed.brightness, changed.saturation], [90, 68, 172])
+  assert.deepEqual(changed.hidden, ['#promo'])
+  assert.equal(changed.css, 'p { color: #109; }')
+  assert.doesNotMatch(
+    JSON.stringify(designs),
+    /not imported|creatorID|paddingpadding|Obsolete|overridden\.invalid/,
+  )
+  assert.deepEqual(prepareSwitch(plan, { ...choice, categories: [] }).data.boosts, [])
+  assert.throws(
+    () => prepareSwitch(plan, { ...choice, profiles: [studio.id], boostTarget: home.id }),
+    /selected Profile/,
+  )
+  assert.equal(prepareSwitch(plan, { ...choice, profiles: [studio.id] }).data.boosts.length, 2)
+})
+
+test('a copied Boost cache ignores obsolete tables and fails closed on missing, changed or linked live records', (t) => {
+  const { temp, root } = fixture(t)
+  const cache = join(root, 'Boosts')
+  const read = () =>
+    readSource({
+      root,
+      standard: join(temp, 'other'),
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      boostCache: true,
+    })
+  boostFolder(cache)
+  const plan = read()
+  assert.equal(plan.sharedBoosts.length, 2)
+  for (const name of ['MANIFEST-000001', '000002.ldb', '000004.log']) {
+    const path = join(cache, name)
+    const good = readFileSync(path)
+    const bad = Buffer.from(good)
+    bad[Math.floor(bad.length / 2)] ^= 1
+    writeFileSync(path, bad)
+    const skipped = read()
+    assert.equal(skipped.sharedBoosts.length, 0)
+    assert.equal(skipped.boosts.length, 1)
+    assert.match(skipped.preview.problems.join(' '), /Cached Boosts/)
+    assert.equal(plan.sharedBoosts.length, 2)
+    writeFileSync(path, good)
+  }
+  const log = join(cache, '000004.log')
+  const copy = join(temp, 'other.log')
+  writeFileSync(copy, readFileSync(log))
+  rmSync(log)
+  assert.equal(read().sharedBoosts.length, 0)
+  symlinkSync(copy, log)
+  const linked = read()
+  assert.equal(linked.sharedBoosts.length, 0)
+  assert.match(linked.preview.problems.join(' '), /links and special files/)
+})
 
 test('the preview is read-only and the fresh switch keeps shared Favorites, nested pins, Space order, themes and a quiet first visit', (t) => {
   const { choice, plan, home, store, lib, stage, hash, before } = fixture(t)

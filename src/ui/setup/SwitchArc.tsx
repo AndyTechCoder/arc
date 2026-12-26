@@ -21,6 +21,7 @@ import {
 } from 'lucide-react'
 import {
   countSwitch,
+  boostDestination,
   availableCounts,
   assignedSpaces,
   switchCategories,
@@ -236,6 +237,28 @@ function Options({
             />
           ))}
         </section>
+      )}
+      {!!preview.counts.boosts && choice.categories.includes('boosts') && (
+        <>
+          <p className="switch-fine">
+            Arc keeps these Boosts outside individual Profiles. Choose where to put them. They’ll start
+            turned off.
+          </p>
+          <label className="switch-select">
+            <span>{quantity(preview.counts.boosts, 'cached Boost')}</span>
+            <select
+              aria-label="Profile for cached Boosts"
+              value={boostDestination(selected, choice)}
+              onChange={(e) => update({ ...choice, boostTarget: e.target.value })}
+            >
+              {selected.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.directory}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
       {choice.categories.includes('profile') && selected.some((p) => p.searchOrigin) && (
         <section className="switch-card switch-list">
@@ -784,6 +807,7 @@ type Step = 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copyin
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
   const [backup, setBackup] = useState(false)
+  const [boostCache, includeBoosts] = useState(true)
   const [progress, track] = useState<SwitchProgress>()
   const [preview, review] = useState<SwitchPreview>()
   const [choice, update] = useState<SwitchChoice>()
@@ -859,7 +883,7 @@ export function SwitchArc() {
     track(undefined)
     show('scanning')
     try {
-      const first = await request('switchArc', { op: 'choose', backup })
+      const first = await request('switchArc', { op: 'choose', backup, boostCache })
       if (first.stage !== 'chosen') return back(first.stage === 'error' ? first.message : '')
       pending.current = first.ticket
       if (!mounted.current) return release()
@@ -965,6 +989,14 @@ export function SwitchArc() {
               </span>
             </div>
             <div className="switch-override">
+              <CheckBox
+                label="Include cached Boost designs"
+                checked={boostCache}
+                onChange={() => includeBoosts(!boostCache)}
+              />
+              <small>
+                Reads Arc’s local Boost cache or the Boosts folder in your backup. Scripts stay behind.
+              </small>
               <CheckBox
                 label="Use a separate sidebar backup"
                 checked={backup}
@@ -1073,6 +1105,10 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    boostTarget:
+                      choice.boostTarget && profiles.includes(choice.boostTarget)
+                        ? choice.boostTarget
+                        : undefined,
                     defaultSearchProfiles: choice.defaultSearchProfiles?.filter((id) =>
                       profiles.includes(id),
                     ),

@@ -17,6 +17,7 @@ import {
   writeArcFolder,
   addTabVisits,
 } from '../arcSwitch'
+import { boostFolder } from '../arcBoostCache'
 import { garden } from '../chromiumHistory'
 import { applicationAction } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
@@ -1120,6 +1121,71 @@ test('Switch previews the custom search destination by Profile and applies only 
   expect(home.defaultSearchId).toBeUndefined()
   expect(studio.searches.find((s) => s.id === studio.defaultSearchId)?.keyword).toBe('work')
   expect(await readFile(file, 'utf8')).toBe(source)
+})
+
+test('an Arc switch lets me choose a Profile for cached Boosts and turn one on after restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const cache = join(root, 'Boosts')
+  boostFolder(cache, new URL(d.url).hostname)
+  const original = await readFile(join(cache, '000004.log'))
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  const cached = dialog.getByRole('checkbox', { name: 'Include cached Boost designs' })
+  await expect(cached).toBeChecked()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const target = dialog.getByLabel('Profile for cached Boosts')
+  await expect(target.locator('option:checked')).toHaveText('Home · Default')
+  await target.selectOption({ label: 'Studio · Profile 2' })
+  const take = dialog.getByRole('checkbox', { name: /^Boosts/ })
+  await take.click()
+  await expect(target).toHaveCount(0)
+  await take.click()
+  await expect(target.locator('option:checked')).toHaveText('Studio · Profile 2')
+  await target.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.snap(info.outputPath('switch-boosts.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.boosts.map((b) => b.name).sort()).toEqual(['Library', 'Paperback', 'Reading mode'])
+  expect(data.boosts.find((b) => b.name === 'Paperback')).toMatchObject({
+    profileId: data.profiles[1].id,
+    enabled: false,
+    js: '',
+    jsEnabled: false,
+    size: 125,
+    hidden: ['#promo'],
+  })
+  expect(await readFile(join(cache, '000004.log'))).toEqual(original)
+  await d.page.evaluate(() => window.arc.request('command', { id: 'space:2' }))
+  await expect(d.page.getByRole('button', { name: 'Switch to Client work' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(() => {
+    const p = document.createElement('p')
+    p.id='promo'
+    p.textContent='Paperback'
+    document.body.append(p)
+  })()`)
+  const hidden = () => d.guest('getComputedStyle(document.getElementById("promo")).display')
+  expect(await hidden()).toBe('block')
+  await d.page.locator('.sidebar .address').hover()
+  await d.page.locator('.sidebar .site-trigger').click()
+  await d.page.getByRole('switch', { name: 'Paperback' }).click()
+  await expect.poll(hidden).toBe('none')
+  await expect.poll(() => d.guest('getComputedStyle(document.body).fontFamily')).toMatch(/Georgia/)
+  expect(await d.guest('getComputedStyle(document.body).textTransform')).toBe('uppercase')
 })
 
 test('Back and Forward from an Arc switch work on the page and across restart', async ({

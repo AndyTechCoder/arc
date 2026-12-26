@@ -364,6 +364,7 @@ export async function switchArc(
           root: folder.root,
           standard,
           preferences,
+          boostCache: action.boostCache === true,
           backupSidebar,
           ticket,
           setup: isStarter(store.data),

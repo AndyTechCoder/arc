@@ -86,7 +86,12 @@ export const boostFonts = [
   ['Luminari', 'Luminari, fantasy'],
   ['Wingdings', 'Wingdings, "Zapf Dingbats", fantasy'],
 ] as const
-export const boostSizes = [60, 70, 80, 90, 100, 110, 120, 130, 150, 175, 200]
+// An older Boost may refer to a local family outside the current grid.
+// Keep exactly one quoted name, never a CSS rule, URL or font download.
+export function extraFamily(font: string) {
+  return /^"([\p{L}\p{N}][\p{L}\p{M}\p{N} ._'-]{0,95})"$/u.exec(font)?.[1]
+}
+export const boostSizes = [60, 70, 80, 90, 100, 110, 120, 125, 130, 150, 175, 200]
 
 // A Profile can keep more than one design for a site. The paint pipeline
 // renders one design, so all activation paths must agree on which one.

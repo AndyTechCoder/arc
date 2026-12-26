@@ -34,6 +34,7 @@ export interface Location {
   root: string
   standard: string
   preferences: string
+  boostCache?: boolean
   backupSidebar?: string
   preferredSidebar?: string
   ticket: string
@@ -268,7 +269,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   if (groups.size > 100)
     throw new SwitchError('More than 100 Profiles were found. Choose a smaller copy of the Arc folder.')
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
-  const boosts = readBoosts(files, ids)
+  const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
   const captures = readCaptures(files, ids)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
@@ -421,6 +422,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   if (commands?.sources.some((s) => !groups.has(s.name)))
     files.problem('Some Command Bar choices did not match a Profile and were left out.')
   const shared: SwitchCounts = {
+    ...(sharedBoosts.length && { boosts: sharedBoosts.length }),
     archive: 0,
     routes: routes?.entries.length ?? 0,
     layout: layout.count ? 1 : 0,
@@ -495,6 +497,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     times,
     keys,
     boosts,
+    sharedBoosts,
     captures,
   }
 }

@@ -42,7 +42,7 @@ export function directoryName(part: string) {
   )
 }
 
-function sameFile(x: Stats, y: Stats) {
+export function sameFile(x: Stats, y: Stats) {
   return (
     x.dev === y.dev &&
     x.ino === y.ino &&

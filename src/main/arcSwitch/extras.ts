@@ -3,8 +3,9 @@ import { list, dict, records, string, unwrap, type Dict } from '../../shared/arc
 import { hostOf, webURL } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { sharedCSS, zapSelector } from '../../shared/boostRules'
-import { boostFonts, boostSizes } from '../../shared/boost'
+import { boostFonts, boostSizes, extraFamily } from '../../shared/boost'
 import type { Boost, MediaItem } from '../../shared/types'
+import { boostCache } from './boostCache'
 import { arcMillis } from './layout'
 import { profileDirectory, validHost } from './profiles'
 import { type SourceFolder, MB, label } from './files'
@@ -41,8 +42,11 @@ export function boostDesign(input: unknown, profileId: string) {
   const variant = dict(unwrap(b.colorScheme))
   const scheme = dict(unwrap(variant.colorWheelDriven ?? variant))
   const advanced = dict(unwrap(scheme.advancedSettings))
-  const family = string(dict(b.font).family ?? b.font)
-  const font = boostFonts.find(([name]) => name.toLowerCase() === family.toLowerCase())?.[1] ?? ''
+  const family = string(dict(b.font).family ?? b.font).trim()
+  const quoted = '"' + family + '"'
+  const font =
+    boostFonts.find(([name]) => name.toLowerCase() === family.toLowerCase())?.[1] ??
+    (extraFamily(quoted) ? quoted : '')
   const transform = string(b.textTransform ?? b.case) || Object.keys(dict(b.textTransform))[0]
   const mode =
     transform === 'uppercase' || transform === 'lowercase' || transform === 'capitalize'
@@ -53,7 +57,7 @@ export function boostDesign(input: unknown, profileId: string) {
     typeof rawSize === 'number' && rawSize > 0 && rawSize <= 2 ? Math.round(rawSize * 100) : rawSize
   const rawCSS = string(b.css)
   const css = sharedCSS(rawCSS)
-  const selectors = list(b.hidden ?? b.hiddenSelectors)
+  const selectors = list(b.zaps ?? b.hidden ?? b.hiddenSelectors)
   const hidden = selectors
     .slice(0, 200)
     .map(zapSelector)
@@ -63,6 +67,12 @@ export function boostDesign(input: unknown, profileId: string) {
     typeof saturation === 'number' && Number.isFinite(saturation)
       ? value(saturation, 0, 0, 1)
       : undefined
+  // Arc saves normalized slider positions. Existing local workspace
+  // designs and links store whole units from 0 to 200.
+  const slider = (raw: unknown, fallback: unknown, shift = false) =>
+    typeof raw === 'number' && Number.isFinite(raw)
+      ? Math.round(shift ? 100 * (1 + value(raw, 0, -1, 1)) : 200 * value(raw, 0.5, 0, 1))
+      : value(fallback, 100, 0, 200)
   const boost: Boost = {
     id: uid(),
     profileId,
@@ -72,9 +82,9 @@ export function boostDesign(input: unknown, profileId: string) {
     hue: value(scheme.primaryHueDegrees ?? b.hue, 0, 0, 360),
     strength,
     darkOffset: value(scheme.secondaryHueOffset ?? b.darkOffset, 45, -360, 360),
-    brightness: value(advanced.brightness ?? b.brightness, 100, 0, 200),
-    contrast: value(advanced.contrast ?? b.contrast, 100, 0, 200),
-    saturation: value(advanced.saturation ?? b.saturation, 100, 0, 200),
+    brightness: slider(advanced.lightnessShift, advanced.brightness ?? b.brightness, true),
+    contrast: slider(advanced.preservedLightness, advanced.contrast ?? b.contrast),
+    saturation: slider(advanced.preservedSaturation, advanced.saturation ?? b.saturation),
     invert: (scheme.invertLightness ?? b.invert) === true,
     font,
     size: typeof size === 'number' && boostSizes.includes(size) ? size : 100,
@@ -110,33 +120,49 @@ export function boostDesign(input: unknown, profileId: string) {
   }
 }
 
-export function readBoosts(files: SourceFolder, profiles: Map<string, string>) {
+export function readBoosts(files: SourceFolder, profiles: Map<string, string>, standard?: string) {
   const data = files.json(['StorableBoostsData.json'])
   const boosts: Boost[] = []
+  const sharedBoosts: Boost[] = []
   let skipped = 0,
     partial = 0
   const local = sourceRecords(data.boosts ?? data.boostData)
-  const references =
-    list(data.locallyEnabledBoostIDs).length || Object.keys(dict(data.locallyEnabledBoostIDs)).length
+  const cache = standard ? files.optional('Cached Boosts', () => boostCache(files, standard)) : undefined
   const found = new Set<string>()
-  for (const row of local.slice(0, 1000)) {
-    const id = match(profiles, row)
-    const result = id ? boostDesign(row.data ?? row.boostData ?? row, id) : undefined
+  const reference = (id: unknown) => string(dict(id).value ?? id)
+  const add = (input: unknown, profile: string, target: Boost[]) => {
+    if (boosts.length + sharedBoosts.length >= 1000) {
+      skipped++
+      return false
+    }
+    const result = boostDesign(input, profile)
     if (!result) {
       skipped++
-      continue
+      return false
     }
     if (result.partial) partial++
-    boosts.push(result.boost)
-    if (row.id) found.add(string(row.id))
+    target.push(result.boost)
+    return true
   }
-  if (references && !local.length)
+  for (const row of local.slice(0, 1000)) {
+    const id = match(profiles, row)
+    const key = reference(row.id)
+    if (id && add(row.data ?? row.boostData ?? row, id, boosts)) {
+      if (key) found.add(key)
+    } else if (!id) skipped++
+  }
+  for (const [key, row] of cache ?? []) {
+    if (!found.has(key) && add(row, '', sharedBoosts)) found.add(key)
+  }
+  const enabled = data.locallyEnabledBoostIDs
+  const refs = Array.isArray(enabled) ? enabled : Object.keys(dict(enabled))
+  const missing = refs.filter((id) => !found.has(reference(id))).length
+  if (missing)
     files.problem(
-      'Arc saved ' +
-        references +
-        ' Boost references without their designs. Arc’s online Boost library cannot be imported.',
+      missing +
+        (missing === 1 ? ' Boost reference has' : ' Boost references have') +
+        ' no compatible local design. No online Boosts are fetched.',
     )
-  else if (references > found.size) files.problem('Some Boost references have no local design.')
   if (local.length > 1000) skipped += local.length - 1000
   if (skipped) files.problem(skipped + ' Boost designs had no compatible local content.')
   if (partial)
@@ -144,7 +170,7 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>) {
       partial +
         ' Boosts have unsupported styles or scripts. The available visual changes will be imported turned off.',
     )
-  return boosts
+  return { boosts, sharedBoosts }
 }
 
 export type Capture = { data: MediaItem; bytes: Uint8Array }

@@ -106,6 +106,7 @@ export interface SwitchChoice {
   categories: SwitchCategory[]
   reopen: boolean
   keepSync?: boolean
+  boostTarget?: ID
   defaultSearchProfiles?: ID[]
   otherWindows?: boolean
   spaceTargets?: (ID | null)[]
@@ -156,7 +157,7 @@ export interface SwitchReport {
   layout?: { sidebarWidth?: number; sidebarHidden?: boolean; toolbar?: boolean }
 }
 export type SwitchRequest =
-  | { op: 'choose'; backup?: boolean }
+  | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
   | { op: 'sidebar'; ticket: ID; name: string }
   | { op: 'apply'; choice: SwitchChoice }
@@ -190,6 +191,14 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
     (history ? 0 : optionalIcons.history) -
     (bookmarks || history ? 0 : optionalIcons.both)
   return { ...selectable, icons }
+}
+
+// Arc caches Boosts at account level, without a Chromium Profile owner.
+export function boostDestination(
+  profiles: Pick<SwitchProfile, 'id' | 'directory'>[],
+  choice: SwitchChoice,
+) {
+  return choice.boostTarget ?? profiles.find((p) => p.directory === 'Default')?.id ?? profiles[0]?.id
 }
 
 export function countSwitch(sources: SwitchCounts[]) {
