@@ -129,6 +129,7 @@ export type Panel =
 
 export interface GuestState {
   profileId: ID
+  tabZoom?: import('../shared/extensionZoom').TabZoom
   initialURL: string
   pendingVisit?: { url: string; kind: import('../shared/historyImport').VisitKind }
   fileURL?: string
@@ -343,6 +344,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
         }
       : undefined,
     webUI: !!page && !!webUIEntry(page.url),
+    zoomDisabled: status?.tabZoom?.mode === 'disabled' || undefined,
     switching: s.panel?.kind === 'switcher',
     mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),

@@ -1341,7 +1341,7 @@ Between windows, `tabs.move` and `windows.create({ tabId })` reuse the native tr
 
 ### Zoom from a browser extension
 
-The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoom) use the same host levels as the View menu. An extension page or service worker can read the automatic zoom settings, set 25–500% or reset to the Profile default. The change follows the host across ports. A queued request cannot set zoom for a different host if the tab navigates. `onZoomChange` also reports changes from the keyboard, including both factors and the Profile default. Manual and isolated per-tab zoom modes are unavailable.
+The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoom) use the same host levels as the View menu. An extension page or service worker can read the automatic zoom settings, set 25–500% or reset to the Profile default. The change follows the host across ports. A queued request cannot set zoom for a different host if the tab navigates. `onZoomChange` also reports changes from the keyboard, including both factors and the Profile default. Version 0.33.0 adds per-tab modes, described below.
 
 ### Detecting a document’s language
 
@@ -1712,3 +1712,11 @@ The last chosen section survives a relaunch. Other open windows retain their own
 The [263 pt sidebar in issue 2206](https://github.com/crabrowser/cra/issues/2206) has a 106 × 14 px short pinned title and a 192 × 14 px active title. On [macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/51942955704), I compared the same labels at 900 combinations of weight, tracking, word spacing and starting position. Each variant reused the live font size, inner padding, smoothing, box width and foreground. The score is the sum of squared differences in foreground coverage divided by the reference label’s total coverage.
 
 The best combined trial for the two titles used a weight of 380, 0.0015 em of tracking and an inset reduced by a quarter point. It measured 0.01485 and 0.01528, down from 0.01985 and 0.03433. These trial scores apply only to those two labels. The Space name has its own tracking and keeps the original total padding. The New Tab sample showed little change so its spacing stays as measured previously. Retina styling is unchanged.
+
+### 0.33.0 · Extension zoom settings
+
+[Chrome’s tab API](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-setZoomSettings) distinguishes an automatic site level from automatic, manual and disabled settings confined to one tab. The [Chromium implementation](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/api/tabs/tabs_api.cc) rejects a per-origin scope in manual or disabled mode. [ZoomController](https://github.com/chromium/chromium/blob/main/components/zoom/zoom_controller.cc) clears isolated and manual settings when a new main document commits. A same-document change keeps the setting, as does a tab handoff between windows.
+
+[Electron 45’s isolated mode](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_zoom_controller.cc) separates the physical scale of one WebContents from the other pages of its host. The extension sees the requested factor in manual mode while the underlying page uses the Profile default. This also handles a nonstandard default such as 90%. Disabled mode locks the View and site controls, rejects extension changes to the factor and keeps following the Profile default. Leaving a temporary mode restores the existing site value or Boost. Disabling the extension releases its overrides.
+
+The native tests compare `devicePixelRatio`, the reported extension factors and the saved Profile exception. They exercise the foreground and background tabs together, a worker callback, consecutive settings and zoom requests, a real navigation, temporary changes during handoff and extension removal. The physical scale stays independent of whether a site has a saved exception.

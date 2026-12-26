@@ -1,5 +1,7 @@
 import type { Extension, Session, WebContents } from 'electron'
-import { changeTabWindow, detectTabLanguage, planExtensionMove, zoomSettings } from './extensionTabs'
+import { changeTabWindow, detectTabLanguage, planExtensionMove } from './extensionTabs'
+import { zoomSettings, readZoomMode } from '../shared/extensionZoom'
+import { tabZoom, watchZoomOwners, zoomHost } from './extensionZoom'
 import { bindHighlights } from './extensionSelection'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
@@ -45,13 +47,24 @@ export function bindTabMethods(
     const guest = zoomTarget(id)
     return guestPreferences.get(guest.id)?.zoom ?? guest.getZoomFactor()
   })
-  addExtensionMethod(ses, 'tabs.getZoomSettings', (_, id) =>
-    zoomSettings(guestPreferences.get(zoomTarget(id).id)?.defaultZoom),
-  )
+  watchZoomOwners(ses)
+  addExtensionMethod(ses, 'tabs.getZoomSettings', (_, id) => {
+    const guest = zoomTarget(id)
+    return zoomSettings(guestPreferences.get(guest.id)?.defaultZoom, tabZoom(guest))
+  })
+  addExtensionMethod(ses, 'tabs.setZoomSettings', async (extension, id, settings) => {
+    const guest = zoomTarget(id)
+    const host = zoomHost(guest)
+    if (!host) throw Error('Zoom is unavailable on this page.')
+    const mode = readZoomMode(settings)
+    await change(guest, { zoom: { host, mode, owner: extension.id } })
+    if (guest.isDestroyed() || zoomHost(guest) !== host || (tabZoom(guest)?.mode ?? 'default') !== mode)
+      throw Error('The tab changed before zoom settings could be set.')
+  })
   addExtensionMethod(ses, 'tabs.setZoom', async (_, id, factor) => {
     const guest = zoomTarget(id)
-    const host = webURL(guest.getURL())?.hostname
-    if (!host || host === 'chromewebstore.google.com') throw Error('Zoom is unavailable on this page.')
+    const host = zoomHost(guest)
+    if (!host) throw Error('Zoom is unavailable on this page.')
     if (
       typeof factor !== 'number' ||
       !Number.isFinite(factor) ||

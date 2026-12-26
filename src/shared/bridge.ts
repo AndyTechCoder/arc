@@ -50,6 +50,7 @@ export interface WindowState {
     file?: boolean
     easel?: boolean
     webUI?: boolean
+    zoomDisabled?: boolean
     switching?: boolean
     // Omitted unless a page element owns the screen. In this case the
     // menu reflects the temporary overlay, independently of docking.
@@ -317,7 +318,9 @@ export interface TabDestination {
 }
 export interface TabChange {
   highlight?: { pages: ID[]; spaceId: ID }
-  zoom?: { host: string; factor: number }
+  zoom?:
+    | { host: string; factor: number }
+    | { host: string; mode: import('./extensionZoom').ZoomMode; owner: string }
   pinned?: boolean
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
@@ -463,6 +466,7 @@ export interface Requests {
       peekPage: boolean
       confirmingPeek: boolean
       zoom: number
+      tabZoom?: import('./extensionZoom').TabZoom
       defaultZoom: number
       language?: { document: string; code: string }
       retry?: string
@@ -613,7 +617,14 @@ export interface Events {
   }
   yieldPage: { id: ID; profileId: ID }
   nativePage: import('./nativePage').PageUpdate
-  guestReady: { pageId: ID; profileId: ID; id: number; fileURL?: string | null }
+  guestReady: {
+    pageId: ID
+    profileId: ID
+    id: number
+    fileURL?: string | null
+    tabZoom?: import('./extensionZoom').TabZoom
+  }
+  clearTabZoom: { id: number; owner: string }
   guestPopups: { pageId: ID; id: number; count: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number

@@ -43,6 +43,7 @@ function install(api: {
   zoomChanged: Signal
   getZoom: (id?: number) => Promise<number>
   getZoomSettings: (id?: number) => Promise<chrome.tabs.ZoomSettings>
+  setZoomSettings: (id: number | undefined, settings: chrome.tabs.ZoomSettings) => Promise<void>
   setZoom: (id: number | undefined, factor: number) => Promise<void>
   duplicate: (id: number) => Promise<unknown>
   move: (ids: number | number[], options: chrome.tabs.MoveProperties) => Promise<unknown>
@@ -336,6 +337,18 @@ function install(api: {
     detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
     getZoomSettings: read(api.getZoomSettings),
+    setZoomSettings(
+      id: number | chrome.tabs.ZoomSettings,
+      settings?: chrome.tabs.ZoomSettings | (() => void),
+      callback?: () => void,
+    ) {
+      return typeof id === 'number'
+        ? invoke(api.setZoomSettings(id, settings as chrome.tabs.ZoomSettings), callback)
+        : invoke(
+            api.setZoomSettings(undefined, id),
+            typeof settings === 'function' ? settings : undefined,
+          )
+    },
     setZoom(id: number, factor?: number | (() => void), callback?: () => void) {
       return typeof factor === 'number'
         ? invoke(api.setZoom(id, factor), callback)
@@ -451,6 +464,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     getZoom: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoom', id),
     getZoomSettings: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.getZoomSettings', id),
+    setZoomSettings: (id: number | undefined, settings: chrome.tabs.ZoomSettings) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.setZoomSettings', id, settings),
     setZoom: (id: number | undefined, factor: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.setZoom', id, factor),
     moved: signal('tabs.onMoved'),

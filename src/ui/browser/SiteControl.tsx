@@ -1,5 +1,6 @@
 import { visualBoost } from './boost'
-import { zoomForPage, defaultZoom } from '../../shared/pageZoom'
+import { defaultZoom } from '../../shared/pageZoom'
+import { requestedZoom } from '../../shared/extensionZoom'
 import { previewSource, previewApps } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
 import { siteSettingsEntry } from '../../shared/browserSettings'
@@ -130,18 +131,18 @@ function Setting({
   )
 }
 
-function SiteZoom({ percent }: { percent: number }) {
+function SiteZoom({ percent, disabled }: { percent: number; disabled?: boolean }) {
   return (
     <div className="site-zoom">
       Zoom
       <i className="spacer" />
-      <IconButton label="Zoom Out" onClick={() => zoom(-1)}>
+      <IconButton label="Zoom Out" disabled={disabled} onClick={() => zoom(-1)}>
         <Minus size={15} />
       </IconButton>
-      <button onClick={() => zoom(0)} title="Reset Zoom">
+      <button disabled={disabled} onClick={() => zoom(0)} title="Reset Zoom">
         {percent}%
       </button>
-      <IconButton label="Zoom In" onClick={() => zoom(1)}>
+      <IconButton label="Zoom In" disabled={disabled} onClick={() => zoom(1)}>
         <Plus size={15} />
       </IconButton>
     </div>
@@ -214,7 +215,9 @@ function WebControls({ panel }: SiteProps) {
   // having an encrypted connection. Keep a previous choice reversible.
   const showPip = secure || site?.pictureInPicture !== undefined
   const incognito = s.options.mode === 'incognito'
-  const percent = Math.round(100 * zoomForPage(profile, page, visualBoost(s, profile.id, page)))
+  const percent = Math.round(
+    100 * requestedZoom(status?.tabZoom, profile, page, visualBoost(s, profile.id, page)),
+  )
   async function share(button: Element) {
     const r = button.getBoundingClientRect()
     if (isMac() && page) {
@@ -292,7 +295,7 @@ function WebControls({ panel }: SiteProps) {
               </span>
             </div>
             <SitePermissions profile={profile} origin={origin} />
-            <SiteZoom percent={percent} />
+            <SiteZoom percent={percent} disabled={status?.tabZoom?.mode === 'disabled'} />
             <button
               className="menu-line"
               onClick={() => {

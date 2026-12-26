@@ -11,6 +11,7 @@ import {
   zoomLabel,
 } from '../../src/shared/pageZoom'
 import { createWorkspace } from '../../src/shared/workspace'
+import { readZoomMode, zoomSettings, requestedZoom, displayedZoom } from '../../src/shared/extensionZoom'
 import { profilePreferences } from '../../src/main/arcSwitch/profiles'
 
 test('page magnification follows all desktop Chromium levels in both directions, including exact thirds', () => {
@@ -136,4 +137,44 @@ test('a visual Boost overlays site zoom without erasing a manual setting or cros
   assert.equal(level(site), 1.5)
   b.size = 100
   assert.equal(level(site), 1)
+})
+
+test('extension zoom modes distinguish the requested, displayed and stored site levels', () => {
+  const profile = createWorkspace().profiles[0]
+  setDefaultZoom(profile, 0.9)
+  const url = new URL('https://garden.test/archive')
+  setPageZoom(profile, url, 1.25)
+  const page = { id: 'article', url: url.href, title: 'Garden' }
+  const before = JSON.stringify(profile)
+  for (const [settings, mode, requested, visible] of [
+    [{}, 'default', 1.25, 1.25],
+    [{ scope: 'per-origin' }, 'default', 1.25, 1.25],
+    [{ scope: 'per-tab' }, 'isolated', 1.75, 1.75],
+    [{ mode: 'automatic', scope: 'per-tab' }, 'isolated', 1.75, 1.75],
+    [{ mode: 'manual' }, 'manual', 1.75, 0.9],
+    [{ mode: 'disabled' }, 'disabled', 0.9, 0.9],
+  ] as const) {
+    assert.equal(readZoomMode(settings), mode)
+    const local = mode === 'default' ? undefined : { mode, owner: 'notebook', factor: 1.75 }
+    const factor = requestedZoom(local, profile, page)
+    assert.equal(factor, requested)
+    assert.equal(displayedZoom(local, factor, 0.9), visible)
+    const result = zoomSettings(0.9, local)
+    assert.equal(result.defaultZoomFactor, 0.9)
+    assert.equal(result.scope, local ? 'per-tab' : 'per-origin')
+    assert.equal(readZoomMode(result), mode)
+    assert.equal(JSON.stringify(profile), before)
+  }
+  for (const value of [
+    false,
+    null,
+    [],
+    1,
+    'manual',
+    { mode: 'off' },
+    { scope: 'all' },
+    { mode: 'manual', scope: 'per-origin' },
+    { mode: 'disabled', scope: 'per-origin' },
+  ])
+    assert.throws(() => readZoomMode(value))
 })

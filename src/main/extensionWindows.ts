@@ -4,6 +4,7 @@ import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
+import { tabZoom } from './extensionZoom'
 import {
   extensionHost,
   handleBrowserRequest,
@@ -199,6 +200,10 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     const job = async () => {
       const context = fromGuest(tab)
       if (!context || context.shared !== ctx.shared || tab.session !== ses) return
+      // An earlier setZoomSettings can still be waiting for its render
+      // when a worker submits the next zoom request without awaiting it.
+      if (details.zoom && 'factor' in details.zoom && tabZoom(tab)?.mode === 'disabled')
+        throw Error('Zoom is disabled on this tab.')
       await requestTab(
         context,
         ses,

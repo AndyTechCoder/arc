@@ -2,6 +2,8 @@ import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
 import type { Requests } from '../shared/bridge'
 import { resetActionTab } from './extensionButtons'
+import { applyZoomMode, committedZoom } from './extensionZoom'
+import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById } from '../shared/workspace'
 import { moveLiveTabs } from './standalone'
@@ -366,6 +368,7 @@ export function registerExtensionTab(
   })
   guest.on('did-navigate', () => {
     resetActionTab(ses, guest.id)
+    committedZoom(guest)
     slot.detecting?.finish()
     delete slot.language
   })
@@ -400,16 +403,13 @@ export function detectTabLanguage(guest: WebContents) {
   return result
 }
 
-export function zoomSettings(defaultZoomFactor = 1) {
-  return { mode: 'automatic', scope: 'per-origin', defaultZoomFactor } as const
-}
-
 export function configureExtensionTab(guest: WebContents, settings: Requests['guestInfo'][0]) {
   const slot = slots.get(guest)
   if (!slot) return
   const host = extensionHost(slot.ses)?.ctx
   if (!host) return
   const { store } = host
+  applyZoomMode(guest, settings)
   const { pinned, active, zoom } = settings
   const prior = guestPreferences.get(guest.id)
   if (settings.language && prior?.language?.document !== settings.language.document) {
@@ -421,7 +421,7 @@ export function configureExtensionTab(guest: WebContents, settings: Requests['gu
       tabId: guest.id,
       oldZoomFactor: prior.zoom,
       newZoomFactor: zoom,
-      zoomSettings: zoomSettings(settings.defaultZoom),
+      zoomSettings: zoomSettings(settings.defaultZoom, settings.tabZoom),
     })
   if (!active && store.getActiveTabFromWindow(slot.context.window) === guest)
     store.windowToActiveTab.delete(slot.context.window)
