@@ -347,17 +347,16 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check history extension grants, migration and Live Calendar on Mac
+      - name: Check attached Mac prompts, menu persistence, the Dock choice and cancelled history staging
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test extensionHistory.spec.ts appPreview.spec.ts historyPage.spec.ts historyImport.spec.ts sidebarDetails.spec.ts historySearch.spec.ts extensionDownloads.spec.ts \
-            pageDialogs.spec.ts sidebarScroll.spec.ts arcSwitch.spec.ts theme.spec.ts sheets.spec.ts extensionPanel.spec.ts extensionTabs.spec.ts \
-            extensionManager.spec.ts command.spec.ts referrer.spec.ts favorites.spec.ts unload.spec.ts \
-            -g 'extensionHistory.spec.ts|appPreview.spec.ts|historyPage.spec.ts|historyImport.spec.ts|sidebarDetails.spec.ts|historySearch.spec.ts|extensionDownloads.spec.ts|pageDialogs.spec.ts|Reveal|tab rows|the sidebar keeps|Switch from Arc during setup|choose a Profile for cached Boosts|can open additional regular|download history scrolls|Back and Forward from an Arc|an imported default|Quit respects|the extension action opens|worker|tabs.highlight|moves a live|an extension action menu|search scopes|site shortcut|New Tab twice|background links remember|Back exhausts|double-clicking.*Favorite|closing a Favorite|Favorite double-click|the Peek prompt' \
+          node_modules/.bin/playwright test pageDialogs.spec.ts extensionMenus.spec.ts extensionHistory.spec.ts arcSwitch.spec.ts extensionPanel.spec.ts extensionManager.spec.ts nativePages.spec.ts \
+            appPreview.spec.ts sheets.spec.ts extensionTabs.spec.ts settings.spec.ts \
+            -g 'pageDialogs.spec.ts|extensionMenus.spec.ts|extensionHistory.spec.ts|Stop during a large switch|Switch previews Mini Player placement|the extension action opens|worker clicks|an extension action menu|Find stays above|the Calendar grid|the floating sidebar stays|Quit respects|a worker|tabs.highlight|Icon uses one keyboard group' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
