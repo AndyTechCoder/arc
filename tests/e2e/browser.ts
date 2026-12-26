@@ -76,11 +76,10 @@ export class Desktop {
       page.on('pageerror', (error) => this.errors.push(error.stack ?? error.message)),
     )
     this.page = await this.app.firstWindow()
-    // Tests that replace Electron's question methods must make the same
-    // decision on Tahoe. Keep the actual panel when no mock is installed.
-    if (process.platform === 'darwin' && process.arch === 'x64')
+    // A test's simulated answer also applies during an icon provider
+    // outage. Keep the actual panel when no mock is installed.
+    if (process.platform === 'darwin')
       await this.app.evaluate(({ BaseWindow, dialog }) => {
-        if (parseInt(process.getSystemVersion(), 10) < 26) return
         const local = process
           .getBuiltinModule('node:module')!
           .createRequire(process.cwd() + '/question.cjs')

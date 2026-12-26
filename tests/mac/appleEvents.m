@@ -391,6 +391,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     // C comparisons box as NSNumber integers on Intel. The fixture
     // reports JSON booleans for both architectures.
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
+    @"panel": [sheet.identifier isEqualToString:@"ArcQuestionPanel"] ? @YES : @NO,
     @"field": field ? @YES : @NO, @"cancel": cancel ? @YES : @NO,
     @"checked": quiet.state == NSControlStateValueOn ? @YES : @NO,
     @"focused": editor && editor == sheet.firstResponder ? @YES : @NO,

@@ -324,3 +324,34 @@ if (process.platform === 'darwin') {
     }
   })
 }
+
+test('Mac website questions use the system alert until the file icon provider stalls', async ({
+  desktop: d,
+}, info) => {
+  test.skip(process.platform !== 'darwin', 'Requires native AppKit questions.')
+  await d.skip()
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const dialog = await pageQuestion(d)
+  await ask(d)
+  await dialog.check('Where to next?', 'Roma')
+  expect(await dialog.usesPanel()).toBe(false)
+  await dialog.act('enter')
+  await dialog.hidden()
+  expect(await d.guest('window.answer')).toBe('Roma')
+  await d.app.evaluate(({ app, nativeImage }) => {
+    nativeImage.createThumbnailFromPath = async () => nativeImage.createEmpty()
+    app.getFileIcon = () => new Promise<Electron.NativeImage>(() => {})
+  })
+  await d.guest('document.querySelector("#file").click()')
+  // Only after the timeout will a fallback icon be decoded.
+  await expect(d.page.locator('.download-bin img')).toBeVisible()
+  await ask(d, 'And then?', 'Lucca')
+  await dialog.check('And then?', 'Lucca', true)
+  expect(await dialog.usesPanel()).toBe(true)
+  await dialog.snapshot(info.outputPath('site-prompt-icon-timeout.png'))
+  await dialog.act('escape')
+  await dialog.hidden()
+  expect(await d.guest('window.answer')).toBe(null)
+})

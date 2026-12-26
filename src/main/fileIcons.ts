@@ -71,9 +71,16 @@ async function bundledIcon(kind: IconType) {
 }
 
 let offlineUntil = 0
+// NSAlert can request an icon synchronously, including when displaying
+// a site's JavaScript prompt. Share the existing retry interval so those
+// sheets don't wait for an icon provider that just timed out.
+export function iconServiceUnavailable() {
+  return process.platform === 'darwin' && Date.now() < offlineUntil
+}
+
 export async function fileIconURL(path: string, directory = false, size: 'normal' | 'large' = 'normal') {
   const mac = process.platform === 'darwin'
-  if (!mac || Date.now() >= offlineUntil) {
+  if (!iconServiceUnavailable()) {
     try {
       const icon = await withDeadline(app.getFileIcon(path, { size }), mac ? 300 : 1500)
       if (icon && !icon.isEmpty()) return icon.toDataURL()
