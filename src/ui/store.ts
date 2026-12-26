@@ -1,3 +1,4 @@
+import { isLibraryPage } from '../shared/libraryPages'
 import { recentTabs, switcherTab } from '../shared/switcher'
 import { maxEnabled } from '../shared/max'
 import { recordSwitch, type TabActivity } from '../shared/tabActivity'
@@ -878,7 +879,9 @@ export function init(boot: Bootstrap) {
     ...boot,
     spaceId: space.id,
     selected,
-    lastLibrary: ['blank', 'incognito'].includes(options.mode) ? 'media' : 'archive',
+    lastLibrary: ['blank', 'incognito'].includes(options.mode)
+      ? 'media'
+      : (boot.initialLibrary ?? 'archive'),
     previousTabs: [],
     tabActivity: [],
     unopenedCopies: [],
@@ -995,6 +998,10 @@ export function showLibrary(section?: LibrarySection) {
       s.lastLibrary = offered
     }
   })
+  // Each open window keeps its own destination. Only a newly opened
+  // regular window inherits the latest choice on this Mac.
+  if (state.options.mode === 'browser' && isLibraryPage(section))
+    void request('rememberLibrary', section).catch(notifyError)
 }
 
 let timer: ReturnType<typeof setTimeout>

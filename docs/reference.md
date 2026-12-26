@@ -1700,3 +1700,9 @@ The importer recognizes language codes paired with explicit always/never strings
 The 1.178.2 Mac app names `liveCalendarPreviewPreferences`, `liveCalendarBadgePreferences`, `liveCalendarNotificationPreferences`, `liveItemID` and `topAppsSubtitleDisabledHosts`. Its Live Calendar choices include On Start, Two Minutes Before, Five Minutes Before and Ten Minutes Before. The switch accepts explicit on/off values and the named link intervals, including Never. Unknown values stay behind.
 
 The importer checks a matching live item first, then a matching sidebar ID. It ignores repeated IDs and skips joins to historical sidebars and Markdown. A hidden subtitle for a hostname is a fallback for Favorites. These relationships and dictionary encodings are inferred and tested with generated records. The review counts affected pins per Profile. Service toggles are a separate choice, unchecked by default. Importing these settings does not require opening an account or receiving an event.
+
+### 0.32.0 · Remembering Library
+
+Arc 1.178.2 names `lastSelectedHomePage`, `eligibleToSeeAutoArchiveEducationBanner` and the six Library sections. Swift’s storage names for Media and Easels are `screenshotsAndCaptures` and `easelsAndNotes`. The two JSON filenames, string and enum encodings and scope of the selection are inferred. Tests use synthetic saves with both matching and conflicting fields. The switch skips conflicts, reads only the page name from Home and Library files and keeps the dismissed banner state only when Arc explicitly marked it ineligible.
+
+The last chosen section survives a relaunch. Other open windows retain their own selection. The two device choices are recorded after a successful switch, including the recovery path if the Library write is interrupted. Neither can turn on folder monitoring or site access.

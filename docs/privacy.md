@@ -294,6 +294,8 @@ Regular tabs and their archives retain filenames and identifiers. To reopen a do
 
 ## Media in the Library
 
+The app keeps the last Library section and the Auto-Archive introduction flag in this Mac’s Library database. The Arc preferences step can restore those two choices. It ignores Media folder approvals. Opening the Library in a Blank or Incognito window leaves your regular window’s choice alone.
+
 Local files start off. **Library → Media → Show Media** lets the app list images and videos in the selected folders on this computer and watch for changes. **Choose Folders…** lets you change the sources first. The × on the introduction hides the card for this launch without scanning or enabling any folders. Choose **Learn more** to return to the introduction. This setting applies to regular and Blank windows across Profiles. Incognito and Little Arc cannot request the list. Arc Captures saved within the browser remain specific to each Profile.
 
 - **Documents**, **Desktop** and **Downloads** refer to the system folders. The app skips subfolders, hidden names, symbolic links, hard links and executable files. macOS can ask for access. Supported previews depend on installed codecs.

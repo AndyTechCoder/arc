@@ -34,16 +34,7 @@ export interface PageHistory {
   index: number
 }
 
-export type LibrarySection =
-  | 'archive'
-  | 'downloads'
-  | 'documents'
-  | 'media'
-  | 'boosts'
-  | 'spaces'
-  | 'history'
-  | 'extensions'
-  | 'tasks'
+export type LibrarySection = import('./libraryPages').LibraryPage | 'history' | 'extensions' | 'tasks'
 
 export type WindowSelections = Record<ID, ID | null>
 export interface WindowState {
@@ -98,6 +89,7 @@ export interface BrowserInfo {
   profilePath?: string
 }
 export interface Bootstrap extends Snapshot {
+  initialLibrary?: import('./libraryPages').LibraryPage
   options: WindowOptions
   restoredPageId?: ID
   selected?: WindowSelections
@@ -373,6 +365,7 @@ export interface Requests {
   shieldPages: [boolean | 'zap', void]
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
+  rememberLibrary: [import('./libraryPages').LibraryPage, void]
   pullDetails: [ID, import('./pulls').PullDetails | null]
   pulls: [{ id: ID; refresh?: boolean }, { pulls: PullRequest[]; error?: string; fetched?: number }]
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]

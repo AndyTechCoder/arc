@@ -2058,3 +2058,84 @@ test('repeated calendar IDs cannot connect preferences between Profiles', (t) =>
   assert.deepEqual(first, { countdown: false, lead: -1 })
   assert.deepEqual(second, { hover: true })
 })
+
+test('Switch restores Library and dismissed Archive education only after publication and survives an interrupted receipt', async (t) => {
+  const { root, read, lib, store, home, hash } = fixture(t)
+  writeFileSync(
+    join(root, 'StorableHome.json'),
+    JSON.stringify({
+      currentPreferences: { lastSelectedHomePage: { _0: { easelsAndNotes: {} } } },
+      folderToPermissions: { '/no-access': true },
+    }),
+  )
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/></dict></plist>',
+  )
+  const before = hash()
+  lib.put('library-page', 'boosts')
+  const bundle = (on = true) => {
+    const plan = read()
+    assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
+    assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
+    assert.equal(JSON.stringify(plan.preview).includes('/no-access'), false)
+    return prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: on ? ['preferences'] : [],
+      reopen: false,
+    })
+  }
+  assert.equal(bundle(false).report.device, undefined)
+  const staged = bundle()
+  assert.deepEqual(staged.report.device, { libraryPage: 'documents', archiveNoticeSeen: true })
+  const cancelled = new SwitchTransaction(home, store, lib, staged)
+  await cancelled.cancel()
+  assert.equal(lib.get('library-page', null), 'boosts')
+  assert.equal(lib.get('auto-archive-education', null), null)
+  const tx = new SwitchTransaction(home, store, lib, bundle())
+  const put = lib.put.bind(lib)
+  lib.put = (key, value) => {
+    if (key === 'auto-archive-education') throw Error('lost power')
+    put(key, value)
+  }
+  const done = tx.finish()
+  lib.put = put
+  assert.equal(lib.get('library-page', null), 'documents')
+  assert.equal(lib.get('auto-archive-education', null), null)
+  const reopened = new WorkspaceStore(home)
+  recoverSwitch(home, reopened, lib)
+  assert.equal(readReport(lib, reopened.data)?.id, done.id)
+  assert.equal(lib.get('library-page', null), 'documents')
+  assert.equal(lib.get('auto-archive-education', null), true)
+  assert.deepEqual(hash(), before)
+})
+
+test('Library page decoding limits accepted names and leaves conflicting choices alone', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableLibrary.json')
+  for (const [input, expected] of [
+    ['screenshotsAndCaptures', 'media'],
+    [{ rawValue: 'downloads' }, 'downloads'],
+    [{ spaces: {} }, 'spaces'],
+    ['archive', 'archive'],
+    ['history', undefined],
+    ['__proto__', undefined],
+    [{ archive: {}, boosts: {} }, undefined],
+    [{ archive: { media: true } }, undefined],
+  ] as const) {
+    writeFileSync(
+      path,
+      JSON.stringify({
+        lastSelectedHomePage: input,
+        dataSourcePreferences: { lastSelectedHomePage: 'boosts' },
+      }),
+    )
+    assert.equal(read().device.libraryPage, expected)
+  }
+  writeFileSync(path, JSON.stringify({ preferences: { lastSelectedHomePage: 'boosts' } }))
+  writeFileSync(join(root, 'StorableHome.json'), JSON.stringify({ lastSelectedHomePage: 'spaces' }))
+  const plan = read()
+  assert.equal(plan.device.libraryPage, undefined)
+  assert.ok(plan.preview.problems.some((s) => s.includes('different Library pages')))
+})

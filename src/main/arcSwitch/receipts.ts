@@ -1,3 +1,4 @@
+import { isLibraryPage } from '../../shared/libraryPages'
 import type { LibraryDB } from '../storage'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import { countSwitch } from '../../shared/arcSwitch'
@@ -45,6 +46,10 @@ export function readReport(library: LibraryDB, workspace: Workspace, ticket?: st
 }
 
 export function rememberSwitch(library: LibraryDB, report: SwitchReport) {
-  // One database write means a second failure during recovery is safe.
+  // Only after the sidebar has been published. The pending marker
+  // survives interruption and replaying each of these writes is safe.
+  const device = report.device
+  if (isLibraryPage(device?.libraryPage)) library.put('library-page', device.libraryPage)
+  if (device?.archiveNoticeSeen === true) library.put('auto-archive-education', true)
   library.put(key, [report, ...all(library).filter((r) => r.id !== report.id)])
 }

@@ -42,6 +42,7 @@ const previewToggles = [
 const keys = new Set<string>([
   ...previewToggles.map(([, key]) => key),
   ...toggles.map(([, key]) => key),
+  'eligibleToSeeAutoArchiveEducationBanner',
   'autoArchiveTimeThresholdsPerProfile',
   'autoArchiveTimeThreshold',
   'autoArchiveLittleArcTimeThreshold',
@@ -270,6 +271,7 @@ export function decodePreferences(bytes?: Buffer) {
     hours,
     globalHours,
     provider,
+    archiveNoticeSeen: extra.get('eligibleToSeeAutoArchiveEducationBanner') === false,
     pip: hostList(extra.get('autoPipDisabledForHosts')),
     badging,
     calendars: calendarChoices(extra, hostList(extra.get('topAppsSubtitleDisabledHosts'))),

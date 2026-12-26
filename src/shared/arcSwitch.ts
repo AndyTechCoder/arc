@@ -153,7 +153,12 @@ export interface SwitchWindow {
   selection: Record<ID, ID | null>
   layout: Partial<import('./bridge').WindowLayout>
 }
+export interface SwitchDeviceChoices {
+  libraryPage?: import('./libraryPages').LibraryPage
+  archiveNoticeSeen?: true
+}
 export interface SwitchReport {
+  device?: SwitchDeviceChoices
   id: ID
   when: number
   profiles: SwitchDestination[]

@@ -1406,3 +1406,45 @@ test('Switch restores the calendar choices of a sleeping Favorite without openin
   await expect.poll(favorite).toMatchObject({ sleeping: true, calendar: { lead: 2 } })
   expect((await d.snapshot()).profiles[1].favorites).toHaveLength(1)
 })
+
+test('Switch restores the last Library page without granting media access, then remembers a new choice after relaunch', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await writeFile(
+    join(root, 'StorableLibrary.json'),
+    JSON.stringify({
+      lastSelectedHomePage: 'screenshotsAndCaptures',
+      folderToPermissions: { downloads: true },
+      hasEnabledMedia: true,
+    }),
+  )
+  await folderPicker(d, root)
+  const p = d.page
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Arc preferences/ })).toBeChecked()
+  await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
+  await expect(dialog.getByText('Last Library page · Media', { exact: true })).toBeVisible()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const open = () => d.page.getByRole('button', { name: 'Library', exact: true }).click()
+  const tile = (name: string) =>
+    d.page.locator('.library-rail').getByRole('button', { name, exact: true })
+  await open()
+  await expect(tile('Media')).toHaveAttribute('aria-pressed', 'true')
+  await expect(p.getByText('Your Media in the Library')).toBeVisible()
+  await tile('Easels').click()
+  await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
+  await d.restart()
+  await open()
+  await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
+  await tile('Media').click()
+  await expect(d.page.getByText('Your Media in the Library')).toBeVisible()
+})

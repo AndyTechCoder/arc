@@ -226,3 +226,47 @@ test('blank Library header space delegates title-bar actions while search, filte
   await p.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(field).toHaveValue('one two')
 })
+
+test('The last Library page belongs to this Mac, with independent regular windows and separate private choices', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const tile = (p: typeof main, name: string) =>
+    p.locator('.library-rail').getByRole('button', { name, exact: true })
+  const open = (p: typeof main) => p.getByRole('button', { name: 'Library', exact: true }).click()
+  const initial = (p: typeof main) =>
+    p.evaluate(async () => (await window.arc.request('bootstrap', undefined)).initialLibrary ?? null)
+  const extra = async (mode: 'browser' | 'incognito' | 'blank') => {
+    const next = d.app.waitForEvent('window')
+    await main.evaluate((mode) => window.arc.request('openWindow', { mode }), mode)
+    const page = await next
+    await expect(page.locator('.app')).toBeVisible()
+    if (await page.locator('.command').isVisible()) await page.keyboard.press('Escape')
+    return page
+  }
+  await open(main)
+  await tile(main, 'Spaces').click()
+  await expect.poll(() => initial(main)).toBe('spaces')
+  await main.keyboard.press('Escape')
+  const browser = await extra('browser')
+  await open(browser)
+  await expect(tile(browser, 'Spaces')).toHaveAttribute('aria-pressed', 'true')
+  await tile(browser, 'Boosts').click()
+  await expect.poll(() => initial(browser)).toBe('boosts')
+  for (const mode of ['incognito', 'blank'] as const) {
+    const other = await extra(mode)
+    await expect.poll(() => initial(other)).toBeNull()
+    await open(other)
+    await expect(tile(other, 'Media')).toHaveAttribute('aria-pressed', 'true')
+    await tile(other, 'Easels').click()
+    await other.evaluate(() => window.arc.request('rememberLibrary', 'downloads'))
+    expect(await initial(main)).toBe('boosts')
+    await other.close()
+  }
+  await main.evaluate(() => window.arc.request('rememberLibrary', 'history' as 'downloads'))
+  expect(await initial(main)).toBe('boosts')
+  await main.bringToFront()
+  await open(main)
+  await expect(tile(main, 'Spaces')).toHaveAttribute('aria-pressed', 'true')
+})

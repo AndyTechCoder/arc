@@ -200,6 +200,10 @@ async function start() {
       if (!space || s.options.mode !== 'browser') return
       s.intro = false
       s.downloads = downloads
+      if (report.device?.libraryPage) {
+        s.lastLibrary = report.device.libraryPage
+        s.libraryDownload = undefined
+      }
       if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
