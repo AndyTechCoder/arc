@@ -26,7 +26,7 @@ export function bindTabMethods(
   candidates: () => WindowContext[],
   owner: () => WindowContext | undefined,
   change: (guest: WebContents, details: TabChange) => Promise<void>,
-  duplicate: (context: WindowContext, guest: WebContents) => Promise<WebContents>,
+  duplicate: (context: WindowContext, guest: WebContents, caller: Extension) => Promise<WebContents>,
 ) {
   const store = extensionHost(ses)?.ctx?.store
   if (!store) return
@@ -128,7 +128,7 @@ export function bindTabMethods(
   })
   addExtensionMethod(ses, 'tabs.duplicate', async (extension, id) => {
     const { guest, context } = liveTab(id)
-    const created = await duplicate(context, guest)
+    const created = await duplicate(context, guest, extension)
     return describe(created, extension)
   })
   return bindHighlights(ses, candidates, owner, change, describe)

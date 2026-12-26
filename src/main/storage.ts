@@ -638,6 +638,7 @@ export class LibraryDB {
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
     this.put('extension-menus-' + id, {})
+    this.put('extension-pages-' + id, [])
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)

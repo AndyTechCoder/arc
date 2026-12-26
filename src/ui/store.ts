@@ -44,7 +44,7 @@ import type { PageMenu } from '../shared/pageCommands'
 import { webUIEntry } from '../shared/webUI'
 import { documentURL, routedSpace, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
-import { optionsId } from '../shared/extensionOptions'
+import { extensionDocumentKey } from '../shared/extensionOptions'
 
 enablePatches()
 export type { LibrarySection } from '../shared/bridge'
@@ -352,7 +352,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
     mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),
     file: !!page && !!localFile(page.url),
-    extension: !!page && !!optionsId(page.url),
+    extension: !!page && !!extensionDocumentKey(page.url),
     easel: !!page?.url.startsWith('arc://easel/'),
     pinned: !!page?.home,
     peek: !!s.peek,
@@ -455,7 +455,7 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
     documentURL(page.url) &&
     (runtime?.profileId !== profileId ||
       localFile(runtime.initialURL)?.id !== localFile(page.url)?.id ||
-      optionsId(runtime.initialURL) !== optionsId(page.url))
+      extensionDocumentKey(runtime.initialURL) !== extensionDocumentKey(page.url))
   )
     s.awake[page.id] = guestState(page, profileId)
 }

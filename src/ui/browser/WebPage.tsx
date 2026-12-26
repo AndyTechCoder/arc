@@ -16,7 +16,7 @@ import { swipeHistory } from './historySwipe'
 import { TriangleAlert } from 'lucide-react'
 import { NetworkError } from './NetworkError'
 import { bookmark } from '../../shared/workspace'
-import { optionsId } from '../../shared/extensionOptions'
+import { extensionDocumentId, extensionDocumentKey, packageId } from '../../shared/extensionOptions'
 import { extensionPage } from '../../shared/extensionPanel'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
@@ -95,7 +95,7 @@ function engage(id: ID) {
 function sidebarAddress(id: ID, url: string) {
   if (!url.startsWith('chrome-extension://')) return url
   const address = get().awake[id]?.initialURL
-  const extension = address && optionsId(address)
+  const extension = address && extensionDocumentId(address)
   return address && extension && extensionPage(extension, URL.parse(url)) ? address : url
 }
 
@@ -119,7 +119,8 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string) {
     delete runtime.resuming
     p.url = url
     p.title =
-      localFile(url)?.title ?? (view.getTitle() || (optionsId(url) && p.title) || displayURL(url))
+      localFile(url)?.title ??
+      (view.getTitle() || (extensionDocumentId(url) && p.title) || displayURL(url))
     runtime.back = view.canGoBack()
     runtime.forward = view.canGoForward()
     s.status = undefined
@@ -641,7 +642,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       })
       .catch((error) => {
         if (removed) return
-        if (!optionsId(info.initialURL)) return notifyError(error)
+        if (!extensionDocumentId(info.initialURL)) return notifyError(error)
         change(id, (r) => {
           r.loading = false
           r.error = { code: -20, reason: 'Extension unavailable', url: info.initialURL }
@@ -659,7 +660,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     runtime?.profileId,
     elsewhere,
     localFile(runtime?.initialURL ?? '')?.id,
-    optionsId(runtime?.initialURL ?? ''),
+    extensionDocumentKey(runtime?.initialURL ?? ''),
     runtime?.retryOptions,
   ])
 
@@ -988,12 +989,16 @@ function Failed({ id, error }: { id: ID; error: NonNullable<GuestState['error']>
         </div>
       </div>
     )
-  if (optionsId(get().awake[id]?.initialURL ?? ''))
+  if (extensionDocumentId(get().awake[id]?.initialURL ?? ''))
     return (
       <div className="load-failed" role="alert">
         <div>
           <TriangleAlert size={40} strokeWidth={1.5} />
-          <h1>Extension options unavailable</h1>
+          <h1>
+            {packageId(get().awake[id]?.initialURL ?? '')
+              ? 'Extension page unavailable'
+              : 'Extension options unavailable'}
+          </h1>
           <p>Check that this extension is installed and turned on in this Profile.</p>
           <div className="row">
             <button className="primary" onClick={() => openURL('arc://extensions')}>

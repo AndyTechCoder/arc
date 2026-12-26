@@ -11,6 +11,10 @@ async function notebook(d: Desktop, secondProfile = false, worker?: string, sear
   await mkdir(directory)
   if (worker) await writeFile(join(directory, 'worker.js'), worker)
   await writeFile(
+    join(directory, 'start.html'),
+    '<!doctype html><title>Notebook welcome</title><p>Notebook setup</p><input>',
+  )
+  await writeFile(
     join(directory, 'manifest.json'),
     JSON.stringify({
       manifest_version: 3,
@@ -1426,4 +1430,133 @@ test('options_ui open_in_tab is scoped to the Profile and the declared extension
   await open()
   await expect(d.page.locator('.space-name')).toHaveText('Personal')
   await d.ready('Tab settings')
+})
+
+test('package tabs keep two routes separate, switch like web tabs and restore without private routes', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const id = await options.evaluate(() => chrome.runtime.id)
+  const background = await options.evaluate(() =>
+    chrome.tabs.create({ url: 'start.html?view=board#personal', active: false, pinned: true }),
+  )
+  expect(background).toMatchObject({ pinned: true, active: false })
+  await d.ready('Hotel de Russie')
+  const foreground = await options.evaluate(() =>
+    chrome.tabs.create({ url: chrome.runtime.getURL('start.html?view=grid#work'), active: true }),
+  )
+  await d.ready('Notebook welcome')
+  expect(await d.guest('location.href')).toBe('chrome-extension://' + id + '/start.html?view=grid#work')
+  expect(await d.guest('typeof window.arc')).toBe('undefined')
+  await d.guest('document.querySelector("input").value="in progress"')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), background.id)
+  await expect.poll(() => d.guest('location.hash')).toBe('#personal')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), foreground.id)
+  await expect.poll(() => d.guest('location.hash')).toBe('#work')
+  expect(await d.guest('document.querySelector("input").value')).toBe('in progress')
+  const snapshot = await d.snapshot()
+  const urls = Object.values(snapshot.items)
+    .flatMap((t) => (t.kind === 'tab' ? t.pages.map((p) => p.url) : []))
+    .filter((s) => s.startsWith('arc://extensions/?page='))
+  expect(new Set(urls).size).toBe(2)
+  expect(JSON.stringify(snapshot)).not.toMatch(/start\.html|view=grid|#personal|#work/)
+  await d.restart()
+  await d.ready('Notebook welcome')
+  expect(await d.guest('location.href')).toBe('chrome-extension://' + id + '/start.html')
+})
+
+test('an extension worker can open its bundled welcome page in a normal tab', async ({ desktop: d }) => {
+  const options = await notebook(
+    d,
+    false,
+    [
+      'chrome.tabs.onUpdated.addListener((id, change, tab)=>{',
+      ' if (change.status==="complete" && tab.url?.endsWith("?install"))',
+      '   chrome.tabs.create({url:chrome.runtime.getURL("start.html#installed")})',
+      '})',
+    ].join('\n'),
+  )
+  await d.open(d.url + '?install')
+  await d.ready('Notebook welcome')
+  expect(await d.guest('location.hash')).toBe('#installed')
+  await expect
+    .poll(() => options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].title))
+    .toBe('Notebook welcome')
+  expect(await d.guest('chrome.runtime.id')).toBe(await options.evaluate(() => chrome.runtime.id))
+})
+
+test('a window can mix a package document with a web page from the same Profile', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const added = await options.evaluate(
+    (url) => chrome.windows.create({ url: ['start.html#help', url] }),
+    d.url + 'next',
+  )
+  expect(added?.id).toBeDefined()
+  const tabs = () => options.evaluate((windowId) => chrome.tabs.query({ windowId }), added?.id)
+  await expect
+    .poll(async () => (await tabs()).map((t) => [t.active, t.title]))
+    .toEqual([
+      [true, 'Notebook welcome'],
+      [false, 'Italian Gardens'],
+    ])
+  expect((await tabs())[0].url).toBe(
+    await options.evaluate(() => chrome.runtime.getURL('start.html#help')),
+  )
+  await options.evaluate((id) => chrome.windows.remove(id!), added!.id)
+  await expect.poll(async () => (await tabs()).length).toBe(0)
+  await d.ready('Hotel de Russie')
+})
+
+test('a package tab can navigate to another bundled document and duplicate the new route independently', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const added = await options.evaluate(() => chrome.tabs.create({ url: './start.html', active: true }))
+  await d.ready('Notebook welcome')
+  await options.evaluate(
+    (id) => chrome.tabs.update(id!, { url: chrome.runtime.getURL('options.html#advanced') }),
+    added.id,
+  )
+  await d.ready('Notebook')
+  expect(await d.guest('location.hash')).toBe('#advanced')
+  const copy = await options.evaluate((id) => chrome.tabs.duplicate(id!), added.id)
+  expect(copy?.id).not.toBe(added.id)
+  await expect.poll(() => d.guest('location.hash')).toBe('#advanced')
+  await options.evaluate((id) => chrome.tabs.update(id!, { url: 'start.html#done' }), copy!.id)
+  await d.ready('Notebook welcome')
+  expect(await d.guest('location.hash')).toBe('#done')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), added.id)
+  await d.ready('Notebook')
+  expect(await d.guest('location.hash')).toBe('#advanced')
+})
+
+test('package document requests reject another extension, browser addresses and unregistered handles', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const existing = (await d.snapshot()).spaces[0].today
+  const refused = await options.evaluate(async () => {
+    const id = chrome.runtime.id
+    const result = []
+    for (const url of [
+      'chrome-extension://' + 'b'.repeat(32) + '/private.html',
+      'arc://extensions/?options=' + id,
+      'arc://extensions/?page=' + id + '.00000000-0000-0000-0000-000000000000',
+      'chrome-extension://' + id + '/../start.html',
+      'arc://settings',
+      'worker.js',
+    ]) {
+      try {
+        result.push(!!(await chrome.tabs.create({ url, active: false })))
+      } catch {
+        result.push(false)
+      }
+    }
+    return result
+  })
+  expect(refused).toEqual(Array(6).fill(false))
+  expect((await d.snapshot()).spaces[0].today).toEqual(existing)
+  await d.ready('Hotel de Russie')
 })

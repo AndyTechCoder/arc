@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { resources } from './extensionResources'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionHistory } from './extensionHistory'
@@ -289,6 +290,7 @@ export async function removeExtension(ses: Session, id: string, disabled?: Exten
   if (storeExtension(ses, ext.path))
     await uninstallExtension(id, { session: ses, extensionsPath: extensionPath(ses) })
   else if (!disabled) ses.extensions.removeExtension(id)
+  resources(ses)?.forget(id)
 }
 
 export function trackGuest(ctx: WindowContext, guest: WebContents, pageId: string, profileId: string) {
