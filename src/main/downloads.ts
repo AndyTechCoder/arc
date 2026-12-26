@@ -306,7 +306,8 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (tidy) pendingNames.add(data.id)
       // Chromium can finalize a file long after the pointer flight began.
       // Let the original name land in the bin before applying a suggestion.
-      const landing = Date.now() + flightGeometry(point, bounds.width, bounds.height).duration
+      const detached = ctx.state.layout.sidebarHidden || ctx.options.mode === 'little'
+      const landing = Date.now() + flightGeometry(point, bounds.width, bounds.height, detached).duration
       void finishDownload(ctx, data, tidy, landing, open)
         .catch(() => {})
         .finally(() => pendingNames.delete(data.id))

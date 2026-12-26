@@ -35,9 +35,36 @@ test('download flight uses constant horizontal speed, a 90-point apex and the Li
 test('off-window origins are constrained and hidden sidebars use a floating bin', () => {
   const flight = flightGeometry({ x: -350, y: 2000 }, 800, 500, true)
   assert.deepEqual(flight.start, { x: 0, y: 500 })
-  close(flight.frame(flight.duration).x, 18)
-  close(flight.frame(flight.duration).y, 463)
+  close(flight.frame(flight.duration).x, 71)
+  close(flight.frame(flight.duration).y, 429)
   assert.deepEqual(flightGeometry({ x: 2500, y: -200 }, 800, 500).start, { x: 800, y: 0 })
+})
+test('a low click follows the observed high arc and rebounds onto the floating Library button', () => {
+  const { frame, duration, apex } = flightGeometry({ x: 983, y: 612 }, 1200, 840, true)
+  const contact = duration - 400
+  assert.ok(Math.abs(contact - 1100) < 10)
+  assert.ok(Math.abs(frame(apex).y - 300) < 10)
+  // Measured positions in logical points. Compare heights at a fixed
+  // x so skipped/repeated frames in the 30 Hz recording have no weight.
+  for (const [x, bottom] of [
+    [819, 429],
+    [677, 521],
+    [557, 540],
+    [382, 476],
+    [228, 325],
+    [116, 160],
+  ]) {
+    const actual = frame((contact * (983 - x)) / (983 - 53))
+    assert.ok(Math.abs(actual.y - (840 - bottom)) < 8, x + ' at ' + actual.y)
+  }
+  close(frame(contact).x, 53)
+  close(frame(contact).y, 787)
+  close(frame(contact + 100).x, 40)
+  close(frame(contact + 100).y, 822)
+  close(frame(duration).x, 71)
+  close(frame(duration).y, 769)
+  close(frame(duration).diameter, 21)
+  assert.deepEqual(frame(duration + 400), frame(duration))
 })
 test('the tray uses full units, floors elapsed time and tolerates a backward clock change', () => {
   for (const [sec, label] of [

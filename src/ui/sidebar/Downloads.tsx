@@ -36,6 +36,7 @@ function FileImage({ image }: { image?: string }) {
 // receives the flight, even if another window mirrors its Library.
 export function DownloadFlights() {
   const root = useRef<HTMLDivElement>(null)
+  const [approaching, approach] = useState<string>()
   const s = useUI()
   useEffect(() => {
     const cleanup = new Set<Animation>()
@@ -80,9 +81,11 @@ export function DownloadFlights() {
           fill: 'both',
         })
         cleanup.add(animation)
-        animation.onfinish = () => {
+        if (hidden) approach(id)
+        animation.onfinish = animation.oncancel = () => {
           el.remove()
           cleanup.delete(animation)
+          if (hidden) approach((current) => (current === id ? undefined : current))
         }
       }
       update((d) => {
@@ -145,7 +148,6 @@ export function DownloadFlights() {
   return (
     <>
       <div className="flight-layer" aria-hidden ref={root} />
-      <DownloadRename />
       {hidden && !s.library && badge && (
         <button
           type="button"
@@ -153,9 +155,11 @@ export function DownloadFlights() {
           aria-label="View Downloads"
           onClick={() => library('downloads')}
         >
-          <DownloadBin file={badge} />
+          <LibraryIcon />
+          <DownloadBin file={badge} floating={approaching === badge.id ? 'arriving' : 'landed'} />
         </button>
       )}
+      <DownloadRename />
     </>
   )
 }
@@ -223,8 +227,10 @@ function DownloadBin({
   order = -1,
   closing = false,
   shotFading = false,
+  floating,
 }: {
   file: Download | LocalMedia
+  floating?: 'arriving' | 'landed'
   order?: number
   closing?: boolean
   shotFading?: boolean
@@ -242,6 +248,7 @@ function DownloadBin({
       aria-hidden
       className={
         'download-bin' +
+        (floating === 'arriving' ? ' arriving' : '') +
         (inTray ? ' in-tray' : '') +
         (retiring ? ' retired' : '') +
         (fading && !inTray ? ' fading' : '')
@@ -256,13 +263,19 @@ function DownloadBin({
         if (!live) act(file, 'drag')
       }}
     >
-      <span className={'bin-symbol' + (live ? ' transfer' : shot || badge?.thumbnail ? ' preview' : '')}>
-        {live ? (
-          <ProgressDisc file={file} />
-        ) : (
-          <FileImage image={shot ? localMediaURL(file, true) : own ? badge?.image : undefined} />
-        )}
-      </span>
+      {floating && !live ? (
+        <span className="landed-arrow" />
+      ) : (
+        <span
+          className={'bin-symbol' + (live ? ' transfer' : shot || badge?.thumbnail ? ' preview' : '')}
+        >
+          {live ? (
+            <ProgressDisc file={file} />
+          ) : (
+            <FileImage image={shot ? localMediaURL(file, true) : own ? badge?.image : undefined} />
+          )}
+        </span>
+      )}
     </span>
   )
 }

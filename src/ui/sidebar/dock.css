@@ -128,7 +128,8 @@
   place-items: center;
   will-change: transform, opacity;
 }
-.download-flight::after {
+.download-flight::after,
+.landed-arrow::after {
   content: '';
   width: 23px;
   height: 25px;
@@ -275,15 +276,102 @@
   }
 }
 .floating-download {
+  --rgb: 239 239 255;
   position: absolute;
-  bottom: 21px;
-  left: 2px;
-  width: 32px;
-  height: 32px;
+  bottom: 30px;
+  left: 30px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
   z-index: 13;
+  color: #efefff;
+  background: #0b0948;
+  border-radius: 12px;
+  corner-shape: var(--continuous);
+  app-region: no-drag;
+  animation: library-arrive 466ms linear both;
+  transition:
+    background 100ms,
+    opacity 150ms;
+}
+@keyframes library-arrive {
+  0% {
+    transform: translateX(-76px);
+  }
+  7.14% {
+    transform: translateX(-66px);
+  }
+  14.29% {
+    transform: translateX(-40px);
+  }
+  21.43% {
+    transform: translateX(-25px);
+  }
+  28.57% {
+    transform: translateX(-14px);
+  }
+  35.71% {
+    transform: translateX(-7px);
+  }
+  50% {
+    transform: translateX(0);
+  }
+  64.29% {
+    transform: translateX(2px);
+  }
+  78.57% {
+    transform: translateX(1px);
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+.floating-download .library-box,
+.floating-download .library-pieces {
+  color: #efefff;
+}
+.floating-download .library-figures {
+  opacity: 1;
+}
+.floating-download:hover {
+  background: #18165d;
+}
+.floating-download:active {
+  background: #05072b;
+}
+.floating-download:has(.download-bin.fading) {
+  pointer-events: none;
+  opacity: 0;
 }
 .floating-download .download-bin {
-  inset: 0;
+  top: -5.5px;
+  left: 30.5px;
+  width: 21px;
+  height: 21px;
+}
+.floating-download .download-bin.arriving {
+  visibility: hidden;
+}
+.floating-download .bin-symbol {
+  animation: none;
+}
+.floating-download .download-ring {
+  width: 21px;
+  height: 21px;
+}
+.landed-arrow {
+  position: absolute;
+  inset: -13.5px;
+  width: 48px;
+  height: 48px;
+  background: #04072a;
+  border: 3.5px solid #efefff;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  scale: 0.4375;
+  box-shadow: 0 1px 5px #0003;
 }
 .download-bin img,
 .recent-thumbnail img {
@@ -738,7 +826,7 @@
   position: absolute;
   position-anchor: --finished-file;
   left: 8px;
-  bottom: calc(anchor(top, 53px) + 1px);
+  bottom: calc(anchor(top, var(--file-top, 53px)) + 1px);
   width: calc(var(--width) - 16px);
   height: 74px;
   z-index: 18;
@@ -757,8 +845,9 @@
 }
 .little .download-rename,
 .sidebar-hidden:not(.edge) .download-rename {
-  --tail: 15px;
-  left: 3px;
+  --file-top: 81.5px;
+  --tail: 41px;
+  left: 30px;
 }
 .app:has(.sidebar.with-files) .download-rename {
   visibility: hidden;

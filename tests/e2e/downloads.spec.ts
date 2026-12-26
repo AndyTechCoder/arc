@@ -2,7 +2,7 @@ import { windowPixel } from './windowCapture'
 import { pick } from './nativeMenu'
 import { readFile, rename, symlink, unlink, writeFile, mkdir, utimes } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 
 async function prepare(d: Desktop) {
   await d.skip()
@@ -12,10 +12,7 @@ async function prepare(d: Desktop) {
 }
 const download = (d: Desktop) => d.guest('document.querySelector("#file").click()')
 
-test('the completed file travels to the Library and lands under the thumbnail', async ({
-  desktop: d,
-}, info) => {
-  await prepare(d)
+async function pauseFlight(d: Desktop) {
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   await p.evaluate(() => {
@@ -29,6 +26,65 @@ test('the completed file travels to the Library and lands under the thumbnail', 
     })
     observer.observe(document.querySelector('.flight-layer')!, { childList: true })
   })
+}
+
+test('a tucked sidebar slides the Library under the falling arrow and keeps the full page interactive', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await d.guestKey('S', [primary])
+  await expect(p.locator('.app.sidebar-hidden')).toBeVisible()
+  const page = p.locator('.page-frame.visible')
+  const box = await page.boundingBox()
+  await pauseFlight(d)
+  await d.guestClick('#file')
+  const flight = p.locator('.download-flight')
+  const landing = p.getByRole('button', { name: 'View Downloads' })
+  const badge = landing.locator('.download-bin')
+  await expect(badge).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
+  await expect(badge).toBeHidden()
+  const measure = () => landing.boundingBox()
+  await expect.poll(measure).toEqual({ x: 30, y: 564, width: 46, height: 46 })
+  expect(await page.boundingBox()).toEqual(box)
+  const track = await landing.evaluate((el) => {
+    const effect = el
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'library-arrive')
+      ?.effect as KeyframeEffect
+    return effect.getKeyframes().map((f) => new DOMMatrix(String(f.transform)).e)
+  })
+  expect(track[0]).toBe(-76)
+  expect(Math.max(...track)).toBe(2)
+  await d.snap(info.outputPath('download-hidden-in-flight.png'))
+  const end = await flight.evaluate((el) => {
+    const a = el.getAnimations()[0]
+    const frame = (a.effect as KeyframeEffect).getKeyframes().at(-1)!
+    const matrix = new DOMMatrix(String(frame.transform))
+    a.finish()
+    return [matrix.e, matrix.f]
+  })
+  await expect(flight).toHaveCount(0)
+  await expect(badge).toBeVisible()
+  const dot = await landing.locator('.landed-arrow').boundingBox()
+  expect(dot).toEqual({ x: end[0] - 10.5, y: end[1] - 10.5, width: 21, height: 21 })
+  expect(await page.boundingBox()).toEqual(box)
+  await expect.poll(async () => Math.max(...(await windowPixel(d, 40, 602)))).toBeLessThan(100)
+  await d.snap(info.outputPath('download-hidden-arrival.png'))
+  await d.guestClick('input')
+  await expect.poll(() => d.guest('document.activeElement?.tagName')).toBe('INPUT')
+  await landing.click()
+  await expect(p.locator('.download-row')).toContainText('Rome.txt')
+  await expect(landing).toHaveCount(0)
+})
+
+test('the completed file travels to the Library and lands under the thumbnail', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await pauseFlight(d)
   await d.guestClick('#file')
   await expect(p.locator('.download-bin')).toHaveAttribute('data-file', 'Rome.txt', { timeout: 25000 })
   const flight = p.locator('.download-flight')

@@ -1360,3 +1360,9 @@ The Archive confirmation is about 450 × 273 pt. Search and the selected source 
 In a regular window, ⇧⌘T skips Little Arc entries. Reopening a Peek keeps its own Back and Forward history. A secondary click on the dimmed background leaves the Peek alone. Little Arc also receives matching addresses typed in a new Command Bar. On an empty Little Window the 490 × 329 pt search card sits 20 pt from the top and right edges of the available screen. The first page or ⌘Y expands it down and left. The saved frame and smaller screens can constrain the result. ⌘Y in Incognito can reuse a regular History tab.
 
 Editing a split pane’s address anchors the field to that pane on both axes. The window edge allowance is 80 pt where there is room. The five-result panel’s height determines its vertical origin even after filtering. Double-clicking a divider splits only its neighbors’ total width or height. Return provides a keyboard equivalent. Rounding at display scale can leave the neighbors one physical pixel apart.
+
+### 0.23.0 · Download landing with the sidebar hidden
+
+In [the Arc recording, item 16](https://github.com/crabrowser/cra/issues/2320), the 1,440 × 960 video places the browser at about (76, 59). A 1,200 × 840 pt window at that scale gives a 46 pt button, inset 20 pt from the page. It slides in from the left with about 2 pt of overshoot. The arrow drops past the button’s center and rebounds onto its upper-right corner. The 21 pt ring stays there. The recording ends before dismissal, so the button uses the Library badge’s existing hold.
+
+A low click near (983, 612) rises to about y = 300. The earlier capture dropped 840 pt and rose 90 pt. A shared flight time of about 1.10 s and the earlier gravity fit both arcs. The maximum measured error on six samples at fixed horizontal positions in the second recording is under 8 pt. We constrain the rise on very short or tall windows. The rebound offsets come from the last 13 frames of the animation.

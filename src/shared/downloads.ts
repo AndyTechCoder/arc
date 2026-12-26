@@ -19,8 +19,9 @@ export const downloadMatches = (item: Download, query: string) =>
   (item.name + ' ' + item.source).toLowerCase().includes(query)
 export type Point = { x: number; y: number }
 const gravity = 2630
-const launchHeight = 90
-const apex = Math.sqrt((2 * launchHeight) / gravity)
+// A 1,361 pt run with an 840 pt drop has a measured 90 pt rise. A
+// launch lower in the window takes about as long but travels higher.
+const airtime = Math.sqrt(180 / gravity) + Math.sqrt(1860 / gravity)
 export const binHold = 30_000
 export const trayPitch = 56
 export const trayWait = 200
@@ -32,19 +33,24 @@ export const trayLeave = 70
 export const trayDockGrace = 480
 export const trayMask = 170
 
-// Solve y(t)=y₀−v₀t+gt²/2 at the descending intersection with the
-// destination. Parameterizing x by elapsed time keeps its speed constant.
-export function downloadPath(origin: Point, destination: Point) {
-  const drop = Math.max(0, launchHeight + destination.y - origin.y)
-  const end = apex + Math.sqrt((2 * drop) / gravity)
+// Solve y(t) = y₀ − v₀t + gt²/2 for the initial speed. On a tall
+// display keep the short upswing. In a short window limit any extra
+// rise so the disc does not spend the flight above the window.
+export function downloadPath(origin: Point, destination: Point, detached = false) {
+  const fall = destination.y - origin.y
+  const speed = (gravity * airtime) / 2 - fall / airtime
+  const rise = Math.max(90, Math.min(origin.y - 24, Math.max(0, speed) ** 2 / (2 * gravity)))
+  const apex = Math.sqrt((2 * rise) / gravity)
+  const end = apex + Math.sqrt((2 * (rise + fall)) / gravity)
+  const peak = detached ? 44 : 48
   function frame(ms: number) {
     const t = Math.max(0, Math.min(end, ms / 1000))
     const ascent = Math.min(1, t / apex)
     const descent = Math.max(0, (t - apex) / (end - apex))
     return {
       x: origin.x + ((destination.x - origin.x) * t) / end,
-      y: origin.y - launchHeight + (gravity * (t - apex) ** 2) / 2,
-      diameter: 32 + 16 * ascent - 48 * descent,
+      y: origin.y - rise + (gravity * (t - apex) ** 2) / 2,
+      diameter: 32 + (peak - 32) * ascent - (peak - (detached ? 21 : 10)) * descent,
       opacity: ascent,
       angle: -45 * Math.max(0, 1 - (2 * t) / end),
     }
@@ -52,10 +58,39 @@ export function downloadPath(origin: Point, destination: Point) {
   return { apex: apex * 1000, duration: end * 1000, frame }
 }
 
+// Offsets from the floating Library button’s centre, sampled at 30 Hz.
+// The incoming arrow drops below the box and rebounds onto its corner.
+const rebound = [
+  [0, 0],
+  [-7, 20],
+  [-10, 31],
+  [-13, 35],
+  [-10, 31],
+  [-4, 21],
+  [2, 12],
+  [7, 3],
+  [11, -6],
+  [14, -11],
+  [16, -15],
+  [17, -17],
+  [18, -18],
+]
 export function flightGeometry(source: Point, width: number, height: number, hidden = false) {
-  const end = { x: hidden ? 18 : 33, y: height - 37 }
+  const target = hidden ? { x: 53, y: height - 53 } : { x: 33, y: height - 37 }
   const start = { x: Math.max(0, Math.min(source.x, width)), y: Math.max(0, Math.min(source.y, height)) }
-  return { ...downloadPath(start, end), start, end }
+  const path = downloadPath(start, target, hidden)
+  if (!hidden) return { ...path, start, end: target }
+  const end = { x: target.x + 18, y: target.y - 18 }
+  const arrival = path.frame(path.duration)
+  function frame(ms: number) {
+    if (ms <= path.duration) return path.frame(ms)
+    const position = Math.min(rebound.length - 1, (ms - path.duration) * 0.03)
+    const index = Math.min(rebound.length - 2, Math.floor(position))
+    const offset = (axis: number) =>
+      rebound[index][axis] + (rebound[index + 1][axis] - rebound[index][axis]) * (position - index)
+    return { ...arrival, x: target.x + offset(0), y: target.y + offset(1) }
+  }
+  return { ...path, frame, start, end, duration: path.duration + (rebound.length - 1) / 0.03 }
 }
 
 export function trayClock(started: number, now = Date.now(), locale?: string) {
