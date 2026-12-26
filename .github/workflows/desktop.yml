@@ -352,15 +352,15 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check extension worker drawings, search targets and the single Space sidebar
+      - name: Check website questions, Pin to, Calendar actions and unnamed Spaces
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test extensionButtons.spec.ts pageDialogs.spec.ts extensionTabs.spec.ts extensionPins.spec.ts appPreview.spec.ts spaceMenu.spec.ts \
-            -g 'extensionButtons.spec.ts|pageDialogs.spec.ts|extension searches|another Profile|default and can reset|dynamic popup|chrome.action.openPopup|Site Control|the Calendar grid|single unnamed' \
+          node_modules/.bin/playwright test commandSpaces.spec.ts pageDialogs.spec.ts command.spec.ts appPreview.spec.ts spaceMenu.spec.ts \
+            -g 'commandSpaces.spec.ts|pageDialogs.spec.ts|folder commands|the Calendar grid|Join Meeting opens|single unnamed' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
