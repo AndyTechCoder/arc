@@ -762,7 +762,7 @@ function Receipt({
         <button disabled={busy} onClick={() => follow('easels')}>
           <BookOpen size={17} />
           <span>
-            Import Easels…<small>Choose the ZIP or JSON you saved from Arc</small>
+            Import Easels…<small>Choose a ZIP, folder or individual board</small>
           </span>
           <ChevronRight size={14} />
         </button>
@@ -1392,6 +1392,7 @@ export function SwitchArc() {
                     {doc.title}
                     <small>
                       {description} · {quantity(doc.objects.length, 'object')}
+                      {boards.selection.recovered?.includes(doc.id) && ' · From HTML'}
                     </small>
                   </span>
                   <select

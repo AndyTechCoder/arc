@@ -481,3 +481,63 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
   await d.ready('Italian Gardens')
   expect(await d.guest('location.href')).toBe(d.url + 'next')
 })
+
+function viewer(doc: unknown) {
+  return (
+    '<!doctype html><main id="easel"></main><script id="easel-data" type="application/json">' +
+    JSON.stringify(doc) +
+    '</script><script>window.arc.request("command",{id:"newTab"})</script>'
+  )
+}
+
+test('an unzipped Arc collection reads each board once, recovers a viewer and skips linked folders', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const folder = join(d.profile, 'Exported Easels')
+  const png = await picture(d)
+  const data = board(d.url)
+  for (const name of ['One', 'Two', 'Three', 'Outside']) {
+    const dir = name === 'Outside' ? join(d.profile, name) : join(folder, name)
+    await mkdir(join(dir, 'images'), { recursive: true })
+    await writeFile(join(dir, 'images', 'postcard.png'), png)
+    await writeFile(join(dir, 'index.html'), viewer({ ...data, title: name + ' viewer' }))
+  }
+  await writeFile(join(folder, 'index.html'), '<html>Browse this collection</html>')
+  await writeFile(join(folder, 'One', 'easel.json'), JSON.stringify({ ...data, title: 'One' }))
+  await writeFile(join(folder, 'Two', 'easel.json'), '{')
+  await symlink(join(d.profile, 'Outside'), join(folder, 'Alias'))
+  await choose(d, folder, '')
+  await expect(d.page.getByRole('status')).toHaveText('3 Easels imported · 2 recovered from HTML')
+  await expect(d.page.locator('.document-tile')).toHaveCount(3)
+  const docs = await saved(d)
+  expect(docs.map((doc) => doc.title).sort()).toEqual(['One', 'Three viewer', 'Two viewer'])
+  for (const doc of docs) {
+    // These boards were renamed after adding their first heading. It
+    // remains an independent text item, not the document title.
+    expect(doc.objects[0]).toMatchObject({ kind: 'text', text: 'Venice in May' })
+    const image = doc.objects.find((item) => item.kind === 'image')?.href
+    expect(image).toMatch(/^arc-media:\/\//)
+    expect(doc.objects.find((item) => item.kind === 'link')?.image).toBe(image)
+  }
+  await expect(d.page.getByRole('combobox')).toHaveCount(0)
+})
+
+test('a single exported HTML board restores editable contents and only its adjacent named artwork', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const dir = join(d.profile, 'A saved page')
+  await mkdir(join(dir, 'images'), { recursive: true })
+  const file = join(dir, 'index.html')
+  await writeFile(file, viewer(board(d.url)))
+  await writeFile(join(dir, 'images', 'postcard.png'), await picture(d))
+  await choose(d, file, '')
+  await expect(d.page.getByRole('status')).toHaveText('1 Easel imported · 1 recovered from HTML')
+  const [doc] = await saved(d)
+  expect(doc.title).toBe('Venice in May')
+  expect(doc.objects.map((o) => o.kind)).toEqual(['image', 'ellipse', 'text', 'link'])
+  expect(doc.objects[0].href).toMatch(/^arc-media:\/\//)
+  await d.page.locator('.document-tile').click()
+  await expect(d.page.getByLabel('Easel canvas')).toBeVisible()
+})

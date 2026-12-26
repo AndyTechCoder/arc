@@ -413,11 +413,19 @@ test('the official collection picker reconnects board positions and imports a se
       'My export/Board/easel.json': strToU8(
         JSON.stringify({ title: 'Moodboard', easelID: 'sample-board', objects: [] }),
       ),
-      'My export/Calendar/easel.json': strToU8(JSON.stringify({ title: 'Work plan', objects: [] })),
+      'My export/Calendar/index.html': strToU8(
+        '<script id="easel-data" type="application/json">{"title":"Work plan","objects":[]}</script>',
+      ),
     }),
   )
   await folderPicker(d, zip)
   await report.getByRole('button', { name: /Import Easels/ }).click()
+  await expect(report.locator('.switch-easel').filter({ hasText: 'Work plan' })).toContainText(
+    'From HTML',
+  )
+  await expect(report.locator('.switch-easel').filter({ hasText: 'Moodboard' })).not.toContainText(
+    'From HTML',
+  )
   const select = report.getByLabel('Profile for Moodboard')
   await expect(select).toHaveValue('')
   await select.selectOption({ label: 'Home · Default' })

@@ -258,3 +258,61 @@ test('browser, video and unsupported players retain addresses and sizes through 
     board = json(portableBoard(board, new Map())).documents[0]
   }
 })
+
+test('ZIP recovery prefers intact boards, uses the inert viewer data and keeps picture paths local to each board', () => {
+  const image = { frame, content: { type: 'image', src: 'images/local.png' } }
+  const page = (name: string) =>
+    strToU8(
+      '<!doctype html><script id="easel-data" type="application/json">' +
+        JSON.stringify({ title: name, objects: [image] }) +
+        '</script><script src="unused.js"></script>',
+    )
+  const result = zip({
+    'index.html': strToU8('Collection'),
+    'A/easel.json': encoded({ title: 'Original', objects: [] }),
+    'A/index.html': page('Outdated'),
+    'B/easel.json': strToU8('{"objects":'),
+    'B/index.html': page('Recovered'),
+    'B/images/local.png': new Uint8Array([5]),
+    'C/index.html': page('Viewer only'),
+    'C/images/local.png': new Uint8Array([9]),
+    'D/other.html': page('Unused'),
+    '../index.html': page('No'),
+  })
+  assert.deepEqual(
+    result.documents.map((d) => d.title),
+    ['Original', 'Recovered', 'Viewer only'],
+  )
+  assert.deepEqual(
+    result.recovered,
+    result.documents.slice(1).map((d) => d.id),
+  )
+  assert.deepEqual(
+    result.documents.slice(1).map((d) => d.objects[0].href),
+    ['picture:0', 'picture:1'],
+  )
+  assert.deepEqual(
+    result.images.map((b) => b[0]),
+    [5, 9],
+  )
+  assert.equal(result.skipped, 0)
+})
+
+test('viewer recovery needs exactly one Arc JSON data block and never treats executable scripts as boards', () => {
+  const obj = '{"title":"Test","objects":[]}'
+  const element = '<script id="easel-data" type="application/json">' + obj + '</script>'
+  for (const markup of [
+    obj,
+    element + element,
+    element.replace('application/json', 'text/javascript'),
+    element.replace('easel-data', 'data'),
+    element.replace('</script>', ''),
+    element.replace(obj, '{"title":"Test"}'),
+    element.replace(obj, 'throw Error("Not JSON")'),
+  ])
+    assert.throws(() => zip({ 'Board/index.html': strToU8(markup) }), /No readable Easels/)
+  assert.throws(
+    () => zip({ 'A/index.html': strToU8(element), 'A/INDEX.HTML': strToU8(element) }),
+    /Duplicate/,
+  )
+})
