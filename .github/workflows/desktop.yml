@@ -347,7 +347,15 @@ jobs:
         run: |
           check="$(mktemp -d)/check"
           xcrun clang -fobjc-arc -framework AppKit tests/mac/checkAlert.m -o "$check"
-          "$check"
+          RUN_PANEL=true "$check" || echo 'NSPanel did not close'
+          "$check" &
+          alert=$!
+          sleep 4
+          if kill -0 "$alert" 2>/dev/null; then
+            sample "$alert" 1 10 -file "$check.txt" || true
+            grep -A44 'Call graph:' "$check.txt" | cut -c1-150 | head -45
+          fi
+          wait "$alert"
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.

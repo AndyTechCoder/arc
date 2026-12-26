@@ -21,24 +21,51 @@ int main() {
     [owner makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(),^{
+      if (getenv("RUN_PANEL")) {
+        NSLog(@"Opening NSPanel");
+        NSPanel *panel=[[NSPanel alloc] initWithContentRect:NSMakeRect(0,0,320,215) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+        panel.releasedWhenClosed=NO;
+        NSLog(@"making button");
+        NSButton *btn=[NSButton buttonWithTitle:@"OK" target:nil action:nil];
+        btn.frame=NSMakeRect(95,18,130,32);
+        btn.keyEquivalent=@"\r";
+        [panel.contentView addSubview:btn];
+        NSLog(@"making field");
+        NSTextField *f=[[NSTextField alloc] initWithFrame:NSMakeRect(20,60,280,24)];
+        [panel.contentView addSubview:f];
+        NSLog(@"attaching panel");
+        [owner beginSheet:panel completionHandler:^(NSModalResponse result) { NSLog(@"OK %ld",(long)result); exit(0); }];
+        [panel makeFirstResponder:f];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+          NSLog(@"Panel visible=%d key=%d field=%d",panel.visible,panel.keyWindow,!!f.currentEditor);
+          [owner endSheet:panel returnCode:NSModalResponseOK];
+        });
+        return;
+      }
       NSLog(@"Opening NSAlert");
       NSAlert *alert = [[NSAlert alloc] init];
+      NSLog(@"setting alert style");
       alert.alertStyle = NSAlertStyleInformational;
       alert.messageText = @"https://example.test says";
+      NSLog(@"Adding buttons");
       NSButton *accept = [alert addButtonWithTitle:@"OK"];
       accept.identifier = @"AcceptAnswer";
       NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
       cancel.identifier = @"CancelAnswer";
       cancel.keyEquivalent = @"\e";
+      NSLog(@"Adding checkbox");
       alert.showsSuppressionButton = YES;
       alert.suppressionButton.title = @"Prevent this page from asking again";
+      NSLog(@"Adding input");
       NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0,0,280,24)];
       field.identifier = @"ArcSiteResponse";
       field.stringValue = @"Roma";
       field.target = accept;
       field.action = @selector(performClick:);
       alert.informativeText = @"Where to next?";
+      NSLog(@"Adding accessory");
       alert.accessoryView = field;
+      NSLog(@"Getting window");
       alert.window.initialFirstResponder = field;
       NSLog(@"Beginning sheet");
       [alert beginSheetModalForWindow:owner completionHandler:^(NSModalResponse result) {
