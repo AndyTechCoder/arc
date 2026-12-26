@@ -82,6 +82,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   warnBeforeProfileMove: 'Warn before moving tabs between Profiles',
   littleArc: 'Open external links in Little Arc',
   pictureInPicture: 'Automatic Picture in Picture',
+  pictureOnAppSwitch: 'Picture in Picture over other apps',
   videoPosition: 'Mini Video Player',
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',

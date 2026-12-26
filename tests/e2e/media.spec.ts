@@ -3,6 +3,7 @@ import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
 import { windowPixel } from './windowCapture'
+import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
@@ -356,6 +357,105 @@ async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure') {
   await expect.poll(() => d.guest('window.movie.videoWidth')).toBe(300)
 }
 
+async function openWindowVideo(d: Desktop) {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/system')
+  const auto = p.getByRole('switch', { name: 'Enable Picture in Picture when you leave a video tab' })
+  const over = p.getByRole('switch', { name: 'Use Picture in Picture over other apps' })
+  await expect(over).toHaveAttribute('aria-checked', 'false')
+  await auto.click()
+  await expect(over).toBeDisabled()
+  await auto.click()
+  await over.click()
+  await expect(over).toHaveAttribute('aria-checked', 'true')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  // Make real encoded video. Live capture streams use a different policy.
+  const movie = await movieFixture(p, 800)
+  await d.guest(`(async()=>{
+    const video = window.movie = document.createElement('video')
+    video.muted = video.loop = video.controls = true
+    video.src = URL.createObjectURL(new Blob([new Uint8Array(${JSON.stringify(movie)})], {type:'video/webm'}))
+    document.body.appendChild(video)
+    await video.play()
+    window.entries = 0
+    video.addEventListener('enterpictureinpicture', () => ++entries)
+    return true
+  })()`)
+  await expect.poll(() => d.guest('movie.currentTime')).toBeGreaterThan(0.35)
+  const id = await p
+    .locator('.page-frame.active webview')
+    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
+  const floating = () =>
+    d.app.evaluate(
+      ({ webContents }, id) =>
+        webContents.fromId(id)!.executeJavaScript('document.pictureInPictureElement === movie'),
+      id,
+    )
+  const win = await d.app.browserWindow(p)
+  return { win, floating }
+}
+
+test('window Picture in Picture follows a hidden video and leaves a manual player alone', async ({
+  desktop: d,
+}) => {
+  const { win, floating } = await openWindowVideo(d)
+  try {
+    await win.evaluate((w) => {
+      w.hide()
+      w.show()
+    })
+    await d.page.waitForTimeout(425)
+    expect(await d.guest('entries')).toBe(0)
+    await win.evaluate((w) => w.hide())
+    await expect.poll(floating).toBe(true)
+    await win.evaluate((w) => w.show())
+    await expect.poll(floating).toBe(false)
+    expect(await d.guest('movie.paused')).toBe(false)
+    await d.guest('movie.requestPictureInPicture().then(()=>true)')
+    await win.evaluate((w) => w.hide())
+    await d.page.waitForTimeout(450)
+    await win.evaluate((w) => w.show())
+    await d.page.waitForTimeout(350)
+    expect(await floating()).toBe(true)
+    expect(await d.guest('entries')).toBe(2)
+    await d.guest('document.exitPictureInPicture().then(()=>true)')
+    await d.guest('movie.pause()')
+    await win.evaluate((w) => w.hide())
+    await d.page.waitForTimeout(500)
+    expect(await floating()).toBe(false)
+  } finally {
+    await win.evaluate((w) => w.show())
+    await win.dispose()
+  }
+})
+
+test('window Picture in Picture excludes a live capture even with automatic entry enabled', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'replace', path: ['settings', 'pictureOnAppSwitch'], value: true },
+    ])
+  })
+  await expect.poll(async () => (await d.snapshot()).settings.pictureOnAppSwitch).toBe(true)
+  await d.guest(
+    "window.entries=0; movie.addEventListener('enterpictureinpicture', () => ++entries);true",
+  )
+  const win = await d.app.browserWindow(d.page)
+  await win.evaluate((w) => w.hide())
+  await d.page.waitForTimeout(600)
+  await win.evaluate((w) => w.show())
+  await win.dispose()
+  expect(await d.guest('entries')).toBe(0)
+  expect(await d.guest('movie.paused')).toBe(false)
+  await start(d)
+  await expect.poll(() => inPicture(d)).toBe(true)
+})
+
 test('picture in picture follows a video two same-origin frames deep and comes back inline', async ({
   desktop: d,
 }) => {
@@ -581,6 +681,44 @@ test('the Command Bar and Extensions menu share the current video’s Picture in
 })
 
 if (process.platform === 'darwin') {
+  test('window Picture in Picture waits for full Mac occlusion and exits when part of the window returns', async ({
+    desktop: d,
+  }) => {
+    const { win, floating } = await openWindowVideo(d)
+    const bounds = await win.evaluate((w) => w.getBounds())
+    const cover = await d.app.evaluateHandle(({ BaseWindow }, bounds) => {
+      const w = new BaseWindow({
+        ...bounds,
+        width: 240,
+        height: 128,
+        frame: false,
+        roundedCorners: false,
+        show: false,
+        backgroundColor: '#f0f0f0',
+      })
+      w.show()
+      w.focus()
+      return w
+    }, bounds)
+    try {
+      await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
+      await d.page.waitForTimeout(500)
+      expect(await floating()).toBe(false)
+      await cover.evaluate((w, rect) => w.setBounds(rect), bounds)
+      await expect.poll(floating).toBe(true)
+      expect(await win.evaluate((w) => w.isFocused())).toBe(false)
+      await cover.evaluate((w) => w.setSize(300, 240))
+      await expect.poll(floating).toBe(false)
+      expect(await win.evaluate((w) => w.isFocused())).toBe(false)
+      expect(await d.guest('entries')).toBe(1)
+      expect(await d.guest('movie.paused')).toBe(false)
+    } finally {
+      await cover.evaluate((w) => w.destroy())
+      await cover.dispose()
+      await win.dispose()
+    }
+  })
+
   for (const reduced of [false, true]) {
     const action = reduced ? 'skip travel with Reduce Motion' : 'travel with the live window'
     test(
@@ -785,6 +923,7 @@ if (process.platform === 'darwin') {
           level: number
           parent: number
           shadow: boolean
+          nonactivating: boolean
           x: number
           y: number
           width: number
@@ -816,6 +955,7 @@ if (process.platform === 'darwin') {
     console.log('Video window geometry', JSON.stringify(visible))
     const child = visible.find((row) => row.id === id)!
     const parent = visible.find((row) => row.id === child.parent)!
+    expect(child.nonactivating).toBe(true)
     expect(parent.level).toBe(3)
     expect(parent.width).toBeGreaterThanOrEqual(224)
     expect(parent.height).toBeGreaterThanOrEqual(126)

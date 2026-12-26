@@ -74,7 +74,7 @@ export function Switch({
   )
 }
 type Flag = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences]
-export function Setting({ name, ...props }: RowProps & { name: Flag }) {
+export function Setting({ name, ...props }: RowProps & { name: Flag; disabled?: boolean }) {
   const value = useUI((s) => s.data.settings[name])
   return <Switch {...props} value={value} change={(next) => preference(name, next)} />
 }

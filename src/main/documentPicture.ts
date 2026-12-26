@@ -25,6 +25,10 @@ type Call = {
 const calls = new WeakMap<WebContents, Call>()
 let active: Panel | undefined
 
+export function callInProgress(guest: WebContents) {
+  return !!active || !!calls.get(guest)?.live
+}
+
 // Permission alone is insufficient. A tab also needs a live microphone or
 // camera and an installed Media Session handler. Never synthesize transient
 // activation in the website just to let it show its own call controls.

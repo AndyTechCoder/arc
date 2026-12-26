@@ -2339,6 +2339,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   writeFileSync(
     join(root, 'company.thebrowser.Browser.plist'),
     `<plist version="1.0"><dict>
+  <key>autoPIPOnAppSwitchDisabled</key><false/>
   <key>gptSiteSearchEnabled</key><true/>
   <key>arcMaxAutoOptInEnabled</key><true/>
   <key>disableShiftClickToOpenLinksInModal</key><true/>
@@ -2353,6 +2354,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   assert.deepEqual(src.preview.optional, {
     values: {
       chatGPT: true,
+      pictureOnAppSwitch: true,
       maxAutoOptIn: true,
       shiftPeek: false,
       shareTheme: true,
@@ -2374,11 +2376,17 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   const bundle = prepareSwitch(src, {
     ...base,
     categories: [],
-    optional: ['shareTheme', 'chatGPT', 'shiftPeek'],
+    optional: ['shareTheme', 'chatGPT', 'shiftPeek', 'pictureOnAppSwitch'],
   })
-  assert.deepEqual(bundle.settings, { shareTheme: true, chatGPT: true, shiftPeek: false })
+  assert.deepEqual(bundle.settings, {
+    shareTheme: true,
+    chatGPT: true,
+    shiftPeek: false,
+    pictureOnAppSwitch: true,
+  })
   const merged = combine(store.data, bundle)
   assert.equal(merged.settings.shareTheme, true)
+  assert.equal(merged.settings.pictureOnAppSwitch, true)
   assert.equal(merged.settings.shiftPeek, false)
   assert.equal(merged.settings.chatGPT, true)
   assert.equal(merged.settings.maxAutoOptIn, false)

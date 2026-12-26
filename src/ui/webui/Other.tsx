@@ -305,6 +305,12 @@ export function Other(props: SectionProps) {
             label="Enable Picture in Picture when you leave a video tab"
             name="pictureInPicture"
           />
+          <Setting
+            label="Use Picture in Picture over other apps"
+            detail="Keep a playing video in view when you hide, cover or minimize its window."
+            name="pictureOnAppSwitch"
+            disabled={!prefs.pictureInPicture}
+          />
           <Jump label="Show Arc data folder" action={() => execute('revealData')} />
         </Group>
       )

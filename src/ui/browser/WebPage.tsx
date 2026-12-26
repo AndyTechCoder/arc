@@ -561,6 +561,11 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   // A paused session can stay in a card once it has reached the shelf.
   // Visiting the tab retires that card until playback starts again.
   const media = runtime?.media
+  const windowVideo = media?.pip
+    ? 'floating'
+    : settings.pictureOnAppSwitch && media?.playing && media.video && !media.call
+      ? 'playing'
+      : undefined
   useLayoutEffect(() => {
     if (!media || !visible) return
     const wait = media.playing && media.video && !media.call && !media.pip && autoPip
@@ -692,6 +697,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       peek: settings.peek,
       shiftPeek: settings.shiftPeek,
       autoPip,
+      windowVideo,
       visible,
       active,
       muted,
@@ -735,7 +741,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     hoverCards,
     little,
     settings.shiftPeek,
+    settings.pictureOnAppSwitch,
     autoPip,
+    windowVideo,
     pinned,
     peekPage,
     confirmingPeek,

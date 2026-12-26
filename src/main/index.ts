@@ -3,6 +3,7 @@ import { grantFile } from './localDocuments'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
+import { observeWindowPicture } from './windowPicture'
 import { startSidebarSync, syncFocusChanged } from './sync/service'
 import { nativeMode } from './nativePage'
 import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
@@ -386,6 +387,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   windows.set(id, ctx)
   windowSession.track(ctx)
   if (little) observeLittle(ctx)
+  if (mode === 'browser') observeWindowPicture(ctx)
   if (isPrivate) {
     const owner = recentBrowser()
     if (owner)

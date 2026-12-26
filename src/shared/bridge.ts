@@ -509,6 +509,7 @@ export interface Requests {
       language?: { document: string; code: string }
       retry?: string
       autoPip: boolean
+      windowVideo?: 'playing' | 'floating'
       visible: boolean
       active: boolean
       muted?: boolean

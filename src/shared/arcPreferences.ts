@@ -5,6 +5,7 @@ export const arcSwitches = [
   ['shiftPeek', 'shiftClickModalEntryPointEnabled'],
   ['optionLittle', 'optionCommandClickLittleArcEntryPointEnabled'],
   ['globalLittle', 'globalLittleBrowserHotkeyEnabled'],
+  ['pictureOnAppSwitch', 'autoPIPOnAppSwitchDisabled', true],
   ['tidyTabs', 'tidyTabsEnabled'],
   ['tidyTitles', 'renamePinnedTabsEnabled'],
   ['tidyDownloads', 'renameDownloadsEnabled'],
@@ -13,7 +14,7 @@ export const arcSwitches = [
   ['chatGPT', 'gptSiteSearchEnabled'],
   ['maxAutoOptIn', 'arcMaxAutoOptInEnabled'],
   ['shareTheme', 'themeToCSSSharingAllowed'],
-] as const satisfies readonly [keyof Preferences, string][]
+] as const satisfies readonly [keyof Preferences, string, boolean?][]
 
 export type ArcSwitch = (typeof arcSwitches)[number][0]
 export type ArcSwitches = Partial<Pick<Preferences, ArcSwitch>>
@@ -37,7 +38,8 @@ export function needsReview(key: ArcSwitch, enabled: boolean, inferredShift: boo
 export function suggestedSwitches(current: Preferences, preview: ArcSettingsPreview) {
   return switchChanges(current, preview.values).filter((key) => {
     // Don't opt people into network requests, automatic renaming or a
-    // system-wide shortcut based on an old file. Always ask about guesses.
+    // system-wide shortcut or showing video over other apps based on an
+    // old file. Always ask about guesses.
     return !needsReview(key, !!preview.values[key], preview.inferredShift)
   })
 }

@@ -48,6 +48,22 @@ test('binary preferences keep only matching top-level Booleans and favor explici
   assert.deepEqual(suggestedSwitches(defaults(), { ticket: '', ...fallback }), [])
 })
 
+test('the app switching preference is inverted, opt-in and separate from automatic tab entry', () => {
+  const key = '<key>autoPIPOnAppSwitchDisabled</key>'
+  const off = readArcPreferences(plist(key + '<true/>'))
+  assert.deepEqual(off.values, { pictureOnAppSwitch: false })
+  const on = readArcPreferences(
+    plist(key + '<false/><key>autoPictureInPictureOnWindowOccluded</key><false/>'),
+  )
+  assert.deepEqual(on.values, { pictureOnAppSwitch: true })
+  assert.deepEqual(suggestedSwitches(defaults(), { ticket: '', ...on }), [])
+  assert.deepEqual(
+    suggestedSwitches({ ...defaults(), pictureOnAppSwitch: true }, { ticket: '', ...off }),
+    ['pictureOnAppSwitch'],
+  )
+  assert.deepEqual(readArcPreferences(plist(key + '<integer>0</integer>')).values, {})
+})
+
 test('XML ignores absent, nested and non-Boolean switches and unknown names including special property names', () => {
   const data = plist(`
     <key>account</key><string>Personal data</string>
