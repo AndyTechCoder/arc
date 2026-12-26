@@ -26,6 +26,8 @@ import { littleBounds, observeLittle, openLittle } from './littleWindow'
 import { LittleShortcut } from './littleShortcut'
 import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
+import { incomingEmail } from '../shared/appLinks'
+import { receiveEmail } from './incomingMail'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
 import { maxDisabledByPolicy } from './maxPolicy'
@@ -181,11 +183,13 @@ async function externalFile(path: string) {
 }
 
 function external(url: string) {
-  if (!webURL(url)) return
+  const mail = /^mailto:/i.test(url) ? incomingEmail(url) : undefined
+  if (!mail && !webURL(url)) return
   if (!workspace) {
-    pending.push(url)
+    if (!mail || pending.length < 8) pending.push(url)
     return
   }
+  if (mail) return receiveEmail(mainBrowser(), mail)
   const data = workspace.data
   const destination = linkDestination(data, url, true)
   if (!destination) {

@@ -28,6 +28,10 @@ protocols:
       - http
       - https
 mac:
+  protocols:
+    - name: Email Address URL
+      schemes:
+        - mailto
   category: public.app-category.productivity
   icon: dist/icon.icns
   identity: "-"

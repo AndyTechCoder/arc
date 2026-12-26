@@ -1964,3 +1964,9 @@ In the [Mac light Profiles pane](https://raw.githubusercontent.com/kKr1Xx/cra/pr
 ### 0.39.0 · XHTML in Finder
 
 Arc 1.178.2 declares PDF, HTML and XHTML as Viewer types in its Mac Info.plist. The installer check reads all three type identifiers from the mounted app. Opening .xht or .xhtml uses Chromium’s XML parser and the same per-document isolation as a selected HTML file. The transfer retains a filename until the user chooses the corresponding file.
+
+### 0.39.0 · Email links from other apps
+
+The Mac bundle declares **Email Address URL** for `mailto`. The English permission text reads “Make %@ your default mail app?” The first website registration uses the host in this question and explains its Profile scope. macOS still owns the system default.
+
+The incoming link confirmation is a local privacy choice. It checks the website again in both processes before opening a tab, can offer the system Mail composer when no handler is enabled and rejects attachment directives. The browser tests simulate the OS boundary with an ordinary loopback site. They check two successive requests, a revoked handler and cancellation without launching a real mail client.

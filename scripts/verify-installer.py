@@ -35,6 +35,12 @@ if __name__ == "__main__":
     app = mount / "Arc Rebuilt.app"
     assert app.is_dir()
     info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+    schemes = {
+        scheme
+        for item in info["CFBundleURLTypes"]
+        for scheme in item.get("CFBundleURLSchemes", [])
+    }
+    assert {"http", "https", "mailto"} <= schemes, schemes
     supported = {
         uti
         for item in info["CFBundleDocumentTypes"]

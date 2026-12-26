@@ -35,7 +35,11 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
   if (protocol) {
     const previous =
       protocol.previous && protocol.previous !== host ? ' instead of ' + protocol.previous : ''
-    const title = 'Allow ' + host + ' to open all ' + label + ' links' + previous + '?'
+    const email = protocol.scheme === 'mailto'
+    const title =
+      email && !previous
+        ? 'Make ' + host + ' your default mail app?'
+        : 'Allow ' + host + ' to open all ' + label + ' links' + previous + '?'
     return (
       <section className="permission protocol-handler" role="dialog" aria-label={title}>
         <div className="permission-question">
@@ -44,6 +48,7 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
           </span>
           <h3>{title}</h3>
         </div>
+        {email && <p className="permission-hint">Only for email links in this Profile.</p>}
         <div className="permission-actions">
           <button className="grant" onClick={() => answer(true, true)}>
             Allow

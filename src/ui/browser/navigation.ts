@@ -49,6 +49,7 @@ import {
   separateSavedTab,
 } from '../../shared/workspace'
 import { localFile } from '../../shared/localFile'
+import { defaultHandler } from '../../shared/protocolHandlers'
 import { extensionDocumentKey } from '../../shared/extensionOptions'
 import {
   displayURL,
@@ -917,6 +918,16 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     return
   const state = get()
   const { space, profile, page } = current(state)
+  if (
+    msg.email &&
+    (state.options.mode !== 'browser' ||
+      msg.spaceId !== space.id ||
+      msg.email.profileId !== profile.id ||
+      defaultHandler(profile, 'mailto')?.url !== msg.email.template)
+  ) {
+    toast('Your email settings changed. Open the link again.')
+    return
+  }
   const destination: Position = { spaceId: msg.spaceId ?? space.id, zone: 'today' }
   const sourceId =
     msg.id === undefined

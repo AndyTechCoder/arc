@@ -238,6 +238,8 @@ Clicking a matching link sends the whole address to the selected website. This c
 
 Open **More Settings → Privacy and security → Site settings → Protocol handlers** to switch providers, remove a site or turn handling off for the Profile. Removing the default leaves the protocol without a website until you choose another. Resetting that site's permissions removes its registrations and blocks. Incognito windows do not use or save website handlers. This setting leaves the default apps on your Mac unchanged.
 
+You can also select Arc Rebuilt as the default email reader in Mail’s General settings on a Mac. When another app opens an email link this way, check the website and Profile in the confirmation. **Open** shares the entire link with the mail website in the most recent regular browser window. Changing that website or switching Profiles while the confirmation is open cancels the request. When there’s no website selected, **Open in Mail** opens Apple Mail directly. The browser never sends the email.
+
 ### Links to other apps
 
 A click can open email, phone, text message, FaceTime, Spotify, Apple Music or iTunes Store links. **Open** passes the complete address to the default app once. The address can include recipients, a draft and other private details. The other app may handle the request immediately. **Cancel** or Escape keeps the link in the browser.
