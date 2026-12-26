@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extension keywords, gesture boundaries and Profile imports on Mac
+      - name: Check extension groups, keyword startup, update selection and Peek frames on Mac
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
@@ -393,9 +393,10 @@ jobs:
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
           node_modules/.bin/playwright test historySwipe.spec.ts handoff.spec.ts commandScope.spec.ts searchProvider.spec.ts extensionContent.spec.ts browsingData.spec.ts libraryGlyph.spec.ts \
-            nativePages.spec.ts bookmarks.spec.ts extensionOmnibox.spec.ts member.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts \
-            commandPaint.spec.ts downloadProgress.spec.ts downloads.spec.ts siteDetails.spec.ts extensionDownloads.spec.ts \
-            -g 'historySwipe.spec.ts|handoff.spec.ts|commandScope.spec.ts|searchProvider.spec.ts|extensionContent.spec.ts|browsingData.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|bookmarks.spec.ts|extensionOmnibox.spec.ts|member.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|last Space fills|narrow sidebar|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives' \
+            nativePages.spec.ts bookmarks.spec.ts extensionOmnibox.spec.ts member.spec.ts extensionGroups.spec.ts todayGroups.spec.ts updates.spec.ts \
+            arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts commandPaint.spec.ts downloadProgress.spec.ts downloads.spec.ts siteDetails.spec.ts \
+            extensionDownloads.spec.ts commandEditing.spec.ts extensionTabs.spec.ts \
+            -g 'historySwipe.spec.ts|handoff.spec.ts|commandScope.spec.ts|searchProvider.spec.ts|extensionContent.spec.ts|browsingData.spec.ts|libraryGlyph.spec.ts|nativePages.spec.ts|bookmarks.spec.ts|extensionOmnibox.spec.ts|member.spec.ts|extensionGroups.spec.ts|todayGroups.spec.ts|updates.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|Switch shows the saved membership|last Space fills|narrow sidebar|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives|Delete Suggestion|worker highlights a split|tabs.move keeps|while another Profile|options_ui open_in_tab' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
