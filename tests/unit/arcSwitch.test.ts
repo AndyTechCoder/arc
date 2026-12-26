@@ -2139,3 +2139,62 @@ test('Library page decoding limits accepted names and leaves conflicting choices
   assert.equal(plan.device.libraryPage, undefined)
   assert.ok(plan.preview.problems.some((s) => s.includes('different Library pages')))
 })
+
+test('Switch previews only recorded Portrait Capture choices and merges them into the latest controls at commit', (t) => {
+  const { root, read, store } = fixture(t)
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+    <key>portraitCaptureBackground</key><integer>2</integer>
+    <key>portraitCaptureHidesWatermark</key><false/>
+  </dict></plist>`,
+  )
+  const plan = read()
+  assert.ok(plan.preview.settings.includes('Portrait Capture · Desktop Wallpaper, Watermark on'))
+  const stage = (apply: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: apply ? ['preferences'] : [],
+      reopen: false,
+    })
+  const keep = stage(false)
+  const apply = stage(true)
+  store.data.settings.portrait = { mode: 'color', value: 0.62, watermark: false }
+  const current = store.data.settings.portrait
+  assert.deepEqual(combine(store.data, keep).settings.portrait, current)
+  assert.equal(keep.report.counts.preferences, undefined)
+  assert.deepEqual(combine(store.data, apply).settings.portrait, {
+    mode: 'wallpaper',
+    value: 0.62,
+    watermark: true,
+  })
+  assert.equal(apply.report.counts.preferences, plan.preview.settings.length)
+  assert.deepEqual(current, { mode: 'color', value: 0.62, watermark: false })
+})
+
+test('Portrait Capture rejects malformed keys independently and preserves both endpoints of the color slider', () => {
+  const decode = (mode: string, value: string, hidden: string) =>
+    decodePreferences(
+      Buffer.from(`<plist version="1.0"><dict>
+      <key>portraitCaptureBackground</key>${mode}
+      <key>portraitCaptureColorPercentage</key>${value}
+      <key>portraitCaptureHidesWatermark</key>${hidden}
+    </dict></plist>`),
+    ).settings.portrait
+  assert.deepEqual(decode('<integer>0</integer>', '<real>0.0</real>', '<true/>'), {
+    mode: 'site',
+    value: 0,
+    watermark: false,
+  })
+  assert.deepEqual(decode('<integer>1</integer>', '<integer>1</integer>', '<false/>'), {
+    mode: 'color',
+    value: 1,
+    watermark: true,
+  })
+  assert.deepEqual(decode('<true/>', '<real>0.2525</real>', '<string>false</string>'), { value: 0.2525 })
+  assert.deepEqual(decode('<integer>2</integer>', '<real>-0.1</real>', '<integer>0</integer>'), {
+    mode: 'wallpaper',
+  })
+  assert.equal(decode('<integer>3</integer>', '<real>50</real>', '<integer>1</integer>'), undefined)
+})

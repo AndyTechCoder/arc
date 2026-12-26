@@ -1448,3 +1448,51 @@ test('Switch restores the last Library page without granting media access, then 
   await tile('Media').click()
   await expect(d.page.getByText('Your Media in the Library')).toBeVisible()
 })
+
+test('Switch previews Portrait Capture controls and restores them in the capture popover after restart', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const raw = `<plist version="1.0"><dict>
+    <key>portraitCaptureBackground</key><integer>1</integer>
+    <key>portraitCaptureColorPercentage</key><real>0.225</real>
+    <key>portraitCaptureHidesWatermark</key><true/>
+  </dict></plist>`
+  await writeFile(plist, raw)
+  await folderPicker(d, root)
+  const p = d.page
+  await p.getByLabel('Continue', { exact: true }).click()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
+  await expect(
+    dialog.getByText('Portrait Capture · Custom Color, Color slider 22.5%, Watermark off', {
+      exact: true,
+    }),
+  ).toBeVisible()
+  expect((await d.snapshot()).settings.portrait.watermark).toBe(true)
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  expect((await d.snapshot()).settings.portrait).toEqual({
+    mode: 'color',
+    value: 0.225,
+    watermark: false,
+  })
+  expect(await readFile(plist, 'utf8')).toBe(raw)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await applicationAction(d, 'portrait')
+  const portrait = d.page.locator('.portrait')
+  await expect(portrait.getByLabel('Watermark')).toHaveAttribute('aria-pressed', 'false')
+  await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
+  await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'false')
+  await portrait.getByLabel('Use Website Color').click()
+  await expect(portrait.getByLabel('Use Website Color')).toHaveAttribute('aria-pressed', 'true')
+  await expect(portrait.getByLabel('Portrait Color')).toHaveValue('0.225')
+})

@@ -50,6 +50,9 @@ const keys = new Set<string>([
   'windowRestorationSetting',
   'currentThemeEditorPresetPage',
   'extensionSidePanelPreferredWidth',
+  'portraitCaptureBackground',
+  'portraitCaptureColorPercentage',
+  'portraitCaptureHidesWatermark',
   'currentAppIconName',
   'translateNeverHosts',
   'translateSourceLanguagesAlwaysOrNever',
@@ -90,6 +93,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   includeFavorites: 'Include Favorites in numbered shortcuts',
   ninthItem: 'Jump to ninth tab',
   captureGesture: 'Capture gesture',
+  portrait: 'Portrait Capture',
   sounds: 'Interface sounds',
   haptics: 'Haptic feedback',
   boosts: 'Enable Boosts',
@@ -114,11 +118,42 @@ const names: Partial<Record<keyof Preferences, string>> = {
   hoverCards: '5-Second Previews',
   instantLinks: 'Instant Links',
 }
-export function preferenceLabels(settings: Partial<Preferences>) {
+// Arc saves each control as it changes. A missing key says nothing about
+// the corresponding control in the destination browser.
+type SwitchPreferences = Omit<Partial<Preferences>, 'portrait'> & {
+  portrait?: Partial<Preferences['portrait']>
+}
+function portraitChoices(extra: Map<string, unknown>) {
+  const choices: Partial<Preferences['portrait']> = {}
+  const mode = extra.get('portraitCaptureBackground')
+  if (mode === 0 || mode === 1 || mode === 2)
+    choices.mode = (['site', 'color', 'wallpaper'] as const)[mode]
+  const value = extra.get('portraitCaptureColorPercentage')
+  if (typeof value === 'number' && value >= 0 && value <= 1) choices.value = value
+  const hidden = extra.get('portraitCaptureHidesWatermark')
+  if (typeof hidden === 'boolean') choices.watermark = !hidden
+  return Object.keys(choices).length ? choices : undefined
+}
+
+export function preferenceLabels(settings: SwitchPreferences) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
     if (k === 'icon' && typeof value === 'number' && appIcons[value])
       return name + ' · ' + appIcons[value].title
+    if (k === 'portrait' && settings.portrait) {
+      const { mode, value, watermark } = settings.portrait
+      const backgrounds = {
+        site: 'Website Color',
+        color: 'Custom Color',
+        wallpaper: 'Desktop Wallpaper',
+        theme: 'Space Theme',
+      }
+      const parts = []
+      if (mode) parts.push(backgrounds[mode])
+      if (value !== undefined) parts.push('Color slider ' + Math.round(value * 10000) / 100 + '%')
+      if (watermark !== undefined) parts.push(watermark ? 'Watermark on' : 'Watermark off')
+      return name + ' · ' + parts.join(', ')
+    }
     if (k === 'extensionPanelWidth') return name + ' · ' + value + ' pt'
     if ((k === 'videoPosition' || k === 'documentPosition') && value)
       return name + ' · ' + pictureDescription(value as ArcPicturePosition)
@@ -203,7 +238,9 @@ function favoritesInvitation(extra: Map<string, unknown>) {
 export function decodePreferences(bytes?: Buffer) {
   const extra = new Map<string, unknown>()
   const value = bytes && readArcPreferences(bytes, { names: keys, values: extra })
-  const settings: Partial<Preferences> = value?.values ?? {}
+  const settings: SwitchPreferences = value?.values ?? {}
+  const portrait = portraitChoices(extra)
+  if (portrait) settings.portrait = portrait
   // System-wide shortcuts and features that contact a service require
   // separate opt-in. The single-file preferences screen offers those.
   delete settings.globalLittle

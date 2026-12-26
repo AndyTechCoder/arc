@@ -500,6 +500,7 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     settings: {
       ...current.settings,
       ...settings,
+      portrait: { ...current.settings.portrait, ...settings.portrait },
       shortcuts: { ...current.settings.shortcuts },
       priorities: { ...current.settings.priorities },
     },
