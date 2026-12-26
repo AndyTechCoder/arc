@@ -10,6 +10,7 @@ import {
   offeredSlot,
   dragSpaceDirection,
   edgeHoldTime,
+  spaceIconHoldTime,
 } from '../../shared/sidebar'
 import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
 import {
@@ -20,6 +21,7 @@ import {
   locate,
   MAX_FAVORITES,
   tabById,
+  tabInSpace,
   tabsIn,
   selectTab,
 } from '../../shared/workspace'
@@ -222,6 +224,61 @@ export function dragScroll(position: (x: number, y: number) => void) {
   }
 }
 
+// Share the clock between tab lifts, link drops and Finder.
+// Keep the two hover delays distinct even if a pointer slides from the
+// sidebar edge to the icon for the same Space.
+export function dragTravel(visit: (active: Drag, spaceId: ID, icon: boolean) => void) {
+  let timer = 0
+  let edge = 0
+  let destination: ID | undefined
+  function stop() {
+    clearTimeout(timer)
+    destination = undefined
+    edge = 0
+  }
+  function track(drag: Drag, sidebar: HTMLElement, scrolling: boolean) {
+    const { data, spaceId, options } = get()
+    if (options.mode !== 'browser') return stop()
+    const index = data.spaces.findIndex((s) => s.id === spaceId)
+    const box = sidebar.getBoundingClientRect()
+    const step =
+      scrolling ||
+      drag.easel ||
+      drag.collapsedHeader ||
+      drag.split ||
+      drag.slot !== undefined ||
+      drag.y < box.top + 42 ||
+      drag.y > box.bottom - 50
+        ? 0
+        : dragSpaceDirection(drag.x, box.left, box.right, index, data.spaces.length)
+    const dot = drag.target?.spaceId
+    const next = step ? data.spaces[index + step]?.id : dot !== spaceId ? dot : undefined
+    // Holding on one edge never runs through several Spaces.
+    if (step === edge && (step || next === destination)) return
+    clearTimeout(timer)
+    edge = step
+    destination = next
+    if (!next) return
+    timer = window.setTimeout(
+      () => {
+        const now = get()
+        if (
+          now.spaceId !== spaceId ||
+          !now.drag ||
+          now.drag.external !== drag.external ||
+          !sidebar.isConnected ||
+          !now.data.spaces.some((space) => space.id === next)
+        )
+          return
+        visit(now.drag, next, !step)
+        pulse('reorder')
+      },
+      step ? edgeHoldTime : spaceIconHoldTime,
+    )
+  }
+  return { track, stop }
+}
+
 export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   if (
     e.button !== 0 ||
@@ -262,9 +319,9 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   let holdTimer = 0
   let offered: string | undefined
   const scroll = dragScroll(position)
-  let edgeTimer = 0
-  let edgeDirection = 0
   let traveled = false
+  let returnSpace = state.spaceId
+  const mayTravel = ids.every((id) => state.data.items[id]?.kind === 'tab')
   let previewing = false
   const mayTransfer =
     ['browser', 'blank'].includes(state.options.mode) &&
@@ -289,64 +346,34 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
         : null,
     ).catch(notifyError)
   }
-  function edge(drag: Drag, scroll: boolean) {
-    if (
-      !side ||
-      state.options.mode !== 'browser' ||
-      ids.some((id) => state.data.items[id]?.kind !== 'tab')
-    )
-      return
-    const box = side.getBoundingClientRect()
-    const live = get()
-    const index = live.data.spaces.findIndex((s) => s.id === live.spaceId)
-    const step =
-      scroll ||
-      drag.easel ||
-      drag.collapsedHeader ||
-      drag.split ||
-      drag.slot !== undefined ||
-      drag.y < box.top + 42 ||
-      drag.y > box.bottom - 50
-        ? 0
-        : dragSpaceDirection(drag.x, box.left, box.right, index, live.data.spaces.length)
-    if (step === edgeDirection) return
-    clearTimeout(edgeTimer)
-    edgeDirection = step
-    if (!step) return
-    edgeTimer = window.setTimeout(() => {
-      const now = get()
-      const active = now.drag
-      const destination = now.data.spaces[index + step]
-      if (!destination || !active || now.spaceId !== live.spaceId || !side.isConnected) return
-      // The row will unmount when the next Space slides in. Keep the
-      // stable sidebar as the pointer owner until drop or cancellation.
-      if (pointer.hasPointerCapture(pointerId)) {
-        side.setPointerCapture(pointerId)
-        pointer = side
+  const travel = dragTravel((active, destination, icon) => {
+    if (!side) return
+    // The row will unmount when the next Space slides in. Keep the
+    // stable sidebar as the pointer owner until drop or cancellation.
+    if (pointer.hasPointerCapture(pointerId)) {
+      side.setPointerCapture(pointerId)
+      pointer = side
+    }
+    traveled = true
+    if (icon) returnSpace = destination
+    clearTimeout(holdTimer)
+    ready = holding = undefined
+    update((s) => {
+      if (!s.drag) return
+      s.drag = {
+        ...base,
+        x: active.x,
+        y: active.y,
+        target: { zone: icon ? 'pinned' : 'today', spaceId: destination },
       }
-      traveled = true
-      clearTimeout(holdTimer)
-      ready = holding = undefined
-      update((s) => {
-        if (!s.drag) return
-        s.drag = {
-          ...base,
-          x: active.x,
-          y: active.y,
-          target: { zone: 'today', spaceId: destination.id },
-        }
-      })
-      focusSpace(destination.id, 'drag')
-      pulse('reorder')
-      // Do not run through several Spaces while the pointer is still.
-      // Leaving this band arms the next change of Space.
-    }, edgeHoldTime)
-  }
+    })
+    focusSpace(destination, 'drag')
+  })
   function position(x: number, y: number) {
     const scrolling = scroll.track(x, y)
     const drag: Drag = { ...base, x, y }
     Object.assign(drag, targetAt(drag, x, y, excluded, scrolling ? undefined : ready))
-    edge(drag, scrolling)
+    if (side && mayTravel) travel.track(drag, side, scrolling)
     const next = offeredSlot(drag)
     if (next && next !== offered) pulse('reorder')
     offered = next
@@ -401,7 +428,7 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
   function done(ev?: PointerEvent) {
     if (ev && ev.pointerId !== pointerId) return
     scroll.stop()
-    clearTimeout(edgeTimer)
+    travel.stop()
     clearTimeout(holdTimer)
     window.removeEventListener('keydown', escape, true)
     window.removeEventListener('blur', cancel)
@@ -418,11 +445,15 @@ export function beginDrag(e: ReactPointer<HTMLElement>, id: ID) {
     if (pointer.hasPointerCapture(pointerId)) pointer.releasePointerCapture(pointerId)
     if (!drag || !ev || ev.type === 'pointercancel') {
       preview()
-      if (traveled && get().spaceId !== state.spaceId) focusSpace(state.spaceId, 'drag')
-      if (pickUp && current().tab?.id === id)
+      if (traveled && get().spaceId !== returnSpace) focusSpace(returnSpace, 'drag')
+      // Escape abandons the lift. A dock choice sticks, so restore the
+      // source's selection without dragging focus back to its Space.
+      if (pickUp && get().selected[state.spaceId] === id)
         update((s) => {
-          if (original) selectTab(s.data, original, state.spaceId)
-          selectInWindow(s, original ?? null, state.spaceId)
+          const source = s.data.spaces.find((space) => space.id === state.spaceId)
+          if (!source || (original && !tabInSpace(s.data, source, original))) return
+          if (source.activeId === id) source.activeId = original ?? null
+          s.selected[source.id] = original ?? null
         })
       return
     }

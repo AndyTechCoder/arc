@@ -7,7 +7,7 @@ import {
   maxDroppedTabs,
   type DroppedDocument,
 } from '../../shared/droppedTabs'
-import { dragSpaceDirection, edgeHoldTime, offeredSlot } from '../../shared/sidebar'
+import { offeredSlot } from '../../shared/sidebar'
 import { profileFor, selectTab } from '../../shared/workspace'
 import { focusContent, focusSpace } from '../browser/navigation'
 import { pulse } from '../common/haptics'
@@ -22,7 +22,7 @@ import {
   update,
   wake,
 } from '../store'
-import { dragScroll, externalTarget, type Drag } from './drag'
+import { dragScroll, dragTravel, externalTarget } from './drag'
 
 const formats = ['text/uri-list', 'text/x-moz-url', 'text/plain'] as const
 const format = (data: DataTransfer) => formats.find((type) => data.types.includes(type))
@@ -86,18 +86,14 @@ export function watchSidebarDrops(modal: () => boolean) {
   let remote: TabPointer | undefined
   let revealed = false
   let original: ID | undefined
-  let destination: ID | undefined
-  let timer = 0
-  let edge = 0
   let offered: string | undefined
   const scroll = dragScroll(position)
 
   function clear(restore = true) {
     remote = undefined
     scroll.stop()
-    clearTimeout(timer)
-    offered = destination = undefined
-    edge = 0
+    travel.stop()
+    offered = undefined
     const origin = original
     original = undefined
     if (get().drag?.external || revealed)
@@ -135,43 +131,11 @@ export function watchSidebarDrops(modal: () => boolean) {
     )
   }
 
-  function travel(drag: Drag, sidebar: HTMLElement, scrolling: boolean) {
-    const s = get()
-    if (s.options.mode !== 'browser') return
-    const index = s.data.spaces.findIndex((space) => space.id === s.spaceId)
-    const box = sidebar.getBoundingClientRect()
-    const step =
-      scrolling ||
-      drag.slot !== undefined ||
-      drag.collapsedHeader ||
-      drag.y < box.top + 42 ||
-      drag.y > box.bottom - 50
-        ? 0
-        : dragSpaceDirection(drag.x, box.left, box.right, index, s.data.spaces.length)
-    const dot = drag.target?.spaceId
-    const next = step ? s.data.spaces[index + step]?.id : dot !== s.spaceId ? dot : undefined
-    // A stationary pointer only travels once per edge entry.
-    if (step && step === edge) return
-    edge = step
-    if (next === destination) return
-    destination = next
-    clearTimeout(timer)
-    if (!next) return
-    timer = window.setTimeout(() => {
-      const now = get()
-      if (
-        now.spaceId !== s.spaceId ||
-        !now.drag?.external ||
-        !sidebar.isConnected ||
-        !now.data.spaces.some((space) => space.id === next)
-      )
-        return
-      original ??= now.spaceId
-      focusSpace(next, 'drag')
-      pulse('reorder')
-      position(now.drag.x, now.drag.y)
-    }, edgeHoldTime)
-  }
+  const travel = dragTravel((drag, next) => {
+    original ??= get().spaceId
+    focusSpace(next, 'drag')
+    position(drag.x, drag.y)
+  })
 
   function position(x: number, y: number) {
     const sidebar = document.elementFromPoint(x, y)?.closest<HTMLElement>('.sidebar')
@@ -184,7 +148,7 @@ export function watchSidebarDrops(modal: () => boolean) {
     }
     if (get().options.mode === 'blank' && drag.target?.zone !== 'today') drag.target = undefined
     const scrolling = scroll.track(x, y)
-    if (!remote) travel(drag, sidebar, scrolling)
+    if (!remote) travel.track(drag, sidebar, scrolling)
     const slot = offeredSlot(drag)
     if (slot && slot !== offered) pulse('reorder')
     offered = slot

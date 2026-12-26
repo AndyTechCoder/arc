@@ -114,6 +114,9 @@ export function toolbarPinLimit(width: number, address: number, buttons: number)
 // Holding a lifted row in the narrow band immediately outside the
 // tab list pages the sidebar. Leave the active split target to the page.
 export const edgeHoldTime = 500
+// A direct hit on a footer icon is deliberate. Arc starts showing that
+// destination within 205 ms, even while the button is still down.
+export const spaceIconHoldTime = 150
 export function dragSpaceDirection(
   x: number,
   left: number,

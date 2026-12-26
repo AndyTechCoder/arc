@@ -1386,3 +1386,7 @@ The 272 pt popover uses the system accent for its segment and search ring. The 1
 In [item 23](https://github.com/crabrowser/cra/issues/2320), the nine swatches moved 285 recording pixels between frames 62 and 73. The first three 30 Hz samples cover 12%, 37% and 59% of the distance. The strip lands in about 367 ms. Here the circles sit 29.5 pt apart and fade at each edge. Hover and press scale only the targeted circle. Reduced Motion changes pages immediately. Only the visible nine choices are accessible to the keyboard.
 
 Arc 1.178.2 names the preference `currentThemeEditorPresetPage`. We assume zero-based indices for the five pages. Switching palettes keeps the theme and the editor’s Undo history intact.
+
+### 0.23.0 · Dragging a tab over another Space
+
+In [item 24](https://github.com/crabrowser/cra/issues/2320) the target Space appeared within 205 ms of a drag entering its footer icon. We allow 150 ms for the hold and the rest for presentation. Releasing on that icon pins the tab. Moving back up into the sidebar offers the usual positions. Escape leaves the last Space chosen through an icon visible while keeping the tab and the selection in the source Space. Holding at the sidebar edge still takes 500 ms and only previews the adjacent Space until drop.
