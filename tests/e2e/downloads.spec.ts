@@ -273,6 +273,15 @@ test('optional Downloads folder joins the hover list only, tracks changes and fo
   const costs = p.locator('.recent-download').filter({ hasText: 'Costs.txt' })
   await pick(d, costs, ['Remove from List'])
   await expect(labels).toHaveText(['Tickets', 'Rome.txt', 'New document.part'])
+  // Removing the top row leaves the pointer stationary over the sidebar.
+  // Keep the remaining items live, even as the browser retargets pointerover.
+  const tickets = (await list()).files.find((item) => item.name === 'Tickets')
+  expect(tickets?.id).toBe(state.files[0].id)
+  const tray = p.locator('.recent-files')
+  await p.locator('.sidebar').dispatchEvent('pointerover', { pointerType: 'mouse' })
+  await p.evaluate(() => new Promise((done) => setTimeout(done, 180)))
+  await expect(tray).not.toHaveClass(/closing/)
+  await expect(labels).toHaveText(['Tickets', 'Rome.txt', 'New document.part'])
   expect(await readFile(join(root, 'Costs.txt'), 'utf8')).toBe('external')
   await trigger.click()
   await p.locator('.library-button').filter({ hasText: 'Downloads' }).click()

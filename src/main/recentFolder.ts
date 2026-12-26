@@ -49,6 +49,12 @@ export class RecentFolder {
     this.entries.clear()
     this.rootIdentity = ''
   }
+  hide(hidden: Set<string>) {
+    // Invalidate pending scans and the dismissed file without changing
+    // the references or thumbnails for its still-visible siblings.
+    this.generation++
+    for (const [id, entry] of this.entries) if (hidden.has(entry.identity)) this.entries.delete(id)
+  }
   private observe() {
     if (this.watcher) return
     try {

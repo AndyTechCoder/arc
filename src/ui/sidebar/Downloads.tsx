@@ -529,12 +529,12 @@ export function DownloadDock() {
       cross(false)
       hover(false)
     }
+    // Layout alone can dispatch pointerover. In particular removing the
+    // top file exposes a sidebar row without any movement of the pointer.
     window.addEventListener('pointermove', move, true)
-    window.addEventListener('pointerover', move, true)
     document.addEventListener('pointerleave', leave)
     return () => {
       window.removeEventListener('pointermove', move, true)
-      window.removeEventListener('pointerover', move, true)
       document.removeEventListener('pointerleave', leave)
     }
   }, [hovered, menu, height, closing])

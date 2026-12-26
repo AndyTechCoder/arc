@@ -690,7 +690,11 @@ function saveTray(ctx: WindowContext, profileId: ID, prefs: FolderPreferences) {
   ctx.library.put('tray-' + profileId, prefs)
   for (const frame of windows.values()) {
     if (frame.library !== ctx.library) continue
-    if (trays.get(frame)?.profileId === profileId) closeTray(frame)
+    const live = trays.get(frame)
+    if (live?.profileId === profileId) {
+      if (prefs.enabled) live.folder.hide(new Set(prefs.hidden))
+      else closeTray(frame)
+    }
     send(frame, 'recentFolderChanged', profileId)
   }
 }

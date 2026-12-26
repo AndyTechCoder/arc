@@ -21,6 +21,22 @@ async function fixture(t: TestContext) {
   })
   return { dir, folder, write }
 }
+test('hiding one item revokes its reference while keeping the other thumbnails through a rescan', async (t) => {
+  const { write, folder } = await fixture(t)
+  await write('keep.txt', 10)
+  await write('dismiss.txt')
+  const [dismiss, keep] = await folder.list(new Set(), new Set())
+  const hidden = new Set([(await folder.item(dismiss.id)).identity])
+  const prior = folder.list(new Set(), new Set())
+  folder.hide(hidden)
+  await assert.rejects(folder.item(dismiss.id))
+  assert.equal((await folder.item(keep.id)).file.name, keep.name)
+  assert.deepEqual(await prior, [])
+  assert.deepEqual(await folder.list(new Set(), hidden), [keep])
+  const [restored] = await folder.list(new Set(), new Set())
+  assert.equal(restored.name, dismiss.name)
+  assert.notEqual(restored.id, dismiss.id)
+})
 test('the tray uses modification dates, skips incomplete Chromium files and links, and never descends into a folder', async (t) => {
   const { dir, write, folder } = await fixture(t)
   const hidden = await write('.secret')
