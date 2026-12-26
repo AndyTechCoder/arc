@@ -20,8 +20,12 @@
   text-align: left;
   cursor: default;
 }
-.sidebar:not(:hover) .address:not(:has(:focus-visible, .site-trigger.active)) .translation-available {
+.app:not(.sidebar-hidden.edge)
+  .sidebar:not(:hover)
+  .address:not(:has(:focus-visible, .site-trigger.active))
+  .translation-available {
   max-width: calc(100% - 24px);
+  transition: max-width 0s 150ms;
 }
 .translation-available:hover {
   text-decoration: underline;

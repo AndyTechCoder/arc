@@ -254,6 +254,14 @@
   height: 25px;
   border-radius: 7px;
 }
+/* Make room in a single frame on entry, keep it through the fade on
+   exit. A long address fades into the controls instead of moving under them. */
+.sidebar .address:has(> .url-actions):not(.quoting) .address-body {
+  mask-image: linear-gradient(to left, transparent, black 13px);
+}
+.sidebar .address:has(> .url-actions):not(.quoting) .address-body span {
+  text-overflow: clip;
+}
 .sidebar .url-actions {
   gap: 0;
   padding-right: 4px;
@@ -302,8 +310,14 @@
   scale: calc(13 / 14);
 }
 /* Return the width to the label at the start of fade-out. */
-.sidebar:not(:hover) .address:not(:has(:focus-visible, .site-trigger.active)) .url-actions {
+.app:not(.sidebar-hidden.edge)
+  .sidebar:not(:hover)
+  .address:not(:has(:focus-visible, .site-trigger.active))
+  .url-actions {
   position: absolute;
+  transition:
+    opacity 150ms ease-out,
+    position 0s 150ms allow-discrete;
   right: 0;
   top: 3px;
   opacity: 0;
@@ -1040,15 +1054,43 @@
 .light-ink .rule .icon-btn {
   color: rgb(255 255 255 / 0.29);
 }
-.app:not(.inactive) .sidebar:hover .rule:not(.with-tidy) button {
-  display: flex;
+/* The line gives up its last 37 pt as soon as the pointer enters the
+   sidebar. Keep the gap until Clear and Tidy have both faded away. */
+.sidebar .rule:not(.private-heading) button {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+  background: transparent;
+  transform: none;
 }
-.app:not(.inactive) .sidebar .rule .icon-btn:hover {
-  color: var(--ink);
+.sidebar .rule:not(.with-tidy, .private-heading) .clear-button {
+  padding: 2px 0 2px 5px;
 }
-.app:not(.inactive) .rule button:hover {
-  background: var(--hover-fill);
+.sidebar .rule :is(button, .tidy-divider) {
+  display: none;
+  opacity: 0;
+  transition:
+    opacity 110ms ease-out,
+    display 110ms allow-discrete;
+}
+.app:not(.inactive) :is(.sidebar:hover, .sidebar-hidden.edge .sidebar) .rule,
+.app:not(.inactive) .sidebar .rule:is(.busy, :has(button:active, button:focus-visible)) {
+  :is(button, .tidy-divider) {
+    display: flex;
+    opacity: 1;
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+.app:not(.inactive) .sidebar .rule .icon-btn:is(:hover, :focus-visible) {
   color: var(--ink);
+  background: transparent;
+}
+.app:not(.inactive) .sidebar .rule .clear-button:active {
+  color: color-mix(in srgb, var(--ink) 82%, transparent);
+  background: transparent;
+  transform: none;
 }
 .side-row.new-tab {
   font-weight: 505;

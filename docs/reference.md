@@ -1442,3 +1442,7 @@ The menu attributes in the 1.178.2 disk image and [the alternate command names](
 ### 0.24.0 · Scripted navigation from a pin
 
 [Arc 1.178.2 click observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) show that a script on a button or link can open a Peek by navigating to another host. The isolated preload listens during the trusted click for the actual navigation. A canceled click has no destination, a same-host link stays in the pin and a form submission retains its method. A later script does not inherit the click. Tests use two loopback hosts, a rewritten link, a canceled link, a button, and a POST.
+
+### Sidebar controls on entry and exit
+
+In the [Arc 1.177 recordings](https://github.com/crabrowser/cra/issues/1748), Clear starts 10 pt past the short divider and ends 18 pt from the sidebar’s right edge. The newer sidebar has a plain 10 pt bold label. The Library cards retain their arrow. In the first clip, the line shortens at 1.108 s and the word reaches resting contrast by 1.195 s. On exit its contrast falls to about 5% at 1.651 s before the long line returns. In the third clip the address masks at 1.035 s, the buttons reach 98% by 1.166 s, and the mask stays in place through the fade out. We leave room for Clear for 110 ms and for address controls for 150 ms. Pressing Clear and dragging away holds about 82% of the hover contrast and releasing outside leaves the tabs intact.

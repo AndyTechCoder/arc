@@ -899,3 +899,99 @@ test('eight Space cards scroll one to one with an overlay thumb and release the 
   await d.scrollPhase('end')
   await expect(p.locator('.library')).toHaveCount(0)
 })
+
+test('Clear holds its pressed tone off the word, cancels outside and keeps the divider short until the last frame', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const sidebar = p.locator('.sidebar')
+  const line = sidebar.locator('.rule i')
+  const clear = sidebar.getByLabel('Clear Unpinned Tabs', { exact: true })
+  const tools = sidebar.locator('.url-actions')
+  const host = sidebar.locator('.address-body')
+  await p.mouse.move(840, 421)
+  await expect(clear).toBeHidden()
+  await expect(tools).toHaveCSS('position', 'absolute')
+  const long = (await line.boundingBox())!.width
+  const full = (await host.boundingBox())!.width
+  await sidebar.locator('.side-row.new-tab').hover()
+  await expect(clear).toHaveCSS('opacity', '1')
+  await expect(tools).toHaveCSS('opacity', '1')
+  const short = (await line.boundingBox())!.width
+  const covered = (await host.boundingBox())!.width
+  expect(full - covered).toBeGreaterThan(45)
+  await expect(clear).toHaveCSS('font-size', '10px')
+  await expect(clear).toHaveCSS('font-weight', '700')
+  await expect(clear.locator('svg,[data-system-symbol]')).toHaveCount(0)
+  const geometry = await sidebar.evaluate((el) => {
+    const text = document.createRange()
+    text.selectNodeContents(el.querySelector('.clear-button')!)
+    const { x, right } = text.getBoundingClientRect()
+    return {
+      gap: x - el.querySelector('.rule i')!.getBoundingClientRect().right,
+      inset: el.getBoundingClientRect().right - right,
+    }
+  })
+  expect(geometry).toEqual({ gap: 10, inset: 18 })
+  const tone = () => clear.evaluate((el) => getComputedStyle(el).color)
+  const rest = await tone()
+  await clear.hover()
+  const hot = await tone()
+  expect(hot).not.toBe(rest)
+  await p.mouse.down()
+  const pressed = await tone()
+  expect(pressed).not.toBe(hot)
+  await expect(clear).toHaveCSS('transform', 'none')
+  await line.hover()
+  expect(await tone()).toBe(pressed)
+  await d.snap(info.outputPath('clear-held.png'))
+  await p.mouse.up()
+  expect(await tone()).toBe(rest)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  await sidebar.evaluate((el) => {
+    const stop = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof HTMLElement) || !target.matches('.clear-button,.url-actions')) return
+      for (const effect of target.getAnimations()) {
+        if (effect.playState === 'paused') continue
+        effect.pause()
+        effect.currentTime = 50
+      }
+      target.dataset.held = 'true'
+    }
+    el.addEventListener('transitionrun', stop)
+  })
+  await p.mouse.move(840, 420)
+  await expect(clear).toHaveAttribute('data-held', 'true')
+  await expect(tools).toHaveAttribute('data-held', 'true')
+  expect((await line.boundingBox())!.width).toBe(short)
+  expect((await host.boundingBox())!.width).toBe(covered)
+  for (const [control, ms] of [
+    [clear, 110],
+    [tools, 150],
+  ] as const) {
+    const sample = await control.evaluate((el) => ({
+      alpha: parseFloat(getComputedStyle(el).opacity),
+      duration: el
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'opacity')
+        ?.effect?.getTiming().duration,
+    }))
+    expect(sample.duration).toBe(ms)
+    expect(sample.alpha).toBeGreaterThan(0.25)
+    expect(sample.alpha).toBeLessThan(0.65)
+  }
+  await sidebar.evaluate((el) =>
+    el
+      .querySelectorAll('[data-held]')
+      .forEach((node) => node.getAnimations().forEach((a) => a.finish())),
+  )
+  await expect(clear).toBeHidden()
+  await expect(tools).toHaveCSS('position', 'absolute')
+  expect((await line.boundingBox())!.width).toBe(long)
+  expect((await host.boundingBox())!.width).toBe(full)
+})

@@ -1,22 +1,14 @@
 .sidebar .rule.with-tidy {
   gap: 0;
 }
-.sidebar .rule.with-tidy button,
-.tidy-divider {
-  display: none;
-}
-.sidebar .rule.with-tidy:is(:hover:not(.inactive *), :focus-within, .busy) button {
-  display: flex;
-  font-weight: 600;
+.sidebar .rule.with-tidy button {
   gap: 3px;
   justify-content: flex-start;
   flex: none;
-  letter-spacing: -0.018em;
 }
-.sidebar .rule.with-tidy:is(:hover:not(.inactive *), :focus-within, .busy) .tidy-divider {
+.sidebar .rule.with-tidy .tidy-divider {
   height: 12.5px;
   width: 1px;
-  display: block;
   transform: scaleX(0.5);
   background: rgb(var(--rgb) / 0.34);
 }

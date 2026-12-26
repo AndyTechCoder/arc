@@ -176,9 +176,7 @@ export function TodayDivider({ space }: { space: Space }) {
           <span className="tidy-divider" />
         </>
       )}
-      {(!incognito || space.today.length > 0) && (
-        <ClearTodayButton space={space} arrow={!incognito && !offer} />
-      )}
+      {(!incognito || space.today.length > 0) && <ClearTodayButton space={space} arrow={false} />}
     </div>
   )
 }
