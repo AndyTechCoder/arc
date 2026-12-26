@@ -3,9 +3,11 @@ import { execute, settings } from '../browser/actions'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { archivePeriod } from '../../shared/workspace'
 import { springTiming } from '../../shared/spring'
-import { Check, Gift, X } from 'lucide-react'
+import { Check, Gift, Gauge, X } from 'lucide-react'
 import type { BuildNotice } from '../../shared/updates'
-import { request, useUI, notifyError, patchWorkspace, update } from '../store'
+import { request, useUI, notifyError, patchWorkspace, update, current, present } from '../store'
+import { useBlockers } from '../common/Blockers'
+import { blockerCombination } from '../../shared/contentBlocking'
 
 const motion = {
   '--offer-open': springTiming(0.352, 0.716, 0.44),
@@ -16,8 +18,9 @@ const motion = {
 export function BuildBanner() {
   const notice = useUI((s) => s.buildNotice)
   const education = useUI((s) => s.archiveEducation)
-  const present = useUI((s) => !!education && s.data.profiles.some((p) => p.id === education.profileId))
-  if (education && present) {
+  const exists = useUI((s) => !!education && s.data.profiles.some((p) => p.id === education.profileId))
+  const regular = useUI((s) => s.options.mode === 'browser' && !s.intro)
+  if (education && exists) {
     const dismiss = () =>
       update((s) => {
         s.archiveEducation = undefined
@@ -45,8 +48,51 @@ export function BuildBanner() {
       </div>
     )
   }
-  if (!notice) return null
+  if (!notice) return regular ? <BlockerOffer /> : null
   return <BuildOffer key={notice.kind + '-' + notice.number} notice={notice} />
+}
+
+function BlockerOffer() {
+  const profile = useUI((s) => current(s).profile)
+  const prefs = useUI((s) => s.data.settings)
+  const { id, name, useExtensionBlocker } = profile
+  const items = useBlockers([id])[id] ?? []
+  const combination = blockerCombination(prefs, useExtensionBlocker, items)
+  if (!combination || combination === profile.dismissedBlockers) return null
+  return (
+    <div className="build-banner build-offer blocker-offer" style={motion}>
+      <button
+        className="blocker-message"
+        onClick={() =>
+          present({ kind: 'blockers', row: { profile: { id, name, useExtensionBlocker }, items } })
+        }
+      >
+        <span className="blocker-gauge" aria-hidden>
+          <SystemSymbol name="blockerGauge">
+            <Gauge size={17} strokeWidth={1.7} />
+          </SystemSymbol>
+        </span>
+        <span>
+          <strong className="truncate">Speed up Arc</strong>
+          <small className="truncate">Takes ten seconds</small>
+        </span>
+      </button>
+      <button
+        className="build-close"
+        aria-label="Dismiss ad blocker suggestion"
+        onClick={() =>
+          patchWorkspace((data) => {
+            const target = data.profiles.find((p) => p.id === id)
+            if (target) target.dismissedBlockers = combination
+          })
+        }
+      >
+        <SystemSymbol name="emptyFavoriteDismiss">
+          <X size={12} strokeWidth={2.35} />
+        </SystemSymbol>
+      </button>
+    </div>
+  )
 }
 
 function BuildOffer({ notice }: { notice: BuildNotice }) {

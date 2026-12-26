@@ -266,14 +266,17 @@
 .settings .dialog-sheet p[role='alert'] {
   color: #db4841;
 }
-.settings .dialog-sheet .blocker-options {
+.dialog-sheet:has(.blocker-options) p[role='alert'] {
+  color: #db4841;
+}
+.dialog-sheet .blocker-options {
   margin-block: 13px;
   max-height: 282px;
   overflow: auto;
   scrollbar-width: thin;
 }
 .blocker-options fieldset {
-  border: 1px solid var(--pref-line);
+  border: 1px solid var(--pref-line, var(--sheet-edge));
   border-radius: 8px;
   padding: 6px 12px;
   margin: 0 0 10px;
@@ -290,7 +293,7 @@
   min-height: 30px;
 }
 .blocker-options input[type='radio'] {
-  accent-color: var(--pref-blue);
+  accent-color: var(--pref-blue, var(--sheet-primary));
   margin: 0;
 }
 

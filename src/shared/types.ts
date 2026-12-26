@@ -197,6 +197,7 @@ export interface Profile {
   pinnedExtensions?: ID[]
   extensionDeveloperMode?: boolean
   useExtensionBlocker?: string
+  dismissedBlockers?: string
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
   suggest?: boolean

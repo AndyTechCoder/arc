@@ -36,7 +36,7 @@ import { fromGuest, partition, broadcast, type WindowContext } from './windows'
 import { askPermission, refreshQuestions } from './permissionPrompts'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
-import type { PermissionRequest, Requests } from '../shared/bridge'
+import type { ExtensionInfo, PermissionRequest, Requests } from '../shared/bridge'
 
 const initialized = new WeakSet<Session>()
 const permissionNames: Record<string, string> = {
@@ -257,7 +257,10 @@ export function siteRestrictions(
   return contentControls.get(ses)?.owners(origin) ?? {}
 }
 
-export async function extensions(ctx: WindowContext, args: Requests['extensions'][0]) {
+export async function extensions(
+  ctx: WindowContext,
+  args: Requests['extensions'][0],
+): Promise<ExtensionInfo[]> {
   const { profileId, op, id } = args
   if (ctx.options.mode === 'incognito') return []
   // Visiting General shouldn't launch extension workers for dormant Profiles.
@@ -399,7 +402,8 @@ export async function extensions(ctx: WindowContext, args: Requests['extensions'
     }
   }
   const all = await enabledExtensions(ses)
-  if (op === 'activeBlockers') return all.filter(knownBlocker)
+  if (op === 'activeBlockers')
+    return all.filter(knownBlocker).map(({ id, name, version, path }) => ({ id, name, version, path }))
   restoreContentBlocker(ctx, profileId, all)
   if (op === 'add' || op === 'remove' || op === 'enable' || op === 'disable')
     ctx.library.put(

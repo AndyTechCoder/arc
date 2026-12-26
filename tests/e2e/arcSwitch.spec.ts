@@ -1979,3 +1979,81 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   expect((await d.snapshot()).settings).toMatchObject(expected)
   expect(await readFile(plist, 'utf8')).toEqual(original)
 })
+
+test('Switch narrows multiple imported ad blockers without changing other packages or installing anything', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const packages = [
+    ['ddkjiahejlhfcafbddmgiahcphecmpfh', 'Localized blocker', true],
+    ['b'.repeat(32), 'Adblock Plus', true],
+    ['c'.repeat(32), 'Privacy Badger', false],
+    ['d'.repeat(32), 'Travel', true],
+  ] as const
+  const settings = Object.fromEntries(
+    packages.map(([id, name, enabled]) => [
+      id,
+      {
+        location: 1,
+        from_webstore: true,
+        state: enabled ? 1 : 0,
+        manifest: { manifest_version: 3, name, version: '2.0' },
+      },
+    ]),
+  )
+  await writeFile(
+    join(folder, 'Preferences'),
+    JSON.stringify({ extensions: { pinned_extensions: packages.map(([id]) => id) } }),
+  )
+  await writeFile(join(folder, 'Secure Preferences'), JSON.stringify({ extensions: { settings } }))
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  const select = report.getByLabel('Destination Profile')
+  const open = async () => {
+    await select.selectOption({ label: 'Studio · Profile 2' })
+    await report.locator('summary').filter({ hasText: 'Extensions (4)' }).click()
+  }
+  await open()
+  const blockers = report.getByRole('combobox', { name: 'Ad blockers to review' })
+  const check = (name: string) => report.getByRole('checkbox', { name: new RegExp(name) })
+  await expect(blockers).toHaveValue('all')
+  await expect(blockers.locator('option')).toHaveCount(4)
+  await expect(button(d, 'Review 4…')).toBeEnabled()
+  await blockers.selectOption({ label: 'Localized blocker' })
+  await expect(check('Adblock Plus')).not.toBeChecked()
+  await expect(check('Privacy Badger')).toBeChecked()
+  await expect(button(d, 'Review 3…')).toBeEnabled()
+  await check('Travel').click()
+  await blockers.selectOption('none')
+  await expect(button(d, 'Review 1…')).toBeEnabled()
+  await expect(check('Travel')).not.toBeChecked()
+  await expect(check('Privacy Badger')).toBeChecked()
+  await check('Adblock Plus').click()
+  await expect(blockers).toHaveValue('b'.repeat(32))
+  await select.selectOption({ index: 0 })
+  await open()
+  await expect(check('Travel')).not.toBeChecked()
+  await expect(blockers).toHaveValue('b'.repeat(32))
+  await blockers.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.page.evaluate(
+    () =>
+      new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready()))),
+  )
+  await d.snap(info.outputPath('switch-blockers.png'))
+  await blockers.selectOption('all')
+  await expect(button(d, 'Review 3…')).toBeEnabled()
+  const profileId = await select.inputValue()
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profileId,
+    ),
+  ).toEqual([])
+})

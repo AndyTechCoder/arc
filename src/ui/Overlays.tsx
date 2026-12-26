@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { createFolder } from './browser/actions'
 import { readArchive } from '../shared/archivePatches'
 import { DialogSheet } from './common/DialogSheet'
+import { ChooseBlockers } from './common/Blockers'
 import { CastDialog } from './browser/CastDialog'
 import { ScreenPicker, SharingStatus } from './browser/ScreenPicker'
 import { GitHubFolder } from './spaces/GitHubFolder'
@@ -28,7 +29,7 @@ import { ThemePicker } from './spaces/ThemePicker'
 import { Switcher } from './browser/Switcher'
 import { CreationMenu } from './sidebar/CreationMenu'
 import { removeDocument } from '../shared/workspace'
-import { current, hidePanel, irreversible, organize, useUI, type Panel } from './store'
+import { current, dismiss, hidePanel, irreversible, organize, useUI, type Panel } from './store'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
 import { ExtensionMenu, ClearData } from './browser/Utility'
@@ -103,6 +104,8 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
       return <ScreenPicker key={p.question.id} question={p.question} />
     case 'switchArc':
       return <SwitchArc />
+    case 'blockers':
+      return <ChooseBlockers rows={[p.row]} close={dismiss} sidebar />
     case 'restoreData':
       return <RestoreData />
     case 'import':

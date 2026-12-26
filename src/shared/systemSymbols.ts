@@ -24,6 +24,7 @@ export const systemSymbols = {
   libraryGift: ['gift', 16, 'medium', 15.5, 16.5],
   buildHeart: ['heart.circle.fill', 12, 'regular', 13, 13],
   buildGift: ['gift', 13, 'regular', 12, 13],
+  blockerGauge: ['speedometer', 15, 'regular', 17, 16],
   libraryRestore: ['arrow.uturn.backward', 14, 'medium', 14, 12],
   libraryTrash: ['trash', 14, 'medium', 12.5, 14.5],
   libraryMore: ['ellipsis', 14, 'medium', 13.5, 3],

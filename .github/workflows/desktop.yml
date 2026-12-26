@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the tuned Retina ink and verify extension review on a short Mac window
+      - name: Verify the multi Profile blocker chooser and competing notices on a Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test windowButtons.spec.ts sidebarDetails.spec.ts extensionManager.spec.ts sheets.spec.ts arcSwitch.spec.ts -g 'windowButtons.spec.ts|a Retina sidebar|Site permissions groups|last Space fills|narrow sidebar|Review in order|explicitly approved publisher|a local store page' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test extensionManager.spec.ts arcSwitch.spec.ts updates.spec.ts sidebarDetails.spec.ts -g 'Speed up Arc|General can keep one blocker|choices wait for the last Profile|Review in order|Switch narrows multiple|the update pill expands|a Retina sidebar|narrow sidebar|an installed non-blocker' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
