@@ -1,5 +1,6 @@
+import { HistoryShield } from '../browser/HistoryShield'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Keyboard, Puzzle, Store } from 'lucide-react'
+import { Keyboard, Puzzle, Store } from 'lucide-react'
 import type { Page, Profile } from '../../shared/types'
 import type { ExtensionInfo } from '../../shared/bridge'
 import { extensionsURL } from '../../shared/webUI'
@@ -148,9 +149,7 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
         e.stopPropagation()
       }}
     >
-      <div className="history-swipe" aria-hidden="true">
-        <ArrowLeft size={22} strokeWidth={2.25} />
-      </div>
+      <HistoryShield />
       <div className="ex-area" inert={!!dialog || drawer}>
         <WebHeader title="Extensions" frame={frame} raised={!dev && (raised || details)}>
           <ExtensionSwitch

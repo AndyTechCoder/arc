@@ -164,7 +164,9 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       state.sheet ||
       state.permissions.length ||
       (!frame.classList.contains('peek') && state.peek) ||
-      frame.querySelector('.hover-card,.history-swipe.shown,.zap-veil,.dev-results') ||
+      frame.querySelector(
+        '.hover-card,.history-swipe.shown,.history-swipe.fading,.zap-veil,.dev-results',
+      ) ||
       document.querySelector(
         '.download-flight,.tip,.site-departure,dialog[open],.peek-picture,.library-sliding,.space-sliding,.resizing,.resizing-sidebar',
       )

@@ -1,3 +1,4 @@
+import { HistoryShield } from './HistoryShield'
 import { maxEnabled } from '../../shared/max'
 import { permissionDefault } from '../../shared/permissions'
 import { defaultZoom, zoomForPage } from '../../shared/pageZoom'
@@ -11,7 +12,7 @@ import { BoostZap } from '../tools/BoostZap'
 import { FindBar, foundInPage, findInPage } from './FindBar'
 import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
-import { ArrowLeft, TriangleAlert } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { NetworkError } from './NetworkError'
 import { bookmark } from '../../shared/workspace'
 import { filePartition, localFile } from '../../shared/localFile'
@@ -844,9 +845,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
           waiting={!elsewhere}
         />
       )}
-      <div className="history-swipe" aria-hidden="true">
-        <ArrowLeft size={22} strokeWidth={2.25} />
-      </div>
+      <HistoryShield />
       {visible && !elsewhere && doc && !runtime?.error && <BoostZap id={id} doc={doc} />}
       {visible && !elsewhere && doc && !runtime?.error && hoverCards && (
         <HoverCard key={page?.url} view={doc.view} />
