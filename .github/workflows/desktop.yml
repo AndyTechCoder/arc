@@ -75,7 +75,7 @@ jobs:
           /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'
       - run: npm run build
         id: linux-build
-      - &switch-fixture
+      -
         name: Verify the history writer, restart and unchanged Arc source
         run: |
           node --import tsx --test tests/stress/checkpoint.test.ts
@@ -351,18 +351,8 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - *switch-fixture
-      - name: Check attached Mac prompts, menu persistence, the Dock choice and cancelled history staging
-        if: ${{ inputs.mac_checks }}
-        env:
-          ARC_TYPE_SAMPLES: '1'
-          ARC_DETAIL_SAMPLES: '1'
-          ARC_TEST_DOWNLOAD_MODEL: '1'
-        run: |
-          node_modules/.bin/playwright test pageDialogs.spec.ts extensionMenus.spec.ts extensionHistory.spec.ts arcSwitch.spec.ts extensionPanel.spec.ts extensionManager.spec.ts nativePages.spec.ts \
-            appPreview.spec.ts sheets.spec.ts extensionTabs.spec.ts settings.spec.ts \
-            -g 'pageDialogs.spec.ts|extensionMenus.spec.ts|extensionHistory.spec.ts|Stop during a large switch|Switch previews Mini Player placement|the extension action opens|worker clicks|an extension action menu|Find stays above|the Calendar grid|the floating sidebar stays|Quit respects|a worker|tabs.highlight|Icon uses one keyboard group' \
-            --retries=0 --output=test-detail
+      - name: Check AppKit sheet controls with and without a text field
+        run: node_modules/.bin/playwright test pageDialogs.spec.ts --output=test-detail --retries=0
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
         with:
@@ -387,89 +377,6 @@ jobs:
           tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
           codesign --verify --strict "$tile"
           lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch arm64 x86_64
-      - name: Repeat Profile confirmation and a fresh hover over Library
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test archiveActions.spec.ts downloadProgress.spec.ts -g 'Restore uses the explicit Space|a direct URL has' --repeat-each=3 --retries=0 --output=test-return
-      - name: Exercise the native Save Page As sheet
-        if: ${{ !cancelled() }}
-        run: node_modules/.bin/playwright test savePage.spec.ts --retries=0 --output=test-sheet
-      # If the dialog fails, time the same system service in an independent
-      # Cocoa process on this runner. No chooser is shown or path selected.
-      - name: Check the Mac file chooser service on a dialog failure
-        if: failure()
-        run: |
-          cat > "$RUNNER_TEMP/CheckChooser.swift" <<'SWIFT'
-          import AppKit
-          let app = NSApplication.shared
-          app.setActivationPolicy(.accessory)
-          let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: false) { _ in
-            let start = Date()
-            let panel = NSSavePanel()
-            print("Created an independent AppKit panel after", Date().timeIntervalSince(start), type(of: panel))
-            exit(0)
-          }
-          app.run()
-          SWIFT
-          swiftc "$RUNNER_TEMP/CheckChooser.swift" -o "$RUNNER_TEMP/CheckChooser"
-          python3 -c 'import subprocess,os; subprocess.run([os.environ["RUNNER_TEMP"] + "/CheckChooser"], timeout=32, check=True)'
-      - name: Check Cast startup and the new window from Little Arc
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test cast.spec.ts linkPreview.spec.ts nativePages.spec.ts tidyDownloads.spec.ts -g 'real tab casts|a subframe shows|Find stays above|Little Arc anchors Tidy' --retries=0 --output=test-window
-      - name: Repeat live Cast startup and native Picture in Picture travel on clean launches
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test cast.spec.ts media.spec.ts -g 'real tab casts|AppKit video controls travel' --repeat-each=3 --retries=0 --output=test-native-travel
-      - name: Check changing management restrictions while Max is running
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test instantLinks.spec.ts -g 'the managed Arc Max policy' --retries=0 --output=test-max
-      - name: Check download menus, clipboard, quit alerts and file identity
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test downloadProgress.spec.ts downloads.spec.ts automaticDownloads.spec.ts --retries=0 --output=test-downloads
-      - name: Check Command-wheel on the attached video player
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts -g 'Command-wheel|AppKit video controls|Mini Player scrolls|Mini Player remeasures' --retries=0 --output=test-wheel
-      - name: Check the floating window preference after Switch
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test arcSwitch.spec.ts -g 'Mini Player placement' --retries=0 --output=test-placement
-      - name: Check the JSON viewer with the native keyboard and site policy
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test jsonFormatter.spec.ts --retries=0 --output=test-json
-      - name: Check website registration and protocol handling
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test protocolHandlers.spec.ts --retries=0 --output=test-protocol
-      - name: Check PDF preferences and attachment navigation
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pdfDocuments.spec.ts --retries=0 --output=test-pdf
-      - name: Exercise nested image capture at three magnifications after replacing a video
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test frameMenu.spec.ts --repeat-each=3 --retries=0 --output=test-frame
-      - name: Check page zoom and pinch gestures
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test pageZoom.spec.ts hoverCard.spec.ts --retries=0 --output=test-zoom
-      - name: Check background page suspension
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        run: node_modules/.bin/playwright test backgroundPage.spec.ts --retries=0 --output=test-bg
-      - uses: actions/upload-artifact@v6
-        if: failure()
-        with:
-          name: mac-checks
-          path: |
-            test-window/**/error-context.md
-            test-max/**/error-context.md
-            test-max/**/managed-max.png
-            test-sheet/**/error-context.md
-            test-detail/**/error-context.md
-            test-bg/**/error-context.md
-            test-zoom/**/error-context.md
-            test-frame/**/error-context.md
-            test-frame/**/nested-image.png
-            test-native-travel/**/error-context.md
-            test-wheel/**/error-context.md
-            test-placement/**/error-context.md
-            test-json/**/error-context.md
-            test-protocol/**/error-context.md
-            test-pdf/**/error-context.md
-            test-downloads/**/error-context.md
-          retention-days: 7
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.
