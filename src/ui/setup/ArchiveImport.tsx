@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Archive, ArrowRight } from 'lucide-react'
 import type { ArchivePreview } from '../../shared/bridge'
-import { MAX_ARCHIVE } from '../../shared/workspace'
+import { archiveLimit, archiveSize } from '../../shared/workspace'
 import { Modal } from '../common/Controls'
 import { current, dismiss, get, notifyError, request, toast, useUI } from '../store'
 
 const pageSize = 16
 const tabs = (n: number) => n.toLocaleString() + (n === 1 ? ' tab' : ' tabs')
+function description(total: number, folders = 0, separator = ' · ') {
+  if (!folders) return tabs(total)
+  const label = folders.toLocaleString() + (folders === 1 ? ' folder' : ' folders')
+  return total === folders ? label : tabs(total - folders) + separator + label
+}
 const dates = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
 export function ArchiveImport({
@@ -20,7 +25,7 @@ export function ArchiveImport({
 }) {
   const spaces = useUI((s) => s.data.spaces)
   const profiles = useUI((s) => s.data.profiles)
-  const available = useUI((s) => Math.max(0, MAX_ARCHIVE - s.data.archive.length))
+  const available = useUI((s) => Math.max(0, archiveLimit(s.data) - archiveSize(s.data)))
   const { ticket, sources } = preview
   const [pending, setPending] = useState(false)
   const [start, setStart] = useState(0)
@@ -34,6 +39,10 @@ export function ArchiveImport({
   const live = new Set(spaces.map((space) => space.id))
   const targets = values.map((id) => (live.has(id) ? id : null))
   const count = sources.reduce((n, source, index) => n + (targets[index] ? source.count : 0), 0)
+  const folders = sources.reduce(
+    (n, source, index) => n + (targets[index] ? (source.folders ?? 0) : 0),
+    0,
+  )
   useEffect(
     () => () => {
       void request('cancelArchiveImport', ticket).catch(() => {})
@@ -45,13 +54,22 @@ export function ArchiveImport({
     if (pending || !count || !available) return
     setPending(true)
     try {
-      const { added, overflow, duplicate } = await request('importArchive', { ticket, targets })
+      const {
+        added,
+        folders: imported,
+        overflow,
+        duplicate,
+      } = await request('importArchive', { ticket, targets })
       const { panel } = get()
       if (panel?.kind === 'importPreview' && panel.archive?.ticket === ticket) dismiss()
       const here = spaces.some(
         (space) => space.profileId === current().profile.id && targets.includes(space.id),
       )
-      const result = added ? 'Added ' + tabs(added) + ' to Archive' : 'No new tabs to add'
+      const result = added
+        ? 'Added ' + description(added, imported, ' and ') + ' to Archive'
+        : folders
+          ? 'No new items to add'
+          : 'No new tabs to add'
       const skipped =
         overflow || duplicate ? ' · ' + (overflow + duplicate).toLocaleString() + ' skipped' : ''
       if (added && here) toast(result + skipped, 'View', 'archive')
@@ -85,7 +103,7 @@ export function ArchiveImport({
                   {source.example}
                 </small>
                 <small>
-                  {tabs(source.count)}
+                  {description(source.count, source.folders)}
                   {source.splits
                     ? ' · ' +
                       source.splits.toLocaleString() +
@@ -145,9 +163,15 @@ export function ArchiveImport({
         {!available
           ? 'Your Archive is full. Delete some archived tabs to make room.'
           : count > available
-            ? 'Your Archive has room for ' + tabs(available) + '. The newest tabs will be added first.'
+            ? folders
+              ? 'Your Archive has room for ' +
+                available.toLocaleString() +
+                (available === 1 ? ' item.' : ' items.') +
+                ' The newest items will be added first.'
+              : 'Your Archive has room for ' + tabs(available) + '. The newest tabs will be added first.'
             : count
-              ? tabs(count) + ' selected. Existing tabs stay in place and duplicates are skipped.'
+              ? description(count, folders, ' and ') +
+                ' selected. Existing tabs stay in place and duplicates are skipped.'
               : 'Import StorableSidebar.json first to match Spaces automatically, or pick destinations above.'}
       </p>
       <div className="actions">

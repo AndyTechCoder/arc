@@ -522,7 +522,7 @@ function reconcile(s: BrowserState) {
   if (s.find && selection(s, data).page?.id !== s.find.pageId) s.find = undefined
   if (s.peekClose && s.peekClose.id !== s.peek?.id) s.peekClose = undefined
   if (s.toast?.retry && selection(s, data).page?.id !== s.toast.retry.pageId) s.toast = undefined
-  if (s.toast?.restored && !tabById(data, s.toast.restored)) s.toast = undefined
+  if (s.toast?.restored && !data.items[s.toast.restored]) s.toast = undefined
   const panel = s.panel
   if (panel?.kind === 'navigationMenu') {
     const active = selection(s, data).page

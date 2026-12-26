@@ -24,7 +24,7 @@ import { actionHistory, prepareActions, recordAction } from './actionHistory'
 import { DatabaseSync } from 'node:sqlite'
 import { enablePatches, type Patch } from 'immer'
 import { applyWorkspacePatches } from '../shared/archivePatches'
-import { createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
+import { archiveSize, createWorkspace, defaults, validateWorkspace } from '../shared/workspace'
 import type { Bookmark, Download, HistoryEntry, ID, Workspace } from '../shared/types'
 import { upgradeSearches } from '../shared/search'
 import { navigationSnapshot, type SavedNavigation, type ImportedNavigation } from './navigation'
@@ -203,7 +203,7 @@ export class WorkspaceStore {
 
   private scheduledFlush = () => {
     this.timer = undefined
-    if (this.file && (this.data.archive.length >= 512 || Object.keys(this.data.items).length >= 512))
+    if (this.file && (archiveSize(this.data) >= 512 || Object.keys(this.data.items).length >= 512))
       void this.saveInParts(this.file)
     else this.flush()
   }

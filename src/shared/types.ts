@@ -212,7 +212,22 @@ export interface ArchiveEntry {
   profileId: ID
   from: Position
   tab: Tab
+  // Original child order while an imported folder is being reopened one row at a time.
+  folderOrder?: number
   reason: 'closed' | 'auto' | 'cleared' | 'peek' | 'little' | 'removed'
+}
+
+// A closed folder is a position and a label. Its pages remain ordinary
+// Archive rows, so deleting a page cannot leave a hidden copy in a tree.
+export interface ArchiveFolder {
+  id: ID
+  profileId: ID
+  from: Position
+  when: number
+  reason: 'closed' | 'auto' | 'cleared'
+  name: string
+  icon?: string
+  open: boolean
 }
 
 export interface Route {
@@ -427,6 +442,7 @@ export interface Workspace {
   lastSpaceId: ID
   items: Record<ID, SidebarItem>
   archive: ArchiveEntry[]
+  archiveFolders?: ArchiveFolder[]
   archiveCapacity?: number
   settings: Preferences
   docs: Record<ID, Note | Easel>

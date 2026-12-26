@@ -90,6 +90,13 @@ export class SidebarChunks {
         yield text + '['
         yield* this.archive(data.archive)
         text = ']'
+      } else if (key === 'archiveFolders' && data.archiveFolders) {
+        yield text + '['
+        for (let i = 0; i < data.archiveFolders.length; i += 256) {
+          const block = data.archiveFolders.slice(i, i + 256)
+          yield (i ? ',' : '') + JSON.stringify(block).slice(1, -1)
+        }
+        text = ']'
       } else if (key === 'items') {
         yield text + '{'
         yield* this.sidebar(data.items)

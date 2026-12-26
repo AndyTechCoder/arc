@@ -208,3 +208,23 @@ test('a large unarchived workspace yields between writes and quit preserves the 
   assert.deepEqual(read(), JSON.parse(JSON.stringify(store.data)))
   assert.equal(read().items[id].pages[0].title, 'Vienna')
 })
+
+test('a large list-only archive is written in blocks without changing order, dates or text', () => {
+  const data = createWorkspace()
+  const writer = new SidebarChunks()
+  for (const count of [0, 256, 257, 1024]) {
+    data.archiveFolders = Array.from({ length: count }, (_, i) => ({
+      id: 'folder-' + i,
+      when: count - i,
+      profileId: data.profiles[0].id,
+      from: { spaceId: data.lastSpaceId, zone: 'pinned' },
+      open: false,
+      reason: 'closed',
+      icon: '🌅',
+      name: 'Trip · 旅行 " ' + i,
+    }))
+    const chunks = [...writer.encode(data)]
+    assert.equal(chunks.join(''), JSON.stringify(data))
+    assert.ok(chunks.length >= Math.ceil(count / 256))
+  }
+})

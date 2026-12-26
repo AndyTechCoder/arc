@@ -256,6 +256,7 @@ export interface ArchivePreview {
     count: number
     auto: number
     splits?: number
+    folders?: number
     oldest: number
     newest: number
   }[]
@@ -505,7 +506,7 @@ export interface Requests {
   cancelChoiceImport: [ID, void]
   importArchive: [
     { ticket: ID; targets: (ID | null)[] },
-    { added: number; duplicate: number; overflow: number },
+    { added: number; folders?: number; duplicate: number; overflow: number },
   ]
   cancelArchiveImport: [ID, void]
   chooseHistory: [ID, import('./historyImport').HistorySelection]

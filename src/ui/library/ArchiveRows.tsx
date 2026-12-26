@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ArchiveEntry, Download } from '../../shared/types'
-type Row = ArchiveEntry | Download
+import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
+type Row = ArchiveEntry | ArchiveFolder | Download
 function date(item: Row) {
   return 'when' in item ? item.when : item.started
 }

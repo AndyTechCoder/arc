@@ -298,11 +298,17 @@ function Options({
       )}
       {preview.archiveGroups.length > 0 && choice.categories.includes('archive') && (
         <>
-          <p className="switch-fine">Choose a Space for archived tabs without a matching Space.</p>
+          <p className="switch-fine">Choose a Space for Archive items without a matching Space.</p>
           {preview.archiveGroups.map((group, i) => (
             <label className="switch-select" key={group.index}>
               <span>
-                {group.label} · {quantity(group.count, 'tab')}
+                {group.label} ·{' '}
+                {[
+                  group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
+                  group.folders && quantity(group.folders, 'folder'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </span>
               <select
                 aria-label={'Archive destination for ' + group.label}

@@ -1,26 +1,36 @@
 import { dict, list, string, unwrap, iconFor, splitLayout, type Dict } from '../shared/arcFormat'
 import { originalSpace } from '../shared/arcRoutes'
 import { webURL } from '../shared/urls'
-import type { ArchiveEntry, ID, Space, Workspace } from '../shared/types'
-import { MAX_ARCHIVE, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
+import type { ArchiveEntry, ArchiveFolder, ID, Position, Space, Workspace } from '../shared/types'
+import { archiveLimit, archiveSize, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
 
-interface ArchivedPage {
-  url: string
-  title: string
+interface ArchivedInfo {
   name?: string
   icon?: string
-  favicon?: string
   when: number
   auto: boolean
   cleared?: boolean
+  parent?: { key: string; index: number }
+}
+interface ArchivedList extends ArchivedInfo {
+  folder: string
+  name: string
+  open: boolean
+  split?: never
+}
+interface ArchivedPage extends ArchivedInfo {
+  url: string
+  title: string
+  favicon?: string
   muted: boolean
   split?: ReturnType<typeof splitLayout> & { panes: ArchivedPage[] }
 }
+type ImportedRow = ArchivedPage | ArchivedList
 interface Source {
   name: string
   original?: string
   little?: boolean
-  rows: ArchivedPage[]
+  rows: ImportedRow[]
 }
 export interface ArchivePlan {
   sources: Source[]
@@ -62,70 +72,95 @@ function destination(entry: Dict) {
 type LinkedItem = {
   source: string
   parent?: string
-  page?: ArchivedPage
+  row?: ImportedRow
 }
+type FolderLink = { id: string; children: string[]; source: string; row: ArchivedList }
 type Split = {
   id: string
   children: string[]
   source: string
-  row: Partial<ArchivedPage> & Pick<ArchivedPage, 'when' | 'auto'>
+  row: ArchivedInfo
   layout: Dict
 }
 
 // Match only complete, unambiguous trees within a single source. The
 // order of archive records and their timestamps do not imply a split.
-function collectSplits(
+function joinChildren(
   groups: Map<string, Source>,
   items: Map<string, LinkedItem | null>,
   splits: Split[],
+  folders: FolderLink[],
 ) {
   const claimed = new Set<string>()
   const repeated = new Set<string>()
-  for (const split of splits)
-    for (const id of split.children) {
+  for (const group of [...splits, ...folders])
+    for (const id of group.children) {
       if (claimed.has(id)) repeated.add(id)
       claimed.add(id)
     }
-  const combined = new Set<ArchivedPage>()
+  const member = (child: string, parent: string, source: string) => {
+    const entry = items.get(child)
+    return entry &&
+      entry.source === source &&
+      !repeated.has(child) &&
+      (entry.parent === undefined || entry.parent === parent)
+      ? entry.row
+      : undefined
+  }
+  const combined = new Set<ImportedRow>()
   let count = 0
   for (const { id, children, source, row, layout } of splits) {
     const group = groups.get(source)
     if (!group || !items.get(id) || source === 'unknown' || group.little) continue
     const panes: ArchivedPage[] = []
     for (const child of children) {
-      const entry = items.get(child)
-      if (
-        !entry?.page ||
-        entry.source !== source ||
-        repeated.has(child) ||
-        (entry.parent !== undefined && entry.parent !== id)
-      )
-        break
-      panes.push(entry.page)
+      const entry = member(child, id, source)
+      if (!entry || 'folder' in entry || entry.split) break
+      panes.push(entry)
     }
     if (panes.length !== children.length) continue
     const split = splitLayout(layout, children)
     for (const page of panes) combined.add(page)
     const active = panes[split.focused]
-    group.rows.push({
+    const page = {
       ...row,
       url: active.url,
       title: active.title,
       muted: active.muted,
       split: { ...split, panes },
-    })
+    }
+    group.rows.push(page)
+    items.get(id)!.row = page
     count++
   }
   if (count)
     for (const group of groups.values()) group.rows = group.rows.filter((page) => !combined.has(page))
+  // A list can contain a mix of other lists, individual tabs and split
+  // groups. Keep each row independent and link by a fresh local key.
+  const parents = new Map<ImportedRow, { folder: ArchivedList; index: number }>()
+  for (const { id, children, source, row } of folders) {
+    if (source === 'unknown' || !items.get(id)) continue
+    for (const [index, child] of children.entries()) {
+      const entry = member(child, id, source)
+      if (entry && !combined.has(entry)) parents.set(entry, { folder: row, index })
+    }
+  }
+  // Reject the whole chain when an archive loops. Limit traversal to
+  // the depth accepted by the sidebar importer, even on a long cycle.
+  for (const [entry, { folder, index }] of parents) {
+    let ancestor: ImportedRow | undefined = folder
+    for (let i = 0; ancestor && i < 64; i++) ancestor = parents.get(ancestor)?.folder
+    if (!ancestor) entry.parent = { key: folder.folder, index }
+  }
   return count
 }
 
-export function archiveIcons(row: ArchivedPage) {
+export function archiveIcons(row: ImportedRow) {
+  if ('folder' in row) return 0
   return row.split ? row.split.panes.filter((pane) => pane.favicon).length : Number(!!row.favicon)
 }
 
-// Original IDs can connect split panes and look up approved icons during
+// Original IDs can connect folder children, split panes and approved icons during
 // the read. The plan retains no item IDs, sessions or executable fields.
 export function readArchivedTabs(
   body: string,
@@ -137,10 +172,22 @@ export function readArchivedTabs(
   if (!rows.length || rows.length > 120_000)
     throw Error('Choose an Arc archive with up to 120,000 entries.')
   const groups = new Map<string, Source>()
+  function groupFor(key: string, info: Omit<Source, 'rows'>) {
+    const known = groups.get(key)
+    if (known) return known
+    if (groups.size >= 500) throw Error('This file has more than 500 sources.')
+    const group: Source = { ...info, rows: [] }
+    groups.set(key, group)
+    return group
+  }
   // A normal archive of independent tabs needs no cross-reference table.
-  const link = rows.some((raw) => !!dict(dict(unwrap(dict(raw).sidebarItem)).data).splitView)
+  const link = rows.some((raw) => {
+    const data = dict(dict(unwrap(dict(raw).sidebarItem)).data)
+    return !!(data.splitView || data.list)
+  })
   const links = new Map<string, LinkedItem | null>()
   const splits: Split[] = []
+  const folders: FolderLink[] = []
   let skipped = 0
   for (const raw of rows) {
     const entry = dict(raw)
@@ -164,6 +211,11 @@ export function readArchivedTabs(
       continue
     }
     const { key, ...info } = destination(entry)
+    if (linked) {
+      linked.source = key
+      const parent = item.parentID ?? item.parentId
+      if (parent != null) linked.parent = sourceID(parent)
+    }
     const tab = dict(unwrap(data.tab))
     const split = dict(unwrap(data.splitView))
     const meta = {
@@ -172,6 +224,26 @@ export function readArchivedTabs(
       icon: label(iconFor(item)) || label(iconFor(data.tab ? tab : split)) || undefined,
       auto: reason === 'auto',
       ...(cleared && { cleared: true }),
+    }
+    if (data.list && !data.tab && !data.splitView) {
+      const ids = item.childrenIds ?? item.childrenIDs
+      if (!linked || info.little || !Array.isArray(ids) || ids.length > 120_000) {
+        skipped++
+        continue
+      }
+      const saved = dict(unwrap(data.list))
+      const row: ArchivedList = {
+        ...meta,
+        folder: String(folders.length),
+        name: meta.name || label(saved.title) || 'Untitled',
+        icon: meta.icon || label(iconFor(saved)) || undefined,
+        open: (item.isCollapsed ?? saved.isCollapsed) !== true,
+      }
+      const group = groupFor(key, info)
+      linked.row = row
+      folders.push({ id, source: key, children: ids.map(sourceID), row })
+      group.rows.push(row)
+      continue
     }
     if (data.splitView && !data.tab) {
       // Only a valid group consumes children. A missing, unsupported or
@@ -190,11 +262,7 @@ export function readArchivedTabs(
       skipped++
       continue
     }
-    let group = groups.get(key)
-    if (!group) {
-      if (groups.size >= 500) throw Error('This file has more than 500 sources.')
-      groups.set(key, (group = { ...info, rows: [] }))
-    }
+    const group = groupFor(key, info)
     const mute = tab.savedMuteStatus
     const favicon = findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
     const page: ArchivedPage = {
@@ -204,16 +272,11 @@ export function readArchivedTabs(
       title: label(tab.savedTitle ?? tab.title),
       muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
     }
-    if (linked) {
-      linked.source = key
-      linked.page = page
-      const parent = item.parentID ?? item.parentId
-      if (parent != null) linked.parent = sourceID(parent)
-    }
+    if (linked) linked.row = page
     group.rows.push(page)
   }
   if (!groups.size) throw Error('No archived web tabs in this file.')
-  if (splits.length) skipped -= collectSplits(groups, links, splits)
+  if (splits.length || folders.length) skipped -= joinChildren(groups, links, splits, folders)
   for (const group of groups.values()) group.rows.sort((a, b) => b.when - a.when)
   return { sources: [...groups.values()], skipped }
 }
@@ -221,10 +284,12 @@ export function readArchivedTabs(
 export function archiveSourceSummary(source: Source) {
   const first = source.rows[0]
   const splits = source.rows.filter((row) => row.split).length
+  const folders = source.rows.filter((row) => 'folder' in row).length
   return {
     name: source.name,
     original: source.original,
-    example: first.name || first.title || new URL(first.url).hostname,
+    example: 'folder' in first ? first.name : first.name || first.title || new URL(first.url).hostname,
+    ...(folders ? { folders } : {}),
     count: source.rows.length,
     auto: source.rows.filter((row) => row.auto).length,
     ...(splits ? { splits } : {}),
@@ -233,7 +298,7 @@ export function archiveSourceSummary(source: Source) {
   }
 }
 
-type Candidate = { page: ArchivedPage; space: Space; little?: boolean }
+type Candidate = { page: ImportedRow; space: Space; little?: boolean }
 const identity = (spaceId: ID, profileId: ID, when: number, pages: { url: string }[]) =>
   JSON.stringify([spaceId, profileId, when, ...pages.map((p) => p.url)])
 
@@ -241,7 +306,7 @@ export function mergeArchive(
   data: Workspace,
   plan: ArchivePlan,
   targets: (ID | null)[],
-  limit = MAX_ARCHIVE,
+  limit = archiveLimit(data),
   includeIcons = false,
 ) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
@@ -256,23 +321,73 @@ export function mergeArchive(
   }
   if (!selected.length) throw Error('Choose at least one Space.')
   selected.sort((a, b) => b.page.when - a.page.when)
-  const seen = new Set(
-    data.archive.map((entry) =>
-      identity(entry.from.spaceId, entry.profileId, entry.when, entry.tab.pages),
-    ),
-  )
+  // Separate pins may have the same address and closure time. For
+  // explicit children and lists, match existing copies one-for-one.
+  // Unlinked duplicate rows still collapse as in the older reader.
+  const seen = new Set<string>()
+  const existing = new Map<string, number>()
+  const remember = (key: string) => existing.set(key, (existing.get(key) ?? 0) + 1)
+  function matches(key: string) {
+    const count = existing.get(key)
+    if (!count) return false
+    existing.set(key, count - 1)
+    return true
+  }
+  for (const { from, profileId, when, tab } of data.archive) {
+    const key = identity(from.spaceId, profileId, when, tab.pages)
+    if (from.folderId) remember(key)
+    else seen.add(key)
+  }
+  const folders: ArchiveFolder[] = []
+  const folderKey = (spaceId: ID, profile: ID, when: number, name: string) =>
+    JSON.stringify(['list', spaceId, profile, when, name])
+  for (const old of data.archiveFolders ?? [])
+    remember(folderKey(old.from.spaceId, old.profileId, old.when, old.name))
+  const accepted = new Map<string, ID>()
+  const used = archiveSize(data)
   const rows: ArchiveEntry[] = []
   let duplicate = 0,
     overflow = 0
   for (const { page, space, little } of selected) {
+    const base = { when: page.when, profileId: space.profileId }
+    const from: Position = { spaceId: space.id, zone: page.parent ? 'pinned' : 'today' }
+    if (page.parent) {
+      from.folderId = page.parent.key
+      from.index = page.parent.index
+    }
+    const reason = page.auto ? 'auto' : page.cleared ? 'cleared' : 'closed'
+    if ('folder' in page) {
+      const key = folderKey(space.id, space.profileId, page.when, page.name)
+      if (matches(key)) {
+        duplicate++
+        continue
+      }
+      if (used + rows.length + folders.length >= limit) {
+        overflow++
+        continue
+      }
+      from.zone = 'pinned'
+      const id = uid()
+      accepted.set(page.folder, id)
+      folders.push({
+        ...base,
+        from,
+        reason,
+        id,
+        name: page.name,
+        icon: page.icon,
+        open: page.open,
+      })
+      continue
+    }
     const panes = page.split?.panes ?? [page]
     const key = identity(space.id, space.profileId, page.when, panes)
-    if (seen.has(key)) {
+    if (page.parent ? matches(key) : seen.has(key)) {
       duplicate++
       continue
     }
-    seen.add(key)
-    if (data.archive.length + rows.length >= limit) {
+    if (!page.parent) seen.add(key)
+    if (used + rows.length + folders.length >= limit) {
       overflow++
       continue
     }
@@ -292,12 +407,26 @@ export function mergeArchive(
     if (page.icon) tab.icon = page.icon
     rows.push({
       id: uid(),
-      when: page.when,
-      profileId: space.profileId,
-      from: { spaceId: space.id, zone: 'today' },
+      ...base,
+      from,
       tab,
-      reason: page.auto ? 'auto' : little ? 'little' : page.cleared ? 'cleared' : 'closed',
+      reason: !page.auto && little ? 'little' : reason,
     })
+  }
+  // A full destination or a prior import may have excluded the parent.
+  // Never attach incoming items to an existing folder on a name match.
+  if (plan.sources.some((source) => source.rows.some((row) => 'folder' in row))) {
+    for (const entry of [...folders, ...rows]) {
+      const { from } = entry
+      if (!from.folderId) continue
+      const parent = accepted.get(from.folderId)
+      if (parent) from.folderId = parent
+      else {
+        delete from.index
+        delete from.folderId
+        if ('tab' in entry) from.zone = 'today'
+      }
+    }
   }
   // Keep all pre-existing rows and their relative order, including ties.
   const archive: ArchiveEntry[] = []
@@ -307,5 +436,15 @@ export function mergeArchive(
     archive.push(old)
   }
   while (i < rows.length) archive.push(rows[i++])
-  return { archive, added: rows.length, duplicate, overflow }
+  const archiveFolders = folders.length
+    ? [...(data.archiveFolders ?? []), ...folders].sort((a, b) => b.when - a.when)
+    : data.archiveFolders
+  return {
+    archive,
+    archiveFolders,
+    added: rows.length + folders.length,
+    ...(folders.length && { folders: folders.length }),
+    duplicate,
+    overflow,
+  }
 }

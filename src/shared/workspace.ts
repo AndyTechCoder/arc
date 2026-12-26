@@ -652,6 +652,16 @@ export function togglePin(data: Workspace, id: ID, spaceId: ID) {
   return moveItems(data, [id], { spaceId, zone: pos.zone === 'today' ? 'pinned' : 'today' })
 }
 
+export function archiveLimit(data: Workspace) {
+  return Number.isSafeInteger(data.archiveCapacity)
+    ? Math.max(MAX_ARCHIVE, Math.min(250_000, data.archiveCapacity!))
+    : MAX_ARCHIVE
+}
+
+export function archiveSize(data: Workspace) {
+  return data.archive.length + (data.archiveFolders?.length ?? 0)
+}
+
 export function archiveTab(
   data: Workspace,
   tab: Tab,
@@ -662,9 +672,14 @@ export function archiveTab(
   const profileId = spaceById(data, from.spaceId).profileId
   const archive = editArchive(data)
   archive.unshift({ id: uid(), when, profileId, from, tab, reason })
-  const limit = Number.isSafeInteger(data.archiveCapacity)
-    ? Math.max(MAX_ARCHIVE, Math.min(250_000, data.archiveCapacity!))
-    : MAX_ARCHIVE
+  const limit = archiveLimit(data)
+  // Both lists are newest first. Respect the shared limit even in a
+  // workspace whose oldest entry is an empty folder.
+  while (archiveSize(data) > limit && data.archiveFolders?.length) {
+    const oldest = archive.at(-1)
+    if (!oldest || data.archiveFolders.at(-1)!.when < oldest.when) data.archiveFolders.pop()
+    else archive.pop()
+  }
   if (archive.length > limit) archive.length = limit
 }
 
@@ -703,6 +718,13 @@ function reopenedTab(saved: Tab): Tab {
   return { ...saved, weights: [...saved.weights], pages: saved.pages.map((page) => ({ ...page })) }
 }
 
+export function restoredPin(saved: Tab) {
+  const tab = reopenedTab(saved)
+  setZone(tab, true)
+  tab.sleeping = true
+  return tab
+}
+
 export function restore(
   data: Workspace,
   entryId: ID,
@@ -730,6 +752,21 @@ export function restore(
     return
   const pos: Position = changing ? { spaceId: space.id, zone: 'today' } : { ...from, spaceId: space.id }
   if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
+  const order = archive[entryIndex].folderOrder
+  if (pos.folderId && order !== undefined) {
+    // When ⇧⌘T has restored just the nested folders, only siblings
+    // already back in the sidebar occupy their original positions.
+    let index = order
+    for (const other of archive)
+      if (
+        other.from.folderId === pos.folderId &&
+        other.folderOrder !== undefined &&
+        other.folderOrder < order &&
+        other.profileId === profileId
+      )
+        index--
+    pos.index = Math.max(0, index)
+  }
   if (!pos.folderId && (source === 'library' || from.spaceId !== space.id || from.folderId)) {
     delete pos.index
     delete pos.groupId
@@ -1026,6 +1063,7 @@ export function validateWorkspace(data: Workspace) {
     !data.settings ||
     !data.items ||
     !Array.isArray(data.archive) ||
+    (data.archiveFolders !== undefined && !Array.isArray(data.archiveFolders)) ||
     !Array.isArray(data.boosts) ||
     !Array.isArray(data.media) ||
     !data.docs ||
@@ -1035,6 +1073,27 @@ export function validateWorkspace(data: Workspace) {
   )
     throw Error('Invalid workspace')
   const seen = new Set<ID>()
+  for (const folder of data.archiveFolders ?? []) {
+    if (
+      !folder?.id ||
+      typeof folder.id !== 'string' ||
+      seen.has(folder.id) ||
+      folder.id in data.items ||
+      typeof folder.name !== 'string' ||
+      typeof folder.open !== 'boolean' ||
+      !Number.isFinite(folder.when) ||
+      !folder.from?.spaceId ||
+      folder.from.zone !== 'pinned' ||
+      (folder.from.index !== undefined &&
+        (!Number.isSafeInteger(folder.from.index) || folder.from.index < 0)) ||
+      (folder.icon !== undefined && typeof folder.icon !== 'string') ||
+      !['closed', 'auto', 'cleared'].includes(folder.reason) ||
+      !data.profiles.some((p) => p.id === folder.profileId)
+    )
+      throw Error('Invalid archived folder')
+    seen.add(folder.id)
+  }
+  seen.clear()
   const pages = new Set<ID>()
   const visit = (id: ID, folders: boolean, depth = 0) => {
     const item = data.items[id]

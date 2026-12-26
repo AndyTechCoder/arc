@@ -1,8 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { archivedFolderToReopen, restoreArchivedFolder } from '../../src/shared/closedFolders'
 import { archiveSourceSummary, readArchivedTabs, mergeArchive } from '../../src/main/arcArchive'
 import {
   MAX_ARCHIVE,
+  archiveTab,
+  archiveSize,
   changeProfile,
   createWorkspace,
   newProfile,
@@ -290,4 +293,200 @@ test('an archive in a former Profile cannot suppress an import after the Space c
   assert.equal(next.added, 1)
   assert.equal(next.archive.length, 2)
   assert.notEqual(next.archive[0].profileId, next.archive[1].profileId)
+})
+
+const folderRow = (id: string, childrenIds: string[], archivedAt = 525) => ({
+  archivedAt,
+  reason: 'manual',
+  source,
+  sidebarItem: {
+    id,
+    title: 'Postcards',
+    childrenIds,
+    isCollapsed: true,
+    customInfo: { iconType: { emoji_v2: { _0: '🌇' } } },
+    data: { list: { _0: { feed: { url: 'https://private.example/' } } } },
+  },
+})
+function childRow(id: string, time: number) {
+  const row = tab('https://gallery.example/' + id, time)
+  return { ...row, sidebarItem: { ...row.sidebarItem, id, title: id } }
+}
+function importTree() {
+  const data = createWorkspace()
+  const original = [
+    right,
+    split,
+    left,
+    childRow('sunset', 540),
+    folderRow('nested-id', ['pair'], 528),
+    childRow('dawn', 534),
+    folderRow('outer-id', ['missing-id', 'dawn', 'noon', 'nested-id', 'sunset']),
+    childRow('noon', 539),
+  ]
+  const plan = read(...original)
+  const [space] = data.spaces
+  const result = mergeArchive(data, plan, [space.id])
+  data.archive = result.archive
+  data.archiveFolders = result.archiveFolders
+  const [nested, root] = result.archiveFolders!
+  validateWorkspace(data)
+  return { data, space, root, nested, plan, original, result }
+}
+
+test('archived lists use local keys and restore pinned pages and splits in child order without waking sites', () => {
+  const { data, space, root, nested, plan, original, result } = importTree()
+  assert.equal(archiveSourceSummary(plan.sources[0]).folders, 2)
+  assert.equal(result.folders, 2)
+  assert.equal(result.added, 6)
+  assert.equal(result.duplicate, 0)
+  assert.equal(plan.skipped, 0)
+  assert.equal(archiveSize(data), 6)
+  assert.ok(
+    !/outer-id|nested-id|missing-id|private.example|first-pane|next-pane/.test(
+      JSON.stringify([data.archive, data.archiveFolders]),
+    ),
+  )
+  assert.equal(mergeArchive(data, read(...original), [space.id]).duplicate, 6)
+  const active = space.activeId
+  assert.equal(restoreArchivedFolder(data, root.id, space.profileId, true), space.id)
+  assert.equal(space.pinned.at(-1), root.id)
+  assert.equal(space.activeId, active)
+  assert.equal(data.archiveFolders, undefined)
+  assert.equal(data.archive.length, 0)
+  const list = data.items[root.id]
+  assert.equal(list.kind, 'folder')
+  assert.equal(list.icon, '🌇')
+  assert.equal(list.open, false)
+  assert.deepEqual(
+    list.children.map((id) => data.items[id].name),
+    ['dawn', 'noon', 'Postcards', 'sunset'],
+  )
+  const sub = data.items[nested.id]
+  assert.equal(sub.kind, 'folder')
+  const pair = data.items[sub.children[0]]
+  assert.equal(pair.kind, 'tab')
+  assert.equal(pair.axis, 'vertical')
+  assert.equal(pair.pages.length, 2)
+  assert.equal(pair.activePage, pair.pages[1].id)
+  for (const entry of result.archive) {
+    const pin = data.items[entry.tab.id]
+    assert.equal(pin.kind, 'tab')
+    assert.equal(pin.sleeping, true)
+    assert.ok(pin.pages.every((page) => page.home?.url === page.url))
+    assert.ok(entry.tab.pages.every((page) => !page.home))
+  }
+  validateWorkspace(data)
+})
+
+test('reopening an imported list brings back its skeleton before its children, including after relaunch', () => {
+  const { data, space, root, nested } = importTree()
+  const candidate = archivedFolderToReopen(data, space.profileId, data.archive[0])
+  assert.equal(candidate?.id, root.id)
+  assert.equal(candidate?.when, data.archive[0].when)
+  const active = space.activeId
+  restoreArchivedFolder(data, root.id, space.profileId, false)
+  assert.equal(space.activeId, active)
+  const list = data.items[root.id]
+  assert.equal(list.kind, 'folder')
+  assert.deepEqual(list.children, [nested.id])
+  const sub = data.items[nested.id]
+  assert.equal(sub.kind, 'folder')
+  assert.deepEqual(sub.children, [])
+  assert.equal(data.archive.length, 4)
+  assert.equal(data.archive[0].tab.name, 'sunset')
+  const next = validateWorkspace(JSON.parse(JSON.stringify(data)))
+  for (const entry of next.archive) {
+    assert.equal(restore(next, entry.id), entry.tab.id)
+    assert.equal(next.spaces[0].activeId, entry.tab.id)
+  }
+  const done = next.items[root.id]
+  assert.equal(done.kind, 'folder')
+  assert.deepEqual(
+    done.children.map((id) => next.items[id].name),
+    ['dawn', 'noon', 'Postcards', 'sunset'],
+  )
+  assert.equal(archiveSize(next), 0)
+  validateWorkspace(next)
+})
+
+test('list restore respects prior deletion, changed Profiles, capacity and shared or cyclic references', () => {
+  const { data, space, root, plan } = importTree()
+  const other = newProfile('Garden')
+  data.profiles.push(other)
+  assert.equal(restoreArchivedFolder(data, root.id, other.id, true), undefined)
+  data.archive = data.archive.filter((entry) => entry.tab.name !== 'noon')
+  changeProfile(data, space.id, other.id)
+  assert.equal(restoreArchivedFolder(data, root.id, root.profileId, true), data.spaces[1].id)
+  assert.ok(!space.pinned.includes(root.id))
+  assert.ok(!Object.values(data.items).some((item) => item.name === 'noon'))
+  validateWorkspace(data)
+
+  const empty = createWorkspace()
+  const target = [empty.lastSpaceId]
+  const cut = mergeArchive(empty, plan, target, 2)
+  assert.equal(cut.added, 2)
+  assert.equal(cut.overflow, 4)
+  assert.ok(cut.archive.every((row) => !row.from.folderId && row.from.zone === 'today'))
+  const broken = read(
+    folderRow('first-list', ['second-list', 'shared']),
+    folderRow('second-list', ['first-list', 'shared']),
+    childRow('shared', 900),
+    { ...folderRow('third-list', ['lost']), source: { space: 'other' } },
+    childRow('lost', 901),
+  )
+  const rows = mergeArchive(empty, broken, [...target, ...target])
+  assert.equal(rows.archiveFolders?.length, 3)
+  assert.ok(rows.archiveFolders?.every((f) => !f.from.folderId))
+  assert.ok(rows.archive.every((t) => !t.from.folderId))
+  const before = structuredClone(rows)
+  empty.archiveFolders = rows.archiveFolders
+  empty.archive = rows.archive
+  empty.archiveFolders![0].from.folderId = empty.archiveFolders![0].id
+  assert.equal(
+    restoreArchivedFolder(empty, empty.archiveFolders![0].id, empty.profiles[0].id, true),
+    undefined,
+  )
+  assert.deepEqual(empty.archive, before.archive)
+  assert.equal(empty.archiveFolders?.length, 3)
+})
+
+test('the closing limit counts empty lists and only discards the oldest entry', () => {
+  const { data, space, root } = importTree()
+  data.archive = []
+  data.archiveFolders = Array.from({ length: MAX_ARCHIVE }, (_, i) => ({
+    ...root,
+    id: 'folder-' + i,
+    when: root.when - i,
+  }))
+  archiveTab(data, tabFor(pageFor(url)), { zone: 'today', spaceId: space.id }, 'closed', later)
+  assert.equal(archiveSize(data), MAX_ARCHIVE)
+  assert.equal(data.archiveFolders.at(-1)?.id, 'folder-' + (MAX_ARCHIVE - 2))
+  assert.equal(data.archive[0].when, later)
+  validateWorkspace(data)
+})
+
+test('two pins with the same address and timestamp remain distinct across repeated imports', () => {
+  const data = createWorkspace()
+  const pin = childRow('duplicate', 500)
+  const next = { ...pin, sidebarItem: { ...pin.sidebarItem, id: 'other-pin', title: 'Later' } }
+  const items = [next, folderRow('group', ['duplicate', 'other-pin']), pin]
+  const target = [data.lastSpaceId]
+  const result = mergeArchive(data, read(...items), target)
+  assert.equal(result.added, 3)
+  assert.equal(result.duplicate, 0)
+  data.archive = result.archive
+  data.archiveFolders = result.archiveFolders
+  const repeat = mergeArchive(data, read(...items), target)
+  assert.equal(repeat.added, 0)
+  assert.equal(repeat.duplicate, 3)
+  const root = data.archiveFolders![0]
+  restoreArchivedFolder(data, root.id, root.profileId, true)
+  const list = data.items[root.id]
+  assert.equal(list.kind, 'folder')
+  assert.deepEqual(
+    list.children.map((id) => data.items[id].name),
+    ['duplicate', 'Later'],
+  )
+  validateWorkspace(data)
 })

@@ -21,11 +21,17 @@ export function importArchive(ctx: WindowContext, { ticket, targets }: Requests[
   if (!pending?.plan) throw Error('This preview expired. Choose the archive file again.')
   const store = ctx.store
   const { data, revision } = store.snapshot()
-  const { archive, ...result } = mergeArchive(data, pending.plan, targets)
+  const { archive, archiveFolders, ...result } = mergeArchive(data, pending.plan, targets)
   if (result.added) {
     const patches = archivePatches(data, { ...data, archive }, [
       { op: 'replace', path: ['archive'], value: archive },
     ])
+    if (archiveFolders && archiveFolders !== data.archiveFolders)
+      patches.push({
+        op: data.archiveFolders ? 'replace' : 'add',
+        path: ['archiveFolders'],
+        value: archiveFolders,
+      })
     if (store.commit(revision, patches))
       throw Error('The Archive changed. Review the destinations again.')
     broadcast(store, 'patch', { revision: store.revision, patches })

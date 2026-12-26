@@ -318,6 +318,8 @@ export function Profiles() {
         })
         for (const doc of Object.values(d.docs)) if (doc.profileId === p.id) removeDocument(d, doc.id)
         d.archive = readArchive(d).filter((entry) => entry.profileId !== p.id)
+        if (d.archiveFolders)
+          d.archiveFolders = d.archiveFolders.filter((folder) => folder.profileId !== p.id)
         d.boosts = d.boosts.filter((b) => b.profileId !== p.id)
         s.downloads = s.downloads.filter((item) => item.profileId !== p.id)
         d.media = d.media.filter((item) => item.profileId !== p.id)

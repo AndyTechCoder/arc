@@ -160,7 +160,7 @@ export function syncViewMenu(ctx: WindowContext) {
     ['boosts', 'Boosts'],
   ])
     command(id, true, library === id ? 'Hide ' + label : 'View ' + label + '…')
-  command('clearArchive', ctx.store.data.archive.length > 0)
+  command('clearArchive', ctx.store.data.archive.length > 0 || !!ctx.store.data.archiveFolders?.length)
   // Share remains available in an empty Space. With no address to share
   // the Mac command quietly returns.
   command('share', main || little != null)

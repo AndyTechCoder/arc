@@ -325,3 +325,147 @@ test('a cleared split is searchable by its other pane and restores the group onl
   await d.snap(info.outputPath('restored-arc-split.png'))
   expect((await d.snapshot()).archive).toEqual([])
 })
+
+async function importFolders(d: Desktop) {
+  await d.skip()
+  const pin = archived(d.url + 'next', 'Villa Borghese', 810000002)
+  const another = archived(d.url + 'elsewhere', 'Colosseum', 810000003)
+  await choose(d, [
+    { ...pin, sidebarItem: { ...pin.sidebarItem, id: 'nested-leaf' } },
+    {
+      ...pin,
+      sidebarItem: {
+        id: 'travel-itinerary',
+        title: 'Rome itinerary',
+        childrenIds: ['inner-list', 'outside-leaf'],
+        data: { list: {} },
+      },
+    },
+    {
+      ...pin,
+      sidebarItem: {
+        id: 'inner-list',
+        title: 'Art museums',
+        childrenIDs: ['nested-leaf'],
+        data: { list: { _0: {} } },
+        isCollapsed: true,
+      },
+    },
+    { ...another, sidebarItem: { ...another.sidebarItem, id: 'outside-leaf' } },
+  ])
+  const modal = await open(d)
+  await expect(modal.getByText('2 tabs · 2 folders')).toBeVisible()
+  await modal.getByRole('combobox').selectOption((await d.snapshot()).spaces[0].id)
+  await expect(modal.getByRole('status')).toContainText('2 tabs and 2 folders selected')
+  await modal.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(modal).toBeHidden()
+  const data = await d.snapshot()
+  expect(data.archiveFolders).toHaveLength(2)
+  expect(data.archive).toHaveLength(2)
+  const [outer, inner] = data.archiveFolders!
+  const [outside, inside] = data.archive
+  expect(JSON.stringify(data)).not.toMatch(
+    /travel-itinerary|inner-list|nested-leaf|outside-leaf|ignore-script/,
+  )
+  expect(outer.name).toBe('Rome itinerary')
+  return { outer, inner, outside, inside }
+}
+
+test('archived lists survive relaunch and the Library restores only the pins still in the Archive', async ({
+  desktop: d,
+}, info) => {
+  const { outer, inner, outside, inside } = await importFolders(d)
+  await d.restart()
+  const p = d.page
+  const side = (id: string) => p.locator('.side-row[data-item="' + id + '"]')
+  await p.getByLabel('Library', { exact: true }).click()
+  const rows = p.locator('.library-row')
+  await expect(rows).toHaveCount(4)
+  const remove = rows.filter({ hasText: 'Colosseum' })
+  await remove.hover()
+  await remove.getByRole('button', { name: 'Delete from Archive' }).click()
+  await expect(rows).toHaveCount(3)
+  await d.snap(info.outputPath('archive-folders.png'))
+  await p.getByLabel('Search Archive').fill('itiner')
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Folder')
+  await rows.first().hover()
+  await rows.first().getByRole('button', { name: 'Restore Folder' }).click()
+  await p.getByRole('button', { name: /Folder restored to .*Click to view/ }).click()
+  await expect(side(outer.id)).toBeVisible()
+  await expect(side(inner.id)).toBeVisible()
+  await expect(side(inside.tab.id)).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.archiveFolders).toBeUndefined()
+  expect(data.archive).toEqual([])
+  expect(data.items[outer.id]).toMatchObject({ kind: 'folder', children: [inner.id] })
+  expect(data.items[inner.id]).toMatchObject({ open: false, children: [inside.tab.id] })
+  expect(data.items[inside.tab.id]).toMatchObject({
+    kind: 'tab',
+    sleeping: true,
+    pages: [{ home: { url: d.url + 'next' } }],
+  })
+  expect(data.items[outside.tab.id]).toBeUndefined()
+  await side(inner.id).click()
+  await expect(side(inside.tab.id)).toBeVisible()
+  await side(inside.tab.id).click()
+  await d.ready('Italian Gardens')
+})
+
+test('reopen in a new window brings the imported folder structure back before the individual tabs', async ({
+  desktop: d,
+}) => {
+  const { outer, inner, outside, inside } = await importFolders(d)
+  await d.restart()
+  await applicationAction(d, 'reopen')
+  await expect
+    .poll(async () => (await d.snapshot()).items[outer.id])
+    .toMatchObject({ children: [inner.id] })
+  const data = await d.snapshot()
+  expect(data.archive).toHaveLength(2)
+  expect(data.archiveFolders).toBeUndefined()
+  expect(data.items[inner.id]).toMatchObject({ children: [] })
+  await applicationAction(d, 'reopen')
+  await d.ready('Around Rome')
+  expect((await d.snapshot()).items[outer.id]).toMatchObject({ children: [inner.id, outside.tab.id] })
+  await applicationAction(d, 'reopen')
+  await d.ready('Italian Gardens')
+  const done = await d.snapshot()
+  expect(done.archive).toHaveLength(0)
+  expect(done.items[inner.id]).toMatchObject({ children: [inside.tab.id] })
+  expect(done.spaces[0].activeId).toBe(inside.tab.id)
+})
+
+test('Library folder restores can be undone and Clear Archive removes even an empty folder', async ({
+  desktop: d,
+}) => {
+  const { outer, inner } = await importFolders(d)
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  const rows = p.locator('.library-row')
+  await rows.filter({ hasText: 'Rome itinerary' }).locator('.row-info').click()
+  await expect(rows).toHaveCount(0)
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect(rows).toHaveCount(4)
+  const before = await d.snapshot()
+  expect(before.archiveFolders?.map((row) => row.id)).toEqual([outer.id, inner.id])
+  expect(before.items[outer.id]).toBeUndefined()
+  for (const title of ['Villa Borghese', 'Colosseum', 'Art museums']) {
+    const row = rows.filter({ hasText: title })
+    await row.hover()
+    await row.getByRole('button', { name: 'Delete from Archive' }).click()
+  }
+  await expect(rows).toHaveCount(1)
+  expect((await d.snapshot()).archive).toEqual([])
+  await applicationAction(d, 'clearArchive')
+  const sheet = p.getByRole('dialog', { name: "Are you sure you'd like to Clear Archive?" })
+  await expect(sheet).toBeVisible()
+  await p.keyboard.press('Enter')
+  await expect(rows).toHaveCount(0)
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.archive).toEqual([])
+  expect(data.archiveFolders ?? []).toEqual([])
+  expect(data.items[outer.id]).toBeUndefined()
+})

@@ -366,10 +366,24 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       (n, source, i) => n + (targets[i] ? 0 : source.rows.length),
       0,
     )
-    if (excluded) report.skipped.push(excluded + ' archived tabs had no selected destination.')
+    if (excluded)
+      report.skipped.push(
+        excluded +
+          (plan.archive.sources.some((source) => source.rows.some((row) => 'folder' in row))
+            ? ' Archive items'
+            : ' archived tabs') +
+          ' had no selected destination.',
+      )
     if (targets.some(Boolean)) {
       const merged = mergeArchive(data, plan.archive, targets, 120_000, use('icons'))
       data.archive = merged.archive
+      if (merged.archiveFolders?.length) {
+        data.archiveFolders = merged.archiveFolders
+        for (const folder of data.archiveFolders) {
+          const c = destinations.get(folder.profileId)!.counts
+          c.archive = (c.archive ?? 0) + 1
+        }
+      }
       if (merged.duplicate)
         report.skipped.push(merged.duplicate + ' identical archive entries were combined.')
       for (const row of data.archive) {
@@ -429,6 +443,7 @@ export function isStarter(data: Workspace) {
     data.spaces.length !== 2 ||
     data.profiles[0].favorites.length ||
     data.archive.length ||
+    data.archiveFolders?.length ||
     data.boosts.length ||
     data.media.length ||
     Object.keys(data.docs).length
@@ -477,12 +492,20 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
       priorities: { ...current.settings.priorities },
     },
   }
-  if (next.archive.length > 250_000)
+  if (data.archiveFolders?.length)
+    next.archiveFolders = [...(current.archiveFolders ?? []), ...data.archiveFolders].sort(
+      (a, b) => b.when - a.when,
+    )
+  const entries = next.archive.length + (next.archiveFolders?.length ?? 0)
+  if (entries > 250_000)
     throw new SwitchError(
       'Too many combined archived tabs. Keep the existing Archive and try without Archived Tabs.',
     )
-  if (next.archive.length > MAX_ARCHIVE)
-    next.archiveCapacity = Math.min(250_000, next.archive.length + MAX_ARCHIVE)
+  if (entries > MAX_ARCHIVE)
+    next.archiveCapacity = Math.max(
+      current.archiveCapacity ?? 0,
+      Math.min(250_000, entries + MAX_ARCHIVE),
+    )
   if (report.layout) {
     Object.assign(next.settings, report.layout)
     report.counts.layout = 1

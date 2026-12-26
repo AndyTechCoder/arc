@@ -466,7 +466,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         owner.counts.icons = (owner.counts.icons ?? 0) + icons
       }
     } else {
-      archiveGroups.push({ index, label: s.name, count: s.rows.length, ...(icons ? { icons } : {}) })
+      const folders = s.rows.filter((row) => 'folder' in row).length
+      archiveGroups.push({
+        index,
+        label: s.name,
+        count: s.rows.length,
+        ...(icons ? { icons } : {}),
+        ...(folders ? { folders } : {}),
+      })
       shared.archive = (shared.archive ?? 0) + s.rows.length
     }
   }

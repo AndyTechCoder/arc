@@ -330,7 +330,7 @@ function actionTitle(args: Query, action: Command) {
   )
     return
   if (id === 'clearToday' && !args.space.today.length) return
-  if (id === 'clearArchive' && !args.data.archive.length) return
+  if (id === 'clearArchive' && !args.data.archive.length && !args.data.archiveFolders?.length) return
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
   if (id === 'boost' && (!args.data.settings.boosts || (args.menu && !args.menu.web))) return
   if (id === 'captureVisible' && args.menu && !(args.menu.web || args.menu.file)) return

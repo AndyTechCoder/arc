@@ -1797,3 +1797,44 @@ test('the switch counts one restored split and two local icons, keeps the other 
   assert.equal((onlyIcons.report.counts.icons ?? 0) + 2, result.report.counts.icons)
   assert.deepEqual(hash(), before)
 })
+
+test('the full switch counts list records and keeps each folder and its pins in their chosen Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'StorableArchiveItems.json')
+  const records = JSON.parse(readFileSync(path, 'utf8'))
+  const first = records.items[0]
+  first.sidebarItem.id = 'archive-child'
+  records.items.push({
+    ...first,
+    sidebarItem: {
+      id: 'whole-list',
+      title: 'Saved places',
+      data: { list: {} },
+      childrenIds: ['archive-child'],
+    },
+  })
+  writeFileSync(path, JSON.stringify(records))
+  const before = hash()
+  const plan = read()
+  const [profile, second] = plan.profiles
+  assert.equal(profile.summary.counts.archive, 2)
+  assert.equal(second.summary.counts.archive, 1)
+  const staged = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['archive'],
+    reopen: false,
+    archiveTargets: [null],
+  })
+  assert.equal(staged.report.counts.archive, 2)
+  const existing = createWorkspace()
+  const next = combine(existing, staged)
+  validateWorkspace(next)
+  assert.equal(next.archive.length, 1)
+  assert.equal(next.archiveFolders?.length, 1)
+  assert.equal(next.archiveFolders![0].profileId, profile.id)
+  assert.equal(next.archive[0].from.folderId, next.archiveFolders![0].id)
+  assert.ok(!next.items[next.archiveFolders![0].id])
+  assert.equal(existing.archiveFolders, undefined)
+  assert.deepEqual(hash(), before)
+})

@@ -8,7 +8,7 @@ export const switchCategories = [
     'Back and Forward',
     'Restore linked visits for matching tabs. Page contents and forms stay behind.',
   ],
-  ['archive', 'Archived tabs', 'Original dates, names and archive reasons go to their matching Spaces.'],
+  ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   ['downloads', 'Download history', 'Names and source links. Files stay where you saved them.'],
   ['icons', 'Website icons', 'Saved icons from Arc, with no background requests.'],
@@ -91,7 +91,7 @@ export interface SwitchPreview {
   settings: string[]
   previews?: string[]
   shortcuts: string[]
-  archiveGroups: { index: number; label: string; count: number; icons?: number }[]
+  archiveGroups: { index: number; label: string; count: number; icons?: number; folders?: number }[]
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
   otherWindows: number
   sidebarSource?: 'backup' | 'markdown' | 'missing' | 'dated'

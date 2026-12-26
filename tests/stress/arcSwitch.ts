@@ -11,7 +11,9 @@ import { tmpdir } from 'node:os'
 import { randomUUID, createHash } from 'node:crypto'
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
 import { SwitchTransaction, readReport } from '../../src/main/arcSwitch/journal'
-import { validateWorkspace } from '../../src/shared/workspace'
+import { produce } from 'immer'
+import { restoreArchivedFolder } from '../../src/shared/closedFolders'
+import { archiveSize, validateWorkspace } from '../../src/shared/workspace'
 import { DatabaseSync } from 'node:sqlite'
 // Only synthetic browser files in a private temporary directory. The test
 // runs the built worker, stages acknowledged batches and reopens the store.
@@ -86,6 +88,7 @@ async function main() {
     }
     writeFileSync(path, JSON.stringify(sidebar))
     const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+    const lists = process.argv.includes('--folders')
     const review = process.argv.includes('--review')
     const cancel = process.argv.includes('--cancel')
     if (review) writeFileSync(join(root, older), JSON.stringify(sidebar))
@@ -93,10 +96,21 @@ async function main() {
     writeFileSync(
       a,
       JSON.stringify({
-        items: Array.from({ length: narc }, (_, i) => ({
-          ...archived,
-          archivedAt: archived.archivedAt - i,
-        })),
+        items: Array.from({ length: narc }, (_, i) => {
+          const entry = { ...archived, archivedAt: archived.archivedAt - i }
+          if (!lists) return entry
+          const id = 'archived-' + i
+          const sidebarItem =
+            i % 10
+              ? { ...archived.sidebarItem, id, parentID: 'archived-' + (i - (i % 10)) }
+              : {
+                  id,
+                  title: 'Folder ' + i,
+                  childrenIds: Array.from({ length: 9 }, (_, j) => 'archived-' + (i + j + 1)),
+                  data: { list: {} },
+                }
+          return { ...entry, sidebarItem }
+        }),
       }),
     )
     const hash = () =>
@@ -253,7 +267,30 @@ async function main() {
       log('verified cancelled staging, prior sidebar, unchanged source and database after restart')
       return
     }
-    assert.equal(next.data.archive.length, narc)
+    assert.equal(archiveSize(next.data), narc)
+    if (lists) {
+      assert.equal(next.data.archiveFolders?.length, narc / 10)
+      const folder = next.data.archiveFolders!.at(-1)!
+      const restored = produce(next.data, (draft) => {
+        assert.equal(
+          restoreArchivedFolder(draft, folder.id, folder.profileId, true),
+          folder.from.spaceId,
+        )
+      })
+      const last = restored.items[folder.id]
+      assert.equal(last.kind, 'folder')
+      assert.equal(last.children.length, 9)
+      assert.ok(
+        last.children.every((id) => restored.items[id].kind === 'tab' && restored.items[id].sleeping),
+      )
+      assert.equal(archiveSize(restored), narc - 10)
+      validateWorkspace(restored)
+      log(
+        'verified ' +
+          narc / 10 +
+          ' archived folders and restored the oldest group in the relaunched workspace',
+      )
+    }
     assert.equal(next.data.spaces[0].pinned.length, npins + 2)
     assert.equal(next.data.profiles.length, 2)
     const after = new LibraryDB(home)

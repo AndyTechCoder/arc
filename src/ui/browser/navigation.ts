@@ -3,7 +3,12 @@ import { selectionPins } from '../../shared/sidebarSelection'
 import { protectedHere } from './protectedTabs'
 import { maxEnabled } from '../../shared/max'
 import { noticeFrame } from '../webui/noticeSearch'
-import { rememberFolder, reopenFolder } from '../../shared/closedFolders'
+import {
+  archivedFolderToReopen,
+  rememberFolder,
+  reopenFolder,
+  restoreArchivedFolder,
+} from '../../shared/closedFolders'
 import { shortcutText } from '../../shared/commands'
 import { readArchive } from '../../shared/archivePatches'
 import { listCommandTab } from '../../shared/folderListing'
@@ -1346,6 +1351,18 @@ export function closeCurrent() {
   else void request('window', 'close')
 }
 
+function showRestoredFolder(s: BrowserState, id: ID, spaceId: ID, expand = false) {
+  const pos = locate(s.data, id, spaceId)
+  if (s.data.items[id]?.kind !== 'folder' || pos?.spaceId !== spaceId) return
+  const active =
+    s.selected[spaceId] === undefined ? spaceById(s.data, spaceId).activeId : s.selected[spaceId]
+  hidePanel(s)
+  s.data.lastSpaceId = spaceId
+  selectInWindow(s, active, spaceId)
+  revealItem(s, id, spaceId)
+  if (expand) s.layout.folders[id] = true
+}
+
 export async function restoreEntry(entryId?: ID) {
   const state = get()
   const profile = current().profile.id
@@ -1354,19 +1371,35 @@ export async function restoreEntry(entryId?: ID) {
     : state.data.archive.find((a) => a.profileId === profile && a.reason !== 'little')
   const pin = !entryId && state.closedPins.find((row) => row.profileId === profile)
   const folder = !entryId && state.closedFolders.find((tree) => tree.profileId === profile)
+  const list = entryId
+    ? state.data.archiveFolders?.find((row) => row.id === entryId && row.profileId === profile)
+    : archivedFolderToReopen(state.data, profile, entry)
+  if (list && (!pin || list.when > pin.when) && (!folder || list.when > folder.when)) {
+    let destination: ID | undefined
+    organize('Restore Folder', (s) => {
+      destination = restoreArchivedFolder(s.data, list.id, profile, !!entryId)
+      if (destination && !entryId) showRestoredFolder(s, list.id, destination)
+    })
+    if (!destination) return toast('Unable to restore this folder.')
+    if (!entryId) return focusContent()
+    const space = spaceById(get().data, destination)
+    showToast({
+      message: 'Folder restored to ' + space.name + '. Click to view.',
+      restored: list.id,
+      action: () => {
+        update((s) => showRestoredFolder(s, list.id, space.id, true))
+        focusContent()
+      },
+    })
+    return
+  }
   if (folder && (!entry || folder.when >= entry.when) && (!pin || folder.when >= pin.when)) {
     organize('Restore Folder', (s) => {
       const id = reopenFolder(s.data, folder)
       if (!id) return
       s.closedFolders = s.closedFolders.filter((tree) => tree.folders[0].id !== id)
       Object.assign(s.layout.folders, folder.expanded)
-      const spaceId = folder.from.spaceId
-      const active =
-        s.selected[spaceId] === undefined ? spaceById(s.data, spaceId).activeId : s.selected[spaceId]
-      hidePanel(s)
-      s.data.lastSpaceId = spaceId
-      selectInWindow(s, active, spaceId)
-      revealItem(s, id, spaceId)
+      showRestoredFolder(s, id, folder.from.spaceId)
     })
     focusContent()
     return

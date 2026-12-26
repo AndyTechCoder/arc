@@ -69,8 +69,11 @@ function Confirm({ panel: p }: { panel: Extract<Panel, { kind: 'confirm' }> }) {
           : 'Delete Boost',
       (s) => {
         const profileId = current(s).profile.id
-        if (p.action === 'archive' && p.target === profileId)
+        if (p.action === 'archive' && p.target === profileId) {
           s.data.archive = readArchive(s.data).filter((a) => a.profileId !== profileId)
+          if (s.data.archiveFolders)
+            s.data.archiveFolders = s.data.archiveFolders.filter((f) => f.profileId !== profileId)
+        }
         if (p.action === 'document' && p.target) removeDocument(s.data, p.target)
         if (p.action === 'boost' && p.target)
           s.data.boosts = s.data.boosts.filter((b) => b.id !== p.target)

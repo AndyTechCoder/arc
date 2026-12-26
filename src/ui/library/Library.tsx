@@ -3,9 +3,9 @@ import { SymbolMark } from '../common/SymbolMark'
 import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
 import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { ArrowLeft, Gift, Undo2, Trash2, X } from 'lucide-react'
+import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
 import { imageDownload, downloadMatches, type DownloadCursor } from '../../shared/downloads'
-import type { ArchiveEntry, Download } from '../../shared/types'
+import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
 import { activePage, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -115,28 +115,36 @@ function EmptyArchive({ query }: { query: string }) {
 
 const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
   const archive = useUI((s) => s.data.archive)
+  const folders = useUI((s) => s.data.archiveFolders)
+  const rows = useMemo(
+    () => (folders?.length ? [...folders, ...archive].sort((a, b) => b.when - a.when) : archive),
+    [folders, archive],
+  )
   const profile = useUI((s) => current(s).profile.id)
   const items = useMemo(() => {
     const auto = choices.includes('auto')
     const manual = choices.includes('manual')
     const spaces = choices.filter((v) => v !== 'auto' && v !== 'manual')
-    return archive.filter((entry) => {
+    return rows.filter((entry) => {
       if (entry.profileId !== profile) return false
       if (auto !== manual && auto !== (entry.reason === 'auto')) return false
       const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
       if (spaces.length && !spaces.includes(place)) return false
       if (!query) return true
+      if (!('tab' in entry)) return entry.name.toLowerCase().includes(query)
       return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.title + ' ' + p.url).join(' '))
         .toLowerCase()
         .includes(query)
     })
-  }, [archive, profile, query, choices])
-  function remove(id: string) {
+  }, [rows, profile, query, choices])
+  function remove(item: ArchiveEntry | ArchiveFolder) {
     organize('Clear Archive', (d) => {
-      d.data.archive = readArchive(d.data).filter((entry) => entry.id !== id)
+      if ('tab' in item) d.data.archive = readArchive(d.data).filter((entry) => entry.id !== item.id)
+      else if (d.data.archiveFolders)
+        d.data.archiveFolders = d.data.archiveFolders.filter((folder) => folder.id !== item.id)
     })
   }
-  async function menu(entry: ArchiveEntry) {
+  async function menu(entry: ArchiveEntry | ArchiveFolder) {
     const answer = await request('menu', {
       items: [
         { id: 'restore', label: 'Restore' },
@@ -144,14 +152,15 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
       ],
     })
     if (answer === 'restore') restoreEntry(entry.id)
-    if (answer === 'remove') remove(entry.id)
+    if (answer === 'remove') remove(entry)
   }
   if (!items.length) return <EmptyArchive query={query} />
   return (
     <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} day={day}>
       {(item) => {
-        const page = activePage(item.tab)
-        const title = titleOf(item.tab)
+        const tab = 'tab' in item ? item.tab : undefined
+        const page = tab && activePage(tab)
+        const title = 'tab' in item ? titleOf(item.tab) : item.name
         return (
           <div
             className="library-row"
@@ -161,25 +170,38 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
             }}
           >
             <button
-              onClick={(event) => previewArchive(item.id, event.currentTarget)}
+              onClick={(event) =>
+                page ? previewArchive(item.id, event.currentTarget) : restoreEntry(item.id)
+              }
               className="row-info"
-              title={page.url}
+              title={page?.url ?? 'Restore Folder'}
             >
               <i className="archive-image">
-                <Favicon {...page} icon={item.tab.icon} />
+                {page ? (
+                  <Favicon {...page} icon={tab?.icon} />
+                ) : 'icon' in item && item.icon ? (
+                  <SymbolMark icon={item.icon} size={16} />
+                ) : (
+                  <Folder size={16} />
+                )}
               </i>
               <span className="truncate">
                 {title}
-                <small className="truncate">{page.url.replace(/^https?:\/\/(?:www\.)?/, '')}</small>
+                <small className="truncate">
+                  {page?.url.replace(/^https?:\/\/(?:www\.)?/, '') ?? 'Folder'}
+                </small>
               </span>
             </button>
             <div className="row-actions">
-              <IconButton label="Delete from Archive" onClick={() => remove(item.id)}>
+              <IconButton label="Delete from Archive" onClick={() => remove(item)}>
                 <SystemSymbol name="libraryTrash">
                   <Trash2 size={16} />
                 </SystemSymbol>
               </IconButton>
-              <IconButton label="Restore Tab" onClick={() => restoreEntry(item.id)}>
+              <IconButton
+                label={page ? 'Restore Tab' : 'Restore Folder'}
+                onClick={() => restoreEntry(item.id)}
+              >
                 <SystemSymbol name="libraryRestore">
                   <Undo2 size={17} />
                 </SystemSymbol>
