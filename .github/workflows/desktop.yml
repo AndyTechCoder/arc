@@ -314,20 +314,19 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check Profiles and collect sidebar, tour and Split View measurements
-        if: inputs.mac_checks
+      - name: Check Boosts, Site Control and the Library on Mac
+        if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test sidebarDetails.spec.ts boosts.spec.ts about.spec.ts \
-            browserSettings.spec.ts pageFonts.spec.ts pulls.spec.ts commandActions.spec.ts savedData.spec.ts incognito.spec.ts spaceMenu.spec.ts sidebarSelection.spec.ts windowSession.spec.ts splitLayout.spec.ts splitDrop.spec.ts searchProvider.spec.ts arcSwitch.spec.ts settings.spec.ts libraryMedia.spec.ts refresh.spec.ts \
-            linkPreview.spec.ts quotes.spec.ts folderListing.spec.ts media.spec.ts menuBar.spec.ts gamut.spec.ts languages.spec.ts siteDetails.spec.ts \
-            library.spec.ts littleSearch.spec.ts archiveActions.spec.ts archiveImport.spec.ts peek.spec.ts \
-            downloadPreview.spec.ts icons.spec.ts theme.spec.ts themeTexture.spec.ts edgeDrag.spec.ts dock.spec.ts \
-            libraryRail.spec.ts boostLibrary.spec.ts boostPreview.spec.ts profileMove.spec.ts routing.spec.ts switcher.spec.ts \
-            -g 'boostPreview.spec.ts|boostLibrary.spec.ts|libraryRail.spec.ts|edgeDrag.spec.ts|dock.spec.ts|themeTexture.spec.ts|theme.spec.ts|icons.spec.ts|spaceMenu.spec.ts|downloadPreview.spec.ts|libraryMedia.spec.ts|littleSearch.spec.ts|archiveActions.spec.ts|review closed Arc tabs|a reopened Peek|typed new-tab|profileMove.spec.ts|a Peek crossing|switcher.spec.ts|the recording chip|shortcut details keep|Switch resolves content|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|spell check follows|the Actions scope puts|library.spec.ts|a same-origin embedded call|Developer toolbar uses the dark|Library and Developer menu verbs|Tabs menu (groups|and shortcut)|AppKit video controls stay attached|linkPreview.spec.ts|address menu verbs|Paste as New Tab|the last Space|Boost wheel, fonts|Boost sliders activate|pageFonts.spec.ts|repository menu|Live Folder menu shows|only reconnecting a GitHub|about.spec.ts|Customize profile|Payment and address settings|Manage Search Settings|Profile Preferences|filling preference|splitLayout.spec.ts|splitDrop.spec.ts|searchProvider.spec.ts|custom search destination|ninth item switches|Media swipe|refresh.spec.ts|incognito.spec.ts' \
+          node_modules/.bin/playwright test boosts.spec.ts boostMenu.spec.ts boostTint.spec.ts boostPreview.spec.ts boostLibrary.spec.ts boostFrames.spec.ts siteDetails.spec.ts \
+            site.spec.ts media.spec.ts documentPicture.spec.ts devices.spec.ts externalLinks.spec.ts libraryMedia.spec.ts profileMove.spec.ts \
+            switcher.spec.ts archiveActions.spec.ts sidebarSelection.spec.ts handoff.spec.ts spaceMenu.spec.ts arcSwitch.spec.ts settings.spec.ts \
+            routing.spec.ts splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts library.spec.ts unload.spec.ts windows.spec.ts \
+            edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts commandActions.spec.ts \
+            -g 'boosts.spec.ts|boostMenu.spec.ts|boostTint.spec.ts|boostPreview.spec.ts|boostLibrary.spec.ts|boostFrames.spec.ts|siteDetails.spec.ts|site.spec.ts|media.spec.ts|documentPicture.spec.ts|devices.spec.ts|externalLinks.spec.ts|libraryMedia.spec.ts|profileMove.spec.ts|switcher.spec.ts|archiveActions.spec.ts|sidebarSelection.spec.ts|handoff.spec.ts|spaceMenu.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|native Little Arc close|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
