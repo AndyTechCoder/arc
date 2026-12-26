@@ -11,6 +11,7 @@ import type { Location } from './source'
 
 const toggles = [
   ['toolbar', 'topBarURLEnabled'],
+  ['showSingleSpaceHeader', 'showSpaceHeaderOnSingleUnnamedSpaces'],
   ['fullURL', 'toolbarShowFullURLsEnabledPreference'],
   ['warnBeforeQuit', 'shouldWarnBeforeQuitting'],
   ['warnBeforeProfileMove', 'shouldBypassConfirmInterProfileMoveDialog', true],
@@ -57,6 +58,7 @@ const keys = new Set<string>([
 ])
 const names: Partial<Record<keyof Preferences, string>> = {
   toolbar: 'Show Toolbar',
+  showSingleSpaceHeader: 'Show header for one unnamed Space',
   fullURL: 'Show full URLs',
   warnBeforeQuit: 'Warn before quitting',
   warnBeforeProfileMove: 'Warn before moving tabs between Profiles',

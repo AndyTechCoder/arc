@@ -4,7 +4,7 @@ import { ClearTodayButton } from '../sidebar/Today'
 import { SpaceDisc } from '../spaces/SpaceDisc'
 import { Ellipsis, GripHorizontal, Minus, Paintbrush } from 'lucide-react'
 import type { Position, Space } from '../../shared/types'
-import { activePage, titleOf } from '../../shared/workspace'
+import { activePage, renameSpace, titleOf } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { execute } from '../browser/actions'
 import { cardCloseAction, closeCardTab, focusTab } from '../browser/navigation'
@@ -109,11 +109,11 @@ function Card({ space }: { space: Space }) {
         {editing ? (
           <LineEdit
             label="Space name"
-            value={space.name}
+            value={space.automaticName ? '' : space.name}
+            allowEmpty
             save={(name) => {
               organize('Rename Space', (s) => {
-                const v = s.data.spaces.find((x) => x.id === space.id)
-                if (v) v.name = name
+                renameSpace(s.data, space.id, name)
               })
               rename(false)
             }}

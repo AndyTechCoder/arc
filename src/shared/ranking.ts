@@ -11,7 +11,15 @@ import { calculate } from './calculator'
 import { chatSite, completeAddress, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import { searchProvider, asAddress, displayURL, hostOf, isShareURL, navigateTo } from './urls'
-import { activePage, MAX_PANES, MAX_FAVORITES, profileFor, tabById, titleOf } from './workspace'
+import {
+  activePage,
+  MAX_PANES,
+  MAX_FAVORITES,
+  hiddenSpaceHeader,
+  profileFor,
+  tabById,
+  titleOf,
+} from './workspace'
 
 type Base = { title: string; subtitle?: string; trailing?: string }
 export type Result = Base &
@@ -338,6 +346,7 @@ function actionTitle(args: Query, action: Command) {
       : 'Convert to Horizontal Split View'
   if (id === 'fullscreen') return args.fullscreen ? 'Exit Full Screen' : 'Enter Full Screen'
   if (id === 'expandPins' || id === 'collapsePins') {
+    if (hiddenSpaceHeader(args.data, args.space)) return
     const collapsed = args.layout?.collapsed?.[args.space.id] ?? args.space.collapsed
     if (!args.space.pinned.length || (id === 'expandPins') !== collapsed) return
   }

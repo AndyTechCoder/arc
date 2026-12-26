@@ -25,7 +25,7 @@ import { allowsPageCommand, pageCommands, sidebarCommand } from '../shared/pageC
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
-import { MAX_PANES, profileFor, spaceById } from '../shared/workspace'
+import { MAX_PANES, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
 import { searchProvider, searchURL, webURL } from '../shared/urls'
@@ -113,7 +113,7 @@ export function syncViewMenu(ctx: WindowContext) {
   )
   command('sidebar', main, sidebarCommand(layout.sidebarHidden, active?.mediaSidebar))
   const collapsed = layout.collapsed[space.id] ?? space.collapsed
-  const pinnedSection = browser && !!space.pinned.length
+  const pinnedSection = browser && !!space.pinned.length && !hiddenSpaceHeader(ctx.store.data, space)
   command('expandPins', pinnedSection && collapsed)
   command('collapsePins', pinnedSection && !collapsed)
   command('newProfile', browser)

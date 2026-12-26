@@ -125,6 +125,8 @@ export interface Space {
   id: ID
   // Local provenance for matching a later StorableLinkRouting.json import.
   arcSpaceId?: string
+  // Distinguish the generated “Space 1” from an explicitly chosen name.
+  automaticName?: boolean
   name: string
   icon: string
   profileId: ID
@@ -225,6 +227,7 @@ export interface Route {
 export interface Preferences {
   sidebarWidth: number
   sidebarHintSeen?: boolean
+  showSingleSpaceHeader?: boolean
   sidebarHidden: boolean
   toolbar: boolean
   fullURL: boolean

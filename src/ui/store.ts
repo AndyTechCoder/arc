@@ -29,6 +29,7 @@ import {
   locate,
   pageFor,
   profileFor,
+  pinsCollapsed,
   spaceById,
   tabById,
   tabInSpace,
@@ -495,7 +496,7 @@ function reconcile(s: BrowserState) {
     s.concealedPin &&
     (s.concealedPin !== tab?.id ||
       !space.pinned.includes(s.concealedPin) ||
-      !(s.layout.collapsed[space.id] ?? space.collapsed))
+      !pinsCollapsed(data, space, s.layout))
   )
     s.concealedPin = undefined
   if (s.libraryPreview) {

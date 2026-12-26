@@ -216,11 +216,13 @@ export function CheckBox({
 
 export function LineEdit({
   value,
+  allowEmpty,
   save,
   cancel,
   label,
 }: {
   value: string
+  allowEmpty?: boolean
   save: (value: string) => void
   cancel?: () => void
   label: string
@@ -235,7 +237,7 @@ export function LineEdit({
     if (done.current) return
     done.current = true
     if (escape && cancel) cancel()
-    else save(text.trim() || value)
+    else save(allowEmpty ? text.trim() : text.trim() || value)
     update((s) => {
       s.editing = undefined
     })

@@ -384,9 +384,16 @@
   flex-direction: column;
   padding: 1px 8px 0;
 }
+/* The single unnamed Space starts 5 pt below the address field, or
+   8 pt below Favorites. Pins keep the same 41 pt rhythm in either mode. */
+.space-deck:has(> .favorites.none) .space-list.compact {
+  margin-top: -3px;
+}
+.space-list.compact .tab-stack,
 .space-heading + .tab-viewport .tab-stack {
   padding-top: 5px;
 }
+.space-list.compact .tab-stack:has(> .pinned:empty + .rule),
 .space-heading + .tab-viewport .tab-stack:has(> .pinned:empty + .rule) {
   padding-top: 0;
 }

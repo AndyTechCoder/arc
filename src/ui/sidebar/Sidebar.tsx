@@ -34,7 +34,16 @@ import {
 } from 'react'
 import { ChevronDown, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
-import { activePage, DEFAULT_WIDTH, locate, tabById, titleOf } from '../../shared/workspace'
+import {
+  activePage,
+  DEFAULT_WIDTH,
+  hiddenSpaceHeader,
+  locate,
+  pinsCollapsed,
+  renameSpace,
+  tabById,
+  titleOf,
+} from '../../shared/workspace'
 import {
   current,
   get,
@@ -459,7 +468,7 @@ function Favorites() {
 
 function SpaceHeader({ space, showingPin }: { space: Space; showingPin: boolean }) {
   const s = useUI()
-  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
+  const collapsed = pinsCollapsed(s.data, space, s.layout)
   const editing = s.editing?.space && s.editing.id === space.id
   const choosing = s.panel?.kind === 'icon' && s.panel.space && s.panel.id === space.id
   const hasPins = space.pinned.length > 0
@@ -475,8 +484,7 @@ function SpaceHeader({ space, showingPin }: { space: Space; showingPin: boolean 
   }
   function save(name: string) {
     organize('Rename Space', (d) => {
-      const item = d.data.spaces.find((p) => p.id === space.id)
-      if (item) item.name = name
+      renameSpace(d.data, space.id, name)
     })
   }
   return (
@@ -522,7 +530,12 @@ function SpaceHeader({ space, showingPin }: { space: Space; showingPin: boolean 
         )}
       </button>
       {editing ? (
-        <LineEdit label="Space name" value={space.name} save={save} />
+        <LineEdit
+          label="Space name"
+          value={space.automaticName ? '' : space.name}
+          allowEmpty
+          save={save}
+        />
       ) : (
         <button className="space-name truncate" onClick={toggle}>
           {space.name}
@@ -1016,8 +1029,10 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
   const { tab } = current({ ...s, spaceId: space.id })
   const blank = s.options.mode === 'blank'
   const incognito = s.options.mode === 'incognito'
-  const showSpace = !incognito || space.pinned.length > 0 || s.data.spaces.length > 1
-  const collapsed = s.layout.collapsed[space.id] ?? space.collapsed
+  const editing = s.editing?.space && s.editing.id === space.id
+  const compact = !blank && !incognito && !editing && hiddenSpaceHeader(s.data, space)
+  const showSpace = !compact && (!incognito || space.pinned.length > 0 || s.data.spaces.length > 1)
+  const collapsed = pinsCollapsed(s.data, space, s.layout)
   const { today } = space
   const adding = choosingNewTab(s) && space.id === s.spaceId
   const collapsedPreview =
@@ -1048,7 +1063,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
     })
   }
   return (
-    <div className="space-list" ref={list}>
+    <div className={compact ? 'space-list compact' : 'space-list'} ref={list}>
       {blank ? (
         <BlankHeader />
       ) : (

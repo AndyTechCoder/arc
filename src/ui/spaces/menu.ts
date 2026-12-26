@@ -1,6 +1,7 @@
 import type { ID } from '../../shared/types'
 import { spaceMenu, type SpaceOrigin } from '../../shared/spaceMenu'
-import { get, notifyError, present, request } from '../store'
+import { optionalSpaceHeader } from '../../shared/workspace'
+import { get, notifyError, present, request, update } from '../store'
 import { editItem, focusSpace } from '../browser/navigation'
 import { createFolder, execute } from '../browser/actions'
 
@@ -32,6 +33,12 @@ export async function openSpaceMenu(
       case 'rename':
         if (origin === 'header') editItem(id, true)
         else present({ kind: 'spaceDialog', id, action: 'rename' })
+        break
+      case 'toggleHeader':
+        if (optionalSpaceHeader(state.data, actual))
+          update((s) => {
+            s.data.settings.showSingleSpaceHeader = !data.settings.showSingleSpaceHeader
+          })
         break
       case 'theme': {
         const bounds = card?.getBoundingClientRect()

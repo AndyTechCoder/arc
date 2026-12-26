@@ -1,6 +1,6 @@
 import type { NativeMenuItem } from './bridge'
 import type { Space, Workspace } from './types'
-import { descendants } from './workspace'
+import { descendants, optionalSpaceHeader } from './workspace'
 
 export type SpaceOrigin = 'header' | 'sidebar' | 'dock' | 'library'
 export function githubFolder(data: Workspace, space: Space) {
@@ -15,6 +15,14 @@ export function spaceMenu(data: Workspace, space: Space, origin: SpaceOrigin): N
     { id: 'icon', label: 'Change Space Icon…' },
     { id: 'rename', label: 'Rename Space…' },
     { id: 'theme', label: 'Edit Theme Color…' },
+    ...(optionalSpaceHeader(data, space)
+      ? [
+          {
+            id: 'toggleHeader',
+            label: data.settings.showSingleSpaceHeader ? 'Hide Space Header' : 'Show Space Header',
+          },
+        ]
+      : []),
     {
       label: 'Set Profile',
       submenu: [

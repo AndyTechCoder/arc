@@ -1598,3 +1598,9 @@ A real extension worker now changes its action on a page, sends a drawing from a
 ### 0.29.0 · Searches from extensions
 
 [Chrome’s search API](https://developer.chrome.com/docs/extensions/reference/api/search) and [the browser implementation](https://chromium.googlesource.com/chromium/src/+/main/chrome/browser/extensions/api/search/search_api.cc) use the default provider for the entire query. An extension that declares `search` can display results in the current tab, a specific tab, a new tab or a separate browser window. A tab ID cannot be combined with a disposition. A URL-shaped query still goes to the search engine. The integration tests select a local custom default, send an accented query with an ampersand, and check a worker callback when the target belongs to another Profile.
+
+### 0.29.0 · One unnamed Space
+
+[Arc 1.171 measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#one-space-arc-1171-static) and Arc 1.178.2’s “Show Space Header” and “Hide Space Header” menu titles distinguish an untitled Space with no icon from a named Space or one with an icon. The switch remembers that difference and reads `showSpaceHeaderOnSingleUnnamedSpaces` with Arc preferences.
+
+With the sidebar address field visible, the line dividing Today sits 54.5 pt below the Favorites or address field when the header is shown. With the header hidden, the gaps measure 18.5 pt below Favorites and 15.5 pt below the address field. Each pinned row adds 41 pt. The first Today row begins 11.5 pt below the line. The tests exercise each combination and a folded section restored from disk. A hidden header always leaves its pins accessible.
