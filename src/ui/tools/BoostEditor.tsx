@@ -46,6 +46,8 @@ export function BoostEditor({ id }: { id: string }) {
   const width = code ? 480 : 183
   const zapping = !!s.editingZap && !s.picker && !code
   const height = 588
+  const overPeek = s.libraryPreview?.section === 'boosts'
+  const panelTop = zapping ? 'min(' + top + 'px,max(6px,100vh - 662px))' : top + 'px'
   const valid = !!b && !!page && b.host === hostOf(page.url) && profile.id === b.profileId
   useEffect(() => {
     if (!valid) dismiss()
@@ -181,8 +183,13 @@ export function BoostEditor({ id }: { id: string }) {
   ) : null
   return (
     <div
-      className={'boost-editor' + (code ? ' code' : '') + (zapping ? ' zapping' : '')}
-      style={{ top: zapping ? 'min(' + top + 'px,max(6px,100vh - 662px))' : top, right, width, height }}
+      className={
+        'boost-editor' +
+        (code ? ' code' : '') +
+        (zapping ? ' zapping' : '') +
+        (overPeek ? ' over-peek' : '')
+      }
+      style={{ top: overPeek ? 'max(110px,' + panelTop + ')' : panelTop, right, width, height }}
       role="dialog"
       aria-label="Boost Editor"
       ref={panel}

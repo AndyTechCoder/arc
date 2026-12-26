@@ -43,7 +43,15 @@ import {
   separateSavedTab,
 } from '../../shared/workspace'
 import { localFile } from '../../shared/localFile'
-import { displayURL, documentURL, internalURL, routeFor, webURL } from '../../shared/urls'
+import {
+  displayURL,
+  documentURL,
+  hostOf,
+  internalURL,
+  routeFor,
+  secureWebOrigin,
+  webURL,
+} from '../../shared/urls'
 import {
   cancelInstant,
   current,
@@ -622,20 +630,54 @@ export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMess
 
 export function previewArchive(id: ID, source: HTMLElement) {
   const state = get()
-  if (state.library !== 'archive' || state.archivePreview) return
+  if (state.library !== 'archive' || state.libraryPreview) return
   const { profile } = current(state)
   const entry = state.data.archive.find((a) => a.id === id && a.profileId === profile.id)
   if (!entry) return
   const page = activePage(entry.tab)
   if (!documentURL(page.url) && !internalURL(page.url)) return
+  // Following a link in the preview must leave the archive entry’s history alone.
+  previewLibrary('archive', pageFor(page.url, page.title), source)
+}
+
+export function previewBoost(id: ID, source: HTMLElement) {
+  const state = get()
+  if (state.library !== 'boosts' || state.libraryPreview) return
+  const { profile } = current(state)
+  const boost = state.data.boosts.find((b) => b.id === id && b.profileId === profile.id)
+  if (!boost) return
+  if (!state.data.settings.boosts) return toast('Enable Boosts in Advanced Settings.')
+  // A Boost addresses a host. Retain the origin of a matching secure or
+  // local site (including its port), without revisiting a private path,
+  // query or fragment or taking over the existing tab.
+  let origin: string | undefined
+  for (const space of state.data.spaces) {
+    if (space.profileId !== profile.id) continue
+    for (const tab of tabsIn(state.data, space)) {
+      const match = tabById(state.data, tab)?.pages.find(
+        (p) => hostOf(p.url) === boost.host && secureWebOrigin(p.url),
+      )
+      if (match) {
+        origin = secureWebOrigin(match.url)
+        break
+      }
+    }
+    if (origin) break
+  }
+  const url = (origin ?? 'https://' + boost.host) + '/'
+  if (!webURL(url) || hostOf(url) !== boost.host) return
+  previewLibrary('boosts', pageFor(url, boost.host), source, boost.id)
+}
+
+function previewLibrary(section: 'archive' | 'boosts', preview: Page, source: HTMLElement, boost?: ID) {
+  if (!source.isConnected) return
+  const { profile } = current()
   const { x, y, width, height } = source.getBoundingClientRect()
-  // Do not reuse the archived page ID. Following a link, restoring the row
-  // from another window or dismissing the preview must leave its history alone.
-  const preview = pageFor(page.url, page.title)
   update((s) => {
     hidePanel(s)
     if (s.peek && s.peekOwner) s.parked[s.peekOwner] = s.peek
-    s.archivePreview = {
+    s.libraryPreview = {
+      section,
       id: preview.id,
       spaceId: s.spaceId,
       profileId: profile.id,
@@ -647,8 +689,9 @@ export function previewArchive(id: ID, source: HTMLElement) {
     s.peekNew = preview.id
     s.peekOrigins[preview.id] = { rect: { x, y, width, height } }
     s.find = undefined
+    if (boost) s.panel = { kind: 'boost', id: boost }
   })
-  focusContent()
+  if (!boost) focusContent()
 }
 
 let closing: ID | undefined
@@ -686,14 +729,15 @@ export async function closePeek(source: 'control' | 'backdrop' = 'control') {
   await animatePeek(id, true)
   if (closing === id) closing = undefined
   if (get().peek?.id !== id) return
-  if (get().archivePreview?.id === id) {
+  if (get().libraryPreview?.id === id) {
     update((s) => {
-      const under = s.archivePreview?.under
-      s.archivePreview = undefined
+      if (s.libraryPreview?.id !== id) return
+      const { under, section } = s.libraryPreview
+      s.libraryPreview = undefined
       s.peek = under
       s.peekNew = undefined
       if (!under) syncPeeks(s, current(s).tab?.id)
-      s.library = 'archive'
+      s.library = section
       s.find = undefined
       hidePanel(s)
     })

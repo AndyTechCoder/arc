@@ -628,6 +628,31 @@
 .boost-site-row .icon-btn:focus {
   opacity: 1;
 }
+/* The editor shares the top-right corner with Close and Expand Peek.
+   In a short window close up the gaps before scrolling any controls. */
+.boost-editor.over-peek {
+  --room: calc(100vh - 116px);
+  max-height: var(--room);
+}
+.boost-editor.over-peek.zapping {
+  --room: calc(100vh - 190px);
+  max-height: var(--room);
+}
+.boost-editor.over-peek .boost-body {
+  gap: clamp(8px, calc((var(--room) - 495px) / 5), 15px);
+}
+@media (max-height: 652px) {
+  .boost-editor.over-peek .boost-body {
+    overflow: auto;
+    scrollbar-width: none;
+  }
+}
+@media (max-height: 726px) {
+  .boost-editor.over-peek.zapping .boost-body {
+    overflow: auto;
+    scrollbar-width: none;
+  }
+}
 @media (max-height: 600px) {
   .boost-body {
     overflow: auto;

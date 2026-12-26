@@ -1390,3 +1390,9 @@ Arc 1.178.2 names the preference `currentThemeEditorPresetPage`. We assume zero-
 ### 0.23.0 · Dragging a tab over another Space
 
 In [item 24](https://github.com/crabrowser/cra/issues/2320) the target Space appeared within 205 ms of a drag entering its footer icon. We allow 150 ms for the hold and the rest for presentation. Releasing on that icon pins the tab. Moving back up into the sidebar offers the usual positions. Escape leaves the last Space chosen through an icon visible while keeping the tab and the selection in the source Space. Holding at the sidebar edge still takes 500 ms and only previews the adjacent Space until drop.
+
+### 0.23.0 · Editing Boosts from Library
+
+In [item 25](https://github.com/crabrowser/cra/issues/2320) the site opens in a Peek 80% of the window’s width. Library stays mounted with its filter and scroll position. Selecting a saved design here opens the root of a matching secure or loopback origin in this Profile. This retains a development server’s port and omits the original path, query and fragment. If the site has no matching open page the preview uses HTTPS. Existing tabs, forms and archive entries stay in place.
+
+Arc’s utility palette can extend outside the window. Here the editor stays inside it. In a short window it leaves the first 110 pt for Close and Expand Peek, narrows the gaps between controls and scrolls the tools if necessary. Clicking Done leaves the preview up. Closing the preview dismisses both and brings back the same Library list.

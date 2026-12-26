@@ -117,8 +117,7 @@ export function App() {
   const little = state.options.mode === 'little'
   const settings = state.options.mode === 'settings'
   const drafting = state.panel?.kind === 'newSpace'
-  const section =
-    state.library ?? (state.archivePreview && !state.mediaFullscreen ? 'archive' : undefined)
+  const section = state.library ?? (!state.mediaFullscreen ? state.libraryPreview?.section : undefined)
   const showingLibrary = !!section
   const full = state.fullscreen || !!state.mediaFullscreen
   const hidden =

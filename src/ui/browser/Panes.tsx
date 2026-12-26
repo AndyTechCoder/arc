@@ -55,7 +55,10 @@ function Frame({
   const fullscreen = useUI((s) => s.mediaFullscreen)
   const little = useUI((s) => s.options.mode === 'little')
   const dev = useUI((s) => !peek && developer(page, s))
-  const showToolbar = useUI((s) => usesToolbar(s) || s.archivePreview?.id === page.id)
+  const showToolbar = useUI(
+    (s) =>
+      usesToolbar(s) || (s.libraryPreview?.section === 'archive' && s.libraryPreview.id === page.id),
+  )
   const easelPeek = peek && page.url.startsWith('arc://easel/')
   // With View → Show Toolbar off, the sidebar already follows the Peek.
   // Even above a split or a developer page, avoid a second URL field.
@@ -203,7 +206,7 @@ export function Panes() {
       className={
         'panes' +
         (s.peek ? ' has-peek' : '') +
-        (s.archivePreview && !s.mediaFullscreen ? ' archive-preview' : '') +
+        (s.libraryPreview && !s.mediaFullscreen ? ' library-preview' : '') +
         (s.drag && !s.drag.external ? ' dragging' : '') +
         (reorder ? ' reordering-pane' : '') +
         (s.mediaFullscreen ? ' media-fullscreen' : '')
@@ -329,7 +332,7 @@ export function Panes() {
               <path d="M1.8 7V1.8H7M2.1 2.1L6.9 6.9M9 14.2h5.2V9M13.9 13.9L9.1 9.1" />
             </svg>
           </IconButton>
-          {!s.archivePreview && !s.peek.url.startsWith('arc://easel/') && (
+          {!s.libraryPreview && !s.peek.url.startsWith('arc://easel/') && (
             <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
               <Columns2 size={15} />
             </IconButton>

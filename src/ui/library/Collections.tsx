@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
-import { tabsIn } from '../../shared/workspace'
+import { tabById, tabsIn } from '../../shared/workspace'
 import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
-import { confirm, editBoost, execute, shareBoost } from '../browser/actions'
-import { focusTab, openURL, peek } from '../browser/navigation'
+import { confirm, execute, shareBoost } from '../browser/actions'
+import { focusTab, openURL, peek, previewBoost } from '../browser/navigation'
 import { LineEdit, Toggle } from '../common/Controls'
 import { BoostIcon, EaselIcon, Favicon } from '../common/Icons'
 import { current, get, notifyError, patchWorkspace, request, useUI } from '../store'
@@ -155,25 +155,22 @@ export function Documents({ query }: { query: string }) {
   )
 }
 
-function openBoost(item: Boost) {
-  const data = get().data
-  const candidates = new Set(
-    data.spaces.filter((sp) => sp.profileId === item.profileId).flatMap((sp) => tabsIn(data, sp)),
-  )
-  const tab = Object.values(data.items).find(
-    (t) => candidates.has(t.id) && t.kind === 'tab' && t.pages.some((p) => hostOf(p.url) === item.host),
-  )
-  if (tab?.kind === 'tab') focusTab(tab.id, tab.pages.find((p) => hostOf(p.url) === item.host)?.id)
-  else openURL('https://' + item.host)
-  if (current().profile.id === item.profileId) editBoost(item.id)
-}
-
 export function BoostList({ query }: { query: string }) {
   const s = useUI()
   const profile = current(s).profile.id
   const items = s.data.boosts.filter(
     (item) => item.profileId === profile && (item.host + ' ' + item.name).toLowerCase().includes(query),
   )
+  const icons = useMemo(() => {
+    const icons = new Map<string, string>()
+    for (const space of s.data.spaces) {
+      if (space.profileId !== profile) continue
+      for (const tab of tabsIn(s.data, space))
+        for (const page of tabById(s.data, tab)?.pages ?? [])
+          if (page.favicon) icons.set(hostOf(page.url), page.favicon)
+    }
+    return icons
+  }, [profile, s.data])
   const [editing, setEdit] = useState('')
   function change(id: string, attrs: Partial<Boost>) {
     patchWorkspace((data) => {
@@ -183,7 +180,7 @@ export function BoostList({ query }: { query: string }) {
       if (attrs.name !== undefined) found.name = attrs.name
     })
   }
-  async function menu(item: Boost) {
+  async function menu(item: Boost, source: HTMLElement) {
     const result = await request('menu', {
       items: [
         { id: 'edit', label: 'Edit Boost' },
@@ -194,7 +191,7 @@ export function BoostList({ query }: { query: string }) {
         { id: 'delete', label: 'Delete…' },
       ],
     })
-    if (result === 'edit') openBoost(item)
+    if (result === 'edit') previewBoost(item.id, source)
     else if (result === 'share') shareBoost(item.id)
     else if (result === 'toggle') change(item.id, { enabled: !item.enabled })
     else if (result === 'rename') setEdit(item.id)
@@ -216,26 +213,23 @@ export function BoostList({ query }: { query: string }) {
   return (
     <div className="boost-list">
       {items.map((item) => {
-        const page = Object.values(s.data.items)
-          .flatMap((v) => (v.kind === 'tab' ? v.pages : []))
-          .find((p) => hostOf(p.url) === item.host && p.favicon)
         return (
           <div
             key={item.id}
             className={'library-row boost-row' + (item.enabled ? '' : ' off')}
             onContextMenu={(e) => {
               e.preventDefault()
-              void menu(item)
+              void menu(item, e.currentTarget)
             }}
           >
             <button
               className="row-info"
-              onClick={() => {
-                if (!editing) openBoost(item)
+              onClick={(e) => {
+                if (!editing) previewBoost(item.id, e.currentTarget)
               }}
             >
               <i className="archive-image">
-                <Favicon url={'https://' + item.host} favicon={page?.favicon} size={24} />
+                <Favicon url={'https://' + item.host} favicon={icons.get(item.host)} size={24} />
               </i>
               <span className="truncate">
                 {editing === item.id ? (
