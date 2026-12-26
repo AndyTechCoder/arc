@@ -438,7 +438,8 @@
   font-size: 11px;
   top: 4px;
   line-height: 13px;
-  left: 5px;
+  left: 4px;
+  font-weight: 500;
   white-space: nowrap;
 }
 .calendar-now {
@@ -513,13 +514,6 @@
 .app-preview .calendar-gear {
   right: 49px;
 }
-.calendar-gear svg {
-  stroke: currentColor;
-}
-.calendar-gear circle {
-  stroke: #454545;
-  fill: #454545;
-}
 .calendar-unavailable {
   height: 100%;
   display: grid;
@@ -554,10 +548,6 @@
   color: #232323;
   background: #e4e4e4;
   box-shadow: none;
-}
-.app:not(.dark) .app-preview .calendar-gear circle {
-  stroke: #e4e4e4;
-  fill: #e4e4e4;
 }
 .app:not(.dark) .app-preview .preview-action:hover {
   filter: brightness(0.94);

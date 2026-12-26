@@ -210,7 +210,7 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   expect(bounds).toMatchObject({ height: 255, width: 238 })
   const hour = card.locator('.calendar-hour')
   const lines = await hour.evaluateAll((nodes) => nodes.map((e) => e.getBoundingClientRect().top))
-  expect(lines).toContain(bounds.y + 13)
+  expect(lines).toContain(bounds.y + 12)
   expect(lines[1] - lines[0]).toBe(42)
   expect(await card.locator('.calendar-now').boundingBox()).toMatchObject({
     x: bounds.x + 41,

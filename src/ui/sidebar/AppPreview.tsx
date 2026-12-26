@@ -7,7 +7,7 @@ import {
   type ReactNode,
   type CSSProperties,
 } from 'react'
-import { Plus, Settings, Video } from 'lucide-react'
+import { Video } from 'lucide-react'
 import {
   eventLanes,
   hourLabel,
@@ -121,7 +121,16 @@ export function PreviewAction({
         if (e.button === 1) openFromPreview(url, e)
       }}
     >
-      {children ?? <Plus size={19} strokeWidth={2.1} />}
+      {children ?? (
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          <path
+            d="M2.625 8.28h10.15M7.7 3.205v10.15"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+        </svg>
+      )}
     </button>
   )
 }
@@ -258,7 +267,21 @@ function CalendarPreview({ id, source }: CardTarget) {
         aria-label="Calendar Settings"
         onClick={(e) => void openGear(e, id)}
       >
-        <Settings size={18} fill="currentColor" strokeWidth={2.6} />
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
+          <g transform="translate(8.875 9.625)">
+            <path
+              fillRule="evenodd"
+              d="M-5.95 0a5.95 5.95 0 1 0 11.9 0a5.95 5.95 0 1 0-11.9 0M-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0"
+            />
+            {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => (
+              <path
+                key={angle}
+                transform={'rotate(' + angle + ')'}
+                d="M-2.05-5.2-1.63-7.1A1.01 1.01 0 0 1-.64-7.89H.64A1.01 1.01 0 0 1 1.63-7.1L2.05-5.2Z"
+              />
+            ))}
+          </g>
+        </svg>
       </button>
       <PreviewAction url={source.compose} label="New Event" />
     </AppCard>
@@ -266,6 +289,7 @@ function CalendarPreview({ id, source }: CardTarget) {
 }
 
 const hour = 3600000
+const gridInset = 12
 function Timeline({
   id,
   now,
@@ -285,14 +309,14 @@ function Timeline({
     const el = scroll.current
     if (el) el.scrollTop = Math.floor((Date.now() - first) / hour) * 42
   }, [first])
-  const offset = (stamp: number) => 13 + (42 * (stamp - first)) / hour
+  const offset = (stamp: number) => gridInset + (42 * (stamp - first)) / hour
   return (
     <div className="calendar-scroll" ref={scroll}>
-      <div className="calendar-timeline" style={{ height: range * 42 + 13 }}>
+      <div className="calendar-timeline" style={{ height: range * 42 + gridInset }}>
         {Array.from({ length: range }, (_, i) => {
           const time = new Date(first + i * hour)
           return (
-            <div className="calendar-hour" key={i} style={{ top: 13 + 42 * i }}>
+            <div className="calendar-hour" key={i} style={{ top: gridInset + 42 * i }}>
               <time dateTime={time.toISOString()}>{hourLabel(time)}</time>
             </div>
           )
