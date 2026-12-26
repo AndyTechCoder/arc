@@ -230,7 +230,7 @@
     transform: translate3d(-0.38px, -0.125px, 0) scale(0.967, 0.962);
   }
   .settings-glyph [data-system-symbol='settingsShortcuts'] {
-    transform: translate3d(0.245px, -0.13px, 0) scale(1.023, 0.953);
+    transform: translate3d(-0.245px, -0.105px, 0) scale(0.98, 0.958);
   }
   .settings-glyph [data-system-symbol='settingsAdvanced'] {
     transform: translate3d(-0.37px, 0.19px, 0) scale(1.012, 0.977);
