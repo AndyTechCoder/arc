@@ -34,6 +34,8 @@ test('captions keep a continuous rounded background across unequal rows and cycl
   await canvas.click({ position: { x: 85, y: 59 } })
   await expect(note).toBeFocused()
   await expect(note).toHaveValue('Start typing to enter text')
+  expect(await note.boundingBox()).toMatchObject({ width: 287, height: 34 })
+  expect(await note.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
   expect(
     await note.evaluate(
       (el: HTMLTextAreaElement) => el.selectionStart === 0 && el.selectionEnd === el.value.length,
@@ -242,4 +244,66 @@ test('copying an arrow puts the full wings on the clipboard while this Capture a
   })
   await p.keyboard.press(mod + '+v')
   await expect(editor.locator('.easel-frame.image')).toBeVisible()
+})
+
+test('Capture previews a shape as an outline, traces individual strokes and never saves the blue edges', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, editor, art } = await editorOnBlue(d)
+  const move = (x: number, y: number) => p.mouse.move(art.x + x, art.y + y)
+  const line = (x: number, y: number) =>
+    canvas.evaluate(
+      (el: HTMLCanvasElement, { x, y }) => {
+        const scale = el.width / el.getBoundingClientRect().width
+        const pixels = el
+          .getContext('2d')!
+          .getImageData(Math.floor(x * scale), Math.round((y - 4) * scale), 1, Math.round(8 * scale))
+        return [...pixels.data]
+      },
+      { x, y },
+    )
+  await p.keyboard.press('r')
+  const paper = await line(106, 80)
+  await move(43, 40)
+  await p.mouse.down()
+  await move(192, 139)
+  await expect.poll(() => line(106, 40)).not.toEqual(paper)
+  expect(await line(106, 80)).toEqual(paper)
+  await p.mouse.up()
+  await expect.poll(() => line(106, 80)).not.toEqual(paper)
+  await p.keyboard.press('a')
+  await move(315, 143)
+  await p.mouse.down()
+  await move(546, 143)
+  await p.mouse.up()
+  await canvas.click({ position: { x: 50, y: 207 } })
+  const stroke = await line(430, 143)
+  const edge = await line(106, 40)
+  await move(106, 80)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await expect.poll(() => line(106, 40)).not.toEqual(edge)
+  expect(await line(430, 143)).toEqual(stroke)
+  await move(430, 143)
+  await expect.poll(() => line(430, 143)).not.toEqual(stroke)
+  expect(await line(106, 40)).toEqual(edge)
+  await expect(editor.locator('.easel-frame')).toHaveCount(0)
+  await d.snap(info.outputPath('capture-hover.png'))
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  const exported = await p
+    .getByAltText('Selected area')
+    .evaluate(async (el: HTMLImageElement, width) => {
+      await el.decode()
+      const out = document.createElement('canvas')
+      out.width = el.naturalWidth
+      out.height = el.naturalHeight
+      const scale = out.width / width
+      const ctx = out.getContext('2d')!
+      ctx.drawImage(el, 0, 0)
+      return [
+        ...ctx.getImageData(Math.floor(430 * scale), Math.round(139 * scale), 1, Math.round(8 * scale))
+          .data,
+      ]
+    }, art.width)
+  expect(exported).toEqual(stroke)
 })

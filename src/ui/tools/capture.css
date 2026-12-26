@@ -355,6 +355,9 @@
   color: #040509;
   stroke-width: 2.65;
 }
+.capture-edit-card .easel-frame.pen {
+  box-shadow: none;
+}
 .capture-edit-card .easel-frame.ellipse {
   border-radius: 50%;
 }

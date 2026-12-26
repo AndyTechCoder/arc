@@ -1,11 +1,32 @@
 import type { CSSProperties } from 'react'
 import type { EaselFace, EaselObject } from '../../shared/types'
 import { textMetrics, textStyles } from '../../shared/easel'
-import { wrapRows } from './easelDrawing'
+import { captureEdge, wrapRows } from './easelDrawing'
 
 export const sampleCaption = 'Start typing to enter text'
+export const captionWidth = 287
 const rotation: EaselFace[] = ['clean', 'fancy', 'hip']
 let measurement: CanvasRenderingContext2D | undefined
+
+// At 24 pt the sample spans 269 pt inside a 283 pt black band. System
+// font tracking varies between AppKit and Chromium and across platforms.
+// Measure a fixed phrase once per size, never adjust to the user's words.
+const tracking = new Map<number, number>()
+function cleanTracking(size: number, font: string) {
+  let value = tracking.get(size)
+  if (value === undefined) {
+    measurement ??= document.createElement('canvas').getContext('2d')!
+    measurement.font = font
+    measurement.letterSpacing = '0px'
+    const width = measurement.measureText(sampleCaption).width
+    value = Math.max(
+      -size * 0.06,
+      Math.min(size * 0.02, ((269 * size) / 24 - width) / sampleCaption.length),
+    )
+    tracking.set(size, value)
+  }
+  return value
+}
 
 function format(item: EaselObject) {
   const face = item.face ?? 'clean'
@@ -18,7 +39,9 @@ function format(item: EaselObject) {
       : current.name
   const line = Math.round(size * (face === 'fancy' ? 1.25 : face === 'hip' ? 1.28 : 7 / 6))
   const padding = Math.max(4, Math.round(size * 0.29))
-  const letterSpacing = size * (face === 'hip' ? 0.015 : 0) + 'px'
+  const css = weight + ' ' + size + 'px ' + name
+  const letterSpacing =
+    (face === 'clean' ? cleanTracking(size, css) : face === 'hip' ? size * 0.015 : 0) + 'px'
   return {
     face,
     size,
@@ -27,7 +50,7 @@ function format(item: EaselObject) {
     line,
     padding,
     letterSpacing,
-    css: weight + ' ' + size + 'px ' + name,
+    css,
   }
 }
 
@@ -102,9 +125,9 @@ function backing(
   size: number,
 ) {
   const center = item.x + item.width / 2
-  const radius = Math.max(3, size * 0.275)
+  const radius = Math.max(3, size / 3)
   const widths = rows.map((text) =>
-    Math.min(item.width, Math.max(size, Math.ceil(ctx.measureText(text).width) + 2 * padding - 1)),
+    Math.min(item.width, Math.max(size, Math.round(ctx.measureText(text).width) + 2 * padding)),
   )
   const start = item.y + 2,
     end = start + line * rows.length + 2
@@ -138,14 +161,24 @@ function backing(
     ctx.arcTo(p.x, p.y, next.x, next.y, r)
   }
   ctx.closePath()
-  ctx.fillStyle = '#000'
-  ctx.fill()
 }
 
-export function drawCaption(ctx: CanvasRenderingContext2D, item: EaselObject, editing: boolean) {
+export function drawCaption(
+  ctx: CanvasRenderingContext2D,
+  item: EaselObject,
+  editing: boolean,
+  hovered = false,
+) {
   ctx.save()
   const { rows, line, padding, size } = measure(ctx, item)
   backing(ctx, item, rows, line, padding, size)
+  if (hovered) {
+    ctx.strokeStyle = captureEdge
+    ctx.lineWidth = 2
+    ctx.stroke()
+  }
+  ctx.fillStyle = '#000'
+  ctx.fill()
   if (!editing) {
     ctx.fillStyle = '#fff'
     ctx.textAlign = 'center'

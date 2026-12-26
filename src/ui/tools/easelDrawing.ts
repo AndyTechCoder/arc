@@ -7,7 +7,10 @@ import { references } from '../../shared/easelExport'
 import { paintRich, richLayout } from './richText'
 
 export type Images = ReadonlyMap<string, HTMLImageElement>
+export const captureEdge = '#79b6ce'
+
 interface Options {
+  capture?: 'draft' | 'edge'
   dark?: boolean
   palette?: EaselPalette
   images?: Images
@@ -227,6 +230,20 @@ export function reflow(item: EaselObject) {
   return height === item.height ? item : { ...item, height }
 }
 
+// During drawing, Capture shows just a blue path. Once placed, the
+// normal stroke covers the center so each side keeps one point of blue.
+// The plain drawing and clipboard paths never request these decorations.
+function stroke(ctx: CanvasRenderingContext2D, capture: Options['capture']) {
+  if (capture) {
+    ctx.save()
+    ctx.strokeStyle = captureEdge
+    ctx.lineWidth = capture === 'edge' ? ctx.lineWidth + 2 : 2
+    ctx.stroke()
+    ctx.restore()
+  }
+  if (capture !== 'draft') ctx.stroke()
+}
+
 export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: Options = {}) {
   const { x, y, width: w, height: h, kind } = item
   const { dark = false, palette, images, editing } = options
@@ -242,25 +259,32 @@ export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: 
     if (points.length === 1) {
       ctx.beginPath()
       ctx.arc(points[0].x, points[0].y, 1.25, 0, Math.PI * 2)
-      ctx.fill()
+      if (options.capture) {
+        ctx.strokeStyle = captureEdge
+        ctx.lineWidth = 2
+        ctx.stroke()
+      }
+      if (options.capture !== 'draft') ctx.fill()
     } else {
       ctx.beginPath()
       for (const p of points) ctx.lineTo(p.x, p.y)
       if (kind === 'arrow' && points.length === 2) {
         for (const tip of arrowHead(points[0], points[1])) line(ctx, points[1], tip)
       }
-      ctx.stroke()
+      stroke(ctx, options.capture)
     }
   } else if (kind === 'ellipse' || kind === 'rectangle') {
     ctx.beginPath()
     if (kind === 'ellipse')
       ctx.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2), Math.max(0, h / 2), 0, 0, Math.PI * 2)
     else ctx.rect(x, y, w, h)
-    ctx.globalAlpha = 0.75
-    ctx.fill()
-    ctx.globalAlpha = 1
-    if (item.shade === 'white') ctx.strokeStyle = dark ? '#ffffff1a' : '#0000001a'
-    ctx.stroke()
+    if (options.capture !== 'draft') {
+      ctx.globalAlpha = 0.75
+      ctx.fill()
+      ctx.globalAlpha = 1
+      if (item.shade === 'white') ctx.strokeStyle = dark ? '#ffffff1a' : '#0000001a'
+    }
+    stroke(ctx, options.capture)
   } else if (kind === 'image') {
     const img = options.live ?? (item.href && images?.get(item.href))
     ctx.beginPath()

@@ -17,7 +17,14 @@ import {
 } from '../../shared/easel'
 import { drawingKey, DrawingButtons, SelectionFrame, type DrawingTool } from './EaselControls'
 import { draw, loadImage } from './easelDrawing'
-import { captionStyle, drawCaption, reflow, restyleCaption, sampleCaption } from './captureText'
+import {
+  captionStyle,
+  captionWidth,
+  drawCaption,
+  reflow,
+  restyleCaption,
+  sampleCaption,
+} from './captureText'
 import { canvas } from './captureImage'
 import { notifyError, request } from '../store'
 import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'
@@ -55,6 +62,7 @@ export function CaptureEdit({
   const placeholder = useRef<string>(undefined)
   const placing = useRef<{ point: Point; item: EaselObject }>(undefined)
   const [selected, select] = useState<string>()
+  const [hovered, hover] = useState<string>()
   const [tool, setTool] = useState<DrawingTool>('text')
   const ref = useRef<HTMLCanvasElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -83,15 +91,28 @@ export function CaptureEdit({
       y: ((e.clientY - rect.y) * size.height) / rect.height,
     }
   }
-  function render(ctx: CanvasRenderingContext2D, objects: EaselObject[], editing?: string) {
+  function render(ctx: CanvasRenderingContext2D, objects: EaselObject[], interactive = false) {
     if (!base) return
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.drawImage(base, 0, 0, ctx.canvas.width, ctx.canvas.height)
     ctx.save()
     ctx.scale(ctx.canvas.width / size.width, ctx.canvas.height / size.height)
     for (const item of objects) {
-      if (item.kind === 'text') drawCaption(ctx, item, item.id === editing)
-      else draw(ctx, item, { images: images.current })
+      const over = interactive && item.id === hovered && item !== picked && !writing && tool === 'select'
+      if (item.kind === 'text') {
+        drawCaption(ctx, item, interactive && item.id === writing?.id, over)
+      } else {
+        const creating = interactive && item === draft && moving.current?.create
+        const pickedLine =
+          interactive &&
+          item === picked &&
+          tool === 'select' &&
+          (item.kind === 'arrow' || item.kind === 'pen')
+        draw(ctx, item, {
+          images: images.current,
+          capture: creating ? 'draft' : over || pickedLine ? 'edge' : undefined,
+        })
+      }
     }
     ctx.restore()
   }
@@ -102,8 +123,8 @@ export function CaptureEdit({
     const ctx = ref.current?.getContext('2d')
     if (!ctx || !base) return
     const overlay = draft ?? writing
-    render(ctx, overlay ? put(items, overlay) : items, writing?.id)
-  }, [items, draft, base, writing])
+    render(ctx, overlay ? put(items, overlay) : items, true)
+  }, [items, draft, base, writing, hovered, tool, selected])
   useLayoutEffect(() => {
     if (!base || !card.current) return
     focus()
@@ -127,6 +148,7 @@ export function CaptureEdit({
   }
   function clear() {
     moving.current = undefined
+    hover(undefined)
     placing.current = undefined
     preview(undefined)
   }
@@ -169,6 +191,7 @@ export function CaptureEdit({
       result = target.toDataURL('image/png')
     }
     leaving.current = true
+    hover(undefined)
     select(undefined)
     if (card.current) card.current.inert = true
     const complete = () =>
@@ -259,7 +282,7 @@ export function CaptureEdit({
       const file = new File([new Uint8Array(clip.image)], 'Pasted image.png', { type: 'image/png' })
       return insert(file, at)
     } else if (clip.text?.trim()) {
-      const width = Math.min(286, size.width)
+      const width = Math.min(captionWidth, size.width)
       const item = caption(clip.text.replaceAll(/\r\n?/g, '\n').slice(0, 10000), width)
       save(locate(item, at ?? { x: size.width / 2, y: size.height / 2 }))
     }
@@ -339,13 +362,14 @@ export function CaptureEdit({
   })
   function start(e: PointerEvent, handle?: Handle) {
     if (e.button !== 0 || !base) return
+    hover(undefined)
     e.preventDefault()
     e.stopPropagation()
     focus()
     const p = point(e)
     if (tool === 'text') {
       setTool('select')
-      const width = Math.max(42, Math.min(286, size.width - p.x + 5))
+      const width = Math.max(42, Math.min(captionWidth, size.width - p.x + 5))
       const item = {
         ...caption(sampleCaption, width),
         x: Math.max(0, Math.min(size.width - width, p.x - 5)),
@@ -361,7 +385,7 @@ export function CaptureEdit({
     const item = tool === 'select' ? (handle ? picked : hit(p)) : undefined
     if (!item && tool === 'select') return select(undefined)
     const kind = tool === 'select' ? 'pen' : tool
-    const shade = defaultShade(kind)
+    const shade = kind === 'pen' ? 'red' : defaultShade(kind)
     const subject = item ?? {
       ...p,
       id: uid(),
@@ -396,7 +420,9 @@ export function CaptureEdit({
     if (!g) {
       if (tool === 'select') {
         const handle = picked && cornerAt(picked, p, 1)
-        e.currentTarget.style.cursor = handle ? cursor(handle) : hit(p) ? 'move' : 'default'
+        const under = handle ? undefined : hit(p)
+        e.currentTarget.style.cursor = handle ? cursor(handle) : under ? 'grab' : 'default'
+        hover(under?.id)
       }
       return
     }
@@ -444,6 +470,7 @@ export function CaptureEdit({
               start(e, tool === 'select' && picked ? cornerAt(picked, point(e), 1) : undefined)
             }
             onPointerMove={move}
+            onPointerLeave={() => hover(undefined)}
             onPointerUp={end}
             onPointerCancel={clear}
             onLostPointerCapture={clear}
