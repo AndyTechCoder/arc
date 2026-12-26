@@ -369,7 +369,7 @@ jobs:
   mac-checks:
     if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env: *mac-desktop
     steps:
       - *hosted-icons
@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check settings artwork and floating video placement on Mac
+      - name: Check Mac documents and external mail with restored Space layout
         if: ${{ inputs.mac_checks && !cancelled() && steps.build-checks.outcome == 'success' }}
         env:
           ARC_TYPE_SAMPLES: '1'
@@ -394,10 +394,10 @@ jobs:
         run: |
           node_modules/.bin/playwright test historyPage.spec.ts historySwipe.spec.ts browserSettings.spec.ts profileMove.spec.ts bookmarks.spec.ts tidyDownloads.spec.ts extensionOmnibox.spec.ts \
             member.spec.ts extensionGroups.spec.ts todayGroups.spec.ts updates.spec.ts libraryGlyph.spec.ts preferenceImport.spec.ts windowButtons.spec.ts \
-            extensionManager.spec.ts captureText.spec.ts easel.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts commandPaint.spec.ts \
-            downloadProgress.spec.ts downloads.spec.ts siteDetails.spec.ts extensionDownloads.spec.ts commandEditing.spec.ts extensionTabs.spec.ts sheets.spec.ts \
-            settings.spec.ts media.spec.ts documentPicture.spec.ts \
-            -g 'historyPage.spec.ts|historySwipe.spec.ts|browserSettings.spec.ts|profileMove.spec.ts|bookmarks.spec.ts|tidyDownloads.spec.ts|extensionOmnibox.spec.ts|member.spec.ts|extensionGroups.spec.ts|todayGroups.spec.ts|updates.spec.ts|libraryGlyph.spec.ts|preferenceImport.spec.ts|windowButtons.spec.ts|extensionManager.spec.ts|captureText.spec.ts|easel.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|Switch shows the saved membership|Switch offers additional|Review in order|explicitly approved publisher|Switch narrows multiple|last Space fills|narrow sidebar|empty Favorites border|a Retina sidebar|Favorite artwork|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives|Delete Suggestion|worker highlights a split|tabs.move keeps|while another Profile|options_ui open_in_tab|a local store page|Settings retains point geometry|Icon uses one keyboard group|AppKit video controls|Turn Off for Today|document menu|automatic call' \
+            extensionManager.spec.ts captureText.spec.ts easel.spec.ts historySearch.spec.ts arcSwitch.spec.ts sidebarDetails.spec.ts command.spec.ts \
+            commandPaint.spec.ts downloadProgress.spec.ts downloads.spec.ts siteDetails.spec.ts extensionDownloads.spec.ts commandEditing.spec.ts extensionTabs.spec.ts \
+            sheets.spec.ts settings.spec.ts media.spec.ts documentPicture.spec.ts localFiles.spec.ts desktop.spec.ts paging.spec.ts \
+            -g 'historyPage.spec.ts|historySwipe.spec.ts|browserSettings.spec.ts|profileMove.spec.ts|bookmarks.spec.ts|tidyDownloads.spec.ts|extensionOmnibox.spec.ts|member.spec.ts|extensionGroups.spec.ts|todayGroups.spec.ts|updates.spec.ts|libraryGlyph.spec.ts|preferenceImport.spec.ts|windowButtons.spec.ts|extensionManager.spec.ts|captureText.spec.ts|easel.spec.ts|historySearch.spec.ts|official collection picker|Portrait Capture|reconnects local downloads|searches download matches|keep Profile bookmark|Switch from Arc during setup|bookmark icons|Switch shows the saved membership|Switch offers additional|Review in order|explicitly approved publisher|Switch narrows multiple|last Space fills|narrow sidebar|empty Favorites border|a Retina sidebar|Favorite artwork|the sidebar field anchors|floating sidebar entrance|Command Bar shadow falls|direct URL has no pointer|first move after Cancel|live ring moves|four most recent|tray fans out|optional Downloads folder|a site pattern blocks|site content preferences|Apps on device|deleting download history|only an authorized Profile receives|Delete Suggestion|worker highlights a split|tabs.move keeps|while another Profile|options_ui open_in_tab|a local store page|Settings retains point geometry|Icon uses one keyboard group|AppKit video controls|Turn Off for Today|document menu|automatic call|XHTML|Space creation|Space creation|draft reached|165 point dark' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
