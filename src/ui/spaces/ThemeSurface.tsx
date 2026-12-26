@@ -241,6 +241,71 @@ type EditorProps = ThemeCardProps & {
   flip?: boolean
 }
 
+// The appearance bubble follows the original hover point, including in
+// the detached Library panel where the browser's tooltip layer is absent.
+function AppearanceButtons({ mode, change }: { mode: Appearance; change: (mode: Appearance) => void }) {
+  const wait = useRef<number | undefined>(undefined)
+  const [hint, show] = useState<{
+    id: Appearance
+    label: string
+    left: number
+    top: number
+    visible: boolean
+  }>()
+  useEffect(() => () => window.clearTimeout(wait.current), [])
+  function dismiss() {
+    window.clearTimeout(wait.current)
+    show((previous) => (previous?.visible ? { ...previous, visible: false } : previous))
+  }
+  function hover(e: PointerEvent<HTMLButtonElement>, id: Appearance, label: string) {
+    if (e.buttons || hint?.visible) return
+    window.clearTimeout(wait.current)
+    const rect = e.currentTarget.parentElement!.getBoundingClientRect()
+    const left = e.clientX - rect.x
+    const top = e.clientY - rect.y + 16
+    wait.current = window.setTimeout(() => show({ id, label, left, top, visible: true }), 630)
+  }
+  return (
+    <div className="pad-options" onKeyDown={dismiss} onPointerDown={dismiss}>
+      {(
+        [
+          ['auto', 'Auto', Sparkles],
+          ['light', 'Light', Sun],
+          ['dark', 'Dark', Moon],
+        ] as const
+      ).map(([id, name, Icon]) => (
+        <IconButton
+          key={id}
+          label={name}
+          data-tip={undefined}
+          aria-pressed={mode === id}
+          aria-describedby={hint?.visible && hint.id === id ? 'appearance-hint' : undefined}
+          onPointerMove={(e) => hover(e, id, name === 'Auto' ? 'Automatic' : name)}
+          onPointerLeave={dismiss}
+          onClick={() => change(id)}
+        >
+          <Icon
+            size={17}
+            fill={id === 'light' ? 'none' : 'currentColor'}
+            strokeWidth={id === 'light' ? 2 : 1.6}
+          />
+        </IconButton>
+      ))}
+      {hint && (
+        <div
+          role="tooltip"
+          id="appearance-hint"
+          aria-hidden={!hint.visible}
+          style={{ left: hint.left, top: hint.top }}
+        >
+          {hint.label} <br />
+          Appearance
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function ThemeSurface({
   value,
   change,
@@ -498,29 +563,7 @@ export function ThemeSurface({
                 />
               ))}
             </div>
-            <div className="pad-options">
-              {(
-                [
-                  ['auto', 'Auto', Sparkles],
-                  ['light', 'Light', Sun],
-                  ['dark', 'Dark', Moon],
-                ] as const
-              ).map(([id, name, Icon]) => (
-                <IconButton
-                  key={id}
-                  label={name}
-                  data-tip={name === 'Auto' ? 'Automatic Appearance' : name + ' Appearance'}
-                  aria-pressed={global === id}
-                  onClick={() => appearanceChanged(id)}
-                >
-                  <Icon
-                    size={17}
-                    fill={id === 'light' ? 'none' : 'currentColor'}
-                    strokeWidth={id === 'light' ? 2 : 1.6}
-                  />
-                </IconButton>
-              ))}
-            </div>
+            <AppearanceButtons mode={global} change={appearanceChanged} />
             <div className="pad-options pad-color-controls">
               <IconButton
                 label="Remove color"
@@ -543,7 +586,7 @@ export function ThemeSurface({
           </div>
           <div className="paint-strip">
             <IconButton label="Previous colors" disabled={page === 0} onClick={() => turnPage(-1)}>
-              <ChevronLeft size={16} />
+              <ChevronLeft size={24} />
             </IconButton>
             <div className="palette-viewport">
               <div className="palette-track" style={{ transform: 'translateX(' + -page * 100 + '%)' }}>
@@ -569,7 +612,7 @@ export function ThemeSurface({
               disabled={page === palettes.length - 1}
               onClick={() => turnPage(1)}
             >
-              <ChevronRight size={16} />
+              <ChevronRight size={24} />
             </IconButton>
           </div>
           <div className="texture-controls">

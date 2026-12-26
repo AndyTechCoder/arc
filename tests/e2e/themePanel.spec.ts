@@ -116,7 +116,19 @@ test('a dark reduced-motion palette follows appearance, commits on click-away an
       await handle.dispose()
     }
   }
-  await editor.getByRole('button', { name: 'Light', exact: true }).click()
+  const light = editor.getByRole('button', { name: 'Light', exact: true })
+  await light.hover({ position: { x: 4, y: 12 } })
+  await expect(light).not.toHaveAttribute('title')
+  const hint = editor.getByRole('tooltip')
+  await expect(hint).toHaveText('Light Appearance')
+  const control = (await light.boundingBox())!
+  const bubble = (await hint.boundingBox())!
+  expect(Math.abs(bubble.x + bubble.width / 2 - control.x - 4)).toBeLessThan(1.5)
+  expect(Math.abs(bubble.y - control.y - 28)).toBeLessThan(1.5)
+  expect(bubble.height).toBe(44)
+  await d.snap(info.outputPath('appearance-hint.png'), panel)
+  await light.click()
+  await expect(hint).toHaveCount(0)
   await expect(panel.locator('.palette-window')).not.toHaveClass(/dark/)
   await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('light')
   await editor.getByRole('slider', { name: 'Grain' }).press('End')

@@ -1518,3 +1518,9 @@ The [empty window report](https://github.com/crabrowser/cra/issues/1296) and [fo
 ### 0.26.0 · Download manager extensions
 
 [Chrome’s downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads) and an [example of cancellation followed by erasure](https://github.com/crabrowser/cra/issues/1382) inform this subset. A Manifest V3 worker or extension page can observe creation, changes and erasure, search, pause, resume, cancel and erase by ID. The tests exercise a partially received file, callback and Promise APIs, restart, permission and Profile boundaries, the tray, Library and surviving disk contents. Regular expression filters, bulk erase, destination overrides, file removal and launching a new transfer from an extension are outside this subset.
+
+### 0.27.0 · Colorless Spaces and picker controls
+
+[Arc’s two default fills](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) use #C8CAFF and #FFE5E5 at 50% in Light, #01021F and #1A001F at 80% in Dark and a blue primary key. They can come from an absent window theme or an explicit pair of backgrounds. The picker opens without handles for both. It keeps both imported fills, their precision and their textures for Undo. Clearing the last color restores the default backgrounds. A manually set intensity of 80% survives even in Light.
+
+In the 400 × 602 [picker recording](https://github.com/crabrowser/cra/issues/942), the primary ring centers near (287.5, 259). Its inside and outside diameters measure about 35 and 45 points. The active palette arrow occupies about 8 × 15 points. Light Appearance appears in two lines, centered 16 points below the stationary pointer after roughly 630 ms. Its bubble measures about 89 × 44 and fades for about 230 ms after exit. The two editor surfaces use the same component. Video compression and the display’s transfer function affect shadow and color samples. The preset keys come from the saved colors.

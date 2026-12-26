@@ -722,6 +722,33 @@
   align-items: center;
   pointer-events: none;
 }
+#appearance-hint {
+  position: absolute;
+  z-index: 4;
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #ffffffef;
+  color: #141414de;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 15px;
+  width: max-content;
+  text-align: left;
+  box-shadow: 0 2px 6px #0001;
+}
+.dark #appearance-hint {
+  color: #ffffffd9;
+  background: #0a0a0aeb;
+}
+#appearance-hint[aria-hidden='true'] {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.23s linear,
+    visibility 0s 0.23s;
+}
 .pad-color-controls {
   top: auto;
   bottom: 16px;
@@ -780,7 +807,7 @@
 .pad-knob[data-handle='0'] {
   width: 45px;
   height: 45px;
-  border-width: 4px;
+  border-width: 5px;
   z-index: 1;
 }
 .dot-sheet:has(.pad-knob:hover) .pad-knob {
@@ -803,13 +830,13 @@
 }
 .paint-strip .icon-btn {
   cursor: pointer;
-  color: rgb(var(--rgb) / 0.55);
+  color: rgb(var(--panel-rgb) / 0.5);
   width: 32px;
   height: 32px;
 }
 .paint-strip .icon-btn:disabled {
   cursor: default;
-  opacity: 0.42;
+  opacity: 0.33;
 }
 .palette-viewport {
   flex: none;
@@ -850,8 +877,8 @@
   height: 24px;
   border-radius: 50%;
   box-shadow:
-    inset 0 0 0 1px #00000017,
-    inset 0 0 3px #0002,
+    inset 0 0 0 1px #00000015,
+    inset 0 0 4px 1px #0003,
     0 0.5px 2px #0001;
   transition: transform 0.11s ease-out;
 }
