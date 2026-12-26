@@ -764,6 +764,13 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
+  // CDP emulates a 2× renderer. On an Intel Mac its outer 1× Cocoa
+  // surface can wrap at the original 640-pixel window edge. Keep the
+  // whole 740-pixel measurement inside the real backing store.
+  const host = await d.app.browserWindow(p)
+  await host.evaluate((w) => w.setContentSize(1024, 820))
+  await host.dispose()
+  await expect.poll(() => p.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(740)
   if (await p.locator('.sidebar .address').isVisible()) await p.keyboard.press(mod + '+Shift+d')
   await expect(p.locator('.sidebar .address')).toHaveCount(0)
   await p.mouse.move(650, 300)
@@ -790,8 +797,6 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
       height: 14,
     })
     // Clip only after the compositor has delivered the full Retina frame.
-    // On Mac a captureBeyondViewport clip can repeat its first 100 rows
-    // starting at physical row 640, right over the current tab.
     await p.evaluate(
       () =>
         new Promise<void>((resolve) =>

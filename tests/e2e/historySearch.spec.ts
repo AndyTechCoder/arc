@@ -47,6 +47,9 @@ test('the large-history worker keeps the latest request for each window and drop
   const next = d.app.waitForEvent('window')
   await p.keyboard.press(mod + '+n')
   const b = await next
+  // A second renderer can be announced before the window has mounted,
+  // just like the first renderer in Desktop.launch.
+  await b.locator('.app').waitFor({ timeout: 20_000 })
   const field = b.getByRole('combobox').first()
   await expect(field).toBeFocused()
   const [one, two] = await Promise.all(
