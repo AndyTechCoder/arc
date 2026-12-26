@@ -126,7 +126,7 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
       const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
       if (spaces.length && !spaces.includes(place)) return false
       if (!query) return true
-      return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.url).join(' '))
+      return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.title + ' ' + p.url).join(' '))
         .toLowerCase()
         .includes(query)
     })

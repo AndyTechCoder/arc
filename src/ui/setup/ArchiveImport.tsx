@@ -86,6 +86,11 @@ export function ArchiveImport({
                 </small>
                 <small>
                   {tabs(source.count)}
+                  {source.splits
+                    ? ' · ' +
+                      source.splits.toLocaleString() +
+                      (source.splits === 1 ? ' split' : ' splits')
+                    : ''}
                   {source.auto ? ' · ' + source.auto.toLocaleString() + ' auto-closed' : ''}
                 </small>
                 <small>{range}</small>

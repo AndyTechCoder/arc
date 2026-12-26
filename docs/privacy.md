@@ -122,7 +122,9 @@ In a regular window, choose **Import → Choose File…** and select a copy of `
 
 Only the HTTP and HTTPS tabs that you select are added to the local Archive. They keep their closure times, automatic or manual close information, saved titles, custom names, supported symbols and mute settings. Imported pages have fresh local IDs. Importing does not contact the sites, record visits, transfer sessions, load saved icons from remote servers or run scripts. You can restore a tab from **Library → Archived Tabs**. The page loads when you open the restored tab.
 
-The Archive holds up to 10,000 entries across Profiles. During import existing entries take priority. Free places go to the newest selected tabs. A matching address, destination Space and closure time counts as a duplicate. Local files, browser pages, folders and incomplete entries are skipped. Each later close at capacity replaces the oldest entry.
+The importer keeps a split together when its record explicitly links two to four valid panes in the same source. The preview counts that as one tab. You can search by the title or address of any pane. Incomplete and conflicting splits leave their supported tabs available individually. Legacy Space identifiers can suggest a destination when a record lacks source information.
+
+The standalone import fills up to 10,000 entries across Profiles, starting with the newest selected tabs. Existing entries take priority. A matching list of addresses in the same order, destination Space, Profile and closure time counts as a duplicate. Local files, browser pages, folders and incomplete entries are skipped. The guided switch can import a larger archive and reserves room for up to 10,000 more closures. Each later close at capacity replaces the oldest entry.
 
 ### Command Bar choices
 

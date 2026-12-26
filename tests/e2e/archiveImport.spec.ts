@@ -268,3 +268,60 @@ test('the reviewed snapshot belongs to its regular window, even after switching 
   ).toEqual({ added: 1, duplicate: 0, overflow: 0 })
   expect((await d.snapshot()).archive).toHaveLength(1)
 })
+
+test('a cleared split is searchable by its other pane and restores the group only after review', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const address = archived(d.url + 'next', 'Orange grove', 810000001)
+  const other = archived(d.url + 'elsewhere', 'Evening walk', 810000002)
+  const split = {
+    archivedAt: 810000003,
+    reason: 'clearButton',
+    source: { space: { _0: key } },
+    sidebarItem: {
+      id: 'archive-pair',
+      title: 'Vacation plans',
+      childrenIDs: ['orange', 'evening'],
+      data: {
+        splitView: {
+          layoutOrientation: 'vertical',
+          focusItemID: 'evening',
+          itemWidthFactors: ['orange', 0.35],
+        },
+      },
+    },
+  }
+  await choose(d, [
+    { ...other, sidebarItem: { ...other.sidebarItem, id: 'evening' } },
+    split,
+    { ...address, sidebarItem: { ...address.sidebarItem, id: 'orange' } },
+  ])
+  const modal = await open(d)
+  await expect(modal.getByText('1 tab · 1 split')).toBeVisible()
+  await modal.getByRole('combobox').selectOption((await d.snapshot()).spaces[0].id)
+  await modal.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(modal).toBeHidden()
+  const rows = (await d.snapshot()).archive
+  expect(rows).toHaveLength(1)
+  expect(rows[0].reason).toBe('cleared')
+  expect(rows[0].tab.pages[1].id).toBe(rows[0].tab.activePage)
+  expect(rows[0].tab.weights[0]).toBeCloseTo(0.35)
+  expect(JSON.stringify(rows)).not.toMatch(/ignore-script|tracker|never-import|archive-pair/)
+  await d.restart()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByLabel('Search Archive').fill('orange grove')
+  const row = p.locator('.library-row').filter({ hasText: 'Vacation plans' })
+  await expect(row).toBeVisible()
+  await row.hover()
+  await row.getByRole('button', { name: 'Restore Tab' }).click()
+  await expect(p.locator('.page-frame.visible.split')).toHaveCount(0)
+  await p.getByRole('button', { name: /Tab restored to .*Click to view/ }).click()
+  await d.ready('Around Rome')
+  await expect(p.locator('.page-frame.visible.split')).toHaveCount(2)
+  await expect(p.locator('.split-divider.vertical')).toHaveCount(1)
+  await expect.poll(() => d.guest('location.pathname')).toBe('/elsewhere')
+  await d.snap(info.outputPath('restored-arc-split.png'))
+  expect((await d.snapshot()).archive).toEqual([])
+})

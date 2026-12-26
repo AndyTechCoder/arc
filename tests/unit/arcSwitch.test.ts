@@ -1731,3 +1731,69 @@ test('the Favorites invitation follows the original Profile, including a deliber
     [0, true],
   ])
 })
+
+test('the switch counts one restored split and two local icons, keeps the other Profile separate and leaves the archive intact', (t) => {
+  const { root, read, hash } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const archive = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(archive, 'utf8'))
+  const a = rows.items[0]
+  const first = { ...a, sidebarItem: { ...a.sidebarItem, id: 'first-pane' } }
+  const second = {
+    ...a,
+    sidebarItem: { id: 'last-pane', data: { tab: { savedURL: url + 'second', savedTitle: 'Second' } } },
+  }
+  const together = {
+    ...a,
+    reason: 'clearButton',
+    sidebarItem: {
+      id: 'both-panes',
+      childrenIds: ['last-pane', 'first-pane'],
+      title: 'Research',
+      data: { splitView: { focusItemID: 'first-pane', itemWidthFactors: ['last-pane', 0.67] } },
+    },
+  }
+  rows.items.splice(0, 1, second, together, first)
+  writeFileSync(archive, JSON.stringify(rows))
+  const closed = join(root, 'ArchiveItemsFaviconCache')
+  mkdirSync(closed)
+  for (const [key, data] of [
+    ['first-pane', saved],
+    ['last-pane', historyIcon],
+  ]) {
+    const filename = createHash('md5').update(key).digest('hex')
+    writeFileSync(join(closed, filename), Buffer.from(data.split(',')[1], 'base64'))
+  }
+  const before = hash()
+  const plan = read()
+  const [profile, other] = plan.profiles
+  assert.equal(profile.summary.archiveIcons, 2)
+  assert.equal(profile.summary.counts.archive, 1)
+  assert.equal(other.summary.counts.archive, 1)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['icons', 'archive'],
+    reopen: false,
+    archiveTargets: [null],
+  }
+  const result = prepareSwitch(plan, choice)
+  assert.equal(result.report.counts.archive, 1)
+  const [entry] = result.data.archive
+  assert.equal(entry.profileId, profile.id)
+  assert.equal(entry.reason, 'cleared')
+  assert.equal(entry.tab.name, 'Research')
+  assert.equal(entry.tab.activePage, entry.tab.pages[1].id)
+  assert.deepEqual(
+    entry.tab.pages.map((p) => p.favicon),
+    [historyIcon, saved],
+  )
+  assert.equal(entry.tab.weights[0], 0.67)
+  const plain = prepareSwitch(plan, { ...choice, categories: ['archive'] })
+  assert.equal(plain.data.archive.length, 1)
+  assert.ok(plain.data.archive[0].tab.pages.every((page) => !page.favicon))
+  assert.equal(plain.report.counts.icons, undefined)
+  const onlyIcons = prepareSwitch(plan, { ...choice, categories: ['icons'] })
+  assert.equal((onlyIcons.report.counts.icons ?? 0) + 2, result.report.counts.icons)
+  assert.deepEqual(hash(), before)
+})

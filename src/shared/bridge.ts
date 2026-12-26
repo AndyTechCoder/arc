@@ -255,6 +255,7 @@ export interface ArchivePreview {
     example: string
     count: number
     auto: number
+    splits?: number
     oldest: number
     newest: number
   }[]

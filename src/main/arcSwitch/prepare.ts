@@ -375,7 +375,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       for (const row of data.archive) {
         const c = destinations.get(row.profileId)!.counts
         c.archive = (c.archive ?? 0) + 1
-        if (row.tab.pages[0].favicon) c.icons = (c.icons ?? 0) + 1
+        for (const pane of row.tab.pages) if (pane.favicon) c.icons = (c.icons ?? 0) + 1
       }
     }
   }

@@ -14,7 +14,7 @@ import {
 import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
-import { readArchivedTabs } from '../arcArchive'
+import { archiveIcons, readArchivedTabs } from '../arcArchive'
 import { preferences, preferenceLabels, performancePreferences } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
@@ -458,7 +458,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const archiveGroups: SwitchPreview['archiveGroups'] = []
   for (const [index, s] of archive?.sources.entries() ?? []) {
     const owner = s.original ? availableSpaces.get(s.original) : undefined
-    const icons = s.rows.reduce((sum, row) => sum + (row.favicon ? 1 : 0), 0)
+    const icons = s.rows.reduce((sum, row) => sum + archiveIcons(row), 0)
     if (owner) {
       owner.counts.archive = (owner.counts.archive ?? 0) + s.rows.length
       if (icons) {
