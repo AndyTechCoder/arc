@@ -50,7 +50,31 @@ export function watchMenuTarget(guest: WebContents) {
   })
 }
 
+// The element attribute is a hint about the site's own controls. Arc's
+// player follows the user's setting, subject to the document's Permissions
+// Policy. Blink exits PiP when the attribute returns, so restore its exact
+// value on exit (or on a rejected request), never across a page of videos.
+async function requestVideo(video: HTMLVideoElement) {
+  if (!video.ownerDocument.pictureInPictureEnabled) throw Error('Picture in Picture is unavailable')
+  const name = 'disablepictureinpicture'
+  const value = video.getAttribute(name)
+  if (value === null) return video.requestPictureInPicture()
+  const restore = () => {
+    video.removeEventListener('leavepictureinpicture', restore)
+    if (!video.hasAttribute(name)) video.setAttribute(name, value)
+  }
+  video.addEventListener('leavepictureinpicture', restore, { once: true })
+  video.removeAttribute(name)
+  try {
+    return await video.requestPictureInPicture()
+  } catch (error) {
+    restore()
+    throw error
+  }
+}
+
 async function operateAt(
+  request: typeof requestVideo,
   view: ReturnType<typeof documentViewport>,
   op: Operation,
   x: number,
@@ -94,7 +118,7 @@ async function operateAt(
     }
     if (op === 'pip' && element instanceof HTMLVideoElement) {
       if (document.pictureInPictureElement === element) await document.exitPictureInPicture()
-      else await element.requestPictureInPicture()
+      else await request(element)
       return true
     }
   }
@@ -205,7 +229,7 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
       if (!valid()) return
       const point = target ? [op, target.point.x, target.point.y, true] : [op, p.x / zoom, p.y / zoom]
-      const code = `(${operateAt.toString()})((${documentViewport.toString()})(),...${JSON.stringify(point)})`
+      const code = `(${operateAt.toString()})(${requestVideo.toString()},(${documentViewport.toString()})(),...${JSON.stringify(point)})`
       const result = target
         ? await frame.executeJavaScript(code, op === 'pip')
         : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
@@ -259,7 +283,7 @@ const operations = new WeakMap<WebContents, Promise<boolean>>()
 
 // Run these DOM actions in a separate world. Closing a manually opened
 // video belongs to its user, so tab return only exits an automatic one.
-async function videoAction(action: PictureAction, url: string) {
+async function videoAction(request: typeof requestVideo, action: PictureAction, url: string) {
   if (location.href !== url) return false
   const key = 'arcAutomaticVideo'
   const previous = Reflect.get(globalThis, key) as WeakRef<HTMLVideoElement> | undefined
@@ -276,18 +300,14 @@ async function videoAction(action: PictureAction, url: string) {
     return true
   }
   const videos = Array.from(document.querySelectorAll('video')).filter(
-    (el) =>
-      !el.ended &&
-      !el.disablePictureInPicture &&
-      el.videoWidth > 0 &&
-      (el.duration > 5 || !Number.isFinite(el.duration)),
+    (el) => !el.ended && el.videoWidth > 0 && (el.duration > 5 || !Number.isFinite(el.duration)),
   )
   const item =
     videos.find((el) => !el.paused) ??
     (action === 'toggle' ? videos.find((el) => el.currentTime > 0) : undefined)
   if (!item || !document.pictureInPictureEnabled) return false
   if (action === 'eligible') return true
-  await item.requestPictureInPicture()
+  await request(item)
   if (action === 'leave') {
     const automatic = new WeakRef(item)
     Reflect.set(globalThis, key, automatic)
@@ -327,7 +347,7 @@ export function picture(guest: WebContents, action: Exclude<PictureAction, 'elig
   const url = guest.getURL()
   async function run(op: PictureAction) {
     if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
-    const code = '(' + videoAction.toString() + ')(...' + JSON.stringify([op, url]) + ')'
+    const code = `(${videoAction.toString()})(${requestVideo.toString()},...${JSON.stringify([op, url])})`
     return (
       (await guest.executeJavaScriptInIsolatedWorld(
         218,

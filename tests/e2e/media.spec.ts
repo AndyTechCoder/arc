@@ -242,6 +242,7 @@ test('an explicit picture-in-picture request opens the background video and reti
   desktop: d,
 }) => {
   await film(d)
+  await d.guest("document.querySelector('video').disablePictureInPicture=true")
   const p = d.page
   await p.locator('.page-frame.active .site-trigger').click()
   await p.getByRole('switch', { name: 'Automatic Picture-in-Picture' }).click()
@@ -257,6 +258,7 @@ test('an explicit picture-in-picture request opens the background video and reti
   await d.ready('Hotel de Russie')
   expect(await d.guest('!!document.pictureInPictureElement')).toBe(true)
   await d.guest('document.exitPictureInPicture().then(()=>true)')
+  await expect.poll(() => d.guest("document.querySelector('video').disablePictureInPicture")).toBe(true)
   await start(d)
   await expect(card).toBeVisible()
 })
@@ -282,6 +284,37 @@ test('automatic picture in picture follows the visible video tab and comes back 
   await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest('!!document.pictureInPictureElement')).toBe(false)
+})
+
+test('automatic picture in picture floats only the playing opted-out video and restores its exact attribute', async ({
+  desktop: d,
+}) => {
+  await film(d)
+  await d.guest(`const playing = document.querySelector('video')
+    playing.setAttribute('disablePictureInPicture', 'inline-by-default')
+    const idle = document.createElement('video')
+    idle.setAttribute('disablepictureinpicture', 'unrelated')
+    document.body.append(idle)
+    window.changed = 0
+    new MutationObserver(() => window.changed++).observe(idle, { attributes: true })
+    true`)
+  await start(d)
+  await expect.poll(() => inPicture(d)).toBe(true)
+  const here = d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  await here.click()
+  await d.ready('Hotel de Russie')
+  const flag = "document.querySelector('video').getAttribute('disablepictureinpicture')"
+  await expect.poll(() => d.guest(flag)).toBe('inline-by-default')
+  expect(await d.guest('!!document.pictureInPictureElement')).toBe(false)
+  expect(await d.guest("document.querySelector('video').paused")).toBe(false)
+  await d.guest("document.querySelector('video').pause(); true")
+  await start(d)
+  await expect(d.page.locator('.mini-player')).toBeVisible()
+  expect(await inPicture(d)).toBe(false)
+  await here.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest(flag)).toBe('inline-by-default')
+  expect(await d.guest('window.changed')).toBe(0)
 })
 
 for (const how of ['exits Picture in Picture', 'discards the player']) {

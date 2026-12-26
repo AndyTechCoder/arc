@@ -251,11 +251,7 @@ function mediaStatus() {
     el || call || explicit
       ? {
           playing: call ? true : el ? !el.paused : session.playbackState === 'playing',
-          video:
-            el instanceof HTMLVideoElement &&
-            el.videoWidth > 0 &&
-            !el.disablePictureInPicture &&
-            document.pictureInPictureEnabled,
+          video: el instanceof HTMLVideoElement && el.videoWidth > 0 && document.pictureInPictureEnabled,
           position: el?.currentTime ?? 0,
           duration: el && Number.isFinite(el.duration) ? el.duration : 0,
           title: (meta?.title || document.title).slice(0, 180),

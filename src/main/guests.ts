@@ -112,6 +112,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
     else if (auto && !handled) void picture(guest, 'leave')
   } else if (prior?.autoPip && !settings.autoPip) {
     documentPictureFocus(guest, settings.visible, false)
+    void picture(guest, 'return')
   }
   sheetFocus(ctx, guest, settings.active && settings.visible)
   displayFocus(guest, settings.active && settings.visible)
