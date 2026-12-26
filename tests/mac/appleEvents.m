@@ -355,30 +355,22 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   // Report its key status separately so loss of keyboard focus fails the
   // assertion without making a still-visible modal impossible to dismiss.
   memcpy(&handle, buffer, sizeof(handle));
-  NSWindow *sheet = nil, *owner = nil;
+  NSWindow *sheet = nil;
   for (NSWindow *window in NSApp.windows) {
     if (handle && (__bridge void *)window.contentView == handle) {
-      owner = window;
       sheet = window.attachedSheet;
       break;
     }
   }
-  if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) {
-    NSString *status = [NSString stringWithFormat:@"owner=%@ sheet=%@ parent=%@ visible=%d content=%@ key=%@",
-      owner.class, sheet.class, sheet.sheetParent.class, sheet.visible, sheet.contentView.class, NSApp.keyWindow.class];
-    NSData *report = [NSJSONSerialization dataWithJSONObject:@{@"status":status} options:0 error:nil];
-    napi_create_string_utf8(env, report.bytes, report.length, &result);
-    return result;
-  }
+  if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) return result;
   NSTextField *field = nil;
   NSButton *accept = nil, *cancel = nil, *quiet = nil;
   NSMutableArray<NSString *> *labels = [NSMutableArray array];
   NSMutableArray<NSView *> *views = [NSMutableArray arrayWithObject:sheet.contentView];
-  NSMutableArray *report = [NSMutableArray array];
   while (views.count) {
     NSView *view = views.lastObject;
     [views removeLastObject];
-    [report addObject:[NSString stringWithFormat:@"%@%@:%@",view.class,view.hidden ? @"Hidden":@"",view.identifier ?: @""]];
+    if (view.hidden) continue;
     if ([view isKindOfClass:NSButton.class]) {
       NSButton *button = (NSButton *)view;
       if ([button.title isEqualToString:@"OK"]) accept = button;
@@ -392,13 +384,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
       [labels addObject:((NSTextView *)view).string];
     [views addObjectsFromArray:view.subviews];
   }
-  if (!field || !accept || !cancel) {
-    NSDictionary *status = @{@"labels":labels, @"views":report, @"field":@(field!=nil), @"OK":@(accept!=nil), @"cancel":@(cancel!=nil)};
-    NSData *json = [NSJSONSerialization dataWithJSONObject:status options:0 error:nil];
-    napi_create_string_utf8(env, json.bytes, json.length, &result);
-    if (!strcmp(command,"cancel")) [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
-    return result;
-  }
+  if (!field || !accept || !cancel) return result;
   NSText *editor = field.currentEditor;
   NSRange range = editor ? editor.selectedRange : NSMakeRange(0, 0);
   NSDictionary *sample = @{

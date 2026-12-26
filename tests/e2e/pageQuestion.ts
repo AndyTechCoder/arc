@@ -35,7 +35,7 @@ export async function pageQuestion(d: Desktop) {
     if (!fixture) throw Error('This fixture requires AppKit')
     const owner = await d.app.browserWindow(p)
     try {
-      const result = await owner.evaluate(
+      return await owner.evaluate(
         (win, { fixture, op, text }) => {
           const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
           const sample = req(fixture).pageQuestion(op, text, win.getNativeWindowHandle())
@@ -43,8 +43,6 @@ export async function pageQuestion(d: Desktop) {
         },
         { fixture, op, text },
       )
-      if(op==='cancel' && (result?.views || result?.status))console.log('Native sheet state',JSON.stringify(result))
-      return result?.status ? null : result
     } finally {
       await owner.dispose()
     }

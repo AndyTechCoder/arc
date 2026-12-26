@@ -4,7 +4,12 @@
 
 // The document is waiting in prompt(). Never block the browser's main
 // run loop or hand a web process a window handle or completion callback.
-static NSMutableDictionary<NSString *, NSAlert *> *prompts;
+@interface ArcSiteQuestion : NSObject
+@property(nonatomic, strong) NSAlert *alert;
+@property(nonatomic, strong) NSWindow *sheet;
+@property(nonatomic, strong) NSButton *silence;
+@end
+static NSMutableDictionary<NSString *, ArcSiteQuestion *> *prompts;
 static const size_t textLimit = 65536;
 
 static NSString *readText(napi_env env, napi_value value, size_t limit) {
@@ -42,12 +47,8 @@ static void finishPrompt(napi_env env, napi_value unused, void *context, void *d
 // Keep the origin, field and buttons visible for a long question. AppKit's
 // standard informative text is ideal for a short paragraph, but dozens of
 // line breaks could put the accessory below the bottom of the display.
-static NSView *accessory(NSAlert *alert, NSString *message, NSTextField *field) {
-  if (message.length <= 240 &&
-      [message componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count <= 5) {
-    alert.informativeText = message;
-    return field;
-  }
+static NSView *responseArea(NSString *message, NSTextField *field) {
+  if (!message.length) return field;
   NSView *group = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, 140)];
   NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 34, 280, 106)];
   scroll.hasVerticalScroller = YES;
@@ -67,6 +68,111 @@ static NSView *accessory(NSAlert *alert, NSString *message, NSTextField *field) 
   [group addSubview:field];
   return group;
 }
+
+static NSTextField *questionLabel(NSString *text, NSFont *font) {
+  NSTextField *label = [NSTextField wrappingLabelWithString:text];
+  label.font = font;
+  label.alignment = NSTextAlignmentCenter;
+  label.preferredMaxLayoutWidth = 272;
+  label.lineBreakMode = NSLineBreakByCharWrapping;
+  label.frame = NSMakeRect(16, 0, 280, ceil(label.fittingSize.height));
+  return label;
+}
+
+@implementation ArcSiteQuestion
+- (void)answer:(NSButton *)sender {
+  NSWindow *sheet = self.sheet;
+  if (sender.window == sheet && sheet.sheetParent)
+    [sheet.sheetParent endSheet:sheet returnCode:sender.tag];
+}
+
+- (NSButton *)button:(NSString *)label confirm:(BOOL)confirm {
+  NSButton *button = [NSButton buttonWithTitle:label target:self action:@selector(answer:)];
+  button.tag = confirm ? NSAlertFirstButtonReturn : NSModalResponseCancel;
+  button.keyEquivalent = confirm ? @"\r" : @"\e";
+  button.controlSize = NSControlSizeLarge;
+  return button;
+}
+
+// On Intel Tahoe even a standalone NSAlert can stop the main thread in
+// initWithCoder: loading the system nib. Construct the same controls
+// directly. Keep the question attached to just its own browser window.
+- (void)preparePanel:(NSString *)title detail:(NSString *)detail area:(NSView *)area
+               field:(NSTextField *)field suppression:(NSString *)suppression {
+  NSTextField *heading = questionLabel(title, [NSFont boldSystemFontOfSize:13]);
+  NSTextField *body = detail.length ? questionLabel(detail, [NSFont systemFontOfSize:11]) : nil;
+  NSButton *accept = [self button:@"OK" confirm:YES];
+  NSButton *cancel = [self button:@"Cancel" confirm:NO];
+  field.target = accept;
+  if (suppression) {
+    self.silence = [NSButton checkboxWithTitle:suppression target:nil action:nil];
+    [self.silence sizeToFit];
+    [self.silence setFrameOrigin:NSMakePoint(floor((312 - self.silence.frame.size.width) / 2), 14)];
+    cancel.frame = NSMakeRect(36, 48, 240, 32);
+    accept.frame = NSMakeRect(36, 84, 240, 32);
+  } else {
+    cancel.frame = NSMakeRect(42, 14, 110, 32);
+    accept.frame = NSMakeRect(160, 14, 110, 32);
+  }
+  [area setFrameOrigin:NSMakePoint(16, NSMaxY(accept.frame) + 14)];
+  CGFloat y = NSMaxY(area.frame) + 14;
+  if (body) {
+    [body setFrameOrigin:NSMakePoint(16, y)];
+    y = NSMaxY(body.frame) + 8;
+  }
+  [heading setFrameOrigin:NSMakePoint(16, y)];
+  NSImageView *icon = [NSImageView imageViewWithImage:NSApp.applicationIconImage];
+  icon.imageScaling = NSImageScaleProportionallyUpOrDown;
+  icon.frame = NSMakeRect(124, NSMaxY(heading.frame) + 18, 64, 64);
+  NSRect frame = NSMakeRect(0, 0, 312, NSMaxY(icon.frame) + 20);
+  NSPanel *sheet = [[NSPanel alloc] initWithContentRect:frame
+      styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView
+      backing:NSBackingStoreBuffered defer:NO];
+  sheet.releasedWhenClosed = NO;
+  sheet.hidesOnDeactivate = NO;
+  sheet.titlebarAppearsTransparent = YES;
+  sheet.titleVisibility = NSWindowTitleHidden;
+  sheet.title = title;
+  sheet.movable = NO;
+  [sheet.contentView addSubview:icon];
+  [sheet.contentView addSubview:heading];
+  if (body) [sheet.contentView addSubview:body];
+  [sheet.contentView addSubview:area];
+  [sheet.contentView addSubview:cancel];
+  [sheet.contentView addSubview:accept];
+  if (self.silence) [sheet.contentView addSubview:self.silence];
+  self.sheet = sheet;
+}
+
+- (void)prepare:(NSString *)title message:(NSString *)message field:(NSTextField *)field repeat:(BOOL)repeat {
+  BOOL brief = message.length <= 240 &&
+    [message componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count <= 5;
+  NSView *area = responseArea(brief ? nil : message, field);
+  NSString *suppression = repeat ? @"Prevent this page from asking again" : nil;
+  field.action = @selector(performClick:);
+#if defined(__x86_64__)
+  if (@available(macOS 26.0, *)) {
+    [self preparePanel:title detail:brief ? message : nil area:area field:field suppression:suppression];
+    return;
+  }
+#endif
+  NSAlert *alert = [[NSAlert alloc] init];
+  alert.alertStyle = NSAlertStyleInformational;
+  alert.messageText = title;
+  if (brief) alert.informativeText = message;
+  field.target = [alert addButtonWithTitle:@"OK"];
+  NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
+  cancel.keyEquivalent = @"\e";
+  if (repeat) {
+    alert.showsSuppressionButton = YES;
+    alert.suppressionButton.title = suppression;
+    self.silence = alert.suppressionButton;
+  }
+  alert.accessoryView = area;
+  self.alert = alert;
+  self.sheet = alert.window;
+}
+@end
 
 static napi_value sitePrompt(napi_env env, napi_callback_info info) {
   size_t count = 6, size;
@@ -100,41 +206,32 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
       napi_create_promise(env, &completion, &promise) != napi_ok ||
       napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
                                       (void *)completion, finishPrompt, &reply) != napi_ok) return fallback;
-  NSAlert *alert = [[NSAlert alloc] init];
-  alert.alertStyle = NSAlertStyleInformational;
-  alert.messageText = [origin stringByAppendingString:@" says"];
-  NSButton *accept = [alert addButtonWithTitle:@"OK"];
-  NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
-  cancel.keyEquivalent = @"\e";
-  if (repeat) {
-    alert.showsSuppressionButton = YES;
-    alert.suppressionButton.title = @"Prevent this page from asking again";
-  }
+  ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
   NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
   field.identifier = @"ArcSiteResponse";
   [field setAccessibilityLabel:@"Your response"];
   [(NSTextFieldCell *)field.cell setUsesSingleLineMode:YES];
   field.lineBreakMode = NSLineBreakByClipping;
   field.stringValue = initial;
-  field.target = accept;
-  field.action = @selector(performClick:);
-  alert.accessoryView = accessory(alert, message, field);
-  alert.window.initialFirstResponder = field;
+  [question prepare:[origin stringByAppendingString:@" says"] message:message field:field repeat:repeat];
+  question.sheet.initialFirstResponder = field;
   if (!prompts) prompts = [NSMutableDictionary dictionary];
-  prompts[token] = alert;
-  [alert beginSheetModalForWindow:owner completionHandler:^(NSModalResponse result) {
-    NSAlert *shown = prompts[token];
+  prompts[token] = question;
+  void (^done)(NSModalResponse) = ^(NSModalResponse result) {
+    ArcSiteQuestion *shown = prompts[token];
     [prompts removeObjectForKey:token];
     BOOL confirmed = shown && result == NSAlertFirstButtonReturn;
-    BOOL silence = repeat && shown && shown.suppressionButton.state == NSControlStateValueOn;
+    BOOL silence = repeat && shown && shown.silence.state == NSControlStateValueOn;
     NSString *text = field.currentEditor.string ?: field.stringValue;
     NSArray *choice = @[confirmed ? (id)text : NSNull.null, @(silence)];
     void *payload = (void *)CFBridgingRetain(choice);
     if (napi_call_threadsafe_function(reply, payload, napi_tsfn_nonblocking) != napi_ok)
       CFRelease(payload);
     napi_release_threadsafe_function(reply, napi_tsfn_release);
-  }];
-  [alert.window makeFirstResponder:field];
+  };
+  if (question.alert) [question.alert beginSheetModalForWindow:owner completionHandler:done];
+  else [owner beginSheet:question.sheet completionHandler:done];
+  [question.sheet makeFirstResponder:field];
   [field selectText:nil];
   return promise;
 }
@@ -146,9 +243,8 @@ static napi_value dismissSitePrompt(napi_env env, napi_callback_info info) {
   if (NSThread.isMainThread &&
       napi_get_cb_info(env, info, &count, &arg, NULL, NULL) == napi_ok && count == 1) {
     NSString *token = readText(env, arg, 128);
-    NSAlert *alert = token.length ? prompts[token] : nil;
-    NSWindow *sheet = alert.window;
-    if (alert && sheet.sheetParent) [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
+    NSWindow *sheet = token.length ? prompts[token].sheet : nil;
+    if (sheet.sheetParent) [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
   }
   return result;
 }
