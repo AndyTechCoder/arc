@@ -19,7 +19,17 @@ function render(view: UpdatePanel) {
     } as const
   )[view.state]
   document.querySelector('[role=status]')!.textContent = text
-  primary.textContent = action
+  const build = document.querySelector<HTMLButtonElement>('#build')!
+  build.hidden = !view.installer
+  primary.textContent = view.installer ? 'Download' : action
+  if (view.installer) {
+    const { chip, size, version } = view.installer
+    build.textContent = version + ' · ' + chip + ' · ' + size + ' MB'
+    build.title = 'View build ' + view.number + ' on GitHub'
+    const note = document.createElement('span')
+    note.textContent = 'GitHub sign-in required'
+    primary.append(note)
+  }
   later.hidden = !secondary
   later.textContent = view.state === 'failed' ? 'Close' : 'Later'
 }
@@ -31,7 +41,8 @@ window.addEventListener('DOMContentLoaded', () => {
   if (current) render(current)
   const primary = document.querySelector<HTMLButtonElement>('#primary')!
   const later = document.querySelector<HTMLButtonElement>('#later')!
-  const send = (action: 'close' | 'open') => ipcRenderer.send('arc:update-action', action)
+  document.querySelector<HTMLButtonElement>('#build')!.onclick = () => send('build')
+  const send = (action: 'close' | 'open' | 'build') => ipcRenderer.send('arc:update-action', action)
   primary.onclick = () => send(later.hidden ? 'close' : 'open')
   later.onclick = () => send('close')
   window.addEventListener('keydown', (event) => {

@@ -8,6 +8,7 @@ export type UpdatePanel = {
   icon: number
   state: UpdateState
   number?: number
+  installer?: Pick<MacInstaller, 'chip' | 'version' | 'size'>
 }
 
 interface PublicRun {
@@ -131,4 +132,75 @@ export function summaryURL(log: BuildLog, local: Stamp) {
   if (buildNotice(log, local)?.kind === 'updated')
     return 'https://github.com/AndyTechCoder/arc/compare/' + log.previous + '...' + local.commit
   return undefined
+}
+
+export type MacInstaller = {
+  chip: 'Apple Silicon' | 'Intel'
+  version: string
+  size: number
+  url: string
+}
+export function macInstallerArch(platform: string, arch: string, translated: boolean) {
+  if (platform !== 'darwin') return
+  if (arch === 'arm64' || (arch === 'x64' && translated)) return 'arm64'
+  if (arch === 'x64') return 'x64'
+}
+export function installerFeed(build: PublicBuild) {
+  return (
+    'https://api.github.com/repos/AndyTechCoder/arc/actions/runs/' + build.id + '/artifacts?per_page=100'
+  )
+}
+
+// Ignore download URLs in metadata. Only construct a GitHub artifact
+// link for the exact run and commit we previously selected on main.
+export function macInstaller(
+  input: unknown,
+  build: PublicBuild,
+  arch: 'x64' | 'arm64',
+  now = Date.now(),
+): MacInstaller | undefined {
+  const entries = (input as { artifacts?: unknown })?.artifacts
+  if (
+    !Array.isArray(entries) ||
+    entries.length > 100 ||
+    !Number.isSafeInteger(build.id) ||
+    build.id <= 0 ||
+    !numbered(build) ||
+    !Number.isFinite(build.created) ||
+    build.created < now - 30 * day ||
+    build.created > now + day
+  )
+    return
+  let choice: MacInstaller | undefined
+  for (const item of entries) {
+    const run = item?.workflow_run
+    const match =
+      typeof item?.name === 'string' &&
+      /^Arc-Rebuilt-(\d{1,5}\.\d{1,5}\.\d{1,5})-mac-(arm64|x64)\.dmg$/.exec(item.name)
+    if (
+      !match ||
+      match[2] !== arch ||
+      run?.id !== build.id ||
+      run.head_sha !== build.commit ||
+      run.head_branch !== 'main' ||
+      run.repository_id !== 1499590603 ||
+      run.head_repository_id !== run.repository_id ||
+      item.expired !== false ||
+      typeof item.expires_at !== 'string' ||
+      !(Date.parse(item.expires_at) > now) ||
+      !Number.isSafeInteger(item.id) ||
+      item.id <= 0 ||
+      !Number.isSafeInteger(item.size_in_bytes) ||
+      item.size_in_bytes <= 0
+    )
+      continue
+    if (choice) return
+    choice = {
+      chip: arch === 'arm64' ? 'Apple Silicon' : 'Intel',
+      version: match[1],
+      size: Math.ceil(item.size_in_bytes / 1000000),
+      url: 'https://github.com/AndyTechCoder/arc/actions/runs/' + build.id + '/artifacts/' + item.id,
+    }
+  }
+  return choice
 }

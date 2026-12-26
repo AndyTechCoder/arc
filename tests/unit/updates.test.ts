@@ -2,6 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   desktopWorkflow,
+  installerFeed,
+  macInstallerArch,
+  macInstaller,
   latestBuild,
   selectBuild,
   retention,
@@ -94,4 +97,65 @@ test('only a real upgrade has a summary and the comparison stays inside the proj
   assert.equal(log.installed?.number, 20)
   log.previous = '../invalid'
   assert.equal(summaryURL(log, newer), undefined)
+})
+
+test('a Mac sees its native installer, including under Rosetta, from this workflow only', () => {
+  assert.equal(macInstallerArch('linux', 'arm64', false), undefined)
+  assert.equal(macInstallerArch('darwin', 'x64', true), 'arm64')
+  assert.equal(macInstallerArch('darwin', 'x64', false), 'x64')
+  assert.equal(macInstallerArch('darwin', 'arm64', false), 'arm64')
+  const build = selectBuild({ workflow_runs: [published] }, now)
+  assert.equal(
+    installerFeed(build),
+    'https://api.github.com/repos/AndyTechCoder/arc/actions/runs/247/artifacts?per_page=100',
+  )
+  const run = {
+    id: build.id,
+    repository_id: 1499590603,
+    head_repository_id: 1499590603,
+    head_branch: 'main',
+    head_sha: build.commit,
+  }
+  const mac = {
+    id: 34,
+    name: 'Arc-Rebuilt-0.37.0-mac-arm64.dmg',
+    size_in_bytes: 135119888,
+    expired: false,
+    expires_at: new Date(now + retention).toISOString(),
+    workflow_run: run,
+    archive_download_url: 'https://not-the-repo.example/',
+  }
+  const x64 = { ...mac, id: 45, name: mac.name.replace('arm64', 'x64') }
+  const payload = { artifacts: [x64, mac] }
+  assert.deepEqual(macInstaller(payload, build, 'arm64', now), {
+    chip: 'Apple Silicon',
+    version: '0.37.0',
+    size: 136,
+    url: 'https://github.com/AndyTechCoder/arc/actions/runs/247/artifacts/34',
+  })
+  assert.equal(
+    macInstaller(payload, build, 'x64', now)?.url,
+    'https://github.com/AndyTechCoder/arc/actions/runs/247/artifacts/45',
+  )
+  for (const change of [
+    { ...mac },
+    { id: '12' },
+    { expired: true },
+    { expires_at: new Date(now).toISOString() },
+    { name: mac.name + '.zip' },
+    { name: 'Other-0.37.0-mac-arm64.dmg' },
+    { size_in_bytes: 0 },
+    ...[
+      { id: 123 },
+      { head_sha: 'b'.repeat(40) },
+      { head_branch: 'work' },
+      { repository_id: 11 },
+      { head_repository_id: 11 },
+    ].map((fields) => ({ workflow_run: { ...run, ...fields } })),
+  ]) {
+    const artifact = { ...mac, ...change }
+    const artifacts = change.id === 34 ? [mac, artifact] : [artifact]
+    assert.equal(macInstaller({ artifacts }, build, 'arm64', now), undefined)
+  }
+  assert.equal(macInstaller({ artifacts: [x64] }, build, 'arm64', now), undefined)
 })
