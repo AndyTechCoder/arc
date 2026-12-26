@@ -314,19 +314,19 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check full screen, notices, the switcher and Library interactions on Mac
+      - name: Check media transitions, notifications, tab selection and Library interactions on Mac
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test themePanel.spec.ts themeTexture.spec.ts copy.spec.ts commandActions.spec.ts command.spec.ts siteDetails.spec.ts switcher.spec.ts \
+          node_modules/.bin/playwright test themePanel.spec.ts themeTexture.spec.ts copy.spec.ts commandActions.spec.ts doNotTrack.spec.ts siteDetails.spec.ts switcher.spec.ts \
             sidebarSelection.spec.ts peek.spec.ts extensionTabs.spec.ts handoff.spec.ts site.spec.ts libraryMedia.spec.ts closedFolders.spec.ts \
             arcSwitch.spec.ts settings.spec.ts routing.spec.ts splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts library.spec.ts \
             unload.spec.ts windows.spec.ts edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts boostPreview.spec.ts \
             boostTint.spec.ts media.spec.ts incognito.spec.ts referrer.spec.ts \
-            -g 'themePanel.spec.ts|themeTexture.spec.ts|copy.spec.ts|commandActions.spec.ts|command.spec.ts|siteDetails.spec.ts|switcher.spec.ts|sidebarSelection.spec.ts|peek.spec.ts|extensionTabs.spec.ts|handoff.spec.ts|site.spec.ts|libraryMedia.spec.ts|closedFolders.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|element full screen|Show Sidebar over a full-screen|window full screen removes|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|full-screen video keeps advancing|picture-in-picture request opens|private badge|Little Arc traverses|a discrete macOS swipe|background links remember|Back exhausts' \
+            -g 'themePanel.spec.ts|themeTexture.spec.ts|copy.spec.ts|commandActions.spec.ts|doNotTrack.spec.ts|siteDetails.spec.ts|switcher.spec.ts|sidebarSelection.spec.ts|peek.spec.ts|extensionTabs.spec.ts|handoff.spec.ts|site.spec.ts|libraryMedia.spec.ts|closedFolders.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|element full screen|Show Sidebar over a full-screen|window full screen removes|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|full-screen video keeps advancing|picture-in-picture request opens|a paused track|title follows the top|latest three|mini player follows real audio|stay attached to Chromium|private badge|Little Arc traverses|a discrete macOS swipe|background links remember|Back exhausts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
