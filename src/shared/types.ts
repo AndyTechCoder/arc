@@ -17,6 +17,7 @@ export type ThemeFill = {
   grain: number
   overlay?: 'grain' | 'denim' | 'tweed'
   material?: 'light' | 'dark'
+  contentAppearance?: 'light' | 'dark'
   vibrant?: boolean
   accent: string
 }

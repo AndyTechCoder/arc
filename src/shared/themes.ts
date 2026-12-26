@@ -140,11 +140,15 @@ export function themeGround(
   if (!focused) {
     if (!dark) return flat(252)
     if (!systemDark) return flat(207)
-    return flat(single ? 25 : mode === 'dark' ? 27.5 : 209)
+    if (mode === 'light') return flat(single ? 207 : 209)
+    return flat(single ? 25 : 27.5)
   }
   if (!dark) return { floor: 166, transmission: 0.315 }
+  // Keep the two-stop fit from the white and black gradient captures.
+  if (mode === 'light')
+    return single ? { floor: 64, transmission: 0.515 } : { floor: 63, transmission: 0.529 }
   if (single && systemDark) return { floor: 35, transmission: 0.35 }
-  if (!single && mode === 'dark') return { floor: 40, transmission: 0.35 }
+  if (!single) return { floor: 40, transmission: 0.35 }
   return { floor: 63, transmission: 0.529 }
 }
 
@@ -207,7 +211,9 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const { dark, theme, empty, raw } = themeStops(source, isDark)
   const precision = raw.map((hex, i) => matchingRGB(hex, theme.extended?.[i]))
   const keys = raw.map((hex, i) => precision[i] ?? components(hex))
-  const mode = theme.material ?? inferred(raw)
+  // A black swatch from the editor still uses light glass. Only the
+  // content appearance controls which side of the ink palette it uses.
+  const mode = theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw))
   const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
   const base = empty ? flat(dark ? 94 : 241) : glass
@@ -248,7 +254,16 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     }, 0) / colors.length
   const veil = Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
   const inkBase = colors[0]
-  const lightInk = preset ? darkKey(inkBase) : mode === 'dark'
+  const lightInk = preset ? darkKey(inkBase) : (theme.contentAppearance ?? inferred(raw)) === 'dark'
+  // Over the page the floating panel has its own dark base. Do not mix
+  // the document's pixels into it or reuse the docked desktop material.
+  const floating =
+    dark && !preset && !empty && (raw.length === 1 || lightInk)
+      ? keys.map((c, i) => {
+          const color = materialChannels(c, alpha, flat(env.focused === false ? 30 : 37), 0)
+          return precision[i] ? cssRGB(color) : hexColor(color)
+        })
+      : painted
   const tones = theme.palette ?? primaryPalette(theme.colors[0], precision[0])
   // Developer Mode always uses the dark palette. Composite over black
   // before gamut mapping so out-of-range keys keep their full saturation.
@@ -265,6 +280,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     lightInk,
     style: {
       '--gradient': gradient(painted, theme.angle, !preset),
+      '--floating-gradient': gradient(floating, theme.angle, !preset),
       '--window-fill': gradient(native, theme.angle, !preset),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,

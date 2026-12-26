@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
 async function openTheme(d: Desktop) {
@@ -130,4 +130,46 @@ test('the intensity wave flattens at zero and the thumb keeps its grab point for
   await expect(wave).toHaveAttribute('aria-valuenow', '70')
   await p.mouse.move(90, 80)
   await d.snap(info.outputPath('gray-theme.png'))
+})
+
+test('a dark swatch uses light glass while docked and a darker floating sidebar, even after restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await openTheme(d)
+  await p.getByRole('button', { name: 'Dark', exact: true }).click()
+  await p.getByLabel('Previous colors').click()
+  await p.getByLabel('Preset 8').click()
+  await p.getByRole('slider', { name: 'Intensity' }).press('End')
+  await p.getByRole('slider', { name: 'Grain' }).press('Home')
+  await expect(p.locator('.grain-preview div')).toHaveCSS('opacity', '0')
+  await d.snap(info.outputPath('gray-ring.png'))
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  const app = () => d.page.locator('.app')
+  const read = () =>
+    app().evaluate((el) => {
+      const css = getComputedStyle(el)
+      return {
+        base: css.getPropertyValue('--base'),
+        opacity: Number(css.getPropertyValue('--window-opacity')),
+      }
+    })
+  const values = { base: '#353535', opacity: 1 - 0.26 * 0.515 }
+  await expect(app()).toHaveClass(/light-ink/)
+  await expect.poll(read).toEqual(values)
+  expect((await d.snapshot()).spaces[0].theme).toMatchObject({ colors: ['#1a1a1a'], material: 'light' })
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await expect.poll(read).toEqual(values)
+  await d.snap(info.outputPath('gray-docked.png'))
+  await d.guestKey('s', [primary])
+  await expect(app()).toHaveClass(/sidebar-hidden/)
+  await d.guestKey('Space', ['control'])
+  await expect(app()).toHaveClass(/\bedge\b/)
+  await expect(d.page.locator('.sidebar').first()).toHaveCSS('background-image', /rgb\(29, 29, 29\)/)
+  await d.snap(info.outputPath('gray-floating.png'))
 })

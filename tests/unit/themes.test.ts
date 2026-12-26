@@ -33,7 +33,8 @@ test('solid and gradient materials fit measured Arc foreground and inactive patc
     }
   }
   const key = '#26456b'
-  const one = themeGround('light', true, true, { systemDark: true })
+  // This navy capture used an earlier saved theme without a light style.
+  const one = themeGround('dark', true, true, { systemDark: true })
   // The two navy readings on this display were captured in Display P3.
   const p3 = (hex: string) =>
     '#' +
@@ -49,6 +50,10 @@ test('solid and gradient materials fit measured Arc foreground and inactive patc
   const inactive = themeGround('dark', true, true, { systemDark: true, focused: false })
   check(materialColor(key, solidAlpha(0.8), inactive, 255), [33, 53, 77])
   assert.equal(inactive.transmission, 0)
+  const windowBehind = { systemDark: true, focused: false }
+  assert.equal(themeGround('light', true, true, windowBehind).floor, 207)
+  const gradient = themeGround('light', false, true, windowBehind)
+  check(materialColor('#6cbad9', solidAlpha(0.8), gradient, 0), [146, 193, 215])
   const active = themeGround('light', false, true, {})
   check(materialColor('#6cbad9', solidAlpha(0.8), active, 0), [94, 139, 162])
   check(materialColor('#6cbad9', solidAlpha(0.8), active, 255), [144, 187, 210])

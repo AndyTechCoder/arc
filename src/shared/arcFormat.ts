@@ -94,7 +94,7 @@ function readFill(raw: unknown): ThemeFill | undefined {
   if (!colors.length) return
   const wheel = string(value.wheel) || Object.keys(dict(value.wheel))[0]
   const modifiers = dict(value.modifiers)
-  const material = value.translucencyStyle ?? root.contentOverBackgroundAppearance
+  const content = root.contentOverBackgroundAppearance
   return {
     colors,
     extended,
@@ -103,7 +103,8 @@ function readFill(raw: unknown): ThemeFill | undefined {
     intensity: unit(modifiers.intensityFactor, 0.8),
     grain: unit(modifiers.noiseFactor, 0),
     ...(spaceTexture(modifiers.overlay) && { overlay: spaceTexture(modifiers.overlay) }),
-    material: material === 'dark' || material === 'light' ? material : undefined,
+    material: value.translucencyStyle === 'light' ? 'light' : 'dark',
+    contentAppearance: content === 'dark' || content === 'light' ? content : undefined,
     vibrant: typeof root.isVibrant === 'boolean' ? root.isVibrant : undefined,
     accent: paletteAccent(colors[0], extended[0]),
   }
@@ -213,7 +214,7 @@ function localFill(raw: unknown): ThemeFill | undefined {
     rawChannels.length === colors.length && colors.length
       ? colors.map((color, i) => matchingRGB(color, rawChannels[i]))
       : undefined
-  const { angle, wheel, material, vibrant } = root
+  const { angle, wheel, material, vibrant, contentAppearance } = root
   return {
     colors,
     ...(extended?.every((c): c is RGB => !!c) && { extended }),
@@ -224,6 +225,8 @@ function localFill(raw: unknown): ThemeFill | undefined {
     ...(spaceTexture(root.overlay) && { overlay: spaceTexture(root.overlay) }),
     wheel: wheel === 'opposite' || wheel === 'analogous' ? wheel : undefined,
     material: material === 'light' || material === 'dark' ? material : undefined,
+    contentAppearance:
+      contentAppearance === 'light' || contentAppearance === 'dark' ? contentAppearance : undefined,
     vibrant: typeof vibrant === 'boolean' ? vibrant : undefined,
   }
 }

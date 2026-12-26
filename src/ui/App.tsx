@@ -108,6 +108,7 @@ export function App() {
   const privatePalette = incognito && !theme.wheel && theme.colors[0] === incognitoBase
   if (privatePalette) {
     colors.style['--gradient'] = colors.style['--window-fill'] = colors.style['--base'] = incognitoBase
+    colors.style['--floating-gradient'] = incognitoBase
     colors.style['--window-opacity'] = 1
     colors.style['--tab-ink'] = '#e3e3ed'
   }

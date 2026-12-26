@@ -46,7 +46,7 @@
     transform 102ms cubic-bezier(0.14, 0, 0.53, 1),
     visibility 102ms;
   transform: translateX(calc(-100% - var(--edge-inset)));
-  background: var(--gradient);
+  background: var(--floating-gradient, var(--gradient));
   pointer-events: none;
   visibility: hidden;
 }

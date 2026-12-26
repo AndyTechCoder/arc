@@ -127,3 +127,28 @@ test('the switcher uses the active Space tones even when two Spaces share the sa
     switcherHighlight(emptyTheme, false),
   )
 })
+
+test('translucency and text appearance on a dark Mac stay independent after a round trip', () => {
+  const black = rgb(0.1, 0.1, 0.1)
+  const swatch = (style?: string, content = 'dark') =>
+    readArcTheme({
+      contentOverBackgroundAppearance: content,
+      blendedSingleColor: { color: black, translucencyStyle: style, modifiers: { intensityFactor: 1 } },
+    })!
+  const original = swatch('light')
+  const theme = readLocalTheme(JSON.parse(JSON.stringify(original)))!
+  assert.equal(theme.contentAppearance, 'dark')
+  assert.equal(theme.material, 'light')
+  const sample = (value: typeof theme, focused: boolean) =>
+    themeValues(value, true, { systemDark: true, focused })
+  assert.equal(sample(theme, true).lightInk, true)
+  assert.equal(sample(swatch('light', 'light'), true).lightInk, false)
+  assert.equal(sample(theme, true).style['--window-opacity'], 1 - 0.26 * 0.515)
+  assert.equal(sample(swatch('dark'), true).style['--window-opacity'], 1 - 0.26 * 0.35)
+  assert.deepEqual(sample(swatch(), false).style, sample(swatch('dark'), false).style)
+  const grey = (css: string) => +(css.match(/color\(srgb ([\d.]+)/)?.[1] ?? '0') * 255
+  const parked = sample(theme, false).style
+  assert.ok(Math.abs(grey(parked['--gradient']) - 72) < 1)
+  assert.ok(Math.abs(grey(parked['--floating-gradient']) - 27) < 1)
+  assert.ok(Math.abs(grey(sample(theme, true).style['--floating-gradient']) - 29) < 1)
+})
