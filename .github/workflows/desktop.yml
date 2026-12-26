@@ -353,9 +353,9 @@ jobs:
       - name: Observe actual downloads, extension windows and shutdown on the Intel runner
         timeout-minutes: 12
         run: |
-          node_modules/.bin/playwright test extensionDownloads.spec.ts extensionButtons.spec.ts \
-            -g 'a download manager|only an authorized Profile receives the download|Manifest V3 workers receive onCreated|global actions' \
-            --repeat-each=5 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test extensionDownloads.spec.ts extensionButtons.spec.ts downloads.spec.ts \
+            -g 'a download manager|only an authorized Profile receives the download|Manifest V3 workers receive onCreated|global actions|the Library opens before a stalled|the Mac names download kinds' \
+            --repeat-each=3 --retries=0 --output=test-detail
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.
