@@ -2,7 +2,7 @@
 #include <node_api.h>
 #include <string.h>
 
-// The document is waiting in prompt(). Never block the browser's main
+// The document is waiting on a modal. Never block the browser's main
 // run loop or hand a web process a window handle or completion callback.
 @interface ArcSiteQuestion : NSObject
 @property(nonatomic, strong) NSAlert *alert;
@@ -49,8 +49,9 @@ static void finishPrompt(napi_env env, napi_value unused, void *context, void *d
 // line breaks could put the accessory below the bottom of the display.
 static NSView *responseArea(NSString *message, NSTextField *field) {
   if (!message.length) return field;
-  NSView *group = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, 140)];
-  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 34, 280, 106)];
+  CGFloat bottom = field ? 34 : 0;
+  NSView *group = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, bottom + 106)];
+  NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, bottom, 280, 106)];
   scroll.hasVerticalScroller = YES;
   scroll.drawsBackground = NO;
   NSTextView *label = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width, 106)];
@@ -65,7 +66,7 @@ static NSView *responseArea(NSString *message, NSTextField *field) {
   label.string = message;
   scroll.documentView = label;
   [group addSubview:scroll];
-  [group addSubview:field];
+  if (field) [group addSubview:field];
   return group;
 }
 
@@ -78,6 +79,14 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   label.frame = NSMakeRect(16, 0, 280, ceil(label.fittingSize.height));
   return label;
 }
+
+@interface ArcSitePanel : NSPanel
+@end
+@implementation ArcSitePanel
+- (void)cancelOperation:(id)sender {
+  if (self.sheetParent) [self.sheetParent endSheet:self returnCode:NSModalResponseCancel];
+}
+@end
 
 @implementation ArcSiteQuestion
 - (void)answer:(NSButton *)sender {
@@ -98,24 +107,29 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 // initWithCoder: loading the system nib. Construct the same controls
 // directly. Keep the question attached to just its own browser window.
 - (void)preparePanel:(NSString *)title detail:(NSString *)detail area:(NSView *)area
-               field:(NSTextField *)field suppression:(NSString *)suppression {
+               field:(NSTextField *)field suppression:(NSString *)suppression alertOnly:(BOOL)alertOnly {
   NSTextField *heading = questionLabel(title, [NSFont boldSystemFontOfSize:13]);
   NSTextField *body = detail.length ? questionLabel(detail, [NSFont systemFontOfSize:11]) : nil;
   NSButton *accept = [self button:@"OK" confirm:YES];
-  NSButton *cancel = [self button:@"Cancel" confirm:NO];
+  NSButton *cancel = alertOnly ? nil : [self button:@"Cancel" confirm:NO];
   field.target = accept;
   if (suppression) {
     self.silence = [NSButton checkboxWithTitle:suppression target:nil action:nil];
     [self.silence sizeToFit];
     [self.silence setFrameOrigin:NSMakePoint(floor((312 - self.silence.frame.size.width) / 2), 14)];
     cancel.frame = NSMakeRect(36, 48, 240, 32);
-    accept.frame = NSMakeRect(36, 84, 240, 32);
+    accept.frame = NSMakeRect(36, alertOnly ? 48 : 84, 240, 32);
+  } else if (alertOnly) {
+    accept.frame = NSMakeRect(36, 14, 240, 32);
   } else {
     cancel.frame = NSMakeRect(42, 14, 110, 32);
     accept.frame = NSMakeRect(160, 14, 110, 32);
   }
-  [area setFrameOrigin:NSMakePoint(16, NSMaxY(accept.frame) + 14)];
-  CGFloat y = NSMaxY(area.frame) + 14;
+  CGFloat y = NSMaxY(accept.frame) + 14;
+  if (area) {
+    [area setFrameOrigin:NSMakePoint(16, y)];
+    y = NSMaxY(area.frame) + 14;
+  }
   if (body) {
     [body setFrameOrigin:NSMakePoint(16, y)];
     y = NSMaxY(body.frame) + 8;
@@ -125,7 +139,7 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   icon.imageScaling = NSImageScaleProportionallyUpOrDown;
   icon.frame = NSMakeRect(124, NSMaxY(heading.frame) + 18, 64, 64);
   NSRect frame = NSMakeRect(0, 0, 312, NSMaxY(icon.frame) + 20);
-  NSPanel *sheet = [[NSPanel alloc] initWithContentRect:frame
+  NSPanel *sheet = [[ArcSitePanel alloc] initWithContentRect:frame
       styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView
       backing:NSBackingStoreBuffered defer:NO];
   sheet.releasedWhenClosed = NO;
@@ -137,14 +151,15 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   [sheet.contentView addSubview:icon];
   [sheet.contentView addSubview:heading];
   if (body) [sheet.contentView addSubview:body];
-  [sheet.contentView addSubview:area];
-  [sheet.contentView addSubview:cancel];
+  if (area) [sheet.contentView addSubview:area];
+  if (cancel) [sheet.contentView addSubview:cancel];
   [sheet.contentView addSubview:accept];
   if (self.silence) [sheet.contentView addSubview:self.silence];
   self.sheet = sheet;
 }
 
-- (void)prepare:(NSString *)title message:(NSString *)message field:(NSTextField *)field repeat:(BOOL)repeat {
+- (void)prepare:(NSString *)title message:(NSString *)message field:(NSTextField *)field
+         repeat:(BOOL)repeat alertOnly:(BOOL)alertOnly {
   BOOL brief = message.length <= 240 &&
     [message componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count <= 5;
   NSView *area = responseArea(brief ? nil : message, field);
@@ -152,7 +167,8 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   field.action = @selector(performClick:);
 #if defined(__x86_64__)
   if (@available(macOS 26.0, *)) {
-    [self preparePanel:title detail:brief ? message : nil area:area field:field suppression:suppression];
+    [self preparePanel:title detail:brief ? message : nil area:area field:field
+           suppression:suppression alertOnly:alertOnly];
     return;
   }
 #endif
@@ -160,28 +176,31 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
   alert.alertStyle = NSAlertStyleInformational;
   alert.messageText = title;
   if (brief) alert.informativeText = message;
-  field.target = [alert addButtonWithTitle:@"OK"];
-  NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
-  cancel.keyEquivalent = @"\e";
+  NSButton *accept = [alert addButtonWithTitle:@"OK"];
+  field.target = accept;
+  if (!alertOnly) {
+    NSButton *cancel = [alert addButtonWithTitle:@"Cancel"];
+    cancel.keyEquivalent = @"\e";
+  }
   if (repeat) {
     alert.showsSuppressionButton = YES;
     alert.suppressionButton.title = suppression;
     self.silence = alert.suppressionButton;
   }
-  alert.accessoryView = area;
+  if (area) alert.accessoryView = area;
   self.alert = alert;
   self.sheet = alert.window;
 }
 @end
 
 static napi_value sitePrompt(napi_env env, napi_callback_info info) {
-  size_t count = 6, size;
-  napi_value args[6], fallback, label, promise;
+  size_t count = 7, size;
+  napi_value args[7], fallback, label, promise;
   napi_get_undefined(env, &fallback);
   void *buffer = NULL, *handle = NULL;
   bool repeat;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 6 ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 7 ||
       napi_get_buffer_info(env, args[0], &buffer, &size) != napi_ok ||
       size != sizeof(void *) || !buffer ||
       napi_get_value_bool(env, args[5], &repeat) != napi_ok) return fallback;
@@ -197,7 +216,11 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
   NSString *origin = readText(env, args[2], 2048);
   NSString *message = readText(env, args[3], textLimit);
   NSString *initial = readText(env, args[4], textLimit);
-  if (!owner.visible || owner.attachedSheet || !token.length || prompts[token] ||
+  NSString *mode = readText(env, args[6], 12);
+  BOOL alertOnly = [mode isEqualToString:@"alert"];
+  BOOL input = [mode isEqualToString:@"prompt"];
+  if ((!input && !alertOnly && ![mode isEqualToString:@"confirm"]) ||
+      !owner.visible || owner.attachedSheet || !token.length || prompts[token] ||
       !origin.length || !message || !initial) return fallback;
 
   napi_deferred completion;
@@ -207,14 +230,18 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
       napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
                                       (void *)completion, finishPrompt, &reply) != napi_ok) return fallback;
   ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
-  NSTextField *field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
-  field.identifier = @"ArcSiteResponse";
-  [field setAccessibilityLabel:@"Your response"];
-  [(NSTextFieldCell *)field.cell setUsesSingleLineMode:YES];
-  field.lineBreakMode = NSLineBreakByClipping;
-  field.stringValue = initial;
-  [question prepare:[origin stringByAppendingString:@" says"] message:message field:field repeat:repeat];
-  question.sheet.initialFirstResponder = field;
+  NSTextField *field = nil;
+  if (input) {
+    field = [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 280, 24)];
+    field.identifier = @"ArcSiteResponse";
+    [field setAccessibilityLabel:@"Your response"];
+    [(NSTextFieldCell *)field.cell setUsesSingleLineMode:YES];
+    field.lineBreakMode = NSLineBreakByClipping;
+    field.stringValue = initial;
+  }
+  [question prepare:[origin stringByAppendingString:@" says"] message:message field:field
+             repeat:repeat alertOnly:alertOnly];
+  if (field) question.sheet.initialFirstResponder = field;
   if (!prompts) prompts = [NSMutableDictionary dictionary];
   prompts[token] = question;
   void (^done)(NSModalResponse) = ^(NSModalResponse result) {
@@ -222,7 +249,7 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
     [prompts removeObjectForKey:token];
     BOOL confirmed = shown && result == NSAlertFirstButtonReturn;
     BOOL silence = repeat && shown && shown.silence.state == NSControlStateValueOn;
-    NSString *text = field.currentEditor.string ?: field.stringValue;
+    NSString *text = field ? (field.currentEditor.string ?: field.stringValue) : @"";
     NSArray *choice = @[confirmed ? (id)text : NSNull.null, @(silence)];
     void *payload = (void *)CFBridgingRetain(choice);
     if (napi_call_threadsafe_function(reply, payload, napi_tsfn_nonblocking) != napi_ok)
@@ -231,8 +258,10 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
   };
   if (question.alert) [question.alert beginSheetModalForWindow:owner completionHandler:done];
   else [owner beginSheet:question.sheet completionHandler:done];
-  [question.sheet makeFirstResponder:field];
-  [field selectText:nil];
+  if (field) {
+    [question.sheet makeFirstResponder:field];
+    [field selectText:nil];
+  }
   return promise;
 }
 

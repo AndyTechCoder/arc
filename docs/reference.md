@@ -1620,3 +1620,9 @@ The tests cover an open page and a live Peek, 363 folders, a jump to the last ro
 ### 0.30.0 · Favorites invitation
 
 Closing the [empty Favorites card](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#favorites-empty-state-arc-1171-live-3-nov-issue-157) writes `topAppsEmptyStateDismissedForProfiles`. This is a separate choice from removing the last Favorite. The switch reads it with the other Profile preferences. The supported list and map encodings are estimates tested on synthetic property lists. The old single value applies only to Default. A missing or unreadable preference leaves the previous behavior in place for empty Profiles.
+
+### 0.30.0 · Website alerts and confirmations
+
+[Electron’s JavaScript dialog handler](https://github.com/electron/electron/blob/v45.8.2/lib/browser/api/web-contents.ts) normally opens a message box, which [creates an NSAlert on macOS](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/message_box_mac.mm). The browser keeps Chromium’s `alert` and `confirm` entry points and presents their requests through the same attached sheet as a prompt. This gives the three APIs a shared origin label and suppression choice. Only a text prompt has an editor.
+
+The per-guest adapter depends on the internal `-run-dialog` and `-cancel-dialogs` events in Electron 45. Recheck both on upgrades. The browser test leaves DevTools dialogs unanswered so it sees the actual sheet. It exercises all three questions in one task, checks the JavaScript return types, then navigates and checks the new document can ask again. These tests cover active documents, a same-origin frame, a restricted document and a background tab.

@@ -7,6 +7,8 @@ import { nativeCaptureAvailable } from './windowCapture'
 
 type Question = {
   labels: string[]
+  field: boolean
+  cancel: boolean
   repeat: boolean
   checked: boolean
   focused: boolean
@@ -28,6 +30,9 @@ export async function dismissTestPrompt(d: Desktop) {
 export async function pageQuestion(d: Desktop) {
   const fixture = process.platform === 'darwin' ? buildFixture(d) : undefined
   const p = d.page
+  // Playwright otherwise cancels the real JavaScript dialog immediately
+  // via DevTools. Exercise the browser's own sheet and reply instead.
+  p.context().on('dialog', () => {})
   if (fixture) await focusNativeWindow(d, p)
   const dialog = p.locator('dialog.prompt')
   const input = dialog.getByRole('textbox', { name: 'Your response' })
@@ -56,6 +61,8 @@ export async function pageQuestion(d: Desktop) {
           .poll(() => native())
           .toMatchObject({
             labels: expect.arrayContaining([title, message]),
+            field: true,
+            cancel: true,
             focused: true,
             key: true,
             repeat,
@@ -80,6 +87,32 @@ export async function pageQuestion(d: Desktop) {
       const quiet = dialog.getByRole('checkbox')
       await expect(quiet).toHaveCount(repeat ? 1 : 0)
       if (repeat) await expect(quiet).not.toBeChecked()
+    },
+    async notice(message: string, mode: 'confirm' | 'alert', repeat = false, url = d.url) {
+      const title = new URL(url).origin + ' says'
+      const cancel = mode === 'confirm'
+      if (fixture) {
+        await expect
+          .poll(() => native())
+          .toMatchObject({
+            labels: expect.arrayContaining([title, message]),
+            key: true,
+            field: false,
+            cancel,
+            repeat,
+            checked: false,
+          })
+        const sample = (await native())!
+        expect(sample.height).toBeLessThan(sample.screenHeight)
+        await expect(dialog).toHaveCount(0)
+        return
+      }
+      await expect(p.getByRole('dialog', { name: title })).toBeVisible()
+      await expect(dialog.locator('p')).toHaveText(message)
+      await expect(dialog.locator('img, input[type="text"]')).toHaveCount(0)
+      await expect(dialog.getByRole('button', { name: 'OK' })).toBeEnabled()
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toHaveCount(cancel ? 1 : 0)
+      await expect(dialog.getByRole('checkbox')).toHaveCount(repeat ? 1 : 0)
     },
     async snapshot(file: string) {
       if (!fixture) return d.snap(file)
