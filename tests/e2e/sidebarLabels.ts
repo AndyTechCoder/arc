@@ -12,6 +12,7 @@ export async function sampleSidebarLabels(page: Page, info: TestInfo) {
     { name: 'title', selector: '.pinned .side-row.tab .row-title', start: 350, step: 5, gap: -0.01 },
   ]
   if (process.env.ARC_DETAIL_SAMPLES === '1') {
+    await sampleRowPairs(page, info)
     await sampleAddress(page, info)
     await sampleNotice(page, info)
   }
@@ -135,6 +136,71 @@ async function sampleAddress(page: Page, info: TestInfo) {
       })
     } finally {
       await page.evaluate(() => document.getElementById('address-samples')?.remove())
+    }
+  }
+}
+
+// Compare each weight against both a short title and an ellipsized one.
+// Keep the original text boxes and the fractional origin of the Space
+// button. Rounding just the origin can move a whole word by a pixel.
+async function sampleRowPairs(page: Page, info: TestInfo) {
+  for (let sheet = 0; sheet < 15; sheet++) {
+    await page.evaluate((sheet) => {
+      const grid = document.createElement('div')
+      grid.id = 'sidebar-row-pairs'
+      grid.style.cssText =
+        'position:fixed;inset:0;pointer-events:none;z-index:10000;display:grid;grid-template-columns:repeat(5,216px);grid-auto-rows:60px;align-content:start;background:#474747'
+      const rows = [
+        ['.pinned .side-row.tab .row-title', 350, 0, 0, -40],
+        ['.side-row.tab.current .row-title', 350, 0, 20, -40],
+        ['.space-name', 580, -0.02, 40, 0],
+        ['.new-tab-label', 395, -0.005, 40, 64],
+      ] as const
+      const labels = rows.map(([selector, start, gap, top, dx]) => {
+        const node = document.querySelector<HTMLElement>('.sidebar ' + selector)!
+        const box = node.getBoundingClientRect()
+        const style = getComputedStyle(node)
+        const element = document.createElement('span')
+        element.className = 'truncate'
+        element.style.cssText = 'position:absolute;height:20px;line-height:20px;text-align:left'
+        element.style.left = box.x + dx + ((sheet % 3) - 1) * 0.25 + 'px'
+        element.style.top = top + 'px'
+        element.style.width = top === 40 ? '96px' : box.width + 'px'
+        for (const key of [
+          'color',
+          'padding-left',
+          'padding-right',
+          'font-family',
+          'font-size',
+          '-webkit-text-stroke-width',
+          '-webkit-font-smoothing',
+        ])
+          element.style.setProperty(key, style.getPropertyValue(key))
+        element.style.wordSpacing = (Math.floor(sheet / 3) - 2) * 0.25 + 'px'
+        element.textContent = node.textContent
+        return { element, start, gap }
+      })
+      for (let i = 0; i < 60; i++) {
+        const sample = document.createElement('div')
+        sample.style.position = 'relative'
+        sample.style.background = 'linear-gradient(#474747 20px,#6a6a6a 20px 40px,#474747 40px)'
+        for (const { element, start, gap } of labels) {
+          const clone = element.cloneNode(true) as HTMLElement
+          clone.style.fontWeight = String(start + Math.floor(i / 6) * 5)
+          clone.style.letterSpacing = gap + ((i % 6) - 3) * 0.0015 + 'em'
+          sample.appendChild(clone)
+        }
+        grid.appendChild(sample)
+      }
+      document.body.append(grid)
+    }, sheet)
+    try {
+      await page.screenshot({
+        path: info.outputPath('sidebar-pairs-' + sheet + '.png'),
+        clip: { x: 0, y: 0, width: 1080, height: 720 },
+      })
+    } finally {
+      await page.evaluate(() => document.getElementById('sidebar-row-pairs')?.remove())
     }
   }
 }

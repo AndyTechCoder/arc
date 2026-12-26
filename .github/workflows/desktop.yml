@@ -352,15 +352,16 @@ jobs:
       - *install-electron
       - run: npm run build
       - *switch-fixture
-      - name: Check page and Space gestures, type icons, recent switches and selected commands
+      - name: Check native history navigation, calendar preferences, extension transfers and sidebar typography
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test historySwipe.spec.ts commandEditing.spec.ts arcSwitch.spec.ts extensionDownloads.spec.ts paging.spec.ts cast.spec.ts \
-            -g 'historySwipe.spec.ts|commandEditing.spec.ts|Switch from Arc during setup|reviewing saved sidebars|Back and Forward from an Arc switch|a download manager|only an authorized Profile receives the download|Manifest V3 workers receive onCreated|a Space swipe moves|a change of Profile moves|real tab casts' \
+          node_modules/.bin/playwright test historySwipe.spec.ts arcSwitch.spec.ts appPreview.spec.ts translation.spec.ts referrer.spec.ts extensionDownloads.spec.ts sidebarDetails.spec.ts \
+            cast.spec.ts \
+            -g 'historySwipe.spec.ts|calendar choices|Switch from Arc during setup|Live Calendar anchors|Calendar grid|imported translation pairs|rejects a malformed|Translate Selection keeps|horizontal gestures|a download manager|Manifest V3 workers|last Space fills|real tab casts' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}
