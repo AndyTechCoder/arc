@@ -168,6 +168,22 @@ export function DialogSheet({
   const ref = useRef<HTMLDialogElement>(null)
   const skip = useRef<HTMLInputElement>(null)
   const accept = () => onConfirm(skip.current?.checked === true)
+  const cancel = () => {
+    const el = ref.current
+    if (!el || variant !== 'quit') return onCancel()
+    if (el.classList.contains('closing')) return
+    // Keep the dialog in the top layer until both the backdrop and the
+    // card have left. Changing direction mid-flight reverses the transition.
+    el.classList.add('closing')
+    const slide = el
+      .getAnimations()
+      .find((motion) => motion instanceof CSSTransition && motion.transitionProperty === 'transform')
+    if (!slide) return onCancel()
+    const finish = () => {
+      if (ref.current === el && el.open) onCancel()
+    }
+    void slide.finished.then(finish, finish)
+  }
   const single =
     variant === 'previews' || variant === 'info' || variant === 'stalled' || variant === 'resubmit'
   const dark = useUI((s) =>
@@ -200,14 +216,18 @@ export function DialogSheet({
       }
       onCancel={(e) => {
         e.preventDefault()
-        onCancel()
+        cancel()
       }}
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
+        if (e.currentTarget.classList.contains('closing')) {
+          e.preventDefault()
+          return
+        }
         if (e.key === 'Escape') {
           e.preventDefault()
-          onCancel()
+          cancel()
         } else if (e.key === 'Enter') {
           if (!e.repeat && e.target instanceof HTMLButtonElement) return
           e.preventDefault()
@@ -246,7 +266,7 @@ export function DialogSheet({
           </button>
         )}
         {!single && (
-          <button type="button" className="sheet-cancel" onClick={onCancel} aria-keyshortcuts="Escape">
+          <button type="button" className="sheet-cancel" onClick={cancel} aria-keyshortcuts="Escape">
             Cancel<kbd aria-hidden="true">ESC</kbd>
           </button>
         )}

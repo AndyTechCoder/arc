@@ -15,6 +15,13 @@ async function warn(d: Desktop) {
   await win.dispose()
 }
 
+async function warnOff(d: Desktop) {
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false }])
+  })
+}
+
 const quit = (d: Desktop) => d.app.evaluate(({ app }) => app.quit())
 
 // Failed assertions must not leave a warning waiting on the test harness.
@@ -26,14 +33,7 @@ test.afterEach(async ({ desktop: d }, info) => {
     })
     .catch(() => {})
   await d.page.keyboard.press('Escape').catch(() => {})
-  await d.page
-    .evaluate(async () => {
-      const { revision } = await window.arc.request('bootstrap', undefined)
-      window.arc.commit(revision, [
-        { op: 'replace', path: ['settings', 'warnBeforeQuit'], value: false },
-      ])
-    })
-    .catch(() => {})
+  await warnOff(d).catch(() => {})
 })
 
 test.describe('A new workspace', () => {
@@ -84,6 +84,52 @@ test.describe('A new workspace', () => {
   })
 })
 
+test('Quit travels 32 points, Cancel reverses it and Reduce Motion keeps the sheet still', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await warn(d)
+  const p = d.page
+  const card = p.getByRole('dialog', { name: 'Quit Arc?' })
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    document.addEventListener('transitionrun', (e) => {
+      const dialog = e.target
+      if (
+        !(dialog instanceof HTMLDialogElement) ||
+        e.propertyName !== 'transform' ||
+        !dialog.classList.contains('quit')
+      )
+        return
+      const slide = dialog
+        .getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')!
+      const time = slide.currentTime
+      const timing = slide.effect!.getComputedTiming()
+      const positions = [0, 125, 250].map((ms) => {
+        slide.currentTime = ms
+        return Math.round(dialog.getBoundingClientRect().top)
+      })
+      slide.currentTime = time
+      document.body.dataset[dialog.classList.contains('closing') ? 'cancelled' : 'shown'] =
+        JSON.stringify([timing.duration, ...positions])
+    })
+  })
+  await quit(d)
+  await expect(p.locator('body')).toHaveAttribute('data-shown', '[250,164,180,196]')
+  await expect(card).toHaveCSS('transform', 'none')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('body')).toHaveAttribute('data-cancelled', '[250,196,180,164]')
+  await expect(card).toHaveCount(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await quit(d)
+  await expect(card).toBeVisible()
+  expect(await card.evaluate((el) => el.getAnimations().length)).toBe(0)
+  await card.getByRole('button', { name: 'Cancel' }).click()
+  await expect(card).toHaveCount(0)
+  await warnOff(d)
+})
+
 test('Quit respects the app appearance, preserves Command Bar input and remembers suppression', async ({
   desktop: d,
 }, info) => {
@@ -120,6 +166,8 @@ test('Quit respects the app appearance, preserves Command Bar input and remember
   await expect(card).toHaveCSS('background-color', 'rgb(22, 28, 47)')
   await d.snap(info.outputPath('quit-dark.png'))
   await card.getByRole('button', { name: 'Cancel' }).click()
+  await expect(card).toHaveCount(0)
+  await expect(input).toBeFocused()
   await expect(input).toHaveValue('Rome to Naples by train')
   expect((await d.snapshot()).settings.warnBeforeQuit).toBe(true)
   await quit(d)

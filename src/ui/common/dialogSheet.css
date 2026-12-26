@@ -154,8 +154,56 @@
 .dialog-sheet.install .sheet-actions {
   margin-top: 14.5px;
 }
+.dialog-sheet.quit {
+  padding-right: 28px;
+  animation: none;
+  transition:
+    transform 250ms ease-in-out,
+    opacity 250ms ease-in-out;
+}
+.dialog-sheet.quit::backdrop {
+  animation: none;
+  transition: opacity 250ms ease-in-out;
+}
+.dialog-sheet.quit.night::backdrop {
+  background: rgb(20 20 20 / 67%);
+}
+.dialog-sheet.quit.closing {
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-32px);
+}
+.dialog-sheet.quit.closing::backdrop {
+  opacity: 0;
+}
+@starting-style {
+  .dialog-sheet.quit[open] {
+    opacity: 0;
+    transform: translateY(-32px);
+  }
+  .dialog-sheet.quit[open]::backdrop {
+    opacity: 0;
+  }
+}
+.dialog-sheet.quit h2 {
+  position: relative;
+  left: 1px;
+  top: 2px;
+  letter-spacing: -0.02em;
+}
+.dialog-sheet.quit.night h2 {
+  font-weight: 665;
+}
 .dialog-sheet.quit .sheet-actions {
   margin-top: 45.5px;
+  gap: 7.5px;
+}
+.dialog-sheet.quit .sheet-actions button {
+  font-weight: 445;
+  letter-spacing: -0.005em;
+}
+.dialog-sheet.quit .sheet-cancel {
+  width: 110px;
 }
 .sheet-actions button {
   display: flex;
@@ -342,10 +390,17 @@
     padding-inline: 24px;
   }
 }
+.reduce-motion .dialog-sheet.quit::backdrop {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .dialog-sheet,
   .dialog-sheet::backdrop {
     animation: none;
+  }
+  .dialog-sheet.quit,
+  .dialog-sheet.quit::backdrop {
+    transition: none;
   }
 }
 
