@@ -377,11 +377,19 @@ test('Capture focuses Send To, fits its current destinations and keyboard-select
     second = (await rows.nth(1).boundingBox())!
   expect(first.y - input.y - input.height).toBe(7.5)
   expect(second.y - first.y).toBe(40)
-  const library = menu.getByText('Save to Library')
+  const library = menu.locator('.cap-option.library')
+  await field.fill('Save to')
+  await expect(library).toHaveText('Save to Library')
   await library.click()
+  await expect(library).toHaveText('Saved to Library')
+  await expect(library).toHaveAttribute('aria-pressed', 'true')
+  await expect(library.locator('circle')).toHaveCSS('fill', 'rgb(211, 211, 255)')
+  await expect(library.locator('path')).toHaveCSS('stroke', 'rgb(35, 35, 69)')
   await expect.poll(async () => (await d.snapshot()).media.length).toBe(1)
   const media = (await d.snapshot()).media[0]
   await library.click()
+  await expect(library).toHaveText('Save to Library')
+  await expect(library).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(async () => (await d.snapshot()).media.length).toBe(0)
   await library.click()
   await expect.poll(async () => (await d.snapshot()).media).toEqual([media])
@@ -524,7 +532,7 @@ test('a wide capture places the menu over the page, keeps its search field and o
   await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'cancelledSave'))).toBe(true)
   await expect(photo).toHaveAttribute('src', original!)
   await menu.getByText('Save to Library', { exact: true }).click()
-  await expect(menu.getByRole('menuitem', { name: 'Save to Library' })).toHaveAttribute(
+  await expect(menu.getByRole('menuitem', { name: 'Saved to Library' })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
@@ -557,12 +565,13 @@ test('Edit carries the bitmap from its lens to the center, returns it and can un
   await p.evaluate(() => {
     const observer = new MutationObserver(() => {
       const card = document.querySelector('.capture-edit-card')
-      const flight = card?.getAnimations()[0]
-      if (!flight) return
+      if (!card || !card.getAnimations().length) return
       observer.disconnect()
-      flight.pause()
-      flight.currentTime = 0
-      card!.setAttribute('data-flying', 'true')
+      for (const animation of [...card.getAnimations(), ...card.parentElement!.getAnimations()]) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      card.setAttribute('data-flying', 'true')
     })
     observer.observe(document.body, { childList: true, subtree: true })
   })
@@ -573,20 +582,35 @@ test('Edit carries the bitmap from its lens to the center, returns it and can un
   const first = (await card.boundingBox())!
   for (const key of ['x', 'y', 'width', 'height'] as const)
     expect(first[key]).toBeCloseTo(origin[key], 1)
-  const middle = await card.evaluate((el) => {
-    const animation = el.getAnimations()[0]
-    animation.currentTime = 255 * 0.52
-    const r = el.getBoundingClientRect()
-    return { x: r.x, y: r.y }
+  const samples = await card.evaluate((el) => {
+    const shade = el.parentElement!
+    const frames = [...el.getAnimations(), ...shade.getAnimations()]
+    return [40, 100, 160].map((time) => {
+      for (const animation of frames) animation.currentTime = time
+      const { x, y } = el.getBoundingClientRect()
+      const color = getComputedStyle(shade).backgroundColor
+      return { x, y, alpha: Number(color.match(/, ([\d.]+)\)$/)?.[1]) }
+    })
   })
   await d.snap(info.outputPath('capture-flying.png'))
-  await card.evaluate((el) => el.getAnimations()[0].finish())
+  expect(
+    await card.evaluate((el) =>
+      [...el.getAnimations(), ...el.parentElement!.getAnimations()].map((a) => {
+        a.finish()
+        return a.effect!.getTiming().duration
+      }),
+    ),
+  ).toEqual([220, 220])
   const rest = (await card.boundingBox())!
   const windowSize = await p.evaluate(() => ({ width: innerWidth, height: innerHeight }))
   expect(rest.x + rest.width / 2).toBeCloseTo(windowSize.width / 2, 1)
   expect(rest.y + rest.height / 2).toBeCloseTo(windowSize.height / 2, 1)
-  expect(middle.x).toBeCloseTo(first.x + (rest.x - first.x) * 0.873, 1)
-  expect(middle.y).toBeCloseTo(first.y + (rest.y - first.y) * 0.873, 1)
+  for (const [i, progress] of [0.245, 0.84375, 0.9375].entries()) {
+    const { x, y, alpha } = samples[i]
+    expect(x).toBeCloseTo(first.x + (rest.x - first.x) * progress, 1)
+    expect(y).toBeCloseTo(first.y + (rest.y - first.y) * progress, 1)
+    expect(alpha).toBeCloseTo(0.756 * progress, 2)
+  }
   const tools = editor.getByRole('toolbar', { name: 'Capture tools' })
   const toolbar = (await tools.boundingBox())!
   expect(toolbar.x - rest.x).toBeCloseTo(12, 1)

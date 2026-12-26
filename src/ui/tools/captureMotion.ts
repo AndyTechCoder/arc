@@ -10,18 +10,18 @@ export function captureMotion(card: HTMLDivElement, origin: Box) {
   const rest = card.getBoundingClientRect()
   const offset = (r: Box) =>
     `translate(${r.x - rest.x}px, ${r.y - rest.y}px) scale(${r.width / rest.width}, ${r.height / rest.height})`
-  const dark = 'rgb(0 0 0 / 78%)'
-  const clear = 'rgb(0 0 0 / 0%)'
+  const dark = getComputedStyle(shade).backgroundColor
+  const clear = 'transparent'
+  // Track the left edge in the 1× Capture recording. The dimming of a
+  // stationary patch in the sidebar follows the very same progression.
+  const opening = {
+    duration: 220,
+    easing:
+      'linear(0, .055 5%, .245 18.182%, .43 31.36%, .84375 45.455%, .8828 58.86%, .9375 72.727%, .96875 86%, 1)',
+  }
   const animations = [
-    card.animate([{ transform: offset(origin) }, { transform: offset(rest) }], {
-      duration: 255,
-      easing:
-        'linear(0, .046 7%, .251 18%, .42 29%, .72 40%, .873 52%, .935 63%, .969 74%, .993 85%, 1)',
-    }),
-    shade.animate([{ backgroundColor: clear }, { backgroundColor: dark }], {
-      duration: 230,
-      easing: 'cubic-bezier(.21,.59,.27,1)',
-    }),
+    card.animate([{ transform: offset(origin) }, { transform: offset(rest) }], opening),
+    shade.animate([{ backgroundColor: clear }, { backgroundColor: dark }], opening),
   ]
   function cancel() {
     for (const animation of animations) animation.cancel()
@@ -31,19 +31,14 @@ export function captureMotion(card: HTMLDivElement, origin: Box) {
     const current = card.getBoundingClientRect()
     const backgroundColor = getComputedStyle(shade).backgroundColor
     cancel()
-    const motion = card.animate([{ transform: offset(current) }, { transform: offset(origin) }], {
+    const closing: KeyframeAnimationOptions = {
       duration: 255,
-      easing: 'linear(0, .043 7%, .367 19%, .609 30%, .727 42%, .899 53%, .969 65%, .993 76%, 1)',
+      easing:
+        'linear(0, .039 7%, .359 18.6%, .602 30.2%, .719 41.8%, .891 53.4%, .961 65%, .984 76.6%, .992 88.2%, 1)',
       fill: 'forwards',
-    })
-    animations.push(
-      motion,
-      shade.animate([{ backgroundColor }, { backgroundColor: clear }], {
-        duration: 210,
-        easing: 'ease-out',
-        fill: 'forwards',
-      }),
-    )
+    }
+    const motion = card.animate([{ transform: offset(current) }, { transform: offset(origin) }], closing)
+    animations.push(motion, shade.animate([{ backgroundColor }, { backgroundColor: clear }], closing))
     motion.onfinish = () => {
       if (card.isConnected) done()
     }

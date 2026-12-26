@@ -88,8 +88,6 @@ export function CaptureMenu({
           const id = await saveCapture(image, page, { store: true, layout })
           remember(get().data.media.find((m) => m.id === id))
         }
-        if (saved) toast('Removed from Library')
-        else toast('Saved to Library', 'View', 'media')
       }
       if (action === 'copy') {
         await saveCapture(image, page, { copy: true })
@@ -123,7 +121,15 @@ export function CaptureMenu({
     return () => window.removeEventListener('keydown', shortcut, true)
   })
   const actions = [
-    ...(!incognito ? [['library', 'Save to Library', saved ? CircleCheck : Circle] as const] : []),
+    ...(!incognito
+      ? [
+          [
+            'library',
+            saved ? 'Saved to Library' : 'Save to Library',
+            saved ? CircleCheck : Circle,
+          ] as const,
+        ]
+      : []),
     ['copy', 'Copy', Copy],
     ['save', 'Save…', Download],
     ...(isMac() ? [['share', 'Send via iMessage…', MessageCircle] as const] : []),
@@ -131,7 +137,9 @@ export function CaptureMenu({
     ['retake', 'Retake', RotateCcw],
     ...(!incognito ? [['easel', 'New Easel', Plus] as const] : []),
   ] as const
-  const filtered = actions.filter(([, title]) => matches(title))
+  const filtered = actions.filter(
+    ([action, title]) => matches(title) || (action === 'library' && matches('Save to Library')),
+  )
   const rows = [
     ...filtered.map(([action, title, Icon]) => ({
       key: action,

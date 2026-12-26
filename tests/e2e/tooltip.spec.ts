@@ -50,6 +50,8 @@ test('Capture shows a two-line hint on entry and depresses each held key without
   const glyph = (await shift.locator('span').boundingBox())!
   await p.keyboard.down('Shift')
   await expect(shift).toHaveAttribute('data-pressed', 'true')
+  await expect(shift).toHaveCSS('transition-duration', '0.1s')
+  await expect(shift.locator('span')).toHaveCSS('transition-duration', '0.1s')
   await expect.poll(async () => (await shift.locator('span').boundingBox())!.y).toBe(glyph.y + 1)
   expect(await shift.boundingBox()).toEqual(cap)
   await p.keyboard.down(mod)
@@ -58,6 +60,8 @@ test('Capture shows a two-line hint on entry and depresses each held key without
   await expect(tip.locator('[data-pressed]')).toHaveCount(1)
   await p.keyboard.up(mod)
   await expect(tip.locator('[data-pressed]')).toHaveCount(0)
+  await expect(shift).toHaveCSS('transition-duration', '0.11s')
+  await expect(shift.locator('span')).toHaveCSS('transition-duration', '0.11s')
   await expect.poll(async () => (await shift.locator('span').boundingBox())!.y).toBe(glyph.y)
   await d.snap(info.outputPath('capture-tip.png'))
   await p.getByLabel('Capture the full page', { exact: true }).hover()

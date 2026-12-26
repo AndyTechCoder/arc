@@ -254,8 +254,17 @@
   color: #ffffff4d;
   flex: none;
 }
+.cap-option.library[aria-pressed='true'] {
+  color: #d3d3ff;
+}
 .cap-option.library[aria-pressed='true'] svg {
-  color: #bbbaff;
+  color: currentColor;
+}
+.cap-option.library[aria-pressed='true'] circle {
+  fill: currentColor;
+}
+.cap-option.library[aria-pressed='true'] path {
+  stroke: #232345;
 }
 .cap-option.share svg {
   fill: currentColor;
@@ -284,7 +293,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgb(0 0 0 / 78%);
+  background: rgb(6 6 6 / 75.6%);
   z-index: 3;
 }
 .capture-edit:not(:has(.capture-edit-card)) {
