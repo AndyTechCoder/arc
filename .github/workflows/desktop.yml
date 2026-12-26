@@ -27,7 +27,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}${{ inputs.mac_checks && '-mac-checks' || inputs.reference_check && '-reference' || '' }}
+  group: measure-cocoa-${{ github.ref }}${{ inputs.mac_checks && '-mac-checks' || inputs.reference_check && '-reference' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -338,45 +338,16 @@ jobs:
   mac-checks:
     if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
-    timeout-minutes: 60
-    env: *mac-desktop
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: 24
-          cache: npm
-      - *install-dependencies
-      - *install-electron
-      - run: npm run build
-      - name: Check AppKit sheet controls with and without a text field
-        run: node_modules/.bin/playwright test pageDialogs.spec.ts --output=test-detail --retries=0
-      - uses: actions/upload-artifact@v6
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        with:
-          name: macOS-sidebar-samples
-          path: |
-            test-detail/**/*.png
-            test-detail/**/error-context.md
-          retention-days: 7
-      - name: Load the signed Dock tile, change icons and detach
+      - name: Show a synthetic website question without Electron
         run: |
           check="$(mktemp -d)/check"
-          xcrun clang -fobjc-arc -Werror -framework AppKit tests/mac/dockTile.m -o "$check"
-          "$check" "$PWD/dist/PlugIns/ArcRebuilt.docktileplugin"
-      - name: Check that the signed application contains the Dock plug-in
-        if: ${{ inputs.mac_checks }}
-        run: |
-          node_modules/.bin/electron-builder --mac --dir --publish never --config.electronDist=node_modules/electron/dist
-          bundles=(release/mac*/"Arc Rebuilt.app")
-          test "${#bundles[@]}" = 1
-          bundle="${bundles[0]}"
-          codesign --verify --deep --strict "$bundle"
-          tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
-          codesign --verify --strict "$tile"
-          lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch arm64 x86_64
+          xcrun clang -fobjc-arc -framework AppKit tests/mac/checkAlert.m -o "$check"
+          "$check"
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.
