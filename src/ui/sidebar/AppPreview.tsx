@@ -79,10 +79,15 @@ export function AppCard({
   const root = document.querySelector<HTMLElement>('.sidebar')
   const right = root?.getBoundingClientRect().right ?? s.layout.sidebarWidth
   const center = s.anchor ? s.anchor.y + s.anchor.height / 2 : innerHeight / 2
+  const tile =
+    s.panel?.kind === 'appPreview' && current(s).profile.favorites.includes(s.panel.id)
+      ? s.anchor
+      : undefined
   return (
     <div
       className={'tab-preview app-preview ' + className}
-      style={appCardFrame(right, center, height, innerWidth, innerHeight)}
+      data-favorite={tile ? '' : undefined}
+      style={appCardFrame(right, center, height, innerWidth, innerHeight, tile)}
       role="dialog"
       aria-label={label}
     >
@@ -253,7 +258,7 @@ function CalendarPreview({ id, source }: CardTarget) {
         aria-label="Calendar Settings"
         onClick={(e) => void openGear(e, id)}
       >
-        <Settings size={16} fill="currentColor" strokeWidth={2.6} />
+        <Settings size={18} fill="currentColor" strokeWidth={2.6} />
       </button>
       <PreviewAction url={source.compose} label="New Event" />
     </AppCard>

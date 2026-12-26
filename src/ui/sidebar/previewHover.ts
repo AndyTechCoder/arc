@@ -102,12 +102,16 @@ export function usePreviewHover() {
             done()
             return
           }
-          if (active.kind === 'folder') {
+          if (active.kind === 'folder' || active.kind === 'appPreview') {
             // Reuse the entry animation, including its current position
             // when a pointer returns before the card has gone away.
             fade = el
               .getAnimations()
-              .find((a) => a instanceof CSSAnimation && a.animationName === 'folder-reveal')
+              .find(
+                (a) =>
+                  a instanceof CSSAnimation &&
+                  a.animationName === (active.kind === 'folder' ? 'folder-reveal' : 'app-reveal'),
+              )
             if (!fade) return done()
             fade.onfinish = done
             fade.reverse()

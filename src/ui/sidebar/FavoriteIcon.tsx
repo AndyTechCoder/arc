@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Bookmark } from '../../shared/types'
 import { hostOf, webURL } from '../../shared/urls'
 import { Favicon, GithubMark } from '../common/Icons'
@@ -80,9 +80,61 @@ function TrayMark({ home, host }: { home: Bookmark; host: string }) {
         )
       break
     case 'calendar.google.com':
-      return <Favicon url={home.url} size={20} />
+      return <CalendarMark />
   }
+  if (host === 'slack.com' || host.endsWith('.slack.com')) return <SlackMark />
   return <Favicon placeholder {...home} />
+}
+
+function CalendarMark() {
+  const [day, setDay] = useState(() => new Date().getDate())
+  useEffect(() => {
+    // Recalculate the local boundary after sleep or a time-zone change.
+    let timer: number
+    function refresh() {
+      clearTimeout(timer)
+      const now = new Date()
+      setDay(now.getDate())
+      timer = window.setTimeout(refresh, new Date(now).setHours(24, 0, 0, 30) - now.getTime())
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+  return (
+    <svg data-tray-icon="calendar" width="14" height="14" viewBox="0 0 14 14">
+      <rect width="14" height="14" rx="2.4" fill="#3479f9" />
+      <path d="M0 7V2.4Q0 0 2.4 0h9.2Q14 0 14 2.4V7Z" fill="#346ef3" />
+      <text
+        x="7"
+        y="10"
+        textAnchor="middle"
+        fill="white"
+        fontSize="8.5"
+        fontWeight="760"
+        letterSpacing="-.36"
+      >
+        {day}
+      </text>
+    </svg>
+  )
+}
+
+function SlackMark() {
+  // Each arm ends beside the teardrop of the next quadrant.
+  return (
+    <svg data-tray-icon="slack" width="16" height="16" viewBox="0 0 16 16">
+      {['#36c5f0', '#2eb67d', '#ecb22e', '#e01e5a'].map((fill, i) => (
+        <g key={fill} fill={fill} transform={'rotate(' + 90 * i + ' 8 8)'}>
+          <rect x="0" y="4.25" width="7.5" height="3.25" rx="1.625" />
+          <path d="M7.5 3.25H5.875A1.625 1.625 0 1 1 7.5 1.625Z" />
+        </g>
+      ))}
+    </svg>
+  )
 }
 
 function ChatMark() {

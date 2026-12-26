@@ -130,13 +130,19 @@ export function appCardFrame(
   height: number,
   width: number,
   viewport: number,
+  tile?: { x: number; y: number; width: number; height: number },
 ) {
   const w = Math.min(238, width - 36),
     h = Math.min(height, viewport - 36)
+  // Both the floating Gmail card and the docked Calendar start three
+  // points inside their Favorite's lower right corner. A normal pin
+  // still opens beside its row. Keep the controls inside this window.
+  const left = tile ? tile.x + tile.width - 3 : right + 4
+  const top = tile ? tile.y + tile.height - 3 : Math.round(center - h / 2)
   return {
     width: w,
     height: h,
-    left: Math.min(right + 4, width - w - 18),
-    top: Math.max(18, Math.min(Math.round(center - h / 2), viewport - h - 18)),
+    left: Math.max(18, Math.min(left, width - w - 18)),
+    top: Math.max(18, Math.min(top, viewport - h - 18)),
   }
 }

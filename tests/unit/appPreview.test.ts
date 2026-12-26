@@ -88,3 +88,22 @@ test('mail links are scoped to the selected account with compact time labels and
     top: 18,
   })
 })
+
+test('captured Calendar and Gmail cards start three points inside the Favorite and stay inside narrow windows', () => {
+  assert.deepEqual(
+    appCardFrame(349, 143.5, 255, 1280, 800, { x: 122, y: 120, width: 106, height: 47 }),
+    { left: 225, top: 164, width: 238, height: 255 },
+  )
+  assert.deepEqual(appCardFrame(169, 152, 270, 681, 668, { x: 91, y: 129, width: 70, height: 46 }), {
+    left: 158,
+    top: 172,
+    width: 238,
+    height: 270,
+  })
+  assert.deepEqual(appCardFrame(204, 320, 255, 300, 340, { x: 102, y: 280, width: 92, height: 47 }), {
+    left: 44,
+    top: 67,
+    width: 238,
+    height: 255,
+  })
+})

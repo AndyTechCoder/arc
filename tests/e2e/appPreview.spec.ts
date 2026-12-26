@@ -1,5 +1,5 @@
 import { test, expect, mod, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 
 const mailBase = 'https://mail.google.com/mail/u/2/'
 
@@ -112,10 +112,12 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   await expect(letters.first().locator('time')).toHaveText('1m')
   await letters.nth(1).hover()
   await d.snap(info.outputPath('mail.png'))
-  expect(await card.boundingBox()).toMatchObject({ width: 238, height: 270, y: 18 })
+  const at = (await tile.boundingBox())!
+  const origin = { x: at.x + at.width - 3, y: at.y + at.height - 3 }
+  expect(await card.boundingBox()).toMatchObject({ width: 238, height: 270, ...origin })
   expect(await letters.first().boundingBox()).toMatchObject({ height: 84 })
   expect(await letters.first().locator('small').boundingBox()).toMatchObject({ height: 30 })
-  expect(await letters.nth(3).boundingBox()).toMatchObject({ y: 273 })
+  expect(await letters.nth(3).boundingBox()).toMatchObject({ y: origin.y + 255 })
   await letters.nth(1).click()
   await d.ready('Inbox')
   await expect.poll(() => d.guest('location.href')).toBe(mailBase + '#inbox/f69acb1')
@@ -210,7 +212,11 @@ test('Live Calendar anchors to the hour, refreshes on request and respects per-F
   const lines = await hour.evaluateAll((nodes) => nodes.map((e) => e.getBoundingClientRect().top))
   expect(lines).toContain(bounds.y + 13)
   expect(lines[1] - lines[0]).toBe(42)
-  expect((await card.locator('.calendar-now').boundingBox())!.x).toBe(bounds.x + 42)
+  expect(await card.locator('.calendar-now').boundingBox()).toMatchObject({
+    x: bounds.x + 41,
+    width: 192,
+    height: 2,
+  })
   expect(JSON.stringify(await d.snapshot())).not.toContain('Meet in Rome')
   await d.guest(
     "document.querySelector('[data-eventid]').dataset.title='New meeting title'",
@@ -312,9 +318,11 @@ test('the floating sidebar stays with its mail card through the gap, releases bo
     await expect(letter).toHaveText(/Renée Barbier/)
   }
   await show()
-  const pane = await p.locator('.sidebar').boundingBox()
+  const anchor = (await tile.boundingBox())!
+  await expect.poll(() => card.boundingBox()).toMatchObject({ width: 238, height: 270 })
   const bounds = (await card.boundingBox())!
-  expect(Math.round(bounds.x - (pane!.x + pane!.width))).toBe(4)
+  expect(bounds.x).toBeCloseTo(anchor.x + anchor.width - 3, 0)
+  expect(bounds.y).toBeCloseTo(anchor.y + anchor.height - 3, 0)
   await p.mouse.move(bounds.x - 2, bounds.y + 86)
   await p.mouse.move(bounds.x + 16, bounds.y + 86)
   await letter.hover()
@@ -373,5 +381,41 @@ test('Site Control Center toggles the matching Preview and the change takes effe
       await expect(card).toHaveCount(0)
       expect((await feeds()).length).toBe(before)
     }
+  }
+})
+
+test('the Calendar grid, clock and gears use the active appearance and track the favorite corner', async ({
+  desktop: d,
+}, info) => {
+  await fixture(d, '<div role="main"><div data-calendar-view></div></div>')
+  await enable(d, 'Google Calendar')
+  const tile = await pin(d, calendarHome)
+  const p = d.page
+  const panel = p.getByRole('dialog', { name: 'Google Calendar Preview' })
+  for (const mode of ['light', 'dark'] as const) {
+    await applicationAction(d, mode)
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe(mode)
+    await tile.hover()
+    await expect(panel).toBeVisible()
+    await expect(panel).toHaveCSS('color-scheme', mode)
+    await expect(panel.locator('.calendar-now')).toHaveCSS(
+      'background-color',
+      mode === 'light' ? 'rgb(116, 83, 0)' : 'rgb(255, 246, 212)',
+    )
+    const at = (await tile.boundingBox())!
+    await expect
+      .poll(() => panel.boundingBox())
+      .toEqual({ width: 238, height: 255, x: at.x + at.width - 3, y: at.y + at.height - 3 })
+    const [bounds, gear, plus] = await Promise.all([
+      panel.boundingBox(),
+      panel.getByRole('button', { name: 'Calendar Settings' }).boundingBox(),
+      panel.getByRole('button', { name: 'New Event' }).boundingBox(),
+    ])
+    expect(gear!.x - bounds!.x).toEqual(157)
+    expect(plus!.x - gear!.x).toEqual(39.5)
+    expect(gear!.y - bounds!.y).toEqual(213.5)
+    await d.snap(info.outputPath('calendar-' + mode + '.png'))
+    await p.mouse.move(750, 570)
+    await expect(panel).toHaveCount(0)
   }
 })

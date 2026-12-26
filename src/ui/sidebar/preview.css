@@ -292,8 +292,21 @@
 }
 .tab-preview.app-preview {
   border-radius: 11px;
-  animation-duration: 72ms;
+  animation: app-reveal 84ms ease-in-out both;
   background: rgb(23 23 23 / 95%);
+}
+.tab-preview.app-preview[data-favorite] {
+  transform-origin: left top;
+}
+@keyframes app-reveal {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 .app-preview .preview-action {
   position: absolute;
@@ -413,34 +426,36 @@
 .calendar-hour,
 .calendar-now {
   position: absolute;
-  left: 42px;
+  left: 0;
   right: 0;
-  height: 0.5px;
-  background: #ffffff30;
+  height: 1px;
+  background: #ffffff19;
 }
 .calendar-hour time {
   position: absolute;
   color: #ffffffb5;
   font-variant-numeric: tabular-nums;
-  font-size: 10px;
-  top: -6px;
-  line-height: 12px;
-  right: calc(100% + 6px);
+  font-size: 11px;
+  top: 4px;
+  line-height: 13px;
+  left: 5px;
   white-space: nowrap;
 }
 .calendar-now {
   background: #fff6d4;
-  height: 1px;
+  left: 41px;
+  right: 5px;
+  height: 2px;
+  border-radius: 2px;
   pointer-events: none;
-  box-shadow: 0 0 2px #0002;
 }
 .calendar-now::before {
   content: '';
   position: absolute;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   top: -2px;
-  left: -2.5px;
+  left: -3px;
   border-radius: 50%;
   background: inherit;
 }
@@ -496,7 +511,7 @@
   background: #fff3;
 }
 .app-preview .calendar-gear {
-  right: 47px;
+  right: 49px;
 }
 .calendar-gear svg {
   stroke: currentColor;
@@ -518,6 +533,69 @@
 }
 .calendar-unavailable:hover span {
   text-decoration: underline;
+}
+.app:not(.dark) .app-preview {
+  color-scheme: light;
+  color: #000c;
+  background: rgb(251 251 251 / 86%);
+  box-shadow:
+    0 0 0 1px #00000045,
+    0 6px 26px #0004,
+    0 1px 5px #0001;
+}
+.app:not(.dark) .app-preview .preview-action {
+  color: #282828;
+  background: #fafafae6;
+  box-shadow:
+    0 0 0 0.5px #0004,
+    0 2px 6px #0002;
+}
+.app:not(.dark) .app-preview .calendar-gear {
+  color: #232323;
+  background: #e4e4e4;
+  box-shadow: none;
+}
+.app:not(.dark) .app-preview .calendar-gear circle {
+  stroke: #e4e4e4;
+  fill: #e4e4e4;
+}
+.app:not(.dark) .app-preview .preview-action:hover {
+  filter: brightness(0.94);
+}
+.app:not(.dark) .app-preview .calendar-hour {
+  background: #00000011;
+}
+.app:not(.dark) .app-preview .calendar-now {
+  background: #745300;
+}
+.app:not(.dark) .app-preview .calendar-block {
+  color: color-mix(in srgb, var(--event-color) 45%, #101014);
+  background: color-mix(in srgb, var(--event-color) 19%, white);
+  border-left-color: var(--event-color);
+}
+.app:not(.dark) .app-preview .calendar-block:is(.invited, .tentative) {
+  background: color-mix(in srgb, var(--event-color) 10%, white);
+}
+.app:not(.dark) .app-preview .calendar-block:hover {
+  filter: brightness(0.97);
+}
+.app:not(.dark) .app-preview .calendar-call:hover,
+.app:not(.dark) .app-preview .mail-letter:is(:hover, :focus-visible)::after {
+  background: #0001;
+}
+.app:not(.dark) .app-preview .mail-letter + .mail-letter::before {
+  background: #00000015;
+}
+.app:not(.dark) .app-preview .mail-letter strong {
+  color: #141414;
+}
+.app:not(.dark)
+  .app-preview
+  :is(.calendar-hour time, .calendar-unavailable strong, .mail-letter time, .mail-letter small) {
+  color: rgb(0 0 0 / 50%);
+}
+.app:not(.dark) .app-preview .mail-empty {
+  color: rgb(0 0 0 / 65%);
 }
 .favorite:has(.calendar-countdown) {
   flex-direction: column;

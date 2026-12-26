@@ -200,6 +200,9 @@ test('Favorite artwork honors the chosen page, custom icons and exact site names
     'www.nytimes.com/',
     'mail.google.com.test/',
     'www.youtube.com/user',
+    'calendar.google.com/calendar/u/0',
+    'app.slack.com/client',
+    'notslack.com/',
   ]
   for (const name of urls) {
     const tab = openTab(data, 'https://' + name, { spaceId: space.id, zone: 'favorites' }, '', false)
@@ -212,14 +215,34 @@ test('Favorite artwork honors the chosen page, custom icons and exact site names
   await d.launch()
   await d.ready('Hotel de Russie')
   const tiles = d.page.locator('.favorite')
-  await expect(tiles).toHaveCount(9)
+  await expect(tiles).toHaveCount(12)
   const art = await tiles.evaluateAll((nodes) =>
     nodes.map((n) => n.querySelector('[data-tray-icon]')?.getAttribute('data-tray-icon') ?? null),
   )
-  expect(art).toEqual(['gmail', 'youtube', 'spotify', 'x', 'whatsapp', 'wordle', null, null, null])
+  expect(art).toEqual([
+    'gmail',
+    'youtube',
+    'spotify',
+    'x',
+    'whatsapp',
+    'wordle',
+    null,
+    null,
+    null,
+    'calendar',
+    'slack',
+    null,
+  ])
   await expect(tiles.nth(8).locator('.item-emoji')).toHaveText('🍭')
   await expect(tiles.nth(8).locator('.item-emoji')).toHaveCSS('width', '16px')
-  await expect(tiles.locator('.favicon-placeholder')).toHaveCount(2)
+  await expect(tiles.locator('.favicon-placeholder')).toHaveCount(3)
+  const calendar = tiles.locator('[data-tray-icon="calendar"]')
+  await expect(calendar).toHaveText(String(new Date().getDate()))
+  expect(await calendar.boundingBox()).toMatchObject({ width: 14, height: 14 })
+  expect(await tiles.locator('[data-tray-icon="slack"]').first().boundingBox()).toMatchObject({
+    width: 16,
+    height: 16,
+  })
   await d.page.mouse.move(600, 300)
   await d.snap(info.outputPath('favorite-artwork.png'))
 })
