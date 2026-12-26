@@ -18,7 +18,7 @@ export type DownloadChoice =
 export type DownloadResult = DownloadReview | { stage: 'done'; linked: number; remaining: number } | null
 
 export const switchCategories = [
-  ['bookmarks', 'Bookmarks', 'Nested under Bookmarks in the first Space of each Profile.'],
+  ['bookmarks', 'Bookmarks', 'Keep the folder tree in each Profile’s bookmark manager.'],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
   [
     'navigation',
@@ -136,6 +136,7 @@ export interface SwitchChoice {
   boostTarget?: ID
   defaultSearchProfiles?: ID[]
   otherWindows?: boolean
+  pinBookmarks?: boolean
   spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
 }

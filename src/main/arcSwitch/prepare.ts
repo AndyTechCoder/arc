@@ -25,7 +25,7 @@ import {
   MAX_FAVORITES,
 } from '../../shared/workspace'
 import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
-import { importInto } from '../../shared/transfer'
+import { importInto, type ImportItem } from '../../shared/transfer'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
 import type { Download, ID, Workspace } from '../../shared/types'
 import { mergeArchive } from '../arcArchive'
@@ -43,6 +43,7 @@ export type StagedSwitch = {
   activity: TabActivity[]
   downloads: Download[]
   navigation: ImportedNavigation[]
+  bookmarks: Map<ID, ImportItem[]>
   routes?: RoutePlan
   settings: SourcePlan['settings']
   keys?: SourcePlan['keys']
@@ -71,6 +72,7 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       switchCategories.map(([k]) => k),
     ) ||
     typeof choice.reopen !== 'boolean' ||
+    (choice.pinBookmarks !== undefined && typeof choice.pinBookmarks !== 'boolean') ||
     (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
@@ -173,6 +175,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const activity: TabActivity[] = []
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
+  const bookmarks = new Map<ID, ImportItem[]>()
   const destinations = new Map<ID, SwitchDestination>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
@@ -245,6 +248,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       counts,
       extensions: use('extensions') ? p.profile.extensions : [],
     }
+    if (use('bookmarks') && p.bookmarks?.pinned.length) bookmarks.set(p.id, p.bookmarks.pinned)
     destinations.set(p.id, destination)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
@@ -345,7 +349,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     }
     for (const tab of space.pinned) importer.add(tab, 'pinned')
     for (const tab of space.today) importer.add(tab, 'today')
-    if (first && use('bookmarks') && p.bookmarks?.pinned.length)
+    if (first && use('bookmarks') && choice.pinBookmarks !== false && p.bookmarks?.pinned.length)
       importer.add({ type: 'group', name: 'Bookmarks', children: p.bookmarks.pinned }, 'pinned')
     dest.pages += importer.count()
     if (space.arcSpaceId && use('layout')) target.collapsed = plan.layout.collapsed.has(space.arcSpaceId)
@@ -435,6 +439,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     activity: latestActivity(activity),
     downloads,
     navigation,
+    bookmarks,
     windows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,

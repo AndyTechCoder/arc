@@ -339,6 +339,21 @@ function Options({
         </>
       )}
       <section className="switch-card switch-list">
+        {choice.categories.includes('bookmarks') && selected.some((p) => p.counts.bookmarks) && (
+          <CheckBox
+            checked={choice.pinBookmarks !== false}
+            onChange={() => update({ ...choice, pinBookmarks: choice.pinBookmarks === false })}
+            label={
+              <span>
+                <strong>Pin a copy of my bookmarks</strong>
+                <small>
+                  Add a Bookmarks folder in the first Space of each Profile. Changes to these pins and to
+                  the bookmark manager stay separate.
+                </small>
+              </span>
+            }
+          />
+        )}
         {preview.otherWindows > 0 && choice.categories.includes('layout') && (
           <CheckBox
             checked={!!choice.otherWindows}

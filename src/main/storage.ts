@@ -8,6 +8,7 @@ import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
+import { BookmarkStore } from './bookmarks'
 import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
@@ -289,6 +290,7 @@ export class LibraryDB {
   private file?: string
   readonly firstDay?: string
   readonly visits: VisitLog
+  readonly bookmarks: BookmarkStore
   constructor(directory?: string) {
     this.file = directory ? join(directory, 'Library.sqlite') : undefined
     this.db = new DatabaseSync(this.file ?? ':memory:')
@@ -336,6 +338,7 @@ export class LibraryDB {
     prepareSearch(this.db)
     prepareActions(this.db)
     this.visits = new VisitLog(this.db)
+    this.bookmarks = new BookmarkStore(this.db)
     if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {
       this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
       this.reader.start()
@@ -620,6 +623,7 @@ export class LibraryDB {
 
   clearProfile(id: ID) {
     forgetSwitch(this, id)
+    this.bookmarks.clear(id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.visits.watch(id)
     this.removeHistory(id)

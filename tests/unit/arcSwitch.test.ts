@@ -547,6 +547,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
   const keep = prior.profiles[0].id
   const [target] = plan.profiles
   lib.visit(keep, { url: garden, title: 'Keep me' })
+  lib.bookmarks.forProfile(keep).edit({ kind: 'create', entry: { title: 'Keep me', url: garden } })
   const file = join(home, 'Captures', plan.captures[0].data.id + '.png')
   for (const action of ['cancel', 'crash', 'failed', 'short']) {
     const { tx, copy } = stage()
@@ -564,6 +565,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
           throw Error('Storage unavailable')
         }
         assert.throws(() => tx.finish(), /Storage unavailable/)
+        assert.equal(lib.bookmarks.forProfile(target.id).read('getChildren', '1').length, 1)
         store.publishSwitch = original
       }
       await tx.cancel()
@@ -571,6 +573,8 @@ test('cancellation or interrupted staging discards only new rows and images, and
     assert.equal(store.data, prior)
     assert.equal(existsSync(file), false)
     assert.equal(lib.history(keep).length, 1)
+    assert.equal(lib.bookmarks.forProfile(keep).read('getChildren', '2').length, 1)
+    assert.equal(lib.bookmarks.forProfile(target.id).read('getChildren', '1').length, 0)
     for (const p of plan.profiles) assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
     assert.equal(lib.history(target.id).length, 0)
     assert.equal(lib.downloads(target.id).length, 0)
@@ -2197,4 +2201,26 @@ test('Portrait Capture rejects malformed keys independently and preserves both e
     mode: 'wallpaper',
   })
   assert.equal(decode('<integer>3</integer>', '<real>50</real>', '<integer>1</integer>'), undefined)
+})
+
+test('bookmark manager import is independent of pinning a copy and remains scoped to its exact Profile', (t) => {
+  for (const [categories, pinBookmarks] of [
+    [['bookmarks'], undefined],
+    [['bookmarks'], false],
+    [[], true],
+  ] as const) {
+    const { lib, plan, stage, hash, before } = fixture(t)
+    const { tx, bundle } = stage({ categories: [...categories], pinBookmarks })
+    tx.finish()
+    const [main, other] = plan.profiles
+    const pins = Object.values(bundle.data.items).filter(
+      (item) => item.kind === 'folder' && item.name === 'Bookmarks',
+    )
+    assert.equal(pins.length, Number(categories.length > 0 && pinBookmarks !== false))
+    const links = lib.bookmarks.forProfile(main.id).read('search', 'notes.example')
+    assert.equal(links.length, categories.length)
+    if (links.length) assert.equal(links[0].title, 'Field notes')
+    assert.deepEqual(lib.bookmarks.forProfile(other.id).read('search', 'notes.example'), [])
+    assert.deepEqual(hash(), before)
+  }
 })

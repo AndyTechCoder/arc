@@ -35,11 +35,15 @@ import type { ArcDocumentLink } from './types'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
 import { webUIEntry } from './webUI'
+import { bookmarkLimit, bookmarkTitle, type BookmarkDates, type BookmarkRoot } from './bookmarks'
+
+type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string }
 import { repositoryNames } from './pulls'
 
 export type ImportItem =
   | {
       type: 'group'
+      bookmark?: ImportedBookmark
       name: string
       children: ImportItem[]
       icon?: string
@@ -49,6 +53,7 @@ export type ImportItem =
     }
   | {
       type: 'tab'
+      bookmark?: ImportedBookmark
       todayGroup?: { id: string; title: string }
       sourceIds?: string[]
       liveItemId?: string
@@ -246,23 +251,60 @@ function readHtml(body: string) {
   return reader.finish()
 }
 
+// Chrome serializes microseconds since 1601 as decimal strings. Truncate
+// before conversion to avoid rounding a date across a millisecond boundary.
+function bookmarkDate(raw: unknown) {
+  if (typeof raw !== 'string' || !/^[0-9]{16,19}$/.test(raw)) return
+  const n = Number(raw.slice(0, -3)) - 11_644_473_600_000
+  return n > 0 && n <= 8_640_000_000_000_000 ? n : undefined
+}
+
 function readBookmarkJson(data: Dict) {
   const reader = new Reader('Bookmarks')
   const space = reader.space('Bookmarks')
-  function visit(value: unknown, into: ImportItem[], level: number) {
+  let size = 0
+  function visit(value: unknown, into: ImportItem[], level: number, root?: BookmarkRoot) {
+    if (++size > bookmarkLimit + 3)
+      throw Error('There are too many bookmark folders and links in this file.')
     if (level > MAX_DEPTH) throw Error('This bookmarks file is nested too deeply.')
     const item = dict(value)
+    const raw = item.name ?? item.title
+    const name = title(item.name) || title(item.title)
+    const bookmark: ImportedBookmark = {
+      title: typeof raw === 'string' ? bookmarkTitle(raw) : undefined,
+      dateAdded: bookmarkDate(item.date_added),
+    }
     if (Array.isArray(item.children)) {
+      bookmark.root = root
+      bookmark.dateGroupModified = bookmarkDate(item.date_modified)
       const children: ImportItem[] = []
       for (const child of item.children) visit(child, children, level + 1)
-      if (children.length)
-        into.push({ type: 'group', name: title(item.name) || title(item.title) || 'Untitled', children })
+      // Empty custom folders are meaningful. Do not copy empty permanent
+      // roots into the sidebar just because Chrome always writes them.
+      if (children.length || !root)
+        into.push({ type: 'group', name: name || 'Untitled', children, bookmark })
     } else if (item.url || item.uri) {
-      const link = reader.link(item.url ?? item.uri, item.name ?? item.title)
-      if (link) into.push(link)
+      const link = reader.link(item.url ?? item.uri, raw)
+      if (link) {
+        bookmark.dateLastUsed = bookmarkDate(item.date_last_used)
+        link.bookmark = bookmark
+        into.push(link)
+      }
     }
   }
-  for (const root of values(data.roots ?? data.children)) visit(root, space.pinned, 0)
+  for (const [key, root] of Object.entries(
+    data.roots && !Array.isArray(data.roots) ? dict(data.roots) : values(data.roots ?? data.children),
+  )) {
+    const kind =
+      key === 'bookmark_bar'
+        ? 'bookmarks-bar'
+        : key === 'other'
+          ? 'other'
+          : key === 'synced'
+            ? 'mobile'
+            : undefined
+    visit(root, space.pinned, 0, kind)
+  }
   return reader.finish()
 }
 
