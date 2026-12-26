@@ -7,7 +7,7 @@ type Point = { x: number; y: number }
 // event loop, so always send the corresponding release in the same call.
 export function virtualPointer(origin: Point) {
   if (!virtualDisplay) throw new Error('Requires the disposable Xvfb desktop')
-  return (from: Point, to?: Point) => {
+  return (from: Point, to?: Point | 'click') => {
     execFileSync('python3', [
       '-c',
       `
@@ -24,23 +24,25 @@ def move(a, b):
 a, b, *end = map(int, sys.argv[1:])
 move(a, b)
 if end:
-    c, e = end
     time.sleep(.07)
     t.XTestFakeButtonEvent(d, 1, 1, 0)
     try:
-        for i in range(1, 45):
-            move(a + (c - a) * i / 44, b + (e - b) * i / 44)
-            time.sleep(.019)
-        time.sleep(.12)
+        if len(end) == 2:
+            c, e = end
+            for i in range(1, 45):
+                move(a + (c - a) * i / 44, b + (e - b) * i / 44)
+                time.sleep(.019)
+        time.sleep(.05)
     finally:
         t.XTestFakeButtonEvent(d, 1, 0, 0)
 x.XSync(d, 0)
 x.XCloseDisplay(d)
 `,
-      ...[from, ...(to ? [to] : [])].flatMap((point) => [
+      ...[from, ...(to && to !== 'click' ? [to] : [])].flatMap((point) => [
         String(Math.round(origin.x + point.x)),
         String(Math.round(origin.y + point.y)),
       ]),
+      ...(to === 'click' ? ['1'] : []),
     ])
   }
 }

@@ -215,3 +215,36 @@ test('Space takes an inline site shortcut without swallowing ordinary spaces or 
   await expect(field).toHaveValue(' youtube.com')
   await expect(p.locator('.scope')).toHaveCount(0)
 })
+
+test('pressing New Tab twice returns to the same selection in the live editor', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const before = (await d.snapshot()).spaces[0]
+  await d.guestClick('input')
+  await d.guest(
+    "document.activeElement.value='send a postcard';document.activeElement.setSelectionRange(7,15);true",
+  )
+  const p = d.page
+  const field = p.locator('.command input')
+  for (const query of ['', 'unsent search']) {
+    await d.guestKey('T', [primary])
+    await expect(field).toBeFocused()
+    if (query) await field.fill(query)
+    await field.press(mod + '+t')
+    await expect(field).toHaveCount(0)
+    await expect
+      .poll(() =>
+        d.guest(`document.hasFocus() && [
+      document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd
+    ]`),
+      )
+      .toEqual(['send a postcard', 7, 15])
+  }
+  expect((await d.snapshot()).spaces[0]).toMatchObject({
+    activeId: before.activeId,
+    today: before.today,
+  })
+})

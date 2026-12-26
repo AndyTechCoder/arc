@@ -1,4 +1,7 @@
 import { test, expect, primary } from './browser'
+import { virtualPointer } from './virtualPointer'
+import { virtualDisplay } from './windowCapture'
+import { buildFixture } from './macFixture'
 
 test('Peek returns to its owner without reloading and expands into the same live page', async ({
   desktop: d,
@@ -605,4 +608,90 @@ test('a pinned document posts its form intact and a later navigation stays in th
   await d.ready('Italian Gardens')
   await expect(card).toHaveCount(0)
   expect(await d.guest('location.hostname')).toBe('127.0.0.1')
+})
+
+test('a floating sidebar over Peek handles the click above its page and its backdrop', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.guest("window.postcardDraft='A note for home';true")
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(3)
+  await d.guestKey('S', [primary])
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  const win = await d.app.browserWindow(p)
+  const area = await win.evaluate((w) => w.getContentBounds())
+  await win.dispose()
+  const original = await d.app.evaluate(({ screen }) => screen.getCursorScreenPoint())
+  const pointer = virtualDisplay ? virtualPointer(area) : undefined
+  const fixture = process.platform === 'darwin' ? buildFixture(d) : undefined
+  const row = p.locator('.today .side-row.tab').filter({ hasText: 'A postcard from Rome' })
+  const pin = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  const move = async (x: number, y: number) => (pointer ? pointer({ x, y }) : p.mouse.move(x, y))
+  const sidebar = p.locator('.sidebar')
+  async function reveal() {
+    await move(524, 280)
+    await move(2, 280)
+    await expect.poll(async () => (await sidebar.boundingBox())?.x).toBe(5.5)
+  }
+  async function press(x: number, y: number) {
+    await move(x, y)
+    if (pointer) pointer({ x, y }, 'click')
+    else if (fixture) {
+      const sent = await d.app.evaluate(
+        (_electron, { fixture, x, y }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
+          return req(fixture).editorClick(x, y)
+        },
+        { fixture, x, y },
+      )
+      expect(sent).toBe(true)
+    } else await p.mouse.click(x, y)
+  }
+  try {
+    await d.guestClick('#new')
+    await d.ready('Around Rome')
+    const peek = p.locator('.page-frame.visible.peek webview')
+    await d.guest(`document.body.innerHTML='<a href="/next" style="position:fixed;inset:0;cursor:pointer">Behind the sidebar</a>'
+        window.overPage=0
+        addEventListener('pointermove',e=>{ if(e.clientX<180) window.overPage++ })
+        true`)
+    for (const over of ['page', 'backdrop']) {
+      await d.guest('window.overPage=0;true')
+      await reveal()
+      const box = (await row.boundingBox())!
+      const card = (await peek.boundingBox())!
+      const x = Math.round(box.x + (over === 'page' ? 158 : 32))
+      const y = Math.round(box.y + box.height * 0.52)
+      if (over === 'page') {
+        expect(x).toBeGreaterThan(card.x)
+        expect(y).toBeGreaterThan(card.y)
+        expect(y).toBeLessThan(card.y + card.height)
+      } else expect(x).toBeLessThan(card.x)
+      await move(x, y)
+      await expect.poll(() => row.evaluate((el) => el.matches(':hover'))).toBe(true)
+      await d.snap(info.outputPath('sidebar-over-peek-' + over + '.png'))
+      expect(await d.guest('window.overPage')).toBe(0)
+      await press(x, y)
+      await expect(peek).toHaveCount(0)
+      await d.ready('A postcard from Rome')
+      expect(await d.guest('window.postcardDraft')).toBe('A note for home')
+      if (over === 'page') {
+        await reveal()
+        await pin.click()
+        // Selecting another tab parks the Peek with its owner.
+        await d.ready('Around Rome')
+        expect(await d.guest('document.links[0].textContent')).toBe('Behind the sidebar')
+        await move(524, 280)
+        await expect(p.locator('.app')).not.toHaveClass(/\bedge\b/)
+      }
+    }
+  } finally {
+    pointer?.({ x: original.x - area.x, y: original.y - area.y })
+  }
 })
