@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { expect, type Desktop } from './browser'
 import { buildFixture } from './macFixture'
+import { focusNativeWindow } from './nativeMenu'
 import { nativeCaptureAvailable } from './windowCapture'
 
 type Question = {
@@ -9,6 +10,7 @@ type Question = {
   repeat: boolean
   checked: boolean
   focused: boolean
+  key: boolean
   selection: number[]
   value: string
   height: number
@@ -16,22 +18,36 @@ type Question = {
   window: number
 }
 
-export function pageQuestion(d: Desktop) {
+const cleanup = new WeakMap<Desktop, () => Promise<unknown>>()
+
+export async function dismissTestPrompt(d: Desktop) {
+  await cleanup.get(d)?.()
+  cleanup.delete(d)
+}
+
+export async function pageQuestion(d: Desktop) {
   const fixture = process.platform === 'darwin' ? buildFixture(d) : undefined
   const p = d.page
+  if (fixture) await focusNativeWindow(d, p)
   const dialog = p.locator('dialog.prompt')
   const input = dialog.getByRole('textbox', { name: 'Your response' })
   async function native(op = 'read', text = ''): Promise<Question | null> {
     if (!fixture) throw Error('This fixture requires AppKit')
-    return d.app.evaluate(
-      (_electron, { fixture, op, text }) => {
-        const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
-        const sample = req(fixture).pageQuestion(op, text)
-        return sample ? JSON.parse(sample) : null
-      },
-      { fixture, op, text },
-    )
+    const owner = await d.app.browserWindow(p)
+    try {
+      return await owner.evaluate(
+        (win, { fixture, op, text }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
+          const sample = req(fixture).pageQuestion(op, text, win.getNativeWindowHandle())
+          return sample ? JSON.parse(sample) : null
+        },
+        { fixture, op, text },
+      )
+    } finally {
+      await owner.dispose()
+    }
   }
+  if (fixture) cleanup.set(d, () => native('cancel'))
   return {
     async check(message: string, initial: string, repeat = false, url = d.url) {
       const title = new URL(url).origin + ' says'
@@ -41,6 +57,7 @@ export function pageQuestion(d: Desktop) {
           .toMatchObject({
             labels: expect.arrayContaining([title, message]),
             focused: true,
+            key: true,
             repeat,
             checked: false,
             selection: [0, initial.length],

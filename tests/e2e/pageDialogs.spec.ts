@@ -1,7 +1,13 @@
-import { pageQuestion } from './pageQuestion'
+import { dismissTestPrompt, pageQuestion } from './pageQuestion'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
+
+// A failed assertion must not leave the synthetic prompt holding a
+// renderer in a synchronous call while the test application quits.
+test.afterEach(async ({ desktop: d }, info) => {
+  if (info.status !== info.expectedStatus && d.running) await dismissTestPrompt(d).catch(() => {})
+})
 
 async function ask(d: Desktop, message = 'Where to next?', initial = 'Roma') {
   await d.guest(`window.answer = false; setTimeout(() => {
@@ -15,7 +21,7 @@ test('a site prompt shows the actual origin, selects the default and returns onl
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = pageQuestion(d)
+  const dialog = await pageQuestion(d)
   await ask(d)
   await dialog.check('Where to next?', 'Roma')
   await dialog.snapshot(info.outputPath('site-prompt.png'))
@@ -32,7 +38,7 @@ test('prompt cancellations, empty answers and the repeat control stay distinct a
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = pageQuestion(d)
+  const dialog = await pageQuestion(d)
   await ask(d, '<img alt="never rendered">', '')
   await dialog.check('<img alt="never rendered">', '')
   await dialog.act('accept')
@@ -59,7 +65,7 @@ test('a top-level navigation cancels a prompt before committing the next documen
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = pageQuestion(d)
+  const dialog = await pageQuestion(d)
   await ask(d)
   await dialog.check('Where to next?', 'Roma')
   await dialog.type('pending answer')
@@ -105,7 +111,7 @@ test('two synchronous questions in one page task cannot reuse a response', async
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = pageQuestion(d)
+  const dialog = await pageQuestion(d)
   await d.guest(`setTimeout(() => {
     const first = prompt('First question')
     const second = prompt('Second question')
@@ -135,7 +141,7 @@ test('an early inline question in an active document can complete before first p
   try {
     await d.skip()
     const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/'
-    const dialog = pageQuestion(d)
+    const dialog = await pageQuestion(d)
     await d.open(url)
     await dialog.check('Which city?', 'Madrid', false, url)
     await dialog.act('accept')
@@ -152,7 +158,7 @@ test('long website questions keep an editable single line and return the selecte
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
-  const dialog = pageQuestion(d)
+  const dialog = await pageQuestion(d)
   const message = 'Which city?\n'.repeat(46) + '旅の目的地'
   await ask(d, message, 'Rom\ra\n🌿')
   await dialog.check(message, 'Roma🌿')

@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef struct {
   napi_async_work work;
@@ -339,15 +340,28 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
 // Only the synthetic document's AppKit response field in this test
 // process. No production code exposes a reader or a way to send a key.
 static napi_value pageQuestion(napi_env env, napi_callback_info info) {
-  napi_value args[2], result;
+  napi_value args[3], result;
   napi_get_null(env, &result);
-  size_t count = 2;
+  size_t count = 3, size;
+  void *buffer = NULL, *handle = NULL;
   char command[24] = {0}, text[256] = {0};
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 3 ||
+      napi_get_buffer_info(env, args[2], &buffer, &size) != napi_ok ||
+      !buffer || size != sizeof(handle) ||
       napi_get_value_string_utf8(env, args[0], command, sizeof command, NULL) != napi_ok ||
       napi_get_value_string_utf8(env, args[1], text, sizeof text, NULL) != napi_ok) return result;
-  NSWindow *sheet = NSApp.keyWindow;
+  // Locate the sheet through the tested parent, even during activation.
+  // Report its key status separately so loss of keyboard focus fails the
+  // assertion without making a still-visible modal impossible to dismiss.
+  memcpy(&handle, buffer, sizeof(handle));
+  NSWindow *sheet = nil;
+  for (NSWindow *window in NSApp.windows) {
+    if (handle && (__bridge void *)window.contentView == handle) {
+      sheet = window.attachedSheet;
+      break;
+    }
+  }
   if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) return result;
   NSTextField *field = nil;
   NSButton *accept = nil, *cancel = nil, *quiet = nil;
@@ -379,6 +393,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
     @"checked": quiet.state == NSControlStateValueOn ? @YES : @NO,
     @"focused": editor && editor == sheet.firstResponder ? @YES : @NO,
+    @"key": sheet.isKeyWindow ? @YES : @NO,
     @"selection": @[@(range.location), @(range.length)],
     @"value": editor.string ?: field.stringValue,
     @"window": @(sheet.windowNumber),
