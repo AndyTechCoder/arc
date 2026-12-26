@@ -512,6 +512,32 @@ export function DownloadDock() {
   const limit = Math.max(1, Math.min(trayLimit, Math.floor((windowHeight - trayMask) / trayPitch)))
   const shown = recent.slice(-limit)
   const height = shown.length * trayPitch
+  // The cancel control vanishes under the cursor. A native guest or a
+  // detached target can swallow its mouseout, leaving React's hover state
+  // latched. Trust the next pointer sample over another part of the window
+  // while keeping the same grace period for a quick trip across the dock.
+  useLayoutEffect(() => {
+    if (!hovered || menu) return
+    const move = (event: PointerEvent) => {
+      const dock = root.current
+      const next = event.target
+      if (!dock || event.buttons || !(next instanceof Element) || dock.contains(next)) return
+      cross(!!height && !closing && !!next.closest('.sidebar-footer'))
+      hover(false)
+    }
+    const leave = () => {
+      cross(false)
+      hover(false)
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerover', move, true)
+    document.addEventListener('pointerleave', leave)
+    return () => {
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerover', move, true)
+      document.removeEventListener('pointerleave', leave)
+    }
+  }, [hovered, menu, height, closing])
   const badgeOrder = shown
     .slice()
     .reverse()
