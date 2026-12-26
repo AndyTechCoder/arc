@@ -58,6 +58,7 @@ import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../commo
 import { useSidebarPins } from '../browser/ExtensionPins'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
+  closePeek,
   closeTabs,
   editItem,
   focusContent,
@@ -273,6 +274,35 @@ function RecordingDot() {
   )
 }
 
+async function returnFavorite(id: ID, part?: ID) {
+  const before = get()
+  const { tab, profile } = current(before)
+  if (tab?.id !== id || !profile.favorites.includes(id)) return
+  const page = part ? tab.pages.find((p) => p.id === part) : activePage(tab)
+  // Repeated clicks at home should leave both the live document and
+  // any open Peek alone. A split tile addresses just the clicked pane.
+  if (!page?.home || page.home.url === page.url) return
+  if (before.peek) {
+    if (before.peekOwner !== id) return
+    await closePeek('backdrop')
+    const after = get()
+    const active = current(after)
+    const target = active.tab?.pages.find((p) => p.id === page.id)
+    // The Peek may have vetoed closing, or the user may have moved
+    // elsewhere while reviewing an unsaved-changes prompt.
+    if (
+      after.peek ||
+      after.spaceId !== before.spaceId ||
+      active.tab?.id !== id ||
+      !active.profile.favorites.includes(id) ||
+      target?.url !== page.url ||
+      target.home?.url !== page.home.url
+    )
+      return
+  }
+  resetTab(id, page.id)
+}
+
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
   const page = activePage(item)
@@ -315,6 +345,12 @@ function Favorite({ item }: { item: Tab }) {
       data-tip={split ? undefined : title}
       data-tip-cursor
       onClick={(e) => select(e, item.id)}
+      onDoubleClick={(e) => {
+        e.stopPropagation()
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+        const pane = (e.target as Element).closest<HTMLElement>('[data-part]')
+        void returnFavorite(item.id, pane?.dataset.part).catch(notifyError)
+      }}
       {...itemEvents(item.id)}
     >
       {split && !item.icon ? (
