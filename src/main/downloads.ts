@@ -172,6 +172,7 @@ export function chooseHeldFile(
 
 export function listenForDownloads(ses: Session, profileId: ID, askPermission: AskDownload) {
   ses.on('will-download', (event, item, guest: WebContents) => {
+    console.error('ECHO will download', Date.now())
     const request = claimExtensionDownload(guest, item, profileId)
     const ctx = request?.ctx ?? fromGuest(guest)
     if (!ctx) {
@@ -280,6 +281,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
           send(ctx, 'downloadNavigation', { pageId: launch.pageId, guestId: guest.id })
       }
       if (!confirmed || (!data.path && (ask || data.state === 'cancelled'))) return
+      console.error('ECHO saved',Date.now(),data.state)
       ctx.library.saveDownload(data)
       if (started) {
         started(ctx.library.downloadNumber(data.id))
