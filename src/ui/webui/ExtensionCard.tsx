@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ExternalLink, RotateCw, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { request } from '../store'
@@ -373,6 +373,10 @@ export function ExtensionDetails(props: ExtensionControls) {
           'No host permissions requested'
         )}
       </Info>
+      <button className="ex-detail-link" onClick={() => go('sitePermissions')}>
+        Site permissions
+        <ChevronRight size={17} />
+      </button>
       <div className="ex-detail-section">
         <ExtensionSwitch
           label="Pin to toolbar"

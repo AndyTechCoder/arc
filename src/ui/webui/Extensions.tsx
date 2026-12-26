@@ -1,6 +1,6 @@
 import { HistoryShield } from '../browser/HistoryShield'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Keyboard, Puzzle, Store } from 'lucide-react'
+import { Globe, Keyboard, Puzzle, Store } from 'lucide-react'
 import type { Page, Profile } from '../../shared/types'
 import type { ExtensionInfo } from '../../shared/bridge'
 import { extensionsURL } from '../../shared/webUI'
@@ -10,6 +10,7 @@ import { useExtensions } from '../browser/Utility'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { editProfile } from './Rows'
 import { ExtensionCard, ExtensionDetails, ExtensionSwitch } from './ExtensionCard'
+import { ExtensionSites } from './ExtensionSites'
 import { ExtensionShortcuts } from './ExtensionShortcuts'
 import { ExtensionDialog } from './ExtensionDialog'
 
@@ -39,7 +40,8 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
   const query = frame.query.trim().toLowerCase()
   const dev = !!profile.extensionDeveloperMode
   const shortcuts = view === 'shortcuts'
-  const details = !shortcuts && view !== 'list'
+  const sites = view === 'sitePermissions' || view === 'allSites'
+  const details = !shortcuts && !sites && view !== 'list'
   const item = details ? items.find((item) => item.id === view) : undefined
   const filtered = items.filter(
     (item) =>
@@ -50,9 +52,9 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
   )
   function go(next: string) {
     frame.reset()
-    if (next === 'list' && details) {
+    if ((next === 'list' && (details || sites)) || (next === 'sitePermissions' && view === 'allSites')) {
       const history = get().webUIHistory[page.id]
-      if (history?.entries[history.index - 1]?.url === extensionsURL()) {
+      if (history?.entries[history.index - 1]?.url === extensionsURL(next)) {
         void guestAction('back', page)
         return
       }
@@ -68,7 +70,7 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
     body.current?.scrollTo(0, 0)
     raise(false)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
-    if (details)
+    if (details || sites)
       body.current
         ?.querySelector<HTMLButtonElement>('.ex-detail-title button')
         ?.focus({ preventScroll: true })
@@ -102,10 +104,16 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
   }, [query])
   const menu = (
     <nav aria-label="Extension sections" className="ws-nav ex-nav">
-      <button aria-current={!shortcuts ? 'page' : undefined} onClick={() => go('list')}>
+      <button aria-current={!shortcuts && !sites ? 'page' : undefined} onClick={() => go('list')}>
         <Puzzle size={19} />
         My extensions
       </button>
+      {(sites || dev) && (
+        <button aria-current={sites ? 'page' : undefined} onClick={() => go('sitePermissions')}>
+          <Globe size={19} />
+          Site permissions
+        </button>
+      )}
       <button aria-current={shortcuts ? 'page' : undefined} onClick={() => go('shortcuts')}>
         <Keyboard size={19} />
         Keyboard shortcuts
@@ -187,7 +195,15 @@ function Manager({ page, view, profile }: Props & { profile: Profile }) {
                 {error}
               </p>
             )}
-            {shortcuts ? (
+            {sites ? (
+              <ExtensionSites
+                key={view}
+                items={items}
+                allSites={view === 'allSites'}
+                query={query}
+                go={go}
+              />
+            ) : shortcuts ? (
               <ExtensionShortcuts items={items} profile={profile} query={query} />
             ) : details ? (
               item ? (

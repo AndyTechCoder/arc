@@ -1910,3 +1910,9 @@ The switch worker checks each selection against the file it reviewed. The main p
 [An original 1× sidebar](https://github.com/crabrowser/cra/issues/2206) and [two windows on a Retina display](https://github.com/crabrowser/cra/issues/2290) show centers at 20, 43 and 66 pt across and 24 pt down. At rest the neutral center reaches about 6 pt from the middle. The active window has a soft colored edge, with a much narrower transition at 2×. The inactive group stays neutral. The previous half-point stroke put too much color around all three buttons, including in the background.
 
 On Tahoe the background view now shades that edge according to focus and display scale. AppKit continues to handle clicks, tiling, keyboard navigation and the full-color hover state. The hosted Mac check samples only the test window and compares the three centers and rims before and after a second browser window takes focus.
+
+### 0.38.0 · Extension site requests
+
+ArcCore resource 17741 recognizes `/sitePermissions`, `/sitePermissions/allSites` and the older `/configureCommands` shortcut route. The extension strings 6829–6849 include the group count, subdomain indicator, page headings and the link to All sites. In [Chromium](https://github.com/chromium/chromium/blob/main/extensions/common/extension_features.cc) the enhanced site controls are disabled by default on desktop.
+
+The usual manager keeps its two navigation items. In this build, extension Details and the developer navigation also offer a local review of the active Profile’s requests. Site groups keep the exact declared patterns and separate extensions that use the same domain. Electron lacks selective host access controls. The review links to the working Profile-wide switch in Details.

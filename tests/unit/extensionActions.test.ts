@@ -129,18 +129,32 @@ test('extension access descriptions match origin boundaries, schemes and protect
   )
 })
 
-test('the extension manager resolves only list, keyboard and extension ID routes', () => {
+test('the extension manager resolves explicit list, keyboard, site and extension ID routes', () => {
   const id = 'abcdefghijklmnop'.repeat(2)
   const detail = 'arc://extensions/?id=' + id
   assert.equal(asAddress('chrome://extensions/?id=' + id + '#permissions'), detail + '#permissions')
   assert.equal(extensionsURL(id), detail)
   assert.equal(extensionView(detail), id)
   assert.equal(asAddress('chrome://extensions/shortcuts/'), extensionsURL('shortcuts'))
+  assert.equal(asAddress('chrome://extensions/configureCommands'), extensionsURL('shortcuts'))
+  for (const [view, route] of [
+    ['sitePermissions', 'sitePermissions'],
+    ['allSites', 'sitePermissions/allSites'],
+  ]) {
+    const target = 'arc://extensions/' + route
+    assert.equal(asAddress('chrome://extensions/' + route.toLowerCase() + '/'), target)
+    assert.equal(extensionView(target), view)
+    assert.equal(extensionsURL(view), target)
+  }
   for (const url of [
     'arc://extensions@site.example/',
     'arc://extensions/?id=1234',
     detail + '#profile',
     detail + '&other=1',
+    'arc://extensions/sitePermissions/?id=' + id,
+    'arc://extensions/sitePermissions/allSites#permissions',
+    'arc://extensions/sitePermissions/other',
+    'arc://extensions/allSites',
     'arc://extensions/something',
   ]) {
     assert.equal(internalURL(url), false)

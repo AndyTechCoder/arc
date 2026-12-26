@@ -69,11 +69,17 @@ export function bookmarkURL(folder: string, query = '') {
 
 export function extensionView(url: string): string | undefined {
   const match =
-    /^arc:\/\/extensions(?:\/(shortcuts)\/?|\/?(?:\?id=([a-p]{32})(?:#permissions)?)?)$/i.exec(url)
+    /^arc:\/\/extensions(?:\/(shortcuts|configureCommands|sitePermissions(?:\/allSites)?)\/?|\/?(?:\?id=([a-p]{32})(?:#permissions)?)?)$/i.exec(
+      url,
+    )
   if (!match) return
+  if (match[1]?.toLowerCase() === 'sitepermissions') return 'sitePermissions'
+  if (match[1]?.toLowerCase() === 'sitepermissions/allsites') return 'allSites'
   return match[1] ? 'shortcuts' : (match[2]?.toLowerCase() ?? 'list')
 }
 export function extensionsURL(view: string = 'list') {
+  if (view === 'sitePermissions') return 'arc://extensions/sitePermissions'
+  if (view === 'allSites') return 'arc://extensions/sitePermissions/allSites'
   return (
     'arc://extensions' +
     (view === 'shortcuts' ? '/shortcuts' : /^[a-p]{32}$/.test(view) ? '/?id=' + view : '')
