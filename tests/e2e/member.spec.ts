@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { crc32 } from 'node:zlib'
 import { test, expect, mod, type Desktop } from './browser'
 
 async function account(d: Desktop) {
@@ -63,7 +64,7 @@ test('editing a member persists, PNG and clipboard contain the print, and giftin
   await sheet.getByLabel('Nickname').fill('The Rambler')
   await sheet.getByRole('button', { name: 'Lagoon' }).click()
   await page.screenshot({ path: info.outputPath('member-edit.png') })
-  await sheet.getByRole('button', { name: 'Save' }).click()
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByRole('tab', { name: 'Mara' })).toBeVisible()
   const card = page.getByRole('img', { name: /Membership Card, Mara Ito, The Rambler/ })
   const label = await card.getAttribute('aria-label')
@@ -134,4 +135,91 @@ test('Gift in Library and the Command Bar opens the same sheet without including
   await expect(gift.getByLabel('Project link')).toHaveValue('https://github.com/AndyTechCoder/arc')
   await gift.getByRole('button', { name: 'Cancel' }).click()
   await expect(gift).toHaveCount(0)
+})
+
+test('a saved card PNG keeps its pixels after restart, drops file metadata and can return to the editable card', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const page = await account(d)
+  const sheet = page.getByRole('dialog')
+  const edit = page.getByRole('button', { name: 'Edit Name…' })
+  const saved = page.getByRole('img', { name: 'Membership Card saved from Arc' })
+  const select = sheet.locator('input[type=file]')
+  const raw = await page
+    .locator('.membership-card > canvas')
+    .evaluate((node) => (node as HTMLCanvasElement).toDataURL())
+  const bytes = Buffer.from(raw.split(',')[1], 'base64')
+  const mark = Buffer.from('local-file-extra')
+  // Insert a valid tEXt chunk after IHDR so the decoder sees a real comment.
+  const text = Buffer.concat([Buffer.from('tEXtComment\0'), mark])
+  const length = Buffer.alloc(4)
+  length.writeUInt32BE(text.length - 4)
+  const checksum = Buffer.alloc(4)
+  checksum.writeUInt32BE(crc32(text))
+  const file = {
+    name: 'my-card.png',
+    mimeType: 'image/png',
+    buffer: Buffer.concat([bytes.subarray(0, 33), length, text, checksum, bytes.subarray(33)]),
+  }
+  await edit.click()
+  await select.setInputFiles({ ...file, buffer: Buffer.from('<svg></svg>') })
+  await expect(sheet.getByRole('alert')).toContainText('Choose a portrait PNG')
+  await select.setInputFiles(file)
+  const sample = sheet.getByRole('img', { name: 'Preview of saved Arc membership card' })
+  await expect(sample).toBeVisible()
+  await page.screenshot({ path: info.outputPath('member-png.png') })
+  await sheet.getByRole('button', { name: 'Cancel' }).click()
+  expect(await page.evaluate(() => window.arc.request('cardPrint', { op: 'get' }))).toBe(null)
+  await edit.click()
+  await select.setInputFiles(file)
+  await expect(sample).toBeVisible()
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(saved).toBeVisible()
+  const loaded = await saved.getAttribute('src')
+  expect(loaded).toMatch(/^data:image\/png;base64,/)
+  expect(Buffer.from(loaded!.split(',')[1], 'base64').includes(mark)).toBe(false)
+  expect(JSON.stringify(await d.snapshot())).not.toContain('my-card.png')
+  expect(JSON.stringify(await d.snapshot())).not.toContain(loaded!.slice(0, 120))
+  expect(
+    await d.page.evaluate(() =>
+      window.arc.request('cardPrint', { op: 'get' }).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  ).toBe(false)
+  await d.restart()
+  const ready = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const again = await ready
+  const face = again.getByRole('img', { name: 'Membership Card saved from Arc' })
+  await expect(face).toBeVisible()
+  expect(await face.getAttribute('src')).toEqual(loaded)
+  const filePath = join(d.profile, 'exported-card.png')
+  await d.app.evaluate(({ dialog }, filePath) => {
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+  }, filePath)
+  await again.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(again.locator('.toast')).toContainText('Membership Card Saved')
+  const reexport = await readFile(filePath)
+  expect(reexport.includes(mark)).toBe(false)
+  expect(
+    await d.app.evaluate(
+      ({ nativeImage }, { raw, data }) =>
+        nativeImage
+          .createFromDataURL(raw)
+          .toBitmap()
+          .equals(nativeImage.createFromBuffer(Buffer.from(data, 'base64')).toBitmap()),
+      { raw, data: reexport.toString('base64') },
+    ),
+  ).toBe(true)
+  await again.getByRole('button', { name: 'Edit Name…' }).click()
+  const modal = again.getByRole('dialog')
+  await modal.getByRole('button', { name: 'Use Editable Card' }).click()
+  await expect(modal.getByLabel('Nickname')).toBeVisible()
+  await modal.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(face).toHaveCount(0)
+  await expect(again.locator('.member-print canvas')).toBeVisible()
+  expect(await again.evaluate(() => window.arc.request('cardPrint', { op: 'get' }))).toBe(null)
 })

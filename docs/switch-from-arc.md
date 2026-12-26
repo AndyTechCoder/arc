@@ -39,6 +39,8 @@ Open the disk image, drag **Arc Rebuilt** to **Applications**, eject the image a
 
 If **Membership card** appears, review its shape, color and title. Check it to use those choices on your local card. The title becomes the nickname when present. Your display name and date stay unchanged. After the switch, use **Settings → Account → Edit Name…** to enter the date printed on the old card. The design uses a local approximation of Arc’s palette. No Arc account details are needed.
 
+For the original artwork, save your card as a PNG in Arc. In this browser, choose **Settings → Account → Edit Name… → Import PNG…**, select your file and check the preview. Click **Save** to use the image. Choose a portrait PNG up to 16 MB and 2160 × 3240 pixels. The image keeps the name, date and design shown in the file even when you change your display name. It takes precedence over the design selected in Switch. To use that editable design, choose **Use Editable Card** and then **Save**. Your source file stays where it is.
+
 Expand **Arc preferences to apply** to see whether Arc recorded a **Last Library page** or already showed its Auto-Archive introduction. Leave **Arc preferences** checked to keep these choices on this Mac. Even if the Library opens on Media, you still choose which folders to show. The switch leaves system permissions alone.
 
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.

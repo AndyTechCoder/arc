@@ -71,6 +71,7 @@ import { resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { webURL, searchOrigin } from '../shared/urls'
+import { cardPrint } from '../shared/cardDesign'
 import { siteVisits } from '../shared/siteHistory'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
 import { answerDevice, forgetDevices } from './deviceChooser'
@@ -279,6 +280,7 @@ export function serveIPC(
         recovered: ctx.store.recovered,
         downloads: ctx.library.downloads(),
         firstDay: ctx.options.mode === 'settings' ? ctx.library.firstDay : undefined,
+        hasCardPrint: ctx.options.mode === 'settings' && ctx.library.hasMemberPrint(),
         defaultBrowser: app.isDefaultProtocolClient('https'),
       }
     },
@@ -796,6 +798,17 @@ export function serveIPC(
     openEasels,
     easelPicture,
     saveFile,
+    cardPrint: (ctx, input) => {
+      if (ctx.options.mode !== 'settings') throw Error('Open Settings to manage your card.')
+      if (input.op === 'get') {
+        const image = ctx.library.get('member-print', null)
+        return cardPrint(image) ? image : null
+      }
+      if (input.op !== 'set' || (input.image !== null && !cardPrint(input.image)))
+        throw Error('Choose a valid card PNG.')
+      ctx.library.saveMemberPrint(input.image)
+      return null
+    },
     capture,
     copyPortrait,
     shareCapture,

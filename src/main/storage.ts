@@ -886,6 +886,13 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM downloadNumbers WHERE download=?').run(id)
   }
 
+  hasMemberPrint() {
+    return !!this.db.prepare('SELECT 1 FROM prefs WHERE key=?').get('member-print')
+  }
+  saveMemberPrint(image: string | null) {
+    if (image) this.put('member-print', image)
+    else this.db.prepare('DELETE FROM prefs WHERE key=?').run('member-print')
+  }
   get<T>(key: string, fallback: T): T {
     const row = this.db.prepare('SELECT value FROM prefs WHERE key=?').get(key)
     return row ? JSON.parse(row.value as string) : fallback

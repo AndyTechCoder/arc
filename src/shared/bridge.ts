@@ -114,6 +114,7 @@ export interface Bootstrap extends Snapshot {
   downloads: Download[]
   defaultBrowser: boolean
   firstDay?: string
+  hasCardPrint?: boolean
 }
 
 export type GuestOp =
@@ -536,6 +537,7 @@ export interface Requests {
   cancelHistoryImport: [ID, void]
   openEasels: [undefined, import('./easelArchive').EaselInput | null]
   easelPicture: [{ doc: ID; ref: string }, Uint8Array | null]
+  cardPrint: [{ op: 'get' } | { op: 'set'; image: string | null }, string | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   copyPortrait: [Uint8Array, void]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]

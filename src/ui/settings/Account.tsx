@@ -4,13 +4,38 @@ import { localDay, membership } from '../../shared/membership'
 import { settings } from '../browser/actions'
 import { AppMark } from '../common/Icons'
 import { SidebarSync } from './SidebarSync'
-import { isMac, notifyError, patchWorkspace, present, request, toast, useUI } from '../store'
+import { loadCard } from './loadCard'
+import { isMac, notifyError, patchWorkspace, present, request, toast, useUI, update } from '../store'
 import { cardShape, cardShapes, validCardDate } from '../../shared/cardDesign'
 import { cutoutColors, patterns } from './cardPatterns'
 import { Card, Row, Sheet, Choice } from './Fields'
 import { artShape, editions, renderCard } from './membershipArt'
 
-function DisplayName({ close }: { close: () => void }) {
+function DisplayName({
+  close,
+  print,
+  changed,
+}: {
+  close: () => void
+  print: string | null
+  changed: (image: string | null) => void
+}) {
+  const [selected, choose] = useState(print)
+  const [working, busy] = useState(false)
+  const [issue, warn] = useState('')
+  const picker = useRef<HTMLInputElement>(null)
+  async function read(file: File) {
+    if (working) return
+    busy(true)
+    warn('')
+    try {
+      choose(await loadCard(file))
+    } catch (error) {
+      warn(error instanceof Error ? error.message : 'This PNG could not be read.')
+    } finally {
+      busy(false)
+    }
+  }
   const {
     accountName,
     memberArt = 0,
@@ -25,12 +50,28 @@ function DisplayName({ close }: { close: () => void }) {
   const [nickname, setNickname] = useState(memberNickname ?? '')
   const [art, setArt] = useState(memberArt)
   return (
-    <Sheet title="Change your Display Name" close={close} width={360}>
+    <Sheet title="Change your Display Name" close={working ? () => {} : close} width={360}>
       <form
-        onSubmit={(event) => {
+        onSubmit={async (event) => {
           event.preventDefault()
+          if (working) return
+          if (selected !== print) {
+            busy(true)
+            try {
+              await request('cardPrint', { op: 'set', image: selected })
+              changed(selected)
+              update((s) => {
+                s.hasCardPrint = !!selected
+              })
+            } catch {
+              warn('Your card could not be saved.')
+              busy(false)
+              return
+            }
+          }
           patchWorkspace((d) => {
             d.settings.accountName = name.trim() || 'Account'
+            if (selected) return
             d.settings.memberNickname = nickname.trim()
             d.settings.memberArt = art
             if (shape) d.settings.memberDesign = { shape, palette: palette + 1 }
@@ -53,75 +94,126 @@ function DisplayName({ close }: { close: () => void }) {
             onChange={(e) => setName(e.target.value)}
           />
         </label>
-        <label>
-          Nickname
-          <input
-            className="field"
-            maxLength={60}
-            autoComplete="off"
-            placeholder="Space Traveler"
-            value={nickname}
-            onChange={(e) => setNickname(e.target.value)}
-          />
-        </label>
-        <div className="member-choice">
-          <span>Design</span>
-          <Choice
-            label="Card design"
-            value={shape ?? ''}
-            onChange={(value) => setShape(cardShape(value))}
-          >
-            <option value="">Landscape</option>
-            {cardShapes.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </Choice>
-        </div>
-        <div className="member-editions" role="group" aria-label="Card colors">
-          {(shape ? cutoutColors : editions).map(([title, base, left, top, right], index) => (
+        <input
+          ref={picker}
+          type="file"
+          accept="image/png"
+          aria-label="Saved card PNG"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) void read(file)
+          }}
+        />
+        {selected ? (
+          <div className="member-saved">
+            <img src={selected} alt="Preview of saved Arc membership card" />
+            <small>
+              This image stays on this device. It keeps its original name and date, including when you
+              share it.
+            </small>
             <button
               type="button"
-              key={title}
-              title={title}
-              aria-label={title}
-              aria-pressed={(shape ? palette : art) === index}
-              style={{
-                background:
-                  'radial-gradient(circle at 15% 20%, ' +
-                  top +
-                  ', transparent 55%),linear-gradient(40deg,' +
-                  left +
-                  ', ' +
-                  base +
-                  ' 50%, ' +
-                  right +
-                  ')',
+              className="pref-button"
+              disabled={working}
+              onClick={() => {
+                choose(null)
+                warn('')
               }}
-              onClick={() => (shape ? setPalette(index) : setArt(index))}
             >
-              {(shape ? palette : art) === index && <Check size={15} strokeWidth={3} />}
+              Use Editable Card
             </button>
-          ))}
-        </div>
-        <label>
-          Date joined (optional)
-          <input
-            className="field"
-            type="date"
-            max={localDay()}
-            value={since}
-            onChange={(e) => setSince(e.target.value)}
-          />
-        </label>
-        <small>
-          Enter the date on your Arc card or leave it blank to use the date you started here. Sharing the
-          card shows both names and the printed date.
-        </small>
+          </div>
+        ) : (
+          <>
+            <label>
+              Nickname
+              <input
+                className="field"
+                maxLength={60}
+                autoComplete="off"
+                placeholder="Space Traveler"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+              />
+            </label>
+            <div className="member-choice">
+              <span>Design</span>
+              <Choice
+                label="Card design"
+                value={shape ?? ''}
+                onChange={(value) => setShape(cardShape(value))}
+              >
+                <option value="">Landscape</option>
+                {cardShapes.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </Choice>
+            </div>
+            <div className="member-editions" role="group" aria-label="Card colors">
+              {(shape ? cutoutColors : editions).map(([title, base, left, top, right], index) => (
+                <button
+                  type="button"
+                  key={title}
+                  title={title}
+                  aria-label={title}
+                  aria-pressed={(shape ? palette : art) === index}
+                  style={{
+                    background:
+                      'radial-gradient(circle at 15% 20%, ' +
+                      top +
+                      ', transparent 55%),linear-gradient(40deg,' +
+                      left +
+                      ', ' +
+                      base +
+                      ' 50%, ' +
+                      right +
+                      ')',
+                  }}
+                  onClick={() => (shape ? setPalette(index) : setArt(index))}
+                >
+                  {(shape ? palette : art) === index && <Check size={15} strokeWidth={3} />}
+                </button>
+              ))}
+            </div>
+            <label>
+              Date joined (optional)
+              <input
+                className="field"
+                type="date"
+                max={localDay()}
+                value={since}
+                onChange={(e) => setSince(e.target.value)}
+              />
+            </label>
+            <small>
+              Enter the date on your Arc card or leave it blank to use the date you started here. Sharing
+              the card shows both names and the printed date.
+            </small>
+            {print && (
+              <small>
+                Saving will remove the saved PNG from this app. Your original file is unaffected.
+              </small>
+            )}
+          </>
+        )}
+        {issue && <p role="alert">{issue}</p>}
         <div className="actions">
-          <button type="button" className="secondary" onClick={close}>
+          <button
+            type="button"
+            disabled={working}
+            className="pref-button member-file"
+            onClick={() => picker.current?.click()}
+          >
+            {selected ? 'Replace PNG…' : 'Import PNG…'}
+          </button>
+          <button type="button" className="secondary" disabled={working} onClick={close}>
             Cancel
           </button>
-          <button className="primary">Save</button>
+          <button className="primary" disabled={working}>
+            Save
+          </button>
         </div>
       </form>
     </Sheet>
@@ -141,7 +233,7 @@ function tilt(e: PointerEvent<HTMLDivElement>) {
   style.setProperty('--light-y', y * 100 + '%')
 }
 
-function MembershipCard() {
+function MembershipCard({ print }: { print?: string | null }) {
   const {
     accountName,
     memberNickname,
@@ -162,6 +254,7 @@ function MembershipCard() {
     return () => clearInterval(clock)
   }, [])
   useLayoutEffect(() => {
+    if (print !== null) return
     const paper = canvas.current!
     const proof = preview.current!
     const draw = () => {
@@ -182,11 +275,11 @@ function MembershipCard() {
     return () => {
       current = false
     }
-  }, [day, today, name, nickname, memberArt, memberDesign])
+  }, [day, today, name, nickname, memberArt, memberDesign, print])
 
   async function send(button: HTMLButtonElement, action: 'share' | 'save' | 'copy') {
     const title = 'Arc Membership Card'
-    const image = canvas.current!.toDataURL('image/png')
+    const image = print ?? canvas.current!.toDataURL('image/png')
     if (action === 'share') {
       const { left, width, bottom } = button.getBoundingClientRect()
       await request('shareCapture', { image, point: { x: left + width / 2, y: bottom } })
@@ -205,23 +298,35 @@ function MembershipCard() {
       <div className="membership-card" onPointerEnter={tilt} onPointerMove={tilt}>
         <canvas hidden ref={canvas} width={720} height={1080} />
         <div className="member-print">
-          <canvas
-            ref={preview}
-            width={480}
-            height={720}
-            role="img"
-            aria-label={'Membership Card, ' + name + ', ' + nickname + ', joined ' + joined}
-          />
-          <div
-            className={'member-light' + (cutout ? ' cutout' : '')}
-            style={{ clipPath: 'path("' + (cutout || artShape) + '")' }}
-          />
+          {print ? (
+            <>
+              <img className="saved-member-print" src={print} alt="Membership Card saved from Arc" />
+              <div className="member-light" />
+            </>
+          ) : (
+            print === null && (
+              <>
+                <canvas
+                  ref={preview}
+                  width={480}
+                  height={720}
+                  role="img"
+                  aria-label={'Membership Card, ' + name + ', ' + nickname + ', joined ' + joined}
+                />
+                <div
+                  className={'member-light' + (cutout ? ' cutout' : '')}
+                  style={{ clipPath: 'path("' + (cutout || artShape) + '")' }}
+                />
+              </>
+            )
+          )}
         </div>
       </div>
       <div className="member-actions" role="group" aria-label="Membership Card">
         {isMac() && (
           <button
             className="pref-button"
+            disabled={print === undefined}
             onClick={(e) => void send(e.currentTarget, 'share').catch(notifyError)}
           >
             <Share size={13} /> Share
@@ -229,12 +334,14 @@ function MembershipCard() {
         )}
         <button
           className="pref-button"
+          disabled={print === undefined}
           onClick={(e) => void send(e.currentTarget, 'save').catch(notifyError)}
         >
           <Download size={13} /> Save
         </button>
         <button
           className="pref-button"
+          disabled={print === undefined}
           onClick={(e) => void send(e.currentTarget, 'copy').catch(notifyError)}
         >
           <Copy size={13} /> Copy
@@ -247,6 +354,25 @@ function MembershipCard() {
 export function Account() {
   const s = useUI()
   const name = s.data.settings.accountName
+  const [print, setPrint] = useState<string | null | undefined>(s.hasCardPrint ? undefined : null)
+  useEffect(() => {
+    if (print !== undefined) return
+    let current = true
+    void request('cardPrint', { op: 'get' }).then(
+      (image) => {
+        if (current) setPrint(image)
+      },
+      () => {
+        if (current) {
+          setPrint(null)
+          toast('The saved card could not be loaded.')
+        }
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [print])
   const [editing, edit] = useState(false)
   const [isDefault, setDefault] = useState(s.defaultBrowser)
   useEffect(() => {
@@ -263,12 +389,12 @@ export function Account() {
         </Card>
       )}
       <div className="member-pane">
-        <MembershipCard />
+        <MembershipCard print={print} />
         <div>
           <h3>Account</h3>
           <Card>
             <Row label={name === 'Account' ? 'Local account' : name} help="On this device">
-              <button className="pref-button" onClick={() => edit(true)}>
+              <button className="pref-button" disabled={print === undefined} onClick={() => edit(true)}>
                 Edit Name…
               </button>
             </Row>
@@ -299,7 +425,9 @@ export function Account() {
           </Card>
         </div>
       </div>
-      {editing && <DisplayName close={() => edit(false)} />}
+      {editing && print !== undefined && (
+        <DisplayName close={() => edit(false)} print={print} changed={setPrint} />
+      )}
     </>
   )
 }

@@ -116,6 +116,8 @@ Option–Command-click a sidebar tab, Favorite or split pane to open its address
 
 Open **Settings → Account** to customize your local membership card, then save it as a PNG, copy it or share it on a Mac. The tab takes your first name after you edit it. **Edit Name…** also lets you choose a design or enter the original date you joined Arc. Clear that field to use the date this library was created. **Gift Arc to a Friend** shares a link to this project.
 
+Already saved a PNG of your Arc card? Choose **Edit Name… → Import PNG…**, review the preview and click **Save**. This keeps the original artwork, name and date as a fixed image. Choose **Use Editable Card → Save** to remove the image and return to your local design.
+
 A Gmail, WhatsApp Web or X Favorite gets a small dot when its page title reports unread items. Right-click it and toggle **Show Unread Badge** to change that setting for the site in this Profile. The dot works with Previews off and sends no extra requests.
 
 Under **Settings → General → Previews Settings**, choose which mail and calendar sites can show details in your sidebar. On a supported site, open **Site Control Center → Previews** to change the same setting. The switch for recent pages applies to all supported project sites. Pin a signed-in inbox or calendar, switch tabs and hover the pin. Right-click a Calendar Favorite to adjust the countdown and Join button. ⌃⌘J opens an active video call or the next one today. [Previews](docs/privacy.md) depend on the service's current page layout and show only events and meeting links the open page exposes. Gmail can also use its unread feed.
