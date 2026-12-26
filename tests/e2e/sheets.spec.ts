@@ -165,6 +165,34 @@ test('Quit respects the app appearance, preserves Command Bar input and remember
   await quit(d)
   await expect(card).toHaveCSS('background-color', 'rgb(22, 28, 47)')
   await d.snap(info.outputPath('quit-dark.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    // Capture the same compositor and the actual button faces. Some Mac
+    // versions step between weights instead of interpolating them.
+    for (const [heading, button, stroke] of [
+      [680, 455, 0],
+      [690, 485, 0],
+      [700, 495, 0],
+      [680, 445, 0.12],
+      [665, 445, 0.2],
+      [665, 445, 0.3],
+    ]) {
+      const probe = await p.addStyleTag({
+        content:
+          '.dialog-sheet.quit.night h2{font-weight:' +
+          heading +
+          '; -webkit-text-stroke-width:' +
+          stroke +
+          'px}' +
+          '.dialog-sheet.quit.night .sheet-actions button{font-weight:' +
+          button +
+          '; -webkit-text-stroke-width:' +
+          stroke +
+          'px}',
+      })
+      await d.snap(info.outputPath('quit-type-' + heading + '-' + button + '-' + stroke + '.png'))
+      await probe.evaluate((node) => node.remove())
+    }
+  }
   await card.getByRole('button', { name: 'Cancel' }).click()
   await expect(card).toHaveCount(0)
   await expect(input).toBeFocused()
