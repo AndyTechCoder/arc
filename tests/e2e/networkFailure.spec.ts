@@ -247,8 +247,27 @@ test('a refused connection offers details and edits the failed URL in the Comman
     'true',
   )
   await failed.getByRole('button', { name: 'Edit Address' }).click()
-  const input = p.getByRole('combobox', { name: /Search or Enter URL|Developer URL/ })
+  // The Developer toolbar keeps its inert field in the DOM while the
+  // Command Bar edits the address. Check the system accessibility tree
+  // as well as which input actually takes the keystrokes.
+  const input = p
+    .locator('.command')
+    .getByRole('combobox', { name: /Search or Enter URL|Developer URL/ })
   await expect(input).toHaveValue(url)
+  await expect(input).toBeFocused()
+  const session = await p.context().newCDPSession(p)
+  try {
+    const { nodes } = await session.send('Accessibility.getFullAXTree')
+    const addresses = nodes.filter(
+      (node) =>
+        !node.ignored &&
+        node.role?.value === 'combobox' &&
+        /Search or Enter URL|Developer URL/.test(node.name?.value),
+    )
+    expect(addresses.map((node) => node.value?.value)).toEqual([url])
+  } finally {
+    await session.detach()
+  }
   await input.fill(d.url)
   await input.press('Enter')
   await d.ready('Hotel de Russie')
