@@ -53,10 +53,16 @@ test('Delete Suggestion uses the hovered visit, keeps keyboard focus and forgets
   expect(bubble.y).toBeCloseTo(button.y + button.height / 2 + 6, 0)
   expect(bubble.x).toBeCloseTo(Math.min(button.x + button.width / 2 + 6, width - bubble.width - 3), 0)
   await expect(tip).toHaveCSS('border-top-left-radius', '4px')
-  if (process.platform === 'darwin') {
+  if (process.platform === 'darwin')
     await expect(p.locator('.command-leading [data-system-symbol="commandFieldBook"]')).toBeVisible()
-    await expect(visit.locator('[data-system-symbol="commandClock"]')).toBeVisible()
-  }
+  const dial = visit.locator('.history-clock')
+  await expect(dial).toBeVisible()
+  expect(await dial.boundingBox()).toMatchObject({ width: 14, height: 14 })
+  const hand = await dial.locator('path').evaluate((el: SVGPathElement) => {
+    const tip = el.getPointAtLength(el.getTotalLength())
+    return (Math.atan2(tip.x - 7, 7.09 - tip.y) * 6) / Math.PI
+  })
+  expect(hand).toBeCloseTo(4, 0)
   await d.snap(info.outputPath('command-history-hover.png'))
   if (process.env.ARC_TYPE_SAMPLES === '1') {
     await sampleCommandLabels(d, info)

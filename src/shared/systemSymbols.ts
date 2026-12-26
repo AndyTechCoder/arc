@@ -8,7 +8,6 @@ export const systemSymbols = {
   settingsAdvanced: ['slider.horizontal.3', 17, 'medium', 18, 15.5],
   commandBook: ['book', 13, 'regular', 14, 12],
   commandFieldBook: ['book', 11, 'regular', 12, 10],
-  commandClock: ['clock', 13, 'medium', 13.5, 13.5],
   commandGlass: ['magnifyingglass', 10.5, 'semibold', 12, 12],
   commandFocus: ['arrow.right', 12.5, 'semibold', 12, 10],
   commandSwitch: ['arrow.right', 14, 'semibold', 13, 13],

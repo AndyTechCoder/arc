@@ -70,6 +70,31 @@ export async function sampleCommandLabels(d: Desktop, info: TestInfo) {
       await p.screenshot({ path: info.outputPath('type-tracking-' + Math.abs(tracking * 100) + '.png') })
       await p.evaluate(() => document.getElementById('command-types')?.remove())
     }
+    // The white title in a selected command has a different optical
+    // weight from an ordinary history title. Sample tracking at subpixel
+    // intervals while keeping the original baseline and color contrast.
+    for (const point of [13, 13.125, 13.25]) {
+      await p.evaluate((size) => {
+        const field = document.createElement('section')
+        field.id = 'command-types'
+        field.style.cssText =
+          'position:fixed;inset:0;z-index:2000;pointer-events:none;display:grid;grid-template-columns:repeat(12,100px);grid-auto-rows:30px;text-align:left;background:#7599c9;color:white'
+        for (let weight = 660; weight <= 770; weight += 5) {
+          for (let index = 0; index < 12; index++) {
+            const cell = document.createElement('strong')
+            cell.style.cssText = 'padding-left:6px;line-height:30px;white-space:nowrap'
+            cell.style.fontWeight = String(weight)
+            cell.style.fontSize = size + 'px'
+            cell.style.letterSpacing = -0.021 - index * 0.0015 + 'em'
+            cell.textContent = 'View History'
+            field.appendChild(cell)
+          }
+        }
+        document.body.appendChild(field)
+      }, point)
+      await p.screenshot({ path: info.outputPath('command-weight-' + point + '.png') })
+      await p.evaluate(() => document.getElementById('command-types')?.remove())
+    }
   } finally {
     await frame.evaluate((w) => {
       w.setContentSize(1024, 640)

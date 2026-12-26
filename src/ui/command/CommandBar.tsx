@@ -5,7 +5,6 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEve
 import {
   ArrowRight,
   Calculator,
-  Clock3,
   Globe,
   Info,
   LockKeyhole,
@@ -58,9 +57,22 @@ function ResultIcon({
   if (r.kind === 'search' && r.chat) return <ChatGlyph size={size} />
   if (r.kind === 'history' && !field && !r.favicon)
     return (
-      <SystemSymbol name="commandClock">
-        <Clock3 size={14} strokeWidth={2.45} />
-      </SystemSymbol>
+      // History uses a small four-o’clock dial. The system clock glyph
+      // points left and its silhouette changes with the OS version.
+      <svg
+        className="history-clock"
+        aria-hidden="true"
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <circle cx="7" cy="7.09" r="5.79" strokeWidth="1.42" />
+        <path d="M7 3.62V7.09L9.32 8.25" strokeWidth="1.36" />
+      </svg>
     )
   if (r.kind === 'history' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} />
