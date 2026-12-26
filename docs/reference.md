@@ -1706,3 +1706,9 @@ The importer checks a matching live item first, then a matching sidebar ID. It i
 Arc 1.178.2 names `lastSelectedHomePage`, `eligibleToSeeAutoArchiveEducationBanner` and the six Library sections. Swift’s storage names for Media and Easels are `screenshotsAndCaptures` and `easelsAndNotes`. The two JSON filenames, string and enum encodings and scope of the selection are inferred. Tests use synthetic saves with both matching and conflicting fields. The switch skips conflicts, reads only the page name from Home and Library files and keeps the dismissed banner state only when Arc explicitly marked it ineligible.
 
 The last chosen section survives a relaunch. Other open windows retain their own selection. The two device choices are recorded after a successful switch, including the recovery path if the Library write is interrupted. Neither can turn on folder monitoring or site access.
+
+### 0.32.0 · Sidebar titles at standard density
+
+The [263 pt sidebar in issue 2206](https://github.com/crabrowser/cra/issues/2206) has a 106 × 14 px short pinned title and a 192 × 14 px active title. On [macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/51942955704), I compared the same labels at 900 combinations of weight, tracking, word spacing and starting position. Each variant reused the live font size, inner padding, smoothing, box width and foreground. The score is the sum of squared differences in foreground coverage divided by the reference label’s total coverage.
+
+The best combined trial for the two titles used a weight of 380, 0.0015 em of tracking and an inset reduced by a quarter point. It measured 0.01485 and 0.01528, down from 0.01985 and 0.03433. These trial scores apply only to those two labels. The Space name has its own tracking and keeps the original total padding. The New Tab sample showed little change so its spacing stays as measured previously. Retina styling is unchanged.

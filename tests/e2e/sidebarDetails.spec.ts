@@ -152,13 +152,15 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
       })
       if (process.platform === 'darwin') {
         const tracking = await p.evaluate(() =>
-          ['.space-name', '.new-tab-label'].map((selector) => {
+          ['.space-name', '.new-tab-label', '.side-row.current .row-title'].map((selector) => {
             const style = getComputedStyle(document.querySelector(selector)!)
-            return parseFloat(style.letterSpacing) / parseFloat(style.fontSize)
+            return (parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize)
           }),
         )
-        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.02 : -0.01, 4)
+        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.017 : -0.01, 4)
         expect(tracking[1]).toBeCloseTo(scale === 1 ? -0.005 : -0.01, 4)
+        expect(tracking[2]).toBeCloseTo(scale === 1 ? 0.0015 : 0, 4)
+        await expect(row.locator('.row-title')).toHaveCSS('text-indent', scale === 1 ? '-0.25px' : '0px')
       }
       const tint = await p.locator('.new-tab').evaluate((e) => getComputedStyle(e).color)
       await expect(p.locator('.space-heading')).toHaveCSS('color', tint)

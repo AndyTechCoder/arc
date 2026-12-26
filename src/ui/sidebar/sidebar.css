@@ -1161,10 +1161,17 @@
 @media (resolution < 1.5dppx) {
   .mac .space-name {
     font-weight: 600;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.017em;
+    padding-inline: 5.25px 5.75px;
   }
   .mac .side-row.tab:not(.developer) {
-    font-weight: 370;
+    font-weight: 380;
+  }
+  /* Nudge the ink inside the title, leaving both its truncation
+     boundary and the trailing controls on their original grid. */
+  .mac .side-row.tab:not(.developer, .pull-row) > .row-title.truncate {
+    letter-spacing: 0.0015em;
+    text-indent: -0.25px;
   }
   .mac .side-row.new-tab {
     font-weight: 415;
