@@ -43,12 +43,16 @@ test('only valid selections survive a moved tab and at most one reopened window 
     null,
     42,
     { ...raw, spaceId: 'missing' },
-    raw,
-    raw,
+    { ...raw, stayOnTop: true },
+    { ...raw, stayOnTop: 'yes' },
     { ...raw, selected: { [here.id]: null } },
   ]
   const result = restoreWindows(list, data, [screen])
   assert.equal(result.length, 3)
+  assert.deepEqual(
+    result.map((w) => w.stayOnTop),
+    [true, false, false],
+  )
   assert.deepEqual(result[0].selected, { [here.id]: tab.id })
   assert.deepEqual(result[0].layout, {
     sidebarWidth: 500,
@@ -86,6 +90,7 @@ test('a native window disappearing during the bounds read never loses its live s
         isMaximized: () => false,
         isFullScreen: () => false,
         isMinimized: () => false,
+        isAlwaysOnTop: () => true,
         getNormalBounds() {
           if (id === 1) throw new TypeError('Object has been destroyed')
           return frame
@@ -114,6 +119,7 @@ test('a native window disappearing during the bounds read never loses its live s
       maximized: false,
       fullscreen: false,
       minimized: false,
+      stayOnTop: true,
       spaceId: data.spaces[0].id,
       layout: {},
       selected: {},

@@ -81,7 +81,7 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
     for (const row of records(container.items)) {
       const child = dict(row.data)
       const source = dict(unwrap(child.tab ?? child.splitView))
-      const when = arcMillis(source.timeLastActiveAt ?? row.timeLastActiveAt) ?? arcMillis(row.createdAt)
+      const when = arcMillis(source.timeLastActiveAt ?? row.timeLastActiveAt) || arcMillis(row.createdAt)
       if (when) times.set(itemKey(string(row.id)), when)
       if (isLiveFolder(row)) folders.add(string(row.id))
     }
@@ -340,13 +340,21 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }
     })
     const mapped = bindings?.get(directory)
+    const linked = mapped && boundPages(mapped, spaces)
+    // The local bindings also distinguish windows sharing a Space in
+    // older layouts without focusedContentID. No History read is needed.
+    for (const entry of mapped ?? []) {
+      if (linked?.get(entry.tab)?.item !== entry.item) continue
+      const frame = layout.windows.find((w) => w.id === entry.window)
+      frame?.open.set(entry.item, { profile: id, when: times.get(entry.item) ?? 0 })
+    }
     const navigation =
       history &&
-      mapped &&
+      linked &&
       files.optional(directory + ' · Back and Forward', () => {
         const path = files.path(['User Data', directory, 'History'])
         if (!path) return
-        return readTabVisits(path, boundPages(mapped, spaces), history.visitTitle)
+        return readTabVisits(path, linked, history.visitTitle)
       })
     const pinned = new Set(urls)
     if (bookmarks) pagesOf(bookmarks.pinned, urls)

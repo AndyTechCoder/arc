@@ -174,7 +174,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     selected.flatMap((p) => p.spaces.map((s, i) => [s, p.summary.spaces[i].id] as const)),
   )
   const folders = new Map<string, ID>()
-  const mapped = new Map<string, { id: ID; profile: ID }>()
+  const mapped = new Map<string, { id: ID; profile: ID; page?: ID }>()
   const links = new Map<ID, { source: string; profile: ID }>()
   const selectedTabs = new Map<ID, { id: ID; when: number }>()
   let focused = ''
@@ -278,7 +278,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           )
           if (
             use('layout') &&
-            (key === plan.layout.active ||
+            ((!plan.layout.focus && key === plan.layout.active) ||
               (target.arcSpaceId && plan.layout.recent.get(target.arcSpaceId) === key))
           )
             explicit = true
@@ -292,8 +292,10 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         if (explicit || latest > (selectedTabs.get(target.id)?.when ?? 0))
           selectedTabs.set(target.id, { id, when: explicit ? Infinity : latest })
         for (const [index, page] of tab.pages.entries()) {
+          const key = sourcePageKey(source, index)
+          if (key) mapped.set(key, { id, profile: p.id, page: page.id })
           if (use('history') && use('navigation') && p.navigation) {
-            const stack = p.navigation.get(sourcePageKey(source, index))
+            const stack = p.navigation.get(key)
             if (stack && stack.entries[stack.index]?.url === page.url)
               navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
           }
@@ -339,13 +341,14 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const ref = mapped.get(source)
     if (ref && ref.id !== id && ref.profile === profile) tabById(data, id)!.referrerId = ref.id
   }
+  const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []
   data.lastSpaceId = report.spaceId = focused || data.spaces[0].id
   if (choice.reopen)
     for (const space of data.spaces) {
       const last = selectedTabs.get(space.id)
       if (last) {
         space.activeId = last.id
-        tabById(data, last.id)!.sleeping = false
+        if (!frames.length) tabById(data, last.id)!.sleeping = false
       }
     }
   if (use('archive') && plan.archive) {
@@ -385,7 +388,6 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   if (use('media'))
     data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
-  const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []
   const windows = restoreLayouts(data, frames, report.spaceId, choice.reopen, mapped, folders)
   if (frames.length > 0) {
     report.layout = plan.layout.layout

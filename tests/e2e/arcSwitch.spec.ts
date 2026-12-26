@@ -13,6 +13,7 @@ import {
   addLocalAddressBook,
   addDocumentFixture,
   multipleLayouts,
+  contentLayouts,
   arcAddon,
   writeArcFolder,
   addTabVisits,
@@ -462,6 +463,59 @@ test('a switch can open additional regular windows with the same Space and diffe
   await expect(other.locator('.app')).toHaveCSS('--sidebar-width', '310px')
   expect((await d.snapshot()).spaces.every((s) => s.activeId === null)).toBe(true)
   expect(d.app.windows().filter((w) => w.url() === d.page.url()).length).toBe(2)
+})
+
+test('Switch resolves content IDs and older window bindings to different active pages in a shared Space', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  contentLayouts(root, d.url)
+  await folderPicker(d, root)
+  await d.page.getByLabel('Continue', { exact: true }).click()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Browsing history/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /Restore other windows/ }).check()
+  await dialog.getByRole('checkbox', { name: /Reopen active/ }).check()
+  const second = d.app.waitForEvent('window')
+  await button(d, 'Start Switch').click()
+  const back = await second
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await expect(d.page.locator('.app')).toHaveCSS('--sidebar-width', '246px')
+  await expect(back.locator('.app')).toHaveCSS('--sidebar-width', '315px')
+  await d.ready('Hotel de Russie')
+  const front = d.page
+  d.page = back
+  await d.ready('Italian Gardens')
+  d.page = front
+  await d.ready('Hotel de Russie')
+  const tops = async () => {
+    const windows = d.app.windows().filter((w) => w.url() === front.url())
+    return (
+      await Promise.all(
+        windows.map(async (page) => {
+          const win = await d.app.browserWindow(page)
+          try {
+            const width = await page
+              .locator('.app')
+              .evaluate((el) => getComputedStyle(el).getPropertyValue('--sidebar-width').trim())
+            return width + ':' + (await win.evaluate((w) => w.isAlwaysOnTop()))
+          } finally {
+            await win.dispose()
+          }
+        }),
+      )
+    ).sort()
+  }
+  const before = ['246px:true', '315px:false']
+  await expect.poll(tops).toEqual(before)
+  await d.restart()
+  await expect.poll(tops).toEqual(before)
 })
 
 test('a separate address review protects local contact data and ignores other Profiles and account records', async ({

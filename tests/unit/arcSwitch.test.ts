@@ -27,11 +27,13 @@ import {
   addTabVisits,
   addDocumentFixture,
   multipleLayouts,
+  contentLayouts,
   writeArcFolder,
   url,
   arcAddon,
 } from '../arcSwitch'
 import { garden, base } from '../chromiumHistory'
+import { readLayout } from '../../src/main/arcSwitch/layout'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arcSwitch/journal'
@@ -682,6 +684,92 @@ test('a bounded subset of Arc’s Mac preferences preserves per-Profile archive 
   const merged = combine(createWorkspace(), data)
   assert.equal(merged.settings.toolbar, true)
   assert.deepEqual(data.report.layout, { toolbar: true })
+})
+
+test('a saved Space and global sidebar supply defaults only where window settings are absent', () => {
+  const prefs = { sidebarWidth: 266, sidebarMode: 'hidden' }
+  const input = {
+    sidebarViewPreferences: prefs,
+    lastFocusedSpaceID: 'project',
+    windows: [
+      { id: 'one', focusedSpaceID: 'home', sidebarWidth: 220 },
+      { id: 'two', focusedSpaceID: 'project', sidebarMode: 'anchored' },
+    ],
+  }
+  const layout = readLayout(input)
+  assert.equal(layout.id, 'two')
+  assert.deepEqual(layout.layout, { sidebarHidden: false, sidebarWidth: 266 })
+  assert.deepEqual(layout.windows[1].layout, { sidebarHidden: true, sidebarWidth: 220 })
+  assert.equal(readLayout({ ...input, focusedWindowID: 'one' }).id, 'one')
+  assert.equal(
+    readLayout({ ...input, windows: [...input.windows, { id: 'three', focusedSpaceID: 'project' }] }).id,
+    'one',
+  )
+  const fallback = readLayout({ ...input, windows: [] })
+  assert.equal(fallback.focus, 'project')
+  assert.deepEqual(fallback.layout, { sidebarHidden: true, sidebarWidth: 266 })
+  assert.equal(readLayout({}).count, 0)
+})
+
+test('window content maps, split focus and unique per-window bindings survive without importing History', (t) => {
+  const { root, read } = fixture(t)
+  contentLayouts(root)
+  const source = read()
+  assert.equal(source.preview.otherWindows, 1)
+  assert.deepEqual(
+    source.layout.windows.map((w) => w.id),
+    ['front', 'back'],
+  )
+  assert.deepEqual([...source.layout.expanded], ['folder', 'inner'])
+  assert.deepEqual([...source.layout.windows[1].open.keys()], ['child'])
+  assert.equal(source.layout.active, 'parent')
+  const choice: SwitchChoice = {
+    ticket: source.preview.ticket,
+    profiles: source.profiles.map((p) => p.id),
+    categories: ['layout'],
+    reopen: true,
+    otherWindows: true,
+  }
+  const picked = prepareSwitch(source, choice)
+  const a = picked.data.spaces[0]
+  assert.equal(picked.navigation.length, 0)
+  assert.deepEqual(
+    picked.windows.map((w) => w.stayOnTop),
+    [true, false],
+  )
+  assert.equal(a.activeId, a.today[1])
+  assert.equal(picked.windows[0].selection[a.id], a.today[1])
+  assert.equal(picked.windows[1].selection[a.id], a.today[0])
+  const quiet = prepareSwitch(source, { ...choice, reopen: false })
+  assert.equal(quiet.data.spaces[0].activeId, null)
+  for (const window of quiet.windows)
+    assert.ok(Object.values(window.selection).every((id) => id === null))
+  const path = join(root, 'StorableWindows.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  const front = raw.windows.at(-1),
+    back = raw.windows.at(-2)
+  const map = front.contents.windowContentSidebarItemMap
+  map.keysToValues[3] = { itemID: 'left' }
+  back.itemLastActiveDates = ['parent', 123]
+  writeFileSync(path, JSON.stringify(raw))
+  const second = read()
+  const changed = prepareSwitch(second, {
+    ...choice,
+    ticket: second.preview.ticket,
+    profiles: second.profiles.map((p) => p.id),
+  })
+  const space = changed.data.spaces[0]
+  const split = tabById(changed.data, space.activeId!)!
+  assert.equal(split.pages.length, 2)
+  assert.equal(split.activePage, split.pages[0].id)
+  assert.equal(changed.windows[1].selection[space.id], space.today[1])
+  map.keysToValues.push('last', 'child')
+  writeFileSync(path, JSON.stringify(raw))
+  assert.equal(read().layout.active, '')
+  map.keysToValues.splice(-2)
+  front.contents.splitViewState.windowContentIDs = ['first']
+  writeFileSync(path, JSON.stringify(raw))
+  assert.equal(read().layout.active, '')
 })
 
 test('two regular windows sharing a Space keep separate saved selections and disclosure overrides, and reopening is opt-in', (t) => {

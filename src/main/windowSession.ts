@@ -13,6 +13,7 @@ export interface SavedWindow {
   selected: WindowSelections
   layout: WindowLayout
   frame: Rectangle
+  stayOnTop?: boolean
   maximized: boolean
   fullscreen: boolean
   minimized: boolean
@@ -100,6 +101,7 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
       active,
       inactive: !!out.length,
       sharedTab: !!active && activeTabs.has(active),
+      stayOnTop: item.stayOnTop === true,
       maximized: item.maximized === true,
       minimized: item.minimized === true && out.length > 0,
       fullscreen: item.fullscreen === true,
@@ -146,6 +148,7 @@ export class WindowSession {
     const win = ctx.window
     win.on('resize', this.changed)
     win.on('move', this.changed)
+    win.on('always-on-top-changed', this.changed)
     win.on('focus', this.changed)
     win.on('minimize', this.changed)
     win.on('restore', this.changed)
@@ -178,6 +181,7 @@ export class WindowSession {
           const { spaceId, layout, selected } = ctx.state
           const entry: SavedWindow = {
             ...browserGeometry(ctx),
+            stayOnTop: win.isAlwaysOnTop(),
             minimized: win.isMinimized(),
             spaceId,
             layout,

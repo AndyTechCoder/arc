@@ -375,6 +375,63 @@ export function multipleLayouts(root: string) {
   )
 }
 
+export function contentLayouts(root: string, pageURL?: string) {
+  const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value))
+  const standard = { standard: { sidebarContext: { global: {} } } }
+  const front = {
+    windowID: 'front',
+    stayOnTop: true,
+    style: standard,
+    focusedSpaceID: projectId,
+    sidebarWidth: 246,
+    expandedItems: ['folder', 'inner'],
+    contents: {
+      windowContents: ['first', { id: 'first' }, 'last', { id: 'last' }],
+      splitViewState: { windowContentIDs: ['first', 'last'], focusedContentID: { rawValue: 'last' } },
+      windowContentSidebarItemMap: {
+        keysToValues: ['first', 'child', { id: 'last' }, { sidebarItemID: 'parent' }],
+      },
+    },
+  }
+  write('StorableWindows.json', {
+    focusedWindowID: 'front',
+    sidebarViewPreferences: { sidebarWidth: 315, sidebarMode: 'anchored' },
+    windows: [
+      { ...front, windowID: 'private', style: { incognito: {} } },
+      { ...front, windowID: 'little', style: { littleArc: {} } },
+      { ...front, windowID: 'floating', style: { peek: {} } },
+      { ...front, windowID: 'sandbox', style: { standard: { sidebarContext: { private: {} } } } },
+      { windowID: 'back', style: standard, lastFocusedSpaceID: projectId, stayOnTop: false },
+      front,
+    ],
+  })
+  const link = (itemId: string, windowID = 'back', profile: object = original) => ({
+    itemId,
+    browser: { windowID, contextID: { profile } },
+  })
+  write('StorableSessionRestorationData.json', {
+    mapping: {
+      keysToValues: [
+        link('child'),
+        11,
+        link('parent', 'front'),
+        12,
+        link('book', 'private'),
+        13,
+        link('left', 'back', business),
+        14,
+      ],
+    },
+  })
+  if (pageURL) {
+    const raw = JSON.parse(readFileSync(join(root, 'StorableSidebar.json'), 'utf8'))
+    const items = raw.sidebar.containers[1].items
+    items.parent.data.tab.savedURL = pageURL
+    items.child.data.tab.savedURL = pageURL + 'next'
+    write('StorableSidebar.json', raw)
+  }
+}
+
 export function addLocalAddressBook(root: string, legacy = false) {
   const path = join(root, 'User Data', 'Profile 2', 'Web Data')
   const db = new DatabaseSync(path)

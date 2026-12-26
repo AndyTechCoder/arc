@@ -141,6 +141,7 @@ export interface SwitchDestination {
   extensions: SwitchExtension[]
 }
 export interface SwitchWindow {
+  stayOnTop?: boolean
   spaceId: ID
   selection: Record<ID, ID | null>
   layout: Partial<import('./bridge').WindowLayout>

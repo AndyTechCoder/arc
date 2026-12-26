@@ -4,15 +4,43 @@ import { tabsIn, tabById } from '../../shared/workspace'
 import { pruneListings } from '../../shared/folderListing'
 import type { ArcWindow } from './layout'
 
+type MappedTab = { id: ID; profile: ID; page?: ID }
+
+function windowTab(frame: ArcWindow, tabs: Map<string, MappedTab>, valid: Set<ID>, profileId: ID) {
+  // A tab number says a page belonged to the window, not that it was
+  // selected. Resolve only an unambiguous best match among its pages.
+  let latest = -1,
+    best: MappedTab | undefined
+  let tied = false
+  for (const [key, { profile, when }] of frame.open) {
+    const candidate = tabs.get(key)
+    if (
+      !candidate ||
+      profile !== profileId ||
+      candidate.profile !== profileId ||
+      !valid.has(candidate.id)
+    )
+      continue
+    if (when > latest) {
+      latest = when
+      best = candidate
+      tied = false
+    } else if (when === latest && best?.id !== candidate.id) tied = true
+    else if (when === latest && best?.page !== candidate.page) best = { id: candidate.id, profile }
+  }
+  return tied ? undefined : best
+}
+
 export function restoreLayouts(
   data: Workspace,
   frames: ArcWindow[],
   primary: ID,
   reopen: boolean,
-  tabs: Map<string, { id: ID; profile: ID }>,
+  tabs: Map<string, MappedTab>,
   folders: Map<string, ID>,
 ) {
   const windows: SwitchWindow[] = []
+  const focusedPanes = new Set<ID>()
   const eligible = new Map(data.spaces.map((s) => [s.id, new Set(tabsIn(data, s))]))
   for (const [index, frame] of frames.entries()) {
     const space = index
@@ -42,7 +70,7 @@ export function restoreLayouts(
     pruneListings(data, listing)
     const selection: SwitchWindow['selection'] = {}
     const dates = new Map<ID, number>()
-    if (index > 0 && reopen)
+    if (reopen)
       for (const [k, v] of frame.dates) {
         const t = tabs.get(k)
         if (t) dates.set(t.id, Math.max(dates.get(t.id) ?? 0, v))
@@ -55,25 +83,38 @@ export function restoreLayouts(
       if (reopen) {
         const exact = key && tabs.get(key)
         const valid = eligible.get(s.id)!
-        if (exact && exact.profile === s.profileId && valid.has(exact.id)) active = exact.id
-        else if (dates.size) {
+        let target = exact && exact.profile === s.profileId && valid.has(exact.id) ? exact : undefined
+        if (!target) {
           let when = 0
           for (const id of valid) {
             const v = dates.get(id) ?? 0
             if (v > when) {
-              active = id
+              target = { id, profile: s.profileId }
               when = v
             }
           }
         }
-        if (active) {
-          const tab = tabById(data, active)
-          if (tab) tab.sleeping = false
+        if (!target && frame.focus && frame.focus === s.arcSpaceId)
+          target = windowTab(frame, tabs, valid, s.profileId)
+        if (target) active = target.id
+        if (index === 0) s.activeId = active
+        const tab = active && tabById(data, active)
+        if (tab) {
+          tab.sleeping = false
+          if (target?.page && !focusedPanes.has(tab.id)) {
+            tab.activePage = target.page
+            focusedPanes.add(tab.id)
+          }
         }
       }
       selection[s.id] = reopen ? active : null
     }
-    windows.push({ spaceId: space.id, selection, layout: { ...frame.layout, ...listing } })
+    windows.push({
+      spaceId: space.id,
+      stayOnTop: frame.stayOnTop,
+      selection,
+      layout: { ...frame.layout, ...listing },
+    })
   }
   return windows
 }

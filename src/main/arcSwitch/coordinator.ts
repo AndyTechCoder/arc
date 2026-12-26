@@ -40,6 +40,7 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
       { mode: 'browser', spaceId: w.spaceId },
       {
         inactive: true,
+        stayOnTop: w.stayOnTop,
         spaceId: w.spaceId,
         selected: w.selection,
         active,
@@ -255,6 +256,13 @@ class Job {
           broadcast(store, 'patch', { patches, revision: store.revision })
           send(this.ctx, 'switchReady', { report, downloads: library.downloads(), window: frames[0] })
           try {
+            const top = frames[0]?.stayOnTop
+            if (
+              top !== undefined &&
+              !this.ctx.window.isDestroyed() &&
+              this.ctx.window.isAlwaysOnTop() !== top
+            )
+              this.ctx.window.setAlwaysOnTop(top, 'floating')
             otherWindows(this.ctx, frames, this.open)
           } catch {
             send(this.ctx, 'toast', 'The switch is saved. Some windows could not be opened.')

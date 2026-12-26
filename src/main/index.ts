@@ -426,6 +426,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     if (!ctx.firstPaint || !canShow || !painted || window.isDestroyed()) return
     ctx.firstPaint = undefined
     clearTimeout(fallback)
+    if (reopen?.stayOnTop && options.mode === 'browser') window.setAlwaysOnTop(true, 'floating')
     if (reopen?.maximized && !fullscreen) window.maximize()
     if (reopen?.inactive) window.showInactive()
     else if (cursor) openLittle(ctx, cursor)

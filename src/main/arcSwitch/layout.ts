@@ -28,7 +28,14 @@ function name(v: unknown, depth = 0): string {
   if (depth >= 6) return ''
   const row = dict(data)
   return name(
-    row.id ?? row.rawValue ?? row.sidebarItemID ?? row.itemID ?? row.sidebar ?? row.webContent,
+    row.id ??
+      row.rawValue ??
+      row.sidebarItemID ??
+      row.itemID ??
+      row.itemId ??
+      row.windowContentID ??
+      row.sidebar ??
+      row.webContent,
     depth + 1,
   )
 }
@@ -38,6 +45,47 @@ function dataRows(source: unknown) {
     ? source.map(dict)
     : records(source)
 }
+// In the contents format focusedContentID belongs to a window, not the
+// sidebar. Translate through that same window's map. Older snapshots have
+// a sidebar reference directly in focusedContentID instead.
+function activeItem(row: Dict) {
+  const direct = name(
+    row.focusedItemID ?? row.focusedSidebarItemID ?? row.activeItemID ?? row.focusedTabID,
+  )
+  if (direct) return direct
+  const saved = dict(unwrap(row.windowContents))
+  const contents = dict(unwrap(row.contents ?? saved.webContent ?? row.windowContents))
+  const state = dict(unwrap(contents.splitViewState ?? row.splitViewState))
+  const focus = name(state.focusedContentID ?? contents.focusedContentID ?? row.focusedContentID)
+  if (!focus) return ''
+  const raw = contents.windowContentSidebarItemMap ?? row.windowContentSidebarItemMap
+  if (raw === undefined) return state.focusedContentID === undefined ? focus : ''
+  const ids = list(state.windowContentIDs)
+  if (ids.length && !ids.some((id) => name(id) === focus)) return ''
+  const map = dict(unwrap(raw))
+  const entries = map.keysToValues ?? raw
+  if (Array.isArray(entries) && entries.length % 2) return ''
+  let found: string | undefined
+  for (const [key, value] of pairs(entries)) {
+    if (name(key) !== focus) continue
+    if (found !== undefined) return ''
+    found = name(value)
+  }
+  return found ?? ''
+}
+
+function regularWindow(row: Dict) {
+  if (row.isIncognito === true || row.isPrivate === true) return false
+  const kinds = new Set(['little', 'littleArc', 'standaloneSidebar', 'incognito', 'private', 'peek'])
+  const style = dict(unwrap(row.style))
+  const context = dict(unwrap(style.standard)).sidebarContext
+  for (const shape of [row.style, context, row.windowContents, row.contents]) {
+    const value = unwrap(shape)
+    if (kinds.has(string(value)) || Object.keys(dict(value)).some((key) => kinds.has(key))) return false
+  }
+  return !!(row.focusedSpaceID || row.lastFocusedSpaceID || row.sidebarWidth || row.expandedItems)
+}
+
 function windowData(row: Dict) {
   const expanded = new Set<string>()
   const dates = new Map<string, number>()
@@ -53,6 +101,10 @@ function windowData(row: Dict) {
     layout.sidebarHidden = mode !== 'anchored'
   const toolbar = row.toolbarVisible ?? row.isToolbarVisible ?? row.topBarDisplayedPreference
   if (typeof toolbar === 'boolean') layout.toolbar = toolbar
+  const flat = list(row.expandedItems)
+  if (flat.every((id) => typeof id === 'string' && id !== 'expanded' && id !== 'collapsed')) {
+    for (const id of flat) if (name(id)) expanded.add(name(id))
+  }
   for (const [key, value] of pairs(row.expandedItems)) {
     const id = name(key)
     if (!id) continue
@@ -77,18 +129,12 @@ function windowData(row: Dict) {
   }
   const collapsed = new Set(list(row.spacesWithCollapsedPinnedSections).map(itemKeyOf))
   const focus = name(row.focusedSpaceID) || name(row.lastFocusedSpaceID)
-  const contents = dict(unwrap(dict(unwrap(row.windowContents)).webContent))
-  const active = name(
-    row.focusedItemID ??
-      row.focusedSidebarItemID ??
-      row.activeItemID ??
-      row.focusedTabID ??
-      row.focusedContentID ??
-      contents.focusedContentID,
-  )
+  const active = activeItem(row)
   if (focus && active) recent.set(focus, active)
   return {
     id: name(row.id ?? row.windowID),
+    stayOnTop: typeof row.stayOnTop === 'boolean' ? row.stayOnTop : undefined,
+    open: new Map<string, { profile: string; when: number }>(),
     layout,
     expanded,
     peeked,
@@ -107,20 +153,28 @@ export type ArcWindow = ReturnType<typeof windowData>
 
 export function readLayout(source: Dict) {
   const focused = name(source.focusedWindowID ?? source.lastFocusedWindowID)
-  const regular = dataRows(source.windows).filter((v) => {
-    const contents = dict(unwrap(v.windowContents))
-    return (
-      v.isIncognito !== true &&
-      v.isPrivate !== true &&
-      !['little', 'littleArc', 'standaloneSidebar', 'incognito', 'private'].some((k) =>
-        Object.hasOwn(contents, k),
-      ) &&
-      !!(v.focusedSpaceID || v.sidebarWidth || v.expandedItems)
+  const lastSpace = name(source.lastFocusedSpaceID)
+  const prefs = dict(unwrap(source.sidebarViewPreferences))
+  const regular = dataRows(source.windows).filter(regularWindow)
+  let index = regular.findIndex((v) => focused && name(v.id ?? v.windowID) === focused)
+  // Older saves identify only the Space. Keep the saved window order
+  // when that alone cannot tell the frontmost window apart.
+  if (index < 0 && lastSpace) {
+    const matches = regular.filter(
+      (v) => (name(v.focusedSpaceID) || name(v.lastFocusedSpaceID)) === lastSpace,
     )
-  })
-  const index = regular.findIndex((v) => focused && name(v.id) === focused)
+    if (matches.length === 1) index = regular.indexOf(matches[0])
+  }
   if (index > 0) regular.unshift(...regular.splice(index, 1))
-  const windows = regular.slice(0, 20).map(windowData)
+  if (!regular.length && (lastSpace || Object.keys(windowData(prefs).layout).length)) regular.push({})
+  const windows = regular.slice(0, 20).map((row, i) =>
+    windowData({
+      ...row,
+      lastFocusedSpaceID: row.lastFocusedSpaceID ?? (i ? undefined : lastSpace),
+      sidebarMode: row.sidebarMode ?? prefs.sidebarMode,
+      sidebarWidth: row.sidebarWidth ?? prefs.sidebarWidth,
+    }),
+  )
   return { ...(windows[0] ?? windowData({})), count: regular.length, windows }
 }
 

@@ -1334,3 +1334,9 @@ The [tabs zoom methods](https://developer.chrome.com/docs/extensions/reference/a
 ### Detecting a document’s language
 
 `chrome.tabs.detectLanguage` returns the source code already identified for translation. Concurrent calls during load share a pending result. The code survives translation, clears on navigation to a different document and is identified again on Back. Unknown or unsupported text returns `und`. No page text goes to an extension or a language service through this method.
+
+### Restoring each window’s selection
+
+[Window records observed in Arc 1.170](https://github.com/SergeSerb2/open/blob/main/docs/re/data-model.md) distinguish the focused window content from its sidebar item. The switch resolves that content through the same window’s map, checks the focused Space and Profile, and looks up the corresponding tab and pane. An explicit selection takes precedence over activity dates. Older saves can supply a direct sidebar reference or a unique most recent page among the window’s own bindings. A binding can identify a page without importing visits. Only the current sidebar can use those bindings. Split tabs share their focused pane across windows here, with the first explicit selection taking priority.
+
+A window’s sidebar mode and width override the saved common preferences. The last focused Space identifies the front window only when the match is unique. The native Stay On Top flag is local to each regular window and survives a restart when window restoration is on. Other imported windows use a 22 pt cascade on the available display because the observed source does not include screen coordinates.
