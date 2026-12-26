@@ -13,12 +13,7 @@ import type { Page } from '../../shared/types'
 import { bookmarkURL } from '../../shared/webUI'
 import { webURL } from '../../shared/urls'
 import type { BookmarkEdit, BookmarkNode, BookmarkPosition } from '../../shared/bookmarks'
-import {
-  bookmarkMoves,
-  distinctBookmarks,
-  indexBookmarks,
-  shownBookmarks,
-} from '../../shared/bookmarkTree'
+import { distinctBookmarks, indexBookmarks, shownBookmarks } from '../../shared/bookmarkTree'
 import { current, notifyError, request, useUI } from '../store'
 import { HistoryShield } from '../browser/HistoryShield'
 import { openURL, openWebUI } from '../browser/navigation'
@@ -72,7 +67,13 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
   const rows = useMemo(() => shownBookmarks(tree, folder, query), [tree, folder, query])
   const selection = useBookmarkSelection(rows, page.url, query)
   const { selected, picked, body, cursor } = selection
-  const drag = useBookmarkDrag(tree, revision, selected, search, (edits) => void submit(edits, 'Moved'))
+  const drag = useBookmarkDrag(
+    tree,
+    revision,
+    selected,
+    search,
+    (items, destination) => void arrange(items, destination),
+  )
   const canUndo = message?.undo !== undefined && message.undo === revision
   useLayoutEffect(() => {
     frame.setQuery(view.query)
@@ -106,6 +107,18 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
     focus()
     return reply
   }
+  async function arrange(items: BookmarkNode[], destination: BookmarkPosition | null) {
+    const text = destination ? 'Moved' : items.length > 1 ? 'Items deleted' : 'Deleted'
+    const result = await perform(
+      { kind: 'arrange', ids: items.map((item) => item.id), destination, revision },
+      text,
+    )
+    if (!result) return
+    selection.clear()
+    if (result.changedIds?.length === 1) selection.reveal.current = result.changedIds[0]
+    focus()
+    return result
+  }
   function undo() {
     if (!canUndo) return
     void perform({ kind: 'undo', revision }).then(() => {
@@ -123,10 +136,7 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
       setConfirmation({ rows: unique, revision, remove: true })
       return
     }
-    void submit(
-      unique.map(({ id }) => ({ kind: 'removeTree', id })),
-      unique.length > 1 ? 'Items deleted' : 'Deleted',
-    )
+    void arrange(unique, null)
   }
   function used(item: BookmarkNode) {
     if (item.url)
@@ -186,12 +196,7 @@ function ProfileBookmarks({ page, view, visible, profileId }: Props & { profileI
       }
       const items = [...clip.ids].map((id) => tree.get(id)!)
       if (clip.cut) {
-        const edits = bookmarkMoves(tree, items, destination)
-        if (!edits.length) {
-          setMessage({ text: 'Choose a different folder.' })
-          return
-        }
-        if (await submit(edits, 'Moved')) setClip(undefined)
+        if (await arrange(items, destination)) setClip(undefined)
       } else {
         const result = await perform(
           { kind: 'copy', ids: [...clip.ids], revision, destination },

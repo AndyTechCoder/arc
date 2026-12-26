@@ -7,12 +7,7 @@ import type { BookmarkEvent } from '../../src/shared/bookmarks'
 import { exportBookmarkTree, parseImport } from '../../src/shared/transfer'
 import { asAddress } from '../../src/shared/urls'
 import { bookmarkURL, bookmarkView } from '../../src/shared/webUI'
-import {
-  bookmarkMoves,
-  distinctBookmarks,
-  indexBookmarks,
-  shownBookmarks,
-} from '../../src/shared/bookmarkTree'
+import { distinctBookmarks, indexBookmarks, shownBookmarks } from '../../src/shared/bookmarkTree'
 import { LibraryDB } from '../../src/main/storage'
 
 function shelf(t: TestContext) {
@@ -268,16 +263,32 @@ test('dragging a noncontiguous selection into any gap preserves visual order, in
   const { create, book } = shelf(t)
   const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((s) => create(s, '1', 'https://' + s + '.test'))
   const extra = create('g', '2', 'https://g.test')
-  const baseline = book.snapshot()
-  const tree = indexBookmarks(baseline.root)
+  const events: BookmarkEvent[] = []
+  book.watch((changes) => events.push(...changes))
   for (const pattern of [1, 2, 7, 9, 15, 21, 31, 42, 63]) {
     const selected = items.filter((_, i) => pattern & (1 << i)).concat(extra)
     for (let i = 0; i <= items.length; i++) {
       const before = items.slice(0, i).filter((n) => !selected.includes(n))
       const after = items.slice(i).filter((n) => !selected.includes(n))
-      const changes = bookmarkMoves(tree, selected, { parentId: '1', index: i })
       const prior = book.snapshot()
-      book.batch(changes, book.revision)
+      events.length = 0
+      book.arrange(
+        selected.map((n) => n.id),
+        { parentId: '1', index: i },
+        book.revision,
+      )
+      const observer: Record<string, string[]> = { '1': items.map((n) => n.id), '2': [extra.id] }
+      for (const event of events) {
+        if (event.type !== 'onMoved') throw Error('Missing detailed move event')
+        const [id, { parentId, index, oldParentId, oldIndex }] = event.args
+        assert.equal(observer[oldParentId].splice(oldIndex, 1)[0], id)
+        observer[parentId].splice(index, 0, id)
+      }
+      assert.deepEqual(
+        observer['1'],
+        [...before, ...selected, ...after].map((n) => n.id),
+      )
+      assert.deepEqual(observer['2'], [])
       assert.deepEqual(
         book.read('getChildren', '1').map((n) => n.id),
         [...before, ...selected, ...after].map((n) => n.id),
@@ -307,7 +318,15 @@ test('search, move and copy handle overlapping selections, empty folders and loc
     distinctBookmarks(tree, search).map((n) => n.id),
     [root.id],
   )
-  assert.deepEqual(bookmarkMoves(tree, search, { parentId: sub.id }), [])
+  assert.throws(
+    () =>
+      book.arrange(
+        search.map((n) => n.id),
+        { parentId: sub.id },
+        book.revision,
+      ),
+    /descendant/,
+  )
   const revision = book.revision
   const destination = { parentId: sub.id, index: 0 }
   const [id] = book.copy([root.id, sub.id, link.id, root.id], destination, revision)
@@ -396,4 +415,92 @@ test('HTML saves just embedded bookmark PNGs, scopes them by address and never e
   assert.equal(second.images().size, 1)
   second.edit({ kind: 'remove', id })
   assert.deepEqual(second.images(), new Map())
+})
+
+test('a bulk folder move or deletion updates each neighboring slot once, with bounded notifications and full undo', (t) => {
+  const { book, events, create } = shelf(t)
+  const folder = create('Long collection', '1')
+  const rows = Array.from({ length: 2501 }, (_, i) => ({
+    type: 'tab' as const,
+    pages: [{ url: 'https://large.test/' + i, title: 'Row ' + i }],
+  }))
+  book.import(rows)
+  const items = book.read('getChildren', '2')
+  const selected = items
+    .filter((_, i) => !(i % 2))
+    .map((n) => n.id)
+    .reverse()
+  const odd = items.filter((_, i) => i % 2)
+  const before = book.snapshot()
+  events.length = 0
+  book.arrange(selected, { parentId: folder.id }, book.revision)
+  assert.deepEqual(
+    events.map((n) => n.type),
+    ['onImportBegan', 'onImportEnded'],
+  )
+  assert.deepEqual(
+    book.read('getChildren', folder.id).map((n) => n.id),
+    selected,
+  )
+  assert.deepEqual(
+    book.read('getChildren', '2').map((n) => [n.id, n.index]),
+    odd.map((n, i) => [n.id, i]),
+  )
+  book.restore(before, book.revision)
+  assert.deepEqual(book.read('getChildren', '2'), items)
+  const moved = book.snapshot()
+  book.arrange(selected, null, book.revision)
+  assert.deepEqual(
+    book.read('getChildren', '2').map((n) => n.id),
+    odd.map((n) => n.id),
+  )
+  book.restore(moved, book.revision)
+  assert.deepEqual(book.read('getChildren', '2'), items)
+  const revision = book.revision
+  assert.throws(() => book.arrange(selected, null, revision - 1))
+  assert.throws(() => book.arrange(['2'], null, revision))
+  assert.throws(() => book.arrange([selected[1]], { parentId: '2', index: -1 }, revision))
+  assert.throws(() => book.arrange(['999999999'], null, revision))
+  assert.equal(book.revision, revision)
+  assert.deepEqual(book.read('getChildren', '2'), items)
+})
+
+test('in-memory move notifications replay an arbitrary selection from multiple original parents', (t) => {
+  const { book, events, create } = shelf(t)
+  const originals = ['1', '2', '3'].map((parent) =>
+    Array.from({ length: 5 }, (_, i) => create(parent + '-' + i, parent).id),
+  )
+  const ids = [
+    originals[2][4],
+    originals[0][2],
+    originals[1][1],
+    originals[2][0],
+    originals[0][4],
+    originals[0][0],
+  ]
+  for (let i = 0; i < 6; i++) {
+    const before = book.snapshot()
+    events.length = 0
+    book.arrange(ids, { parentId: '1', index: i }, book.revision)
+    const observed = originals.map((ids) => ids.slice())
+    for (const event of events) {
+      if (event.type !== 'onMoved') throw Error('Missing detailed move event')
+      const [id, { parentId, index, oldParentId, oldIndex }] = event.args
+      assert.equal(observed[+oldParentId - 1].splice(oldIndex, 1)[0], id)
+      observed[+parentId - 1].splice(index, 0, id)
+    }
+    const kept = (id: string) => !ids.includes(id)
+    assert.deepEqual(observed[0], [
+      ...originals[0].slice(0, i).filter(kept),
+      ...ids,
+      ...originals[0].slice(i).filter(kept),
+    ])
+    observed.forEach((folder, i) =>
+      assert.deepEqual(
+        book.read('getChildren', String(i + 1)).map((n) => n.id),
+        folder,
+      ),
+    )
+    book.restore(before, book.revision)
+  }
 })

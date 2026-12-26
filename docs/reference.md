@@ -1804,3 +1804,9 @@ A hosted Mac left a cancelled row on screen after the pointer moved into the pag
 ### 0.35.0 · Offline bookmark icons
 
 Switch can keep checked website icons with a bookmark even when both History and the pinned copy are off. Images are filtered to exact imported addresses in the same Profile. A separate table avoids serializing image data in tree reads and extension events. The manager asks for its rendered rows together and can reuse the matching History image locally. The HTML reader accepts only bounded inline PNG icons and ignores remote icon locations. A loopback test checks for zero requests across launch, opening the manager, deleting a bookmark and undoing the deletion.
+
+### 0.35.0 · Moving long bookmark ranges
+
+The manager now writes each changed slot once per action. In a local in-memory SQLite fixture with 10,000 siblings, moving the first 100 links to the end took 119–123 ms, down from 1,933 ms. Removing the first 100 after undo took 64–89 ms, down from 2,047 ms. The times cover the model operation including tree lookup. They exclude UI rendering and disk flushes.
+
+The unit suite also moves 1,251 noncontiguous bookmarks in reverse order, checks every remaining index and restores the tree after a delete. Small changes replay as individual events. The observer tests check the source index and destination index at each step, including selections from three folders.

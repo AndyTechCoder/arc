@@ -1,5 +1,6 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { bookmarkAncestors, distinctBookmarks, indexBookmarks } from '../shared/bookmarkTree'
+import { bookmarkOrder } from './bookmarkOrder'
 import type { ImportItem } from '../shared/transfer'
 import { webURL } from '../shared/urls'
 import {
@@ -466,11 +467,30 @@ export class BookmarkModel {
       return edits.map((edit) => this.change(edit, events, now))
     }, expected)
   }
+  arrange(
+    ids: string[],
+    destination: BookmarkPosition | null,
+    expected: number,
+    prior?: BookmarkSnapshot,
+  ) {
+    this.apply((events) => {
+      const root = prior?.revision === expected ? prior.root : this.tree('0')
+      const plan = bookmarkOrder(root, ids, destination)
+      const now = Date.now()
+      const remove = this.sql('DELETE FROM bookmarks WHERE profile=? AND id=?')
+      const place = this.sql('UPDATE bookmarks SET parent=?,slot=? WHERE profile=? AND id=?')
+      for (const id of plan.removed) remove.run(this.profile, Number(id))
+      for (const { id, index, parentId } of plan.slots)
+        place.run(Number(parentId), index, this.profile, Number(id))
+      for (const parent of plan.parents) this.touch(parent, now)
+      events.push(...plan.events)
+    }, expected)
+  }
   // Duplicate from a fixed tree to keep a paste into a descendant finite.
   // Validate provenance here. The renderer only supplies local IDs.
   copy(ids: string[], destination: BookmarkPosition, expected: number) {
-    if (!Array.isArray(ids) || ids.length === 0 || ids.length > 1000)
-      throw Error('Select between 1 and 1,000 bookmarks.')
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > bookmarkLimit)
+      throw Error('Choose bookmarks to copy.')
     return this.apply((events) => {
       const parent = this.destination(destination.parentId)
       const tree = indexBookmarks(this.tree('0'))

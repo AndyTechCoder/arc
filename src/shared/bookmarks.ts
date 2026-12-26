@@ -67,6 +67,7 @@ export function matchesBookmark(item: Pick<BookmarkNode, 'title' | 'url'>, words
 export type BookmarkOperation =
   | { kind: 'read' }
   | { kind: 'icons'; ids: string[] }
+  | { kind: 'arrange'; ids: string[]; destination: BookmarkPosition | null; revision: number }
   | { kind: 'edit'; edits: BookmarkEdit[]; revision: number }
   | { kind: 'copy'; ids: string[]; destination: BookmarkPosition; revision: number }
   | { kind: 'sort'; parentId: string; revision: number }

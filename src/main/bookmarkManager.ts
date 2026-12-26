@@ -109,6 +109,7 @@ export async function manageBookmarks(
   const before = model.snapshot()
   const icons =
     op.kind === 'import' ||
+    (op.kind === 'arrange' && op.destination === null) ||
     (op.kind === 'edit' &&
       op.edits.some(
         (edit) => edit.kind === 'remove' || edit.kind === 'removeTree' || edit.kind === 'update',
@@ -116,7 +117,10 @@ export async function manageBookmarks(
       ? model.images()
       : undefined
   const result: BookmarkReply = {}
-  if (op.kind === 'edit') {
+  if (op.kind === 'arrange') {
+    model.arrange(op.ids, op.destination, op.revision, before)
+    if (op.destination) result.changedIds = op.ids
+  } else if (op.kind === 'edit') {
     const changed = model.batch(op.edits, op.revision)
     result.changedIds = changed.flatMap((n) => (n ? [n.id] : []))
   } else if (op.kind === 'copy') result.changedIds = model.copy(op.ids, op.destination, op.revision)

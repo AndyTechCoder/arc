@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type DragEvent } from 'react'
-import { bookmarkAncestors, bookmarkMoves, type BookmarkIndex } from '../../shared/bookmarkTree'
-import type { BookmarkEdit, BookmarkNode, BookmarkPosition } from '../../shared/bookmarks'
+import { bookmarkAncestors, type BookmarkIndex } from '../../shared/bookmarkTree'
+import type { BookmarkNode, BookmarkPosition } from '../../shared/bookmarks'
 import type { BookmarkDrag } from './BookmarkRows'
 
 type Source = { items: BookmarkNode[]; ids: Set<string>; revision: number }
@@ -11,7 +11,7 @@ export function useBookmarkDrag(
   revision: number,
   selected: BookmarkNode[],
   search: boolean,
-  submit: (edits: BookmarkEdit[]) => void,
+  submit: (items: BookmarkNode[], destination: BookmarkPosition) => void,
 ): BookmarkDrag {
   const active = useRef<Source | undefined>(undefined)
   const hint = useRef<Marker | undefined>(undefined)
@@ -78,8 +78,7 @@ export function useBookmarkDrag(
       const next = target(e, item, folder)
       end()
       if (!next) return
-      const edits = bookmarkMoves(tree, source.items, next.destination)
-      if (edits.length) submit(edits)
+      submit(source.items, next.destination)
     },
   }
 }

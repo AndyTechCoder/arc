@@ -1,10 +1,4 @@
-import {
-  bookmarkWords,
-  matchesBookmark,
-  type BookmarkEdit,
-  type BookmarkNode,
-  type BookmarkPosition,
-} from './bookmarks'
+import { bookmarkWords, matchesBookmark, type BookmarkNode } from './bookmarks'
 
 export function indexBookmarks(root?: BookmarkNode) {
   const tree = new Map<string, BookmarkNode>()
@@ -41,28 +35,4 @@ export function distinctBookmarks(tree: BookmarkIndex, items: BookmarkNode[]) {
   return items.filter(
     (item) => !bookmarkAncestors(tree, item.id).some((ancestor) => set.has(ancestor.id)),
   )
-}
-
-export function bookmarkMoves(
-  tree: BookmarkIndex,
-  rows: BookmarkNode[],
-  destination: BookmarkPosition,
-): BookmarkEdit[] {
-  const parent = tree.get(destination.parentId ?? '')
-  if (!parent?.children || parent.id === '0') return []
-  const reduced = distinctBookmarks(tree, rows)
-  const ids = new Set(reduced.map((item) => item.id))
-  if (ids.has(parent.id) || bookmarkAncestors(tree, parent.id).some((ancestor) => ids.has(ancestor.id)))
-    return []
-  // Resolve the moving gap by its next surviving neighbor. Its index can
-  // change on every step when moving several siblings in one transaction.
-  const order = parent.children.map((item) => item.id)
-  const next = order.slice(destination.index ?? order.length).find((id) => !ids.has(id))
-  return reduced.map(({ id }) => {
-    const index = next ? order.indexOf(next) : order.length
-    const old = order.indexOf(id)
-    if (old !== -1) order.splice(old, 1)
-    order.splice(old >= 0 && old < index ? index - 1 : index, 0, id)
-    return { kind: 'move', id, destination: { parentId: parent.id, index } }
-  })
 }
