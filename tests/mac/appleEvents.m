@@ -438,6 +438,7 @@ static napi_value browserQuestion(napi_env env, napi_callback_info info) {
   }
   if (napi_get_value_string_utf8(env, arg, command, sizeof command, NULL) != napi_ok) return result;
   NSString *action = [NSString stringWithUTF8String:command];
+  NSLog(@"Tester ready for %@", action);
   lastQuestion = nil;
   __block int attempts = 0;
   NSTimer *timer = [NSTimer timerWithTimeInterval:0.03 repeats:YES block:^(NSTimer *timer) {
@@ -449,6 +450,7 @@ static napi_value browserQuestion(napi_env env, napi_callback_info info) {
         break;
       }
     }
+    if (attempts == 1 || attempts == 75 || attempts == 151) NSLog(@"Trial %d visible %d key %d modal %@", attempts, sheet != nil, sheet.isKeyWindow, NSApp.modalWindow.identifier);
     if (!sheet || !sheet.isKeyWindow) {
       if (attempts > 150) {
         [timer invalidate];
@@ -477,6 +479,7 @@ static napi_value browserQuestion(napi_env env, napi_callback_info info) {
       @"attached": sheet.sheetParent ? @YES : @NO, @"scroll": scroll ? @YES : @NO,
       @"fits": sheet.frame.size.height < sheet.screen.visibleFrame.size.height ? @YES : @NO
     };
+    NSLog(@"Clicking %@ (%@)", action, sheet.title);
     if (checkbox) [checkbox performClick:nil];
     if (choice) [choice performClick:nil];
     else if ([action isEqualToString:@"Return"] || [action isEqualToString:@"Escape"]) {

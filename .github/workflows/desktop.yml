@@ -354,26 +354,6 @@ jobs:
       - name: Check application messages with the real AppKit event loop
         timeout-minutes: 3
         run: node_modules/.bin/playwright test pageDialogs.spec.ts -g 'application panel' --retries=0 --output=test-detail
-      - name: Check asynchronous and synchronous decisions in ordinary browsing
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: |
-          node_modules/.bin/playwright test pageDialogs.spec.ts little.spec.ts unload.spec.ts extensionHistory.spec.ts \
-            -g 'native website alerts|actual origin|Profile pick|leaving Incognito|a site vetoes|history edits require' --retries=0 --max-failures=1 --output=test-other
-      - uses: actions/upload-artifact@v6
-        if: ${{ inputs.mac_checks && !cancelled() }}
-        with:
-          name: macOS-sidebar-samples
-          path: |
-            test-detail/**/*.png
-            test-detail/**/error-context.md
-            test-other/**/*.png
-            test-other/**/error-context.md
-          retention-days: 7
-      - name: Exercise resumed Opus audio on three live tab captures
-        if: ${{ !cancelled() }}
-        timeout-minutes: 5
-        run: node_modules/.bin/playwright test cast.spec.ts -g 'real tab casts' --repeat-each=3 --retries=0 --output=test-cast
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.

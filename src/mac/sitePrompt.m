@@ -85,6 +85,7 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 @end
 @implementation ArcSitePanel
 - (void)finish:(NSModalResponse)result {
+  NSLog(@"Answer %ld attached=%d modal=%d", (long)result, self.sheetParent != nil, NSApp.modalWindow == self);
   if (self.sheetParent) [self.sheetParent endSheet:self returnCode:result];
   else if (NSApp.modalWindow == self) [NSApp stopModalWithCode:result];
 }
@@ -369,12 +370,14 @@ static napi_value browserMessage(napi_env env, napi_callback_info info) {
   BOOL scroll = detail.length > 240 ||
     [detail componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet].count > 5;
   ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
+  NSLog(@"Preparing browser panel sync=%d owner=%d",sync,owner!=nil);
   [question preparePanel:title detail:scroll ? nil : detail area:scroll ? responseArea(detail, nil) : nil
                    field:nil suppression:suppression action:buttons[accept]
                   cancel:buttons.count == 2 ? buttons[cancel] : nil
             preferCancel:preferred == cancel warning:[options[@"type"] isEqual:@"warning"]];
   NSWindow *sheet = question.sheet;
   sheet.identifier = @"ArcBrowserMessage";
+  NSLog(@"Browser panel ready");
   if (sync) {
     // Match AppKit's attached-sheet run loop for synchronous callbacks.
     // The target of a button is weak, so retain it through the modal loop.
@@ -382,12 +385,17 @@ static napi_value browserMessage(napi_env env, napi_callback_info info) {
     if (owner) {
       [owner beginSheet:sheet completionHandler:^(NSModalResponse code) {
         result = code;
+        NSLog(@"Stopped attached sheet");
         [NSApp stopModal];
       }];
+      NSLog(@"Running attached modal");
       [NSApp runModalForWindow:owner];
+      NSLog(@"Attached modal completed");
     } else {
       [sheet center];
+      NSLog(@"Running unattached modal");
       result = [NSApp runModalForWindow:sheet];
+      NSLog(@"Unattached modal completed");
       [sheet orderOut:nil];
     }
     napi_value response;
@@ -405,6 +413,7 @@ static napi_value browserMessage(napi_env env, napi_callback_info info) {
                                       (void *)completion, finishBrowserMessage, &reply) != napi_ok) return fallback;
   [owner beginSheet:sheet completionHandler:^(NSModalResponse result) {
     int index = result == NSAlertFirstButtonReturn ? accept : cancel;
+    NSLog(@"Async sheet completed");
     BOOL checked = question.silence.state == NSControlStateValueOn;
     void *payload = (void *)CFBridgingRetain(@[@(index), @(checked)]);
     if (napi_call_threadsafe_function(reply, payload, napi_tsfn_nonblocking) != napi_ok)
