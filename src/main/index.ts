@@ -301,7 +301,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   const window = desktopFrame(
     {
       ...(cursor
-        ? littleBounds(db, cursor)
+        ? littleBounds(db, cursor, !options.url)
         : welcome
           ? welcomeBounds()
           : (reopen?.frame ?? bounds(options))),
@@ -313,7 +313,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
           ? littleMinimum.width
           : 590,
       minHeight: settings ? 490 : little ? littleMinimum.height : 360,
-      resizable: !settings,
+      resizable: !settings && !(little && !options.url),
       minimizable: !settings,
       maximizable: !settings,
       title: settings ? 'Arc Settings' : little ? 'Little Arc' : 'Arc Rebuilt',

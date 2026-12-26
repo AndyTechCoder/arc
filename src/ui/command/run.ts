@@ -145,7 +145,7 @@ export function runResult(
     case 'tab':
       if (shouldKeep) openURL(result.page.url, { title: result.title, background: true })
       else if (split && tab) joinTabs(tab.id, result.id, axis, bar.before, undefined, result.page.id)
-      else if (bar.destination || state.little)
+      else if (bar.destination || state.options.mode === 'little')
         openURL(result.page.url, { destination: bar.destination, title: result.title })
       else focusTab(result.id, result.page.id, result.spaceId, 'command')
       break

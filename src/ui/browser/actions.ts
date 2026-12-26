@@ -107,7 +107,12 @@ export function settings(section = 'Account') {
 }
 
 export function library(section: LibrarySection) {
-  if (get().options.mode === 'little' || get().options.mode === 'settings') {
+  const mode = get().options.mode
+  if (section === 'history' && mode === 'little') {
+    openURL('arc://history')
+    return
+  }
+  if (mode === 'little' || mode === 'settings' || (mode === 'incognito' && section === 'history')) {
     void request('command', { id: section })
     return
   }

@@ -134,7 +134,10 @@ test('review closed Arc tabs by Space and Profile before loading any website', a
     const rows = d.page.locator('.library-row')
     await expect(rows).toHaveCount(1)
     await expect(rows).toContainText('Museum tickets')
-    await rows.locator('.row-info').click()
+    // A title click now previews the live site. The arrow restores in the
+    // background without waking an imported address.
+    await rows.hover()
+    await rows.getByRole('button', { name: 'Restore Tab' }).click()
     await expect(rows).toHaveCount(0)
     const button = d.page.getByRole('button', { name: 'Tab restored to Personal. Click to view.' })
     await expect(button).toBeVisible()

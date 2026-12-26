@@ -211,6 +211,7 @@ export function App() {
     held ? 'hold-sidebar' : '',
     state.focused ? '' : 'inactive',
     little ? 'little' : '',
+    little && !state.little && state.panel?.kind === 'bar' ? 'little-search' : '',
     state.options.mode === 'blank' ? 'standalone' : '',
     privatePalette ? 'private-palette' : '',
     settings ? 'settings' : '',

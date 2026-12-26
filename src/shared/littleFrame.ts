@@ -24,6 +24,33 @@ export function littleFrame(area: Rectangle, size?: Size | null) {
   }
 }
 
+// Empty Little Arc is the search card itself. Its native window is inset
+// from the usable top-right corner of the display under the pointer.
+export function littleSearchFrame(area: Rectangle) {
+  const x = Math.min(20, Math.max(0, area.width - 490))
+  const y = Math.min(20, Math.max(0, area.height - 329))
+  const width = Math.min(490, area.width - x)
+  return {
+    x: area.x + area.width - width - x,
+    y: area.y + y,
+    width,
+    height: Math.min(329, area.height - y),
+  }
+}
+
+// A moved search card supplies the same anchor. Keep as much of the
+// preferred size as fits, moving the anchor only to meet the minimum.
+export function expandedLittleFrame(area: Rectangle, card: Rectangle, size?: Size | null) {
+  const preferred = littleFrame(area, size)
+  const right = Math.min(
+    area.x + area.width,
+    Math.max(area.x + Math.min(area.width, littleMinimum.width), card.x + card.width),
+  )
+  const y = Math.max(area.y, Math.min(area.y + Math.max(0, area.height - littleMinimum.height), card.y))
+  const width = Math.min(right - area.x, preferred.width)
+  return { x: right - width, y, width, height: Math.min(area.y + area.height - y, preferred.height) }
+}
+
 // An opening transform never changes the page viewport. Keep its starting
 // rectangle inside the surface even for a pointer at a display edge.
 export function littleOrigin(frame: Rectangle, cursor: Point) {

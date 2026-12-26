@@ -447,7 +447,7 @@ export function openURL(
       !options.axis &&
       !options.background &&
       !options.destination &&
-      !state.little
+      state.options.mode !== 'little'
     ) {
       // Keep one utility tab per Space by default, with a separate subpage
       // history in each window. An explicit background or split open wins.

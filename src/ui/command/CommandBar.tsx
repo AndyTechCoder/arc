@@ -22,7 +22,7 @@ import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite } from '../../shared/search'
-import { current, dismiss, isMac, useUI } from '../store'
+import { current, dismiss, isMac, request, useUI } from '../store'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
 import { useSiteColor } from './useSiteColor'
@@ -193,8 +193,14 @@ export function CommandBar({ bar }: { bar: Bar }) {
     )
   )
   const list = useResultScroll(selected, results.length, notice, text, state.data.settings.animations)
+  const littleSearch = state.options.mode === 'little' && !state.little
   const showInfo =
-    !developer && !siteHint && !scope && !notice && !state.data.settings.suggestionsNoticeDismissed
+    !littleSearch &&
+    !developer &&
+    !siteHint &&
+    !scope &&
+    !notice &&
+    !state.data.settings.suggestionsNoticeDismissed
   useLayoutEffect(() => {
     // A newly shown WebContentsView can advance to the first window
     // button *after* React has focused the field. Keep initial native
@@ -402,7 +408,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0]), dark)
   const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
   const lilac = !theme.palette && theme.accent === '#6341cb'
-  const focus = standard || lilac ? (dark ? '#464ddb' : lilac ? '#b29de2' : '#8989fb') : tones.focus
+  const darkFocus = littleSearch ? '#423ec9' : '#464ddb'
+  const focus = standard || lilac ? (dark ? darkFocus : lilac ? '#b29de2' : '#8989fb') : tones.focus
   const hue = useSiteColor(profile.id, site ?? siteHint)
   const color = chat && dark ? '#64ab9c' : site && hue
   return (
@@ -452,7 +459,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 ) : location && (!value || value === initial) && page ? (
                   <Favicon {...page} size={16} />
                 ) : (
-                  <ResultIcon result={value ? top : undefined} size={16} field />
+                  <ResultIcon
+                    result={value ? top : undefined}
+                    size={16}
+                    field={!littleSearch || top?.kind !== 'history'}
+                  />
                 )}
               </div>
             )}
@@ -517,6 +528,15 @@ export function CommandBar({ bar }: { bar: Bar }) {
                     <kbd>Space</kbd>
                   </>
                 )}
+              </button>
+            )}
+            {littleSearch && (
+              <button
+                className="little-search-close"
+                aria-label="Close Little Arc"
+                onClick={() => void request('window', 'close')}
+              >
+                <X size={16} strokeWidth={2.2} />
               </button>
             )}
             {showInfo && (
