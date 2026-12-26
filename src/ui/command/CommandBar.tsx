@@ -157,6 +157,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const [hovered, hover] = useState<number>()
+  const pointer = useRef<{ x: number; y: number }>(undefined)
   useLayoutEffect(() => {
     setIndex(0)
     pick(undefined)
@@ -668,7 +669,20 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       : undefined
                   }
                   onMouseMove={(e) => {
-                    if ((e.movementX || e.movementY) && hovered !== i) hover(i)
+                    // AppKit sometimes reports zero deltas on the first
+                    // event entering a window. An actual position change
+                    // still counts. Ignore rows moving under a resting mouse.
+                    const last = pointer.current
+                    pointer.current = { x: e.clientX, y: e.clientY }
+                    if (
+                      (!last ||
+                        e.clientX !== last.x ||
+                        e.clientY !== last.y ||
+                        e.movementX ||
+                        e.movementY) &&
+                      hovered !== i
+                    )
+                      hover(i)
                   }}
                   onClick={(e) => run(result, e.metaKey || e.ctrlKey)}
                 >

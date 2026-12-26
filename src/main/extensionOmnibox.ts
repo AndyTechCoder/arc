@@ -112,16 +112,58 @@ export function bindExtensionOmnibox(ses: Session, library: LibraryDB, profileId
     const { id, key } = start
     if (!router || start.profileId !== profileId || !matches(ses.extensions.getExtension(id), start))
       return false
-    const event = (name: string, ...args: unknown[]) => router.sendEvent(id, 'omnibox.' + name, ...args)
+    // On a cold launch the extension can be listed before the worker
+    // has registered its first listener. The host drops unobserved
+    // events. Hold this scope's first edits until the worker subscribes.
+    const subscribed = () =>
+      ['onInputChanged', 'onInputEntered'].some((name) =>
+        router.listeners
+          .get('omnibox.' + name)
+          ?.some((listener) => listener.type === 'service-worker' && listener.extensionId === id),
+      )
+    const worker = ses.extensions.getExtension(id)?.manifest.background?.service_worker
+    let pending: { name: string; args: unknown[] }[] | undefined =
+      worker && !subscribed() ? [] : undefined
+    let retry: ReturnType<typeof setTimeout> | undefined
+    const discard = () => {
+      clearTimeout(retry)
+      pending = undefined
+    }
+    const event = (name: string, ...args: unknown[]) => {
+      if (!pending) return router.sendEvent(id, 'omnibox.' + name, ...args)
+      if (name === 'onInputCancelled') return discard()
+      if (pending.length >= 64 && name === 'onInputChanged') pending.splice(2, 1)
+      pending.push({ name, args })
+    }
+    function wake() {
+      if (!pending) return
+      const end = Date.now() + 3200
+      const check = () => {
+        if (!pending) return
+        if (view.isDestroyed() || !live(flow)) return discard()
+        if (!subscribed() && Date.now() < end) {
+          retry = setTimeout(check, 32)
+          return
+        }
+        const buffered = pending
+        discard()
+        for (const entry of buffered) event(entry.name, ...entry.args)
+      }
+      // This call can race the initial worker registration. The host
+      // starts newly enabled workers too. Wait for their listener IPC.
+      void ses.serviceWorkers.startWorkerForScope('chrome-extension://' + id + '/').catch(() => {})
+      check()
+    }
     const view = ctx.window.webContents
     const disconnected = () => stop()
-    function stop(notify = true) {
+    function stop(notify = true, submitted = false) {
       if (!active.delete(flow)) return
       windows.delete(ctx)
       view.off('destroyed', disconnected)
       view.off('render-process-gone', disconnected)
       view.off('did-start-navigation', disconnected)
       if (notify && matches(ses.extensions.getExtension(id), start)) event('onInputCancelled')
+      if (!submitted) discard()
     }
     const flow: Flow = {
       ctx,
@@ -168,7 +210,7 @@ export function bindExtensionOmnibox(ses: Session, library: LibraryDB, profileId
             ? flow.text
             : flow.rows.find((row) => row.content === input.content)?.content
         if (!content?.trim()) return false
-        stop(false)
+        stop(false, true)
         event('onInputEntered', content, input.disposition)
         return true
       },
@@ -182,6 +224,7 @@ export function bindExtensionOmnibox(ses: Session, library: LibraryDB, profileId
     if (saved && matches(ses.extensions.getExtension(id), saved))
       send(ctx, 'keywordUpdate', { key, op: 'default', runs: saved.runs })
     event('onInputStarted')
+    wake()
     return true
   }
   ses.extensions.on('extension-unloaded', (_, ext) => {

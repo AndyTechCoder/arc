@@ -25,7 +25,12 @@ async function options(d: Desktop, profileId: string, id: string) {
   return page
 }
 
-async function install(d: Desktop, keyword: string | undefined = 'museum', name = 'Art index') {
+async function install(
+  d: Desktop,
+  keyword: string | undefined = 'museum',
+  name = 'Art index',
+  slow = false,
+) {
   const profileId = (await d.snapshot()).profiles[0].id
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
@@ -47,8 +52,8 @@ async function install(d: Desktop, keyword: string | undefined = 'museum', name 
     join(dir, 'worker.js'),
     [
       'const api=chrome.omnibox, events=[]',
-      'let later',
-      'if(api){',
+      'let later,opened',
+      'function register(){if(!api)return',
       ' api.onInputStarted.addListener(()=>events.push(["start"]))',
       ' api.onInputChanged.addListener((text,suggest)=>{',
       '   events.push(["change",text])',
@@ -63,13 +68,15 @@ async function install(d: Desktop, keyword: string | undefined = 'museum', name 
       '   events.push(["enter",value,mode])',
       '   if(value==="postcard")chrome.tabs.create({url:' +
         JSON.stringify(d.url + 'postcard') +
-        ',active:mode!=="newBackgroundTab"})',
+        ',active:mode!=="newBackgroundTab"}).then(t=>{opened=t.id})',
       ' })',
       ' api.onInputCancelled.addListener(()=>events.push(["cancel"]))',
       ' api.onDeleteSuggestion.addListener(value=>events.push(["delete",value]))',
       '}',
+      slow ? 'setTimeout(register, 1500)' : 'register()',
       'chrome.runtime.onMessage.addListener((message,_,reply)=>{',
       ' if(message==="events"){ reply({events,available:!!api}); return }',
+      ' if(message==="opened"){ reply(opened||null);return }',
       ' api.setDefaultSuggestion({description:"Search for <match>%s</match> on paper"},()=>reply(chrome.runtime.lastError?.message||"ok"))',
       ' return true',
       '})',
@@ -177,6 +184,7 @@ test('keyword deletion, cancellation, address edits and background submissions u
   await field.press('ArrowDown')
   await field.press(mod + '+Enter')
   await expect.poll(() => events(page)).toContainEqual(['enter', 'postcard', 'newBackgroundTab'])
+  await expect.poll(() => page.evaluate(() => chrome.runtime.sendMessage('opened'))).toBeGreaterThan(0)
   await expect(field).toHaveValue('')
   await expect(p.locator('.command .scope')).toBeVisible()
   await expect.poll(() => d.guest('document.title')).toBe('Hotel de Russie')
@@ -296,6 +304,26 @@ test('a keyword worker accepts the first query after a cold launch without openi
   await expect(d.page.locator('.command .scope')).toHaveCount(0)
   await expect(field).toHaveValue('')
   await field.fill('a private search')
+  await field.press('Escape')
+  const page = await options(d, profileId, id)
+  await expect
+    .poll(() => events(page))
+    .toEqual([['start'], ['change', ''], ['change', 'brush'], ['cancel']])
+})
+
+test('a late keyword worker receives the changes that arrived during registration in order', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { profileId, id } = await install(d, 'museum', 'Art index', true)
+  await d.restart()
+  const field = await open(d)
+  await field.fill('brush')
+  await expect(d.page.locator('.command .result')).toHaveText([
+    'brush',
+    'Rome at the museum',
+    'Art & design',
+  ])
   await field.press('Escape')
   const page = await options(d, profileId, id)
   await expect

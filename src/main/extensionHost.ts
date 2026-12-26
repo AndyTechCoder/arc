@@ -55,6 +55,7 @@ export function extensionHost(ses: Session) {
       }
       router: {
         handlers: Map<string, { callback: Handler; extensionContext: boolean; allowRemote: boolean }>
+        listeners: Map<string, { type: 'frame' | 'service-worker'; extensionId: string }[]>
         handle(
           name: string,
           callback: (event: ExtensionCaller, ...args: unknown[]) => unknown,
