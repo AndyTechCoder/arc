@@ -17,7 +17,7 @@ export type Tint = Pick<
 
 export function tintFor(b?: Boost): Tint | undefined {
   if (
-    !b?.enabled ||
+    !b ||
     (!b.invert &&
       b.strength === undefined &&
       b.brightness === 100 &&

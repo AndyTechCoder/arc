@@ -16,6 +16,7 @@ import { NetworkError } from './NetworkError'
 import { bookmark } from '../../shared/workspace'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
+import { visualBoost } from './boost'
 import { activeBoost, tintFor } from '../../shared/boost'
 import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
 import type { Boost, ID } from '../../shared/types'
@@ -38,7 +39,7 @@ import { pressingRow } from '../sidebar/press'
 import { changeActivePage, guestAction, handleLink, openDocument } from './navigation'
 
 function boostStyle(boost?: Boost) {
-  if (!boost?.enabled) return ''
+  if (!boost) return ''
   const rules: string[] = []
   if (boost.font)
     rules.push(
@@ -410,6 +411,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   const settings = useUI((s) => s.data.settings)
   const profile = useUI((s) => s.data.profiles.find((p) => p.id === s.awake[id]?.profileId))
   const boost = useUI((s) => page && activeBoost(s.data, profile?.id, page.url))
+  const design = useUI((s) => page && visualBoost(s, profile?.id, page))
   // A tab can return to this window with a new WebContents before it has
   // committed a document. Keep DOM readiness tied to the actual element.
   const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()
@@ -707,8 +709,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     if (doc && doc.view === liveViews.get(id)) void doc.view.send('site-palette', sheet).catch(() => {})
   }, [doc, id, sheet])
 
-  const tint = tintFor(boost)
-  const textSize = boost?.size ?? 100
+  const tint = tintFor(design)
+  const textSize = design?.size ?? 100
   useEffect(() => {
     const view = liveViews.get(id)
     if (view && doc?.view === view) void view.send('tint', tint, textSize).catch(() => {})
@@ -724,7 +726,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     tint?.invert,
     textSize,
   ])
-  const css = boostStyle(boost)
+  const css = boostStyle(design)
   useEffect(() => {
     const view = liveViews.get(id)
     if (!view || doc?.view !== view) return

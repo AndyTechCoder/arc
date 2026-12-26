@@ -126,15 +126,19 @@ export function BoostCode({
         )}
         {confirm && (
           <div className="script-permission">
-            <h3>Run this script on {origin}?</h3>
+            <h3>
+              {b.enabled ? 'Run this script on ' : 'Save this script for '}
+              {origin}?
+            </h3>
             <p>
               JavaScript can read or change anything you see on this site. Only run code you trust. Your
               script is stored on this device.
+              {!b.enabled && ' It can run when you turn this Boost back on.'}
             </p>
             <div>
               <button onClick={() => ask(false)}>Cancel</button>
               <button onClick={apply} className="primary">
-                Save and Run
+                {b.enabled ? 'Save and Run' : 'Save for Later'}
               </button>
             </div>
           </div>
