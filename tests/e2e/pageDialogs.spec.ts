@@ -248,7 +248,7 @@ if (process.platform === 'darwin') {
         const local = process.getBuiltinModule('node:module')!.createRequire(driver)
         const { browserQuestion } = local(driver)
         const binding = Object.values(local.cache).find((m) =>
-          m?.filename.endsWith('/window.node'),
+          m?.filename?.endsWith('/window.node'),
         )?.exports
         if (!binding?.browserMessage) throw Error('Mac application questions are unavailable')
         async function run(
