@@ -1,9 +1,9 @@
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
-import { asAddress, isShareURL, navigateTo, routedSpace } from '../../shared/urls'
+import { asAddress, isShareURL, navigateTo, routeFor } from '../../shared/urls'
 import type { SiteSearch } from '../../shared/types'
-import { current, get, present, request, update } from '../store'
+import { current, get, notifyError, present, request, update } from '../store'
 import { copyText, execute } from '../browser/actions'
 import {
   focusSpace,
@@ -43,13 +43,25 @@ export function runResult(
     !background
       ? asAddress(text)
       : null
-  const routed =
+  const route =
     typed &&
     (force ||
       !result ||
       ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
-      ? routedSpace(state.data, typed)
+      ? routeFor(typed, state.data.settings.routes)
       : undefined
+  if (typed && route === 'little') {
+    present()
+    void request('openWindow', {
+      mode: 'little',
+      url: typed,
+      spaceId: state.spaceId,
+      profileId: profile.id,
+    }).catch(notifyError)
+    return
+  }
+  const routed =
+    route && route !== 'current' ? state.data.spaces.find((space) => space.id === route) : undefined
   const options = {
     background: shouldKeep,
     replace: bar.mode === 'location' && !shouldKeep,

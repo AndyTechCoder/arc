@@ -14,12 +14,67 @@ import {
 } from '../shared/standalone'
 import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
 import { localFile } from '../shared/localFile'
-import { documentURL, internalURL } from '../shared/urls'
+import { documentURL, internalURL, routeFor } from '../shared/urls'
+import { archivePatches, readArchive } from '../shared/archivePatches'
 import { canMovePage, stagePages } from './ownership'
-import { broadcast, send, type WindowContext } from './windows'
+import { broadcast, send, windows, type WindowContext } from './windows'
 import { previewTransfer, readDestination, windowUnderDrag } from './tabTransferTarget'
 
 type Open = (options: WindowOptions) => WindowContext
+
+// The menu can ask for a particular archive entry, never for a page ID
+// to take over. Recover its navigation stack only in its original Profile.
+export function restoreLittle(source: WindowContext, id: string, open: Open) {
+  const { store } = source
+  if (source.options.mode !== 'browser' || source.window.isDestroyed()) return null
+  const space = store.data.spaces.find((space) => space.id === source.state.spaceId)
+  const entry = store.data.archive.find((a) => a.id === id)
+  const page = entry?.tab.pages[0]
+  if (
+    !space ||
+    !entry ||
+    !page ||
+    entry.profileId !== space.profileId ||
+    entry.tab.pages.length !== 1 ||
+    findPage(store.data, page.id) ||
+    routeFor(page.url, store.data.settings.routes) !== 'little'
+  )
+    return null
+
+  const [next, edits] = produceWithPatches(store.data, (data) => {
+    data.archive = readArchive(data).filter((row) => row.id !== id)
+  })
+  const patches = archivePatches(store.data, next, edits)
+  const revision = store.revision
+  const target = open({ mode: 'little', profileId: space.profileId, spaceId: space.id, url: page.url })
+  if (target.window.isDestroyed()) return null
+  if (store.commit(revision, patches)) {
+    target.promoted = true
+    target.window.destroy()
+    return null
+  }
+  target.restoredLittle = { pageId: page.id, source: source.window.webContents.id }
+  // The new renderer has not bootstrapped yet and will read the new snapshot.
+  broadcast(store, 'patch', { revision: store.revision, patches }, target)
+  return target.window.webContents.id
+}
+
+export function focusRestoredLittle(source: WindowContext, id: number) {
+  const target = windows.get(id)
+  if (
+    !target ||
+    target.store !== source.store ||
+    target.options.mode !== 'little' ||
+    target.restoredLittle?.source !== source.window.webContents.id ||
+    target.window.isDestroyed() ||
+    target.promoted
+  )
+    return false
+  if (target.window.isMinimized()) target.window.restore()
+  target.window.show()
+  target.window.focus()
+  return true
+}
 
 export async function promoteLittle(
   source: WindowContext,

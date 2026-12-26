@@ -22,7 +22,7 @@ import { pageLabel } from './tabTitles'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
 import { THEMES, cloneTheme, incognitoBase } from './themes'
-import { displayURL, internalURL, documentURL } from './urls'
+import { displayURL, internalURL, documentURL, webURL } from './urls'
 
 export const uid = () => crypto.randomUUID() as ID
 export const MAX_FAVORITES = 12
@@ -669,16 +669,27 @@ export function restore(
   entryId: ID,
   target?: ID,
   source: 'reopen' | 'library' = 'reopen',
+  approvedProfile?: ID,
 ) {
   const archive = readArchive(data)
   const entryIndex = archive.findIndex((a) => a.id === entryId)
   if (entryIndex === -1) return
   const { tab: saved, from, profileId } = archive[entryIndex]
+  const requested = data.spaces.find((space) => space.id === target)
   const space =
-    data.spaces.find((s) => s.id === (target ?? from.spaceId) && s.profileId === profileId) ??
+    requested ??
+    data.spaces.find((s) => s.id === from.spaceId && s.profileId === profileId) ??
     data.spaces.find((s) => s.profileId === profileId)
   if (!space) return
-  const pos = { ...from, spaceId: space.id }
+  const changing = space.profileId !== profileId
+  if (
+    changing &&
+    (source !== 'library' ||
+      space.profileId !== approvedProfile ||
+      saved.pages.some((p) => !webURL(p.url)))
+  )
+    return
+  const pos: Position = changing ? { spaceId: space.id, zone: 'today' } : { ...from, spaceId: space.id }
   if (pos.folderId && locate(data, pos.folderId)?.spaceId !== space.id) delete pos.folderId
   if (!pos.folderId && (source === 'library' || from.spaceId !== space.id || from.folderId)) {
     delete pos.index
@@ -686,7 +697,20 @@ export function restore(
   }
   // A second restore in one transaction can select an immutable row from
   // the original array. Only the restored tab and its pages need a copy.
-  const tab = reopenedTab(saved)
+  let tab: Tab
+  if (changing) {
+    // Restore only the addresses with fresh page identities. Keep pane
+    // geometry without carrying across navigation, metadata or page state.
+    const active = saved.pages.findIndex((p) => p.id === saved.activePage)
+    const pages = saved.pages.map((p) => pageFor(p.url))
+    tab = {
+      ...tabFor(pages[0]),
+      pages,
+      activePage: pages[Math.max(active, 0)].id,
+      weights: [...saved.weights],
+      axis: saved.axis,
+    }
+  } else tab = reopenedTab(saved)
   if (data.items[tab.id] || !insert(data, tab, pos)) return
   if (pos.zone === 'today') {
     tab.restoredFrom = entryId

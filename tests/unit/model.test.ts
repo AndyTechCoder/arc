@@ -304,3 +304,55 @@ test('page ownership is valid both in a frozen workspace and during edits which 
   assert.equal(findPage(apart, page), undefined)
   validateWorkspace(apart)
 })
+
+test('Archive falls back to the source Space when a routing destination has gone away', () => {
+  const data = createWorkspace()
+  const work = data.spaces[1]
+  const tab = openTab(data, 'https://museum.example/', { spaceId: work.id, zone: 'today' })
+  closeItem(data, tab.id, work.id)
+  assert.equal(restore(data, data.archive[0].id, 'deleted', 'library'), tab.id)
+  assert.equal(work.today[0], tab.id)
+  validateWorkspace(data)
+})
+
+test('cross-Profile Archive Restore requires matching approval and carries only URLs and pane layout', () => {
+  const data = createWorkspace()
+  const [home, work] = data.spaces
+  const office = newProfile('Office')
+  data.profiles.push(office)
+  work.profileId = office.id
+  const tab = openTab(
+    data,
+    'https://museum.example/',
+    { spaceId: home.id, zone: 'today' },
+    'Private name',
+  )
+  const second = openTab(data, 'https://garden.example/', { spaceId: home.id, zone: 'today' })
+  const savedPage = second.pages[0]
+  assert.ok(combine(data, tab.id, second.id, 'vertical', false, home.id))
+  tab.weights = [0.4, 0.6]
+  tab.axis = 'vertical'
+  tab.activePage = savedPage.id
+  tab.name = 'Research'
+  savedPage.zoom = 1.5
+  savedPage.favicon = 'https://garden.example/private.png'
+  closeItem(data, tab.id, home.id)
+  const ticket = data.archive[0].id
+  for (const approval of [undefined, home.profileId]) {
+    assert.equal(restore(data, ticket, work.id, 'library', approval), undefined)
+    assert.equal(data.archive[0].id, ticket)
+  }
+  const id = restore(data, ticket, work.id, 'library', office.id)!
+  const fresh = tabById(data, id)!
+  assert.notEqual(fresh.id, tab.id)
+  assert.equal(fresh.name, undefined)
+  assert.equal(fresh.axis, 'vertical')
+  assert.deepEqual(fresh.weights, [0.4, 0.6])
+  assert.equal(activePage(fresh).url, savedPage.url)
+  assert.notEqual(activePage(fresh).id, savedPage.id)
+  assert.equal(activePage(fresh).zoom, undefined)
+  assert.equal(activePage(fresh).favicon, undefined)
+  assert.equal(work.today[0], id)
+  assert.equal(data.archive.length, 0)
+  validateWorkspace(data)
+})

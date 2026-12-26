@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, uid } from '../../src/shared/workspace'
 import { test, expect, mod, primary, type Desktop } from './browser'
+import { focusNativeWindow } from './nativeMenu'
 
 async function routes(d: Desktop, separate = false) {
   const data = createWorkspace()
@@ -45,17 +46,32 @@ test('a typed new-tab address follows the first named Space rule and ignores the
   await d.ready('Hotel de Russie')
   const p = d.page
   await expect(p.locator('.space-name')).toHaveText('Personal')
-  for (const suffix of ['#here', '#little']) {
-    await p.keyboard.press(mod + '+t')
-    await d.enter(d.url + 'next' + suffix)
-    await expect(p.locator('.space-name')).toHaveText('Personal')
-    await expect.poll(async () => (await today(d))[0][0]).toBe('next' + suffix)
-  }
+  await p.keyboard.press(mod + '+t')
+  await d.enter(d.url + 'next#here')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  await expect.poll(async () => (await today(d))[0][0]).toBe('next#here')
+  await d.ready('Italian Gardens')
+  await p.keyboard.press(mod + '+t')
+  const arriving = d.app.waitForEvent('window')
+  await d.enter(d.url + 'next#little')
+  d.page = await arriving
+  await expect(d.page.locator('.little-toolbar')).toBeVisible()
+  expect(
+    await d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).options),
+  ).toMatchObject({ mode: 'little', url: d.url + 'next#little' })
+  await d.ready('Italian Gardens')
+  expect(await d.guest('location.hash')).toBe('#little')
+  const little = d.page
+  await d.guestKey('W', [primary])
+  await expect.poll(() => little.isClosed()).toBe(true)
+  d.page = p
+  await focusNativeWindow(d, p)
+  await expect(p.locator('.space-name')).toHaveText('Personal')
   await p.keyboard.press(mod + '+t')
   await d.enter(d.url.slice(7) + 'next')
   await d.ready('Italian Gardens')
   await expect(p.locator('.space-name')).toHaveText('Work')
-  await expect.poll(() => today(d)).toEqual([['next#little', 'next#here', ''], ['next']])
+  await expect.poll(() => today(d)).toEqual([['next#here', ''], ['next']])
 })
 
 test('location edits and background addresses do not move a document to another Space', async ({

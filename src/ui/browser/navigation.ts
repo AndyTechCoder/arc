@@ -1288,9 +1288,64 @@ export async function restoreEntry(entryId?: ID) {
     (current().profile.id !== profile || !get().data.archive.some((a) => a.id === entry.id))
   )
     return
-  const route = routeFor(activePage(entry.tab).url, state.data.settings.routes)
+  const address = activePage(entry.tab).url
+  const route = routeFor(address, state.data.settings.routes)
+  // Little Arc can host a single document. Keep a split together in its
+  // Space so restoring one URL never silently discards adjacent panes.
+  if (entryId && route === 'little' && entry.tab.pages.length === 1) {
+    try {
+      const window = await request('restoreLittle', entryId)
+      if (window === null) return toast('Unable to restore this tab.')
+      showToast({
+        message: 'Tab restored to Little Arc. Click to view.',
+        action: () => {
+          void request('focusRestoredLittle', window)
+            .then((focused) => {
+              if (!focused) toast('That Little Arc window has closed.')
+            })
+            .catch(notifyError)
+        },
+      })
+    } catch (error) {
+      notifyError(error)
+    }
+    return
+  }
+  const target = state.data.spaces.find(
+    (space) => space.id === (route === 'current' ? state.spaceId : route),
+  )
+  const crossing = entryId && target && target.profileId !== profile ? target : undefined
+  const valid = () => {
+    const next = get()
+    return (
+      current(next).profile.id === profile &&
+      next.data.archive.find((a) => a.id === entry.id) === entry &&
+      (!crossing ||
+        (routeFor(address, next.data.settings.routes) === crossing.id &&
+          next.data.spaces.some(
+            (space) =>
+              space.id === crossing.id &&
+              space.profileId === crossing.profileId &&
+              space.name === crossing.name,
+          )))
+    )
+  }
+  let suppress = false
+  if (crossing) {
+    if (entry.tab.pages.some((page) => !webURL(page.url)))
+      return toast('Open local pages again in the destination Profile.')
+    try {
+      const choice = await request('confirmProfileMove', { name: crossing.name, count: 1 })
+      if (choice === 'cancel' || !valid()) return
+      suppress = choice === 'suppress'
+    } catch (error) {
+      notifyError(error)
+      return
+    }
+  }
   let restored: ID | undefined
-  organize('Restore Tab', (s) => {
+  organize(crossing ? irreversible : 'Restore Tab', (s) => {
+    if (!valid()) return
     hidePanel(s)
     if (restorePeek) {
       s.data.archive = readArchive(s.data).filter((a) => a.id !== entry.id)
@@ -1310,9 +1365,11 @@ export async function restoreEntry(entryId?: ID) {
       const id = restore(
         s.data,
         entry.id,
-        route === 'current' ? s.spaceId : route === 'little' ? undefined : route,
+        crossing || target?.profileId === profile ? target?.id : undefined,
         entryId ? 'library' : 'reopen',
+        crossing?.profileId,
       )
+      if (id && suppress) s.data.settings.warnBeforeProfileMove = false
       if (entryId) restored = id
       else if (id) selectInWindow(s, id, s.data.lastSpaceId)
     }

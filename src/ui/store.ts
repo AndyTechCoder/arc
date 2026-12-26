@@ -861,7 +861,13 @@ export function init(boot: Bootstrap) {
     edge: false,
     intro: !data.onboarded && options.mode === 'browser',
     settingsSection: options.section ?? 'Account',
-    little: options.mode === 'little' && options.url ? pageFor(options.url) : undefined,
+    little:
+      options.mode === 'little' && options.url
+        ? {
+            ...pageFor(options.url),
+            ...(boot.restoredPageId && { id: boot.restoredPageId }),
+          }
+        : undefined,
     panel:
       (options.mode === 'little' || options.mode === 'incognito') && !options.url
         ? { kind: 'bar', mode: 'new' }

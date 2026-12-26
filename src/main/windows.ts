@@ -18,6 +18,7 @@ export interface WindowContext {
   sharedTab?: boolean
   promoted?: boolean
   littleTarget?: string
+  restoredLittle?: { pageId: string; source: number }
   littleAffinity?: boolean
   lastFocus?: number
   ready: boolean

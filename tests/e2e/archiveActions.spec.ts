@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, newSpace, pageFor, tabFor } from '../../src/shared/workspace'
 import { expect, test, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
 
 async function archives(d: Desktop, routed = false) {
   await d.shutdown()
@@ -18,6 +18,13 @@ async function archives(d: Desktop, routed = false) {
     ]
   const privateSpace = newSpace('Studio', office.id)
   data.spaces.push(privateSpace)
+  if (routed)
+    data.settings.routes.push(
+      { id: 'work-route', match: 'endsWith', pattern: '?archive=0', target: data.spaces[1].id },
+      { id: 'studio-route', match: 'endsWith', pattern: '?archive=1', target: privateSpace.id },
+      { id: 'little-route', match: 'endsWith', pattern: '?archive=2', target: 'little' },
+      { id: 'reading-route', match: 'endsWith', pattern: 'elsewhere', target: 'little' },
+    )
   const reasons = ['closed', 'auto', 'little', 'closed'] as const
   data.archive = reasons.map((reason, i) => {
     const from = i === 3 ? privateSpace : home
@@ -169,11 +176,90 @@ test('Reopen Closed Tab skips Little Arc entries and keeps them available in the
   await d.guestKey('W', [primary])
   await expect.poll(() => little.isClosed()).toBe(true)
   d.page = main
-  await d.waitForWindowFocus(main)
+  await focusNativeWindow(d, main)
   await expect.poll(async () => (await d.snapshot()).archive[0].reason).toBe('little')
   await main.keyboard.press((primary === 'meta' ? 'Meta' : 'Control') + '+Shift+t')
   await d.ready('Around Rome')
   expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url + 'next')
   await main.getByLabel('Library', { exact: true }).click()
   await expect(main.locator('.library-row').first()).toContainText('Italian Gardens')
+})
+
+test('Restore uses the explicit Space rule and asks before the address enters a different Profile', async ({
+  desktop: d,
+}) => {
+  await archives(d, true)
+  const p = d.page
+  const by = (name: string) => p.getByRole('button', { name, exact: true })
+  const { archive } = await d.snapshot()
+  await by('Library').click()
+  const restore = async (title: string) => {
+    const row = p.locator('.library-row').filter({ hasText: title })
+    await row.hover()
+    await row.getByRole('button', { name: 'Restore Tab' }).click()
+  }
+  await restore('Rome')
+  await expect(by('Tab restored to Work. Click to view.')).toBeVisible()
+  await expect(p.getByLabel('Search Archive')).toBeVisible()
+  expect((await d.snapshot()).spaces[1].today).toEqual([archive[0].tab.id])
+  await restore('Auto')
+  const prompt = p.getByRole('dialog', { name: 'Move tab to Studio?' })
+  await expect(prompt).toBeVisible()
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
+  await expect(p.locator('.library-row')).toHaveCount(2)
+  expect((await d.snapshot()).spaces[2].today).toHaveLength(0)
+  await restore('Auto')
+  await expect(prompt).toBeVisible()
+  await p.keyboard.press('Enter')
+  const notice = by('Tab restored to Studio. Click to view.')
+  await expect(notice).toBeVisible()
+  const { spaces, items } = await d.snapshot()
+  const transferred = items[spaces[2].today[0]]
+  expect(transferred.id).not.toBe(archive[1].tab.id)
+  if (transferred.kind !== 'tab') throw Error('Expected tab')
+  expect(transferred.pages[0].url).toBe(archive[1].tab.pages[0].url)
+  expect(transferred.pages[0].id).not.toBe(archive[1].tab.pages[0].id)
+  await notice.click()
+  await expect(p.locator('.space-name')).toHaveText('Studio')
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.search')).toBe('?archive=1')
+})
+
+test('an Archive Restore into Little Arc retains Back history and its notice targets only the restored window', async ({
+  desktop: d,
+}) => {
+  await archives(d, true)
+  const main = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("location.assign('/elsewhere')")
+  await d.ready('Around Rome')
+  await d.guestKey('W', [primary])
+  await expect.poll(async () => (await d.snapshot()).archive.length).toBe(5)
+  const { archive } = await d.snapshot()
+  await main.getByLabel('Library', { exact: true }).click()
+  const arriving = d.app.waitForEvent('window')
+  const row = main.locator('.library-row').first()
+  await row.hover()
+  await row.getByRole('button', { name: 'Restore Tab' }).click()
+  const little = await arriving
+  d.page = little
+  await d.ready('Around Rome')
+  const info = await little.evaluate(() => window.arc.request('bootstrap', undefined))
+  expect(info.options.mode).toBe('little')
+  expect(info.restoredPageId).toBe(archive[0].tab.pages[0].id)
+  await expect(main.getByLabel('Search Archive')).toBeVisible()
+  await focusNativeWindow(d, main)
+  await main.getByRole('button', { name: 'Tab restored to Little Arc. Click to view.' }).click()
+  await d.waitForWindowFocus(little)
+  await d.guestKey('[', [primary])
+  await d.ready('Hotel de Russie')
+  const data = await d.snapshot()
+  expect(data.archive).toHaveLength(4)
+  expect(data.spaces[0].today).toHaveLength(0)
+  await d.guestKey('W', [primary])
+  await expect.poll(() => little.isClosed()).toBe(true)
+  d.page = main
+  await expect.poll(async () => (await d.snapshot()).archive[0].reason).toBe('little')
+  expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url)
 })

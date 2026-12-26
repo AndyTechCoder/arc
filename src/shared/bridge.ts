@@ -95,6 +95,7 @@ export interface BrowserInfo {
 }
 export interface Bootstrap extends Snapshot {
   options: WindowOptions
+  restoredPageId?: ID
   selected?: WindowSelections
   inactive?: boolean
   sharedTab?: boolean
@@ -363,6 +364,8 @@ export interface Requests {
   previews: [{ ids: ID[]; refreshVisible?: boolean }, Record<ID, string>]
   essentialShortcuts: [undefined, void]
   openWindow: [WindowOptions, void]
+  restoreLittle: [ID, number | null]
+  focusRestoredLittle: [number, boolean]
   sidebarLittle: [ID, void]
   resetPins: [{ spaceId: ID; tabId?: ID; pageId?: ID }, void]
   muteTabs: [{ profileId: ID; mute: boolean }, void]

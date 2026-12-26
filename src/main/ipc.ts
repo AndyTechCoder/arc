@@ -115,7 +115,7 @@ import {
 import { installed } from './extensions'
 import { nativeMenu, syncViewMenu, windowAction } from './menus'
 import { muteTabs, resetPins } from './tabBatch'
-import { promoteLittle, transferTabs } from './standalone'
+import { promoteLittle, restoreLittle, focusRestoredLittle, transferTabs } from './standalone'
 import { previewTransfer, confirmDrop } from './tabTransferTarget'
 import { changeLittleProfile, openSidebarLittle } from './littleProfile'
 import { showWelcome, hideWelcome } from './welcome'
@@ -233,6 +233,7 @@ export function serveIPC(
       return {
         ...ctx.store.snapshot(),
         options: ctx.options,
+        restoredPageId: ctx.restoredLittle?.pageId,
         layout: ctx.state.layout,
         selected: ctx.state.selected,
         inactive: ctx.inactive,
@@ -418,6 +419,8 @@ export function serveIPC(
       open(options)
     },
     promoteLittle: (ctx, options) => promoteLittle(ctx, options, main),
+    restoreLittle: (ctx, id) => restoreLittle(ctx, id, open),
+    focusRestoredLittle,
     littleProfile: changeLittleProfile,
     sidebarLittle: (ctx, pageId) => openSidebarLittle(ctx, pageId, open),
     command: (_ctx, { id }) => send(main(), 'command', id),
