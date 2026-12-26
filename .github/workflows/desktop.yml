@@ -66,15 +66,38 @@ jobs:
           exit 1
       - name: Install X11 capture and private desktop notification test tools
         run: |
-          if ! command -v import >/dev/null || ! command -v dbus-run-session >/dev/null || ! /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'; then
+          if ! command -v import >/dev/null || ! command -v xfwm4 >/dev/null || ! command -v xprop >/dev/null || ! command -v dbus-run-session >/dev/null || ! /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'; then
             sudo apt-get -o Acquire::Retries=3 update
-            sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y imagemagick dbus-daemon python3-gi gir1.2-glib-2.0 libnotify4
+            sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y imagemagick xfwm4 x11-utils dbus-daemon python3-gi gir1.2-glib-2.0 libnotify4
           fi
           import -version
           # Electron loads libnotify at runtime, separately from the D-Bus service.
           /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'
+      - run: npm run build
+        id: linux-build
+      # An unmanaged X display can revert the outer frame mid-transition
+      # while Chromium stays at display size. Run the entire windows suite
+      # with a real window manager, including minimize and reactivation.
+      - name: Exercise window controls on a managed virtual desktop
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -e <<'WINDOWS'
+          xfwm4 --compositor=off &
+          manager=$!
+          trap 'kill "$manager" || true' EXIT
+          for i in {1..100}; do
+            if xprop -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; then break; fi
+            sleep 0.1
+          done
+          xprop -root _NET_SUPPORTING_WM_CHECK | grep 'window id'
+          node_modules/.bin/playwright test windows.spec.ts --output=test-windows
+          WINDOWS
+        env:
+          ARC_TEST_VIRTUAL_SCREEN: '1'
+          ARC_TEST_WINDOW_MANAGER: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-windows
       - name: Test browser interactions on a virtual desktop
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' npm run test:e2e
+        if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --grep-invert 'windows\.spec\.ts'
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
@@ -95,6 +118,9 @@ jobs:
           path: |
             test-results/**/error-context.md
             test-results/**/*.png
+            test-windows/**/error-context.md
+            test-windows/**/*.png
+            playwright-windows/
             playwright-report/
           retention-days: 7
 
@@ -314,19 +340,19 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check media transitions, notifications, tab selection and Library interactions on Mac
+      - name: Check Peek hit testing, transfer permissions and modal sheets on Mac
         if: ${{ inputs.mac_checks }}
         env:
           ARC_TYPE_SAMPLES: '1'
           ARC_DETAIL_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test themePanel.spec.ts themeTexture.spec.ts copy.spec.ts commandActions.spec.ts doNotTrack.spec.ts siteDetails.spec.ts switcher.spec.ts \
-            sidebarSelection.spec.ts peek.spec.ts extensionTabs.spec.ts handoff.spec.ts site.spec.ts libraryMedia.spec.ts closedFolders.spec.ts \
-            arcSwitch.spec.ts settings.spec.ts routing.spec.ts splitLayout.spec.ts littleSearch.spec.ts downloadProgress.spec.ts library.spec.ts \
-            unload.spec.ts windows.spec.ts edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts boostPreview.spec.ts \
-            boostTint.spec.ts media.spec.ts incognito.spec.ts referrer.spec.ts \
-            -g 'themePanel.spec.ts|themeTexture.spec.ts|copy.spec.ts|commandActions.spec.ts|doNotTrack.spec.ts|siteDetails.spec.ts|switcher.spec.ts|sidebarSelection.spec.ts|peek.spec.ts|extensionTabs.spec.ts|handoff.spec.ts|site.spec.ts|libraryMedia.spec.ts|closedFolders.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|element full screen|Show Sidebar over a full-screen|window full screen removes|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|full-screen video keeps advancing|picture-in-picture request opens|a paused track|title follows the top|latest three|mini player follows real audio|stay attached to Chromium|private badge|Little Arc traverses|a discrete macOS swipe|background links remember|Back exhausts' \
+          node_modules/.bin/playwright test sheets.spec.ts routeImport.spec.ts themePanel.spec.ts themeTexture.spec.ts pageDialogs.spec.ts externalDrop.spec.ts extensionDownloads.spec.ts \
+            downloadProgress.spec.ts commandEditing.spec.ts nativePages.spec.ts peek.spec.ts routing.spec.ts closedFolders.spec.ts siteDetails.spec.ts \
+            arcSwitch.spec.ts settings.spec.ts splitLayout.spec.ts littleSearch.spec.ts library.spec.ts unload.spec.ts windows.spec.ts \
+            edgeDrag.spec.ts dock.spec.ts libraryRail.spec.ts sidebarInput.spec.ts commandActions.spec.ts boostPreview.spec.ts boostTint.spec.ts \
+            media.spec.ts incognito.spec.ts referrer.spec.ts extensionTabs.spec.ts command.spec.ts \
+            -g 'sheets.spec.ts|routeImport.spec.ts|themePanel.spec.ts|themeTexture.spec.ts|pageDialogs.spec.ts|externalDrop.spec.ts|extensionDownloads.spec.ts|downloadProgress.spec.ts|commandEditing.spec.ts|nativePages.spec.ts|peek.spec.ts|routing.spec.ts|closedFolders.spec.ts|siteDetails.spec.ts|choose a Profile for cached Boosts|two windows keep independent|Stay On Top|Back and Forward from an Arc|shortcut details keep|the last Space|a Peek crossing|Split View|history|welcome|a direct URL has|Media swipe|on a Library Space card|a Little Arc move|a Blank Window asks|dragging a Library row|element full screen|Show Sidebar over a full-screen|window full screen removes|holding a lifted tab|eighty Spaces|Library tile background|Shift-wheel|Actions scrolls|preview|Size|automatic|full-screen video keeps advancing|a paused track|title follows the top|mini player follows real audio|private badge|Little Arc traverses|a discrete macOS swipe|background links remember|Back exhausts|worker|tabs.highlight|second Command' \
             --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ inputs.mac_checks && !cancelled() }}

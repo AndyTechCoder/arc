@@ -123,10 +123,19 @@ test('two synchronous questions in one page task cannot reuse a response', async
     window.responseList = [first, second]
   }, 50); void 0`)
   await expect(dialog).toContainText('First question')
+  const field = dialog.getByRole('textbox')
+  const submit = dialog.getByRole('button', { name: 'OK' })
+  // Visibility can precede the native window's acknowledgement. A
+  // Return while the button is disabled must not answer a prompt.
+  await expect(field).toBeFocused()
+  await expect(submit).toBeEnabled()
   await d.page.keyboard.type('One')
+  await expect(field).toHaveValue('One')
   await d.page.keyboard.press('Enter')
   await expect(dialog).toContainText('Second question')
-  await expect(dialog.getByRole('textbox')).toHaveValue('')
+  await expect(field).toBeFocused()
+  await expect(submit).toBeEnabled()
+  await expect(field).toHaveValue('')
   await expect(dialog.getByRole('checkbox')).not.toBeChecked()
   await d.page.keyboard.press('Escape')
   expect(await d.guest('window.responseList')).toEqual(['One', null])

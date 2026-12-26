@@ -340,16 +340,17 @@ test('element full screen also reveals the sidebar and returns to the original l
     .poll(async () => {
       const { width, height } = await p.evaluate(() => ({ width: innerWidth, height: innerHeight }))
       const view = await p.locator('.page-frame.visible webview').boundingBox()
-      const viewport = await d.guest('[innerWidth,innerHeight]')
+      const viewport = await d.guest<[number, number]>('[innerWidth,innerHeight]')
       return {
         x: view?.x,
         y: view?.y,
         width: (view?.width ?? 0) - width,
         height: (view?.height ?? 0) - height,
-        guest: Array.isArray(viewport) && viewport[0] === width && viewport[1] === height,
+        guestWidth: viewport[0] - width,
+        guestHeight: viewport[1] - height,
       }
     })
-    .toEqual({ x: 0, y: 0, width: 0, height: 0, guest: true })
+    .toEqual({ x: 0, y: 0, width: 0, height: 0, guestWidth: 0, guestHeight: 0 })
   await p.mouse.move(2, 304)
   await expect(host).toHaveClass(/edge/)
   await expect(p.locator('.sidebar')).toBeVisible()
