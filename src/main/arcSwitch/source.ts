@@ -213,7 +213,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
   const prefs = preferences(files, where)
   const settings = { ...performancePreferences(localState), ...prefs.settings }
-  const developer = files.json(['StorableDeveloperModeState.json'])
+  const developerFile = 'StorableDeveloperModeState.json'
+  const developer = files.optional(developerFile, () =>
+    // Only fall back when the newer file is absent. A reset, unreadable
+    // file or deliberately empty list must not revive obsolete settings.
+    files.path([developerFile]) ? files.json([developerFile]) : { enabledHosts: prefs.developerHosts },
+  )
   const layout = readLayout(files.json(['StorableWindows.json']))
   // A dated recovery or export can refer to an older generation of the same item.
   const bindings =
@@ -280,7 +285,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
     const original = arc.get(directory)
     const hours = prefs.hours.get(directory) ?? original?.hours ?? prefs.globalHours
-    const profile = readProfile(files, directory, { ...original, hours }, developer)
+    const profile = readProfile(
+      files,
+      directory,
+      { ...original, hours, languages: prefs.languages },
+      developer,
+    )
     if (profile.skippedRestrictions)
       files.problem(
         directory +

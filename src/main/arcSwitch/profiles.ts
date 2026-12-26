@@ -255,7 +255,36 @@ function modelCode(raw: unknown) {
   if (/^zh[-_]han[st]$/i.test(language)) return languageCode(language)
   return languageCode(languageOrder([language])[0])
 }
-function translationPreferences(prefs: Dict) {
+type LanguageChoices = Map<string, 'always' | 'never'>
+// The Mac preference describes a source language, unlike Chromium's
+// explicit source/destination pair. Do not infer a choice from a Boolean,
+// an integer or an unknown enum case.
+export function arcLanguageChoices(raw: unknown) {
+  const values: LanguageChoices = new Map()
+  const records = unwrap(raw)
+  if (Array.isArray(records) && records.length % 2) return values
+  for (const [key, value] of pairs(records).slice(0, 512)) {
+    const source = modelCode(unwrap(key))
+    const choice = unwrap(value)
+    if (!source || values.get(source) === 'never') continue
+    if (choice === 'never' || choice === 'always') values.set(source, choice)
+    else {
+      const fields = Object.entries(dict(choice))
+      if (fields.length !== 1) continue
+      const [name, content] = fields[0]
+      if (
+        (name === 'always' || name === 'never') &&
+        content !== null &&
+        typeof content === 'object' &&
+        !Array.isArray(content) &&
+        !Object.keys(content).length
+      )
+        values.set(source, name)
+    }
+  }
+  return values
+}
+function translationPreferences(prefs: Dict, selected?: LanguageChoices) {
   const rules: TranslationRules = {}
   if (dict(prefs.translate).enabled === false) rules.disabled = true
   const to = modelCode(prefs.translate_recent_target)
@@ -265,6 +294,7 @@ function translationPreferences(prefs: Dict) {
     const code = modelCode(raw)
     if (code) blocked.add(code)
   }
+  for (const [source, choice] of selected ?? []) if (choice === 'never') blocked.add(source)
   if (blocked.size) rules.never = [...blocked]
   const exceptions = prefs.translate_site_blocklist_with_time
   const sites = new Set<string>()
@@ -289,6 +319,10 @@ function translationPreferences(prefs: Dict) {
       ambiguous.add(from)
     } else pairs[from] = target
   }
+  // A Profile-specific pair takes precedence. An empty destination follows
+  // the Profile's target, including after a later change in Languages.
+  for (const [source, choice] of selected ?? [])
+    if (choice === 'always' && !blocked.has(source) && !ambiguous.has(source)) pairs[source] ??= ''
   if (Object.keys(pairs).length) rules.suggestions = pairs
   if (Object.keys(rules).length) return rules
   return undefined
@@ -296,7 +330,7 @@ function translationPreferences(prefs: Dict) {
 export function profilePreferences(
   prefs: Dict,
   secure: Dict,
-  arc?: { hours?: number; icon?: string },
+  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
   developer?: Dict,
 ) {
   const changes: Partial<Profile> = {}
@@ -433,7 +467,7 @@ export function profilePreferences(
     changes.webLanguages = order
     count++
   }
-  const translation = translationPreferences(prefs)
+  const translation = translationPreferences(prefs, arc?.languages)
   if (translation) {
     changes.translation = translation
     count++
@@ -512,7 +546,7 @@ export function profilePreferences(
 export function readProfile(
   files: SourceFolder,
   directory: string,
-  arc?: { hours?: number; icon?: string },
+  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
   developer?: Dict,
 ) {
   const p = files.json(

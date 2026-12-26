@@ -1908,3 +1908,96 @@ test('the full switch counts list records and keeps each folder and its pins in 
   assert.equal(existing.archiveFolders, undefined)
   assert.deepEqual(hash(), before)
 })
+
+test('Mac source-language choices follow each Profile, respect blocks and wait for approval', (t) => {
+  const { root, read } = fixture(t)
+  const choices = [
+    'fr-CA',
+    'always',
+    'pt_BR',
+    { always: {} },
+    'it',
+    'always',
+    'es',
+    { never: {} },
+    'ES-mx',
+    'always',
+    'ja',
+    { always: { unexpected: true } },
+    'uk',
+    { always: {}, never: {} },
+    'zh-Hant',
+    'never',
+    'unknown-language',
+    'always',
+    'nl',
+    0,
+    'sv',
+    false,
+  ]
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>translateSourceLanguagesAlwaysOrNever</key><data>' +
+      Buffer.from(JSON.stringify(choices)).toString('base64') +
+      '</data></dict></plist>',
+  )
+  const plan = read()
+  const accepted = (preferences: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: preferences ? ['profile'] : [],
+      reopen: false,
+    }).data.profiles.map((p) => p.translation)
+  assert.deepEqual(accepted(false), [undefined, undefined])
+  const [home, studio] = accepted(true)
+  assert.deepEqual(home?.never, ['es', 'zh-Hant'])
+  assert.deepEqual(home?.suggestions, { fr: '', pt: '', it: '' })
+  assert.deepEqual(studio?.never, ['de', 'it', 'es', 'zh-Hant'])
+  assert.deepEqual(studio?.suggestions, { fr: 'de', pt: '' })
+  assert.equal(home?.automatic, undefined)
+  assert.equal(studio?.automatic, undefined)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /translateSourceLanguages|unknown-language/)
+  const single = decodePreferences(
+    Buffer.from(
+      '<plist><dict><key>translateSourceLanguagesAlwaysOrNever</key><dict><key>de</key><string>never</string><key>fr</key><string>always</string></dict></dict></plist>',
+    ),
+  )
+  assert.deepEqual(
+    [...single.languages],
+    [
+      ['de', 'never'],
+      ['fr', 'always'],
+    ],
+  )
+})
+
+test('old Developer Mode and badge settings are fallbacks only when their replacements are missing', (t) => {
+  const { root, read } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const state = join(root, 'StorableDeveloperModeState.json')
+  const xml = (more: string) =>
+    '<plist><dict>' +
+    '<key>developerModeEnabledForHosts</key><array><string>Build.Test</string><string>somewhere:443</string><string>*.test</string></array>' +
+    '<key>whatsAppBadgeEnabled</key><false/><key>twitterBadgeEnabled</key><false/>' +
+    '<key>commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed</key><true/>' +
+    more +
+    '</dict></plist>'
+  const changes = () => read().profiles[0].profile.changes
+  writeFileSync(plist, xml(''))
+  assert.deepEqual(decodePreferences(readFileSync(plist)).settings, { suggestionsNoticeDismissed: true })
+  assert.deepEqual(changes().developerHosts, { 'work.example': true, localhost: false })
+  const badges = changes().badgingDisabledHosts ?? []
+  assert.ok(
+    badges.includes('web.whatsapp.com') && badges.includes('x.com') && badges.includes('twitter.com'),
+  )
+  assert.equal(badges.includes('mail.google.com'), false)
+  writeFileSync(state, '{}')
+  writeFileSync(plist, xml('<key>topAppsBadgingDisabledHosts</key><array/>'))
+  assert.equal(changes().developerHosts, undefined)
+  assert.equal(changes().badgingDisabledHosts, undefined)
+  writeFileSync(state, 'bad')
+  assert.equal(changes().developerHosts, undefined)
+  rmSync(state)
+  assert.deepEqual(changes().developerHosts, { 'build.test': true })
+})

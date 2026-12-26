@@ -6,7 +6,7 @@ import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { readRegular, type SourceFolder } from './files'
-import { archiveHours, profileDirectory, validHost } from './profiles'
+import { arcLanguageChoices, archiveHours, profileDirectory, validHost } from './profiles'
 import type { Location } from './source'
 
 const toggles = [
@@ -18,6 +18,7 @@ const toggles = [
   ['littleArc', 'openExternalLinksInLittleBrowserEnabled'],
   ['pictureInPicture', 'autoPipGloballyDisabled', true],
   ['folderPreview', 'folderPreviewEnabled'],
+  ['suggestionsNoticeDismissed', 'commandBarSearchSuggestionsPrivacyHasBeenExplicitlyDismissed'],
   ['recentPreview', 'recentPagesPreviewEnabled'],
   ['dragFromTop', 'contentWindowDraggingEnabled'],
   ['sharedQuotes', 'shareQuoteLinkEnabled'],
@@ -49,6 +50,10 @@ const keys = new Set<string>([
   'extensionSidePanelPreferredWidth',
   'currentAppIconName',
   'translateNeverHosts',
+  'translateSourceLanguagesAlwaysOrNever',
+  'developerModeEnabledForHosts',
+  'whatsAppBadgeEnabled',
+  'twitterBadgeEnabled',
   'autoPipDisabledForHosts',
   'LastVideoPIPPosition',
   'LastDocumentPIPPosition',
@@ -69,6 +74,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   videoPosition: 'Mini Video Player',
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',
+  suggestionsNoticeDismissed: 'Hide the Search Suggestions info button',
   recentPreview: 'Recent page previews',
   themePresetPage: 'Last Space color palette',
   extensionPanelWidth: 'Extension side panel width',
@@ -238,6 +244,13 @@ export function decodePreferences(bytes?: Buffer) {
     const h = archiveHours(unwrap(v))
     if (profile && h !== undefined) hours.set(profile, h)
   }
+  // A present host list, even if empty, supersedes the older switches.
+  const badging = hostList(extra.get('topAppsBadgingDisabledHosts'))
+  if (!extra.has('topAppsBadgingDisabledHosts')) {
+    if (extra.get('whatsAppBadgeEnabled') === false) badging.push('web.whatsapp.com')
+    if (extra.get('twitterBadgeEnabled') === false)
+      for (const host of ['twitter.com', 'x.com']) badging.push(host, 'www.' + host, 'mobile.' + host)
+  }
   const app = extra.get('defaultNoteDocumentApp')
   const choices: NonNullable<Profile['noteProvider']>[] = [
     'Confluence Page',
@@ -253,7 +266,9 @@ export function decodePreferences(bytes?: Buffer) {
     globalHours,
     provider,
     pip: hostList(extra.get('autoPipDisabledForHosts')),
-    badging: hostList(extra.get('topAppsBadgingDisabledHosts')),
+    badging,
+    languages: arcLanguageChoices(extra.get('translateSourceLanguagesAlwaysOrNever')),
+    developerHosts: hostList(extra.get('developerModeEnabledForHosts')),
     favoritesInvitation: favoritesInvitation(extra),
   }
 }

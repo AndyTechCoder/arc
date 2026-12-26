@@ -169,7 +169,8 @@ export function TranslationOptions({ profile }: Props) {
           </Row>
           <LanguageList profile={profile} kind="automatic" />
           {imported.map(([from, to]) => {
-            const label = languageName(from) + ' to ' + languageName(to)
+            const label =
+              languageName(from) + ' to ' + (to ? languageName(to) : 'your preferred language')
             return (
               <Row
                 key={from}
