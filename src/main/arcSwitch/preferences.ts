@@ -120,6 +120,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   appearance: 'Appearance',
   sleepMinutes: 'Memory Saver',
   energySaver: 'Energy Saver',
+  clipboardConfirmations: 'Copied to clipboard confirmations',
   saveWhenUnplugged: 'Save energy when unplugged',
   gmailPreview: 'Google Mail',
   googleCalendarPreview: 'Google Calendar',
@@ -208,13 +209,15 @@ function hostList(raw: unknown) {
   }
   return [...result]
 }
-// Chromium registers both groups in Local State. An experiment ID,
+// Chromium registers these browser-wide settings in Local State. An experiment ID,
 // deprecated state or missing interval is not a user-selected duration.
-export function performancePreferences(localState: Dict) {
+export function localPreferences(localState: Dict) {
   const tuning = dict(localState.performance_tuning)
   const memory = dict(tuning.high_efficiency_mode)
   const power = dict(tuning.battery_saver_mode).state
   const prefs: Partial<Preferences> = {}
+  const alerts = dict(dict(localState.settings).toast).alert_level
+  if (alerts === 0 || alerts === 1) prefs.clipboardConfirmations = alerts === 0
   if (power === 0 || power === 1 || power === 2) {
     prefs.energySaver = power !== 0
     if (power !== 0) prefs.saveWhenUnplugged = power === 2

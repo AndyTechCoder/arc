@@ -16,7 +16,7 @@ import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
-import { preferences, preferenceLabels, performancePreferences, dnsReview } from './preferences'
+import { preferences, preferenceLabels, localPreferences, dnsReview } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
@@ -242,7 +242,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
   const downloadHints = readDownloadHints(files.json(['StorableDownloadMetadata.json'], 8 * MB))
-  const settings = { ...performancePreferences(localState), ...prefs.settings }
+  const settings = { ...localPreferences(localState), ...prefs.settings }
   const developerFile = 'StorableDeveloperModeState.json'
   const developer = files.optional(developerFile, () =>
     // Only fall back when the newer file is absent. A reset, unreadable

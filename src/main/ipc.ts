@@ -908,6 +908,18 @@ export function serveIPC(
     },
     globalLittle: (ctx, value) => ctx.options.mode === 'settings' && registerLittle(value),
     defaultBrowser: () => app.isDefaultProtocolClient('https'),
+    systemAccessibility(ctx, target) {
+      // These two Mac settings panes are fixed browser destinations.
+      // No page-supplied URL or custom protocol is accepted here.
+      if (process.platform !== 'darwin' || ctx.options.mode === 'settings') return
+      if (target === 'captions')
+        return shell.openExternal(
+          'x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Captioning',
+        )
+      if (target === 'trackpad')
+        return shell.openExternal('x-apple.systempreferences:com.apple.Trackpad-Settings.extension')
+      return
+    },
     deleteProfile: async (ctx, id) => {
       const available = () =>
         ctx.options.mode === 'settings' &&

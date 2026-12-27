@@ -660,6 +660,7 @@ export interface Requests {
   captureKeys: [boolean, void]
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
+  systemAccessibility: ['captions' | 'trackpad', void]
   deleteProfile: [ID, boolean]
   instantLinks: [
     { ticket: ID; spaceId: ID; profileId: ID; query: string },

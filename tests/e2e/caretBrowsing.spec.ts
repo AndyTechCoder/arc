@@ -200,3 +200,29 @@ test('a same-origin frame receives the highlight at its inset and switching it o
   if (sample) expect(await ring()).toBe(false)
   expect(await d.guest(select + '.body.innerHTML')).toBe(original)
 })
+
+test('the Mac accessibility rows open only the two matching System Settings panes', async ({
+  desktop: d,
+}) => {
+  test.skip(process.platform !== 'darwin', 'Mac System Settings')
+  await d.skip()
+  const opened = await d.app.evaluateHandle(({ shell }) => {
+    const urls: string[] = []
+    shell.openExternal = async (url) => {
+      urls.push(url)
+    }
+    return urls
+  })
+  await d.open('arc://settings/accessibility')
+  const p = d.page
+  await p.getByRole('button', { name: 'Caption preferences' }).click()
+  await p.getByRole('button', { name: 'Swipe between pages' }).click()
+  await p.evaluate(() => window.arc.request('systemAccessibility', 'file:///example' as 'captions'))
+  await expect
+    .poll(() => opened.evaluate((v) => v))
+    .toEqual([
+      'x-apple.systempreferences:com.apple.Accessibility-Settings.extension?Captioning',
+      'x-apple.systempreferences:com.apple.Trackpad-Settings.extension',
+    ])
+  await opened.dispose()
+})

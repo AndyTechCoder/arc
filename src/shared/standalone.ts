@@ -79,6 +79,7 @@ export function separateWorkspace(
       optionLittle: s.optionLittle,
       pictureInPicture: s.pictureInPicture,
       spellcheck: s.spellcheck,
+      clipboardConfirmations: s.clipboardConfirmations,
       sharedQuotes: s.sharedQuotes,
       translateTarget: s.translateTarget,
       translateNeverHosts: [...s.translateNeverHosts],

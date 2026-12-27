@@ -365,6 +365,7 @@ export interface Preferences {
   restoreTabs: boolean
   devLocalhost: boolean
   spellcheck: boolean
+  clipboardConfirmations: boolean
   sleepMinutes: number
   energySaver: boolean
   saveWhenUnplugged: boolean
