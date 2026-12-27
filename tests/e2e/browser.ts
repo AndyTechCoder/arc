@@ -224,6 +224,15 @@ export class Desktop {
       await owner.dispose()
     }
   }
+  async beginSetup() {
+    // Let Escape finish the entrance before aiming at the visible arrow.
+    const intro = this.page.locator('.intro')
+    if (await intro.evaluate((el) => el.classList.contains('starting')))
+      await this.page.keyboard.press('Escape')
+    await expect(intro).toHaveClass(/settled/)
+    await this.page.getByLabel('Continue', { exact: true }).click()
+    await expect(intro).toHaveClass(/intro-options/)
+  }
   async skip() {
     await this.page.getByRole('button', { name: 'Skip Setup' }).click()
     await expect(this.page.locator('.side-row.current')).toContainText('Getting Started')

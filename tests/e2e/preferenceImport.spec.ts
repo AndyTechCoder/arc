@@ -68,7 +68,7 @@ test('setup can dismiss, revisit and skip ambiguous or unavailable switches with
 }) => {
   const p = d.page
   const file = await source(d, mixedTypes)
-  await p.getByLabel('Continue', { exact: true }).click()
+  await d.beginSetup()
   const enter = async () => {
     await p.getByRole('button', { name: /Import Spaces/ }).click()
     await p.getByRole('button', { name: /Choose File/ }).click()

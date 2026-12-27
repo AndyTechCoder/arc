@@ -2136,3 +2136,7 @@ The [Kagi migration report](https://github.com/crabrowser/cra/issues/1987) also 
 [The Mac 1.178.2 icon discussion](https://github.com/crabrowser/cra/issues/2511) distinguishes the two extra Mac choices from the illustrated phone icons. The Mac bundle includes separate Canary and Early Birds previews. The coral tile uses the blue version of the crossing ribbons. A cream tile, fades, blue edges and dashed hidden lines distinguish Early Birds. These are new drawings using the same two paths as the original. The 128 px references place the two feet near (40.5, 86.9) and (84.2, 86.9) with an approximately 16 px ribbon.
 
 The first seven indices stay in place. The switch recognizes `arc.canary` and `arc.earlyBirds` by the naming convention of the earlier choices. These names are inferred. Neither option selects a prerelease build or changes data collection. The packaged Dock tile reads the same selection as the running browser. About, version information, update checks and app dialogs share the artwork lookup.
+
+### 0.45.0 · First click on the welcome screen
+
+Before the arrow appears, a click on the welcome canvas settles the title. The delayed arrow previously intercepted a click 120 pt below its resting position while it was still completely transparent. Its pointer target now appears with the arrow. Keyboard focus can reveal it immediately. The launch test pauses at 1.2 seconds to exercise that exact point. Import tests use Escape to finish the entrance before clicking Continue.

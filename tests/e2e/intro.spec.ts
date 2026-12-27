@@ -221,3 +221,29 @@ test('the setup loop changes Spaces and returns to the gallery without loading a
   await p.clock.resume()
   expect(visits).toEqual([])
 })
+
+test('clicking the welcome canvas before the arrow appears only skips the entrance', async ({
+  desktop: d,
+}) => {
+  const page = d.page
+  if (await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.reload()
+  }
+  const arrow = page.getByLabel('Continue', { exact: true })
+  const point = await arrow.evaluate((button) => {
+    const animation = button
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'arrow-in')!
+    animation.pause()
+    animation.currentTime = 1200
+    const box = button.getBoundingClientRect()
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  })
+  await expect(arrow).toHaveCSS('opacity', '0')
+  await page.mouse.click(point.x, point.y)
+  await expect(page.locator('.intro')).toHaveClass('intro settled')
+  await expect(arrow).toHaveCSS('opacity', '1')
+  await arrow.click()
+  await expect(page.getByRole('button', { name: 'Switch from Arc…' })).toBeVisible()
+})
