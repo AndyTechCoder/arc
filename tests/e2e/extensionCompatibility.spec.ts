@@ -357,3 +357,77 @@ test('an extension removes matching query fields before the server sees them and
     server.close()
   }
 })
+
+test('extension policies can restrict a frame while the site keeps its own policy and an allow exception restores scripts', async ({
+  desktop: d,
+}) => {
+  const { options, change } = await install(d)
+  const hits: string[] = []
+  const server = createServer((req, res) => {
+    hits.push(req.url!)
+    res.writeHead(200, {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/html',
+      'Content-Security-Policy': "img-src 'none'",
+      'Permissions-Policy': 'microphone=()',
+    })
+    res.end(
+      '<title>Frame policies</title><body><img src="/picture"><script>document.body.dataset.script="ran"</script>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const page = await options()
+    await page.evaluate(async () => {
+      const api = chrome.declarativeNetRequest
+      await api.updateSessionRules({
+        addRules: [
+          {
+            id: 41,
+            action: {
+              type: api.RuleActionType.MODIFY_HEADERS,
+              responseHeaders: [
+                {
+                  header: 'Content-Security-Policy',
+                  operation: api.HeaderOperation.APPEND,
+                  value: "script-src 'none'",
+                },
+                {
+                  header: 'Permissions-Policy',
+                  operation: api.HeaderOperation.APPEND,
+                  value: 'camera=()',
+                },
+              ],
+            },
+            condition: { urlFilter: '/policy-demo', resourceTypes: [api.ResourceType.MAIN_FRAME] },
+          },
+          {
+            id: 42,
+            action: { type: api.RuleActionType.ALLOW },
+            condition: {
+              urlFilter: '/policy-demo/exception',
+              resourceTypes: [api.ResourceType.MAIN_FRAME],
+            },
+          },
+        ],
+      })
+    })
+    await focusNativeWindow(d, d.page)
+    const open = async (path: string) => {
+      await d.open(origin + path)
+      await d.ready('Frame policies')
+      return d.guest(
+        `[document.body.dataset.script || 'off', document.featurePolicy.allowsFeature('camera'), document.featurePolicy.allowsFeature('microphone')]`,
+      )
+    }
+    expect(await open('/policy-demo')).toEqual(['off', false, false])
+    expect(await open('/policy-demo/exception')).toEqual(['ran', true, false])
+    await change('disable')
+    expect(await open('/policy-demo/disabled')).toEqual(['ran', true, false])
+    expect(hits).not.toContain('/picture')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

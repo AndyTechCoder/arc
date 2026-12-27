@@ -1,6 +1,7 @@
 import { getDomain } from 'tldts'
 import { RE2JS } from 're2js'
 import { rewriteFor, type Rewrite } from './redirect'
+import { additionalPolicies, type FramePolicy } from './policy'
 
 // Only the browser's own worker sees requests. No request URLs or matches
 // are sent to the package whose rules are being applied.
@@ -364,8 +365,21 @@ export class RequestRules {
   private word = new Map<number, Rule[]>()
   private initiator = new Map<string, Rule[]>()
   private rest: Rule[] = []
+  private policies: { priority: number; tests: Test[]; additions: FramePolicy[] }[] = []
   readonly headers = new Map<string, boolean>()
   size = 0
+
+  get editsFrames() {
+    return this.policies.length > 0
+  }
+
+  appendTo(request: Request, allowed: number, results: FramePolicy[]) {
+    for (const rule of this.policies) {
+      if (results.length >= 128) return
+      if (rule.priority > allowed && rule.tests.every((test) => test(request)))
+        results.push(...rule.additions)
+    }
+  }
 
   add(input: unknown, session = false) {
     if (!record(input) || !record(input.action) || !record(input.condition)) return
@@ -378,7 +392,8 @@ export class RequestRules {
     )
       return
     const action = input.action.type
-    if (typeof action !== 'string' || !Object.hasOwn(order, action)) return
+    if (typeof action !== 'string' || (action !== 'modifyHeaders' && !Object.hasOwn(order, action)))
+      return
     try {
       const rewrite = rewriteFor(input.action)
       const { requests, tests, initiators, filter, headers } = condition(input.condition, session)
@@ -389,7 +404,16 @@ export class RequestRules {
           input.condition.resourceTypes.some((v) => v !== 'main_frame' && v !== 'sub_frame'))
       )
         return
+      if (action === 'modifyHeaders') {
+        const additions = additionalPolicies(input.action)
+        if (!additions) return
+        this.policies.push({ priority, tests, additions })
+      }
       for (const [name, value] of headers) this.headers.set(name, value || !!this.headers.get(name))
+      if (action === 'modifyHeaders') {
+        this.size++
+        return
+      }
       const rule = { action, priority, tests, rewrite, response: headers.size > 0 } as Rule
       // Only index on a mandatory part of the condition. Verify every
       // test again for candidates so collisions never change a decision.

@@ -1,4 +1,5 @@
 import { applyRequestRules, watchResponses } from './netRules/controller'
+import { appendPolicies, type FramePolicy } from './netRules/policy'
 import { promptPolicy } from './sitePrompt'
 import { upgradeRequest } from './secureConnection'
 import { mainRequest } from './resubmission'
@@ -129,19 +130,26 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
   const framePolicy = (
     request: Electron.OnHeadersReceivedListenerDetails,
     callback: (value: Electron.HeadersReceivedResponse) => void,
+    policies?: FramePolicy[],
   ) => {
     if (request.resourceType !== 'mainFrame' && request.resourceType !== 'subFrame') return callback({})
+    const headersIn =
+      policies?.length && request.responseHeaders
+        ? appendPolicies(request.responseHeaders, policies)
+        : request.responseHeaders
+    const respond = (headers = headersIn) =>
+      callback(headers === request.responseHeaders ? {} : { responseHeaders: headers })
     if (request.resourceType === 'mainFrame' && request.webContents)
-      promptPolicy(request.webContents, request.url, request.responseHeaders)
+      promptPolicy(request.webContents, request.url, headersIn)
     const profile = store.data.profiles.find((p) => p.id === profileId)
-    if (!profile || !request.responseHeaders) return callback({})
+    if (!profile || !headersIn) return respond()
     const guest = request.webContents
     const top =
       request.resourceType === 'subFrame' && guest && !guest.isDestroyed()
         ? webURL(guest.getURL())?.origin
         : undefined
     const origin = top ?? webURL(request.url)?.origin
-    if (!origin) return callback({})
+    if (!origin) return respond()
     const blocked = (key: string) =>
       extensionBlock(ses, origin, key) || sitePermission(profile, origin, key) === 'deny'
     const policy = []
@@ -150,10 +158,10 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
     // Never turn a hidden frame, resource fetch or preview into a download.
     const attachment =
       profile.downloadPDFs === true && request.resourceType === 'mainFrame' && request.method !== 'HEAD'
-        ? pdfAttachment(request.responseHeaders, request.statusCode)
+        ? pdfAttachment(headersIn, request.statusCode)
         : undefined
-    if (!policy.length) return callback(attachment ? { responseHeaders: attachment } : {})
-    const headers = attachment ?? request.responseHeaders
+    if (!policy.length) return respond(attachment)
+    const headers = attachment ?? headersIn
     const name =
       Object.keys(headers).find((k) => k.toLowerCase() === 'content-security-policy') ??
       'Content-Security-Policy'
@@ -167,9 +175,8 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
       watch ? { urls } : { urls, types: ['mainFrame', 'subFrame'] },
       (request, callback) => {
         if (
-          watch &&
-          applyRequestRules(ses, request, ({ cancel }) =>
-            cancel ? callback({ cancel: true }) : framePolicy(request, callback),
+          applyRequestRules(ses, request, ({ cancel, policies }) =>
+            cancel ? callback({ cancel: true }) : framePolicy(request, callback, policies),
           )
         )
           return

@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync, linkSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Lists, readRules } from '../../src/main/netRules/lists'
+import { additionalPolicies, appendPolicies } from '../../src/main/netRules/policy'
 import { declarations, changeLists, skipRules } from '../../src/main/netRules/config'
 import assert from 'node:assert/strict'
 import { RequestRules, requestFacts, type RequestFacts } from '../../src/main/netRules/match'
@@ -340,4 +341,78 @@ test('upgrade, redirect, blocking and frame exceptions honor request phase, host
   assert.equal(list.action(req, [requestFacts({ ...base, type: 'main_frame' })!]), undefined)
   assert.equal(decide(https)?.action, 'upgradeScheme')
   assert.equal(list.action(requestFacts(base)!, []), undefined)
+})
+
+const csp = {
+  header: 'Content-Security-Policy',
+  operation: 'append',
+  value: "worker-src 'none'; script-src 'self'",
+}
+const deny = { header: 'permissions-policy', operation: 'append', value: 'camera=()' }
+const append = (...responseHeaders: unknown[]) => ({ type: 'modifyHeaders', responseHeaders })
+
+test('frame rules add independent restrictions and leave original headers untouched', () => {
+  const policies = additionalPolicies(append(csp, deny))!
+  const original = {
+    'cOntent-Security-policy': ["img-src 'none'"],
+    'Permissions-Policy': ['microphone=()'],
+    Server: ['example'],
+  }
+  const combined = appendPolicies(original, [...policies, ...policies])
+  assert.deepEqual(combined, {
+    'cOntent-Security-policy': ["img-src 'none'", csp.value],
+    'Permissions-Policy': ['microphone=()', deny.value],
+    Server: ['example'],
+  })
+  assert.deepEqual(original['cOntent-Security-policy'], ["img-src 'none'"])
+  const legacy = { 'Feature-Policy': ["camera 'none'"] }
+  assert.equal(appendPolicies(legacy, additionalPolicies(append(deny))!), legacy)
+  for (const entry of [
+    { ...csp, operation: 'remove' },
+    { ...csp, operation: 'set' },
+    { ...csp, header: 'Location' },
+    { ...csp, header: 'Set-Cookie' },
+    { ...csp, value: "script-src 'none'; report-to other" },
+    { ...csp, value: "script-src 'none', report-uri https://example.test/" },
+    { ...csp, value: "script-src 'none'\r\nX-Header: test" },
+    { ...deny, value: 'camera=*' },
+    { ...deny, value: 'camera=(), microphone=*' },
+    { ...deny, value: 'camera=(self)' },
+  ])
+    assert.equal(additionalPolicies(append(csp, entry)), undefined)
+  assert.equal(additionalPolicies({ ...append(csp), requestHeaders: [] }), undefined)
+})
+
+test('frame restrictions require a site grant and higher priority than current or inherited allow rules', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'arc-frames-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const list = new Lists({
+    id: 'b'.repeat(32),
+    root,
+    storage: root,
+    sets: [],
+    hostPermissions: ['*://*.site.test/*'],
+  })
+  const frame = { ...base, type: 'sub_frame', headers: {} }
+  const request = requestFacts(frame)!
+  const parent = requestFacts({ ...base, type: 'main_frame' })!
+  const policy = { id: 1, action: append(csp), condition: { resourceTypes: ['sub_frame'] } }
+  const allow = { ...rule({ resourceTypes: ['main_frame'] }, 'allowAllRequests'), id: 2 }
+  list.temporary([policy])
+  assert.equal(list.editsFrames, true)
+  assert.equal(list.action(request, [parent])?.action, 'modifyHeaders')
+  assert.equal(list.action(requestFacts({ ...frame, url: 'https://outside.test' })!, []), undefined)
+  assert.equal(list.action(requestFacts({ ...frame, headers: undefined })!, []), undefined)
+  assert.equal(list.action(requestFacts({ ...frame, type: 'script' })!, []), undefined)
+  list.temporary([policy, allow])
+  assert.equal(list.action(request, [parent]), undefined)
+  list.temporary([policy, { ...rule({}, 'allow'), id: 3 }])
+  assert.equal(list.action(request, [parent]), undefined)
+  list.temporary([policy, allow, { ...policy, priority: 2, id: 4, action: append(deny) }])
+  assert.deepEqual(list.action(request, [parent]), {
+    action: 'modifyHeaders',
+    policies: additionalPolicies(append(deny)),
+  })
+  list.temporary([])
+  assert.equal(list.editsFrames, false)
 })

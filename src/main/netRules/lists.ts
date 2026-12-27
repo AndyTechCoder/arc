@@ -9,8 +9,10 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { record, RequestRules, type Decision, type Request } from './match'
+import type { FramePolicy } from './policy'
 import { extensionAccess } from '../../shared/extensionActions'
 
+type Result = Decision | { action: 'modifyHeaders'; policies: FramePolicy[]; redirectURL?: never }
 export type Resource = { id: string; path: string; enabled: boolean; disabled?: number[] }
 export type PackageRules = {
   root: string
@@ -111,6 +113,12 @@ export class Lists {
     }
     this.static = next
   }
+  get editsFrames() {
+    if (!this.info.hostPermissions?.length) return false
+    if (this.dynamic.editsFrames || this.session.editsFrames) return true
+    for (const { rules } of this.static.values()) if (rules.editsFrames) return true
+    return false
+  }
   headers() {
     const keys = new Map<string, boolean>()
     if (this.info.hostPermissions?.length) {
@@ -143,10 +151,22 @@ export class Lists {
     result = this.dynamic.decide(request, result, inherited, hasAccess)
     return this.session.decide(request, result, inherited, hasAccess)
   }
-  action(request: Request, parents: Request[]) {
-    const match = this.decide(request)
-    if (!match || (match.action !== 'block' && !match.redirectURL)) return
-    if (parents.some((parent) => this.decide(parent, match, true)?.action === 'allowAllRequests')) return
-    return match
+  action(request: Request, parents: Request[]): Result | undefined {
+    let match = this.decide(request)
+    const frame = request.type === 'main_frame' || request.type === 'sub_frame'
+    const append = request.headers && frame && this.editsFrames && this.allowed(request)
+    if (!append && match?.action !== 'block' && !match?.redirectURL) return
+    for (const parent of parents) match = this.decide(parent, match, true)
+    if (match?.action === 'block' || match?.redirectURL) return match
+    if (!append) return
+    // A matched allow (including one on an ancestor) protects the frame
+    // from equal or lower priority header changes within this package.
+    const minimum = match?.priority ?? 0
+    const policies: FramePolicy[] = []
+    this.session.appendTo(request, minimum, policies)
+    this.dynamic.appendTo(request, minimum, policies)
+    for (const { rules } of this.static.values()) rules.appendTo(request, minimum, policies)
+    if (!policies.length) return
+    return { action: 'modifyHeaders', policies }
   }
 }

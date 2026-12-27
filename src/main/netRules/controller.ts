@@ -10,10 +10,12 @@ import { addExtensionMethod } from '../extensionHost'
 import { launches } from '../guestInfo'
 import type { WindowContext } from '../windows'
 import type { Resource } from './lists'
+import type { FramePolicy } from './policy'
 import type { RequestFacts } from './match'
 import type { Work, Reply, Instruction } from './messages'
 import { changeLists, declarations, skipRules, type Selection } from './config'
 
+type NetworkResult = Electron.CallbackResponse & { policies?: FramePolicy[] }
 type NetworkDetails = OnBeforeRequestListenerDetails | OnHeadersReceivedListenerDetails
 const active = new WeakMap<Session, Controller>()
 const observers = new WeakMap<Session, (watch: boolean) => void>()
@@ -37,6 +39,7 @@ type Source = {
   busy: number
   initial?: Promise<boolean>
   headers?: [string, boolean][]
+  editsFrames?: boolean
 }
 const website = (url: string) => {
   const site = URL.parse(url)
@@ -49,8 +52,8 @@ const website = (url: string) => {
 }
 
 // Electron's own webRequest listener takes precedence over Chromium's
-// extension proxy. Keep the built-in checks in place. The only possible
-// extra decision from the local matcher is to cancel one page request.
+// extension proxy. Keep the built-in checks in place. The local matcher
+// can restrict a page further but cannot relax a browser or site policy.
 class Controller {
   readonly headers = new Map<string, boolean>()
   private updateHeaders() {
@@ -94,6 +97,7 @@ class Controller {
     for (const source of this.sources.values()) {
       source.size = 0
       source.headers = undefined
+      source.editsFrames = false
     }
     this.updateHeaders()
     if (worker) void worker.terminate()
@@ -127,6 +131,7 @@ class Controller {
     if (result?.size !== undefined) {
       source.size = result.size
       source.headers = result.headers
+      source.editsFrames = result.editsFrames
       this.updateHeaders()
     }
     return result?.size !== undefined
@@ -192,7 +197,7 @@ class Controller {
     if (!(await this.send(source, instruction))) throw Error('Network rules are unavailable.')
     return undefined
   }
-  apply(details: NetworkDetails, done: (result: Electron.CallbackResponse) => void) {
+  apply(details: NetworkDetails, done: (result: NetworkResult) => void) {
     const guest = details.webContents
     if (
       !this.worker ||
@@ -216,7 +221,12 @@ class Controller {
       initiator: details.initiatorOrigin ?? details.referrer,
     }
     if ('statusCode' in details) {
-      if (!details.responseHeaders || !this.headers.size) return false
+      const frame = type === 'main_frame' || type === 'sub_frame'
+      if (
+        !details.responseHeaders ||
+        (!this.headers.size && !(frame && [...this.sources.values()].some((s) => s.editsFrames)))
+      )
+        return false
       const headers: Record<string, string[]> = {}
       for (const [key, values] of Object.entries(details.responseHeaders)) {
         const name = key.toLowerCase()
@@ -250,6 +260,12 @@ class Controller {
       // A late decision from a disabled or reloaded package expires with it.
       const enabled = (key: number) => [...this.sources.values()].some((source) => source.key === key)
       if (reply?.blocked?.some(enabled)) return done({ cancel: true })
+      if (reply?.additions && 'statusCode' in details) {
+        const policies = reply.additions
+          .filter((entry) => enabled(entry.key))
+          .flatMap((entry) => entry.policies)
+        return done({ policies })
+      }
       // A block in any package takes priority over an upgrade or redirect.
       // Otherwise prefer the most recently loaded matching package.
       const redirect = reply?.redirects?.findLast((rule) => enabled(rule.key))
@@ -272,7 +288,7 @@ export function forgetRequestRules(ses: Session, id: string) {
 export function applyRequestRules(
   ses: Session,
   details: NetworkDetails,
-  done: (result: Electron.CallbackResponse) => void,
+  done: (result: NetworkResult) => void,
 ) {
   return active.get(ses)?.apply(details, done)
 }

@@ -248,7 +248,7 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.
 
-Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. Other redirects and header changes from those lists are unsupported.
+Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can add restrictions on scripts, frames and browser features. Other redirects and header changes from those lists are unsupported.
 
 When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.
 

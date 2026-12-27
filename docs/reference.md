@@ -2046,3 +2046,7 @@ The six default Chromium JSON lists in [uBlock Origin Lite 2026.1223.54](https:/
 ### 0.43.0 · Library button
 
 In the [Arc recording notes](https://github.com/crabrowser/cra/issues/725) the pointer stays over the bottom left button after View Library appears. The caption changes to Exit Library about 150 ms after the click. Only the opening caption has the shortcut. Both captions sit to the right of their button. Moving off during the slide cancels the second tooltip.
+
+### 0.44.0 · Extension frame policies
+
+An extension’s [header rules](https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#rule_evaluation) can append independent restrictions on a frame. A matching allow rule for the frame or an ancestor takes precedence at the same or higher priority. The six default lists above contain 48 supported additive rules. One misspelled directive and three removal rules are skipped. The browser test checks script execution and feature access in a real document while the server’s image and microphone restrictions remain in effect.

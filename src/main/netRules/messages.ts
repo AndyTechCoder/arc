@@ -1,3 +1,4 @@
+import type { FramePolicy } from './policy'
 import type { RequestFacts } from './match'
 import type { Resource, PackageRules } from './lists'
 export type Instruction =
@@ -11,6 +12,8 @@ export type Reply = {
   sequence: number
   size?: number
   headers?: [string, boolean][]
+  editsFrames?: boolean
+  additions?: { key: number; policies: FramePolicy[] }[]
   blocked?: number[]
   redirects?: { key: number; url: string }[]
 }

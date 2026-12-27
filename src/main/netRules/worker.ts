@@ -14,7 +14,10 @@ function execute(task: Work, reply: Reply) {
       if (!instance.size) continue
       const result = instance.action(r, parents)
       if (result?.action === 'block') reply.blocked.push(key)
-      else if (result?.redirectURL) {
+      else if (result?.action === 'modifyHeaders') {
+        reply.additions ??= []
+        reply.additions.push({ key, policies: result.policies })
+      } else if (result?.redirectURL) {
         reply.redirects ??= []
         reply.redirects.push({ key, url: result.redirectURL })
       }
@@ -41,6 +44,7 @@ function execute(task: Work, reply: Reply) {
   }
   reply.size = lists.get(key)?.size ?? 0
   reply.headers = lists.get(key)?.headers()
+  reply.editsFrames = lists.get(key)?.editsFrames
 }
 
 parentPort!.on('message', ({ sequence, task }: { sequence: number; task: Work }) => {
