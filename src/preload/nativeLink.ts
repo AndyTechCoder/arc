@@ -6,7 +6,7 @@ import { nativeGuest, sendGuestMessage } from './guestMessage'
 // Ask Chromium to navigate from the clicked document. A detached anchor
 // carries its document's response policy and this link's explicit overrides.
 // It does not dispatch another click through the site's event handlers.
-export function followInChild(
+export function followLink(
   href: string,
   where: string,
   rect: LinkMessage['rect'],
@@ -18,19 +18,28 @@ export function followInChild(
     window !== top ||
     !/^https?:$/.test(location.protocol) ||
     href.length > 65536 ||
-    !['peek', 'foreground', 'background', 'split'].includes(where)
+    !['peek', 'foreground', 'background', 'split', 'little', 'window', 'current'].includes(where)
   )
     return false
   const link = document.createElement('a')
   link.href = href
   if (!/^https?:$/.test(link.protocol) || link.username || link.password) return false
-  link.target = '_blank'
+  link.target = where === 'current' ? '_self' : '_blank'
   link.rel = source?.rel.toLowerCase().split(/\s+/).includes('noreferrer')
     ? 'noopener noreferrer'
     : 'noopener'
   if (source?.referrerPolicy) link.referrerPolicy = source.referrerPolicy
-  ipcRenderer.send('arc:child-link', link.href, rect, where, menuKey)
-  link.click()
+  const page = location.href
+  const follow = () => {
+    if (location.href !== page) link.referrerPolicy = 'no-referrer'
+    if (where !== 'current') ipcRenderer.send('arc:child-link', link.href, rect, where, menuKey)
+    link.click()
+  }
+  // Chromium consults the current event's modifiers even for a detached
+  // anchor. Option-Command can then request a browser-specific disposition
+  // that Electron discards. Finish this event before creating the window.
+  if (where === 'little' || where === 'window' || where === 'current') setTimeout(follow, 0)
+  else follow()
   return true
 }
 
@@ -67,7 +76,7 @@ export function watchMenuLinks(config: () => { visible: boolean; canSplit: boole
       source?.href === url &&
       source.page === location.href &&
       (where !== 'split' || canSplit) &&
-      followInChild(url, where, undefined, source, key)
+      followLink(url, where, undefined, source, key)
     )
       return
     sendGuestMessage('link', { url, where })

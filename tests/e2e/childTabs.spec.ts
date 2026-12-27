@@ -694,3 +694,83 @@ test('native modified clicks respect site cancellation and a retargeted destinat
   expect((await d.snapshot()).spaces[0].activeId).toBe(id)
   expect(await d.guest('seen.length')).toBe(4)
 })
+
+test('Option-Command-click in a private page cannot open a regular Little Arc or forward its referrer', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const main = d.page
+  await d.guest("localStorage.setItem('test','regular')")
+  const w = d.app.waitForEvent('window')
+  await main.evaluate(() => window.arc.request('openWindow', { mode: 'incognito' }))
+  d.page = await w
+  await d.enter(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  const next = d.app.waitForEvent('window')
+  await d.guestClick('#link', [primary, 'alt'])
+  d.page = await next
+  await expect(d.page.locator('.private-badge')).toHaveText('Incognito')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null,localStorage.getItem("test")]')).toEqual(
+    ['', true, null],
+  )
+  d.page = main
+  expect((await d.snapshot()).spaces[0].today).toEqual([id])
+  expect(await d.guest("localStorage.getItem('test')")).toBe('regular')
+})
+
+test('a direct Little Arc link retains the original policy through a redirect and closes only its own window', async ({
+  desktop: d,
+}) => {
+  const received: { url: string; referrer: string }[] = []
+  const server = createServer((req, res) => {
+    const path = req.url!
+    if (path === '/first' || path === '/receipt')
+      received.push({ url: path, referrer: req.headers.referer ?? '' })
+    if (path === '/first') {
+      res.writeHead(302, { Location: '/receipt' })
+      res.end()
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Referrer-Policy': 'no-referrer' })
+    res.end(
+      path === '/receipt'
+        ? '<title>Receipt</title><p>Thank you.</p>'
+        : '<title>Statement</title><a referrerpolicy="origin" id="receipt" href="/first">Receipt</a> <input>',
+    )
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('address')
+    const site = 'http://127.0.0.1:' + address.port + '/'
+    await d.skip()
+    await d.open(site + 'statement?selection=week')
+    await d.ready('Statement')
+    await d.guest("document.querySelector('input').value='Keep this draft'")
+    const main = d.page
+    const windows = d.app.windows()
+    const shell = () => d.app.windows().find((w) => !windows.includes(w) && w.url() === main.url())
+    await d.guestClick('#receipt', [primary, 'alt'])
+    await expect.poll(() => !!shell()).toBe(true)
+    d.page = shell()!
+    await expect(d.page.locator('.little-toolbar')).toBeVisible()
+    await d.ready('Receipt')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([site, true])
+    expect(received).toEqual([
+      { url: '/first', referrer: site },
+      { url: '/receipt', referrer: site },
+    ])
+    const closed = d.page.waitForEvent('close', { timeout: 4400 })
+    await d.guest('setTimeout(()=>window.close(),20);void 0')
+    await closed
+    d.page = main
+    await d.ready('Statement')
+    expect(await d.guest('document.querySelector("input").value')).toBe('Keep this draft')
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

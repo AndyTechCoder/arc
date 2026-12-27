@@ -1362,7 +1362,11 @@ export function finishDownloadNavigation(pageId: ID, guestId: number) {
 // Chromium has already accepted window.close(). A script can only
 // close its own page, even when it now shares a Split View with a draft.
 export function closeChildPage(pageId: ID) {
-  const { data, spaceId, peek, parked } = get()
+  const { data, spaceId, peek, parked, little } = get()
+  if (little?.id === pageId) {
+    void request('window', 'close')
+    return
+  }
   if (peek?.id === pageId) {
     void closePeek()
     return

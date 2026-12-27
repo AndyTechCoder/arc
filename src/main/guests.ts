@@ -44,7 +44,7 @@ import { documentSession, documentLocation } from './localDocuments'
 import { trackOfflinePage } from './offlinePage'
 import { configureExtensionTab } from './extensionTabs'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
-import { backToReferrer, uid } from '../shared/workspace'
+import { backToReferrer, littleSpace, uid } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
 import { installed, selectGuest, trackGuest } from './extensions'
 import { tabReady } from './extensionWindows'
@@ -314,6 +314,26 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const childPeek = (peek || (shifted && url !== 'about:blank' && !postBody)) && pref?.visible
     const where =
       requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
+    // A window link gets its own trusted shell. Only reuse the Chromium
+    // request when that shell can own the same non-private session.
+    const separate = where === 'little' || where === 'window'
+    const space =
+      separate && source ? littleSpace(ctx.shared.data, ctx.state.spaceId, source.profileId) : undefined
+    const open = ctx.openPageWindow
+    if (
+      separate &&
+      (!nativeEnabled(ctx) ||
+        !open ||
+        !space ||
+        !profile ||
+        !source ||
+        (where === 'window' && space.profileId !== source.profileId) ||
+        profileSession(ctx, source.profileId) !== guest.session ||
+        popup)
+    ) {
+      send(ctx, 'link', { id: guest.id, url, where })
+      return { action: 'deny' }
+    }
     // A site may request a specific popup size. A pinned page with Peek
     // enabled still presents the original popup inside the card.
     if (
@@ -321,7 +341,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       source &&
       (!popup || (childPeek && where === 'peek')) &&
       (!peek || childPeek) &&
-      ctx.options.mode !== 'little'
+      (ctx.options.mode !== 'little' || separate)
     ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
@@ -334,17 +354,31 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
           // referrer, form body, named targets and noopener decision.
           const child = (options as { webContents: WebContents }).webContents
           const launch = { profileId, pageId: uid(), url }
-          const native = adoptNativeChild(ctx, child, prefs)
-          stageChild(ctx, launch, native, where === 'peek' ? source : undefined)
+          const target =
+            separate && space && open
+              ? open({
+                  mode: where === 'little' ? 'little' : 'browser',
+                  profileId,
+                  url,
+                  spaceId: space.id,
+                })
+              : ctx
+          if (separate) {
+            target.initialChildId = launch.pageId
+            if (target.state.little) target.state.little.id = launch.pageId
+          }
+          const native = adoptNativeChild(target, child, prefs)
+          stageChild(target, launch, native, where === 'peek' ? source : undefined)
           launches.set(child, launch)
-          send(ctx, 'link', {
-            id: guest.id,
-            url,
-            childPageId: launch.pageId,
-            where,
-            ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
-          })
-          bindPage(ctx, child, launch, true)()
+          if (!separate)
+            send(ctx, 'link', {
+              id: guest.id,
+              url,
+              childPageId: launch.pageId,
+              where,
+              ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
+            })
+          bindPage(target, child, launch, true)()
           return child
         },
       }

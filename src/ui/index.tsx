@@ -873,6 +873,7 @@ async function start() {
   createRoot(document.getElementById('root')!).render(<App />)
   if (boot.options.url && boot.options.mode !== 'little')
     openURL(boot.options.url, {
+      page: boot.initialChildId ? { ...pageFor(boot.options.url), id: boot.initialChildId } : undefined,
       destination: { spaceId: boot.options.spaceId ?? get().spaceId, zone: 'today' },
     })
   if (boot.options.command) execute(boot.options.command)

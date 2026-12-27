@@ -369,6 +369,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     library: db,
     store,
     shared: isPrivate ? store : workspace,
+    openPageWindow: isPrivate || settings ? undefined : open,
     options,
     inactive: reopen?.inactive,
     sharedTab: reopen?.sharedTab,

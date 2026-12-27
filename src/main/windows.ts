@@ -19,6 +19,13 @@ export interface WindowContext {
   promoted?: boolean
   littleTarget?: string
   restoredLittle?: { pageId: string; source: number }
+  initialChildId?: string
+  openPageWindow?: (options: {
+    mode: 'little' | 'browser'
+    url: string
+    profileId: string
+    spaceId: string
+  }) => WindowContext
   littleAffinity?: boolean
   lastFocus?: number
   ready: boolean
