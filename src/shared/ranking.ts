@@ -8,9 +8,10 @@ import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
+import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, completeAddress, fixedShortcut, popularAddress } from './search'
+import { chatSite, completeAddress, fixedShortcut } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import {
   searchProvider,
@@ -784,12 +785,12 @@ export function matches(args: Query): Result[] {
   }
   const address = asAddress(q)
   const used = new Set<string>()
-  const domain = args.complete === false ? undefined : popularAddress(q)
+  const sites = args.complete === false ? [] : localSites(q)
   const needed = new Set(history.map((row) => row.url))
   if (typed) needed.add(typed)
-  if (domain) {
-    needed.add(domain.url)
-    needed.add('https://www.' + domain.host + '/')
+  for (const { host, url } of sites) {
+    needed.add(url)
+    needed.add('https://www.' + host + '/')
   }
   const phrase = !split && !!typed && !address && /\s/.test(q)
   options.push(...bestTabs(args, q, typed, used, needed, phrase))
@@ -816,8 +817,16 @@ export function matches(args: Query): Result[] {
   if (answer) add(180, { kind: 'answer', value: answer, title: answer, subtitle: q, trailing: 'Copy' })
   // Root visits and live tabs win over a generic host. Keep the original
   // URL intact, even when the root was visited on the www subdomain.
-  if (domain && !used.has(domain.url) && !used.has('https://www.' + domain.host + '/'))
-    add(87, { kind: 'address', url: domain.url, title: domain.host, trailing: 'Go to URL' })
+  for (const [i, site] of sites.entries()) {
+    if (used.has(site.url) || used.has('https://www.' + site.host + '/')) continue
+    add(i ? 81 - i : 87, {
+      kind: 'address',
+      url: site.url,
+      title: site.title ?? site.host,
+      subtitle: site.title ? site.host : undefined,
+      trailing: 'Go to URL',
+    })
+  }
   if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {

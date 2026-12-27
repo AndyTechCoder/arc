@@ -744,3 +744,54 @@ test('a named command stays visible without overriding a completed host, exact p
   })
   assert.equal(matches(args)[0].kind, 'address')
 })
+
+test('local site alternatives follow the search row and yield to open tabs, visits and exact picks', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const wiki = openTab(
+    data,
+    'https://www.wikipedia.org/',
+    { spaceId: space.id, zone: 'today' },
+    'Wikipedia',
+  )
+  const args = {
+    space,
+    data,
+    input: 'wiki',
+    mode: 'new' as const,
+    actionsOnly: false,
+    recent: [wiki.id],
+    suggestions: ['wiki projects'],
+    history: [],
+  }
+  const rows = matches(args)
+  assert.deepEqual(
+    rows.slice(0, 5).map((r) => r.title),
+    ['Wikipedia', 'wiki', 'Wikimedia', 'Fandom', 'wikiHow'],
+  )
+  assert.deepEqual(
+    rows.slice(0, 5).map((r) => r.kind),
+    ['tab', 'search', 'address', 'address', 'address'],
+  )
+  assert.deepEqual(rows.slice(2, 5).map(resultPreview), ['wikimedia.org', 'wikia.com', 'wikihow.com'])
+  const history = [
+    { url: 'https://www.wikimedia.org/', title: 'Wikimedia project', visits: 20, lastVisit: 200 },
+  ]
+  const visited = matches({ ...args, history })
+  assert.equal(visited.filter((r) => resultPreview(r) === 'wikimedia.org').length, 1)
+  assert.ok(visited.some((r) => r.kind === 'history' && r.url === history[0].url))
+  const chosen = matches({ ...args, memory: { choice: 'https://wikihow.com/', usage: {} } })
+  assert.equal(chosen[0].title, 'wikiHow')
+  assert.equal(chosen[1].title, 'wiki')
+  assert.ok(!matches({ ...args, complete: false }).some((r) => r.kind === 'address'))
+  assert.ok(!matches({ ...args, actionsOnly: true }).some((r) => r.kind === 'address'))
+  assert.ok(!matches({ ...args, input: 'wiki page' }).some((r) => r.kind === 'address'))
+  const targets = matches({ ...args, input: 'twit' })
+    .filter((r) => r.kind === 'address')
+    .map(resultPreview)
+  assert.deepEqual(targets, ['twitch.tv', 'twitter.com'])
+  const shorter = matches({ ...args, input: 'tw' })
+    .filter((r) => r.kind === 'address')
+    .map(resultPreview)
+  assert.deepEqual(shorter, ['twitch.tv'])
+})

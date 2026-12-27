@@ -37,7 +37,7 @@ flickr.com imgur.com pixabay.com pexels.com unsplash.com shutterstock.com gettyi
 istockphoto.com giphy.com imgflip.com tenor.com deviantart.com artstation.com pixiv.net
 blogger.com substack.com wordpress.org wordpress.com wix.com weebly.com squarespace.com
 ghost.org livejournal.com linktr.ee patreon.com kickstarter.com indiegogo.com gofundme.com
-archive.org archiveofourown.org scribd.com gutenberg.org wikimedia.org wiktionary.org
+archive.org archiveofourown.org scribd.com gutenberg.org wikimedia.org wikia.com wiktionary.org
 wikihow.com wikisource.org worldcat.org loc.gov britannica.com dictionary.com
 merriam-webster.com cambridge.org wordreference.com thesaurus.com deepl.com duolingo.com
 grammarly.com languagetool.org
@@ -255,4 +255,82 @@ export function popularAddress(query: string) {
   if (!/^[a-z0-9][a-z0-9.-]{1,60}$/.test(q) || q.includes('..') || exactHosts.has(q)) return
   const host = common(q) ?? extended(q)
   return host ? { host, url: 'https://' + host + '/' } : undefined
+}
+
+// A secondary site is a selectable result, never an unsolicited inline
+// completion. Include only recognizable destinations with a display name.
+// Regional editions of the same service would otherwise fill the list.
+const namedSites = [
+  ['abc.net.au', 'ABC Australia'],
+  ['abc.es', 'ABC'],
+  ['alibaba.com', 'Alibaba'],
+  ['aliexpress.com', 'AliExpress'],
+  ['archive.org', 'Internet Archive'],
+  ['archiveofourown.org', 'Archive of Our Own'],
+  ['bandcamp.com', 'Bandcamp'],
+  ['bankofamerica.com', 'Bank of America'],
+  ['bbc.co.uk', 'BBC UK'],
+  ['blogger.com', 'Blogger'],
+  ['bloomberg.com', 'Bloomberg'],
+  ['books.google.com', 'Google Books'],
+  ['canada.ca', 'Government of Canada'],
+  ['canva.com', 'Canva'],
+  ['change.org', 'Change.org'],
+  ['chase.com', 'Chase'],
+  ['dailymotion.com', 'Dailymotion'],
+  ['developer.mozilla.org', 'MDN Web Docs'],
+  ['deviantart.com', 'DeviantArt'],
+  ['discord.com', 'Discord'],
+  ['disney.com', 'Disney'],
+  ['disneyplus.com', 'Disney+'],
+  ['docs.google.com', 'Google Docs'],
+  ['docs.github.com', 'GitHub Docs'],
+  ['docs.rs', 'Docs.rs'],
+  ['dribbble.com', 'Dribbble'],
+  ['drive.google.com', 'Google Drive'],
+  ['eventbrite.com', 'Eventbrite'],
+  ['evernote.com', 'Evernote'],
+  ['gitlab.com', 'GitLab'],
+  ['git-scm.com', 'Git'],
+  ['goodreads.com', 'Goodreads'],
+  ['indeed.com', 'Indeed'],
+  ['indiegogo.com', 'Indiegogo'],
+  ['instructables.com', 'Instructables'],
+  ['insider.com', 'Insider'],
+  ['netlify.com', 'Netlify'],
+  ['news.google.com', 'Google News'],
+  ['news.ycombinator.com', 'Hacker News'],
+  ['newyorker.com', 'The New Yorker'],
+  ['playstation.com', 'PlayStation'],
+  ['redbull.com', 'Red Bull'],
+  ['redis.io', 'Redis'],
+  ['redhat.com', 'Red Hat'],
+  ['stackexchange.com', 'Stack Exchange'],
+  ['stackoverflow.com', 'Stack Overflow'],
+  ['stanford.edu', 'Stanford University'],
+  ['theguardian.com', 'The Guardian'],
+  ['theverge.com', 'The Verge'],
+  ['theatlantic.com', 'The Atlantic'],
+  ['twitch.tv', 'Twitch'],
+  ['twitter.com', 'X'],
+  ['weather.gov', 'National Weather Service'],
+  ['wikimedia.org', 'Wikimedia'],
+  ['wikia.com', 'Fandom'],
+  ['wikihow.com', 'wikiHow'],
+  ['wiktionary.org', 'Wiktionary'],
+  ['wordpress.org', 'WordPress'],
+] as const
+
+export function localSites(query: string) {
+  const primary = popularAddress(query)
+  if (!primary) return []
+  const sites: { host: string; url: string; title?: string }[] = [primary]
+  const prefix = query.toLowerCase()
+  if (prefix.length < 3 || prefix.includes('.')) return sites
+  for (const [host, title] of namedSites) {
+    if (host === primary.host || !host.startsWith(prefix) || !exactHosts.has(host)) continue
+    sites.push({ host, title, url: 'https://' + host + '/' })
+    if (sites.length === 4) break
+  }
+  return sites
 }
