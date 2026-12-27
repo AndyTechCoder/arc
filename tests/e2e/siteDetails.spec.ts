@@ -214,6 +214,9 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   const dots = boost.locator('em')
   const icon = boost.locator('i')
   await expect(icon).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.28)')
+  for (const row of [boost, rows.last()]) {
+    await expect(row.locator('small')).toHaveCSS('color', 'rgba(255, 255, 255, 0.47)')
+  }
   await expect(icon).toHaveCSS('mask-composite', 'subtract, subtract')
   const edge = (await dots.boundingBox())!.x
   const label = boost.locator('strong')
@@ -234,11 +237,30 @@ test('Site Control fits two Boosts and three settings below the same arrow, with
   await expect.poll(async () => (await dev.locator('i').boundingBox())!.width).toBeCloseTo(32.8, 1)
   const secure = card.getByRole('button', { name: 'Secure', exact: true })
   await secure.hover()
-  await expect(secure).toHaveCSS('transition-duration', '0s')
+  await expect(secure).toHaveCSS('transition-property', 'background-color')
+  await expect(secure).toHaveCSS('transition-duration', '0.1s')
   await expect(hover).toHaveCSS('opacity', '0')
-  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(83.64, 1)
+  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(83, 1)
+  const more = card.getByRole('button', { name: 'More', exact: true })
+  await more.hover()
+  await expect.poll(async () => (await more.boundingBox())!.width).toBeCloseTo(33, 1)
   await p.mouse.down()
-  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(80.36, 1)
+  await expect.poll(async () => (await more.boundingBox())!.width).toBeCloseTo(31, 1)
+  await p.mouse.move(box.x + 155, box.y + 435)
+  await p.mouse.up()
+  await secure.hover()
+  const alpha = () =>
+    secure.evaluate((el) => {
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d')!
+      ctx.fillStyle = getComputedStyle(el).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      return ctx.getImageData(0, 0, 1, 1).data[3] / 255
+    })
+  expect(await alpha()).toBeCloseTo(0.058, 2)
+  await p.mouse.down()
+  await expect.poll(async () => (await secure.boundingBox())!.width).toBeCloseTo(81, 1)
+  await expect.poll(alpha).toBeCloseTo(0.143, 2)
   await p.mouse.up()
   await expect(card.locator('.site-security')).toContainText('Connection is secure')
   await card.getByLabel('Back to Site Controls').click()
