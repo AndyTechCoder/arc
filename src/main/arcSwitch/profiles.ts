@@ -359,7 +359,7 @@ function reviewCookies(profile: Dict):SwitchCookieReview|undefined{
       return choice===1||choice===2||choice===4
     })
   if(blocked)return rules?'both':'third-party'
-  if(rules)return 'rules'
+  return rules?'rules':undefined
 }
 
 export function profilePreferences(
