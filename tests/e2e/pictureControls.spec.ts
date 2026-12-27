@@ -209,3 +209,53 @@ test('native picture controls leave the entire Chromium origin clear, with focus
     await win.dispose()
   }
 })
+
+test('interrupted player drags finish at the last real sample without moving a stationary click', async ({
+  desktop: d,
+}) => {
+  const { page, win, log } = await controls(d)
+  try {
+    await win.evaluate((w) => w.setContentSize(432, 243))
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(432)
+    const interrupt = async (type: 'pointercancel' | 'lostpointercapture') => {
+      await page.evaluate((type) => {
+        const pointerId = Array.from({ length: 10 }, (_, i) => i).find((id) =>
+          document.body.hasPointerCapture(id),
+        )
+        if (pointerId === undefined) throw new Error('The player has not captured a pointer')
+        // Capture loss from AppKit can have no coordinates.
+        document.body.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId }))
+      }, type)
+      await page.mouse.up()
+      await expect(page.locator('body')).not.toHaveClass(/held/)
+    }
+    await page.mouse.move(70, 170)
+    await page.mouse.down()
+    await interrupt('lostpointercapture')
+    expect(await log()).toEqual([])
+    await page.mouse.move(60, 170)
+    await page.mouse.down()
+    await page.mouse.move(90, 155)
+    await interrupt('pointercancel')
+    await expect
+      .poll(async () => (await log()).at(-1))
+      .toMatchObject({ gesture: 'move', delta: { x: 30, y: -15 }, final: true })
+    await page.mouse.move(2, 2)
+    await page.mouse.down()
+    await page.mouse.move(10, 19)
+    await interrupt('lostpointercapture')
+    await expect
+      .poll(async () => (await log()).at(-1))
+      .toMatchObject({ gesture: 'resize', edge: 'nw', delta: { x: 8, y: 17 }, final: true })
+    await page.mouse.move(132, 164)
+    await page.mouse.down()
+    await page.mouse.move(172, 170)
+    await page.mouse.up()
+    await expect
+      .poll(async () => (await log()).at(-1))
+      .toMatchObject({ gesture: 'move', delta: { x: 40, y: 6 }, final: true })
+  } finally {
+    await win.evaluate((w) => w.destroy())
+    await win.dispose()
+  }
+})

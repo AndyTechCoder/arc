@@ -2542,3 +2542,29 @@ The [Chrome windows API](https://developer.chrome.com/docs/extensions/reference/
 [Window edits](../src/main/extensionWindowFrame.ts) validate focus, attention and geometry together, preserve negative origins on secondary displays and keep the title bar on a connected screen. Changes wait for the desktop to restore a minimized, maximized or full-screen window. They require a window in the active Profile. While the window has a pending site sheet or a full-screen player, the extension receives an error.
 
 [Extension tests](../tests/e2e/extensionWindows.spec.ts) compare the reported frame with the OS window after a resize and a separate move, follow focus out to settings and back and verify the Profile boundary. The [desktop tests](../tests/e2e/windows.spec.ts) keep a draft through presentation and restore. On hosted Macs a separate control window checks whether the Dock can complete minimization.
+
+### 0.53.0 · Deleted Site Searches
+
+The [Mac keyboard measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L142) and [the removed YouTube example](https://github.com/crabrowser/cra/issues/2563) describe a one-time set of 19 active shortcuts in Chromium’s `keywords` table. A user can remove any or all of them. A fresh Profile still has the starter set. With Profile preferences selected, a valid Site Search table now supplies the full list, including inactive entries. An active entry wins over a duplicate inactive keyword. A missing file, unavailable table or unsupported schema keeps the default set. Import examines up to 2,048 candidate rows and reports truncation.
+
+The [switch tests](../tests/e2e/arcSwitch.spec.ts) restart the browser, compare the Command Bar in two Profiles and check the original database byte for byte. Choosing a custom default search provider still requires explicit review.
+
+### 0.53.0 · Split insertion outline
+
+In the left window of the [drop comparison](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-drop-and-pinned.png), the blank slot’s top edge sits on the same textured gradient as the window frame. At x = 543–544, the two bright pixels are about 23, 18 and 16 levels above the gradient near the top and 21, 22 and 22 near the bottom. The color changes with the Space. At roughly 0.83 pixels per point this fits a two-point stroke at half strength in the light Space tint. The [later blank window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L622) describe a thinner light rim and the divider grip. The reconstruction retains the grip. A [replacement](../tests/e2e/splitDrop.spec.ts) still uses a stronger ring over the live page.
+
+### 0.53.0 · Canceling a sidebar rename
+
+Arc has a separate [custom title](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L25) for a renamed item. Escape and an unchanged Return leave the original title source alone. If a loading page changes its title mid-edit, the field keeps the initial draft until a decision. A real click inside the webpage commits a changed name even when the page and the sidebar are separate native views. [Tab tests](../tests/e2e/tabTitles.spec.ts) change the title before and after the edit. The [folder test](../tests/e2e/closedFolders.spec.ts) keeps focus while hovering another closed folder as in [this report](https://github.com/crabrowser/cra/issues/2431).
+
+### 0.53.0 · Secure DNS review after switching
+
+[Arc’s resolver observations](https://github.com/crabrowser/cra/issues/110) distinguish the implicit system default from a selected Google template in Local State. [Chromium’s reader](https://github.com/chromium/chromium/blob/main/chrome/browser/net/stub_resolver_config_reader.cc) also accepts lists of servers and can override the saved preference through policy. The switch labels the saved setting only. It never infers the effective resolver, contacts a server or copies a custom template.
+
+[Source tests](../tests/unit/arcSwitch.test.ts) exercise exact template matches, altered URLs, malformed modes and multiple servers. [Receipt tests](../tests/e2e/arcSwitch.spec.ts) intercept resolver calls, close and reopen the saved report, change the current resolver during review and verify that the confirmation clears. A built-in selection and Off require a separate action. A custom configuration offers directions only.
+
+### 0.53.0 · Short movies and interrupted player drags
+
+[Arc’s Mac controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) support manual Picture in Picture on a playing local file in Little Arc. A [Finder test](../tests/e2e/localFiles.spec.ts) plays a short WebM movie at 1.5×, opens Picture in Picture from the menu and checks the same video element on return. The threshold for ignoring short loops still applies when switching away automatically.
+
+The [controls test](../tests/e2e/pictureControls.spec.ts) interrupts an ordinary click, a move and a corner resize. A cancellation without coordinates must never teleport the player to the screen origin. The next gesture begins at the new location.

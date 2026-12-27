@@ -1,3 +1,4 @@
+import { providerID, type DNSReview } from '../../shared/dns'
 import { calendarChoices } from './calendars'
 import { appIconIndex, appIcons } from '../../shared/appIcons'
 import { panelWidth } from '../../shared/extensionPanel'
@@ -11,6 +12,17 @@ import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPref
 import { readRegular, type SourceFolder } from './files'
 import { arcLanguageChoices, archiveHours, profileDirectory, validHost } from './profiles'
 import type { Location } from './source'
+
+// Chromium can also store multiple servers, custom credentials and policy
+// configurations here. Never infer a provider from its hostname or transport
+// any part of an unrecognized template to the renderer or Library.
+export function dnsReview(localState: Dict): DNSReview | undefined {
+  const { mode, templates } = dict(localState.dns_over_https)
+  if (mode === 'off') return mode
+  if (mode === 'automatic') return templates === undefined || templates === '' ? mode : 'custom'
+  if (mode === 'secure') return providerID(templates)
+  return undefined
+}
 
 const toggles = [
   ['toolbar', 'topBarURLEnabled'],

@@ -217,6 +217,12 @@ webview {
   animation: appear 0.12s ease-out;
   pointer-events: none;
 }
+.split-preview.insert {
+  /* Arc leaves the Space material visible through the slot. The two
+     point rim picks up the light tint, even in a dark Space. */
+  background: transparent;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tone-light) 50%, transparent);
+}
 .split-preview.replace {
   background: #ffffff13;
   box-shadow:

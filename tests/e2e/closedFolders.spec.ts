@@ -219,3 +219,42 @@ test('closed folders retain listed pins through Quit but a fresh window forgets 
   await pin(root).click()
   await expect(pin(first.id)).toBeVisible()
 })
+
+test('hovering a closed folder preserves another folder rename until Return, Escape or a page click', async ({
+  desktop: d,
+}) => {
+  const { folder, row, end, p } = await launch(d)
+  if ((await folder.getAttribute('aria-expanded')) === 'true') await folder.click()
+  await expect(folder).toHaveAttribute('aria-expanded', 'false')
+  const target = row(end)
+  const field = p.getByLabel('Folder name', { exact: true })
+  const card = p.getByRole('dialog', { name: 'Preview Folder' })
+  const hold = async () => {
+    await expect(field).toBeFocused()
+    await folder.hover()
+    await p.waitForTimeout(510)
+    await expect(card).toHaveCount(0)
+    await expect(field).toBeFocused()
+  }
+  await pick(d, target, ['Rename…'])
+  await hold()
+  await p.keyboard.type('Destinations')
+  await p.keyboard.press('Escape')
+  await expect(field).toHaveCount(0)
+  await expect(target).toHaveAttribute('aria-label', 'Places')
+  await target.dblclick()
+  await hold()
+  await p.keyboard.type('Rome')
+  await p.keyboard.press('Enter')
+  await expect(field).toHaveCount(0)
+  await expect(target).toHaveAttribute('aria-label', 'Rome')
+  await pick(d, target, ['Rename…'])
+  await field.fill('Villas')
+  await d.guestClick('input')
+  await expect(field).toHaveCount(0)
+  await expect(target).toHaveAttribute('aria-label', 'Villas')
+  // Once editing ends the ordinary folder hover must work again.
+  await p.mouse.move(388, 526)
+  await folder.hover()
+  await expect(card.getByRole('combobox', { name: 'Search folder' })).toBeFocused()
+})

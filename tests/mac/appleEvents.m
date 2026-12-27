@@ -351,7 +351,7 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
         @"nonactivating": @((BOOL)((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0)),
-        @"shadow": @(win.hasShadow), @"width": @(win.frame.size.width), @"height": @(win.frame.size.height),
+        @"shadow": @(win.hasShadow), @"alpha": @(win.alphaValue), @"width": @(win.frame.size.width), @"height": @(win.frame.size.height),
         @"x": @(win.frame.origin.x), @"y": @(win.frame.origin.y)}];
   }
   NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];

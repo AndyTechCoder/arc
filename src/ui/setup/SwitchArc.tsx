@@ -44,6 +44,7 @@ import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
+import { DNSInvitation, ReviewDNS } from './ReviewDNS'
 import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
@@ -408,6 +409,13 @@ function Options({
               ),
           )}
         </section>
+      )}
+      {preview.dnsReview && (
+        <DNSInvitation
+          id={preview.dnsReview}
+          checked={!!choice.reviewDNS}
+          onChange={(reviewDNS) => update({ ...choice, reviewDNS })}
+        />
       )}
       {preview.optional && (
         <AdditionalSettings optional={preview.optional} choice={choice} update={update} />
@@ -820,6 +828,7 @@ function Receipt({
           Sidebar sync was paused on this Mac. Review the copy before resuming in Settings → Account.
         </p>
       )}
+      {report.dnsReview && <ReviewDNS id={report.dnsReview} busy={busy} />}
       <label className="switch-select">
         <strong>Finish setting up</strong>
         <select

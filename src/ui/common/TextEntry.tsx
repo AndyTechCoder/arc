@@ -40,6 +40,9 @@ export function TextEntry({
   cancel?: () => void
   label: string
 }) {
+  // A page can change its title while its row is being edited. Compare
+  // with the initial selection, never with a later page title.
+  const initial = useRef(value).current
   const done = useRef(false)
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -49,8 +52,11 @@ export function TextEntry({
   const finish = (text: string, escape = false) => {
     if (done.current) return
     done.current = true
-    if (escape && cancel) cancel()
-    else save(allowEmpty ? text.trim() : text.trim() || value)
+    const next = text.trim()
+    // Storing an unchanged display label would turn it into a permanent
+    // custom name and prevent the sidebar from following the document.
+    if (escape || next === initial.trim() || (!next && !allowEmpty)) cancel?.()
+    else save(next)
     onFinish?.()
   }
   return (
@@ -58,7 +64,7 @@ export function TextEntry({
       ref={ref}
       aria-label={label}
       className="line-edit"
-      defaultValue={value}
+      defaultValue={initial}
       spellCheck={false}
       maxLength={300}
       onClick={(e) => e.stopPropagation()}
@@ -68,7 +74,7 @@ export function TextEntry({
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
         if (e.key === 'Enter') finish(e.currentTarget.value)
-        if (e.key === 'Escape') finish(value, true)
+        if (e.key === 'Escape') finish(initial, true)
       }}
     />
   )

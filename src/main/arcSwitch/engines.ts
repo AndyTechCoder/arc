@@ -40,11 +40,17 @@ export function customSearch(provider: Dict) {
   }
 }
 
-export function includeDefaultSearch(entries: SiteSearch[], candidate: ReturnType<typeof customSearch>) {
+export function includeDefaultSearch(
+  entries: SiteSearch[],
+  candidate: ReturnType<typeof customSearch>,
+  hasSearchList: boolean,
+) {
   if (!candidate || entries.some((s) => s.template === candidate.template)) return
   // Preferences can contain a default that Web Data does not list. Keep it
   // available for review without overriding an unrelated user's shortcut.
-  const occupied = new Set([...entries, ...siteSearches()].map((s) => s.keyword))
+  const occupied = new Set(
+    (hasSearchList ? entries : [...entries, ...siteSearches()]).map((s) => s.keyword),
+  )
   let keyword = candidate.keyword
   for (let n = 2; occupied.has(keyword); n++) keyword = candidate.keyword.slice(0, 72) + '-' + n
   entries.push({

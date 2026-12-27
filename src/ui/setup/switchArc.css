@@ -420,6 +420,15 @@
   padding-left: 40px;
   font-size: 12px;
 }
+.switch-follow details > .switch-dns {
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.45;
+}
+.switch-dns .checkbox {
+  font-size: 12px;
+  text-align: left;
+}
 .switch-follow strong {
   display: block;
 }

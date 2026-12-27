@@ -385,39 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac popup bounds and states and compare Favorite preview type and Peek glyphs
+      - name: Measure native video entry and test the device DNS receipt and Finder player
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
-          ARC_TEST_RETINA: '1'
         run: |
-          node <<'SAMPLE'
-          const fs = require('fs')
-          const file = 'tests/e2e/appPreview.spec.ts'
-          const src = fs.readFileSync(file, 'utf8')
-          const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
-          const probe = `    if (!info.repeatEachIndex) {
-            await card.evaluate((card)=>{
-              const sheet=document.createElement('div')
-              sheet.id='mail-measurements'
-              sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
-              for(const weight of [500,525,550,560,575,600])for(const space of [-0.15,-0.19,-0.23,-0.27,-0.31,-0.35]){
-                const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
-                cell.querySelector('.mail-leaf')?.remove()
-                cell.style.fontWeight=String(weight)
-                cell.style.letterSpacing=space+'px'
-                cell.style.pointerEvents='none'
-                sheet.append(cell)
-              }
-              document.body.append(sheet)
-            })
-            await p.screenshot({path:info.outputPath('mail-type.png'),clip:{x:0,y:0,width:720,height:384}})
-            await p.evaluate(()=>document.getElementById('mail-measurements')?.remove())
-          }`
-          if(!src.includes(mark))throw Error('Missing capture point')
-          fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
-          SAMPLE
-          node_modules/.bin/playwright test appPreview.spec.ts peek.spec.ts extensionWindows.spec.ts windows.spec.ts extensionTabs.spec.ts -g 'mail requires consent|Peek controls lift|extension window states|extension window controls|extension focus events|moves and resizes its popup|background extension page|an extension opens a separate' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts localFiles.spec.ts arcSwitch.spec.ts siteDetails.spec.ts -g 'AppKit video controls|interrupted player|Finder movie|Secure DNS review|Site Control fits' --repeat-each=2 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

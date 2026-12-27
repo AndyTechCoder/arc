@@ -144,6 +144,7 @@ export interface SwitchSidebarVersion {
   date?: string
 }
 export interface SwitchPreview {
+  dnsReview?: import('./dns').DNSReview
   ticket: ID
   profiles: SwitchProfile[]
   counts: SwitchCounts
@@ -179,6 +180,7 @@ export interface SwitchChoice {
   boostTarget?: ID
   captureTarget?: ID | null
   defaultSearchProfiles?: ID[]
+  reviewDNS?: boolean
   optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
   pinBookmarks?: boolean
@@ -231,6 +233,7 @@ export interface SwitchDeviceChoices {
   archiveNoticeSeen?: true
 }
 export interface SwitchReport {
+  dnsReview?: import('./dns').DNSReview
   device?: SwitchDeviceChoices
   id: ID
   when: number

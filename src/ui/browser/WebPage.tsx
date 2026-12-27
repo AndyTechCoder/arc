@@ -80,6 +80,9 @@ function logVisit(id: ID, count: boolean, transition?: import('../../shared/hist
 }
 
 function engage(id: ID) {
+  // A click in a sibling WebContentsView does not move DOM focus in
+  // the sidebar. Finish an inline rename before collapsing its owner.
+  if (get().editing) document.querySelector<HTMLInputElement>('.sidebar .line-edit')?.blur()
   update((s) => {
     const { tab } = current(s)
     if (tab) changeActivePage(s, tab, id)

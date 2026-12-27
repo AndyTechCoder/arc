@@ -3498,3 +3498,148 @@ test('Switch restores display, activity and MIDI blocks only for the matching Pr
   }
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+test('the switched Command Bar respects a removed Site Search after restart and keeps the other Profile intact', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Web Data')
+  const before = await readFile(path)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const visit = async (space: string) => {
+    const current = p.locator('.space-name').first()
+    if ((await current.textContent()) !== space)
+      await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(current).toHaveText(space)
+    await p.keyboard.press(mod + '+t')
+    const bar = p.getByRole('dialog', { name: 'Command Bar' })
+    await expect(bar).toBeVisible()
+    return bar
+  }
+  const bar = await visit('Client work')
+  const input = bar.locator('input')
+  await input.fill('work')
+  await expect(bar.locator('.site-hint')).toContainText('Studio archive')
+  await input.fill('youtube')
+  await expect(bar.locator('.site-hint')).toHaveCount(0)
+  await input.press('Tab')
+  await expect(bar.locator('.scope')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(bar).toHaveCount(0)
+  const personal = await visit('Reading')
+  await personal.locator('input').fill('youtube')
+  await expect(personal.locator('.site-hint')).toContainText('YouTube')
+  expect(await readFile(path)).toEqual(before)
+})
+
+for (const mode of ['secure', 'off', 'custom']) {
+  test(
+    'Secure DNS review keeps the switch offline and separates the device setting · ' + mode,
+    async ({ desktop: d }, info) => {
+      const root = join(d.profile, 'Arc Fixture')
+      writeArcFolder(root)
+      const file = join(root, 'User Data/Local State')
+      const state = JSON.parse(await readFile(file, 'utf8'))
+      const secret = 'https://private.example.test/opaque-token{?dns}'
+      const endpoint = 'https://dns.google/dns-query{?dns}'
+      const source = JSON.stringify({
+        ...state,
+        dns_over_https:
+          mode === 'off'
+            ? { mode }
+            : { mode: 'secure', templates: mode === 'secure' ? endpoint : secret },
+      })
+      await writeFile(file, source)
+      await d.app.evaluate(({ app }) => {
+        const calls: unknown[] = []
+        Object.assign(app, { resolverChanges: calls })
+        app.configureHostResolver = (options) => {
+          calls.push(options)
+        }
+      })
+      const changes = () =>
+        d.app.evaluate(({ app }) => (app as unknown as { resolverChanges: unknown[] }).resolverChanges)
+      await folderPicker(d, root)
+      await d.beginSetup()
+      await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+      await button(d, 'Choose Arc Folder…').click()
+      await button(d, 'Continue').click()
+      const dialog = modal(d)
+      const offer = dialog.getByRole('checkbox', { name: /Review Secure DNS after switching/ })
+      await expect(offer).not.toBeChecked()
+      await expect(offer).toContainText(
+        mode === 'secure' ? 'Google (Public DNS)' : mode === 'off' ? 'Off' : 'Custom configuration',
+      )
+      await expect(dialog).not.toContainText('opaque-token')
+      await offer.check()
+      await button(d, 'Start Switch').click()
+      await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+      await button(d, 'Done').click()
+      await expect(dialog).toHaveCount(0)
+      await applicationAction(d, 'switchArc')
+      await button(d, 'View last switch').click()
+      const summary = dialog.locator('summary').filter({ hasText: 'Review Secure DNS' })
+      await summary.click()
+      const review = dialog.locator('.switch-dns')
+      await expect(review).toContainText('OS default')
+      await expect(dialog).not.toContainText('opaque-token')
+      expect(
+        JSON.stringify(await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))),
+      ).not.toContain('opaque-token')
+      expect(await changes()).toEqual([])
+      if (mode === 'custom') {
+        await expect(review).toContainText('arc://settings/security')
+        await expect(review.getByRole('button')).toHaveCount(0)
+        await expect(review.getByRole('checkbox')).toHaveCount(0)
+      } else {
+        const check = review.getByRole('checkbox', { name: /all Profiles, including Incognito/ })
+        const apply = review.getByRole('button', {
+          name: mode === 'secure' ? 'Use Google (Public DNS)' : 'Turn Off Secure DNS',
+        })
+        await expect(apply).toBeDisabled()
+        await check.check()
+        await expect(apply).toBeEnabled()
+        await summary.click()
+        await expect(review).toHaveCount(0)
+        await summary.click()
+        await expect(check).not.toBeChecked()
+        expect(await changes()).toEqual([])
+        await check.check()
+        // Simulate a change from the Security pane during review.
+        await d.page.evaluate(async (endpoint) => {
+          await window.arc.request('secureDNS', { mode: 'secure', endpoint })
+        }, secret)
+        await expect(check).not.toBeChecked()
+        await expect(apply).toBeDisabled()
+        await expect(review).toContainText('Custom configuration')
+        await expect(dialog).not.toContainText('opaque-token')
+        await check.check()
+        await apply.scrollIntoViewIfNeeded()
+        await d.snap(info.outputPath('switch-dns-' + mode + '.png'))
+        await apply.click()
+        await expect(review).toContainText('already uses Arc’s setting')
+        expect(await changes()).toEqual([
+          { secureDnsMode: 'secure', secureDnsServers: [secret], enableBuiltInResolver: true },
+          mode === 'secure'
+            ? { secureDnsMode: 'secure', secureDnsServers: [endpoint], enableBuiltInResolver: true }
+            : { secureDnsMode: 'off', secureDnsServers: [] },
+        ])
+        await d.page.evaluate(() => window.arc.request('secureDNS', { mode: 'automatic' }))
+      }
+      await button(d, 'Done').click()
+      expect(await readFile(file, 'utf8')).toBe(source)
+      expect(JSON.stringify(await d.snapshot())).not.toContain('dns.google')
+    },
+  )
+}

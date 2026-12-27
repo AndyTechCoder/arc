@@ -315,10 +315,17 @@ async function videoAction(
     // Never float a camera, screen share or other live capture over a
     // different application. Recheck after the eligibility probe, too.
     .filter((el) => !windowSwitch || !el.srcObject)
-    .filter((el) => !el.ended && el.videoWidth > 0 && (el.duration > 5 || !Number.isFinite(el.duration)))
+    .filter((el) => !el.ended && el.videoWidth > 0)
+  // Ignore short loops when leaving a page. An explicit command should still
+  // work on a short clip the user opened, including a movie from Finder.
+  const substantial = videos.filter((el) => el.duration > 5 || !Number.isFinite(el.duration))
   const item =
-    videos.find((el) => !el.paused) ??
-    (action === 'toggle' ? videos.find((el) => el.currentTime > 0) : undefined)
+    substantial.find((el) => !el.paused) ??
+    (action === 'toggle'
+      ? (videos.find((el) => !el.paused) ??
+        substantial.find((el) => el.currentTime > 0) ??
+        videos.find((el) => el.currentTime > 0))
+      : undefined)
   if (!item) return false
   if (action === 'eligible') return true
   await request(item)

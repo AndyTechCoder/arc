@@ -16,7 +16,7 @@ import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
-import { preferences, preferenceLabels, performancePreferences } from './preferences'
+import { preferences, preferenceLabels, performancePreferences, dnsReview } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
@@ -425,7 +425,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // history are selected. Count their icons with them, like Archive rows.
     const wanted = panels.length ? new Set([...urls, ...panels.map((p) => p.url)]) : urls
     const tables = profileTables(files, directory, id, wanted, history?.hasPage, downloadHints)
-    includeDefaultSearch(tables.searches, profile.defaultSearch)
+    includeDefaultSearch(tables.searches, profile.defaultSearch, tables.hasSearchList)
     const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
     for (const address of tables.icons.keys()) {
       if (panels.length && !urls.has(address) && !history?.hasPage(address)) continue
@@ -478,7 +478,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }),
       counts: {
         notes: documents.notes.size,
-        profile: profile.count + tables.searches.length,
+        profile: profile.count + Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
         bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
         commands: choices.length,
         actionUsage: actions.length,
@@ -595,6 +595,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     problems: files.problems,
     setup,
     settings: [...preferenceLabels(settings), ...device.labels],
+    dnsReview: dnsReview(localState),
     ...(card && { card }),
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),

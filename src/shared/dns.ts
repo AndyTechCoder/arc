@@ -4,26 +4,38 @@ export type ResolverChoice = { mode: 'off' | 'automatic' } | { mode: 'secure'; e
 // contacted by the chooser or installed by default.
 export const dnsProviders = [
   {
+    id: 'cloudflare',
     name: 'Cloudflare (1.1.1.1)',
     endpoint: 'https://chrome.cloudflare-dns.com/dns-query',
     privacy: 'https://developers.cloudflare.com/1.1.1.1/privacy/public-dns-resolver/',
   },
   {
+    id: 'google',
     name: 'Google (Public DNS)',
     endpoint: 'https://dns.google/dns-query{?dns}',
     privacy: 'https://developers.google.com/speed/public-dns/privacy',
   },
   {
+    id: 'opendns',
     name: 'OpenDNS',
     endpoint: 'https://doh.opendns.com/dns-query{?dns}',
     privacy: 'https://www.cisco.com/c/en/us/about/legal/privacy-full.html',
   },
   {
+    id: 'cleanbrowsing',
     name: 'CleanBrowsing (Family Filter)',
     endpoint: 'https://doh.cleanbrowsing.org/doh/family-filter{?dns}',
     privacy: 'https://cleanbrowsing.org/privacy',
   },
-]
+] as const
+
+// Only these identifiers can cross from an Arc data folder to a switch receipt.
+// Keep the provider list in this build authoritative, including its URL templates.
+export type DNSReview = (typeof dnsProviders)[number]['id'] | 'custom' | 'off' | 'automatic'
+
+export function providerID(template: unknown): DNSReview {
+  return dnsProviders.find((p) => p.endpoint === template)?.id ?? 'custom'
+}
 
 // A plain HTTPS endpoint uses POST. Preserve the optional RFC 8484 GET
 // template literally. URL would otherwise percent-escape its braces.
