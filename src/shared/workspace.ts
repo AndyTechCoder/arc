@@ -660,6 +660,26 @@ export function archiveLimit(data: Workspace) {
     : MAX_ARCHIVE
 }
 
+// Menus update on focus and while typing. Large imported archives are
+// immutable snapshots between edits, so a missing Profile costs one scan.
+const archivedProfiles = new WeakMap<readonly { profileId: ID }[], Set<ID>>()
+function hasEntries(entries: readonly { profileId: ID }[] | undefined, profileId: ID) {
+  if (!entries?.length) return false
+  if (entries[0].profileId === profileId) return true
+  if (entries.length < 512 || !Object.isFrozen(entries))
+    return entries.some((e) => e.profileId === profileId)
+  let ids = archivedProfiles.get(entries)
+  if (!ids) {
+    ids = new Set<ID>()
+    for (const entry of entries) ids.add(entry.profileId)
+    archivedProfiles.set(entries, ids)
+  }
+  return ids.has(profileId)
+}
+export function hasArchive(data: Workspace, profileId: ID) {
+  return hasEntries(data.archive, profileId) || hasEntries(data.archiveFolders, profileId)
+}
+
 export function archiveSize(data: Workspace) {
   return data.archive.length + (data.archiveFolders?.length ?? 0)
 }

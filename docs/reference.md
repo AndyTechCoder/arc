@@ -2186,3 +2186,13 @@ The [five-key example](https://github.com/crabrowser/cra/issues/2348) binds Copy
 The [⌘D and Escape sequence](https://github.com/crabrowser/cra/issues/2366) should leave the starting tab selected while Command remains down. A later press can still switch when Command comes up. With Prefer Websites, the response from a document may arrive after the modifier is up. Pending Recent Tabs actions remember that release until the website answers. A handled key stays with the website.
 
 For a bare function key, the behavior is an implementation choice. The browser can intercept the press and never receive the paired key-up. The [Recent Tabs checks](../tests/e2e/switcher.spec.ts) therefore expect F7 by itself to switch on press. Modified bindings still show the chooser while held.
+
+### 0.46.0 · Corner resizing in Picture in Picture
+
+The [lower-left corner example](https://github.com/crabrowser/cra/issues/2894) mixes a horizontal drag and a small amount of vertical drift. Comparing the horizontal change to a vertical change scaled by the video aspect could reverse direction. With a 300 × 166 video, moving right by 7 pt and down by 4 pt used to grow the player by 7 pt. The new estimate cancels opposing travel in screen points first, so that drag shrinks it by 3 pt and keeps the upper-right corner still. When both movements agree, the longer requested side determines the size.
+
+The [geometry tests](../tests/unit/picture.test.ts) exercise all four corners, portrait and landscape video and one-point changes on both sides of the diagonal. The Mac player moves its video and the transparent control window together in a Core Animation transaction. The [AppKit test](../tests/e2e/media.spec.ts) samples both frames during a continuous drag, including a change of direction.
+
+### 0.46.0 · Clear Archive by Profile
+
+The [deleted Space case](https://github.com/crabrowser/cra/issues/2811) prompted a check across Profiles. Each archive entry records its own Profile. The clear confirmation and the Library already used it, but the Command Bar and menu bar tested whether there was anything archived anywhere. The [archive test](../tests/e2e/archiveActions.spec.ts) deletes a Space, checks the command is unavailable in a different Profile, then clears the archived tab in a surviving Space of its original Profile. Archived folders count even when empty.

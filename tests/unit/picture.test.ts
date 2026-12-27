@@ -190,3 +190,51 @@ test('unplugging, rotating or rearranging the saved screen keeps the video size 
       }
   }
 })
+
+test('a corner follows the longer drag direction through opposing drift at any aspect ratio', () => {
+  for (const aspect of [9 / 16, 1, 16 / 9, 2.4]) {
+    const box = { x: 570, y: 220, width: 432, height: Math.round(432 / aspect) }
+    for (const edge of ['sw', 'ne', 'nw', 'se']) {
+      const sx = edge.endsWith('w') ? -1 : 1
+      const sy = edge.startsWith('n') ? -1 : 1
+      for (const sign of [-1, 1]) {
+        const change = (x: number, y: number) =>
+          resizeVideo(main, aspect, box, edge, { x: x * sx * sign, y: y * sy * sign })
+        for (const [x, y] of [
+          [11, -9],
+          [-9, 11],
+          [32, -2],
+          [-2, 32],
+          [50, 0],
+          [0, 50],
+        ]) {
+          const next = change(x, y)
+          const context = JSON.stringify({ aspect, edge, sign, x, y, next, box })
+          assert.equal(Math.sign(next.width - box.width), sign, context)
+          assert.equal(next.x + (sx < 0 ? next.width : 0), box.x + (sx < 0 ? box.width : 0), context)
+          assert.equal(next.y + (sy < 0 ? next.height : 0), box.y + (sy < 0 ? box.height : 0), context)
+          const amount = x > 0 ? next.width - box.width : next.height - box.height
+          assert.ok(Math.abs(amount - sign * Math.max(x, y)) <= Math.abs(Math.min(x, y)) + 1, context)
+        }
+      }
+    }
+  }
+})
+
+test('crossing the corner diagonal by one point never flips from one size to another', () => {
+  for (const aspect of [9 / 16, 4 / 3, 16 / 9, 2.4]) {
+    const box = { x: 510, y: 220, width: 380, height: Math.round(380 / aspect) }
+    for (let y = -26; y <= 26; y++) {
+      let last = resizeVideo(main, aspect, box, 'sw', { x: -66, y })
+      for (let x = -65; x <= 66; x++) {
+        const next = resizeVideo(main, aspect, box, 'sw', { x, y })
+        const drop = last.width - next.width
+        assert.ok(
+          drop >= 0 && drop <= Math.ceil(Math.max(1, aspect)),
+          JSON.stringify({ x, y, aspect, last, next }),
+        )
+        last = next
+      }
+    }
+  }
+})

@@ -1,6 +1,14 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newProfile, newSpace, pageFor, tabFor } from '../../src/shared/workspace'
+import {
+  createWorkspace,
+  newProfile,
+  newSpace,
+  openTab,
+  pageFor,
+  removeSpace,
+  tabFor,
+} from '../../src/shared/workspace'
 import { expect, test, primary, type Desktop } from './browser'
 import { focusNativeWindow, pick } from './nativeMenu'
 
@@ -263,4 +271,54 @@ test('an Archive Restore into Little Arc retains Back history and its notice tar
   d.page = main
   await expect.poll(async () => (await d.snapshot()).archive[0].reason).toBe('little')
   expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url)
+})
+
+test('deleting a Space leaves Clear Archive and its contents only in the owning Profile', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const profile = newProfile('Studio')
+  data.profiles.push(profile)
+  const removed = newSpace('Closed Projects', profile.id)
+  const other = newSpace('Planning', profile.id)
+  data.spaces.push(removed, other)
+  openTab(data, d.url + 'next', { spaceId: removed.id, zone: 'today' }, 'Project Calendar')
+  expect(removeSpace(data, removed.id)).toBe(true)
+  expect(data.archive.map((a) => a.profileId)).toEqual([profile.id])
+  data.lastSpaceId = data.spaces[0].id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const command = (id: string) => p.evaluate((id) => window.arc.request('command', { id }), id)
+  const enabled = () =>
+    d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('clearArchive')?.enabled)
+  const sheet = p.getByRole('dialog', { name: "Are you sure you'd like to Clear Archive?" })
+  const findClear = async () => {
+    await command('newTab')
+    await p.getByRole('combobox', { name: /Search or Enter URL/ }).fill('Clear Archive')
+    await expect(p.locator('.command .result').first()).toBeVisible()
+    return p.locator('.result:has(.result-command)').filter({ hasText: 'Clear Archive' })
+  }
+  await expect(p.getByLabel('Switch to Personal', { exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect.poll(enabled).toBe(false)
+  await expect(await findClear()).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await command('clearArchive')
+  await expect(sheet).toHaveCount(0)
+  await p.getByLabel('Switch to Planning', { exact: true }).click()
+  await expect.poll(enabled).toBe(true)
+  await expect(await findClear()).toHaveCount(1)
+  await p.keyboard.press('Escape')
+  await command('archive')
+  await expect(p.locator('.library-row')).toContainText('Project Calendar')
+  await command('clearArchive')
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Clear Archive', exact: true }).click()
+  await expect.poll(enabled).toBe(false)
+  await expect.poll(async () => (await d.snapshot()).archive.length).toBe(0)
 })

@@ -6,7 +6,7 @@ import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type React
 import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
 import { imageDownload, downloadMatches, type DownloadCursor } from '../../shared/downloads'
 import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
-import { activePage, titleOf } from '../../shared/workspace'
+import { activePage, hasArchive, titleOf } from '../../shared/workspace'
 import {
   current,
   notifyError,
@@ -521,7 +521,11 @@ export function Library({ section, movingLights }: { section: LibrarySection; mo
         items: [
           { id: 'history', label: 'View History' },
           {},
-          { id: 'clearArchive', label: 'Clear Archive…' },
+          {
+            id: 'clearArchive',
+            label: 'Clear Archive…',
+            disabled: !hasArchive(s.data, current(s).profile.id),
+          },
         ],
       })
       if (answer) execute(answer)

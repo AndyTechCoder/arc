@@ -911,11 +911,9 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
-  test('the AppKit video controls stay attached to Chromium, minimize without pausing and return to the source tab', async ({
-    desktop: d,
-  }, info) => {
+  function frameReader(d: Desktop) {
     const path = buildFixture(d)
-    const frames = async () =>
+    return async () =>
       d.app.evaluate((_electron, path) => {
         const req = process.getBuiltinModule('node:module')!.createRequire(path)
         return JSON.parse(req(path).videoFrames()) as Array<{
@@ -931,6 +929,74 @@ if (process.platform === 'darwin') {
           height: number
         }>
       }, path)
+  }
+
+  test('the AppKit video controls track a lower left corner drag with vertical drift', async ({
+    desktop: d,
+  }) => {
+    const frames = frameReader(d)
+    await film(d)
+    await d.page.evaluate(async () => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        {
+          op: 'add',
+          path: ['settings', 'videoPosition'],
+          value: { kind: 'corner', corner: 'topRight', size: { width: 360, height: 199 } },
+        },
+      ])
+    })
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!control()).toBe(true)
+    const overlay = control()!
+    await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect.poll(() => overlay.evaluate(() => innerWidth)).toBe(360)
+    const holder = await d.app.browserWindow(overlay)
+    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    await holder.dispose()
+    const pair = async () => {
+      const rows = await frames()
+      const child = rows.find((w) => w.id === id)!
+      const parent = rows.find((w) => w.id === child.parent)!
+      // AppKit's origin is the lower left. Keep the opposite top right
+      // corner fixed through every change in size.
+      return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
+    }
+    const [[width, height, right, top]] = await pair()
+    expect([width, height]).toEqual([360, 199])
+    await overlay.mouse.move(3, height - 5)
+    await overlay.mouse.down()
+    try {
+      // Only four vertical points. Previously this reversed a seven
+      // point drag to the right on a widescreen video.
+      await overlay.mouse.move(10, height - 1)
+      const verify = async (target: number) => {
+        const expected = [target, Math.round((target * 166) / 300), right, top]
+        await expect.poll(pair).toEqual([expected, expected])
+        await expect.poll(() => overlay.evaluate(() => innerWidth)).toBe(target)
+      }
+      await verify(357)
+      // Account for the new window origin while continuing the *same*
+      // drag. A total of 18 right and 4 down should shrink by 14.
+      await overlay.mouse.move(18, height - 1)
+      await verify(346)
+      // Reverse toward the start without releasing the pointer.
+      await overlay.mouse.move(3, height - 1)
+      await verify(350)
+    } finally {
+      await overlay.mouse.up()
+    }
+    await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await exitVia(overlay, 'Minimize')
+    await expect.poll(() => inPicture(d)).toBe(false)
+  })
+
+  test('the AppKit video controls stay attached to Chromium, minimize without pausing and return to the source tab', async ({
+    desktop: d,
+  }, info) => {
+    const frames = frameReader(d)
     const open = async () => {
       await expect.poll(() => inPicture(d)).toBe(true)
       const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))

@@ -394,12 +394,14 @@ class FloatingVideo {
     this.zoomRemainder = 0
     const box = (this.start ??= this.frame)
     if (input.gesture === 'resize' && typeof input.edge === 'string') {
-      this.place(resizeVideo(this.screen(), this.aspect, box, input.edge, input.delta))
+      const frame = resizeVideo(this.screen(), this.aspect, box, input.edge, input.delta)
+      if (!same(frame, this.frame)) this.place(frame)
     } else if (input.gesture === 'move') {
       const proposed = { ...box, x: box.x + input.delta.x, y: box.y + input.delta.y }
       const display = screen.getDisplayMatching(proposed)
       this.display = display
-      this.place(placeVideo(display, this.aspect, box.width, proposed))
+      const frame = placeVideo(display, this.aspect, box.width, proposed)
+      if (!same(frame, this.frame)) this.place(frame)
     }
     if (input.final) {
       this.handled = true
