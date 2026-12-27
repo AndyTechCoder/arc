@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
 import { appIconFile } from '../../shared/appIcons'
-import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
+import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
 import {
   delayedSheet,
   sheetActionDelay,
@@ -459,7 +459,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
             <ul>
               {extension.access.map((item, i) => (
                 <li key={i}>
-                  <bdi>{item}</bdi>
+                  <bdi>{permissionLabel(item)}</bdi>
                 </li>
               ))}
             </ul>

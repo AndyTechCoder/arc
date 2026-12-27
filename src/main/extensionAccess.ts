@@ -1,5 +1,5 @@
 import type { Extension } from 'electron'
-import { requestsNativeMessaging } from '../shared/extensionCompatibility'
+import { requestsNativeMessaging, permissionLabel } from '../shared/extensionCompatibility'
 import { extensionKeyword } from '../shared/extensionOmnibox'
 import { searchOrigin } from '../shared/urls'
 
@@ -95,7 +95,8 @@ export function additionalAccess(before: Manifest, after: Manifest) {
   ] as const) {
     const current = new Set(strings(before[field]))
     for (const value of strings(after[field]))
-      if (!current.has(value)) changes.add(label + ' · ' + value)
+      if (!current.has(value))
+        changes.add(label + ' · ' + (field === 'permissions' ? permissionLabel(value) : value))
     // Non-string permissions such as USB device filters need review too.
     const extra = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x !== 'string') : [])
     if (

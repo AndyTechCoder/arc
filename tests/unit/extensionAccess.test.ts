@@ -134,3 +134,12 @@ test('only a fixed HTTPS GET can be offered as an extension search engine', () =
   assert.equal(read(valid, { encoding: ['utf-8'] }), undefined)
   assert.equal(read(valid, { search_url_post_params: 'q={searchTerms}' }), undefined)
 })
+
+test('reviewing added webNavigation access explains the live addresses visible in this Profile', () => {
+  const manifest = { permissions: ['webNavigation'] }
+  assert.deepEqual(manifestAccess(manifest).permissions, ['webNavigation'])
+  assert.deepEqual(additionalAccess(manifest, manifest), [])
+  assert.deepEqual(additionalAccess({ permissions: ['tabs'] }, manifest), [
+    'Permission · webNavigation · See the addresses of pages and embedded frames as you browse in this Profile',
+  ])
+})
