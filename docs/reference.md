@@ -2244,3 +2244,7 @@ Test with a local Draft, the same Draft in an export, a Note pinned in a differe
 ### 0.47.0 · Links in Notes
 
 The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes) describe pasting an address over a selection in Arc Notes. In the local Markdown editor try a label containing square brackets and a URL with parentheses, undo once and paste ordinary text. The selected words should return after Undo. Preview should keep unmatched markup visible and open the full address only when the link is chosen. This preserves a legacy workflow for recovered Notes.
+
+### 0.47.0 · Translation in the toolbar
+
+[Arc’s translation measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax) put the 16 × 15 pt character bubble in a 32 × 24 pt control. Its centre sits 36 pt before Site Control Center. On a translated page the symbol is filled. The prompt uses a 17 × 10 pt typography mark. The 236 × 102 pt body starts 13 pt below the button and the tip extends 10.5 pt toward its centre. Check the right edge of a window where the card must shift to the left without moving its pointer off the button.

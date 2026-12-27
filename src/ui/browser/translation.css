@@ -31,7 +31,7 @@
   text-decoration: underline;
   text-underline-offset: 1px;
 }
-.page-toolbar .translate-button {
+.page-toolbar.normal-toolbar .translate-button {
   width: 32px;
   height: 24px;
 }
@@ -74,8 +74,8 @@
     inset 0 1px 1px #fff2;
 }
 .translate-bubble .popover-tip {
-  height: 11px;
-  top: -10px;
+  scale: 1 1.05;
+  transform-origin: center bottom;
 }
 .translate-prompt {
   display: flex;

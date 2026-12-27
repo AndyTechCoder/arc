@@ -32,6 +32,58 @@ test('Translation Available stays within the 36 point pill and can be suppressed
   await d.ready('Jardin de Paris')
   await expect(d.page.locator('.translation-available')).toHaveCount(0)
 })
+test('the translation symbol sits one toolbar slot before Site Control Center and anchors the 236 point card', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await expect(p.locator('.translation-available')).toBeVisible()
+  await p.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+  await expect(p.locator('.dev-toolbar')).toHaveCount(0)
+  await p.evaluate(() => window.arc.request('command', { id: 'toolbar' }))
+  const toolbar = p.locator('.normal-toolbar')
+  const button = toolbar.getByRole('button', { name: 'Translation Options' })
+  await expect(button).toBeVisible()
+  const site = (await toolbar.locator('.site-trigger').boundingBox())!
+  const anchor = (await button.boundingBox())!
+  expect([
+    anchor.width,
+    anchor.height,
+    site.x - anchor.x,
+    anchor.y + 12 - (site.y + site.height / 2),
+  ]).toEqual([32, 24, 36, 0])
+  if (process.platform === 'darwin') {
+    const symbol = button.locator('[data-system-symbol="siteTranslate"]')
+    await expect(symbol).toBeVisible()
+    expect(await symbol.boundingBox()).toMatchObject({ width: 16, height: 15 })
+  }
+  await button.click()
+  const card = p.locator('.translate-bubble')
+  await expect(card).toBeVisible()
+  await d.snap(info.outputPath('translation-toolbar.png'))
+  const bounds = (await card.boundingBox())!
+  const tip = (await card.locator('.popover-tip').boundingBox())!
+  expect([bounds.width, bounds.height, bounds.y - anchor.y - anchor.height]).toEqual([236, 102, 13])
+  expect(tip.height).toBeCloseTo(10.5, 1)
+  expect(tip.x + tip.width / 2).toBeCloseTo(anchor.x + anchor.width / 2, 0)
+  if (process.platform === 'darwin')
+    expect(await card.locator('[data-system-symbol="siteTranslateBadge"]').boundingBox()).toMatchObject({
+      width: 17,
+      height: 10,
+    })
+  const areas = await card
+    .locator('.translate-actions button')
+    .evaluateAll((buttons) => buttons.map((b) => [b.clientWidth, b.clientHeight]))
+  expect(areas).toEqual([
+    [104, 32],
+    [104, 32],
+  ])
+  await p.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+})
+
 async function prepareModel(d: Desktop) {
   const fixture = process.env.ARC_TEST_MODELS
   test.skip(
@@ -74,6 +126,8 @@ test('a real local language pack translates, observes changes, then restores the
     )
     .not.toBe('waiting')
   expect(await text('h1')).toBe('Life is beautiful.')
+  if (process.platform === 'darwin')
+    await expect(d.page.locator('.dev-toolbar [data-system-symbol="siteTranslated"]')).toBeVisible()
   await expect.poll(() => text('p')).toMatch(/book a room for two people/i)
   expect(await text('a')).toBe('Jardin de Paris')
   expect(await text('[contenteditable]')).toBe('Bonjour le monde !')

@@ -686,7 +686,7 @@
   }
 }
 @container page (max-width:310px) {
-  .split .normal-toolbar :is(.site-trigger, .confirm-url, .share-quote, .translation-trigger) {
+  .split .normal-toolbar :is(.site-trigger, .confirm-url, .share-quote, .translate-button) {
     display: none;
   }
   .split .normal-toolbar .toolbar-right .icon-btn {
@@ -698,7 +698,7 @@
   .split .toolbar-url {
     margin-left: 0;
   }
-  .split .dev-toolbar :is(.dev-field + .icon-btn, .translation-trigger) {
+  .split .dev-toolbar :is(.dev-field + .icon-btn, .translate-button) {
     display: none;
   }
 }
