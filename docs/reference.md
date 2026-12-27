@@ -2106,3 +2106,15 @@ In the Linux fixture the floating sidebar travels from RGB (240, 207, 185) throu
 [The Arc capture in the theme report](https://github.com/crabrowser/cra/issues/1581) shows pink and green at the two upper corners with teal across the bottom. The third dot sits in a separate layer. Rotating that layer by a quarter turn put teal in the upper right even before scrolling.
 
 I compared the [paired samples with and without a third dot](https://github.com/crabrowser/cra/blob/45fa02fbc/Packages/CraCore/Tests/CraCoreTests/Fixtures/arc-three-colours-samples.txt) from a 1,280 × 1,084 point Arc window. A fit away from the Command Bar shadow put the vertical exponent near 0.99 and the strength at the bottom near 0.80 after accounting for the light ground. These are estimates from one reference theme. The renderer blends in linear light above the first two Oklab colors and applies the material afterwards. The same image uses each surface’s own dimensions, including Space previews and the floating sidebar. [The screenshot test](../tests/e2e/themeTexture.spec.ts) measures the third dot at three heights on both sides of the actual window and a Library card.
+
+### 0.45.0 · Imported color dots
+
+[The imported theme report](https://github.com/crabrowser/cra/issues/1330) shows the original hue handles and describes the difference between pressing a secondary dot and dragging it. With an appearance-based theme we found a separate mismatch. Changing appearance updated the glass, grain and intensity but left the light dots on the pad. Both editors now take the handles, extended components and wheel from the visible half. Changing appearance or clicking a dot preserves both fills. Undo of a change to the number of dots restores the entire pair.
+
+### 0.45.0 · Color wheel orientation
+
+In [the Arc blue and orange pair](https://github.com/crabrowser/cra/issues/1330), the dots are about (−72, −44) and (72, 44) from the pad center. The sampled hues are 211° and 31°. [The green sample](https://github.com/crabrowser/cra/issues/1293) lies near (−74, 40) at 151°. Tracking the white ring and its fill across [the 376-frame drag](https://github.com/crabrowser/cra/issues/1196) also places red at the right and hue increasing clockwise. The picker now uses that direction for placement, dragging and key presses. A secondary drag still turns every dot together. The original shows the dotted grid between handles without a connecting line.
+
+### 0.45.0 · Empty color pad
+
+[Arc’s Light and Dark panels](https://github.com/crabrowser/cra/issues/1214) both show a faint unfilled wave, an empty ring and twenty unlit dots. The thumb and dial handle disappear with the final color. A new color starts with a click on the pad or a preset. Until then, the intensity, grain, texture and color count controls ignore clicks, key presses and wheel events. Removing the last color restores the default backdrop. Picking another color before dismissal recovers the previous texture, intensity and grain.

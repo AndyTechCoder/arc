@@ -133,11 +133,33 @@ test('wide color additions to local files cannot override legacy keys or inject 
   assert.equal(readArcTheme(single([0.2, NaN, 1])), undefined)
 })
 
+test('pad hues run clockwise from red at the right and a secondary grab preserves its turn', () => {
+  for (const [x, y, h] of [
+    [225, 170, 0],
+    [170, 225, 90],
+    [115, 170, 180],
+    [170, 115, 270],
+  ]) {
+    const picked = padColor(x, y, '#6cbad9', 0)
+    const actual = fromHex(picked.hex, picked.srgb)
+    match([actual.h > 359 ? 0 : actual.h], [h], 0.0001)
+    const point = padPoint(picked.hex, picked.srgb)
+    match([point.x, point.y], [x, y], 0.001)
+  }
+  // Opposite blue and orange dots measured on the Arc picker.
+  const first = padColor(98, 126, '#6cbad9', 0)
+  const opposite = padColor(242, 214, '#6cbad9', 180)
+  match(first.srgb, opposite.srgb)
+  match([fromHex(first.hex, first.srgb).h], [211.32], 0.2)
+  const green = padColor(96, 210, '#226149', 0)
+  match([fromHex(green.hex, green.srgb).h], [151.36], 0.4)
+})
+
 test('picker rotations retain a saturated handle and a trip through the add/remove buttons', () => {
-  const color = padColor(170, 150, '#6cbad9', 0)
+  const color = padColor(190, 170, '#6cbad9', 0)
   assert.ok(color.srgb[1] < 0)
   const point = padPoint(color.hex, color.srgb)
-  match([point.x, point.y], [170, 150], 1e-4)
+  match([point.x, point.y], [190, 170], 1e-4)
   const fill = arrangeFill(color.hex, 3, 'opposite', color.srgb)
   assert.ok(fill.extended)
   const first = fromHex(fill.colors[0], fill.extended[0])

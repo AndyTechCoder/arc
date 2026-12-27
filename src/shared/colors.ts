@@ -86,12 +86,14 @@ export function padPoint(color: string, precise?: RGB) {
   // Neutrals have no hue. Black sits at the centre and the recorded
   // #333333 knob lies 73 pt to the right. Keep brighter greys on that ray.
   if (c.s < 0.001) return { x: 170 + 147.5 * c.b ** 0.437, y: 170 }
+  // Hue starts on the positive x axis. Screen y grows downward, so green
+  // is below the horizontal through red and blue is above it.
   const rad = (c.h * Math.PI) / 180
   const radius = Math.min(160.2, (1 - c.s) * 178)
-  return { x: 170 + Math.sin(rad) * radius, y: 170 - Math.cos(rad) * radius }
+  return { x: 170 + Math.cos(rad) * radius, y: 170 + Math.sin(rad) * radius }
 }
 export function padColor(x: number, y: number, original: string, offset: number, precise?: RGB) {
-  const h = ((Math.atan2(x - 170, 170 - y) * 180) / Math.PI + 360 - offset) % 360
+  const h = ((Math.atan2(y - 170, x - 170) * 180) / Math.PI + 360 - offset) % 360
   const c = fromHex(original, precise)
   const srgb = fromLinearP3(
     p3({ h, s: clamp(1 - Math.hypot(x - 170, y - 170) / 178, 0.1), b: c.s < 0.001 ? 0.95 : c.b }),

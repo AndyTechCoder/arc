@@ -24,7 +24,7 @@ import {
 } from '../../shared/colors'
 import { IconButton } from '../common/IconButton'
 
-type Control = { value: number; change: (next: number, wheel?: boolean) => void }
+type Control = { disabled: boolean; value: number; change: (next: number, wheel?: boolean) => void }
 
 function useWheel(control: Control) {
   const node = useRef<HTMLDivElement>(null)
@@ -39,10 +39,11 @@ function useWheel(control: Control) {
       if (event.metaKey || event.ctrlKey || event.altKey || !event.isTrusted) return
       event.stopPropagation()
       event.preventDefault()
+      if (current.current.disabled) return
       const { value, change } = current.current
       const next = wheelAdjustment(value, event.deltaX, event.deltaY, event.deltaMode)
       if (next !== value) {
-        current.current = { value: next, change }
+        current.current = { value: next, change, disabled: false }
         change(next, true)
       }
     }
@@ -77,7 +78,7 @@ const thumbMotion = springTiming(0.25, 0.9, 0.35)
 
 function Intensity(control: Control) {
   const ref = useWheel(control)
-  const { value, change } = control
+  const { value, change, disabled } = control
   const grab = useRef(0)
   function localX(e: PointerEvent) {
     const rect = e.currentTarget.getBoundingClientRect()
@@ -87,13 +88,13 @@ function Intensity(control: Control) {
     change(clamp((localX(e) - grab.current - 11.5) / 202.8))
   }
   const x = 11.5 + value * 202.8
+  const height = 14.25 * (disabled ? 0.8 : value)
   const segments = 11 * 32
   const points = Array.from(
     { length: segments + 1 },
     // The resting wave ends inside the two rounded ends of the track.
     // The recorded crests are 38 pt apart on a 224 pt rail.
-    (_, i) =>
-      7.5 + (i / segments) * 209 + ',' + (27 - 14.25 * value * Math.sin((i / segments) * 11 * Math.PI)),
+    (_, i) => 7.5 + (i / segments) * 209 + ',' + (27 - height * Math.sin((i / segments) * 11 * Math.PI)),
   ).join(' ')
   return (
     <div
@@ -104,10 +105,11 @@ function Intensity(control: Control) {
       aria-valuenow={Math.round(value * 100)}
       aria-valuemin={0}
       aria-valuemax={100}
-      tabIndex={0}
-      onKeyDown={(e) => nudge(e, control)}
+      aria-disabled={disabled}
+      tabIndex={disabled ? -1 : 0}
+      onKeyDown={disabled ? undefined : (e) => nudge(e, control)}
       onPointerDown={(e) => {
-        if (e.button !== 0) return
+        if (disabled || e.button !== 0) return
         const thumb = e.target instanceof HTMLSpanElement
         grab.current = thumb ? localX(e) - x : 0
         e.currentTarget.setPointerCapture(e.pointerId)
@@ -127,30 +129,34 @@ function Intensity(control: Control) {
           strokeLinecap="round"
           opacity=".15"
         />
-        <polyline
-          points={points}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="5"
-          strokeLinecap="round"
-          opacity=".36"
-          style={{ clipPath: 'inset(-6px ' + (224 - x) + 'px -6px -6px)' }}
-        />
+        {!disabled && (
+          <polyline
+            points={points}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="5"
+            strokeLinecap="round"
+            opacity=".36"
+            style={{ clipPath: 'inset(-6px ' + (224 - x) + 'px -6px -6px)' }}
+          />
+        )}
       </svg>
-      <span
-        style={{
-          left: x,
-          width: 11.4 + 14.1 * value,
-          height: 40.5 + 12.7 * value,
-          transition: 'scale ' + thumbMotion,
-        }}
-      />
+      {!disabled && (
+        <span
+          style={{
+            left: x,
+            width: 11.4 + 14.1 * value,
+            height: 40.5 + 12.7 * value,
+            transition: 'scale ' + thumbMotion,
+          }}
+        />
+      )}
     </div>
   )
 }
 function Grain(control: Control & { texture: Theme['overlay']; cycle: () => void }) {
   const ref = useWheel(control)
-  const { value, change, texture = 'grain', cycle } = control
+  const { value, change, disabled, texture = 'grain', cycle } = control
   function move(e: PointerEvent) {
     const rect = e.currentTarget.getBoundingClientRect()
     const x = e.clientX - (rect.x + rect.width / 2)
@@ -168,10 +174,11 @@ function Grain(control: Control & { texture: Theme['overlay']; cycle: () => void
         aria-valuetext={texture + ' ' + Math.round(value * 100) + '%'}
         aria-valuemin={0}
         aria-valuemax={100}
-        tabIndex={0}
-        onKeyDown={(e) => nudge(e, control)}
+        aria-disabled={disabled}
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={disabled ? undefined : (e) => nudge(e, control)}
         onPointerDown={(e) => {
-          if (e.button !== 0) return
+          if (disabled || e.button !== 0) return
           e.currentTarget.setPointerCapture(e.pointerId)
           move(e)
         }}
@@ -188,13 +195,14 @@ function Grain(control: Control & { texture: Theme['overlay']; cycle: () => void
             }}
           />
         ))}
-        <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-32px)' }} />
+        {!disabled && <span style={{ transform: 'rotate(' + value * 360 + 'deg) translateY(-32px)' }} />}
       </div>
       <button
         className="grain-preview"
         type="button"
         aria-label="Cycle noise texture"
-        data-tip="Cycle noise texture"
+        disabled={disabled}
+        data-tip={disabled ? undefined : 'Cycle noise texture'}
         data-texture={texture}
         onClick={cycle}
       >
@@ -330,23 +338,12 @@ export function ThemeSurface({
   function edit(next: Theme, control?: 'grain' | 'intensity') {
     if (history.record(value, next, control)) change(next)
   }
+  const previous = useRef<Pick<Theme, 'intensity' | 'grain' | 'overlay'> | undefined>(undefined)
   function adjust(key: 'grain' | 'intensity', next: number, wheel?: boolean) {
     const before = fill[key]
-    if (next === before) return
+    if (empty || next === before) return
     if (crossesMark(key, before, next)) tick()
-    // Mark an explicit slider setting even at the default dark value.
-    const darkFill =
-      value.darkFill ??
-      (empty && key === 'intensity'
-        ? {
-            colors: [],
-            angle: value.angle,
-            accent: value.accent,
-            grain: value.grain,
-            overlay: value.overlay,
-            intensity: next,
-          }
-        : undefined)
+    const darkFill = value.darkFill
     edit(
       { ...value, [key]: next, darkFill: darkFill && { ...darkFill, [key]: next } },
       wheel ? key : undefined,
@@ -361,12 +358,14 @@ export function ThemeSurface({
   const dragging = useRef<
     { index: number; dx: number; dy: number; base: string; precise?: RGB } | undefined
   >(undefined)
-  const colors = empty ? [] : value.colors
+  // Imported light and dark fills can have different dots and wheels.
+  // Keep the pair untouched until a color is actually edited.
+  const colors = empty ? [] : fill.colors
   const count = colors.length
   const chosen = colors[0] || '#6cbad9'
-  const wheel = value.wheel ?? 'analogous'
-  const primaryRGB = count ? value.extended?.[0] : undefined
-  const points = colors.map((c, i) => padPoint(c, value.extended?.[i]))
+  const wheel = fill.wheel ?? 'analogous'
+  const primaryRGB = count ? fill.extended?.[0] : undefined
+  const points = colors.map((c, i) => padPoint(c, fill.extended?.[i]))
   const left = detached ? 14 : clamp(x + 14, 8, innerWidth - 363)
   const top = detached ? 14 : clamp(y - 249, 14, Math.max(8, innerHeight - 522))
   const mark = clamp(y - top, 18, 477)
@@ -393,12 +392,18 @@ export function ThemeSurface({
     { colors: list, extended }: Pick<Theme, 'colors' | 'extended'>,
     arrangement = wheel,
   ) {
-    if (!list.length) return edit(emptyTheme)
+    if (!list.length) {
+      // Keep these adjustments available in this editing session without
+      // changing the default backdrop or saving hidden grain on it.
+      previous.current = { grain: fill.grain, intensity: fill.intensity, overlay: fill.overlay }
+      return edit(emptyTheme)
+    }
+    const finish = empty && previous.current ? previous.current : fill
     edit({
       ...value,
-      grain: fill.grain,
-      intensity: fill.intensity,
-      overlay: fill.overlay,
+      grain: finish.grain,
+      intensity: finish.intensity,
+      overlay: finish.overlay,
       colors: list,
       extended,
       darkFill: undefined,
@@ -524,26 +529,13 @@ export function ThemeSurface({
                 </defs>
                 <rect width="340" height="340" fill="url(#pad-dots)" />
               </svg>
-              {points.length > 1 && (
-                <svg width="340" height="340" viewBox="0 0 340 340">
-                  <polyline
-                    points={points.map(({ x, y }) => x + ',' + y).join(' ')}
-                    fill="none"
-                    stroke="currentColor"
-                    opacity=".35"
-                    strokeWidth="1.6"
-                    strokeDasharray="2 4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
               {!count && <p>Tap to pick a color for this space</p>}
               {points.map(({ x, y }, i) => (
                 <button
                   key={i}
                   data-handle={i}
                   className="pad-knob"
-                  style={{ left: x, top: y, background: displayColor(colors[i], value.extended?.[i]) }}
+                  style={{ left: x, top: y, background: displayColor(colors[i], fill.extended?.[i]) }}
                   aria-label={'Adjust color ' + (i + 1)}
                   onKeyDown={(e) => {
                     if (!e.key.startsWith('Arrow')) return
@@ -574,7 +566,7 @@ export function ThemeSurface({
               </IconButton>
               <IconButton
                 label="Add color"
-                disabled={count >= 3 || (count === 1 && fromHex(chosen, primaryRGB).s < 0.001)}
+                disabled={!count || count >= 3 || (count === 1 && fromHex(chosen, primaryRGB).s < 0.001)}
                 onClick={() => {
                   const next = count <= 1 ? 'opposite' : wheel
                   colorsWith(arrangeFill(chosen, count + 1, next, primaryRGB), next)
@@ -617,11 +609,13 @@ export function ThemeSurface({
           </div>
           <div className="texture-controls">
             <Intensity
+              disabled={empty}
               value={fill.intensity}
               change={(next, wheel) => adjust('intensity', next, wheel)}
             />
             <Grain
-              value={fill.grain}
+              disabled={empty}
+              value={empty ? 0 : fill.grain}
               texture={fill.overlay}
               cycle={cycle}
               change={(next, wheel) => adjust('grain', next, wheel)}

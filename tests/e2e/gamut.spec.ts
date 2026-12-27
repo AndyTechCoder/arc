@@ -75,7 +75,7 @@ test('the first knob stays under the pointer in the saturated middle of the P3 w
   const pad = p.locator('.dot-sheet')
   const knob = p.getByLabel('Adjust color 1')
   const bounds = (await pad.boundingBox())!
-  const point = { x: Math.round(bounds.x + 170), y: Math.round(bounds.y + 150) }
+  const point = { x: Math.round(bounds.x + 190), y: Math.round(bounds.y + 170) }
   await p.mouse.click(point.x, point.y)
   const coordinate = async () => {
     const r = (await knob.boundingBox())!
@@ -88,6 +88,7 @@ test('the first knob stays under the pointer in the saturated middle of the P3 w
   await p.getByLabel('Add color').click()
   await p.getByLabel('Add color').click()
   await expect(p.locator('.pad-knob')).toHaveCount(3)
+  await expect(pad.locator('polyline')).toHaveCount(0)
   const b = await coordinate()
   expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(0.04)
   await d.snap(info.outputPath('saturated-picker.png'))
