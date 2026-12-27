@@ -1418,6 +1418,9 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   await d.guestKey('S', [primary])
   await expect(reminder).toHaveCount(0)
   await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5, y: 5 })
+  // Enter the controls while the keyboard reveal is held. A native
+  // screenshot can take longer than the three-second release timer.
+  await p.locator('.player-controls .sidebar').hover({ position: { x: 12, y: 220 } })
   await expect
     .poll(() => d.guest('document.fullscreenElement === movie && !movie.paused && movie.currentTime'))
     .toBeGreaterThan(stamp + 0.2)

@@ -1,4 +1,4 @@
-import { expect, test, primary, type Desktop } from './browser'
+import { expect, test, mod, primary, type Desktop } from './browser'
 
 async function openEditor(d: Desktop, fixture: string) {
   await d.skip()
@@ -200,7 +200,13 @@ test('transitions and focus do not retint an existing Boost and new Code CSS is 
     .poll(() => d.guest("getComputedStyle(document.querySelector('#editor')).letterSpacing"))
     .toBe('7px')
   await expect.poll(() => colors('editor')).toEqual([...expected].reverse())
-  await css.fill('')
+  // Monaco mirrors only the current selection in its hidden textarea.
+  // Delete in the editor itself, even when that textarea is already empty.
+  await css.press(mod + '+a')
+  await css.press('Backspace')
+  await expect
+    .poll(() => d.guest("getComputedStyle(document.querySelector('#editor')).letterSpacing"))
+    .toBe('normal')
   await expect.poll(() => colors('editor')).toEqual(expected)
 })
 
