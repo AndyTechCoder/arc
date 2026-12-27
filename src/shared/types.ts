@@ -16,7 +16,9 @@ export type ThemeFill = {
   intensity: number
   grain: number
   overlay?: 'grain' | 'sand' | 'denim' | 'tweed'
-  material?: 'light' | 'dark'
+  // Basic colors use the saved alpha directly, outside the blended slider curve.
+  basicColor?: true
+  material?: Appearance
   contentAppearance?: 'light' | 'dark'
   vibrant?: boolean
   accent: string

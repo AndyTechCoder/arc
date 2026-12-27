@@ -209,3 +209,94 @@ test('the appearance-based default stores paint for both backdrops but no editab
   )
   assert.equal(themeStops({ ...saved, colors: [...saved.colors, '#112233'] }, true).empty, false)
 })
+
+test('plain Space colors retain their own alpha, vivid channels and glass without blended modifiers', () => {
+  const basic = (alpha: number) => ({
+    style: {
+      color: {
+        _0: {
+          basicColor: {
+            _0: {
+              color: rgb(1.05, 0.125, -0.02, alpha),
+              translucencyStyle: { auto: {} },
+              modifiers: { noiseFactor: 0.9, intensityFactor: 0.2, overlay: 'denim' },
+            },
+          },
+        },
+      },
+    },
+    contentOverBackgroundAppearance: { _0: 'light' },
+    isVibrant: false,
+  })
+  const raw = {
+    _0: {
+      background: { appearanceBased: { light: basic(1), dark: basic(0.52) } },
+      windowAppearance: { appearanceBased: { light: 'light', dark: 'dark' } },
+    },
+  }
+  const theme = readLocalTheme(JSON.parse(JSON.stringify(readArcTheme(raw))))!
+  assert.equal(theme.basicColor, true)
+  assert.equal(theme.appearance, 'auto')
+  assert.equal(theme.grain, 0)
+  assert.equal(theme.material, 'auto')
+  assert.equal(theme.overlay, undefined)
+  assert.equal(theme.contentAppearance, 'light')
+  assert.equal(theme.intensity, 1)
+  assert.equal(theme.darkFill?.intensity, 0.52)
+  assert.equal(theme.darkFill?.basicColor, true)
+  const light = themeValues(theme, false).style
+  assert.equal(light['--base'], 'color(srgb 1.05 0.125 -0.02)')
+  assert.equal(light['--window-opacity'], 1)
+  assert.equal(light['--window-fill'], light['--gradient'])
+  assert.equal(themeValues(theme, true).style['--window-opacity'], 1 - 0.48 * 0.35)
+  assert.equal(readArcTheme({ background: basic(0) })?.intensity, 0)
+  assert.equal(readArcTheme({ basicColor: { color: { red: 0, blue: 'red' } } }), undefined)
+  assert.equal(readLocalTheme({ ...theme, basicColor: 'true' })?.basicColor, undefined)
+  assert.equal(readLocalTheme({ ...theme, colors: ['#ff2000', '#aaaa00'] })?.basicColor, undefined)
+})
+
+test('fixed window appearance selects the matching half without inheriting light paint after serialization', () => {
+  const theme = readArcTheme({
+    background: {
+      appearanceBased: {
+        light: {
+          basicColor: { color: rgb(0.1, 0.4, 0.9) },
+          isVibrant: false,
+          contentOverBackgroundAppearance: 'light',
+        },
+        dark: {
+          blendedSingleColor: {
+            color: rgb(0.07, 0.09, 0.11),
+            modifiers: {
+              overlay: { sand: {} },
+              intensityFactor: 0.5,
+            },
+          },
+        },
+      },
+    },
+    windowAppearance: { single: { _0: 'dark' } },
+    semanticColorPalette: { single: { _0: { hover: rgb(0.25, 0.5, 0.75, 0) } } },
+  })!
+  const resumed = JSON.parse(JSON.stringify(theme))
+  assert.equal(resumed.appearance, 'dark')
+  const active = themeStops(resumed, false).theme
+  assert.equal(active.basicColor, undefined)
+  assert.equal(active.vibrant, undefined)
+  assert.equal(active.overlay, 'sand')
+  assert.equal(active.contentAppearance, undefined)
+  assert.equal(themeValues(resumed, false).lightInk, true)
+  assert.deepEqual(themeValues(resumed, false), themeValues(theme, false))
+  assert.equal(switcherHighlight(resumed, false), '#4080bf00')
+  const local = readLocalTheme(resumed)!
+  assert.equal(local.appearance, 'dark')
+  assert.deepEqual(themeValues(local, false), themeValues(theme, false))
+  assert.equal(
+    readArcTheme({ ...solid(1), windowAppearance: { single: { rawValue: 'light' } } })?.appearance,
+    'light',
+  )
+  assert.equal(
+    readArcTheme({ ...solid(1), windowAppearance: { single: { dark: {}, light: {} } } })?.appearance,
+    'auto',
+  )
+})

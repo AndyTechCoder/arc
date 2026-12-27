@@ -206,10 +206,13 @@ export function themeStops(source: Theme, isDark: boolean) {
   const theme =
     dark && source.darkFill
       ? {
-          ...source,
+          // Only the appearance and palettes belong to the whole window.
+          // Missing optional dark fields must stay absent after a restart.
           ...source.darkFill,
-          extended: source.darkFill.extended,
-          overlay: source.darkFill.overlay,
+          appearance: source.appearance,
+          darkFill: source.darkFill,
+          palette: source.palette,
+          semantic: source.semantic,
         }
       : source
   const empty = !theme.colors.length || defaultPair(source)
@@ -227,11 +230,17 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   // A black swatch from the editor still uses light glass. Only the
   // content appearance controls which side of the ink palette it uses.
   const textured = theme.overlay !== undefined && theme.overlay !== 'grain'
-  const mode = theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw))
-  const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
+  const mode =
+    theme.material === 'auto'
+      ? dark
+        ? 'dark'
+        : 'light'
+      : (theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw)))
+  const basic = theme.basicColor === true && raw.length === 1
+  const preset = !basic && !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
   const base = empty ? flat(dark ? 94 : 241) : glass
-  const alpha = solidAlpha(theme.intensity)
+  const alpha = basic ? theme.intensity : solidAlpha(theme.intensity)
   // Keep the launch palettes' illustrated stops. Custom picks, including
   // pale colors on Dark, retain their own hue in either appearance.
   const samples = keys.map((c) => materialChannels(c, alpha, base, 127.5))

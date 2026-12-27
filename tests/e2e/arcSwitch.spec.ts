@@ -20,6 +20,7 @@ import {
   contentLayouts,
   arcAddon,
   writeArcFolder,
+  windowTheme,
   addTabVisits,
   addRecentSwitches,
   addCalendarFixture,
@@ -2495,4 +2496,82 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await pick(d, captures, ['Open URL'])
   await d.ready('Hotel de Russie')
   expect(await d.guest('location.href')).toBe(address)
+})
+
+test('a plain Arc Space keeps its unblended color from the switch preview through slider undo and restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Older Arc')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const theme = {
+    background: {
+      single: {
+        _0: {
+          style: {
+            color: {
+              _0: {
+                basicColor: {
+                  _0: {
+                    color: { colorSpace: 'extendedSRGB', red: 0.125, green: 0.5, blue: 0.75, alpha: 1 },
+                  },
+                },
+              },
+            },
+          },
+          isVibrant: false,
+        },
+      },
+    },
+    windowAppearance: { single: { _0: 'light' } },
+  }
+  const original = (await readFile(file, 'utf8')).replace(
+    JSON.stringify(windowTheme),
+    JSON.stringify(theme),
+  )
+  await writeFile(file, original)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const preview = modal(d).locator('.switch-space').filter({ hasText: 'Fieldwork' }).locator('i').first()
+  await expect(preview).toHaveCSS('background-image', /color\(srgb 0\.125 0\.5 0\.75\)/)
+  await d.snap(info.outputPath('switch-basic-color.png'))
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  const current = () =>
+    d.page.locator('.app').evaluate((node) => {
+      const css = getComputedStyle(node)
+      return [css.getPropertyValue('--base').trim(), Number(css.getPropertyValue('--window-opacity'))]
+    })
+  const paint = ['color(srgb 0.125 0.5 0.75)', 1]
+  await expect.poll(current).toEqual(paint)
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  const intensity = p.getByRole('slider', { name: 'Intensity' })
+  await expect(intensity).toHaveAttribute('aria-valuenow', '100')
+  await intensity.hover()
+  await p.mouse.wheel(0, 6)
+  await expect(intensity).toHaveAttribute('aria-valuenow', '99')
+  await expect.poll(async () => (await current())[1]).toBeCloseTo(1 - 0.01 * 0.315, 5)
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect.poll(current).toEqual(paint)
+  await p.getByLabel('Preset 7', { exact: true }).click()
+  await expect.poll(current).not.toEqual(paint)
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect.poll(current).toEqual(paint)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  await d.restart()
+  await expect.poll(current).toEqual(paint)
+  expect((await d.snapshot()).spaces[0].theme).toMatchObject({
+    basicColor: true,
+    appearance: 'light',
+    intensity: 1,
+  })
+  expect(await readFile(file, 'utf8')).toBe(original)
 })

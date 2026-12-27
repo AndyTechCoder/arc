@@ -2314,3 +2314,9 @@ Arc 1.178.2 lists four WindowTheme overlays and includes a SandKnob in the Space
 The 100 and 200 pixel Sand samples for the Metal renderer have mean brightness 167.24 and 167.25 on a 0–255 scale. Their standard deviations are 41.33 and 52.81. Neighboring pixels correlate at about 0.20 and 0.55 respectively. The [generated tiles](../scripts/space-textures.mjs) use a periodic noise field with the same contrast and grain scale. Individual speckles differ.
 
 The [texture test](../tests/e2e/themeTexture.spec.ts) changes the live window and knob together, checks Undo and Redo and reopens the editor after a restart. Separate overlays survive in the light and dark halves of a saved theme.
+
+### 0.48.0 · Older Space colors
+
+Arc 1.178.2 describes three background colors in `WindowTheme.Background.Style.ColorType`. The [model notes](https://github.com/cyang2020/brk/blob/3af312e171ddf6f19fa4ae9ca349aa44626945a5/docs/arc-anatomy/model-and-shortcuts.md) and [plain background example](https://github.com/ardia-browser/ardia/blob/8fe3045f831e64d2f50746f948609695bae2a1d9/packages/import/fixtures/arc-themes/basic-appearance.json) show the nesting. Only the two blended forms carry noise and intensity modifiers. An older `basicColor` keeps its own alpha, including the endpoints. The intensity wave adjusts it linearly while it remains a plain color. Choosing a new swatch returns to the editor’s blended range. The mapping for partially transparent plain colors is inferred.
+
+The [import tests](../tests/unit/arcFormat.test.ts) separate a fixed window appearance from the appearance of text over the background. Automatic pairs retain independent colors, overlays, materials and text after serialization. The [switch test](../tests/e2e/arcSwitch.spec.ts) checks the preview, changes an opaque color by one percent, undoes the change, tries a new swatch, undoes again and reopens the browser.

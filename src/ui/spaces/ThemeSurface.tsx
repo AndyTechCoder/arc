@@ -406,6 +406,8 @@ export function ThemeSurface({
       overlay: finish.overlay,
       colors: list,
       extended,
+      appearance: 'auto',
+      basicColor: undefined,
       darkFill: undefined,
       palette: undefined,
       semantic: undefined,
