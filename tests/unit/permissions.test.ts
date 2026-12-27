@@ -62,6 +62,9 @@ test('default content rules never grant a device request and a site can override
     'usb',
     'media:video',
     'screen-wake-lock',
+    'idle-detection',
+    'window-management',
+    'midi',
     'persistent-storage',
   ]) {
     const prompt = checkGrants(undefined, [key])

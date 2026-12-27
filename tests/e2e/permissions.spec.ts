@@ -1,5 +1,6 @@
 import { test, expect } from './browser'
 import { pick } from './nativeMenu'
+import { askSiteAccess } from './sitePermission'
 
 test('a permission prompt belongs to its page and expires on document navigation', async ({
   desktop: d,
@@ -156,3 +157,40 @@ test('a decision made from the lock resolves the open question exactly once', as
   await expect(p.locator('.permission')).toHaveCount(0)
   expect(await d.guest('window.answers')).toEqual(['denied'])
 })
+
+for (const [permission, route, label] of [
+  ['window-management', 'windowManagement', 'manage windows on all your displays'],
+  ['idle-detection', 'idleDetection', 'know when you’re using this device'],
+] as const) {
+  test(
+    permission + ' asks on the active page and respects the Profile setting after restart',
+    async ({ desktop: d }, info) => {
+      await d.skip()
+      await d.open()
+      await d.ready('Hotel de Russie')
+      const origin = new URL(d.url).origin
+      const ask = () => askSiteAccess(d, permission)
+      await ask()
+      const prompt = d.page.locator('.permission')
+      await expect(prompt).toContainText(label)
+      await d.snap(info.outputPath(route + '-prompt.png'))
+      await prompt.getByText('Allow', { exact: true }).click()
+      await expect.poll(() => d.guest('window.answer')).toBe('granted')
+      expect((await d.snapshot()).profiles[0].sites[origin].permissions?.[permission]).toBe('allow')
+      await d.open('arc://settings/content/' + route)
+      const web = d.page.locator('.web-settings')
+      await expect(web.getByText(origin, { exact: true })).toBeVisible()
+      await web.getByRole('radio', { name: /Don’t allow sites/ }).check()
+      await web.getByLabel('Remove ' + origin).click()
+      await expect
+        .poll(async () => (await d.snapshot()).profiles[0].sites[origin]?.permissions?.[permission])
+        .toBeUndefined()
+      await d.restart()
+      await d.open()
+      await d.ready('Hotel de Russie')
+      await ask()
+      await expect.poll(() => d.guest('window.answer')).toMatch(/^(denied|NotAllowedError)$/)
+      await expect(d.page.locator('.permission')).toHaveCount(0)
+    },
+  )
+}

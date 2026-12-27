@@ -20,6 +20,9 @@ test('device guards, sensors, fonts, mouse lock and durable storage bring over b
     ['sensors', 'sensors'],
     ['pointer_lock', 'pointerLock'],
     ['local_fonts', 'local-fonts'],
+    ['midi_sysex', 'midi'],
+    ['window_placement', 'window-management'],
+    ['idle_detection', 'idle-detection'],
     ['durable_storage', 'persistent-storage'],
   ])
   for (const [source, destination] of keys) {

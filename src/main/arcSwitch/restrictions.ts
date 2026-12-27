@@ -21,6 +21,10 @@ const rules: [string, ...string[]][] = [
   ['durable_storage', 'persistent-storage'],
   ['pointer_lock', 'pointerLock'],
   ['local_fonts', 'local-fonts'],
+  ['idle_detection', 'idle-detection'],
+  // Chromium kept the old preference name when the API was renamed.
+  ['window_placement', 'window-management'],
+  ['midi_sysex', 'midi'],
   ['sensors', 'sensors'],
   ['bluetooth_guard', 'bluetooth'],
   ['hid_guard', 'hid'],

@@ -222,6 +222,10 @@ This list stays in memory. It contains web addresses up to 8,192 characters, inc
 
 ## Site access
 
+**Window management** lets an approved website see display names, positions and dimensions so it can place windows on different screens. **Your device use** lets a website detect when you are idle or your device is locked. To block either request across a Profile, open **More Settings → Privacy and security → Site settings**. Check any sites you previously allowed, as a specific site choice takes precedence over the Profile default.
+
+**Switch from Arc** can restore permanent blocks for these requests and for MIDI. Sites need fresh permission to access MIDI devices. MIDI System Exclusive messages remain disabled.
+
 A click on a native web notification selects the originating live document if it still has permission. The browser does not keep a separate message history. macOS can keep notifications in Notification Center under its own settings.
 
 For a failed HTTPS navigation the browser can show the certificate’s subject, issuer and validity dates in **Advanced**. It reads them from the rejected top-level connection in memory. It neither contacts the site again to fetch them nor adds a trust exception. A new page navigation clears these details.

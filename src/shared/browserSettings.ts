@@ -31,6 +31,8 @@ export const settingsPages = {
   'content/pointerLock': 'Mouse lock',
   'content/localFonts': 'Fonts on this device',
   'content/midiDevices': 'MIDI devices',
+  'content/idleDetection': 'Your device use',
+  'content/windowManagement': 'Window management',
   'content/usbDevices': 'USB devices',
   'content/hidDevices': 'HID devices',
   'content/serialPorts': 'Serial ports',

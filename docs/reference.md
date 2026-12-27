@@ -2528,3 +2528,9 @@ The [tab access tests](../tests/e2e/extensionTabAccess.spec.ts) subscribe two ex
 [Arc’s three controls in the left-hand image](https://github.com/crabrowser/cra/issues/2373) have peak RGB (240, 240, 240) on black. The visible close mark is 12 × 12 pt. The diagonal arrows and split icon are about 14 pt across. On a gold Space [the measured controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#peek-and-the-copy-toasts-share-button-arc-1171-3-nov-2026-offline-arc) use a dark gold fill and light ink. The buttons now use the Space’s palette. macOS draws the symbols with AppKit, with a vector fallback for an unavailable symbol.
 
 At rest the column starts 13 pt beyond the card and 7 pt below its top. Hover raises the button by 1 pt and widens the shadow. Press scales it to 95% while the fill stays the same. The [browser test](../tests/e2e/peek.spec.ts) checks all three positions and compares the same button at rest, on hover, during a press and after moving away.
+
+### 0.52.0 · Display and activity permissions
+
+Arc 1.178.2’s English resource pack names **Your device use** and **Window management** and describes both site requests. [Chromium’s Settings routes](https://github.com/chromium/chromium/blob/main/chrome/browser/resources/settings/route.ts) use `idleDetection` and `windowManagement`. The [settings registry](https://github.com/chromium/chromium/blob/main/components/content_settings/core/browser/content_settings_registry.cc) still registers Window management under the older name `window-placement`.
+
+The [site permission checks](../tests/e2e/permissions.spec.ts) request both APIs from a page, remove the site exception, restart and verify the Profile block. The [Switch check](../tests/e2e/arcSwitch.spec.ts) uses a wildcard port, an exact origin and a Profile-wide MIDI block. It checks that an allow entry stays in the source.

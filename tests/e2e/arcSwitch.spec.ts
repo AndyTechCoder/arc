@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/promises'
@@ -3446,4 +3447,54 @@ test('Tidy Downloads offers only verified renames and keeps both names searchabl
   await expect(p.locator('.download-row').filter({ hasText: 'Guide.pdf' })).toBeVisible()
   expect(await readFile(source, 'utf8')).toBe(raw)
   expect(await readFile(path)).toEqual(original)
+})
+
+test('Switch restores display, activity and MIDI blocks only for the matching Profile', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Device settings')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  const origin = new URL(d.url).origin
+  Object.assign(source.profile.default_content_setting_values, {
+    midi_sysex: 2,
+    idle_detection: 1,
+  })
+  Object.assign(source.profile.content_settings.exceptions, {
+    window_placement: { [origin + ',*']: { setting: 2 } },
+    idle_detection: { 'http://127.0.0.1:*,*': { setting: 2 } },
+    midi_sysex: { [origin + ',*']: { setting: 1 } },
+  })
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Profile preferences/ })
+    .check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const { profiles } = await d.snapshot()
+  const home = profiles.find((p) => p.name === 'Home')!
+  const studio = profiles.find((p) => p.name === 'Studio')!
+  expect(home.sites[origin]).toBeUndefined()
+  expect(home.blockedPermissions).toBeUndefined()
+  expect(home.blockedSitePatterns).toBeUndefined()
+  expect(studio.sites[origin].permissions).toEqual({ 'window-management': 'deny' })
+  expect(studio.blockedPermissions).toContain('midi')
+  expect(studio.blockedPermissions).not.toContain('idle-detection')
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  for (const permission of ['window-management', 'idle-detection'] as const) {
+    await askSiteAccess(d, permission)
+    await expect.poll(() => d.guest('window.answer')).toMatch(/^(denied|NotAllowedError)$/)
+    await expect(d.page.locator('.permission')).toHaveCount(0)
+  }
+  expect(await readFile(path, 'utf8')).toBe(raw)
 })

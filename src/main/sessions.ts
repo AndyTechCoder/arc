@@ -56,6 +56,8 @@ const permissionNames: Record<string, string> = {
   'clipboard-read': 'read your clipboard',
   pointerLock: 'lock your pointer',
   'local-fonts': 'use installed fonts',
+  'idle-detection': 'know when you’re using this device',
+  'window-management': 'manage windows on all your displays',
   'local-network': 'connect to devices on your network',
   'local-network-access': 'connect to devices on your network and apps on this device',
   'loopback-network': 'connect to local apps',
