@@ -90,6 +90,8 @@ Open **Extensions → Manage Extensions…** to search, disable, pin or remove e
 
 In **Details → Site permissions**, see what the enabled extensions in this Profile request. Choose **See extension permissions for other sites** to group website patterns by domain. Press ⌘F to find a site or an extension. Select an extension to see its settings or turn it off across the Profile.
 
+Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
+
 For an extension with the `fontSettings` permission, **Manage Extensions → Details → Allow font settings** lets it list your installed fonts and change the default type in new tabs. Under **Customize fonts**, you can follow the link back to its controls. Turning off access restores the defaults you saved in that Profile.
 
 If an extension offers a compatible search engine, open **Manage Extensions → Details → Use as default search engine**. Check the recipient and confirm for this Profile. Turn the switch off to return to your earlier choice and keep using the extension. Choosing a replacement engine under **Settings → Profiles** asks to turn off the whole extension for that Profile.
