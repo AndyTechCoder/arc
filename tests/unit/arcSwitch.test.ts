@@ -66,7 +66,7 @@ import {
   locate,
   restore,
 } from '../../src/shared/workspace'
-import { sidebarPull } from '../../src/shared/pulls'
+import { feedKey, sidebarPull, syncPulls } from '../../src/shared/pulls'
 import { readArchivedTabs } from '../../src/main/arcArchive'
 import { availableCounts, switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
 import { newSpace } from '../../src/shared/workspace'
@@ -3256,5 +3256,60 @@ test('saved pulls follow a folder in the same Profile and stay out of Archive an
   assert.ok(moveItems(data, [group.id], { spaceId: other.id, zone: 'pinned' }))
   assert.ok(tabById(data, pin))
   assert.equal(tabById(data, pin)?.savedPull, undefined)
+  validateWorkspace(data)
+})
+
+test('reconnected public results update only Arc live cards, preserving original pins even when closed', (t) => {
+  const { root, read } = fixture(t)
+  addSavedPulls(root)
+  const source = read()
+  const {
+    ticket,
+    profiles: [, studio],
+  } = source.preview
+  const { data } = prepareSwitch(source, {
+    ticket,
+    profiles: [studio.id],
+    categories: [],
+    reopen: false,
+  })
+  const folder = Object.values(data.items).find((t) => t.kind === 'folder' && t.pendingGitHub)
+  assert.ok(folder?.kind === 'folder')
+  const original = [...folder.children]
+  const [one, mine, manual] = original.map((id) => tabById(data, id)!)
+  const contents = structuredClone(one)
+  assert.equal(one.originalPull?.url, 'https://github.com/sample-org/demo/pull/42')
+  assert.equal(manual.originalPull, undefined)
+  assert.equal(one.savedPull, undefined)
+  assert.equal(one.pull, undefined)
+  folder.github = { login: 'dan', authors: true, reviews: true }
+  delete folder.pendingGitHub
+  delete folder.pendingFilters
+  const key = feedKey(folder.github)
+  const row = (number: number) => ({
+    repo: 'sample-org/demo',
+    number,
+    url: 'https://github.com/sample-org/demo/pull/' + number,
+    title: 'Updated ' + number,
+    author: 'lee',
+    updated: Date.now(),
+    comments: 3,
+    draft: false,
+    review: true,
+  })
+  assert.ok(syncPulls(data, folder.id, key, [row(44), row(43), row(42)]))
+  assert.equal(sidebarPull(data, one, studio.id)?.title, 'Updated 42')
+  assert.equal(sidebarPull(data, mine, studio.id)?.title, 'Updated 43')
+  assert.equal(sidebarPull(data, manual, studio.id), undefined)
+  assert.equal(one.name, 'Original')
+  assert.deepEqual(one.pages, contents.pages)
+  assert.deepEqual(folder.children, original)
+  assert.ok(syncPulls(data, folder.id, key, []))
+  assert.deepEqual(folder.children, original)
+  assert.equal(one.pull, undefined)
+  assert.ok(syncPulls(data, folder.id, key, [row(42)]))
+  assert.ok(moveItems(data, [one.id], { spaceId: data.spaces[0].id, zone: 'pinned' }))
+  assert.equal(one.originalPull, undefined)
+  assert.equal(one.pull, undefined)
   validateWorkspace(data)
 })

@@ -105,6 +105,9 @@ export interface TodayGroup {
 export interface Tab extends Item {
   todayGroup?: TodayGroup
   pull?: PullRequest & { managedBy: ID }
+  // Arc marked this exact link as a live item. A connected folder can
+  // show matching public status without taking ownership of the pin.
+  originalPull?: { profileId: ID; folderId: ID; url: string }
   savedPull?: SavedPull
   calendar?: import('./calendar').CalendarOptions
   kind: 'tab'

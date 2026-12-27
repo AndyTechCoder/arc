@@ -195,6 +195,7 @@ export function repositoryChoices(data: Workspace, folder: Folder) {
 
 function replaceable(tab: Tab) {
   return (
+    !tab.originalPull &&
     tab.sleeping &&
     !tab.name &&
     !tab.icon &&
@@ -264,7 +265,12 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
     if (!tab || tab.pages.length !== 1) continue
     const link = tab.pages[0].home?.url ?? tab.pages[0].url
     const pull = parsePull(link)
-    if (pull) byURL.set(pull.url.toLowerCase(), id)
+    if (pull) {
+      const key = pull.url.toLowerCase()
+      // A hand-pinned duplicate cannot take over a matched live item.
+      if (!byURL.has(key) || tab.originalPull?.url === key || tab.pull?.managedBy === folderId)
+        byURL.set(key, id)
+    }
   }
   const seen = new Set<ID>()
   const front: ID[] = []
@@ -276,7 +282,11 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
     const id = byURL.get(key)
     if (hidden.has(row.repo.toLowerCase()) || excluded.has(key)) {
       const existing = id && tabById(data, id)
-      if (!existing || (existing.pull?.managedBy === folderId && replaceable(existing))) {
+      if (
+        !existing ||
+        existing.originalPull?.folderId === folderId ||
+        (existing.pull?.managedBy === folderId && replaceable(existing))
+      ) {
         filtered.push({ index, pull: { ...row } })
         continue
       }
@@ -284,15 +294,28 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
     if (id) {
       const item = tabById(data, id)!
       seen.add(id)
-      if (item.pull?.managedBy !== folderId) continue
+      const binding = item.originalPull
+      // An imported pin can display current public status when GitHub
+      // returns a match. Its original title, position and lifetime stay local.
+      if (binding) {
+        if (
+          binding.folderId !== folderId ||
+          binding.url !== key ||
+          !data.spaces.some((s) => s.id === place.spaceId && s.profileId === binding.profileId)
+        )
+          continue
+      } else if (item.pull?.managedBy !== folderId) continue
       if (
+        !item.pull ||
         item.pull.updated !== row.updated ||
+        item.pull.author !== row.author ||
         item.pull.review !== row.review ||
         item.pull.draft !== row.draft ||
         item.pull.title !== row.title ||
         item.pull.comments !== row.comments
       )
         item.pull = { ...row, managedBy: folderId }
+      if (binding) continue
       const p = item.pages[0]
       if (p.home) p.home.title = row.title
       if (item.sleeping) p.title = row.title
@@ -307,6 +330,7 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
       )
       tab.pull = { ...row, managedBy: folderId }
       tab.sleeping = true
+      tab.unread = true
       front.push(tab.id)
     }
   }

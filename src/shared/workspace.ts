@@ -17,6 +17,7 @@ import type {
 } from './types'
 import { current as snapshot, isDraft, original } from 'immer'
 import { editArchive, readArchive } from './archivePatches'
+import { detachPull, dismissPull, restorePull } from './pullPins'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
 import { groupColor } from './groupColors'
@@ -563,7 +564,7 @@ export function selectionContents(data: Workspace, selection: ID[]) {
 function forgetSavedPulls(data: Workspace, children: ID[]) {
   for (const id of descendants(data, children)) {
     const item = data.items[id]
-    if (item?.kind === 'tab' && item.savedPull) delete item.savedPull
+    if (item?.kind === 'tab' && (item.savedPull || item.originalPull)) detachPull(item)
   }
 }
 
@@ -586,12 +587,14 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
     list.splice(source.index!, 1)
     const item = data.items[id]
     if (item.kind === 'tab') {
+      const binding = item.originalPull ?? item.savedPull
       if (
-        item.savedPull &&
-        (dest.folderId !== item.savedPull.folderId ||
-          item.savedPull.profileId !== spaceById(data, dest.spaceId).profileId)
+        (binding &&
+          (dest.folderId !== binding.folderId ||
+            binding.profileId !== spaceById(data, dest.spaceId).profileId)) ||
+        (item.pull && dest.folderId !== item.pull.managedBy)
       )
-        delete item.savedPull
+        detachPull(item)
       setZone(item, dest.zone !== 'today')
       if (group) item.todayGroup = { ...group }
       else delete item.todayGroup
@@ -661,8 +664,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
   }
   delete copy.referrerId
   delete copy.unread
-  delete copy.pull
-  delete copy.savedPull
+  detachPull(copy)
   if (pos.zone !== 'today') copy.sleeping = true
   else delete copy.sleeping
   return insert(data, copy, pos) ? copy.id : undefined
@@ -752,6 +754,10 @@ export function closeItem(
     for (const space of data.spaces) if (space.activeId === id) chooseNext(data, space, [id])
     return
   } else {
+    if (reason === 'removed' && pos.folderId && (item.pull || item.originalPull)) {
+      const owner = data.items[pos.folderId]
+      if (owner?.kind === 'folder') dismissPull(owner, item)
+    }
     // Removing a Favorite is undoable but never puts its URL in the Archive.
     if (pos.zone !== 'favorites' || reason !== 'removed') archiveTab(data, item, pos, reason)
   }
@@ -834,6 +840,10 @@ export function restore(
     }
   } else tab = reopenedTab(saved)
   if (data.items[tab.id] || !insert(data, tab, pos)) return
+  if (tab.pull || tab.originalPull) {
+    const owner = pos.folderId && data.items[pos.folderId]
+    restorePull(data, owner && owner.kind === 'folder' ? owner : undefined, tab)
+  }
   if (pos.zone === 'today') {
     tab.restoredFrom = entryId
     // Library restores stay in the background. Give an old tab a full
@@ -1018,8 +1028,7 @@ export function combine(
   split.axis = axis
   if (inPlace) {
     setZone(split, dest.zone === 'pinned')
-    if (split.pull) delete split.pull
-    if (split.savedPull) delete split.savedPull
+    detachPull(split)
     if (move && split.referrerId === sourceId) delete split.referrerId
   } else insert(data, split, { spaceId: dest.spaceId, zone: 'today' })
   repairSelections(data)
