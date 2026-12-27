@@ -37,6 +37,20 @@ export function applies(prefs: Preferences, source: FilterSource, allowSite: boo
   )
 }
 
+// Arc records one set of enabled IDs. Restore the whole selection
+// together, after every requested filter is ready on this computer.
+export function restoreBlockLists(prefs: Preferences, ids: string[]) {
+  const enabled = new Set(ids)
+  if (ids.length !== enabled.size || ids.some((id) => !filterSources.some((s) => s.id === id)))
+    throw Error('Check the filter list selection again.')
+  prefs.filterLists = {}
+  for (const source of filterSources) setList(prefs, source, enabled.has(source.id))
+}
+
+export function activeBlockLists(prefs: Preferences) {
+  return filterSources.filter((source) => applies(prefs, source, true)).map((source) => source.id)
+}
+
 // IDs cover localized store titles. Match common unpacked builds by exact name.
 const blockerIds = new Set([
   'cjpalhdlnbpafiamejdnhcphjbkeiagm',

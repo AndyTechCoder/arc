@@ -3,7 +3,7 @@ import { openTypedLink } from './appLinks'
 import { cancelSignIn } from './signInSheet'
 import { appIconFile, appIcons } from '../shared/appIcons'
 import { answerPermission } from './permissionPrompts'
-import { filterStorage } from './filters'
+import { filterStorage, switchFilters } from './filters'
 import { appearance } from './appearance'
 import { closingControls } from './desktopFrame'
 import { isLibraryPage } from '../shared/libraryPages'
@@ -877,6 +877,7 @@ export function serveIPC(
     media: mediaAction,
     libraryMedia,
     filterStorage,
+    switchFilters,
     extensions,
     keywordInput: (ctx, args) => keywordInput(ctx, args, profileSession),
     siteRestrictions,

@@ -3841,3 +3841,125 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
   expect(after.items[home.favorites[0]]).toEqual(data.items[home.favorites[0]])
   expect(await readFile(file)).toEqual(before)
 })
+
+test('reviewing ad blocker lists waits for every download and copies only checked site exceptions', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'BlockList.json')
+  const source = JSON.stringify({
+    enabledBlockLists: [{ id: 'EasyList' }, 'de', 'AdGuardCookies'],
+    excludedHosts: ['ignore.example', 'keep.example', '*.invalid'],
+    blockListData: { de: { contents: ['https://private.example/rules', { text: '##.private' }] } },
+  })
+  await writeFile(file, source)
+  await d.app.evaluate(({ net }) => {
+    const calls: { url: string; credentials?: string; redirect?: string }[] = []
+    Object.assign(net, { filterCalls: calls })
+    const handler: typeof fetch = async (url, init) => {
+      calls.push({ url: String(url), credentials: init?.credentials, redirect: init?.redirect })
+      return calls.length === 1
+        ? new Response('Unavailable', { status: 503 })
+        : new Response('##.postcard-sponsor\n/ordinary.js$script')
+    }
+    Object.assign(net, { fetch: handler })
+    globalThis.fetch = handler
+  })
+  const calls = () => d.app.evaluate(({ net }) => Reflect.get(net, 'filterCalls'))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const offer = dialog.getByRole('checkbox', { name: /Review ad blocker lists after switching/ })
+  await expect(offer).not.toBeChecked()
+  await expect(offer).toContainText('EasyList Germany')
+  await expect(dialog).not.toContainText('private.example')
+  await offer.check()
+  await dialog.locator('summary').filter({ hasText: 'Ad blocker exceptions' }).click()
+  await dialog.getByRole('checkbox', { name: 'ignore.example' }).check()
+  await expect(dialog.getByRole('checkbox', { name: 'keep.example' })).not.toBeChecked()
+  await d.snap(info.outputPath('switch-filter-choices.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  const defaults = { blockAds: true, blockTrackers: true, blockCookieBanners: false }
+  const before = await d.snapshot()
+  expect(before.settings).toMatchObject(defaults)
+  for (const p of before.profiles) {
+    expect(p.sites['https://ignore.example']?.blockAds).toBe(false)
+    expect(p.sites['https://keep.example']).toBeUndefined()
+  }
+  const summary = dialog.locator('summary').filter({ hasText: 'Review ad blocker lists' })
+  await summary.click()
+  const review = dialog.locator('.switch-dns')
+  await expect(review).toContainText('easylist.to')
+  const record = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  expect(JSON.stringify(record)).not.toContain('private.example')
+  expect(JSON.stringify(record)).not.toContain('ignore.example')
+  if (record.stage !== 'done') throw Error('Missing receipt')
+  for (const [ticket, install] of [
+    [record.report.id, 'fr'],
+    ['unknown', 'de'],
+  ]) {
+    expect(
+      await d.page.evaluate(
+        async ({ ticket, install }) =>
+          window.arc.request('switchFilters', { ticket, install }).then(
+            () => false,
+            () => true,
+          ),
+        { ticket, install },
+      ),
+    ).toBe(true)
+  }
+  const check = review.getByRole('checkbox')
+  const apply = review.getByRole('button', { name: 'Download and apply' })
+  await expect(apply).toBeDisabled()
+  await check.check()
+  await expect(apply).toBeEnabled()
+  await d.snap(info.outputPath('switch-filters.png'))
+  await summary.click()
+  await summary.click()
+  await expect(apply).toBeDisabled()
+  await check.check()
+  expect(await calls()).toEqual([])
+  await apply.click()
+  await expect(review.getByRole('alert')).toContainText('current selection stays')
+  expect((await d.snapshot()).settings).toMatchObject(defaults)
+  await expect(check).not.toBeChecked()
+  await check.check()
+  await apply.click()
+  await expect(review.getByRole('status')).toHaveText('Your active lists match.')
+  const expected = {
+    blockAds: true,
+    blockTrackers: false,
+    blockCookieBanners: true,
+    filterLists: { trackers: false, fanboy: false, de: true },
+  }
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  const request = {
+    url: 'https://easylist.to/easylistgermany/easylistgermany.txt',
+    credentials: 'omit',
+    redirect: 'error',
+  }
+  expect(await calls()).toEqual([request, request])
+  await button(d, 'Done').click()
+  await d.restart()
+  expect((await d.snapshot()).settings).toMatchObject(expected)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  await modal(d).locator('summary').filter({ hasText: 'Review ad blocker lists' }).click()
+  await expect(
+    modal(d).getByRole('status').filter({ hasText: 'Your active lists match.' }),
+  ).toBeVisible()
+  await button(d, 'Done').click()
+  await d.open(d.url.replace('127.0.0.1', 'news.localhost') + 'filters')
+  await d.ready('Filter test')
+  // An actual request matches the restored downloaded filter. The site
+  // has no blocker exception, and tracker protection was turned off.
+  expect(await d.guest('window.loads')).toContain('/_lib/ga.js')
+  expect(await d.guest('window.loads')).not.toContain('/ordinary.js')
+  expect(await readFile(file, 'utf8')).toBe(source)
+})

@@ -146,7 +146,13 @@ export interface SwitchSidebarVersion {
   // The timestamp comes from the source name, in the source Mac’s local time.
   date?: string
 }
+export interface SwitchBlockLists {
+  ids: string[]
+  skipped: number
+}
 export interface SwitchPreview {
+  blockLists?: SwitchBlockLists
+  blockExceptions?: string[]
   dnsReview?: import('./dns').DNSReview
   ticket: ID
   profiles: SwitchProfile[]
@@ -183,6 +189,8 @@ export interface SwitchChoice {
   boostTarget?: ID
   captureTarget?: ID | null
   defaultSearchProfiles?: ID[]
+  reviewBlockLists?: boolean
+  blockExceptions?: string[]
   reviewDNS?: boolean
   reviewCookieProfiles?: ID[]
   optional?: import('./arcPreferences').ArcSwitch[]
@@ -239,6 +247,8 @@ export interface SwitchDeviceChoices {
   archiveNoticeSeen?: true
 }
 export interface SwitchReport {
+  blockLists?: SwitchBlockLists
+  blockExceptionCount?: number
   dnsReview?: import('./dns').DNSReview
   device?: SwitchDeviceChoices
   id: ID

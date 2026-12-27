@@ -5,6 +5,8 @@ import { defaults } from '../../src/shared/workspace'
 import { filterSources, optionalSources, availableSources } from '../../src/shared/filterSources'
 import {
   applies,
+  activeBlockLists,
+  restoreBlockLists,
   setBlocking,
   setList,
   chosen,
@@ -134,4 +136,31 @@ test('ad blocker suggestions reflect the active combination independent of load 
     blockerCombination({ ...cookieOnly, blockTrackers: true }, undefined, [one]),
     'built-in/one',
   )
+})
+
+test('restoring the filter selection exactly replaces paused, regional and active list choices', () => {
+  const prefs = defaults()
+  assert.deepEqual(activeBlockLists(prefs), ['ads', 'trackers'])
+  for (const ids of [
+    ['ads', 'trackers', 'adguard', 'de'],
+    [],
+    ['fanboy'],
+    ['pl', 'de'],
+    ['AdGuardSpyware'],
+    ['ads', 'trackers'],
+  ]) {
+    restoreBlockLists(prefs, ids)
+    assert.deepEqual(activeBlockLists(prefs), ids)
+    assert.equal(
+      prefs.blockAds,
+      ids.some((id) => ['ads', 'de', 'pl'].includes(id)),
+    )
+    assert.equal(prefs.blockTrackers, ids.includes('AdGuardSpyware') || ids.includes('trackers'))
+    assert.equal(prefs.blockCookieBanners, ids.includes('fanboy') || ids.includes('adguard'))
+    setBlocking(prefs, 'blockAds', false)
+  }
+  const before = structuredClone(prefs)
+  assert.throws(() => restoreBlockLists(prefs, ['de', 'de']))
+  assert.throws(() => restoreBlockLists(prefs, ['unknown']))
+  assert.deepEqual(prefs, before)
 })

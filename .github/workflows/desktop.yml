@@ -406,13 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac text navigation and highlights with accessibility and copy preferences
+      - name: Verify switched filter subscriptions and standard scale Mac browser labels
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
-          ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test caretBrowsing.spec.ts arcSwitch.spec.ts switcher.spec.ts pageMenu.spec.ts find.spec.ts linkPreview.spec.ts -g 'Switch from Arc during setup|text cursor|quick focus|bare function key|frame receives the highlight|native editing and selected|Capture Image lifts|clipboard confirmations|Mac accessibility rows|Find positions|compact path' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test find.spec.ts linkPreview.spec.ts filters.spec.ts favicon.spec.ts arcSwitch.spec.ts -g 'reviewing ad blocker lists|filters.spec.ts|favicon.spec.ts|Find positions|compact path' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

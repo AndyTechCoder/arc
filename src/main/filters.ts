@@ -10,6 +10,7 @@ import { readFileSync, lstatSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises'
 import { compileOffThread, downloadRules } from './filterDownload'
+import { readReport } from './arcSwitch/receipts'
 import type { WindowContext } from './windows'
 import { sitePermission } from '../shared/permissions'
 import { extensionBlock } from './extensionLimits'
@@ -64,6 +65,54 @@ async function install(id: string) {
     await unlink(temporary).catch(() => {})
     throw error
   }
+}
+
+// A regular window can only check the lists on a saved receipt and
+// install a missing entry from the fixed catalog. Only Settings can
+// replace an existing download or remove a list.
+export async function switchFilters(ctx: WindowContext, input: Requests['switchFilters'][0]) {
+  const { ticket, install: id } = input
+  if (
+    ctx.options.mode !== 'browser' ||
+    ctx.store !== ctx.shared ||
+    ctx.window.isDestroyed() ||
+    typeof ticket !== 'string' ||
+    !ticket
+  )
+    throw Error('Open the switch report in a regular window.')
+  const saved = readReport(ctx.library, ctx.store.data, ticket)?.blockLists
+  if (
+    !saved ||
+    !Array.isArray(saved.ids) ||
+    saved.ids.length > filterSources.length ||
+    saved.ids.some((name) => !filterSources.some((s) => s.id === name))
+  )
+    throw Error('Reopen the switch report to check the list choices.')
+  if (updating) throw Error('Another list is being updated.')
+  const needed = () =>
+    saved.ids.filter((name) => {
+      if (
+        availableSources.has(name) &&
+        !indexes.has(name) &&
+        !lstatSync(path(name), { throwIfNoEntry: false })
+      )
+        return true
+      if (index(name)) return false
+      if (availableSources.has(name)) return true
+      throw Error('A built-in filter is unavailable.')
+    })
+  if (id !== undefined) {
+    if (!availableSources.has(id) || !saved.ids.includes(id)) throw Error('Unknown filter source.')
+    if (needed().includes(id)) {
+      updating = true
+      try {
+        await install(id)
+      } finally {
+        updating = false
+      }
+    }
+  }
+  return needed()
 }
 
 export async function filterStorage(ctx: WindowContext, input: Requests['filterStorage'][0]) {

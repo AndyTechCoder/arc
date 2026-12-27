@@ -44,6 +44,7 @@ import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
+import { BlockListInvitation, BlockExceptions, ReviewBlockLists } from './ReviewBlocking'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
 import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
@@ -433,6 +434,20 @@ function Options({
               ),
           )}
         </section>
+      )}
+      {preview.blockLists && (
+        <BlockListInvitation
+          lists={preview.blockLists}
+          checked={!!choice.reviewBlockLists}
+          onChange={(reviewBlockLists) => update({ ...choice, reviewBlockLists })}
+        />
+      )}
+      {preview.blockExceptions && (
+        <BlockExceptions
+          hosts={preview.blockExceptions}
+          checked={choice.blockExceptions ?? []}
+          onChange={(blockExceptions) => update({ ...choice, blockExceptions })}
+        />
       )}
       {preview.dnsReview && (
         <DNSInvitation
@@ -852,6 +867,14 @@ function Receipt({
         <p className="switch-fine">
           Sidebar sync was paused on this Mac. Review the copy before resuming in Settings → Account.
         </p>
+      )}
+      {report.blockExceptionCount && (
+        <p className="switch-fine">
+          Ad blocker exceptions copied to each new Profile · {report.blockExceptionCount}
+        </p>
+      )}
+      {report.blockLists && (
+        <ReviewBlockLists key={report.id} ticket={report.id} lists={report.blockLists} busy={busy} />
       )}
       {report.dnsReview && <ReviewDNS id={report.dnsReview} busy={busy} />}
       <label className="switch-select">

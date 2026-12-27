@@ -673,6 +673,7 @@ export interface Requests {
   suggestTopics: [ID, import('./todayGroups').Assignment[]]
   suggestPin: [ID, import('./tidy').PinNames | undefined]
   translationPack: [{ from: string; to: string }, import('./languages').TranslationPack]
+  switchFilters: [{ ticket: string; install?: string }, string[]]
   filterStorage: [{ op: 'list' } | { op: 'install' | 'remove'; id: string }, Record<string, number>]
   translationStorage: [{ clear?: boolean }, number]
   firstPaint: ['mounted' | 'painted', void]
