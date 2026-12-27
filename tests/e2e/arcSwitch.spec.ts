@@ -1120,7 +1120,9 @@ test('Switch reconnects local downloads by content, keeps unverified matches opt
   const search = p.getByLabel('Search Downloads')
   await search.fill('Guide.pdf')
   await expect(moved).toBeVisible()
-  expect((await downloads())[1]).toEqual(['Rome trip.pdf', await realpath(later)])
+  // Locate retains the exact path from the file picker. On macOS the
+  // temporary directory can use /var while a folder scan resolves /private/var.
+  expect((await downloads())[1]).toEqual(['Rome trip.pdf', later])
   await search.fill('Rome trip')
   await expect(moved).toBeVisible()
   await pick(d, moved, ['Disconnect File'])
