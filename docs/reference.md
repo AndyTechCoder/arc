@@ -2122,3 +2122,11 @@ In [the Arc blue and orange pair](https://github.com/crabrowser/cra/issues/1330)
 ### 0.45.0 · Search engines offered by extensions
 
 [The Kagi report](https://github.com/crabrowser/cra/issues/1987) describes Chromium asking to disable a controlling extension before switching providers. [Chrome’s settings override manifest](https://developer.chrome.com/docs/extensions/reference/manifest/chrome-settings-overrides) defines the search template. Here an enabled extension can offer a fixed-origin HTTPS GET search with `{searchTerms}` and UTF-8 encoding. A separate native confirmation gives it control in one Profile. Choosing another engine asks to turn the extension off. A user can also relinquish just the search role under Details. No automatic changes to the home page, startup pages or suggestion provider are implemented.
+
+### 0.45.0 · Main sidebar selection
+
+[The Arc 1.174.2 example](https://github.com/crabrowser/cra/issues/749) shows two containers in a Swift dictionary, with `littleBrowser` and `global` keys interleaved with their values. Follow the readable global entry in either order. The largest readable collection remains a fallback for older unpaired exports. The same selection feeds import preview, the folder switch and its tab activity dates.
+
+### 0.45.0 · Search after switching from Arc
+
+The [Kagi migration report](https://github.com/crabrowser/cra/issues/1987) also concerns installation during the switch. The receipt distinguishes a previous offer from an enabled extension’s current provider. With a different destination in the signed test package, the native prompt uses only the fresh destination. An extension kept off has no search action. Reopening the receipt can restore the previous provider without starting any other extensions.

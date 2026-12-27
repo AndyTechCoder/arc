@@ -9,7 +9,7 @@ import { profileSession } from '../sessions'
 import { disabledExtensions, installed } from '../extensions'
 import { freshStorePackage } from '../extensionUpdate'
 import { extensionLoaded } from '../extensionLifecycle'
-import { manifestAccess, shortcutAccess } from '../extensionAccess'
+import { manifestAccess, searchOverride, shortcutAccess } from '../extensionAccess'
 import { shortcutText } from '../../shared/commands'
 import { validExtensionStroke } from '../../shared/extensionActions'
 import { dict } from '../../shared/arcFormat'
@@ -93,6 +93,9 @@ export async function reviewExtension(
         ? []
         : ['This extension was off in Arc. It will stay off until you enable it in Manage Extensions.']),
       ...(accessInfo.nativeMessaging ? [nativeMessagingNotice] : []),
+      ...(searchOverride(next.manifest)
+        ? ['This extension offers a search engine. Installing it keeps your current search engine.']
+        : []),
       ...(bindings.length ? ['Saved Mac shortcuts · ' + bindings.join(', ')] : []),
       '',
       access.length
