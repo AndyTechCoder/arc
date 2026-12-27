@@ -1,8 +1,14 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Note } from './types'
+import { richMarkdown } from './richNote'
 
 export function noteMarkdown(note: Note) {
-  return '# ' + (note.title.trim() || 'Untitled Note') + '\n\n' + note.body
+  return (
+    '# ' +
+    (note.title.trim() || 'Untitled Note') +
+    '\n\n' +
+    (note.formats ? richMarkdown(note) : note.body)
+  )
 }
 
 // Save names work on common case-insensitive, Unicode-normalizing Mac

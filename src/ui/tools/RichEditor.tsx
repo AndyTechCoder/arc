@@ -4,40 +4,7 @@ import { paragraphs, replaceText, toggleMark, type Mark } from '../../shared/eas
 import type { EaselObject, EaselPalette } from '../../shared/types'
 import { richMetrics } from './richText'
 
-type Cursor = [number, number]
-function caret(box: HTMLElement): Cursor {
-  const selection = window.getSelection()
-  if (!selection || !box.contains(selection.anchorNode) || !box.contains(selection.focusNode))
-    return [0, 0]
-  const count = (node: Node, offset: number) => {
-    const range = document.createRange()
-    range.selectNodeContents(box)
-    range.setEnd(node, offset)
-    return range.toString().length
-  }
-  return [
-    count(selection.anchorNode!, selection.anchorOffset),
-    count(selection.focusNode!, selection.focusOffset),
-  ]
-}
-function restore(box: HTMLElement, offsets: Cursor) {
-  function position(n: number): [Node, number] {
-    const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
-    let target: Node = box
-    let i = 0
-    while (walk.nextNode()) {
-      target = walk.currentNode
-      const value = target.nodeValue ?? ''
-      i = value.length
-      if (n < i || (n === i && !value.endsWith('\n'))) return [target, n]
-      n -= i
-    }
-    return [target, i]
-  }
-  const [a, start] = position(offsets[0])
-  const [b, end] = position(offsets[1])
-  window.getSelection()?.setBaseAndExtent(a, start, b, end)
-}
+import { caret, restore, inputChange, type Cursor } from './textCursor'
 
 // Keep all source characters (including paragraph separators) as literal
 // text nodes so ranges use the same offsets in AppKit, Chromium and JSON.
@@ -141,17 +108,8 @@ export function RichEditor({ item, style, palette, dark, change, end, leave, und
       before = item.text ?? ''
     if (now === before) return
     const [, at] = caret(root)
-    // Anchor the diff at the actual caret, so typing a repeated character
-    // beside an underline changes the intended end of that range.
-    let a = 0,
-      b = before.length,
-      c = now.length
-    while (c > at && b && now[c - 1] === before[b - 1]) {
-      c--
-      b--
-    }
-    while (a < Math.min(b, c) && now[a] === before[a]) a++
-    replace(a, b, now.slice(a, c))
+    const { start, end, value } = inputChange(before, now, at)
+    replace(start, end, value)
   }
   return (
     <div

@@ -30,7 +30,7 @@ import { importInto, type ImportItem } from '../../shared/transfer'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
 import type { Download, ID, Workspace } from '../../shared/types'
 import { mergeArchive } from '../arcArchive'
-import type { CommandChoice } from '../commandChoices'
+import type { ActionUsage, CommandChoice } from '../commandChoices'
 import { SwitchError } from './files'
 import { applyShortcuts, itemKey } from './layout'
 import { restoreLayouts } from './windows'
@@ -43,6 +43,7 @@ export type StagedSwitch = {
   report: SwitchReport
   hiddenPaths?: string[]
   choices: Map<ID, CommandChoice[]>
+  actions: Map<ID, ActionUsage[]>
   activity: TabActivity[]
   downloads: Download[]
   navigation: ImportedNavigation[]
@@ -183,6 +184,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
   const choices = new Map<ID, CommandChoice[]>()
+  const actions = new Map<ID, ActionUsage[]>()
   const activity: TabActivity[] = []
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
@@ -269,6 +271,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     destinations.set(p.id, destination)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
+    if (use('actionUsage') && p.actions.length) actions.set(p.id, p.actions)
     if (use('downloads')) downloads.push(...p.tables.downloads)
   }
   // Preserve interleaving. Repeating the Profile loop here would change
@@ -477,6 +480,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     report,
     hiddenPaths: use('preferences') && plan.device.hiddenMediaPaths ? plan.hiddenPaths : undefined,
     choices,
+    actions,
     activity: latestActivity(activity),
     downloads,
     navigation,

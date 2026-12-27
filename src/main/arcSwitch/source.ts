@@ -256,7 +256,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const body = files.text(['StorableCommandBarAdditionalRanking.json'], 64 * MB)
     return body === undefined
       ? undefined
-      : readCommandChoices(body, Date.now(), { switches: !sidebarSource })
+      : readCommandChoices(body, Date.now(), { switches: !sidebarSource, actions: true })
   })
   if (commands?.skipped)
     files.problem(commands.skipped + ' Command Bar entries were duplicates or unsupported.')
@@ -399,6 +399,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     }
     const ranking = commands?.sources.find((s) => s.name === directory)
     const choices = ranking?.choices ?? []
+    const actions = ranking?.actions ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
     const calendar = calendars?.get(directory)
     const favorites = spaces[0].favorites.length
@@ -434,6 +435,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         profile: profile.count + tables.searches.length,
         bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
         commands: choices.length,
+        actionUsage: actions.length,
         switches: switches.size,
         ...(calendar && { calendars: calendar.size }),
         history: history?.preview.visits ?? 0,
@@ -457,6 +459,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       documents,
       summary,
       choices,
+      actions,
       switches,
       calendar,
       profile,

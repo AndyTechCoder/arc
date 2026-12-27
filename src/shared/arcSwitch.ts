@@ -33,6 +33,11 @@ export const switchCategories = [
   ],
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
+  [
+    'actionUsage',
+    'Command Bar actions',
+    'Remember how often and when you ran recognized commands in this Profile. No actions run during the switch.',
+  ],
   ['switches', 'Recent tab switches', 'Keep the order and recent use of matching tabs in each Profile.'],
   [
     'downloads',
@@ -73,7 +78,11 @@ export const switchCategories = [
   ],
   ['shortcuts', 'Keyboard shortcuts', 'Apply supported custom key combinations and priorities.'],
   ['boosts', 'Boosts', 'Bring over local visual designs. Review before turning one on.'],
-  ['notes', 'Local Notes', 'Copy the text of Notes stored in Arc’s document folder.'],
+  [
+    'notes',
+    'Local Notes',
+    'Copy text, links and supported formatting from Notes stored in Arc’s document folder.',
+  ],
   ['media', 'Captures', 'Available local screenshots go to the Library.'],
   [
     'extensions',

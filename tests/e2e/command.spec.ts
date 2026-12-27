@@ -76,11 +76,16 @@ test('background Return duplicates a Switch to Tab while keeping the same tab an
   await d.guestKey('T', [primary])
   const field = p.locator('.command input')
   await field.fill('Hotel de Russ')
+  const rows = p.locator('.command .result')
+  await expect(rows.first()).toHaveClass(/selected/)
+  await expect(rows.nth(1)).toContainText('Switch to Tab')
+  await d.snap(info.outputPath('title-phrase.png'))
+  await field.fill('Russie')
   await expect(p.locator('.result.selected')).toContainText('Switch to Tab')
   for (const count of [3, 4]) {
     await field.press(mod + '+Enter')
     await expect(field).toBeFocused()
-    await expect(field).toHaveValue('Hotel de Russ')
+    await expect(field).toHaveValue('Russie')
     await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(count)
     const data = await d.snapshot()
     const { activeId, today } = data.spaces[0]

@@ -739,6 +739,25 @@ export function addTabVisits(
   }
 }
 
+export function addActionUsage(root: string) {
+  const name = join(root, 'StorableCommandBarAdditionalRanking.json')
+  const ranking = JSON.parse(readFileSync(name, 'utf8'))
+  ranking.version = 2
+  const usage = (action: string, frequency: number, ...offsets: number[]) => [
+    { typeTravel: { _0: action } },
+    { frequency, executed: { maxSize: 15, elements: offsets.map((n) => sec + n) } },
+  ]
+  ranking.dataByProfile[1].typeTravelUsage = [
+    ...usage('viewDownloads', 37, 0, 123, 94.5),
+    ...usage('viewHistory', 3, 10),
+    ...usage('open:private-target', 100, 50),
+  ]
+  ranking.dataByProfile.push(business, {
+    typeTravelUsage: [...usage('newFolder', 61, 50), ...usage('showSidebar', 5, 0)],
+  })
+  writeFileSync(name, JSON.stringify(ranking))
+}
+
 export function addRecentSwitches(root: string) {
   const name = join(root, 'StorableCommandBarAdditionalRanking.json')
   const ranking = JSON.parse(readFileSync(name, 'utf8'))
@@ -799,4 +818,51 @@ export function addCalendarFixture(root: string) {
       }) +
       '</dict></plist>',
   )
+}
+
+export function addScratchpad(root: string) {
+  addDocumentFixture(root)
+  const prop = (location: number, length: number, value: unknown) => ({
+    richText: { range: { location, length }, value },
+  })
+  const row = (id: string, text: string, properties: unknown[], content: string[] = []) => ({
+    id: { rawValue: id },
+    type: 'fullBlob',
+    version: 1,
+    text,
+    properties,
+    content,
+    lastUpdatedAt: sec + 20,
+  })
+  const note = {
+    version: 1,
+    arcDocument: {
+      id: 'local-note',
+      title: { value: 'On the coast', lastUpdatedAt: sec + 5 },
+      shareStatus: 'privateDocument',
+      creatorID: 'unused-private-account',
+      createdAt: sec,
+      data: {
+        type: 'scratchpad',
+        contents: {
+          rootBlocks: [{ rawValue: 'main' }, 'trip'],
+          blocks: [
+            'trip',
+            row('trip', 'Pack lunch\nTake a map', [prop(0, 21, { orderedList: { level: 0 } })]),
+            'old',
+            row('old', 'Obsolete paragraph', []),
+            { rawValue: 'main' },
+            row('main', 'Seaside', [prop(0, 7, 'h2')], ['day']),
+            'day',
+            row('day', '☀️ Read the guide', [
+              prop(3, 4, { bold: {} }),
+              prop(8, 9, { formattedHyperlink: { url: 'https://guide.test/shore' } }),
+              prop(12, 5, 'italic'),
+            ]),
+          ],
+        },
+      },
+    },
+  }
+  writeFileSync(join(root, 'StorableARCDocuments', 'local-note.json'), JSON.stringify(note))
 }

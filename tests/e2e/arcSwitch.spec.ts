@@ -16,19 +16,21 @@ import {
   addLiveFixture,
   addLocalAddressBook,
   addDocumentFixture,
+  addScratchpad,
   multipleLayouts,
   contentLayouts,
   arcAddon,
   writeArcFolder,
   addTabVisits,
   addRecentSwitches,
+  addActionUsage,
   addCalendarFixture,
   pixel,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, pick } from './nativeMenu'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
   await d.app.evaluate(({ dialog }, root) => {
@@ -2611,4 +2613,181 @@ test('a plain Arc Space keeps its unblended color from the switch preview throug
   expect(await card.evaluate(texture)).toEqual(sand)
   await d.snap(info.outputPath('spaces-sand-card.png'))
   expect(await readFile(file, 'utf8')).toBe(original)
+})
+
+test('command usage from Arc ranks Actions after restart without running commands or importing web choices', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Action memory')
+  writeArcFolder(root)
+  addActionUsage(root)
+  const file = join(root, 'StorableCommandBarAdditionalRanking.json')
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const actions = dialog.getByRole('checkbox', { name: /Command Bar actions/ })
+  const choices = dialog.getByRole('checkbox', { name: /Command Bar choices/ })
+  await expect(actions).toBeChecked()
+  await choices.click()
+  await expect(choices).not.toBeChecked()
+  await expect(actions).toBeChecked()
+  await expect(dialog).not.toContainText('private-target')
+  await d.snap(info.outputPath('switch-actions.png'))
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  const [home, work] = data.profiles
+  const memory = (profileId: string) =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('commandMemory', { profileId, query: 'field' }),
+      profileId,
+    )
+  expect((await memory(home.id)).usage).toEqual({ downloads: 37, history: 3 })
+  expect((await memory(work.id)).usage).toEqual({ newFolder: 61, sidebar: 5 })
+  expect((await memory(home.id)).choice).toBeUndefined()
+  await d.restart()
+  const showActions = async (space: string, top: string) => {
+    await d.page.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await d.page.keyboard.press(mod + '+t')
+    await d.page.locator('.command input').press('Tab')
+    await expect(d.page.locator('.command .scope')).toHaveText('Actions')
+    await expect(d.page.locator('.result.selected strong').first()).toHaveText(top)
+    await d.snap(info.outputPath('actions-' + space + '.png'))
+    await d.page.keyboard.press('Escape')
+    await expect(d.page.locator('.command .scope')).toHaveCount(0)
+    await d.page.locator('.command input').press('Escape')
+    await expect(d.page.locator('.command input')).toHaveCount(0)
+  }
+  await showActions('Fieldwork', 'View Downloads')
+  await showActions('Client work', 'New Folder…')
+  expect((await d.snapshot()).spaces.map((s) => s.pinned)).toEqual(data.spaces.map((s) => s.pinned))
+  expect(await readFile(file)).toEqual(before)
+})
+
+test('a local formatted Arc Note opens on its original pin, edits in place and keeps ranges after restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addScratchpad(root)
+  const file = join(root, 'StorableARCDocuments', 'local-note.json')
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('checkbox', { name: /Local Notes/ })).toBeChecked()
+  await expect(dialog).not.toContainText('Read the guide')
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  const p = d.page
+  const pin = () =>
+    d.page
+      .locator('.side-row.tab')
+      .filter({ hasText: /Local draft|On the coast/ })
+      .first()
+  await pin().click()
+  await expect(p.getByLabel('Note title')).toHaveValue('On the coast')
+  const editor = p.locator('.rich-note')
+  const body = 'Seaside\n☀️ Read the guide\nPack lunch\nTake a map'
+  await expect(editor).toBeFocused()
+  expect(await editor.textContent()).toBe(body)
+  await expect(editor.locator('[data-paragraph="h2"]')).toHaveText('Seaside')
+  await expect(editor.locator('a, img, iframe, video, script')).toHaveCount(0)
+  await expect(editor.locator('.note-link')).toHaveCount(2)
+  await expect(editor.locator('[data-marker]')).toHaveCount(2)
+  await expect(editor.locator('[data-marker]').nth(1)).toHaveAttribute('data-marker', '2.')
+  const select = async (label: string) => {
+    const span = editor
+      .locator('span')
+      .filter({ hasText: new RegExp('^' + label + '$') })
+      .first()
+    await span.evaluate((el) => {
+      const text = el.firstChild!
+      window.getSelection()!.setBaseAndExtent(text, 0, text, text.textContent!.length)
+    })
+  }
+  await expect(editor.getByText('Read', { exact: true })).toHaveCSS('font-weight', '700')
+  await expect(editor.getByText('guide', { exact: true })).toHaveCSS('font-style', 'italic')
+  await applicationAction(d, 'light')
+  await expect(p.getByLabel('Note title')).toHaveCSS('color', 'rgb(34, 12, 127)')
+  await expect(editor).toHaveCSS('caret-color', 'rgb(39, 2, 194)')
+  await expect(editor.getByText('Seaside')).toHaveCSS('color', 'rgb(110, 103, 141)')
+  expect(
+    await editor
+      .locator('[data-marker]')
+      .first()
+      .evaluate((el) => getComputedStyle(el, '::before').getPropertyValue('text-wrap-mode')),
+  ).toBe('nowrap')
+  await d.snap(info.outputPath('switch-note-formatted.png'))
+  await applicationAction(d, 'dark')
+  await expect(p.getByLabel('Note title')).toHaveCSS('color', 'rgb(230, 230, 255)')
+  await expect(editor).toHaveCSS('caret-color', 'rgb(147, 128, 224)')
+  await expect(editor.getByText('Seaside')).toHaveCSS('color', 'rgb(205, 205, 255)')
+  await select('guide')
+  await p.keyboard.press(mod + '+k')
+  const address = p.getByLabel('Link address')
+  await expect(address).toHaveValue('https://guide.test/shore')
+  await address.fill('file:///private')
+  await expect(p.getByRole('button', { name: 'Apply link' })).toBeDisabled()
+  await address.fill('https://reading.test/beach')
+  await address.press('Enter')
+  await expect(editor.locator('.note-link').first()).toHaveAttribute(
+    'title',
+    'https://reading.test/beach',
+  )
+  await select('Read')
+  await p.getByRole('toolbar', { name: 'Note formatting' }).getByLabel('Underline').click()
+  await expect(editor.getByText('Read', { exact: true })).toHaveCSS('text-decoration-line', 'underline')
+  await p.keyboard.press(mod + '+z')
+  await expect(editor.getByText('Read', { exact: true })).toHaveCSS('text-decoration-line', 'none')
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect(editor.getByText('Read', { exact: true })).toHaveCSS('text-decoration-line', 'underline')
+  await select('Read')
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('https://new.test/'))
+  await p.keyboard.press(mod + '+v')
+  await expect(editor.getByText('Read', { exact: true })).toHaveAttribute('title', 'https://new.test/')
+  await p.keyboard.press(mod + '+z')
+  await select('Read')
+  await p.keyboard.insertText('Browse')
+  expect(await editor.textContent()).toBe(body.replace('Read', 'Browse'))
+  await expect(editor.getByText('Browse', { exact: true })).toHaveCSS('font-weight', '700')
+  await select('Take a map')
+  await p.getByLabel('Paragraph style').selectOption('unorderedList')
+  await expect(editor.locator('[data-marker]').nth(1)).toHaveAttribute('data-marker', '•')
+  await d.snap(info.outputPath('switch-note-edited.png'))
+  await select('Browse')
+  await p.keyboard.press(mod + '+b')
+  await expect(editor.getByText('Browse', { exact: true })).not.toHaveCSS('font-weight', '700')
+  await p.keyboard.press(mod + '+z')
+  await expect(editor.getByText('Browse', { exact: true })).toHaveCSS('font-weight', '700')
+  await p.keyboard.press(mod + '+a')
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('🌆\n'.repeat(65) + 'View'))
+  await p.keyboard.press(mod + '+v')
+  await expect.poll(() => editor.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await editor.textContent()).toBe('🌆\n'.repeat(65) + 'View')
+  await p.keyboard.press(mod + '+z')
+  await expect(editor.getByText('Browse', { exact: true })).toHaveCSS('font-weight', '700')
+  await d.restart()
+  await pin().click()
+  const resumed = d.page.locator('.rich-note')
+  await expect(resumed.getByText('Browse', { exact: true })).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  )
+  await expect(resumed.locator('.note-link').first()).toHaveAttribute(
+    'title',
+    'https://reading.test/beach',
+  )
+  await expect(resumed.locator('[data-marker]').nth(1)).toHaveAttribute('data-marker', '•')
+  expect(await resumed.textContent()).toBe(body.replace('Read', 'Browse'))
+  expect(await readFile(file)).toEqual(before)
 })

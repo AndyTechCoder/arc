@@ -157,7 +157,11 @@ test('Shift-Return respects an existing-tab result and unreadable rankings go to
   await d.ready('Italian Gardens')
   await d.guestKey('T', [primary])
   await bar.fill('Hotel de Russie')
-  const hotel = p.locator('.result').filter({ hasText: 'Hotel de Russie' }).first()
+  const hotel = p
+    .locator('.result')
+    .filter({ hasText: 'Switch to Tab' })
+    .filter({ hasText: 'Hotel de Russie' })
+    .first()
   await expect(hotel).toBeVisible()
   const index = await hotel.evaluate((el) =>
     Array.from(document.querySelectorAll('.result')).indexOf(el),

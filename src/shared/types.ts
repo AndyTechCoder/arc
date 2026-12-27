@@ -345,6 +345,8 @@ export type Note = {
   type: 'note'
   title: string
   body: string
+  // When present, the body holds literal text with AppKit-style UTF-16 ranges.
+  formats?: EaselFormat[]
   updated: number
   profileId: ID
 }

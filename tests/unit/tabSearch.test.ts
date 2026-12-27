@@ -51,7 +51,8 @@ test('searching during a partial build finishes the selected Profile and refresh
   assert.equal(idle.next().done, false)
   const id = personal.today.at(-1)!
   const query = run(data, 'cambridge 1999')
-  assert.equal(resultKey(query[0]), 'https://reading.test/book/1999')
+  assert.equal(query[0].kind, 'search')
+  assert.equal(resultKey(query[1]), 'https://reading.test/book/1999')
   while (!idle.next().done) {
     /* finish background preparation */
   }
@@ -67,7 +68,9 @@ test('searching during a partial build finishes the selected Profile and refresh
   const after = tabIndex(next, next.spaces[0])
   assert.equal(before.rows[1], after.rows[1])
   assert.notEqual(before.rows.at(-1), after.rows.at(-1))
-  assert.equal(resultKey(run(next, 'Late edit')[0]), 'https://reading.test/new')
+  const updated = run(next, 'Late edit')
+  assert.equal(updated[0].kind, 'search')
+  assert.equal(resultKey(updated[1]), 'https://reading.test/new')
   assert.ok(!run(next, 'Late edit').some((row) => row.kind === 'tab' && row.id === hidden.id))
   assert.ok(!run(next, 'cambridge 1999').some((row) => row.kind === 'tab' && row.id === id))
 })
@@ -88,8 +91,8 @@ test('the tab cutoff preserves equal-score order, remembered picks and history g
   for (let i = 0; i < 120; i++) openTab(data, 'https://example.test/' + i, dest, 'Project Z Overview')
   const rows = run(data, 'project z', [visit])
   assert.equal(rows.length, 15)
-  assert.equal(resultKey(rows[0]), 'https://example.test/119')
-  assert.equal(rows[1].kind, 'search')
+  assert.equal(rows[0].kind, 'search')
+  assert.equal(resultKey(rows[1]), 'https://example.test/119')
   assert.equal(resultKey(rows[14]), 'https://example.test/106')
   assert.equal(resultKey(run(data, 'project z', [visit], link)[0]), link)
   assert.equal(resultKey(run(data, 'project z', [visit], visit.url)[0]), visit.url)
@@ -235,4 +238,69 @@ test('the idle folder index follows renamed parents and preserves slash characte
     },
   ])
   assert.equal(find(data, 'pin to cafe events').length, 1)
+})
+
+test('a complete word of a live web title leads, while a phrase keeps the literal search first', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const today = { spaceId: space.id, zone: 'today' as const }
+  const link = 'https://reading.test/book/1'
+  const tab = openTab(data, link, today, 'Visual fixture')
+  openTab(data, 'https://reading.test/book/2', today, 'Quillfen Marrowby')
+  const history = ['Media fixture (playing)', 'Secondary reference', 'Long title for truncation'].map(
+    (title, i) => ({
+      title,
+      url: 'https://visit.test/' + i,
+      visits: 20,
+      lastVisit: 200,
+    }),
+  )
+  const first = (q: string, n = 2) =>
+    run(data, q, history)
+      .slice(0, n)
+      .map((r) => r.kind)
+  assert.deepEqual(first('visual fix'), ['search', 'tab'])
+  assert.deepEqual(first('fixture', 3), ['tab', 'search', 'history'])
+  assert.deepEqual(first('quillfen'), ['tab', 'search'])
+  assert.deepEqual(first('Marrowby'), ['tab', 'search'])
+  assert.deepEqual(first('quillfen marrowby'), ['search', 'tab'])
+  assert.deepEqual(first('secondary ref'), ['search', 'history'])
+  assert.deepEqual(first('long title'), ['search', 'history'])
+  assert.deepEqual(first('dark mode'), ['command', 'search'])
+  assert.deepEqual(first('new space'), ['command', 'search'])
+  assert.equal(resultKey(run(data, 'visual fix', history, link)[0]), link)
+  assert.equal(resultKey(run(data, 'long title', history, history[2].url)[0]), history[2].url)
+  const price = openTab(data, 'https://reading.test/book/3', today, 'Price Watch (fixture)')
+  const options = {
+    data,
+    space,
+    recent: [],
+    input: 'price watch',
+    history: [],
+    mode: 'new' as const,
+    suggestions: ['price watch alerts', 'price watch app'],
+    switchWeights: new Map([[price.id, 1.5 + Math.log2(11)]]),
+    actionsOnly: false,
+  }
+  const list = matches(options)
+  assert.deepEqual(
+    list.slice(0, 3).map((r) => r.title),
+    ['price watch', 'Price Watch (fixture)', 'price watch alerts'],
+  )
+  assert.equal(resultKey(run(data, 'fixture')[0]), link)
+  tab.name = 'Visual fixture'
+  assert.equal(resultKey(run(data, 'visual fix')[0]), link)
+  assert.equal(matches({ ...options, mode: 'split' })[0].kind, 'tab')
+})
+
+test('whole words beside punctuation match across scripts without promoting pieces of a word', () => {
+  const data = createWorkspace()
+  const here = { spaceId: data.spaces[0].id, zone: 'today' as const }
+  const url = 'https://reading.test/labels'
+  openTab(data, url, here, 'Labels (Łódź) [Река] /אביב/ -café- 月曜日 _hidden')
+  for (const q of ['Łódź', 'река', 'אביב', 'CAFÉ', '月曜日'])
+    assert.equal(resultKey(run(data, q)[0]), url, q)
+  for (const q of ['ódź', 'ека', 'caf', 'hidden', '月曜'])
+    assert.notEqual(resultKey(run(data, q)[0]), url, q)
+  for (const q of ['(?!', 'café+', '[ré]', '[.*?']) assert.doesNotThrow(() => run(data, q))
 })

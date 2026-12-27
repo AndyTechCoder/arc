@@ -299,6 +299,7 @@ export function App() {
           '--page-canvas': appearanceDark ? '#000' : '#fff',
           '--document-wash': appearanceDark ? 'rgb(0 0 0 / 50%)' : 'rgb(255 255 255 / 85%)',
           '--document-ink': appearanceDark ? '#f5f5f9' : '#242428',
+          '--note-scheme': appearanceDark ? 'dark' : 'light',
           '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),
         } as CSSProperties

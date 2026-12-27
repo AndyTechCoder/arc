@@ -419,13 +419,34 @@ function actionTitle(args: Query, action: Command) {
   return action.title
 }
 
-function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[]) {
-  return Math.max(
+// An open tab can lead for a single word anywhere in its title, including
+// after punctuation. Build this once per query. Only letters, marks and
+// numbers can reach the pattern. JS \b would split accented words.
+function titleWord(q: string) {
+  if (!/^[\p{L}\p{M}\p{N}]{2,128}$/u.test(q)) return
+  const edge = '[^\\p{L}\\p{M}\\p{N}_]'
+  return new RegExp('(?:^|' + edge + ')' + q + '(?:$|' + edge + ')', 'u')
+}
+
+// Keep a multi-word page title below the literal search (84) even with
+// the tab and switch bonuses. Within that band an exact match still
+// beats a prefix. A saved pick is applied afterwards.
+function phraseRank(score: number) {
+  return score > 72 ? 72 + (score - 72) / 24 : score
+}
+
+function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[], word?: RegExp) {
+  let title = Math.max(
     scoreText(q, fields.label, tokens),
     fields.title ? scoreText(q, fields.title, tokens) : 0,
-    scoreText(q, fields.display, tokens),
-    scoreText(q, fields.url, tokens) * 0.76,
   )
+  if (
+    word &&
+    (title === 54 || title === 72) &&
+    (word.test(fields.label) || (fields.title && word.test(fields.title)))
+  )
+    title = title === 72 ? 86 : 85
+  return Math.max(title, scoreText(q, fields.display, tokens), scoreText(q, fields.url, tokens) * 0.76)
 }
 
 interface Candidate {
@@ -444,6 +465,7 @@ function bestTabs(
   typed: string | null,
   used: Set<string>,
   needed: Set<string>,
+  phrase: boolean,
 ) {
   const { data, space, currentId, mode, history, memory, recent } = args
   if (args.windowMode === 'little') return []
@@ -451,6 +473,7 @@ function bestTabs(
   const split = mode === 'split' || mode === 'vertical'
   const q = query.toLowerCase(),
     tokens = q.split(/\s+/)
+  const word = titleWord(q)
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
   const limit = q ? 15 : 5
   const best: Candidate[] = []
@@ -485,7 +508,7 @@ function bestTabs(
         byName = !!comparisons.named[i]
       } else {
         const name = primary && row.name ? scoreText(q, row.name, tokens) : 0
-        const score = page.url === typed ? 140 : scorePage(searchFields(row), q, tokens)
+        const score = page.url === typed ? 140 : scorePage(searchFields(row), q, tokens, word)
         byName = primary && name > 0 && name >= score
         rank = byName ? name + (name >= 90 ? 9 : 0) : score
         if (comparisons) {
@@ -496,6 +519,8 @@ function bestTabs(
       if (!rank) continue
       if (needed.has(page.url)) used.add(page.url)
       if (rank < 0) continue
+      if (phrase && !byName && !multiple && i >= favorites && /^https?:/i.test(page.url))
+        rank = phraseRank(rank)
       if (q) rank += 5 + (args.switchWeights?.get(id) ?? 0) + (memory?.choice === page.url ? 155 : 0)
       const eligible = best.length < limit || rank > best[limit - 1].score
       if (!eligible && !historyGroups.size) continue
@@ -651,8 +676,15 @@ export function matches(args: Query): Result[] {
     return targets
   }
   if (!site && !split && (actionsOnly || q)) {
-    const learned = (id: string) =>
-      Math.log2(1 + (memory?.usage[id] ?? 0)) + (memory?.activity?.[id] ?? 0)
+    const learned = (id: string) => {
+      const count = memory?.usage[id] ?? 0
+      // Arc gives a typed match its usage boost after the second run.
+      // The unfiltered Actions picker still shows the last command, and
+      // an explicit choice for this exact query is applied separately.
+      if (q && count < 2) return 0
+      const weight = Math.log2(1 + count) + (memory?.activity?.[id] ?? 0)
+      return q ? 3 + Math.min(3, weight / 4) : weight
+    }
     if (args.windowMode !== 'incognito') {
       for (const item of args.extensions ?? []) {
         if (!item.action && !item.options) continue
@@ -660,7 +692,7 @@ export function matches(args: Query): Result[] {
         const weight = learned('extension:' + item.id)
         const match = Math.max(matchScore(q, item.name), matchScore(q, title) * 0.95)
         if (!match) continue
-        const score = q ? match + Math.min(6, weight) : weight ? 10 + weight : 1
+        const score = q ? match + weight : weight ? 10 + weight : 1
         add(!actionsOnly && q.length < 3 ? Math.min(score, 58) : score, {
           kind: 'extension',
           item,
@@ -711,7 +743,7 @@ export function matches(args: Query): Result[] {
       if (!q) score += weight ? 9 + weight : priority < 0 ? 0 : 5 - priority
       else if (/^spl(?:i|it)?$/i.test(q) && splitActions.includes(action.id))
         score = 100 - splitActions.indexOf(action.id)
-      else if (q) score += Math.min(6, weight)
+      else if (q) score += weight
       // The default result of a short web query must not accidentally
       // execute a command like Close Window, Clear Archive or Quit.
       if (!actionsOnly && q.length < 3) score = Math.min(score, 58)
@@ -758,7 +790,8 @@ export function matches(args: Query): Result[] {
     needed.add(domain.url)
     needed.add('https://www.' + domain.host + '/')
   }
-  options.push(...bestTabs(args, q, typed, used, needed))
+  const phrase = !split && !!typed && !address && /\s/.test(q)
+  options.push(...bestTabs(args, q, typed, used, needed, phrase))
   for (const [i, row] of history.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
@@ -770,7 +803,7 @@ export function matches(args: Query): Result[] {
         )
       : 42 - i
     if (score)
-      add(score - 3 + Math.min(7, row.visits), {
+      add((phrase ? phraseRank(score) : score) - 3 + Math.min(7, row.visits), {
         kind: 'history',
         title: row.title || displayURL(row.url),
         subtitle: suggestionAddress(row.url, true),

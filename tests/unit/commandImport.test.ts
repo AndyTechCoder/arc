@@ -128,7 +128,7 @@ test('only the guided switch reads bounded, unambiguous in-Profile recency from 
     [[id.toLowerCase(), [14, 11, 10, 9, 8, 7, 6, 5, 4, 3].map((n) => base + n * 1000)]],
   )
   const duplicate = JSON.stringify({ dataByProfile: [{ default: true }, group, 'Default', group] })
-  assert.ok(readCommandChoices(duplicate, now, { switches: true }).sources.every((p) => !p.switches))
+  assert.throws(() => readCommandChoices(duplicate, now, { switches: true }), /no supported/)
 })
 
 test('import preserves local choices, adds no visits, merges repeated rows once, and follows history clearing', () => {
@@ -183,6 +183,148 @@ test('the Command Bar limit holds at both preview and merge, keeping local picks
     assert.equal(db.commandMemory('mine', 'home').choice, 'https://my.test/')
     db.recordPick('mine', 'test', 'https://test.test/')
     assert.equal(db.commandMemory('mine', 'home').choice, undefined)
+  } finally {
+    db.close()
+  }
+})
+
+test('ranking v2 keeps up to fifteen valid action times in order and never treats a target as a command', () => {
+  const epoch = Date.UTC(2001, 0, 1)
+  const now = epoch + 25000
+  const key = (id: string) => ({ typeTravel: { _0: id } })
+  const usage = (frequency: number, elements: unknown[] = [1, 2]) => ({
+    frequency,
+    executed: { elements, maxSize: 15 },
+  })
+  const group = {
+    queriesToSelectedArchetype: { word: pick('https://one.test', 4) },
+    recentlySwitchedToTabs: ['alpha', { elements: [5] }],
+    typeTravelUsage: [
+      key('newNote'),
+      usage(81, [20, 1, 2, 1, 6, 9.5, 11, 12, 4, 5, 3, 10, 7, 8, 15, 13, 14, -1, 29, '4', null, 1e40]),
+      key('capturePrettyScreenshot'),
+      usage(3),
+      key('copyCurrentURLMarkdown'),
+      usage(2),
+      key('open:example.org'),
+      usage(23),
+      key('history'),
+      usage(44),
+      key('viewHistory'),
+      usage(7),
+      key('history'),
+      usage(1),
+      key('newFolder'),
+      usage(0.1),
+      { typeTravel: { _0: 'viewLibrary', _1: 'private string' } },
+      usage(3),
+      key('toggleToolbar'),
+      usage(7, [1e17]),
+      { tab: { _0: 'newSpace' } },
+      usage(3),
+      { ...key('newSpace'), project: {} },
+      usage(3),
+      key('newWindow'),
+      usage(1),
+      key('reloadPage'),
+      usage(11, Array(101).fill(1)),
+      key('constructor'),
+      usage(5),
+      key('extension:' + 'a'.repeat(32)),
+      usage(11),
+    ],
+  }
+  const file = JSON.stringify({ version: 2, dataByProfile: [{ default: true }, group] })
+  const ordinary = readCommandChoices(file, now)
+  assert.equal(ordinary.sources[0].choices[0].url, 'https://one.test/')
+  assert.equal(ordinary.sources[0].actions, undefined)
+  const source = readCommandChoices(file, now, { actions: true, switches: true }).sources[0]
+  assert.deepEqual(source.switches?.get('alpha'), [epoch + 5000])
+  assert.deepEqual(source.actions, [
+    {
+      id: 'newNote',
+      uses: 81,
+      times: [2, 3, 4, 5, 6, 7, 8, 9.5, 10, 11, 12, 13, 14, 15, 20].map((t) => epoch + t * 1000),
+    },
+    { id: 'portrait', uses: 3, times: [epoch + 1000, epoch + 2000] },
+    { id: 'markdown', uses: 2, times: [epoch + 1000, epoch + 2000] },
+  ])
+  const dup = JSON.stringify({ version: 2, dataByProfile: [{ default: true }, group, 'Default', group] })
+  assert.throws(() => readCommandChoices(dup, now, { actions: true }), /no supported/)
+  assert.throws(() =>
+    readCommandChoices(JSON.stringify({ version: 3, dataByProfile: { Default: group } })),
+  )
+  assert.ok(!JSON.stringify(source).includes('example.org'))
+})
+
+test('the guided switch requires an exact owner even when the other group is empty or unreadable', () => {
+  const group = {
+    queriesToSelectedArchetype: { word: pick('https://one.test', 4) },
+    recentlySwitchedToTabs: { alpha: { elements: [7] } },
+    typeTravelUsage: [
+      { typeTravel: { _0: 'showSidebar' } },
+      { executed: { elements: [5] }, frequency: 1 },
+    ],
+  }
+  const long = 'a'.repeat(96)
+  const dataByProfile = [
+    { default: true },
+    group,
+    'Default',
+    {},
+    { custom: { _0: { directoryBasename: 'Profile 2' } } },
+    group,
+    'Profile 2',
+    null,
+    { custom: { directoryBasename: 'Profile 3' }, directoryBasename: 'Profile 4' },
+    group,
+    { custom: { directoryBasename: 'Profile 4' }, default: false },
+    group,
+    { directoryBasename: ' Profile 5' },
+    group,
+    { custom: { directoryBasename: 'Profile 6 ' } },
+    group,
+    { custom: { directoryBasename: 'Default' } },
+    group,
+    { custom: { _0: { directoryBasename: long + '7' } } },
+    group,
+    long,
+    group,
+  ]
+  const body = JSON.stringify({ version: 2, dataByProfile })
+  const plan = readCommandChoices(body, Date.now(), { actions: true, switches: true })
+  assert.deepEqual(
+    plan.sources.map((s) => s.name),
+    [long + '7', long],
+  )
+  for (const source of plan.sources) {
+    assert.equal(source.choices.length, 1)
+    assert.equal(source.actions?.[0].id, 'sidebar')
+    assert.ok(source.switches?.has('alpha'))
+  }
+  assert.equal(plan.skipped, 9)
+})
+
+test('an action counter conflict keeps the local row and rolls back earlier rows in that batch', () => {
+  const db = new LibraryDB()
+  try {
+    db.recordPick('profile', 'my selection', 'action:history', 1)
+    assert.throws(() =>
+      db.importChoices(
+        new Map(),
+        new Map([
+          [
+            'profile',
+            [
+              { id: 'newNote', uses: 4, times: [1, 5] },
+              { id: 'history', uses: 3, times: [7] },
+            ],
+          ],
+        ]),
+      ),
+    )
+    assert.deepEqual(db.commandMemory('profile', '').usage, { history: 1 })
+    assert.equal(db.commandMemory('profile', 'my selection').choice, 'action:history')
   } finally {
     db.close()
   }

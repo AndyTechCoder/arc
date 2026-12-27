@@ -63,3 +63,41 @@ test('old action counters keep working, the last fifteen times are retained and 
   assert.equal(db.prepare('SELECT times FROM actionTimes').get(), undefined)
   db.close()
 })
+
+test('typed actions get a repeat boost only on the second run, independently of exact picks', () => {
+  const db = new LibraryDB()
+  try {
+    const data = createWorkspace()
+    const space = data.spaces[0]
+    const profile = space.profileId
+    const list = (input: string, actionsOnly = false) =>
+      matches({
+        data,
+        space,
+        input,
+        actionsOnly,
+        mode: 'new',
+        recent: [],
+        history: [],
+        suggestions: [],
+        memory: db.commandMemory(profile, input, day),
+      }).map(resultKey)
+    const folder = 'action:newFolder'
+    const initial = list('new')
+    assert.notEqual(initial[0], folder)
+    assert.ok(initial.includes(folder))
+    db.recordPick(profile, 'new f', folder, day - 100)
+    assert.equal(list('', true)[0], folder)
+    assert.equal(list('new f')[0], folder)
+    assert.deepEqual(list('new'), initial)
+    db.recordPick(profile, '', folder, day)
+    assert.equal(list('new')[0], folder)
+    assert.equal(list('new', true)[0], folder)
+    assert.equal(list('new space')[0], 'action:newSpace')
+    assert.equal(list('ne')[0].startsWith('action:'), false)
+    db.removeHistory(profile)
+    assert.deepEqual(list('new'), initial)
+  } finally {
+    db.close()
+  }
+})

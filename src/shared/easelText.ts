@@ -20,7 +20,7 @@ export interface Paragraph {
   level: number
   marker?: string
 }
-const maximumRanges = 4096
+export const maximumRanges = 4096
 const insidePair = (text: string, i: number) =>
   i > 0 && i < text.length && /[\ud800-\udbff]/.test(text[i - 1]) && /[\udc00-\udfff]/.test(text[i])
 
@@ -121,14 +121,17 @@ export function paragraphs(text: string, formats: EaselFormat[]): Paragraph[] {
 // Carry formatting with the text on either side of one input operation.
 // A selected word keeps its style when replaced. A link never grows over
 // the following space, and deleting an entire range removes the mark.
-export function replaceText(
-  item: EaselObject,
+type FormattedText = Pick<EaselObject, 'text' | 'formats'>
+export function replaceText<T extends FormattedText>(
+  item: T,
   start: number,
   end: number,
   insertion: string,
-): EaselObject {
+  maximum = 100_000,
+): T {
   const old = item.text ?? ''
-  const value = insertion.slice(0, Math.max(0, 100_000 - old.length + end - start))
+  const limit = Math.max(0, maximum - old.length + end - start)
+  const value = insertion.slice(0, insidePair(insertion, limit) ? limit - 1 : limit)
   const text = old.slice(0, start) + value + old.slice(end)
   const delta = value.length - (end - start)
   const formats: EaselFormat[] = []
@@ -150,7 +153,7 @@ export function replaceText(
   return { ...item, text, formats }
 }
 
-export function toggleMark(item: EaselObject, mark: Mark, start: number, end: number): EaselObject {
+export function toggleMark<T extends FormattedText>(item: T, mark: Mark, start: number, end: number): T {
   if (end <= start || !item.formats) return item
   const formats: EaselFormat[] = []
   const covered = item.formats.some(
