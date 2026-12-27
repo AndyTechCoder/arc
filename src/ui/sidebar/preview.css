@@ -297,11 +297,18 @@
   color: #ffb0ac;
 }
 .tab-preview.app-preview {
-  border-radius: 11px;
+  border-radius: 14.5px;
+  corner-shape: var(--continuous);
   /* Five samples of the Favorite card at 60 Hz. Both opacity and scale
      follow this curve in reverse when leaving the card. */
   animation: app-reveal 83.3333ms linear(0, 0.21, 0.47, 0.76, 0.95, 1) both;
-  background: rgb(23 23 23 / 95%);
+  background: rgb(22 22 22 / 95%);
+  /* The two half-point strokes sit outside the 238 pt content area. */
+  box-shadow:
+    0 0 0 0.5px #4c4c4c,
+    0 0 0 1px #3c3c3c,
+    0 9px 29px #0004,
+    0 1px 4px #0002;
 }
 .tab-preview.app-preview[data-favorite] {
   transform-origin: left top;
@@ -347,11 +354,19 @@
   border-radius: inherit;
   text-align: center;
   padding: 0 6px;
-  font-weight: 500;
+  font-weight: 560;
   font-size: 13px;
   line-height: 16px;
-  letter-spacing: -0.15px;
+  letter-spacing: -0.23px;
   color: rgb(255 255 255 / 70%);
+}
+.mail-leaf {
+  display: block;
+  font:
+    16px / 16px 'Apple Color Emoji',
+    emoji;
+  letter-spacing: normal;
+  color: white;
 }
 .mail-rows {
   overflow-y: auto;

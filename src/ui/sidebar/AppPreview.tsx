@@ -175,8 +175,7 @@ function MailPreview({ id, profileId, source }: CardTarget) {
           ) : (
             <span>
               No unread emails, you can exhale!
-              <br />
-              🍃
+              <span className="mail-leaf">🍃</span>
             </span>
           )}
         </button>

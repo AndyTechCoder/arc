@@ -147,6 +147,13 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   }
   await d.snap(info.outputPath('mail-empty.png'))
   expect(await card.boundingBox()).toMatchObject({ width: 238, height: 62 })
+  const leaf = card.locator('.mail-leaf')
+  await expect(leaf).toHaveCSS('font-size', '16px')
+  expect(await leaf.boundingBox()).toMatchObject({ height: 16 })
+  if (process.platform === 'darwin') {
+    // At 2× the mark is centered on the second 32 px line.
+    expect((await leaf.boundingBox())!.y).toBeCloseTo((await card.boundingBox())!.y + 31, 1)
+  }
   await p.mouse.move(30, 520)
   await expect(card).toHaveCount(0)
   if (process.env.ARC_DETAIL_SAMPLES) {
