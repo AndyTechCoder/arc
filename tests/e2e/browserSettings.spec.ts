@@ -136,7 +136,7 @@ test('site search and download preferences work across a restart', async ({ desk
   const form = web.locator('.ws-editor')
   await form.getByLabel('Name', { exact: true }).fill('Garden tours')
   await form.getByLabel('Shortcut', { exact: true }).fill('tour')
-  await form.getByLabel(/URL with/).fill(d.url + '?q=invalid')
+  await form.getByLabel(/URL with/).fill('file:///not-a-web-address')
   await form.getByRole('button', { name: 'Add' }).click()
   await expect(form.getByRole('alert')).toContainText('%s')
   await form.getByLabel(/URL with/).fill(d.url + '?q=%s')

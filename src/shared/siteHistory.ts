@@ -1,5 +1,5 @@
 import type { HistoryEntry } from './types'
-import { searchOrigin } from './urls'
+import { expandSearch, searchOrigin } from './urls'
 import { webURL } from './webURL'
 
 export type SiteVisit = { term: string; title: string; last: number; count: number }
@@ -16,18 +16,26 @@ function termReader(template: string) {
   if (parts.length !== 2) return
   const [before, after] = parts
   const form = canonical.search.includes(marker)
+  const path = canonical.pathname.includes(marker)
   return (url: string) => {
     if (url.length > 8192 || !url.startsWith(before) || !url.endsWith(after)) return
     const raw = url.slice(before.length, url.length - after.length)
-    // Accept escaped delimiters as query text, but do not fold another
-    // path segment, a tracking parameter or a fragment into the input.
-    if (!raw || raw.length > 6144 || /[?#/]/.test(raw) || (form && raw.includes('&'))) return
+    // Only the path slot can span segments. Do not fold a new query
+    // parameter or fragment into a remembered term.
+    if (
+      !raw ||
+      raw.length > 6144 ||
+      /[?#]/.test(raw) ||
+      (!path && raw.includes('/')) ||
+      (form && raw.includes('&'))
+    )
+      return
     try {
       const term = decodeURIComponent(form ? raw.replaceAll('+', ' ') : raw)
       if (!term || term.length > 512 || term.trim() !== term || /[\p{Cc}\p{Bidi_Control}]/u.test(term))
         return
       // Opening the result will always use the current template.
-      if (webURL(template.replace('%s', encodeURIComponent(term)))?.origin !== origin) return
+      if (expandSearch(template, term)?.origin !== origin) return
       return term
     } catch {
       return

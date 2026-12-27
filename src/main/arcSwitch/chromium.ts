@@ -3,7 +3,7 @@ import { lstatSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
-import { searchTemplate } from './engines'
+import { shortcutTemplate } from './engines'
 import type { Download, SiteSearch } from '../../shared/types'
 import { type SourceFolder, MB, label, SwitchError } from './files'
 
@@ -195,7 +195,7 @@ export function siteSearches(path: string) {
           .iterate()) {
           const name = label(row.title, 80)
           const keyword = label(row.word, 81).toLowerCase()
-          const template = searchTemplate(row.template)?.template
+          const template = shortcutTemplate(row.template, keyword)
           if (
             !name ||
             !keyword ||

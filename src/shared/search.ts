@@ -1,5 +1,5 @@
 import type { Profile, SiteSearch, SearchEngine } from './types'
-import { ENGINES, hostOf, webURL, searchOrigin } from './urls'
+import { ENGINES, asAddress, fixedAddress, hostOf, webURL, searchOrigin } from './urls'
 
 // Keyword, visible name, search URL and the accent of an active Site Search.
 // The keyword belongs to the Profile and can be edited independently.
@@ -52,18 +52,34 @@ export const chatSite: SiteSearch = {
   template: 'https://chatgpt.com/?q=%s',
 }
 
+export function fixedKeyword(query: string) {
+  return !!query && !/[\s:/@\\]/.test(query) && !asAddress(query)
+}
+
+export function fixedShortcut(list: SiteSearch[], query: string) {
+  if (!query) return
+  const value = query.toLowerCase()
+  const site = list.find((s) => !s.inactive && s.keyword.toLowerCase() === value)
+  // Never substitute a shortcut for an explicit web address.
+  if (!site || site.template.includes('%s') || !fixedKeyword(query)) return
+  const url = fixedAddress(site.template)
+  return url ? { url, title: site.name } : undefined
+}
+
 export function matchSite(list: SiteSearch[], query: string, chat = false) {
   if (!query || /\s/.test(query)) return
   const value = query.toLowerCase().replace(/^www\./, '')
   if (!value) return
+  const exact = list.find((site) => !site.inactive && site.keyword.toLowerCase() === value)
+  if (exact) return exact.template.includes('%s') ? exact : undefined
   return (
-    list.find((site) => !site.inactive && site.keyword.toLowerCase() === value) ??
     (chat && (value === 'gpt' || (value.length >= 3 && 'chatgpt'.startsWith(value)))
       ? chatSite
       : undefined) ??
     list.find(
       (site) =>
         !site.inactive &&
+        site.template.includes('%s') &&
         site.keyword
           .toLowerCase()
           .replace(/^www\./, '')
@@ -160,8 +176,13 @@ export function validateSearch(profile: Profile, draft: SiteSearch) {
   if (!result.name || !keyword || /\s/.test(keyword)) return 'Use a name and a shortcut without spaces.'
   if (profile.searches.some((s) => s.keyword === keyword && s.id !== result.id))
     return 'That shortcut is already in use.'
-  if (!template.includes('%s') || !webURL(template.replaceAll('%s', 'test')))
-    return 'Include %s in a web address where the search terms should go.'
+  if (template.includes('%s')) {
+    if (!webURL(template.replaceAll('%s', 'test')))
+      return 'Include %s in a web address where the search terms should go.'
+  } else {
+    if (!fixedAddress(template)) return 'Use a web address. Add %s to include search terms.'
+    if (!fixedKeyword(keyword)) return 'Choose a shortcut that isn’t a web address.'
+  }
   if (profile.defaultSearchId === result.id) {
     const existing = profile.searches.find((s) => s.id === result.id)
     if (

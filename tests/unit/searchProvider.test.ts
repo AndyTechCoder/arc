@@ -147,3 +147,81 @@ test('Arc import honors inactive and auto-discovered Chromium keywords when is_a
   assert.equal(matchSite(items, 'city')?.keyword, 'city1')
   assert.equal(matchSite(items, 'city2'), undefined)
 })
+
+test('a path shortcut keeps segments separate and its query and fragment slots encoded', () => {
+  const profile = newProfile()
+  const at = (template: string, value: string) => searchURL(value, profile, { ...site, template })
+  assert.equal(at('https://github.com/%s', 'AndyTechCoder/arc'), 'https://github.com/AndyTechCoder/arc')
+  assert.equal(
+    at('https://garden.example/plants/%s?term=%s#%s', 'café/rose + tea'),
+    'https://garden.example/plants/caf%C3%A9/rose%20+%20tea?term=caf%C3%A9%2Frose%20%2B%20tea#caf%C3%A9%2Frose%20%2B%20tea',
+  )
+  assert.equal(
+    at('https://garden.example/find/%s?view=grid', 'one/two?x=3#four/%2F'),
+    'https://garden.example/find/one/two%3Fx=3%23four/%252F?view=grid',
+  )
+  assert.equal(
+    at('https://garden.example/#/find/%s', 'one/two'),
+    'https://garden.example/#/find/one%2Ftwo',
+  )
+  assert.equal(at('https://%s.garden.example/', 'one/two'), null)
+  assert.equal(at('https://%s.garden.example/', 'test'), 'https://test.garden.example/')
+  assert.equal(
+    at('https://garden.example/%s', '//another.example'),
+    'https://garden.example///another.example',
+  )
+})
+
+test('an exact fixed-address shortcut wins only on its own and never acts as a search provider', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  const direct = {
+    ...site,
+    name: 'Arc Project',
+    keyword: 'arcproject',
+    template: 'https://github.com/AndyTechCoder/arc',
+  }
+  upsertSearch(profile, direct)
+  const find = (input: string) =>
+    matches({
+      data,
+      space: data.spaces[0],
+      mode: 'new',
+      input,
+      history: [],
+      recent: [],
+      actionsOnly: false,
+      suggestions: [],
+      memory: { choice: 'action:history', usage: {} },
+    })
+  assert.equal(matchSite(profile.searches, 'arcproj'), undefined)
+  assert.equal(matchSite(profile.searches, 'arcproject'), undefined)
+  assert.equal(chooseEngine(profile, 'site:' + direct.id), false)
+  assert.equal(searchURL('new words', profile, direct), null)
+  const results = find('ArcProject')
+  assert.equal(results[0].kind, 'address')
+  assert.equal(results[0].title, direct.name)
+  assert.equal(results[0].url, direct.template)
+  assert.equal(results[1].kind, 'search')
+  assert.equal(results[1].title, 'ArcProject')
+  for (const q of ['arcproj', 'arcproject now', 'now arcproject']) {
+    assert.equal(
+      find(q).some((r) => 'url' in r && r.url === direct.template),
+      false,
+    )
+  }
+  setSearchActive(profile, direct.id, false)
+  assert.equal(find('arcproject')[0].kind, 'search')
+  setSearchActive(profile, direct.id, true)
+  assert.equal(find('arcproject')[0].kind, 'address')
+  removeSearch(profile, direct.id)
+  assert.equal(find('arcproject')[0].kind, 'search')
+  for (const template of [
+    'javascript:void(0)',
+    'https://test:secret@site.example/',
+    'file:///path',
+    'https://example.test/\u202e',
+    'https://example.test/{token}',
+  ])
+    assert.equal(typeof validateSearch(profile, { ...direct, template }), 'string')
+})

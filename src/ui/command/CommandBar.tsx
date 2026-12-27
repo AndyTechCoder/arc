@@ -171,6 +171,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     forget,
     remoteEnabled,
     extensions,
+    fixed,
   } = useResults(bar, text, actions, completion, site, !!keyword)
   const extension = useKeyword(profile.id, keyword, text)
   const results = keyword ? extension.results : standardResults
@@ -200,6 +201,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   // A Profile's exact Site Search always owns its shortcut. Unlike a
   // site, an extension must never capture a prefix or the next word.
   const keywordHint =
+    !fixed &&
     !scope &&
     !moving &&
     !split &&
@@ -227,7 +229,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const suffix =
     completion && preview === undefined && site && selected === 0
       ? siteSuffix
-      : completion && preview === undefined && !scope && selected === 0
+      : completion && preview === undefined && !scope && !fixed && selected === 0
         ? completeAddress(text, address)
         : ''
   const value = preview ?? text + suffix
@@ -601,6 +603,20 @@ export function CommandBar({ bar }: { bar: Bar }) {
               autoCapitalize="off"
               spellCheck={false}
               value={value}
+              onCopy={(e) => {
+                // A keyboard preview abbreviates its URL. Only a selection
+                // of that entire preview stands for the underlying link.
+                const field = e.currentTarget
+                if (
+                  !copyURL ||
+                  preview === undefined ||
+                  field.selectionStart !== 0 ||
+                  field.selectionEnd !== preview.length
+                )
+                  return
+                e.clipboardData.setData('text/plain', copyURL)
+                e.preventDefault()
+              }}
               onChange={(e) => {
                 const event = e.nativeEvent as InputEvent
                 const value = e.target.value

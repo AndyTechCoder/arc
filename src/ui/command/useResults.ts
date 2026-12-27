@@ -7,7 +7,7 @@ import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
-import { chatSite, offersSuggestions } from '../../shared/search'
+import { chatSite, fixedShortcut, offersSuggestions } from '../../shared/search'
 import type { SiteVisit } from '../../shared/siteHistory'
 import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
@@ -89,6 +89,7 @@ export function useResults(
     [state.tabActivity, profile.id],
   )
   const moving = bar.mode === 'move'
+  const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
   const siteVisits = useSiteVisits(
     profile.id,
     state.options.mode === 'incognito' ||
@@ -134,6 +135,7 @@ export function useResults(
   useEffect(() => {
     if (
       !remoteEnabled ||
+      fixed ||
       site ||
       moving ||
       actions ||
@@ -156,7 +158,7 @@ export function useResults(
       stale = true
       clearTimeout(timer)
     }
-  }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled])
+  }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled, fixed])
   const results = useMemo(() => {
     if (keyword) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
@@ -192,6 +194,7 @@ export function useResults(
       littleProfile: state.options.profileId,
       suggestions:
         remoteEnabled &&
+        !fixed &&
         remote?.profileId === profile.id &&
         remote.engine === profile.engine &&
         remote.query === query
@@ -240,11 +243,12 @@ export function useResults(
     tab?.id,
     complete,
     remoteEnabled,
+    fixed,
   ])
   function forget(url: string) {
     void request('forget', { profileId: profile.id, url })
     if (local)
       cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
   }
-  return { results, forget, remoteEnabled, extensions }
+  return { results, forget, remoteEnabled, extensions, fixed }
 }
