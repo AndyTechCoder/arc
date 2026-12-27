@@ -756,7 +756,10 @@
   app-region: no-drag;
 }
 .plus-menu {
-  width: 210px;
+  /* A remapped shortcut can be wider than all three default key hints.
+     Grow to the right and leave the pointer anchored to Create. */
+  width: max-content;
+  min-width: 210px;
   height: 290px;
   transform-origin: var(--tip-x) calc(100% + 12px);
 }
@@ -802,6 +805,7 @@
   font-size: 13px;
   font-weight: 590;
   line-height: 17px;
+  white-space: nowrap;
 }
 .creation-row > svg {
   flex: none;
@@ -811,6 +815,25 @@
   color: var(--shortcuts);
   font-size: 13px;
   font-weight: 470;
+}
+/* The system face jumps to synthetic bold between 500 and 600.
+   Preserve its medium advances and tune the ink separately. */
+.mac .creation-row {
+  font-weight: 500;
+  letter-spacing: 0;
+  -webkit-text-stroke-width: 0.37px;
+}
+.mac .creation-row:disabled {
+  -webkit-text-stroke-width: 0.29px;
+}
+.mac .creation-row kbd {
+  font-weight: 500;
+  letter-spacing: 1.75px;
+  margin-right: -2px;
+  -webkit-text-stroke-width: 0.1px;
+}
+.mac .creation-row.chosen kbd {
+  -webkit-text-stroke-width: 0;
 }
 .creation-row.chosen {
   background: var(--menu-hover);

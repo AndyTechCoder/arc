@@ -548,3 +548,40 @@ test('the dark Create menu keeps Arc’s blue paper and selected row on a light 
     }
   }
 })
+
+test('a long custom Create shortcut keeps its entire label on one line beside the icon', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const mac = process.platform === 'darwin'
+  data.settings.shortcuts.newFolder = mac ? 'Mod+Ctrl+Alt+Shift+F12' : 'Mod+Alt+Shift+F12'
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const create = p.getByRole('button', { name: 'Create', exact: true })
+  await create.click()
+  const menu = p.getByRole('menu', { name: 'Create' })
+  await expect(menu).toBeFocused()
+  const item = menu.getByRole('menuitem', { name: 'New Folder' })
+  await expect(item.locator('kbd')).toHaveText(mac ? '⌃⌥⇧⌘F12' : 'Ctrl+Alt+Shift+F12')
+  await d.snap(info.outputPath('create-menu-long.png'))
+  const bounds = await item.evaluate((item) => {
+    const text = document.createRange()
+    text.selectNodeContents(
+      Array.from(item.childNodes).find((node) => node.textContent === 'New Folder')!,
+    )
+    return {
+      lines: text.getClientRects().length,
+      gap: item.querySelector('kbd')!.getBoundingClientRect().left - text.getBoundingClientRect().right,
+      end: item.getBoundingClientRect().right - item.querySelector('kbd')!.getBoundingClientRect().right,
+    }
+  })
+  expect(bounds, JSON.stringify(bounds)).toMatchObject({ lines: 1 })
+  expect(bounds.gap).toBeGreaterThanOrEqual(3.9)
+  expect(bounds.end).toBeGreaterThan(10)
+  const tip = (await menu.locator('.plus-tail').boundingBox())!
+  const button = (await create.boundingBox())!
+  expect(Math.abs(tip.x + tip.width / 2 - (button.x + button.width / 2))).toBeLessThan(4)
+})
