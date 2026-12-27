@@ -1,0 +1,95 @@
+import type { ContextMenuParams, WebContents } from 'electron'
+import type { LinkMessage } from '../shared/bridge'
+import { webURL } from '../shared/urls'
+import { guestPreferences } from './guestInfo'
+import { nativeEnabled } from './nativePage'
+import { whenMainNavigation, whenMoved, type WindowContext } from './windows'
+
+type Placement = 'peek' | 'foreground' | 'background' | 'split'
+interface Intent {
+  url: string
+  rect?: LinkMessage['rect']
+  where?: Placement
+  expires: number
+  menu: boolean
+}
+interface Selection {
+  key: string
+  where: Placement
+  url: string
+  expires: number
+}
+const selections = new WeakMap<WebContents, Selection>()
+
+// Only a real native menu action can authorize this exact request without
+// a left-button gesture. Do not grant the page a general popup allowance.
+export function openMenuLink(
+  ctx: WindowContext,
+  guest: WebContents,
+  p: ContextMenuParams,
+  where: LinkMessage['where'],
+) {
+  if (
+    !nativeEnabled(ctx) ||
+    ctx.options.mode === 'little' ||
+    guest.isDestroyed() ||
+    (where !== 'background' && where !== 'split') ||
+    !guestPreferences.get(guest.id)?.visible ||
+    p.frame !== guest.mainFrame ||
+    p.frame.detached ||
+    !webURL(p.pageURL) ||
+    guest.getURL() !== p.pageURL ||
+    !webURL(p.linkURL) ||
+    p.linkURL.length > 65536
+  )
+    return false
+  const key = crypto.randomUUID()
+  selections.set(guest, { key, where, url: p.linkURL, expires: performance.now() + 1500 })
+  try {
+    p.frame.send('arc:menu-link', p.linkURL, where, key)
+    return true
+  } catch {
+    selections.delete(guest)
+    return false
+  }
+}
+
+// Placement and an optional animation origin for the very next matching
+// child only. Chromium supplies the request, URL, opener and referrer.
+export function watchChildLinks(guest: WebContents) {
+  let intent: Intent | undefined
+  function forget() {
+    intent = undefined
+    selections.delete(guest)
+  }
+  whenMainNavigation(guest, forget)
+  whenMoved(guest, forget)
+  guest.ipc.on('arc:child-link', (event, url, rect, where, key) => {
+    if (
+      event.senderFrame !== guest.mainFrame ||
+      typeof url !== 'string' ||
+      url.length > 65536 ||
+      (where !== undefined && !['peek', 'foreground', 'background', 'split'].includes(where))
+    )
+      return
+    const box =
+      rect &&
+      [rect.x, rect.y, rect.width, rect.height].every((n) => Number.isFinite(n) && n >= 0 && n <= 100000)
+        ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        : undefined
+    const selection = selections.get(guest)
+    selections.delete(guest)
+    const menu =
+      !!selection &&
+      key === selection.key &&
+      where === selection.where &&
+      selection.url === url &&
+      selection.expires >= performance.now()
+    intent = { url, rect: box, where, menu, expires: performance.now() + 800 }
+  })
+  return (url: string) => {
+    const hint = intent
+    forget()
+    return hint && hint.url === url && hint.expires >= performance.now() ? hint : undefined
+  }
+}

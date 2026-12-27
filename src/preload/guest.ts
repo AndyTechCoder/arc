@@ -1,4 +1,5 @@
 import { nativeGuest, sendGuestMessage } from './guestMessage'
+import { followInChild, watchMenuLinks } from './nativeLink'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import { watchLinkDrops } from './dropLink'
@@ -41,12 +42,14 @@ let config = {
   visible: true,
   little: false,
   peekPage: false,
+  canSplit: false,
   hoverCards: false,
   captureGesture: true,
   jsonDisplay: 'off' as JsonDisplay,
 }
 
 const post = (type: string, value?: unknown) => sendGuestMessage(type, value)
+watchMenuLinks(() => config)
 
 if (window === top && /^https?:$/.test(location.protocol))
   watchLinkDrops(() => config.visible && !config.little && !config.peekPage)
@@ -216,7 +219,10 @@ function watchPinnedClick(target: Element) {
       )
         return
       e.preventDefault()
-      if (e.defaultPrevented) post('link', { url: to.href, where: 'peek', rect })
+      if (!e.defaultPrevented) return
+      const link = target instanceof HTMLAnchorElement ? target : undefined
+      if (!followInChild(to.href, 'peek', rect, link))
+        post('link', { url: to.href, where: 'peek', rect })
     },
     { capture: true, signal: controller.signal },
   )
@@ -293,11 +299,18 @@ function handleLink(event: MouseEvent) {
     !event.metaKey &&
     !event.ctrlKey
   ) {
-    if (rect) ipcRenderer.send('arc:peek-link', link.href, rect)
+    if (rect) ipcRenderer.send('arc:child-link', link.href, rect)
     return
   }
   event.preventDefault()
   event.stopImmediatePropagation()
+  if (
+    config.visible &&
+    !config.little &&
+    (where !== 'split' || config.canSplit) &&
+    followInChild(link.href, where, rect, link)
+  )
+    return
   post('link', { url: link.href, where, rect })
 }
 window.addEventListener('click', handleLink, true)

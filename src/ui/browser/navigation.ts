@@ -908,7 +908,7 @@ export async function promote(destination?: ID, axis?: Axis, folderId?: ID) {
   }
 }
 
-async function splitLink(url: string, sourceId?: ID) {
+async function splitLink(url: string, sourceId?: ID, child?: Page) {
   const state = get()
   const { tab, primary } = current(state)
   // The split belongs to the underlying tab. Re-selecting that same tab
@@ -933,6 +933,7 @@ async function splitLink(url: string, sourceId?: ID) {
   openURL(url, {
     axis: owner && owner.pages.length > 1 ? owner.axis : 'horizontal',
     insertAt: index < 0 ? undefined : index + 1,
+    page: child,
   })
 }
 
@@ -990,7 +991,7 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       break
     case 'split': {
       if (pos && pos.tab.id !== current(state).tab?.id) return
-      void splitLink(msg.url, sourceId)
+      void splitLink(msg.url, sourceId, child)
       break
     }
     case 'peek':
