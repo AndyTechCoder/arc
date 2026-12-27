@@ -1,4 +1,5 @@
 import type { Request } from './match'
+import { publicReplacement, type PublicFiles } from './publicFiles'
 
 export type Rewrite = (request: Request) => string | undefined
 
@@ -28,7 +29,7 @@ function removeFields(input: string, names: ReadonlySet<string>) {
   return changed ? keep.join('&') : undefined
 }
 
-export function rewriteFor(action: Record<string, unknown>): Rewrite | undefined {
+export function rewriteFor(action: Record<string, unknown>, files?: PublicFiles): Rewrite | undefined {
   if (action.type === 'upgradeScheme' && single(action, 'type')) {
     return (r) => {
       if (!r.url.startsWith('http:')) return
@@ -37,6 +38,13 @@ export function rewriteFor(action: Record<string, unknown>): Rewrite | undefined
       return url.href + r.anchor
     }
   }
+  if (
+    action.type === 'redirect' &&
+    files &&
+    Object.keys(action).length === 2 &&
+    single(action.redirect, 'extensionPath')
+  )
+    return publicReplacement(files, action.redirect.extensionPath)
   // Accept only removal. A mixed transform must never silently turn
   // into a different rule by dropping an unsupported change.
   if (

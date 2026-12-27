@@ -416,3 +416,64 @@ test('frame restrictions require a site grant and higher priority than current o
   list.temporary([])
   assert.equal(list.editsFrames, false)
 })
+
+test('packaged redirects require a matching public resource, both site grants and a live dynamic ID', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'arc-public-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const manifest = {
+    manifest_version: 3,
+    permissions: ['declarativeNetRequest'],
+    host_permissions: ['*://*.site.test/*'],
+    web_accessible_resources: [
+      { resources: ['images/*.png'], matches: ['https://read.site.test/*'] },
+      { resources: ['/scripts/clean*.js'], matches: ['<all_urls>'], use_dynamic_url: true },
+      { resources: ['private/extension.js'], extension_ids: ['a'.repeat(32)] },
+    ],
+  }
+  const id = 'a'.repeat(32)
+  const dynamicId = '12345678-9abc-4def-8777-0123456789ab'
+  const info = { id, root, storage: root, ...declarations(manifest)! }
+  const installed = new Lists({ ...info, dynamicId })
+  const choose = (file: string, list = installed, extra: Partial<RequestFacts> = {}) => {
+    list.temporary([
+      {
+        id: 1,
+        action: { type: 'redirect', redirect: { extensionPath: file } },
+        condition: { resourceTypes: ['script', 'image', 'main_frame', 'sub_frame'] },
+      },
+    ])
+    return list.action(requestFacts({ ...base, ...extra })!, [])?.redirectURL
+  }
+  assert.equal(choose('/images/clear.png'), 'chrome-extension://' + id + '/images/clear.png')
+  assert.equal(
+    choose('/scripts/clean-one.js'),
+    'chrome-extension://' + dynamicId + '/scripts/clean-one.js',
+  )
+  assert.equal(choose('/scripts/clean-one.js', new Lists(info)), undefined)
+  assert.equal(choose('/scripts/clean-one.js', new Lists({ ...info, dynamicId: id })), undefined)
+  assert.equal(choose('/scripts/clean-one.js', new Lists({ ...info, hostPermissions: [] })), undefined)
+  for (const change of [
+    { type: 'main_frame' },
+    { type: 'sub_frame' },
+    { initiator: undefined },
+    { initiator: 'https://other.site.test' },
+    { initiator: 'http://read.site.test' },
+    { url: 'https://not-granted.test/image.png' },
+  ])
+    assert.equal(choose('/images/clear.png', installed, change), undefined)
+  for (const file of [
+    'images/clear.png',
+    '/images/../clear.png',
+    '//images/clear.png',
+    '/images/%2e%2e/clear.png',
+    '/images//a.png',
+    '/images/clear.png?x=1',
+    '/images/clear.png#hash',
+    '/images/a.png/foo.js',
+    '/private/extension.js',
+    '/manifest.json',
+    '/scripts/other.js',
+    'https://outside.test/clear.png',
+  ])
+    assert.equal(choose(file), undefined, file)
+})

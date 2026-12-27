@@ -1,5 +1,6 @@
 import { getDomain } from 'tldts'
 import { RE2JS } from 're2js'
+import type { PublicFiles } from './publicFiles'
 import { rewriteFor, type Rewrite } from './redirect'
 import { additionalPolicies, type FramePolicy } from './policy'
 
@@ -361,6 +362,7 @@ function gram(text: string, i: number) {
 }
 
 export class RequestRules {
+  constructor(private files?: PublicFiles) {}
   private host = new Map<string, Rule[]>()
   private word = new Map<number, Rule[]>()
   private initiator = new Map<string, Rule[]>()
@@ -395,7 +397,7 @@ export class RequestRules {
     if (typeof action !== 'string' || (action !== 'modifyHeaders' && !Object.hasOwn(order, action)))
       return
     try {
-      const rewrite = rewriteFor(input.action)
+      const rewrite = rewriteFor(input.action, this.files)
       const { requests, tests, initiators, filter, headers } = condition(input.condition, session)
       if ((action === 'redirect' || action === 'upgradeScheme') && (!rewrite || headers.size)) return
       if (

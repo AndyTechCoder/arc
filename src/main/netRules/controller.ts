@@ -151,7 +151,10 @@ class Controller {
     this.sources.set(id, source)
     try {
       if (!this.worker) this.start()
-      source.initial = this.send(source, { op: 'load', info: { ...lists, storage, id, root: path } })
+      source.initial = this.send(source, {
+        op: 'load',
+        info: { ...lists, storage, id, dynamicId: ext.dynamicId, root: path },
+      })
     } catch {
       this.sources.delete(id)
     }

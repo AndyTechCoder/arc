@@ -9,15 +9,15 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { record, RequestRules, type Decision, type Request } from './match'
+import type { PublicFiles } from './publicFiles'
 import type { FramePolicy } from './policy'
 import { extensionAccess } from '../../shared/extensionActions'
 
 type Result = Decision | { action: 'modifyHeaders'; policies: FramePolicy[]; redirectURL?: never }
 export type Resource = { id: string; path: string; enabled: boolean; disabled?: number[] }
-export type PackageRules = {
+export type PackageRules = PublicFiles & {
   root: string
   storage: string
-  id: string
   hosts?: string[]
   hostPermissions?: string[]
   sets: Resource[]
@@ -57,8 +57,14 @@ export function readRules(directory: string, relative: string) {
   }
 }
 
-function compile(raw: unknown, limit: number, disabled: number[] = [], session = false) {
-  const rules = new RequestRules()
+function compile(
+  files: PublicFiles,
+  raw: unknown,
+  limit: number,
+  disabled: number[] = [],
+  session = false,
+) {
+  const rules = new RequestRules(files)
   if (!Array.isArray(raw)) return rules
   const exclude = new Set(disabled)
   for (const entry of raw) {
@@ -90,12 +96,13 @@ export class Lists {
     // Same location as Chromium's FileBackedRulesetSource::CreateDynamic.
     if (!/^[a-p]{32}$/.test(this.info.id)) return
     this.dynamic = compile(
+      this.info,
       readRules(resolve(this.info.storage), 'DNR Extension Rules/' + this.info.id + '/rules.json'),
       30000,
     )
   }
   temporary(value: unknown) {
-    this.session = compile(value, 5000, [], true)
+    this.session = compile(this.info, value, 5000, [], true)
   }
   configure(sets: Resource[]) {
     const next = new Map<string, { key: string; rules: RequestRules }>()
@@ -107,7 +114,10 @@ export class Lists {
       const list =
         existing?.key === key && existing.rules.size <= remaining
           ? existing
-          : { key, rules: compile(readRules(this.info.root, set.path), remaining, set.disabled) }
+          : {
+              key,
+              rules: compile(this.info, readRules(this.info.root, set.path), remaining, set.disabled),
+            }
       remaining -= list.rules.size
       next.set(set.id, list)
     }
