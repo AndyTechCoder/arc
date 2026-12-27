@@ -94,3 +94,70 @@ test('an empty dark page brightens the window material evenly, including on a li
   await p.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
   await expect(lift).toHaveCount(0)
 })
+
+test('Easels and Notes let the Space show through at the measured light and dark opacities', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  const panes = p.locator('.panes')
+  // Put a known gradient behind the page. A transparent window can sample
+  // a different desktop on every Mac, so measure the backing pixels too.
+  for (const id of ['newEasel', 'newNote'] as const) {
+    await p.evaluate((id) => window.arc.request('command', { id }), id)
+    const page = p.locator('.page-frame.visible.active')
+    const editor = page.locator(id === 'newEasel' ? '.easel-editor' : '.note-editor')
+    await expect(editor).toBeVisible()
+    // Deselect the new title. Its size control covers the first swatch.
+    if (id === 'newEasel') await p.getByLabel('Easel canvas').click({ position: { x: 449, y: 288 } })
+    await p.mouse.move(640, 310)
+    for (const appearance of ['light', 'dark'] as const) {
+      await applicationAction(d, appearance)
+      const dark = appearance === 'dark'
+      await expect(editor).toHaveCSS(
+        'background-color',
+        dark ? 'rgba(0, 0, 0, 0.5)' : 'rgba(255, 255, 255, 0.85)',
+        { timeout: 3000 },
+      )
+      await expect(page).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await panes.evaluate((el: HTMLElement) => {
+        el.style.background = 'linear-gradient(#458ddc,#b86536)'
+      })
+      await page.evaluate((el: HTMLElement) => {
+        el.style.opacity = '0'
+      })
+      // AppKit and Chromium can present the previous frame on the first
+      // capture after a layer swap. Check that the backdrop is on screen.
+      let backing: number[][] = []
+      await expect
+        .poll(async () => {
+          backing = await colors(d)
+          return backing[3][0] - backing[0][0]
+        })
+        .toBeGreaterThan(60)
+      await page.evaluate((el: HTMLElement) => {
+        el.style.opacity = ''
+      })
+      await expect
+        .poll(
+          async () => {
+            const shown = await colors(d)
+            return Math.max(
+              ...backing.flatMap((rgb, i) =>
+                rgb.map((value, c) => {
+                  const expected = dark ? value * 0.5 : value * 0.15 + 255 * 0.85
+                  return Math.abs(shown[i][c] - expected)
+                }),
+              ),
+            )
+          },
+          { message: id + ' ' + appearance + ' material over four swatches' },
+        )
+        .toBeLessThan(4)
+      await panes.evaluate((el: HTMLElement) => {
+        el.style.background = ''
+      })
+      await d.snap(info.outputPath(id + '-' + appearance + '.png'))
+    }
+  }
+})

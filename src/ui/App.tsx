@@ -282,6 +282,8 @@ export function App() {
           '--edge-spring': spring,
           '--system-accent': state.accent,
           '--page-canvas': appearanceDark ? '#000' : '#fff',
+          '--document-wash': appearanceDark ? 'rgb(0 0 0 / 50%)' : 'rgb(255 255 255 / 85%)',
+          '--document-ink': appearanceDark ? '#f5f5f9' : '#242428',
           '--sidebar-width': state.layout.sidebarWidth + 'px',
           '--library-width': libraryWidth(state.data.spaces.length, libraryPage === 'spaces'),
         } as CSSProperties

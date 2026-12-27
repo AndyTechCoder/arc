@@ -768,7 +768,6 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       }
       style={
         {
-          '--page-color': semanticColor(theme, dark, 'background') ?? tones.background,
           '--tools-color': semanticColor(theme, dark, 'backgroundExtra') ?? tones.backgroundExtra,
           '--tools-ink': semanticColor(theme, dark, 'foregroundPrimary') ?? tones.foregroundPrimary,
           '--tools-active': dark
