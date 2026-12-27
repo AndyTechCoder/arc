@@ -1,12 +1,17 @@
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
-import { hostOfGuest } from './windows'
+import {
+  extensionCaller,
+  extensionHost,
+  handleBrowserRequest,
+  selectedExtensionProfile,
+} from './extensionHost'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
 import { panelController } from './extensionPanels'
 import { extensionPage } from '../shared/extensionPanel'
 import { extensionPosition } from '../shared/extensionActions'
 import { webURL } from '../shared/urls'
-import { send, windows, type WindowContext } from './windows'
+import { hostOfGuest, send, windows, type WindowContext } from './windows'
 
 const openPopups = new WeakMap<Electron.BaseWindow, BrowserWindow>()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
@@ -63,9 +68,50 @@ export function dismissExtensionPopup(
   return true
 }
 
-// chrome.action.openPopup() creates its own frameless BrowserWindow in
-// electron-chrome-extensions. Anchor that existing window, without reloading
-// its content or starting the extension a second time.
+// Use the same titled, movable window as a toolbar click. The library's
+// default openPopup toggles a frameless panel and resolves before it loads.
+export function bindActionPopups(ses: Session, profileId: string) {
+  handleBrowserRequest(ses, 'browserAction.openPopup', (_original, event, options) => {
+    const ext = extensionCaller(event)
+    const { id } = ext
+    const windowId = (options as { windowId?: unknown })?.windowId
+    const current = windowId === undefined || windowId === -2
+    if (!current && !Number.isSafeInteger(windowId)) throw Error('Invalid window ID.')
+    // An extension's own options window is an auxiliary of the browser
+    // it was opened from. It cannot target a different inactive browser.
+    const focused = (ctx: WindowContext) => {
+      if (!selectedExtensionProfile(ctx, profileId)) return false
+      if (ctx.window.isFocused()) return true
+      const settings = openOptions.get(ses)?.get(id)
+      return (
+        !!settings &&
+        !settings.isDestroyed() &&
+        settings.isFocused() &&
+        settings.getParentWindow() === ctx.window
+      )
+    }
+    const ctx = [...windows.values()].find((c) => focused(c) && (current || c.window.id === windowId))
+    if (!ctx) throw Error('No active window in this Profile.')
+    if (openPopups.has(ctx.window)) throw Error('An extension popup is already open.')
+    const tab = activeExtensionTab(ses, ctx)
+    if (!tab || !actionEnabled(ses, id, tab.id))
+      throw Error('The extension action is disabled on this tab.')
+    const action = extensionHost(ses)?.api?.browserAction?.actionMap.get(id)
+    const popup = action?.tabs[tab.id]?.popup ?? action?.popup
+    if (!popup) throw Error('The extension has no popup.')
+    const tabId = tab.id
+    return extensionWindow(
+      ctx,
+      ses,
+      ext,
+      { op: 'open', profileId, id, tabId, popup },
+      () => focused(ctx) && activeExtensionTab(ses, ctx) === tab && actionEnabled(ses, id, tabId),
+    )
+  })
+}
+
+// A click dispatched to the host without a popup may acquire one before
+// activation. Reuse that window without starting the extension twice.
 export function positionActionPopup(
   profileId: string,
   popup: {
@@ -88,8 +134,9 @@ export function positionActionPopup(
 export async function extensionWindow(
   ctx: WindowContext,
   ses: Session,
-  item: ExtensionInfo,
+  item: Pick<ExtensionInfo, 'id' | 'name' | 'popup' | 'options'>,
   request: Requests['extensions'][0],
+  canShow?: () => boolean,
 ) {
   const { op, tabId } = request
   const popup = op === 'open'
@@ -143,7 +190,15 @@ export async function extensionWindow(
     },
   })
   if (!popup) options.set(item.id, win)
-  return presentExtension(ctx, win, item.id, request.profileId, popup, () => win.loadURL(url.href))
+  return presentExtension(
+    ctx,
+    win,
+    item.id,
+    request.profileId,
+    popup,
+    () => win.loadURL(url.href),
+    canShow,
+  )
 }
 
 async function presentExtension(
@@ -153,6 +208,7 @@ async function presentExtension(
   profileId: string,
   popup: boolean,
   load: () => Promise<void>,
+  canShow?: () => boolean,
 ) {
   const parent = ctx.window
   const wc = win.webContents
@@ -282,14 +338,15 @@ async function presentExtension(
   try {
     await load()
     if (popup) await Promise.race([sized, new Promise((resolve) => setTimeout(resolve, 120))])
-    if (win.isDestroyed()) return
-    if (!own(URL.parse(wc.getURL()))) return close()
+    if (win.isDestroyed() || !own(URL.parse(wc.getURL())) || (canShow && !canShow())) {
+      if (canShow) throw Error('The popup could not open in the active window.')
+      return close()
+    }
     refresh?.()
     if (!win.isVisible()) win.show()
   } catch (e) {
-    if (!win.isDestroyed()) {
-      close()
-      throw e
-    }
+    if (win.isDestroyed() && !canShow) return
+    close()
+    throw e
   }
 }

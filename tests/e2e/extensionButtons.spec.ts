@@ -11,6 +11,10 @@ const worker = [
   'a.onClicked.addListener(tab=>clicks.push(tab.id))',
   'async function run(msg){',
   "if(msg==='events')return {pins,clicks}",
+  "if(msg?.op==='open'){",
+  '  await a.openPopup({windowId:msg.windowId})',
+  "  return 'shown'",
+  '}',
   "if(msg==='enable'){",
   '  const [{id:tabId}]=await chrome.tabs.query({active:true})',
   "  const canvas=new OffscreenCanvas(32,32),g=canvas.getContext('2d')",
@@ -46,6 +50,7 @@ async function compass(d: Desktop, second = false) {
       }),
     ),
     writeFile(join(dir, 'worker.js'), worker),
+    writeFile(join(dir, 'route.html'), '<title>Timetable</title><p>Peek route</p>'),
     writeFile(join(dir, 'settings.html'), '<title>Compass</title><p>Compass controls</p>'),
   ])
   await d.app.evaluate(({ dialog }, dir) => {
@@ -188,4 +193,50 @@ test('global actions, explicit overrides and cleared badges follow the owning Pr
     options.evaluate((id) => chrome.action.getBadgeText({ tabId: id }), other),
   ).rejects.toThrow(/No such tab/)
   expect(await options.evaluate(() => chrome.action.isEnabled())).toBe(true)
+})
+
+test('a worker opens the current Peek action only in its active window and Profile', async ({
+  desktop: d,
+}) => {
+  const { options, events, id } = await compass(d, true)
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  const windowId = await win.evaluate((w) => w.id)
+  await win.dispose()
+  const call = (windowId: number) =>
+    options.evaluate((windowId) => chrome.runtime.sendMessage({ op: 'open', windowId }), windowId)
+  await options.evaluate(async () => {
+    await chrome.action.enable()
+    await chrome.action.setPopup({ popup: 'settings.html' })
+  })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const field = p.locator('.page-frame.visible.peek webview')
+  const tabId = await field.evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await options.evaluate((tabId) => chrome.action.setPopup({ tabId, popup: 'route.html' }), tabId)
+  await d.guestClick('input')
+  expect(await call(windowId + 500)).toMatchObject({ error: expect.stringMatching(/active window/) })
+  expect(await call(windowId + 0.5)).toMatchObject({ error: expect.stringMatching(/Invalid window/) })
+  for (const target of [-2, windowId]) {
+    const pending = d.app.waitForEvent('window', { timeout: 7000 })
+    expect(await call(target)).toBe('shown')
+    const popup = await pending
+    await expect(popup.getByText('Peek route')).toBeVisible()
+    expect(popup.url()).toBe('chrome-extension://' + id + '/route.html')
+    const holder = await d.app.browserWindow(popup)
+    expect(await holder.evaluate((w) => [w.getParentWindow()?.id, w.isVisible()])).toEqual([
+      windowId,
+      true,
+    ])
+    await holder.dispose()
+    await popup.close()
+    await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  }
+  expect(await events()).toEqual({ pins: [], clicks: [] })
+  await p.keyboard.press('Escape')
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  expect(await call(windowId)).toMatchObject({ error: expect.stringMatching(/active window/) })
 })

@@ -520,7 +520,7 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
   await writeFile(join(dir, 'options.html'), '<button>Start</button><script src="options.js"></script>')
   await writeFile(
     join(dir, 'options.js'),
-    "document.querySelector('button').onclick=()=>chrome.action.openPopup()",
+    "document.querySelector('button').onclick=async()=>{await chrome.action.openPopup();document.title='Shown'}",
   )
   await writeFile(
     join(dir, 'panel.html'),
@@ -554,6 +554,20 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
       return [bounds.x - parent.x, bounds.y - parent.y, w.isVisible(), ...w.getContentSize()]
     })
   await expect.poll(measure).toEqual([40, 10, true, 270, 195])
+  await expect(launcher).toHaveTitle('Shown')
+  expect(await win.evaluate((w) => [w.isResizable(), w.isFullScreenable()])).toEqual([false, false])
+  if (process.platform === 'darwin') {
+    const frame = await win.evaluate((w) => ({
+      top: w.getContentBounds().y - w.getBounds().y,
+      title: w.getTitle(),
+      canMinimize: w.isMinimizable(),
+      canZoom: w.isMaximizable(),
+      closable: w.isClosable(),
+    }))
+    expect(frame.top).toBeGreaterThan(15)
+    expect(frame).toMatchObject({ title: ' ', canMinimize: false, canZoom: false, closable: true })
+  }
+  await expect(panel.evaluate(() => chrome.action.openPopup())).rejects.toThrow(/popup|active window/i)
   await more.click()
   await expect(more).toHaveText('Fewer trains')
   await expect.poll(measure).toEqual([40, 10, true, 270, 320])

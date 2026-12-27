@@ -24,7 +24,7 @@ import { extensionPath, storeRootFor } from './extensionPaths'
 import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
-import { positionActionPopup } from './extensionWindow'
+import { bindActionPopups, positionActionPopup } from './extensionWindow'
 import { bindExtensionListeners } from './extensionHost'
 import { bindRequestRules, initialRequestRules } from './netRules/controller'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
@@ -100,6 +100,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()
   bindExtensionButtons(ses, ctx.shared, profileId)
+  bindActionPopups(ses, profileId)
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
@@ -115,7 +116,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       filePath: join(__dirname, 'extension-tabs.cjs'),
     })
   }
-  // Both the browser and chrome.action.openPopup can create the window.
   // Only the matching extension's top frame receives a sizing request.
   ses.registerPreloadScript({
     id: 'arc-extension-size',
