@@ -5,7 +5,8 @@ import {
   handleBrowserRequest,
   selectedExtensionProfile,
 } from './extensionHost'
-import { BrowserWindow, screen, webContents, type Session } from 'electron'
+import { BrowserWindow, Menu, screen, webContents, type Session } from 'electron'
+import { accelerator, keyStroke } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
 import { panelController } from './extensionPanels'
 import { extensionPage } from '../shared/extensionPanel'
@@ -13,21 +14,36 @@ import { extensionPosition } from '../shared/extensionActions'
 import { webURL } from '../shared/urls'
 import { hostOfGuest, send, windows, type WindowContext } from './windows'
 
-const openPopups = new WeakMap<Electron.BaseWindow, BrowserWindow>()
+const openPopups = new WeakMap<
+  Electron.BaseWindow,
+  { win: BrowserWindow; id: string; profileId: string }
+>()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
 
-function watchPopup(ctx: WindowContext, win: BrowserWindow) {
+// While the popup owns the keyboard there is no focused browser page.
+// Only the same action, in this Profile, toggles the popup back off.
+export function closeFocusedExtensionPopup(id: string, profileId: string) {
+  const win = BrowserWindow.getFocusedWindow()
+  const parent = win?.getParentWindow()
+  if (!win || !parent) return false
+  const current = openPopups.get(parent)
+  if (current?.win !== win || current.id !== id || current.profileId !== profileId) return false
+  win.close()
+  return true
+}
+
+function watchPopup(ctx: WindowContext, win: BrowserWindow, id: string, profileId: string) {
   const parent = ctx.window
   const opener = activeExtensionTab(win.webContents.session, ctx)?.id
-  const old = openPopups.get(parent)
-  openPopups.set(parent, win)
+  const old = openPopups.get(parent)?.win
+  openPopups.set(parent, { win, id, profileId })
   if (old && old !== win && !old.isDestroyed()) old.destroy()
   let activated = win.isFocused()
   win.once('focus', () => {
     activated = true
   })
   win.once('closed', () => {
-    if (openPopups.get(parent) !== win) return
+    if (openPopups.get(parent)?.win !== win) return
     openPopups.delete(parent)
     if (!activated || opener === undefined || parent.isDestroyed()) return
     // The OS may restore the first visible child (the tab underneath
@@ -59,7 +75,7 @@ export function dismissExtensionPopup(
   input: Electron.MouseInputEvent,
 ) {
   if (input.type !== 'mouseDown') return false
-  const popup = openPopups.get(parent)
+  const popup = openPopups.get(parent)?.win
   if (!popup || popup.isDestroyed() || !popup.isVisible() || popup.webContents.isDevToolsOpened())
     return false
   event.preventDefault()
@@ -224,7 +240,7 @@ async function presentExtension(
   const own = (value: URL | null) => extensionPage(id, value)
   if (popup) {
     if (process.platform === 'darwin') wc.on('page-title-updated', (e) => e.preventDefault())
-    watchPopup(ctx, win)
+    watchPopup(ctx, win, id, profileId)
   }
   const close = () => {
     if (!win.isDestroyed()) win.destroy()
@@ -259,10 +275,18 @@ async function presentExtension(
   })
   wc.on('before-input-event', (e, key) => {
     if (key.type !== 'keyDown') return
-    if (
-      (popup && key.key === 'Escape') ||
-      ((process.platform === 'darwin' ? key.meta : key.control) && key.code === 'KeyW')
-    ) {
+    const mac = process.platform === 'darwin'
+    // Some key equivalents are delivered to Chromium first. Use the
+    // resolved menu binding so a remapped or unbound action stays so.
+    if (popup && !key.isComposing && (key.meta || key.control || key.alt)) {
+      const shortcut = Menu.getApplicationMenu()?.getMenuItemById('extension:' + id)?.accelerator
+      if (shortcut && shortcut === accelerator(keyStroke(key, mac), mac)) {
+        e.preventDefault()
+        if (!key.isAutoRepeat) win.close()
+        return
+      }
+    }
+    if ((popup && key.key === 'Escape') || ((mac ? key.meta : key.control) && key.code === 'KeyW')) {
       e.preventDefault()
       win.close()
     }

@@ -6,6 +6,7 @@ import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest, partition } from './windows'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
+import { closeFocusedExtensionPopup } from './extensionWindow'
 import { focusedFrameState } from './fullscreen'
 import {
   app,
@@ -269,8 +270,9 @@ export function installMenu(
       }
     const key = suggested.get(ext.id)
     const click = () => {
+      if (!prefs || closeFocusedExtensionPopup(ext.id, prefs.id)) return
       const ctx = focusedBrowser()
-      if (!ctx || !prefs || !currentExtensions(ctx).includes(ext)) return
+      if (!ctx || !currentExtensions(ctx).includes(ext)) return
       // An extension can enable itself while the renderer is waiting for
       // its list. A disabled click must never become a future activation.
       const ses = session.fromPartition(partition(prefs.id, false))

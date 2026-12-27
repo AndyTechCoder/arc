@@ -734,3 +734,47 @@ test('an extension shortcut over Peek leaves the Command Bar in charge if it ope
   await expect(field).toHaveValue('stay here')
   expect(await d.guest("document.querySelector('input').value")).toBe('Keep this draft')
 })
+
+test('the extension action toggles its popup from the menu or its keyboard shortcut and leaves other text alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const profile = (await d.snapshot()).profiles[0]
+  const [atlas] = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+    profile.id,
+  )
+  const action = 'extension:' + atlas.id
+  for (const via of ['shortcut', 'menu']) {
+    const owner = await d.app.browserWindow(d.page)
+    await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(true)
+    await owner.dispose()
+    const pending = d.app.waitForEvent('window', { timeout: 7000 })
+    await applicationAction(d, action)
+    const popup = await pending
+    await expect(popup.locator('h1')).toHaveText('Map 1')
+    await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true)
+    const input = popup.locator('input')
+    await popup.evaluate(() => document.body.appendChild(document.createElement('input')).focus())
+    await popup.keyboard.type('8s')
+    await expect(input).toHaveValue('8s')
+    if (via === 'menu') await applicationAction(d, action)
+    else
+      await d.app.evaluate(async ({ webContents }) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const wc = webContents.getFocusedWebContents()!
+        const mac = process.platform === 'darwin'
+        const keyCode = mac ? 'S' : '8'
+        const modifiers: Electron.KeyboardInputEvent['modifiers'] = mac
+          ? ['control', 'meta']
+          : ['control', 'shift']
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        if (!wc.isDestroyed()) wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+      })
+    await expect.poll(() => popup.isClosed(), { message: via, timeout: 2500 }).toBe(true)
+    await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  }
+})
