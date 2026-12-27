@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { disabledEntry, disabledListing } from '../../src/main/extensionListing'
 import assert from 'node:assert/strict'
 import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
 
@@ -153,4 +154,80 @@ test('required and optional device activity permissions are explained separately
   assert.deepEqual(additionalAccess({}, { host_permissions: ['https://idle.example/*'] }), [
     'Site · https://idle.example/*',
   ])
+})
+
+const saved = {
+  id: 'a'.repeat(32),
+  name: 'Cards',
+  version: '2.0',
+  path: '/private/location',
+  icon: 'data:image/png;base64,private',
+  historyAccess: true,
+  siteRuleCount: 7,
+  shortcut: 'Cmd+J',
+  hosts: [site, another],
+  permissions: ['tabs', 'storage', 'tabs'],
+}
+
+test('management lists public package details and host permissions separately from local settings', () => {
+  const entry = disabledEntry(saved, {
+    manifest_version: 3,
+    short_name: 'Pack',
+    version_name: '2.0 beta',
+    description: 'Collect pages',
+    options_ui: { page: 'docs/options.html?tab=about' },
+    homepage_url: 'https://pack.example',
+    offline_enabled: true,
+    host_permissions: ['https://*.EXAMPLE.org/docs/*', 'https://*.example.org/private/*', 'file:///*'],
+    content_scripts: [{ matches: [another] }],
+  })
+  assert.equal(entry.path, saved.path)
+  assert.deepEqual(disabledListing(entry), {
+    id: saved.id,
+    name: 'Cards',
+    shortName: 'Pack',
+    description: 'Collect pages',
+    version: '2.0',
+    versionName: '2.0 beta',
+    homepageUrl: 'https://pack.example/',
+    optionsUrl: 'chrome-extension://' + saved.id + '/docs/options.html?tab=about',
+    permissions: ['storage', 'tabs'],
+    hostPermissions: ['file:///*', site],
+    enabled: false,
+    disabledReason: 'unknown',
+    mayEnable: true,
+    mayDisable: true,
+    isApp: false,
+    offlineEnabled: true,
+    type: 'extension',
+    installType: 'development',
+  })
+  assert.deepEqual(additionalAccess({}, { permissions: ['management'] }), [
+    'Permission · management · See installed extensions in this Profile, including disabled ones',
+  ])
+})
+
+test('old disabled items omit unknown hosts and never return filesystem paths or private URLs', () => {
+  const legacy = disabledListing({ ...saved, disabled: true })
+  assert.deepEqual(legacy.hostPermissions, [])
+  assert.equal(legacy.shortName, saved.name)
+  const entry = disabledEntry(
+    { ...saved, permissions: ['storage', 'alarms', site, 'file:///private/'] },
+    {
+      manifest_version: 2,
+      permissions: ['storage', site, '<all_urls>', 'alarms', 'https://user@unsafe.invalid/*', null],
+      homepage_url: 'https://user@unsafe.invalid',
+      options_page: 'file:///private/options.html',
+    },
+  )
+  const info = disabledListing(entry)
+  assert.deepEqual(info.permissions, ['alarms', 'storage'])
+  assert.deepEqual(info.hostPermissions, ['<all_urls>', site])
+  assert.equal(info.optionsUrl, '')
+  assert.equal(info.homepageUrl, '')
+  assert.equal(info.versionName, '')
+  assert.doesNotMatch(
+    JSON.stringify([info, legacy]),
+    /private|unsafe|siteRuleCount|historyAccess|shortcut/,
+  )
 })

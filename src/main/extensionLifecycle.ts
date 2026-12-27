@@ -5,6 +5,7 @@ import {
   type LoadVersion,
   type LoadEvents,
 } from '../shared/extensionLifecycle'
+import { managementChange } from './extensionManagement'
 import type { WindowContext } from './windows'
 
 type Controller = {
@@ -108,6 +109,10 @@ export function bindExtensionLifecycle(ses: Session, ctx: WindowContext, profile
         versions[ext.id] = now
         remember()
       }
+      // A switched package kept off was already listed at installation.
+      // Its own worker gets onInstalled only on its first activation.
+      if ((action === 'install' && !previous) || action === 'update')
+        managementChange(ses, 'onInstalled', ext.id)
       const manifest = ext.manifest
       if (manifest.manifest_version !== 3 || !manifest.background?.service_worker) return
       if (events.startup || events.installed)

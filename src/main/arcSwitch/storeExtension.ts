@@ -8,6 +8,8 @@ import { type WindowContext, broadcast } from '../windows'
 import { profileSession } from '../sessions'
 import { disabledExtensions, installed } from '../extensions'
 import { freshStorePackage } from '../extensionUpdate'
+import { managementChange } from '../extensionManagement'
+import { disabledEntry } from '../extensionListing'
 import { extensionLoaded } from '../extensionLifecycle'
 import { manifestAccess, searchOverride, shortcutAccess } from '../extensionAccess'
 import { shortcutText } from '../../shared/commands'
@@ -148,7 +150,7 @@ export async function reviewExtension(
           disabled: true,
           pendingInstall: true,
         }
-        ctx.library.put(key, [...disabled, off])
+        ctx.library.put(key, [...disabled, disabledEntry(off, next.manifest)])
         try {
           renameSync(stage, directory)
         } catch (e) {
@@ -156,6 +158,7 @@ export async function reviewExtension(
           throw e
         }
         broadcast(ctx.shared, 'extensionsChanged', dest.id)
+        managementChange(ses, 'onInstalled', id)
         return { stage: 'installed', name: title, disabled: true }
       }
       renameSync(stage, directory)

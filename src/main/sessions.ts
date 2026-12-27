@@ -17,6 +17,8 @@ import { showOptions } from './extensionOptions'
 import { optionsURL } from './extensionDocuments'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
+import { managementChange } from './extensionManagement'
+import { disabledEntry } from './extensionListing'
 import { extensionLoaded, extensionRemoved } from './extensionLifecycle'
 import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
@@ -401,12 +403,13 @@ export async function extensions(
   }
   if ((op === 'disable' || op === 'reload') && id && !inactive) {
     const ext = (await enabledExtensions(ses)).find((item) => item.id === id)
-    if (ext && api.getExtension(id)) {
+    const loaded = api.getExtension(id)
+    if (ext && loaded) {
       if (op === 'reload' && storeExtension(ses, ext.path))
         throw Error('Only developer folders can be reloaded.')
       replacement?.check()
       const previous = disabledExtensions(ctx, profileId)
-      ctx.library.put(disabledKey, [...previous, { ...ext, disabled: true }])
+      ctx.library.put(disabledKey, [...previous, disabledEntry(ext, loaded.manifest)])
       try {
         api.removeExtension(id)
       } catch (e) {
@@ -434,6 +437,7 @@ export async function extensions(
     updates.schedule()
   }
   if (op === 'remove' && id) {
+    const wasInstalled = !!inactive || !!api.getExtension(id)
     await removeExtension(ses, id, inactive || undefined)
     forgetDisabled(id)
     updates.forget(ctx, id)
@@ -448,6 +452,7 @@ export async function extensions(
       extensionBookmarks(ses)?.change(id, 'off')
       forgetKeyword(ses, id)
       extensionRemoved(ses, id)
+      if (wasInstalled) managementChange(ses, 'onUninstalled', id)
       contentControls.get(ses)?.change(id, false)
       extensionFonts(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)

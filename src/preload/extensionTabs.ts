@@ -13,6 +13,9 @@ function install(api: {
   navigation: ReturnType<typeof navigationSignals>
   notifications: Record<string, (...args: unknown[]) => Promise<unknown>>
   notificationEvents: Record<string, Signal>
+  inactive: () => Promise<chrome.management.ExtensionInfo[]>
+  installed: Signal
+  uninstalled: Signal
   networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
@@ -220,6 +223,48 @@ function install(api: {
       if (version !== expected) return
       if (events.installed) installed.emit(events.installed)
       if (events.startup) startup.emit()
+    })
+  }
+  const management = chrome.management
+  if (
+    management &&
+    typeof management.getAll === 'function' &&
+    typeof management.get === 'function' &&
+    chrome.runtime.getManifest().permissions?.includes('management')
+  ) {
+    type Info = chrome.management.ExtensionInfo
+    const one = management.get.bind(management)
+    const all = management.getAll.bind(management)
+    // Keep Chromium's results, including the extension's own record.
+    // Ask the browser only for entries Chromium could not see.
+    const lookup = (id: string) =>
+      one(id).catch(async (err: unknown) => {
+        if (/^[a-p]{32}$/.test(id)) {
+          const disabled = (await api.inactive()).find((item) => item.id === id)
+          if (disabled) return disabled
+        }
+        throw err
+      })
+    Object.assign(management, {
+      get: (id: string, callback?: (row?: Info) => void) => invoke(lookup(id), callback),
+      getAll: (callback?: (rows?: Info[]) => void) =>
+        invoke(
+          all().then(async (current) => {
+            const active = new Set(current.map((item) => item.id))
+            return current.concat((await api.inactive()).filter((item) => !active.has(item.id)))
+          }),
+          callback,
+        ),
+      onInstalled: event((receive) =>
+        api.installed((id) => {
+          if (typeof id === 'string')
+            void lookup(id).then(
+              (row) => receive(row),
+              () => {},
+            )
+        }),
+      ),
+      onUninstalled: event(api.uninstalled),
     })
   }
   function read<T>(request: (id?: number) => Promise<T>) {
@@ -812,6 +857,9 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    inactive: () => ipcRenderer.invoke('crx-msg', extensionId, 'management.inactive'),
+    installed: signal('management.onInstalled'),
+    uninstalled: signal('management.onUninstalled'),
     notifications: Object.fromEntries(
       ['create', 'update', 'clear', 'getAll', 'getPermissionLevel'].map((name) => [
         name,

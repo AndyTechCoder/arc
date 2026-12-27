@@ -101,11 +101,12 @@ export function bindExtensionListeners(ses: Session) {
     if (listener.extensionId !== id || typeof event !== 'string') return
     const ext = ses.extensions.getExtension(id)
     if (!ext) return
-    if (
-      event.startsWith('webNavigation.') &&
-      (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes('webNavigation'))
-    )
-      return
+    for (const permission of ['webNavigation', 'management'])
+      if (
+        event.startsWith(permission + '.') &&
+        (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes(permission))
+      )
+        return
     if (listener.type === 'frame') {
       const page = listener.host
       if (!page || page.isDestroyed() || page.session !== ses) return
