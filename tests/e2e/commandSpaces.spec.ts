@@ -305,3 +305,91 @@ test('Pin to from a Peek keeps the preview document in the chosen folder and lea
   await d.ready('Italian Gardens')
   expect(await d.guest('window.garden')).toBe('a live preview')
 })
+
+test('a dock jump carries the outgoing list across the seam with shared Favorites at rest', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const profile = newProfile('Studio')
+  data.onboarded = true
+  data.profiles.push(profile)
+  data.spaces.push(newSpace('Third', data.profiles[0].id), newSpace('Fourth', profile.id))
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.mouse.move(700, 300)
+  const rail = p.locator('.sidebar')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  const change = async (target: string) =>
+    p
+      .getByRole('button', { name: 'Switch to ' + target, exact: true })
+      .evaluate(async (button: HTMLButtonElement) => {
+        const old = document.querySelector('.favorites')
+        button.click()
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        const motion = document.getAnimations().filter((a) => a.id.startsWith('space-'))
+        for (const a of motion) {
+          a.pause()
+          a.currentTime = 41
+        }
+        const dx = (el: Element | null) => el && new DOMMatrix(getComputedStyle(el).transform).m41
+        const departing = document.querySelector('.space-departure')
+        const row = document.querySelector('.space-list')
+        const favorites = document.querySelector('.favorites')
+        return {
+          delta: dx(row)! - (dx(departing) ?? 0),
+          from: dx(departing),
+          to: dx(row),
+          favorite: dx(favorites),
+          shared: favorites === old,
+          active: document.querySelectorAll('.space-name').length,
+          inert: !!departing?.closest('[inert]'),
+        }
+      })
+  const clip = (await rail.locator('.space-list').boundingBox())!
+  const original = info.outputPath('space-at-rest.png')
+  await p.screenshot({ path: original, clip })
+  const across = await change('Third')
+  expect(across).toMatchObject({ favorite: 0, shared: true, active: 1, inert: true })
+  expect(across.from).toBeLessThan(0)
+  expect(across.to).toBeGreaterThan(0)
+  expect(across.delta).toBeCloseTo((await rail.boundingBox())!.width, 2)
+  await p.screenshot({ path: info.outputPath('space-handoff.png') })
+  await p.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.id.startsWith('space-')) a.currentTime = 0
+  })
+  const captured = info.outputPath('space-at-start.png')
+  await p.screenshot({ path: captured, clip })
+  const difference = await d.app.evaluate(
+    ({ nativeImage }, { original, captured }) => {
+      const start = nativeImage.createFromPath(original).toBitmap()
+      const departure = nativeImage.createFromPath(captured).toBitmap()
+      let sum = 0
+      for (let i = 0; i < start.length; i++) sum += Math.abs(start[i] - departure[i])
+      return sum / start.length
+    },
+    { original, captured },
+  )
+  expect(difference).toBeLessThan(0.5)
+  const settle = () =>
+    p.evaluate(() => {
+      for (const a of document.getAnimations()) if (a.id.startsWith('space-')) a.finish()
+    })
+  await settle()
+  await expect(p.locator('.space-departure')).toHaveCount(0)
+  const different = await change('Fourth')
+  expect(different.favorite).toBeCloseTo(different.to!, 2)
+  expect(different.delta).toBeCloseTo(across.delta, 2)
+  await settle()
+  await expect(p.locator('.space-departure')).toHaveCount(0)
+  const back = await change('Personal')
+  expect(back.from).toBeGreaterThan(0)
+  expect(back.delta).toBeCloseTo(-across.delta, 2)
+  await settle()
+  await expect(p.locator('.space-departure')).toHaveCount(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const instant = await change('Work')
+  expect(instant).toMatchObject({ from: null, to: 0, favorite: 0 })
+})
