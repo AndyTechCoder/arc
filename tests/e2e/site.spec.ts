@@ -378,13 +378,32 @@ test('Capture focuses Send To, fits its current destinations and keyboard-select
   expect(first.y - input.y - input.height).toBe(7.5)
   expect(second.y - first.y).toBe(40)
   const library = menu.locator('.cap-option.library')
+  if (process.platform === 'darwin') {
+    for (const [i, symbol] of [
+      'captureLibrary',
+      'captureCopy',
+      'captureSave',
+      'captureMessage',
+      'captureEdit',
+      'captureRetake',
+      'captureNew',
+    ].entries()) {
+      await expect(rows.nth(i).locator('[data-system-symbol="' + symbol + '"]')).toBeVisible()
+    }
+    await expect(rows.nth(7).locator('[data-system-symbol]')).toHaveCount(0)
+  }
   await field.fill('Save to')
   await expect(library).toHaveText('Save to Library')
   await library.click()
   await expect(library).toHaveText('Saved to Library')
   await expect(library).toHaveAttribute('aria-pressed', 'true')
-  await expect(library.locator('circle')).toHaveCSS('fill', 'rgb(211, 211, 255)')
-  await expect(library.locator('path')).toHaveCSS('stroke', 'rgb(35, 35, 69)')
+  if (process.platform === 'darwin') {
+    const saved = library.locator('[data-system-symbol="captureSaved"]')
+    await expect(saved).toHaveCSS('background-color', 'rgb(211, 211, 255)')
+  } else {
+    await expect(library.locator('circle')).toHaveCSS('fill', 'rgb(211, 211, 255)')
+    await expect(library.locator('path')).toHaveCSS('stroke', 'rgb(35, 35, 69)')
+  }
   await expect.poll(async () => (await d.snapshot()).media.length).toBe(1)
   const media = (await d.snapshot()).media[0]
   await library.click()

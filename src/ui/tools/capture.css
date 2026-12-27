@@ -250,14 +250,42 @@
 .cap-option:active::after {
   background: #454275;
 }
-.cap-option svg {
+.cap-icon {
+  display: grid;
+  place-items: center;
   color: #ffffff4d;
-  flex: none;
+  flex: 0 0 18px;
+}
+/* The 40 pt rows put their captions on the optical center of the
+   symbol. Save and Retake have slightly narrower leading art. */
+.mac .capture-menu > input {
+  font-weight: 580;
+  letter-spacing: -0.006em;
+}
+.mac .capture-menu > input::placeholder {
+  color: #ffffff80;
+}
+.mac .cap-option {
+  font-weight: 610;
+  letter-spacing: -0.008em;
+}
+.mac .cap-option.copy,
+.mac .cap-option.share,
+.mac .cap-option.edit {
+  gap: 10px;
+}
+.mac .cap-option.retake {
+  gap: 7px;
+}
+@media (resolution < 1.5dppx) {
+  .mac .cap-option > span {
+    translate: 0 0.5px;
+  }
 }
 .cap-option.library[aria-pressed='true'] {
   color: #d3d3ff;
 }
-.cap-option.library[aria-pressed='true'] svg {
+.cap-option.library[aria-pressed='true'] .cap-icon {
   color: currentColor;
 }
 .cap-option.library[aria-pressed='true'] circle {
