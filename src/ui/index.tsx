@@ -1,5 +1,7 @@
 import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
+import { readArchive } from '../shared/archivePatches'
+import { recentEntries } from '../shared/extensionSessions'
 import { applyGroup } from '../shared/extensionGroups'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
@@ -17,12 +19,23 @@ import { shortcutIndex } from '../shared/commands'
 import { askClosePeek } from './browser/navigation'
 import { protectedHere } from './browser/protectedTabs'
 import { pagesToSleep } from '../shared/pageRetention'
-import { autoArchive, pageFor, findPage, locate, listAt, moveItems, HOUR } from '../shared/workspace'
+import {
+  activePage,
+  autoArchive,
+  restore,
+  tabById,
+  pageFor,
+  findPage,
+  locate,
+  listAt,
+  moveItems,
+  HOUR,
+} from '../shared/workspace'
 import { translate } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
-import { pageById, present, dismiss, selectInWindow, organize } from './store'
+import { pageById, present, dismiss, selectInWindow, organize, hidePanel } from './store'
 import { App } from './App'
 import {
   acceptRestore,
@@ -420,6 +433,32 @@ async function start() {
   })
   on('aboutLink', (page) => openURL(page === 'project' ? 'https://www.chromium.org/' : 'arc://' + page))
   on('link', handleLink)
+  on('extensionRestore', ({ key, profileId, entryId, when, pages }) => {
+    // Recheck the committed entry inside the edit. A second window can
+    // restore or remove it while the main process is dispatching.
+    organize('Restore Tab', (s) => {
+      if (s.options.mode !== 'browser' || current(s).profile.id !== profileId) return
+      const row = recentEntries(readArchive(s.data), profileId).find((entry) => entry.id === entryId)
+      if (
+        !row ||
+        row.when !== when ||
+        row.tab.pages.length !== pages.length ||
+        row.tab.pages.some((page, i) => page.url !== pages[i])
+      )
+        return
+      const id = restore(s.data, entryId)
+      const tab = id && tabById(s.data, id)
+      if (!tab) return
+      hidePanel(s)
+      selectInWindow(s, tab.id, s.data.lastSpaceId)
+      const page = activePage(tab)
+      wake(s, page, profileId)
+      s.awake[page.id].ticket = key
+    })
+    const { tab } = current()
+    if (!tab || get().awake[activePage(tab).id]?.ticket !== key)
+      void request('cancelTabRequest', key).catch(notifyError)
+  })
   on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate, optionsTitle }) => {
     const s = get()
     const space =

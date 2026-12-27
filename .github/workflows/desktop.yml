@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Capture labels and Command Bar travel in a native Mac window
+      - name: Check Archive access and tab reopening for Mac extension workers and pages
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test commandPaint.spec.ts commandScope.spec.ts commandActions.spec.ts commandSpaces.spec.ts commandEditing.spec.ts site.spec.ts -g 'Command Bar softens|Site Search dips|Actions shows the pinned|Pin to scrolls|fifteen matches|Capture focuses Send|a wide capture' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test extensionSessions.spec.ts extensionHistory.spec.ts extensionTabs.spec.ts -g 'a session manager|without tab or site access|without sessions permission|a session handle follows|closed tab grants|MV3 worker receives visit|background extension tab' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -7,7 +7,7 @@ export async function notebook(
   d: Desktop,
   secondProfile = false,
   worker?: string,
-  search: boolean | 'groups' = false,
+  search: boolean | 'groups' | string[] = false,
 ) {
   await d.skip()
   if (secondProfile) await addStudioProfile(d)
@@ -24,7 +24,13 @@ export async function notebook(
       manifest_version: 3,
       name: 'Notebook',
       version: '1.0',
-      permissions: search === 'groups' ? ['tabs', 'tabGroups'] : search ? ['tabs', 'search'] : ['tabs'],
+      permissions: Array.isArray(search)
+        ? search
+        : search === 'groups'
+          ? ['tabs', 'tabGroups']
+          : search
+            ? ['tabs', 'search']
+            : ['tabs'],
       options_ui: { page: 'options.html', open_in_tab: false },
       background: worker ? { service_worker: 'worker.js' } : undefined,
     }),

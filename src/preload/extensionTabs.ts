@@ -53,6 +53,10 @@ function install(api: {
     onImportBegan: Signal
     onImportEnded: Signal
   }
+  recent: (filter?: chrome.sessions.Filter) => Promise<chrome.sessions.Session[]>
+  devices: (filter?: chrome.sessions.Filter) => Promise<chrome.sessions.Device[]>
+  reopen: (id?: string) => Promise<chrome.sessions.Session>
+  recentChanged: Signal
   topSites: () => Promise<chrome.topSites.MostVisitedURL[]>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
@@ -291,6 +295,20 @@ function install(api: {
     Object.assign(chrome.topSites, {
       get: (callback?: (sites?: chrome.topSites.MostVisitedURL[]) => void) =>
         invoke(api.topSites(), callback),
+    })
+  }
+  if (chrome.sessions && chrome.runtime.getManifest().permissions?.includes('sessions')) {
+    function optional<T, R>(fn: (value?: T) => Promise<R>) {
+      type Callback = (result?: R) => void
+      return (value?: T | Callback, callback?: Callback) =>
+        typeof value === 'function' ? invoke(fn(), value as Callback) : invoke(fn(value), callback)
+    }
+    Object.assign(chrome.sessions, {
+      MAX_SESSION_RESULTS: 25,
+      getRecentlyClosed: optional(api.recent),
+      getDevices: optional(api.devices),
+      restore: optional(api.reopen),
+      onChanged: event(api.recentChanged),
     })
   }
   if (chrome.history && chrome.runtime.getManifest().permissions?.includes('history')) {
@@ -677,6 +695,12 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       onImportBegan: signal('bookmarks.onImportBegan'),
       onImportEnded: signal('bookmarks.onImportEnded'),
     },
+    recent: (filter?: chrome.sessions.Filter) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sessions.getRecentlyClosed', filter),
+    devices: (filter?: chrome.sessions.Filter) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'sessions.getDevices', filter),
+    reopen: (id?: string) => ipcRenderer.invoke('crx-msg', extensionId, 'sessions.restore', id),
+    recentChanged: signal('sessions.onChanged'),
     topSites: () => ipcRenderer.invoke('crx-msg', extensionId, 'topSites.get'),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),

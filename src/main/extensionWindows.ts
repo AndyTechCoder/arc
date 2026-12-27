@@ -31,7 +31,13 @@ export function setExtensionOpener(open: Opener) {
 
 const tickets = new Map<
   string,
-  { window: WindowContext; session: Session; guest?: WebContents; finish: (tab: WebContents) => void }
+  {
+    window: WindowContext
+    session: Session
+    guest?: WebContents
+    finish: (tab: WebContents) => void
+    cancel: () => void
+  }
 >()
 export function tabReady(ctx: WindowContext, key: string, id: number) {
   const ticket = tickets.get(key)
@@ -72,7 +78,12 @@ function openTab(
   )
 }
 
-function requestTab(
+export function cancelTabRequest(ctx: WindowContext, key: string) {
+  const ticket = tickets.get(key)
+  if (ticket?.window === ctx) ticket.cancel()
+}
+
+export function requestTab(
   target: WindowContext,
   ses: Session,
   dispatch: (key: string) => void,
@@ -95,6 +106,7 @@ function requestTab(
       window: target,
       session: ses,
       guest,
+      cancel,
       finish: (wc) => {
         cleanup()
         resolve(wc)

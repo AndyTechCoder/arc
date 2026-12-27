@@ -99,7 +99,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
-  bindExtensionHistory(ses, library, profileId, owner)
+  bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
   bindExtensionLifecycle(ses, ctx, profileId)

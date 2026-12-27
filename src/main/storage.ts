@@ -60,7 +60,26 @@ export class WorkspaceStore {
     return () => observers.delete(callback)
   }
 
-  private notifyProfiles(previous: Workspace['profiles']) {
+  private archiveObservers = new Set<() => void>()
+
+  watchArchive(callback: () => void) {
+    this.archiveObservers.add(callback)
+    return () => this.archiveObservers.delete(callback)
+  }
+
+  private notifyChanges(before: Workspace) {
+    if (before.archive !== this.data.archive && this.archiveObservers.size) {
+      queueMicrotask(() => {
+        for (const callback of this.archiveObservers) {
+          try {
+            callback()
+          } catch (error) {
+            console.warn('Archive observer failed.', error)
+          }
+        }
+      })
+    }
+    const previous = before.profiles
     const next = this.data.profiles
     if (previous === next || !this.profileObservers.size) return
     for (const profile of next) {
@@ -133,7 +152,7 @@ export class WorkspaceStore {
   // sender retries against the latest tree instead of overwriting other edits.
   commit(revision: number, patches: Patch[]) {
     if (revision !== this.revision) return this.snapshot()
-    const previousProfiles = this.data.profiles
+    const before = this.data
     try {
       const next = applyWorkspacePatches(this.data, patches)
       this.validation.check(next, this.data, patches)
@@ -149,7 +168,7 @@ export class WorkspaceStore {
       }
     }
     this.revision++
-    this.notifyProfiles(previousProfiles)
+    this.notifyChanges(before)
     if (
       this.onSidebarChange &&
       patches.some((p) => !p.path.length || ['items', 'spaces'].includes(String(p.path[0])))
@@ -170,10 +189,10 @@ export class WorkspaceStore {
     this.backups.save(this.data, 'restore')
     atomicWrite(this.file + '.bak', JSON.stringify(this.data))
     atomicWrite(this.file, JSON.stringify(replacement))
-    const previousProfiles = this.data.profiles
+    const before = this.data
     this.data = replacement
     this.revision++
-    this.notifyProfiles(previousProfiles)
+    this.notifyChanges(before)
     this.onSidebarChange?.()
     this.dirty = false
     this.backedUp = true
@@ -191,10 +210,10 @@ export class WorkspaceStore {
     this.backup()
     const encoded = JSON.stringify(next)
     atomicWrite(this.file, encoded)
-    const previousProfiles = this.data.profiles
+    const before = this.data
     this.data = next
     this.revision++
-    this.notifyProfiles(previousProfiles)
+    this.notifyChanges(before)
     this.dirty = false
     this.backedUp = true
   }
@@ -653,6 +672,7 @@ export class LibraryDB {
     this.put('panel-action-' + id, {})
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
+    this.put('extension-sessions-' + id, {})
     this.put('extension-bookmarks-' + id, {})
     this.put('extension-omnibox-' + id, {})
     this.put('extension-versions-' + id, {})

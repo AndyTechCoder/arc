@@ -11,7 +11,7 @@ import { extensionAccess } from '../shared/extensionActions'
 import { addExtensionMethod, extensionHost } from './extensionHost'
 import { fromGuest, type WindowContext } from './windows'
 
-function readable(ext: Extension, url: string) {
+export function readable(ext: Extension, url: string) {
   const strings = (list: unknown): string[] =>
     Array.isArray(list) ? list.filter((value) => typeof value === 'string') : []
   const permissions = strings(ext.manifest.permissions)
@@ -20,6 +20,20 @@ function readable(ext: Extension, url: string) {
     ...strings(ext.manifest.host_permissions),
   ]
   return permissions.includes('tabs') || extensionAccess({ hosts }, url) !== 'none'
+}
+
+export function describeExtensionTab(guest: WebContents, ext: Extension) {
+  if (guest.isDestroyed()) throw Error('Tab is no longer available.')
+  const details = extensionHost(guest.session)?.ctx?.store.tabDetailsCache.get(guest.id)
+  if (!details) throw Error('Tab is no longer available.')
+  const tab = { ...details }
+  if (!readable(ext, guest.getURL())) {
+    delete tab.url
+    delete tab.pendingUrl
+    delete tab.favIconUrl
+    delete tab.title
+  }
+  return tab
 }
 
 export function bindTabMethods(
@@ -76,18 +90,6 @@ export function bindTabMethods(
     if (guest.isDestroyed() || webURL(guest.getURL())?.hostname !== host)
       throw Error('The tab changed before zoom could be set.')
   })
-  const describe = (guest: WebContents, ext: Extension) => {
-    const details = store.tabDetailsCache.get(guest.id)
-    if (!details || guest.isDestroyed()) throw Error('Tab is no longer available.')
-    const tab = { ...details }
-    if (!readable(ext, guest.getURL())) {
-      delete tab.url
-      delete tab.pendingUrl
-      delete tab.favIconUrl
-      delete tab.title
-    }
-    return tab
-  }
   // Indices for the next move must be based on the completed sidebar
   // mutation, including when two requests name different leading tabs.
   let previous = Promise.resolve()
@@ -126,7 +128,7 @@ export function bindTabMethods(
         if (!target || !changeTabWindow(context, target, guests, index))
           throw Error('Only live Today tabs can move to another window in the same Profile.')
       }
-      const moved = guests.map((guest) => describe(guest, extension))
+      const moved = guests.map((guest) => describeExtensionTab(guest, extension))
       return Array.isArray(ids) ? moved : moved[0]
     }
     return enqueue(run)
@@ -134,7 +136,7 @@ export function bindTabMethods(
   addExtensionMethod(ses, 'tabs.duplicate', async (extension, id) => {
     const { guest, context } = liveTab(id)
     const created = await duplicate(context, guest, extension)
-    return describe(created, extension)
+    return describeExtensionTab(created, extension)
   })
-  return bindHighlights(ses, candidates, owner, change, describe)
+  return bindHighlights(ses, candidates, owner, change, describeExtensionTab)
 }

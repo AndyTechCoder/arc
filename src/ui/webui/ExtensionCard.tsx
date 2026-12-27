@@ -345,6 +345,23 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.sessionsAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to recently closed tabs"
+            value={item.sessionsAccess}
+            disabled={props.busy || (!!item.disabled && !item.sessionsAccess)}
+            toggle={() => run(item.sessionsAccess ? 'revokeSessions' : 'grantSessions', item.id)}
+          >
+            Allow access to recently closed tabs
+          </ExtensionSwitch>
+          <p>
+            List and reopen up to 25 recent web tabs from this Profile’s Archive, including imported
+            tabs. Restoring a split opens all its panes. Page titles and addresses require tab or site
+            access.
+          </p>
+        </div>
+      )}
       {item.topSitesAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

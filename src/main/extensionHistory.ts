@@ -9,9 +9,10 @@ import {
   extensionFocused,
 } from './extensionHost'
 import { historyEdit, historyRequest } from './extensionHistoryQuery'
-import type { LibraryDB } from './storage'
+import type { LibraryDB, WorkspaceStore } from './storage'
+import { bindExtensionSessions } from './extensionSessions'
 
-type Scope = 'history' | 'topSites'
+type Scope = 'history' | 'topSites' | 'sessions'
 function declared(ext: Extension | null, scope: Scope = 'history'): ext is Extension {
   const permissions = ext?.manifest.permissions
   return Array.isArray(permissions) && permissions.includes(scope)
@@ -40,6 +41,7 @@ function displayName(value: string, fallback: string) {
 export function bindExtensionHistory(
   ses: Session,
   library: LibraryDB,
+  store: WorkspaceStore,
   profile: string,
   owner: () => WindowContext | undefined,
 ) {
@@ -60,12 +62,22 @@ export function bindExtensionHistory(
     const key = scope + ':' + id
     revisions.set(key, (revisions.get(key) ?? 0) + 1)
   }
+  const watchSessions = bindExtensionSessions(ses, store, profile, owner, (ext) =>
+    guard(ext, 'sessions'),
+  )
   function subscribe(exclude?: string) {
-    const paths = grants()
-    const targets = ses.extensions
-      .getAllExtensions()
-      .filter((ext) => ext.id !== exclude && declared(ext) && !!ext.path && paths[ext.id] === ext.path)
-      .map((ext) => ext.id)
+    function permitted(scope: Scope) {
+      const paths = grants(scope)
+      return ses.extensions
+        .getAllExtensions()
+        .filter(
+          (ext) =>
+            ext.id !== exclude && declared(ext, scope) && !!ext.path && paths[ext.id] === ext.path,
+        )
+        .map((ext) => ext.id)
+    }
+    watchSessions(permitted('sessions'))
+    const targets = permitted('history')
     if (!targets.length) return library.visits.watch(profile)
     library.visits.watch(profile, (event) => {
       for (const id of targets) {
@@ -98,13 +110,14 @@ export function bindExtensionHistory(
     }
     library.put(key(scope), paths)
     invalidate(id, scope)
-    if (scope === 'history') subscribe()
+    if (scope !== 'topSites') subscribe()
   }
   controls.set(ses, { allowed, change })
   ses.extensions.on('extension-loaded', () => subscribe())
   ses.extensions.on('extension-unloaded', (_, ext) => {
     invalidate(ext.id, 'history')
     invalidate(ext.id, 'topSites')
+    invalidate(ext.id, 'sessions')
     subscribe(ext.id)
   })
   subscribe()
@@ -117,7 +130,11 @@ export function bindExtensionHistory(
         generation !== revisions.get(key) ||
         live(ext.id, scope)?.path !== ext.path
       ) {
-        const label = scope === 'topSites' ? 'most visited sites' : 'browsing history'
+        const label = {
+          topSites: 'most visited sites',
+          history: 'browsing history',
+          sessions: 'recently closed tabs',
+        }[scope]
         throw Error('Allow access to ' + label + ' in Extensions → Details first.')
       }
     }

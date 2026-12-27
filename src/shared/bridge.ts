@@ -174,6 +174,7 @@ export interface ExtensionInfo {
   keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
+  sessionsAccess?: boolean
   siteRulesAccess?: boolean
   siteRuleCount?: number
   bookmarksAccess?: boolean
@@ -495,6 +496,7 @@ export interface Requests {
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
   confirmProfileMove: [ProfileMove, SheetChoice]
   confirmPages: [ID[], boolean]
+  cancelTabRequest: [string, void]
   guestInfo: [
     {
       id: number
@@ -584,6 +586,8 @@ export interface Requests {
         | 'revokeBookmarks'
         | 'grantTopSites'
         | 'revokeTopSites'
+        | 'grantSessions'
+        | 'revokeSessions'
         | 'enableUpdates'
         | 'disableUpdates'
         | 'checkUpdate'
@@ -656,6 +660,7 @@ export interface Events {
   extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
   keywordUpdate: import('./extensionOmnibox').KeywordUpdate
   extensionsChanged: ID
+  extensionRestore: { key: string; profileId: ID; entryId: ID; when: number; pages: string[] }
   extensionTab: {
     key: string
     profileId: ID

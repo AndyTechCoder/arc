@@ -11,6 +11,7 @@ import { maxDisabledByPolicy } from './maxPolicy'
 import { instantLinks, stopInstant } from './instantLinks'
 import { hoverSummary, stopPreview, copyPreview } from './hoverSummary'
 import { suggestPin, suggestTopics } from './localModel'
+import { cancelTabRequest } from './extensionWindows'
 import { controlExtensionPanel, panelController, selectPanel } from './extensionPanels'
 import { extensionMenu } from './extensionMenu'
 import { downloadMenu } from './downloadMenu'
@@ -741,6 +742,7 @@ export function serveIPC(
     shareSources,
     stopDisplay,
     switchDisplay,
+    cancelTabRequest,
     guestInfo: configureGuest,
     linkImage: async (ctx, { id, rect }) => {
       const guest = ownedGuest(ctx, id)
