@@ -338,7 +338,7 @@ Local files start off. **Library → Media → Show Media** lets the app list im
 - The interface gets filenames, dates and temporary references. The browser streams previews locally in the interface session. Dragging a file to a site or sharing it with another app can give that destination the file.
 - Right-click **Media → Hide Media** to turn off the folder watches and invalidate local previews. **Hide from Arc** on one file leaves it in place. **Show Hidden Media** clears the list of hidden items. **Move to Trash** asks for confirmation and moves the original.
 
-The app stores switches and hashes for hidden file identities in `Media.json`. It keeps file locations in memory. Sync excludes these preferences and local files.
+The app stores switches and hashes for hidden file identities in `Media.json`. With **Arc preferences** selected, Switch also saves hashes of recognized paths from Arc’s hidden files and folders. It never follows those paths during import. It compares them locally against entries in locations you enable, including outside items in the Downloads hover list. The receipt gives a count. These hashes are for matching, and someone with access to the settings file could check a guessed path. It keeps file locations in memory. Sync excludes these preferences and local files.
 
 ## Download actions
 

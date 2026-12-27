@@ -1,3 +1,4 @@
+import { validHiddenPaths } from '../hiddenMedia'
 import { sourceNames, type MediaSource } from '../../shared/libraryMedia'
 import { isLibraryPage } from '../../shared/libraryPages'
 import type { LibraryDB } from '../storage'
@@ -9,17 +10,27 @@ const key = 'arc-switch-report'
 const mediaKey = 'arc-switch-media-exclusions'
 
 function pendingSources(library: LibraryDB) {
-  const sources = library.get<unknown>(mediaKey, null)
-  return Array.isArray(sources) ? sourceNames.filter((s) => sources.includes(s)) : []
+  const pending = library.get<{ sources?: MediaSource[]; paths?: string[] } | MediaSource[] | null>(
+    mediaKey,
+    null,
+  )
+  const sources = Array.isArray(pending) ? pending : pending?.sources
+  return {
+    sources: Array.isArray(sources) ? sourceNames.filter((s) => sources.includes(s)) : [],
+    paths: Array.isArray(pending) ? [] : validHiddenPaths(pending?.paths),
+  }
 }
 
 // Media.json is local to this Mac and lives outside the Library database.
 // Leave the exclusions pending until its atomic write succeeds. Replaying
 // this after an interruption can only remove sources.
-export function applyMediaExclusions(library: LibraryDB, exclude: (sources: MediaSource[]) => void) {
-  const sources = pendingSources(library)
-  if (!sources.length) return
-  exclude(sources)
+export function applyMediaExclusions(
+  library: LibraryDB,
+  exclude: (sources: MediaSource[], paths: string[]) => void,
+) {
+  const { sources, paths } = pendingSources(library)
+  if (!sources.length && !paths.length) return
+  exclude(sources, paths)
   library.put(mediaKey, null)
 }
 function all(library: LibraryDB): SwitchReport[] {
@@ -62,19 +73,22 @@ export function readReport(library: LibraryDB, workspace: Workspace, ticket?: st
   return receipts(library, workspace).find((r) => !ticket || r.id === ticket)
 }
 
-export function rememberSwitch(library: LibraryDB, report: SwitchReport) {
+export function rememberSwitch(library: LibraryDB, report: SwitchReport, hiddenPaths?: string[]) {
   // Only after the sidebar has been published. The pending marker
   // survives interruption and replaying each of these writes is safe.
   const device = report.device
   if (isLibraryPage(device?.libraryPage)) library.put('library-page', device.libraryPage)
   if (device?.archiveNoticeSeen === true) library.put('auto-archive-education', true)
   const exclusions = device?.disabledMediaSources
-  if (Array.isArray(exclusions) && exclusions.length) {
+  const paths = validHiddenPaths(hiddenPaths)
+  if ((Array.isArray(exclusions) && exclusions.length) || paths.length) {
     const pending = pendingSources(library)
-    library.put(
-      mediaKey,
-      sourceNames.filter((s) => pending.includes(s) || exclusions.includes(s)),
-    )
+    library.put(mediaKey, {
+      sources: sourceNames.filter(
+        (s) => pending.sources.includes(s) || (Array.isArray(exclusions) && exclusions.includes(s)),
+      ),
+      paths: [...new Set([...pending.paths, ...paths])],
+    })
   }
   library.put(key, [report, ...all(library).filter((r) => r.id !== report.id)])
 }

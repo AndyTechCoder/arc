@@ -264,7 +264,7 @@ class Job {
         // Publication is durable. A closing renderer or a failing menu
         // refresh must never convert that success into a retry that duplicates data.
         try {
-          if (report.device?.disabledMediaSources?.length)
+          if (report.device?.disabledMediaSources?.length || report.device?.hiddenMediaPaths)
             broadcast(store, 'libraryMediaChanged', undefined)
           broadcast(store, 'patch', { patches, revision: store.revision })
           send(this.ctx, 'switchReady', {

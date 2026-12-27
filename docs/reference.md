@@ -2253,7 +2253,7 @@ The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articl
 
 In the [298 pt Arc sidebar at 2×](https://github.com/crabrowser/cra/pull/2764), the favicon placeholder is a 16 pt square. Previous, Pause, Next and volume have visible centres at x = 182, 297.5, 414 and 536 physical pixels from the left edge of the window. Their half-contrast bounds measure 26 × 22, 17 × 23, 26 × 22 and 38 × 27 px. The 1.178.2 media asset catalog defines PlaybackControlForeground as black at 50% or white at 66%. The card’s background depends on the Space.
 
-Reserve 16, 13, 8.5, 13 and 16 pt for the five buttons and divide the remaining space evenly, keeping each hit area 24 pt across. Compare the folded card, the Play button after pausing and the row above the open volume slider. A call has its own layout for the tab, microphone and camera.
+The 0.47.0 layout reserved 8.5 pt for Pause. A later 2× comparison found that this placed Previous and Next one physical pixel too far to the right. Use the same 10 pt slot as Play, a 14 pt inset at both ends and 24 pt hit areas. Compare the folded card, the Play button after pausing and the row above the open volume slider. A call has its own layout for the tab, microphone and camera.
 
 ### 0.47.0 · Tab list scrollbars
 
@@ -2294,3 +2294,15 @@ Save a wide selection to Library with folder access off. Hover over the badge an
 In Arc 1.178.2 the saved Home preferences hold separate fields for badging preferences, selected page, permissions and Media onboarding. The badging dictionary maps five sources to Boolean values. Switch recognizes the source names documents, desktop, screenshot, capture and download, including Swift’s alternating key/value format. Only an unambiguous off value changes a source here.
 
 Check **Arc preferences to apply** before committing. Cancel, repeat the switch, then restore one source manually. The source must stay selected on the next launch. The [switch tests](../tests/unit/arcSwitch.test.ts) simulate a lost receipt and an interrupted Media write. Neither should grant access or lose the explicitly hidden sources.
+
+### 0.48.0 · Hidden files and folders
+
+The 1.178.2 file query client stores two sets of strings in `IgnoredPaths.json`, one for files and one for directories. Switch recognizes absolute Mac paths and local file URLs. It keeps at most 50,000 unique exclusions per switch and warns if it cannot use a record. The staging journal holds path hashes until the Library can apply them. The preview and report expose the count only.
+
+On the same Mac, hide an image and a folder in Arc before switching. Verify the image is absent from Media and the optional hover list. Replacing a file at that location should keep it hidden. Moving it gives it a new location. **Show Hidden Media** clears both imported exclusions and the files hidden by identity in this app. The original files remain in place.
+
+### 0.48.0 · Mini Player layout at 2×
+
+The five targets sit at 30, 91, 149, 207 and 268 pt in a 298 pt sidebar. The 16 pt placeholder has a 6 pt continuous corner. At 2× its area at full opacity is equivalent to 238 pt², compared with 237 in [the reference](https://github.com/crabrowser/cra/pull/2764).
+
+Run the folded transport test on a large virtual desktop with `ARC_TEST_RETINA=1` and `ARC_TYPE_SAMPLES=1`. Compare the full window capture to the later cropped sample. On Linux, switching a running browser to 2× via the DevTools protocol alone retained some rounding to the original 1× grid.

@@ -59,10 +59,15 @@ async function requireMedia(id: string) {
   return path
 }
 
-export async function libraryMedia(ctx: WindowContext, request: MediaRequest): Promise<LibraryMedia> {
+export function mediaCatalog(ctx: WindowContext) {
   if (!eligible(ctx)) throw Error('Open Media in a regular window.')
   const local = catalog()
-  applyMediaExclusions(ctx.library, (sources) => local.exclude(sources))
+  applyMediaExclusions(ctx.library, (sources, paths) => local.exclude(sources, paths))
+  return local
+}
+
+export async function libraryMedia(ctx: WindowContext, request: MediaRequest): Promise<LibraryMedia> {
+  const local = mediaCatalog(ctx)
   switch (request.op) {
     case 'read':
       break

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { link, mkdir, mkdtemp, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { hiddenPathKey } from '../../src/main/hiddenMedia'
 import { canOpenRecent, RecentFolder } from '../../src/main/recentFolder'
 
 async function fixture(t: TestContext) {
@@ -21,6 +22,31 @@ async function fixture(t: TestContext) {
   })
   return { dir, folder, write }
 }
+test('hidden Arc paths also filter outside Downloads and revoke references without touching the source', async (t) => {
+  const { dir, write } = await fixture(t)
+  const original = await write('Confidential.txt')
+  const sub = join(dir, 'Private')
+  await mkdir(sub)
+  let paths = new Set<string>()
+  const recent = new RecentFolder(
+    dir,
+    () => {},
+    () => paths,
+  )
+  try {
+    const before = await recent.list(new Set(), new Set())
+    assert.equal(before.length, 2)
+    paths = new Set([hiddenPathKey(original), hiddenPathKey(sub, true)])
+    for (const entry of before) await assert.rejects(recent.item(entry.id))
+    assert.deepEqual(await recent.list(new Set(), new Set()), [])
+    paths = new Set([hiddenPathKey(tmpdir(), true)])
+    assert.deepEqual(await recent.list(new Set(), new Set()), [])
+    paths = new Set()
+    assert.equal((await recent.list(new Set(), new Set())).length, 2)
+  } finally {
+    recent.close()
+  }
+})
 test('hiding one item revokes its reference while keeping the other thumbnails through a rescan', async (t) => {
   const { write, folder } = await fixture(t)
   await write('keep.txt', 10)
