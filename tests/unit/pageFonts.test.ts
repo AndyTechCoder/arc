@@ -45,7 +45,8 @@ test('the switch reads only supported script and family keys from web preference
     sansserif: { Zyyy: '  Helvetica Neue ' },
     fixed: { Zyyy: 'SF Mono' },
     math: { Zyyy: 'STIX Two Math' },
-    fantasy: { Zyyy: 'Other' },
+    fantasy: { Zyyy: 'Luminari' },
+    cursive: { Zyyy: 'Snell Roundhand', Hang: 'Script-specific' },
   }
   const { changes, count } = profilePreferences(
     {
@@ -55,7 +56,7 @@ test('the switch reads only supported script and family keys from web preference
     },
     {},
   )
-  assert.equal(count, 8)
+  assert.equal(count, 10)
   assert.deepEqual(changes.pageFonts, {
     size: 19,
     fixed: 13,
@@ -66,8 +67,26 @@ test('the switch reads only supported script and family keys from web preference
       sansSerif: 'Helvetica Neue',
       monospace: 'SF Mono',
       math: 'STIX Two Math',
+      fantasy: 'Luminari',
+      cursive: 'Snell Roundhand',
     },
   })
+  for (const mac of [true, false]) {
+    const family: ReturnType<typeof webFontPreferences>['defaultFontFamily'] = webFontPreferences(
+      changes.pageFonts,
+      mac,
+    ).defaultFontFamily
+    assert.equal(family?.fantasy, 'Luminari')
+    assert.equal(family?.cursive, 'Snell Roundhand')
+  }
+  assert.equal(
+    webFontPreferences({ families: { fantasy: '.Private' } }, true).defaultFontFamily?.fantasy,
+    'Papyrus',
+  )
+  assert.equal(
+    webFontPreferences({ families: { cursive: 'Serif' } }, false).defaultFontFamily?.fantasy,
+    undefined,
+  )
   const bad = profilePreferences(
     {
       webkit: {
@@ -75,7 +94,13 @@ test('the switch reads only supported script and family keys from web preference
           default_font_size: '15',
           default_fixed_font_size: 1000,
           minimum_font_size: -8,
-          fonts: { standard: { Hani: 'A' }, fixed: { Zyyy: ['invalid'] }, sansserif: { Zyyy: 'A"bad' } },
+          fonts: {
+            standard: { Hani: 'A' },
+            fixed: { Zyyy: ['invalid'] },
+            sansserif: { Zyyy: 'A"bad' },
+            cursive: { Hant: 'B' },
+            fantasy: { Zyyy: 'LastResort' },
+          },
         },
       },
     },

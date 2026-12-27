@@ -2480,3 +2480,9 @@ The window data type in Arc 1.178.2 includes a `windowContentsState` field. [The
 The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current files using the explicit window key, Profile, focused Space and child under the unpinned section. A mapped focus must resolve in that window. Empty, private, ambiguous and modal records supply no page. The opt-in Archive destination is a local recovery choice. The complete pair is modeled in [synthetic fixtures](../tests/arcSwitch.ts). [The browser test](../tests/e2e/arcSwitch.spec.ts) counts requests to a local site and tries the other Profile first.
 
 [Binding recovery](../src/main/arcSwitch/tabBindings.ts) checks the source window, temporary sidebar item and Profile against the session mapping before using numbered visits. An exact address match is necessary at the current history index. The test puts the same address in a regular tab and another window. Only the matching page receives the list. Selecting Website icons can also recover an icon from the item cache or that Profile’s Favicons file.
+
+### 0.52.0 · Cursive and fantasy families
+
+[Chromium’s font preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) also cover cursive and fantasy. [Electron’s page preferences](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_preferences.cc) apply family overrides to Blink’s common script. The switch reads just the `Zyyy` entry for each family and leaves the five controls in Appearance unchanged.
+
+The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, relaunches and compares the width of text rendered with each CSS generic family against its named font. The sample includes two other script keys with the choices reversed.

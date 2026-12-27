@@ -23,7 +23,9 @@ export interface PageFonts {
   size?: number
   fixed?: number
   minimum?: number
-  families?: Partial<Record<FontSlot, string>>
+  // Chromium has two additional common-script families outside its
+  // five Appearance controls. Preserve them on unrelated edits.
+  families?: Partial<Record<FontSlot | 'cursive' | 'fantasy', string>>
 }
 
 export function familyName(name: unknown) {
@@ -82,10 +84,16 @@ export function pageFonts(preferences: PageFonts | undefined, mac: boolean) {
 export function webFontPreferences(preferences: PageFonts | undefined, mac: boolean) {
   if (!mac && !preferences) return {}
   const { size, fixed, minimum, families } = pageFonts(preferences, mac)
+  const defaults = mac ? { cursive: 'Apple Chancery', fantasy: 'Papyrus' } : undefined
+  const defaultFontFamily = { ...families, ...defaults }
+  for (const slot of ['cursive', 'fantasy'] as const) {
+    const name = familyName(preferences?.families?.[slot])
+    if (name) defaultFontFamily[slot] = name
+  }
   return {
     defaultFontSize: size,
     defaultMonospaceFontSize: fixed,
     minimumFontSize: minimum,
-    defaultFontFamily: mac ? { ...families, cursive: 'Apple Chancery', fantasy: 'Papyrus' } : families,
+    defaultFontFamily,
   }
 }
