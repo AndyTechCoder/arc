@@ -1341,6 +1341,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
     writeFileSync(file, JSON.stringify(contents))
   }
   write('User Data/Local State', (v) => {
+    v.settings = { toast: { alert_level: 1 } }
     v.performance_tuning = {
       battery_saver_mode: { state: 2 },
       high_efficiency_mode: { state: 2, time_before_discard_in_minutes: 120 },
@@ -1366,6 +1367,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
     'Outlook Mail · Off',
   ])
   assert.ok(src.preview.settings.includes('Memory Saver · 120 minutes'))
+  assert.ok(src.preview.settings.includes('Copied to clipboard confirmations · Off'))
   const selected: SwitchChoice = {
     ticket: src.preview.ticket,
     profiles: src.profiles.map((v) => v.id),
@@ -1379,6 +1381,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(imported.settings.saveWhenUnplugged, true)
   assert.equal(imported.settings.appearance, 'dark')
   assert.equal(imported.settings.sleepMinutes, 120)
+  assert.equal(imported.settings.clipboardConfirmations, false)
   assert.equal(imported.profiles[0].siteSearchSpace, undefined)
   assert.equal(imported.profiles[1].siteSearchSpace, true)
   const other = prepareSwitch(src, { ...selected, categories: ['previews'] })
@@ -1389,6 +1392,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(other.report.counts.previews, 3)
   assert.equal(other.report.counts.preferences, undefined)
   assert.equal(opted.settings.sleepMinutes, 30)
+  assert.equal(opted.settings.clipboardConfirmations, true)
   assert.equal(opted.profiles[1].siteSearchSpace, undefined)
 })
 

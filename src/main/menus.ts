@@ -1,3 +1,4 @@
+import { copyPageLink } from './pageClipboard'
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
 import { openLittleTab, openMenuLink, openSourceTab } from './childLinks'
@@ -15,7 +16,6 @@ import {
   session,
   webContents,
   nativeImage,
-  clipboard,
   type MenuItemConstructorOptions as MenuEntry,
   type WebContents,
   type ContextMenuParams,
@@ -614,7 +614,7 @@ export function pageMenu(
       { label: 'Open Link in Incognito Window', click: open('private') },
       divider,
       { label: 'Save Link As…', click: () => downloadAs(guest, p.linkURL) },
-      { label: 'Copy Link Address', click: () => clipboard.writeText(p.linkURL) },
+      { label: 'Copy Link Address', click: () => copyPageLink(ctx, guest, p.linkURL, 'Link copied') },
       divider,
     )
   }
@@ -630,7 +630,7 @@ export function pageMenu(
       { label: 'Copy Image', enabled: p.hasImageContents, click: operate('copyImage') },
     )
     if (source) {
-      items.push({ label: 'Copy Image Address', click: () => clipboard.writeText(p.srcURL) })
+      items.push({ label: 'Copy Image Address', click: () => copyPageLink(ctx, guest, p.srcURL) })
       if (engine?.site === undefined && engine?.name === 'Google')
         items.push({
           label: 'Search Google for Image',
@@ -675,7 +675,7 @@ export function pageMenu(
     items.push({
       label: 'Copy ' + media + ' Address',
       enabled: !!source,
-      click: () => clipboard.writeText(p.srcURL),
+      click: () => copyPageLink(ctx, guest, p.srcURL),
     })
     if (video)
       items.push(
@@ -743,10 +743,14 @@ export function pageMenu(
     }
     items.push({
       label: 'Copy',
-      click: () => (selection ? guest.copy() : clipboard.writeText(linkedText)),
+      click: () => (selection ? guest.copy() : copyPageLink(ctx, guest, linkedText)),
     })
     const target = quoteURL(url, selected)
-    if (target) items.push({ label: 'Copy link to highlight', click: () => clipboard.writeText(target) })
+    if (target)
+      items.push({
+        label: 'Copy link to highlight',
+        click: () => copyPageLink(ctx, guest, target, 'Link copied to highlight'),
+      })
     if (link) items.push(search)
     // Only the native selection can open the translation panel. Link
     // labels, form controls and editable text have separate menu paths.

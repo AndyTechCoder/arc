@@ -406,13 +406,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Match Mac Find and link preview labels to Retina captures
+      - name: Verify Mac text navigation and highlights with accessibility and copy preferences
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test find.spec.ts linkPreview.spec.ts nativePages.spec.ts -g 'Find positions|Find takes input|Find stays above|compact path|passive link|fading link|pointer entering|links keep both|avoids the pointer' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test caretBrowsing.spec.ts arcSwitch.spec.ts switcher.spec.ts pageMenu.spec.ts find.spec.ts linkPreview.spec.ts -g 'Switch from Arc during setup|text cursor|quick focus|bare function key|frame receives the highlight|native editing and selected|Capture Image lifts|clipboard confirmations|Mac accessibility rows|Find positions|compact path' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
