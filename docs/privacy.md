@@ -382,6 +382,8 @@ Select up to 1,000 Notes. The ZIP can be up to 64 MB and contain up to 4,096 ent
 
 **Export Arc Notes** puts formatted Notes in the ZIP as offline HTML pages and text Notes as Markdown. HTML pages contain literal text, supported styles, embedded PNGs and web links. They have no scripts. Anyone you share a file with can read these details. Right-click a formatted Note in **Library → Easels** to save an individual web page or choose **Export as Markdown…**. Markdown uses inline data URLs for pictures. Some Markdown viewers hide those pictures.
 
+Paste a picture into an empty Note to start a formatted Note. In a formatted Note, you can insert a clipboard picture at the caret or replace a selection. Paste reads the selected clipboard image at that moment and keeps its pixels in the Note. It makes no entry in Captures. Selecting and copying an individual picture writes a PNG to the system clipboard.
+
 The preview for a Markdown Note displays a subset of Markdown. It treats HTML as text and leaves images offline. Only HTTP and HTTPS links without embedded login details can open from the preview. Pasting a web address over selected text adds a Markdown link. Arc Rebuilt reads the pasted text only during the paste.
 
 The review belongs to one regular window and expires after ten minutes. **Import** saves the text as it was when reviewed. A changed file cannot replace the reviewed text. The importer checks sidebar destinations again before saving. A reconnected Note stays in its original Profile. The source files are left untouched. Notes are stored in the local workspace. Protect your workspace, backups and any exported ZIP as private documents.

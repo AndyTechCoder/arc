@@ -3,7 +3,9 @@ import { Bold, Code, Download, Heading2, Italic, Link, List, Pencil, Text } from
 import { noteFile } from '../../shared/notes'
 import type { Easel, Note, ID } from '../../shared/types'
 import { notePreview, noteLink } from '../../shared/noteMarkup'
-import { patchWorkspace, request } from '../store'
+import { imageSlot } from '../../shared/noteImages'
+import { clipboardPNG } from './noteClipboard'
+import { patchWorkspace, request, notifyError } from '../store'
 import { IconButton } from '../common/Controls'
 import { openURL } from '../browser/navigation'
 import { EaselEditor } from './Easel'
@@ -49,6 +51,7 @@ function Preview({ body }: { body: string }) {
 function NoteEditor({ doc }: { doc: Note }) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const rich = useRef<HTMLDivElement>(null)
+  const pasted = useRef(false)
   const [preview, setPreview] = useState(false)
   function change(text: string) {
     patchWorkspace((data) => {
@@ -69,7 +72,29 @@ function NoteEditor({ doc }: { doc: Note }) {
   }
   function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
     const { value, selectionStart: start, selectionEnd: end } = e.currentTarget
-    if (start === end || e.defaultPrevented) return
+    if (e.defaultPrevented) return
+    const picture = e.clipboardData.files[0]
+    if (!value && picture?.type === 'image/png') {
+      e.preventDefault()
+      e.stopPropagation()
+      const area = e.currentTarget
+      void clipboardPNG(picture)
+        .then((png) => {
+          if (!area.isConnected || area !== document.activeElement || area.value) return
+          patchWorkspace((data) => {
+            const item = data.docs[doc.id]
+            if (item?.type !== 'note' || item.body || item.formats) return
+            pasted.current = true
+            item.body = imageSlot
+            item.formats = []
+            item.images = [{ location: 0, png }]
+            item.updated = Date.now()
+          })
+        })
+        .catch(notifyError)
+      return
+    }
+    if (start === end) return
     const link = noteLink(value.slice(start, end), e.clipboardData.getData('text/plain'))
     // Chromium records this as one edit, including the original selection.
     if (link && document.execCommand('insertText', false, link)) e.preventDefault()
@@ -100,7 +125,7 @@ function NoteEditor({ doc }: { doc: Note }) {
           }}
         />
         {doc.formats ? (
-          <RichNote key={doc.id} doc={doc} box={rich}>
+          <RichNote key={doc.id} doc={doc} box={rich} pasted={pasted.current}>
             <ExportNote doc={doc} />
           </RichNote>
         ) : preview ? (

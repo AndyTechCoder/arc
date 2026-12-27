@@ -168,8 +168,9 @@
   border-radius: 4px;
   overflow: hidden;
 }
-.rich-note .note-picture::selection {
-  background: var(--note-cursor);
+.rich-note .note-picture.selected {
+  outline: 2px solid var(--note-cursor);
+  outline-offset: -2px;
 }
 .rich-note .note-link {
   cursor: pointer;

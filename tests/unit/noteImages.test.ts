@@ -7,7 +7,7 @@ import { readNotePNG } from '../../src/main/arcSwitch/notePNG'
 import { readHTMLNote } from '../../src/main/arcSwitch/noteHTML'
 import { imageSlot, noteImageSize, pngPrefix } from '../../src/shared/noteImages'
 import { noteMarkdown } from '../../src/shared/notes'
-import { readNoteText, editNote, noteParagraphs } from '../../src/shared/richNote'
+import { readNoteText, editNote, insertNoteImage, noteParagraphs } from '../../src/shared/richNote'
 import type { Note } from '../../src/shared/types'
 
 const png = pixel.toString('base64')
@@ -134,4 +134,18 @@ test('limits and offline fallback also apply to edited workspace records and ver
   })
   assert.deepEqual(item.images, [{ location: 0, png }])
   assert.equal(noteParagraphs(item)?.[0].runs[0].image?.png, png)
+})
+
+test('picture paste replaces a selection atomically at the size and attachment limits', () => {
+  const text = imageSlot.repeat(64)
+  const images = Array.from(text, (_, location) => ({ location, png, alt: 'Old' }))
+  const item = { text, formats: [], images }
+  assert.equal(insertNoteImage(item, 2, 2, png), undefined)
+  assert.equal(insertNoteImage(item, 2, 3, 'invalid'), undefined)
+  const replaced = insertNoteImage(item, 2, 3, png)!
+  assert.equal(replaced.text, text)
+  assert.equal(replaced.images.length, 64)
+  assert.deepEqual(replaced.images[2], { location: 2, png })
+  assert.equal(item.images[2].alt, 'Old')
+  assert.equal(insertNoteImage({ text: 'a'.repeat(1_000_000), formats: [] }, 0, 0, png), undefined)
 })

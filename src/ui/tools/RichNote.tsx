@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ClipboardEvent,
   type RefObject,
   type ReactNode,
 } from 'react'
@@ -23,6 +24,7 @@ import { noteImageSize, pngPrefix } from '../../shared/noteImages'
 import { toggleMark, type Mark } from '../../shared/easelText'
 import {
   editNote,
+  insertNoteImage,
   linkAddress,
   linkAt,
   noteParagraphs,
@@ -34,7 +36,8 @@ import {
 } from '../../shared/richNote'
 import { openURL } from '../browser/navigation'
 import { IconButton } from '../common/IconButton'
-import { patchWorkspace } from '../store'
+import { patchWorkspace, request, toast, notifyError } from '../store'
+import { clipboardPNG } from './noteClipboard'
 import { caret, restore, inputChange, type Cursor } from './textCursor'
 
 // Paragraph separators are text nodes too. A DOM selection, an AppKit
@@ -73,6 +76,7 @@ function paint(box: HTMLDivElement, item: NoteText) {
         const shape = noteImageSize(run.image.png)
         if (shape) {
           span.classList.add('note-picture')
+          span.dataset.location = String(run.image.location)
           span.setAttribute('role', 'img')
           span.setAttribute('aria-label', run.image.alt || 'Picture')
           span.style.width = 'min(100%, ' + shape.width + 'px)'
@@ -109,8 +113,14 @@ type Step = { item: NoteText; range: Cursor }
 function save(stack: Step[], value: Step) {
   stack.push(value)
   let size = 0
+  const pictures = new Set<string>()
   for (let i = stack.length - 1; i >= 0; i--) {
     size += stack[i].item.text.length + 32 * stack[i].item.formats.length
+    for (const image of stack[i].item.images ?? []) {
+      if (pictures.has(image.png)) continue
+      pictures.add(image.png)
+      size += image.png.length
+    }
     if (size > 4_000_000 || stack.length - i > 80) {
       stack.splice(0, i + 1)
       break
@@ -121,16 +131,19 @@ function save(stack: Step[], value: Step) {
 export function RichNote({
   doc,
   box,
+  pasted,
   children,
 }: {
   doc: Note
   box: RefObject<HTMLDivElement | null>
+  pasted: boolean
   children: ReactNode
 }) {
   const item = useMemo(() => readNoteText(doc), [doc.body, doc.formats, doc.images])
-  const undo = useRef<Step[]>([]),
+  const latest = useRef(item)
+  const undo = useRef<Step[]>(pasted ? [{ item: { text: '', formats: [] }, range: [0, 0] }] : []),
     redo = useRef<Step[]>([])
-  const next = useRef<Cursor | undefined>([0, 0]),
+  const next = useRef<Cursor | undefined>(pasted ? [1, 1] : [0, 0]),
     last = useRef<Cursor>([0, 0])
   const composing = useRef(false)
   const typing = useRef<{ time: number; at: number } | undefined>(undefined)
@@ -143,6 +156,7 @@ export function RichNote({
     return last.current
   }
   useLayoutEffect(() => {
+    latest.current = item
     const node = box.current!
     if (composing.current) return
     const range = next.current ?? selection()
@@ -230,6 +244,37 @@ export function RichNote({
     const { start, end, value } = inputChange(item.text, now, caret(root)[1])
     replace(start, end, value, last.current, !value.includes('\n'))
   }
+  async function pastePicture(file: File, pos: Cursor) {
+    const png = await clipboardPNG(file)
+    const now = selection()
+    if (
+      !box.current ||
+      document.activeElement !== box.current ||
+      latest.current !== item ||
+      pos[0] !== now[0] ||
+      pos[1] !== now[1]
+    )
+      return
+    const start = Math.min(...pos)
+    const result = insertNoteImage(item, start, Math.max(...pos), png)
+    if (!result) return toast('This Note doesn’t have room for another picture.')
+    change(result, [start + 1, start + 1], pos)
+  }
+  function copyPicture(e: ClipboardEvent<HTMLDivElement>, cut = false) {
+    const pos = selection()
+    const start = Math.min(...pos)
+    if (Math.max(...pos) !== start + 1) return
+    const image = item.images?.find((p) => p.location === start)
+    if (!image) return
+    e.preventDefault()
+    e.stopPropagation()
+    void request('capture', { image: pngPrefix + image.png, name: 'Picture', store: false, copy: true })
+      .then(() => {
+        if (cut && box.current && latest.current === item && document.activeElement === box.current)
+          replace(start, start + 1, '', pos)
+      })
+      .catch(notifyError)
+  }
   function mark(type: Mark) {
     const pos = selection()
     change(toggleMark(item, type, Math.min(...pos), Math.max(...pos)), pos, pos)
@@ -296,6 +341,12 @@ export function RichNote({
   }
   const a = Math.min(...selected),
     b = Math.max(...selected)
+  useLayoutEffect(() => {
+    for (const span of box.current?.querySelectorAll<HTMLElement>('.note-picture') ?? []) {
+      const location = Number(span.dataset.location)
+      span.classList.toggle('selected', a <= location && location < b)
+    }
+  }, [item, a, b])
   const hasText = b > a
   const on = (type: string) =>
     item.formats.some((f) => f.type === type && f.location <= a && f.location + f.length >= b)
@@ -326,7 +377,16 @@ export function RichNote({
           }
         }}
         onKeyDown={key}
+        onCopy={(e) => copyPicture(e)}
+        onCut={(e) => copyPicture(e, true)}
         onClick={(e) => {
+          const picture = (e.target as Element).closest<HTMLElement>('.note-picture')
+          if (picture && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+            const at = Number(picture.dataset.location)
+            e.currentTarget.focus()
+            restore(e.currentTarget, [at, at + 1])
+            return
+          }
           const anchor = (e.target as Element).closest<HTMLElement>('.note-link')
           const url = anchor && linkAddress(anchor.title)
           if (!url) return
@@ -343,6 +403,11 @@ export function RichNote({
           const pos = selection()
           const start = Math.min(...pos),
             end = Math.max(...pos)
+          const picture = e.clipboardData.files[0]
+          if (picture?.type === 'image/png') {
+            void pastePicture(picture, pos).catch(notifyError)
+            return
+          }
           const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')
           const dest = linkAddress(text)
           if (start !== end && dest && !/[\r\n]/.test(item.text.slice(start, end))) {

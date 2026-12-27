@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
+import { Resvg } from '@resvg/resvg-js'
 import { applicationAction } from './nativeMenu'
 import { expect, test, mod, primary } from './browser'
 
@@ -379,4 +380,75 @@ test('Export Arc Notes handles an empty Profile and writes every Markdown file, 
     '# Itinerary\n\nSecond\n\n- One',
     '# Itinerary\n\n**First**',
   ])
+})
+
+test('a clipboard picture starts a formatted Note and can be copied, pasted, cut and undone without a Capture', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  await p.getByRole('button', { name: 'Easels', exact: true }).click()
+  await p.getByRole('button', { name: 'New Note', exact: true }).click()
+  await p.getByLabel('Note title').fill('Postcard')
+  await p.locator('.note-editor textarea').focus()
+  const png = new Resvg(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="56">' +
+      '<rect width="72" height="56" fill="#ecc4a1"/><circle cx="56" cy="17" r="7" fill="#fffbed"/>' +
+      '<path d="M0 49L32 20 60 39 72 33V56H0" fill="#588e9b"/></svg>',
+  )
+    .render()
+    .asPng()
+  const before = (await d.snapshot()).media.length
+  const write = () =>
+    d.app.evaluate(async ({ clipboard, ClipboardItem }, base64) => {
+      const image = new Blob([new Uint8Array(Buffer.from(base64, 'base64'))], { type: 'image/png' })
+      await clipboard.write([new ClipboardItem({ 'image/png': image })])
+    }, png.toString('base64'))
+  const editor = p.locator('.rich-note')
+  const pictures = editor.getByRole('img')
+  const checkClipboard = async () => {
+    await expect
+      .poll(() =>
+        d.app.evaluate(async ({ clipboard, nativeImage }) => {
+          const clip = (await clipboard.read())[0]
+          if (!clip?.types.includes('image/png')) return
+          const bytes = await (await clip.getType('image/png')).arrayBuffer()
+          return nativeImage.createFromBuffer(Buffer.from(bytes)).getSize()
+        }),
+      )
+      .toEqual({ width: 72, height: 56 })
+  }
+  await write()
+  await p.keyboard.press(mod + '+v')
+  await expect(pictures).toHaveCSS('width', '72px')
+  await p.keyboard.press(mod + '+z')
+  await expect(pictures).toHaveCount(0)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect(pictures).toHaveCount(1)
+  await p.keyboard.press('Enter')
+  await p.keyboard.insertText('Wish you were here')
+  await expect.poll(() => editor.textContent()).toBe('\ufffc\nWish you were here')
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('replaced'))
+  await pictures.first().click()
+  await expect(pictures.first()).toHaveClass(/selected/)
+  await d.snap(info.outputPath('note-clipboard-picture.png'))
+  await p.keyboard.press(mod + '+c')
+  await checkClipboard()
+  await editor.evaluate((el) => window.getSelection()!.collapse(el, el.childNodes.length))
+  await p.keyboard.press(mod + '+v')
+  await expect(pictures).toHaveCount(2)
+  expect(await editor.textContent()).toBe('\ufffc\nWish you were here\ufffc')
+  await d.app.evaluate(({ clipboard }) => clipboard.writeText('replaced'))
+  await pictures.first().click()
+  await p.keyboard.press(mod + '+x')
+  await expect(pictures).toHaveCount(1)
+  await checkClipboard()
+  expect(await editor.textContent()).toBe('\nWish you were here\ufffc')
+  await p.keyboard.press(mod + '+z')
+  await expect(pictures).toHaveCount(2)
+  expect((await d.snapshot()).media).toHaveLength(before)
+  await d.restart()
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Postcard' }).first().click()
+  await expect(d.page.locator('.rich-note').getByRole('img')).toHaveCount(2)
 })

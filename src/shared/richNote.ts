@@ -1,4 +1,4 @@
-import { pngPrefix, readNoteImages } from './noteImages'
+import { imageSlot, pngPrefix, readNoteImages } from './noteImages'
 import type { EaselRun, Paragraph } from './easelText'
 import type { EaselFormat, Note, NoteImage } from './types'
 import { maximumRanges, paragraphs, readFormats, replaceText } from './easelText'
@@ -30,6 +30,15 @@ export function editNote(item: NoteText, start: number, end: number, value: stri
     else delete updated.images
   }
   return updated
+}
+
+export function insertNoteImage(item: NoteText, start: number, end: number, png: string) {
+  const next = editNote(item, start, end, imageSlot)
+  if (next.text.length !== item.text.length + 1 - (end - start)) return
+  const proposed = [...(next.images ?? []), { location: start, png }]
+  const { images } = readNoteImages(next.text, proposed)
+  if (images?.length !== proposed.length) return
+  return { ...next, images }
 }
 
 export function linkAddress(input: string) {
