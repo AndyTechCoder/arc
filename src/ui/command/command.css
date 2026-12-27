@@ -147,8 +147,13 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 6px 10px 12px;
-  max-height: 246px;
+  /* The first and last rows rest inside these insets. Moving rows go
+     all the way to the field separator and the bottom of the panel. */
+  --rows-height: 246px;
+  --rows-bottom: 12px;
+  margin: 0 10px;
+  padding-block: 6px var(--rows-bottom);
+  max-height: calc(6px + var(--rows-height) + var(--rows-bottom));
   overflow: auto;
   scrollbar-width: none;
 }
@@ -434,8 +439,8 @@
   background: rgb(255 255 255 / 0.13);
 }
 .show-notice .results {
-  max-height: 196px;
-  margin-bottom: 2px;
+  --rows-height: 196px;
+  --rows-bottom: 2px;
 }
 .show-notice .results .result:nth-child(n + 5) {
   margin-top: 0;
@@ -498,7 +503,7 @@
   letter-spacing: -0.012em;
 }
 .compact .results {
-  margin-bottom: 11px;
+  --rows-bottom: 11px;
 }
 .compact .result-trailing {
   display: none;

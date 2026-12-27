@@ -233,7 +233,14 @@ export function CommandBar({ bar }: { bar: Bar }) {
         v.toLowerCase().replace(/^www\./, '') === siteHint.keyword.toLowerCase().replace(/^www\./, ''),
     )
   )
-  const list = useResultScroll(selected, results.length, notice, text, state.data.settings.animations)
+  const list = useResultScroll(
+    selected,
+    results.length,
+    notice,
+    text,
+    state.data.settings.animations,
+    actions,
+  )
   const littleSearch = state.options.mode === 'little' && !state.little
   const showInfo =
     !littleSearch &&
