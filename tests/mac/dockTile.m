@@ -36,11 +36,11 @@ int main(int argc, char **argv) {
     int status = 0;
     @try {
       NSMutableSet<NSData *> *images = [NSMutableSet set];
-      for (int i=0;i<=7;i++) {
+      for (int i=0;i<=9;i++) {
         selectIcon(i);
         [plugin setDockTile:(NSDockTile *)(id)tile];
         tileCheck(tile.updates == i+1,@"Tile was not displayed");
-        if (i==0 || i==7) {
+        if (i==0 || i==9) {
           tileCheck(!tile.contentView,@"Default icon must be drawn by macOS");
         } else {
           NSImageView *view = (NSImageView *)tile.contentView;
@@ -49,21 +49,21 @@ int main(int argc, char **argv) {
           [images addObject:view.image.TIFFRepresentation];
         }
       }
-      tileCheck(images.count==6,@"Alternate icon artwork is duplicated");
-      selectIcon(5);
+      tileCheck(images.count==8,@"Alternate icon artwork is duplicated");
+      selectIcon(8);
       NSDistributedNotificationCenter *center = NSDistributedNotificationCenter.defaultCenter;
       NSString *name = @"com.andytechcoder.arc-rebuilt.dockIconChanged";
       [center postNotificationName:name object:nil userInfo:@{@"index":@0} deliverImmediately:YES];
       NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:3];
-      while (tile.updates==8 && limit.timeIntervalSinceNow>0)
+      while (tile.updates==10 && limit.timeIntervalSinceNow>0)
         [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
-      tileCheck(tile.updates==9 && tile.contentView!=nil,@"Notification did not read the app's selection");
+      tileCheck(tile.updates==11 && tile.contentView!=nil,@"Notification did not read the app's selection");
       [center postNotificationName:name object:nil userInfo:nil deliverImmediately:YES];
       [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.04]];
       [plugin setDockTile:nil];
       [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.3]];
-      tileCheck(tile.updates==9,@"Detached tile was refreshed");
-      puts("Checked the original Dock tile, six alternatives, unknown selection, updates and detach.");
+      tileCheck(tile.updates==11,@"Detached tile was refreshed");
+      puts("Checked the original Dock tile, eight alternatives, unknown selection, updates and detach.");
     } @catch (NSException *exception) {
       NSLog(@"%@",exception);
       status = 1;

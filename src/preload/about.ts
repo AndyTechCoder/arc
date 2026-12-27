@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { appIconFile } from '../shared/appIcons'
 
 type About = { version: string; engine: string; icon: number; dark: boolean }
 window.addEventListener('DOMContentLoaded', () => {
@@ -8,7 +9,7 @@ window.addEventListener('DOMContentLoaded', () => {
     document.documentElement.classList.toggle('dark', dark)
     document.getElementById('version')!.textContent = 'Version ' + version
     document.getElementById('engine')!.textContent = 'Chromium Engine Version ' + engine
-    image.src = Number.isInteger(icon) && icon >= 1 && icon <= 6 ? 'icon-' + icon + '.png' : 'icon.png'
+    image.src = appIconFile(icon)
     if (initial) {
       initial = false
       await image.decode().catch(() => {})

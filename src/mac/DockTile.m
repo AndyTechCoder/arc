@@ -20,7 +20,7 @@ static NSString *const Domain = @"com.andytechcoder.arc-rebuilt";
   Boolean valid = false;
   CFIndex index = CFPreferencesGetAppIntegerValue(CFSTR("DockIconChoice"), domain, &valid);
   NSImageView *view = nil;
-  if (valid && index >= 1 && index <= 6) {
+  if (valid && index >= 1 && index < DOCK_ICON_COUNT) {
     NSString *name = [NSString stringWithFormat:@"icon-%ld", (long)index];
     NSURL *url = [[NSBundle bundleForClass:self.class] URLForResource:name withExtension:@"png"];
     NSImage *image = url ? [[NSImage alloc] initWithContentsOfURL:url] : nil;

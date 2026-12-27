@@ -1,4 +1,5 @@
 import { askApplicationSync } from './browserQuestions'
+import { appIconFile } from '../shared/appIcons'
 import { grantFile } from './localDocuments'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
@@ -308,10 +309,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   const littleAffinity = little && !!options.profileId
   if (little) options.profileId = profileFor(store.data, littleSpace(store.data, spaceId), options).id
   if (separate) options.profileId = store.data.profiles[0].id
-  const icon = join(
-    __dirname,
-    store.data.settings.icon ? 'icon-' + store.data.settings.icon + '.png' : 'icon.png',
-  )
+  const icon = join(__dirname, appIconFile(store.data.settings.icon))
   const welcome = mac && mode === 'browser' && !store.data.onboarded
   const window = desktopFrame(
     {

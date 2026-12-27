@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { tabsIn } from '../../src/shared/workspace'
 
 // The window may disappear on key down before Chromium acknowledges key up.
@@ -366,7 +366,7 @@ test('Icon uses one keyboard group, reveals the last full row and retains the Do
   await page.getByRole('tab', { name: 'Icon' }).click()
   const group = page.getByRole('radiogroup', { name: 'App icon' })
   const icons = group.getByRole('radio')
-  await expect(icons).toHaveCount(7)
+  await expect(icons).toHaveCount(9)
   await expect(icons.first()).toBeChecked()
   await expect
     .poll(() =>
@@ -391,18 +391,27 @@ test('Icon uses one keyboard group, reveals the last full row and retains the Do
   await expect(icons.nth(2)).toBeChecked()
   await expect(icons.nth(2)).toBeFocused()
   await expect(group.getByText('CURRENT ICON')).toHaveCount(1)
-  for (let i = 3; i <= 6; i++) await page.keyboard.press('ArrowDown')
+  for (let i = 3; i <= 7; i++) await page.keyboard.press('ArrowDown')
+  await expect(group.getByRole('radio', { name: 'Canary' })).toBeChecked()
+  await page.keyboard.press('ArrowDown')
+  await expect(group.getByRole('radio', { name: 'Early Birds' })).toBeChecked()
   await expect(icons.last()).toBeChecked()
   await expect(group.locator('label').last()).toBeInViewport({ ratio: 0.99 })
   await page.screenshot({ path: info.outputPath('icon-last.png') })
   await page.keyboard.press('ArrowRight')
   await expect(icons.first()).toBeChecked()
   await expect(group.locator('label').first()).toBeInViewport({ ratio: 0.99 })
-  await icons.nth(3).click()
-  await expect.poll(async () => (await d.snapshot()).settings.icon).toBe(3)
+  await icons.last().click()
+  await expect.poll(async () => (await d.snapshot()).settings.icon).toBe(8)
   await closeWith(page, mod + '+w')
   await d.restart()
-  expect((await d.snapshot()).settings.icon).toBe(3)
+  expect((await d.snapshot()).settings.icon).toBe(8)
+  const created = d.app.waitForEvent('window')
+  await applicationAction(d, 'about')
+  const panel = await created
+  await expect(panel.locator('img')).toHaveAttribute('src', 'icon-8.png')
+  await expect(panel.locator('img')).toHaveJSProperty('naturalWidth', 512)
+  await panel.screenshot({ path: info.outputPath('about-early-birds.png') })
 })
 
 test('Shortcuts shows the desktop accent and blinks twice before winking on its first two entrances', async ({

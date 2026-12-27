@@ -40,7 +40,7 @@ function Icon() {
           </label>
         ))}
       </div>
-      <p>All seven icons are available on this device.</p>
+      <p>All nine icons are available on this device.</p>
     </>
   )
 }

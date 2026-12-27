@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
+import { appIconFile } from '../../shared/appIcons'
 import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import {
   delayedSheet,
@@ -122,15 +123,7 @@ function Illustration({
         draggable={false}
         alt=""
         className={app ? 'sheet-app' : 'sheet-mark'}
-        src={
-          !app
-            ? './icon-mark.png'
-            : icon
-              ? './icon-' + icon + '.png'
-              : dark
-                ? './icon-sheet.png'
-                : './icon.png'
-        }
+        src={app ? './' + appIconFile(icon, dark) : './icon-mark.png'}
       />
       {extension && (
         <>

@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { appIconFile } from '../shared/appIcons'
 import type { UpdatePanel } from '../shared/updates'
 
 let current: UpdatePanel | undefined
@@ -6,8 +7,7 @@ function render(view: UpdatePanel) {
   const primary = document.querySelector<HTMLButtonElement>('#primary')!
   const later = document.querySelector<HTMLButtonElement>('#later')!
   const icon = document.querySelector('img')!
-  if (Number.isInteger(view.icon) && view.icon >= 1 && view.icon <= 6)
-    icon.src = './icon-' + view.icon + '.png'
+  icon.src = './' + appIconFile(view.icon)
   document.querySelector('#version')!.textContent = view.version
   const [text, action, secondary] = (
     {

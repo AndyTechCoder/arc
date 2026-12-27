@@ -1824,6 +1824,8 @@ test('only the current Arc Dock choice selects one of the seven built-in icons',
     'flutedGlass',
     'schoolbook',
     'colorful',
+    'canary',
+    'earlyBirds',
   ].entries()) {
     assert.equal(read('<string>arc.' + name + '</string>').icon, index)
   }

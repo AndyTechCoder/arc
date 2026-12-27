@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { appIconFile, appIcons } from '../shared/appIcons'
 import { answerPermission } from './permissionPrompts'
 import { filterStorage } from './filters'
 import { appearance } from './appearance'
@@ -180,8 +181,8 @@ async function openProtocol(ctx: WindowContext, text: string) {
 }
 
 export function applyIcon(index: number) {
-  if (!Number.isInteger(index) || index < 0 || index > 6) return
-  const file = join(__dirname, index ? 'icon-' + index + '.png' : 'icon.png')
+  if (!Number.isInteger(index) || index < 0 || index >= appIcons.length) return
+  const file = join(__dirname, appIconFile(index))
   if (process.platform === 'darwin') {
     app.dock?.setIcon(file)
     // Only the installed app owns this defaults domain. Development and
