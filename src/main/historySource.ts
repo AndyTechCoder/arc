@@ -34,7 +34,8 @@ function permits(
     db === 'main' &&
     column &&
     ((table === 'urls' && ['id', 'url', 'title', 'hidden'].includes(column)) ||
-      (table === 'visits' && ['url', 'visit_time', 'transition'].includes(column)))
+      (table === 'visits' && ['id', 'url', 'visit_time', 'transition'].includes(column)) ||
+      (table === 'context_annotations' && ['visit_id', 'response_code'].includes(column)))
   )
     return SQLITE_OK
   return SQLITE_DENY
@@ -44,17 +45,51 @@ function permits(
 // milliseconds *in SQLite*, before the value reaches a JS number.
 // Skip subframes and intermediate redirects, retaining CHAIN_END, Back,
 // Forward, reloads and legacy rows without any redirect-chain qualifiers.
-const query = `
+const query = (responses: boolean) => `
   SELECT substr(u.url,1,16385) AS address, substr(u.title,1,1024) AS title,
-         v.visit_time/1000 - 11644473600000 AS stamp, (v.transition & 255) AS core
+         v.visit_time/1000 - 11644473600000 AS stamp, (v.transition & 255) AS core,
+         ${responses ? 'a.response_code BETWEEN 400 AND 599' : '0'} AS failed
   FROM main.visits AS v NOT INDEXED CROSS JOIN main.urls AS u NOT INDEXED
+  ${responses ? 'LEFT JOIN main.context_annotations AS a NOT INDEXED ON a.visit_id=v.id' : ''}
   WHERE u.id=v.url AND u.hidden=0 AND typeof(u.url)='text' AND typeof(v.visit_time)='integer'
+    ${responses ? 'AND a.response_code IS NOT 404' : ''}
     AND (v.transition & 255) NOT IN (3,4)
     AND ((v.transition & 536870912)!=0 OR (v.transition & 4026531840)=0)
   LIMIT ${maxScanned + 1}
 `
 
-type Page = { title: string; times: number | Map<number, VisitKind | undefined>; initial?: VisitKind }
+type Page = {
+  title: string
+  times: number | Map<number, VisitKind | undefined>
+  initial?: VisitKind
+  failed?: Set<number>
+}
+
+// INTEGER PRIMARY KEY must be the row identifier, not one column of
+// a composite or descending key. NOT INDEXED still uses the row ID.
+function rowKey(db: DatabaseSync, table: 'urls' | 'context_annotations') {
+  return !db
+    .prepare('PRAGMA main.index_list(' + table + ')')
+    .all()
+    .some((i) => i.origin === 'pk')
+}
+
+// Older History files have no status information. Use the optional
+// annotation only when a single integer key gives a bounded lookup.
+// Avoid other columns containing site-specific activity or user data.
+function hasResponses(db: DatabaseSync) {
+  const table = db
+    .prepare("SELECT sql FROM main.sqlite_schema WHERE name='context_annotations' AND type='table'")
+    .get()
+  if (typeof table?.sql !== 'string' || !/^CREATE TABLE\s/i.test(table.sql)) return false
+  const fields = db.prepare('PRAGMA main.table_xinfo(context_annotations)').all()
+  return (
+    fields.every((c) => c.hidden === 0) &&
+    fields.some((c) => c.name === 'response_code' && c.type === 'INTEGER') &&
+    fields.some((c) => c.name === 'visit_id' && c.type === 'INTEGER' && c.pk === 1) &&
+    rowKey(db, 'context_annotations')
+  )
+}
 
 // The picker and the confirmation can be minutes apart. Retain only web
 // visits in memory. Close the source before sending the preview, so later
@@ -91,16 +126,21 @@ export function readHistorySource(path: string, now = Date.now()) {
       throw new HistoryFileError(wrongFile)
     // Chromium's INTEGER PRIMARY KEY makes this a single lookup per
     // visit. Do not allow a fabricated table to turn it into a cartesian scan.
+    let identified = false
     for (const table of ['urls', 'visits']) {
       const columns = db.prepare('PRAGMA main.table_xinfo(' + table + ')').all()
+      if (table === 'visits') identified = columns.some((c) => c.name === 'id' && c.type === 'INTEGER')
       if (
         columns.some((c) => c.hidden !== 0) ||
-        (table === 'urls' && !columns.some((c) => c.name === 'id' && c.type === 'INTEGER' && c.pk === 1))
+        (table === 'urls' &&
+          (!columns.some((c) => c.name === 'id' && c.type === 'INTEGER' && c.pk === 1) ||
+            !rowKey(db, table)))
       )
         throw new HistoryFileError(wrongFile)
     }
+    const sql = query(identified && hasResponses(db))
     db.setAuthorizer(permits)
-    for (const { address, title, stamp, core } of db.prepare(query).iterate()) {
+    for (const { address, title, stamp, core, failed } of db.prepare(sql).iterate()) {
       if (++scanned > maxScanned)
         throw new HistoryFileError('This file has more than two million entries.')
       if (
@@ -133,6 +173,7 @@ export function readHistorySource(path: string, now = Date.now()) {
         if (existing.times.has(stamp)) continue
         existing.times.set(stamp, transition)
       }
+      if (failed === 1) (pages.get(url)!.failed ??= new Set()).add(stamp)
       visits++
       if (visits > maxVisits || bytes > maxText)
         throw new HistoryFileError(
@@ -146,12 +187,13 @@ export function readHistorySource(path: string, now = Date.now()) {
   }
   const preview: HistoryPreview = { visits, pages: pages.size, first: visits ? first : 0, last }
   function* rows(icons?: ReadonlyMap<string, string>): Generator<ImportedVisit> {
-    for (const [url, { title, times, initial }] of pages) {
+    for (const [url, { title, times, initial, failed }] of pages) {
       // Only the first row for a URL needs to carry the local icon.
       // Avoid repeating a large image for every visit to a busy page.
       let favicon = icons?.get(url)
       function row(time: number, transition?: VisitKind): ImportedVisit {
         const input: ImportedVisit = { url, title, time }
+        if (failed?.has(time)) input.failed = true
         if (favicon) input.favicon = favicon
         if (transition && transition !== 'link') input.transition = transition
         return input

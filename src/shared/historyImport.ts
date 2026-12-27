@@ -51,5 +51,6 @@ export interface ImportedVisit {
   title: string
   time: number
   transition?: VisitKind
+  failed?: boolean
   favicon?: string
 }

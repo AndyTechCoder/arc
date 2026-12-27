@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { test, expect, mod } from './browser'
+import { test, expect, mod, primary } from './browser'
 
 test('the large-history worker keeps the latest request for each window and drops deleted pages from open bars', async ({
   desktop: d,
@@ -155,4 +157,122 @@ test('the large-history worker keeps the latest request for each window and drop
   })
   await expect(history).toHaveCount(1)
   await expect(history).toContainText('Botanique Étang')
+})
+
+test('HTTP error documents stay out of autocomplete until a successful visit to that address', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  let response = 404
+  const server = createServer((req, res) => {
+    if (req.url?.startsWith('/redirect')) {
+      res.writeHead(302, { Location: '/fountain-arrival' })
+      res.end()
+      return
+    }
+    const status = req.url === '/fountain-arrival' ? 200 : response
+    res.writeHead(status, { 'Content-Type': 'text/html' })
+    res.end('<!doctype html><title>Fountain ' + status + '</title><p>Travel journal</p>')
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+  const address = origin + '/fountain'
+  const suggestions = () =>
+    p.evaluate(
+      async (profileId) =>
+        (await window.arc.request('history', { profileId, query: 'fountain', ranked: true })).map(
+          ({ url }) => url,
+        ),
+      profileId,
+    )
+  const entries = () =>
+    p.evaluate(
+      async (profileId) =>
+        (await window.arc.request('visits', { profileId, query: 'fountain' })).entries.map(
+          ({ url }) => url,
+        ),
+      profileId,
+    )
+  const visit = async (url: string, title: string) => {
+    await d.guestKey('L', [primary])
+    const field = p.locator('.command input')
+    await field.fill(url)
+    await field.press('Enter')
+    await expect(field).toHaveCount(0)
+    await d.ready(title)
+  }
+  try {
+    await d.open(address)
+    await d.ready('Fountain 404')
+    expect(await entries()).toEqual([])
+    expect(await suggestions()).toEqual([])
+    await d.guest("history.pushState({}, '', '/fountain-missing')")
+    await expect.poll(() => d.guest('location.pathname')).toBe('/fountain-missing')
+    response = 503
+    await visit(origin + '/fountain-unavailable', 'Fountain 503')
+    await visit(origin + '/redirect?q=fountain', 'Fountain 200')
+    const arrival = origin + '/fountain-arrival'
+    await expect.poll(suggestions).toEqual([arrival])
+    expect(await entries()).toEqual([arrival, origin + '/fountain-unavailable'])
+    await d.guestKey('T', [primary])
+    const field = p.locator('.command input')
+    await field.fill('fountain')
+    await expect(p.getByRole('option').filter({ hasText: 'Fountain 200' })).toBeVisible()
+    await expect(
+      p.getByRole('option').filter({ hasText: /Fountain (404|503)|redirect\?q=/ }),
+    ).toHaveCount(0)
+    await field.press('Escape')
+    response = 200
+    await visit(address, 'Fountain 200')
+    await expect.poll(suggestions).toContain(address)
+    response = 410
+    await d.guestKey('R', [primary])
+    await d.ready('Fountain 410')
+    expect(await suggestions()).toContain(address)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
+test('rewriting the state of a single page keeps one visit until the address changes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(`<!doctype html><title>Sketching</title><p>Sketchbook</p>
+      <script>
+        for (let i = 0; i < 9; i++) history.replaceState({i}, '', location.href)
+        history.pushState({i: 9}, '', location.href)
+        history.pushState({i: 10}, '', '#ink')
+        history.replaceState({i: 11}, '', '#ink')
+        document.title = 'Ink drawing'
+      </script>`)
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/sketchbook'
+  const counts = () =>
+    d.page.evaluate(
+      async (profileId) =>
+        Object.fromEntries(
+          (await window.arc.request('history', { profileId, query: 'sketchbook' })).map(
+            ({ url, visits }) => [url, visits],
+          ),
+        ),
+      profileId,
+    )
+  try {
+    await d.open(url)
+    await d.ready('Ink drawing')
+    await expect.poll(counts, { timeout: 5000 }).toEqual({ [url]: 1, [url + '#ink']: 1 })
+    await d.guest('history.back()')
+    await expect.poll(counts).toEqual({ [url]: 2, [url + '#ink']: 1 })
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })

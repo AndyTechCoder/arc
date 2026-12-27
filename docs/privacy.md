@@ -192,6 +192,14 @@ On Mac, the username and password fields belong to an AppKit sheet. Other system
 
 Chromium can reuse a successful HTTP sign-in during the current Profile session. To end these sign-ins, clear cookies and site data for the **whole Profile** or quit the browser. Deleting one site's cookies alone can leave HTTP authentication active.
 
+### Passkeys on a security key
+
+When Chromium asks which account to use on a compatible security key, check the website and account name in **Choose a passkey**. Click the account or select it with the arrow keys and press Return. Escape cancels. Site-controlled names appear as plain text below the actual site. The requesting page must be the active top-level document on HTTPS or loopback. Navigating away, switching tabs, clearing that site’s data, locking the screen or putting the Mac to sleep cancels the choice.
+
+The chooser runs in an isolated local window with networking disabled. It receives the website and account labels, and returns a row number to the browser. The browser passes the corresponding selection back to Chromium. The chooser doesn’t receive credential IDs, user handles or key material. Arc Rebuilt doesn’t save the list or copy passkeys. A hardware key may work across Profiles and in a private window. Clearing browser data doesn’t remove credentials from the key.
+
+This build can’t offer Apple Passwords, iCloud Keychain or Touch ID as a passkey provider. Electron doesn’t support security key PIN entry. Some keys, sites and verification methods will require another sign-in method. See [Electron’s platform authenticator requirements](https://www.electronjs.org/docs/latest/api/app#appconfigurewebauthnoptions-macos).
+
 ## Do Not Track
 
 In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" request with your browsing traffic** to send `DNT: 1` on HTTP and HTTPS requests from that Profile. New Incognito windows inherit the choice. Switching it off stops sending the header on the next request, including requests from pages that are already open.

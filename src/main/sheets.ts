@@ -17,7 +17,7 @@ import { send, type WindowContext } from './windows'
 
 type Decision = { choice: SheetChoice; value?: string; silence?: boolean }
 interface Pending {
-  sheet: SheetRequest | { kind: 'httpAuth'; id: string; pageId: string }
+  sheet: SheetRequest | { kind: 'signIn'; id: string; pageId: string }
   shown?: number
   guest?: WebContents
   native?: boolean
@@ -45,7 +45,7 @@ export function claimSignIn(ctx: WindowContext, guest: WebContents, pageId: stri
     hostOfGuest(guest) !== ctx.window.webContents
   )
     return
-  const sheet = { kind: 'httpAuth' as const, id: uid(), pageId }
+  const sheet = { kind: 'signIn' as const, id: uid(), pageId }
   pending.set(ctx, { sheet, guest, native: true, finish: cancel })
   return {
     id: sheet.id,
@@ -84,7 +84,7 @@ export function answerSheet(
   { id, choice, value, silence }: Requests['sheetAnswer'][0],
 ) {
   const op = pending.get(ctx)
-  if (!op || op.native || op.sheet.kind === 'httpAuth' || op.sheet.id !== id) return false
+  if (!op || op.native || op.sheet.kind === 'signIn' || op.sheet.id !== id) return false
   if (choice === 'shown') {
     op.shown ??= performance.now()
     return true

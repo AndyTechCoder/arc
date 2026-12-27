@@ -34,8 +34,10 @@ export function topSites(db: DatabaseSync, profile: string, now = Date.now()): T
       SELECT arc_site_segment(url) AS site,
              julianday(date(visited/1000,'unixepoch','localtime')) AS day,
              count(*) AS hits, max(visited) AS latest, url
-        FROM visitTypes
+        FROM visitTypes t
        WHERE profile=? AND kind IN (1,2) AND visited BETWEEN ? AND ?
+         AND NOT EXISTS (SELECT 1 FROM visitFailures f
+           WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
        GROUP BY site, day
     ), ranked AS (
       SELECT max(latest) AS recent, url,

@@ -69,12 +69,16 @@ function logVisit(id: ID, count: boolean, transition?: import('../../shared/hist
   const s = get()
   const page = pageById(s, id)
   const runtime = s.awake[id]
-  if (page && runtime && webURL(page.url) && !runtime.error) {
+  // A 404 is absent from both History and chrome.history. Ignore later
+  // title and icon callbacks too, even if an earlier visit succeeded.
+  if (page && runtime && webURL(page.url) && !runtime.error && runtime.httpResponseCode !== 404) {
+    const status = runtime.httpResponseCode ?? -1
     void request('visit', {
       profileId: runtime.profileId,
       page: bookmark(page),
       count,
       transition,
+      failed: status >= 400 && status < 600,
     }).catch(notifyError)
   }
 }
@@ -103,10 +107,14 @@ function sidebarAddress(id: ID, url: string) {
   return address && extension && extensionPage(extension, URL.parse(url)) ? address : url
 }
 
-function updateLocation(view: Electron.WebviewTag, id: ID, target: string) {
+function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameDocument = false) {
   const url = sidebarAddress(id, target)
   if (!documentURL(url) || get().awake[id]?.elsewhere) return
-  const { resuming, pendingVisit } = get().awake[id] ?? {}
+  const { resuming, pendingVisit, hasDocument } = get().awake[id] ?? {}
+  // A state rewrite can change the Back stack without visiting a new
+  // address. Keep the controls in sync, but avoid incrementing History or
+  // reranking suggestions every time a page saves its scroll position.
+  const stateOnly = sameDocument && hasDocument && !pendingVisit && pageById(get(), id)?.url === url
   update((s) => {
     const p = pageById(s, id)
     const runtime = s.awake[id]
@@ -129,7 +137,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string) {
     runtime.forward = view.canGoForward()
     s.status = undefined
   })
-  logVisit(id, !resuming, pendingVisit?.kind)
+  if (!stateOnly) logVisit(id, !resuming, pendingVisit?.kind)
 }
 
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
@@ -226,6 +234,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
           }
         })
       change(id, (r) => {
+        // Electron 45 forwards the response on both webview and
+        // WebContents. Its webview event type only declares the URL.
+        r.httpResponseCode = (
+          e as Electron.DidNavigateEvent & { httpResponseCode?: number }
+        ).httpResponseCode
         delete r.language
         delete r.media
         delete r.mediaStarted
@@ -237,7 +250,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     }
   })
   view.addEventListener('did-navigate-in-page', (e) => {
-    if (e.isMainFrame && connected()) updateLocation(view, id, e.url)
+    if (e.isMainFrame && connected()) updateLocation(view, id, e.url, true)
   })
   view.addEventListener('page-title-updated', (event) => {
     if (

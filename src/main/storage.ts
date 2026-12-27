@@ -443,9 +443,16 @@ export class LibraryDB {
     }
   }
 
-  visit(profile: ID, page: Bookmark, count = true, now = Date.now(), transition?: VisitKind) {
+  visit(
+    profile: ID,
+    page: Bookmark,
+    count = true,
+    now = Date.now(),
+    transition?: VisitKind,
+    failed = false,
+  ) {
     // A final title or location can arrive after will-quit closed SQLite.
-    if (this.db.isOpen) this.visits.record(profile, page, count, now, transition)
+    if (this.db.isOpen) this.visits.record(profile, page, count, now, transition, failed)
   }
 
   // A custom engine need not have been used for a search yet. Sample a

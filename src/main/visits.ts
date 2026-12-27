@@ -36,6 +36,12 @@ export class VisitLog {
     // Keep the five-column visitLog compatible with existing Library files
     // and older builds. Ordinary links need no additional storage.
     db.exec(`
+      CREATE TABLE IF NOT EXISTS visitFailures(
+        profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
+        weight INTEGER NOT NULL,
+        PRIMARY KEY (profile,url,visited),
+        FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
+      ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS visitTypes(
         profile TEXT NOT NULL, url TEXT NOT NULL, visited INTEGER NOT NULL,
         kind INTEGER NOT NULL,
@@ -71,7 +77,14 @@ export class VisitLog {
     }
   }
 
-  record(profile: ID, page: Bookmark, count: boolean, now: number, transition?: VisitKind) {
+  record(
+    profile: ID,
+    page: Bookmark,
+    count: boolean,
+    now: number,
+    transition?: VisitKind,
+    failed = false,
+  ) {
     if (!webURL(page.url)) return
     this.transaction(() => {
       if (count) {
@@ -93,6 +106,15 @@ export class VisitLog {
         `,
           )
           .run(profile, page.url, now, page.title)
+        // Count only the failed part of a millisecond bucket. Deleting
+        // a visit or a whole Profile removes the matching weight too.
+        if (failed)
+          this.db
+            .prepare(
+              `INSERT INTO visitFailures VALUES(?,?,?,1)
+            ON CONFLICT(profile,url,visited) DO UPDATE SET weight=weight+1`,
+            )
+            .run(profile, page.url, now)
         const kind = visitCode(transition)
         // The log groups visits within one millisecond. Keep the first
         // specific kind, including across title and favicon updates.
@@ -138,6 +160,7 @@ export class VisitLog {
       'INSERT INTO visitLog VALUES(?,?,?,1,?) ON CONFLICT(profile,url,visited) DO NOTHING',
     )
     const type = this.db.prepare('INSERT INTO visitTypes VALUES(?,?,?,?)')
+    const failure = this.db.prepare('INSERT INTO visitFailures VALUES(?,?,?,1)')
     let added = 0
     this.transaction(() => {
       // The exact visit key decides whether this row is new. Defer the
@@ -161,8 +184,9 @@ export class VisitLog {
         page.run(profile, url, title, last, count, image)
         this.days.addRange(profile, url, title, first, last, count, day)
       }
-      for (const { url, title, time, favicon, transition } of rows) {
+      for (const { url, title, time, favicon, transition, failed } of rows) {
         if (!log.run(profile, url, time, title).changes) continue
+        if (failed) failure.run(profile, url, time)
         const kind = visitCode(transition)
         if (kind) type.run(profile, url, time, kind)
         const day = localDay(new Date(time))
