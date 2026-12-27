@@ -32,6 +32,7 @@ import { incomingEmail } from '../shared/appLinks'
 import { receiveEmail } from './incomingMail'
 import { syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
+import { checkForUpdates } from './updates'
 import { maxDisabledByPolicy } from './maxPolicy'
 import { stopInstant } from './instantLinks'
 import { stopPreview } from './hoverSummary'
@@ -625,13 +626,27 @@ if (!testing && !app.requestSingleInstanceLock()) {
       startExtensionIcons()
       applyIcon(workspace.data.settings.icon)
       applyAppearance(workspace.data.settings.appearance)
+      // Keep the updater independent of the focused renderer. AppKit can
+      // still report Settings as key while its web contents are closing.
+      const showUpdates = () =>
+        checkForUpdates(workspace.data.settings.icon, (url) =>
+          send(mainBrowser(), 'link', { where: 'foreground', url }),
+        )
       const updateMenu = () => {
         const keys = workspace.data.settings.shortcuts
-        installMenu(mainBrowser, keys)
+        installMenu(mainBrowser, keys, showUpdates)
         refreshEssential(keys)
       }
       startSidebarSync(home, workspace)
-      serveIPC(open, mainBrowser, updateMenu, registerLittle, syncLittleShortcut, applyAppearance)
+      serveIPC(
+        open,
+        mainBrowser,
+        updateMenu,
+        registerLittle,
+        syncLittleShortcut,
+        applyAppearance,
+        showUpdates,
+      )
       syncLittleShortcut()
       guardQuit(confirmQuit, () => {
         cancelDownloads()

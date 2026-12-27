@@ -90,7 +90,7 @@ function Card({ space }: { space: Space }) {
   )
   return (
     <section
-      className="manager-card"
+      className="manager-card space-preview"
       style={colors.style as CSSProperties}
       data-light-ink={colors.lightInk}
       data-id={space.id}

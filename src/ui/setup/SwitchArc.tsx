@@ -38,12 +38,12 @@ import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
-import { themeList, themeValues } from '../../shared/themes'
+import { themeList } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
 import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
-import { SymbolMark } from '../common/SymbolMark'
+import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
@@ -107,10 +107,7 @@ function Warning({ children }: { children: ReactNode }) {
   ) : null
 }
 function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
-  const dark = useUI((s) =>
-    s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
-  )
-  const theme = themeValues(space.theme ?? themeList[index % themeList.length], dark)
+  const theme = space.theme ?? themeList[index % themeList.length]
   const detail = [
     space.pins && quantity(space.pins, 'pin'),
     space.folders && quantity(space.folders, 'folder'),
@@ -121,9 +118,7 @@ function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
     .join(' · ')
   return (
     <div className="switch-space">
-      <i style={{ background: theme.style['--gradient'], color: theme.style['--ink'] }} aria-hidden>
-        {space.icon ? <SymbolMark icon={space.icon} size={14} /> : Array.from(space.name)[0]}
-      </i>
+      <SpaceSwatch className="switch-swatch" space={space} theme={theme} />
       <span className="truncate">{space.name}</span>
       <small>{detail || 'Empty Space'}</small>
     </div>

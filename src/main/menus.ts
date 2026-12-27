@@ -198,8 +198,13 @@ export function windowAction(ctx: WindowContext, action: string) {
   }
 }
 
-export function installMenu(show: () => WindowContext, keys: Record<string, string>) {
+export function installMenu(
+  show: () => WindowContext,
+  keys: Record<string, string>,
+  showUpdates: () => void,
+) {
   const invoke = (id: string) => {
+    if (id === 'checkUpdates') return showUpdates()
     const win = focusedHost()
     const ctx = win && windows.get(win.webContents.id)
     if (id === 'close' || id === 'closeWindow') {
@@ -228,7 +233,7 @@ export function installMenu(show: () => WindowContext, keys: Record<string, stri
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
   const browser = focusedBrowser()
   bound = currentExtensions(browser)
-  rebind = () => installMenu(show, keys)
+  rebind = () => installMenu(show, keys, showUpdates)
   refreshWhenChanged(() => {
     const active = focusedBrowser()
     if (active) syncViewMenu(active)

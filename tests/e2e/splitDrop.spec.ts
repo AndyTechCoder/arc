@@ -359,7 +359,7 @@ async function narrowRows(d: Desktop, overflow = false) {
   if (overflow) dest.sleeping = true
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-  await d.launch()
+  await d.launch('.', undefined, 'WhenScrolling')
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: overflow ? 'no-preference' : 'reduce' })
@@ -497,15 +497,33 @@ test('a sidebar split leaves the bottom row anchored throughout release and clea
   await expect(labels).toHaveText(['Cra - Free, open-source', 'Wikipedia'])
   // With 19 points for each label, both initial letters need to give
   // way to the ellipsis. Keep the full title for VoiceOver and tooltips.
-  expect(
-    await labels.evaluateAll((nodes) =>
+  const slots = () =>
+    labels.evaluateAll((nodes) =>
       nodes.map((el) => [el.getBoundingClientRect().width, getComputedStyle(el, '::before').display]),
-    ),
-  ).toEqual([
+    )
+  expect(await slots()).toEqual([
     [19, 'inline-block'],
     [19, 'inline-block'],
   ])
   await d.snap(info.outputPath('split-188-joined.png'))
+  // Always-visible scrollers reserve another eight points on an overflowing
+  // sidebar. Both chips shrink equally, with no change in vertical placement.
+  const owner = await d.app.browserWindow(p)
+  await owner.evaluate((win) =>
+    win.webContents.send('arc:notice:appearance', {
+      dark: true,
+      systemDark: true,
+      legacyScrollers: true,
+    }),
+  )
+  await owner.dispose()
+  await expect.poll(slots).toEqual([
+    [15, 'inline-block'],
+    [15, 'inline-block'],
+  ])
+  expect((await end.boundingBox())!.y).toBeCloseTo(original.y, 0)
+  await expect(labels).toHaveText(['Cra - Free, open-source', 'Wikipedia'])
+  await d.snap(info.outputPath('split-188-joined-always.png'))
 })
 
 test('split previews use the indented width of a nested pin on both sides of the 12-point gutter', async ({

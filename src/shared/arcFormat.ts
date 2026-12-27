@@ -47,12 +47,15 @@ export function records(raw: unknown) {
 function unit(value: unknown, fallback: number) {
   return typeof value === 'number' && Number.isFinite(value) ? clamp(value) : fallback
 }
-function components(raw: unknown) {
+function channels(raw: unknown) {
   const value = dict(unwrap(raw))
-  if (unit(value.alpha, 1) === 0) return
   const c = readRGB([value.red, value.green, value.blue])
   if (c && value.colorSpace === 'displayP3') return readRGB(fromLinearP3(c.map(linear)))
   return c
+}
+function components(raw: unknown) {
+  if (unit(dict(unwrap(raw)).alpha, 1) === 0) return
+  return channels(raw)
 }
 function color(raw: unknown) {
   const c = components(raw)
@@ -80,31 +83,50 @@ function hoverTone(raw: unknown) {
       .padStart(2, '0')
   )
 }
+// Swift encodes raw enums as strings and associated values by case.
+function enumCase(raw: unknown) {
+  const value = unwrap(raw)
+  if (typeof value === 'string') return value
+  const obj = dict(value)
+  const keys = Object.keys(obj)
+  if (keys.length !== 1) return
+  return keys[0] === 'rawValue' ? string(obj.rawValue) : keys[0]
+}
+function appearance(raw: unknown) {
+  const mode = enumCase(raw)
+  return mode === 'light' || mode === 'dark' ? mode : undefined
+}
+
 function readFill(raw: unknown): ThemeFill | undefined {
   const root = dict(unwrap(raw))
   const style = dict(unwrap(dict(root.style).color))
   const gradient = style.blendedGradient ?? root.blendedGradient
   const single = style.blendedSingleColor ?? root.blendedSingleColor
-  const value = dict(unwrap(gradient ?? single))
+  const basic = style.basicColor ?? root.basicColor
+  const plain = gradient == null && single == null && basic != null
+  const value = dict(unwrap(gradient ?? single ?? basic))
   const extended = (gradient ? [...list(value.baseColors), ...list(value.overlayColors)] : [value.color])
-    .map(components)
+    .map(plain ? channels : components)
     .filter((v): v is RGB => !!v)
     .slice(0, 3)
   const colors = extended.map(hexColor)
   if (!colors.length) return
-  const wheel = string(value.wheel) || Object.keys(dict(value.wheel))[0]
-  const modifiers = dict(value.modifiers)
-  const content = root.contentOverBackgroundAppearance
+  const wheel = enumCase(value.wheel)
+  const modifiers = plain ? {} : dict(unwrap(value.modifiers))
+  const overlay = spaceTexture(enumCase(modifiers.overlay))
+  const material = enumCase(value.translucencyStyle)
+  const alpha = unit(dict(unwrap(value.color)).alpha, 1)
   return {
     colors,
     extended,
     wheel: wheel === 'complimentary' || wheel === 'complementary' ? 'opposite' : 'analogous',
     angle: 135,
-    intensity: unit(modifiers.intensityFactor, 0.8),
+    ...(plain && { basicColor: true }),
+    intensity: plain ? alpha : unit(modifiers.intensityFactor, 0.8),
     grain: unit(modifiers.noiseFactor, 0),
-    ...(spaceTexture(modifiers.overlay) && { overlay: spaceTexture(modifiers.overlay) }),
-    material: value.translucencyStyle === 'light' ? 'light' : 'dark',
-    contentAppearance: content === 'dark' || content === 'light' ? content : undefined,
+    ...(overlay && { overlay }),
+    material: material === 'light' || material === 'auto' ? material : 'dark',
+    contentAppearance: appearance(root.contentOverBackgroundAppearance),
     vibrant: typeof root.isVibrant === 'boolean' ? root.isVibrant : undefined,
     accent: paletteAccent(colors[0], extended[0]),
   }
@@ -124,7 +146,7 @@ function semanticPair(raw: unknown, local = false): Theme['semantic'] {
         const contents = readRGBA(value)
         if (contents) tones[key] = contents
       } else {
-        const c = components(value)
+        const c = channels(value)
         if (c) tones[key] = [...c, unit(dict(unwrap(value)).alpha, 1)]
       }
     }
@@ -134,12 +156,14 @@ function semanticPair(raw: unknown, local = false): Theme['semantic'] {
 }
 
 export function readArcTheme(raw: unknown): Theme | undefined {
-  const window = dict(raw)
-  const background = dict(window.background)
+  const window = dict(unwrap(raw))
+  const background = dict(unwrap(window.background))
+  const mode = unwrap(window.windowAppearance)
   const auto = dict(unwrap(background.appearanceBased))
   const light = readFill(auto.light)
   const darkFill = readFill(auto.dark)
-  const fill = readFill(background.single) ?? light ?? darkFill ?? readFill(window)
+  const fill =
+    readFill(background.single) ?? light ?? darkFill ?? readFill(background) ?? readFill(window)
   if (!fill) return
   const palette = dict(unwrap(window.primaryColorPalette))
   const semantic = dict(unwrap(window.semanticColorPalette))
@@ -157,7 +181,7 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   const tintedLight = color(palette.tintedLight)
   return {
     ...fill,
-    appearance: 'auto',
+    appearance: appearance(dict(mode).single ?? mode) ?? 'auto',
     darkFill: light ? darkFill : undefined,
     semantic: semanticPair(semantic),
     palette:
@@ -215,16 +239,18 @@ function localFill(raw: unknown): ThemeFill | undefined {
       ? colors.map((color, i) => matchingRGB(color, rawChannels[i]))
       : undefined
   const { angle, wheel, material, vibrant, contentAppearance } = root
+  const plain = colors.length === 1 && root.basicColor === true
   return {
     colors,
     ...(extended?.every((c): c is RGB => !!c) && { extended }),
     accent: hex(root.accent) ?? paletteAccent(colors[0] ?? '#1f2aff', extended?.[0]),
     angle: typeof angle === 'number' && Number.isFinite(angle) ? angle % 360 : 135,
-    intensity: unit(root.intensity, 0.8),
+    ...(plain && { basicColor: true }),
+    intensity: unit(root.intensity, plain ? 1 : 0.8),
     grain: unit(root.grain, 0),
     ...(spaceTexture(root.overlay) && { overlay: spaceTexture(root.overlay) }),
     wheel: wheel === 'opposite' || wheel === 'analogous' ? wheel : undefined,
-    material: material === 'light' || material === 'dark' ? material : undefined,
+    material: material === 'light' || material === 'dark' || material === 'auto' ? material : undefined,
     contentAppearance:
       contentAppearance === 'light' || contentAppearance === 'dark' ? contentAppearance : undefined,
     vibrant: typeof vibrant === 'boolean' ? vibrant : undefined,

@@ -17,6 +17,8 @@ test('the pad centers its controls, commits on dismissal and opens empty after r
   await p.getByLabel('Preset 7').click()
   await expect(p.getByLabel('Add color')).toBeDisabled()
   await p.getByRole('button', { name: 'Dark', exact: true }).click()
+  await expect(p.locator('.pad-grid')).toHaveCSS('opacity', '0.36')
+  await expect(p.locator('.pad-grid')).toHaveCSS('mask-image', /texture-pad/)
   await d.snap(info.outputPath('theme-dark.png'))
   const pad = (await p.locator('.pad').boundingBox())!
   const grey = (await p.getByLabel('Adjust color 1').boundingBox())!
@@ -31,6 +33,10 @@ test('the pad centers its controls, commits on dismissal and opens empty after r
   await p.getByLabel('Remove color').click()
   await expect(p.locator('.dot-sheet')).toContainText('Tap to pick a color for this space')
   expect((await d.snapshot()).spaces[0].theme.colors).toHaveLength(3)
+  await p.getByRole('button', { name: 'Light', exact: true }).click()
+  await expect(p.locator('.pad-grid')).toHaveCSS('opacity', '0.28')
+  await d.snap(info.outputPath('theme-pad-light.png'))
+  await p.getByRole('button', { name: 'Dark', exact: true }).click()
   await p.keyboard.press('Escape')
   await expect(p.locator('.theme-editor')).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].theme.colors).toEqual([])
@@ -222,7 +228,7 @@ test('an imported default has an empty pad in either appearance and Undo recover
   await page.getByLabel('Preset 3').click()
   await expect(wave).toHaveAttribute('aria-valuenow', '80')
   await expect(grain).toHaveAttribute('aria-valuenow', '100')
-  await expect(texture).toHaveAttribute('data-texture', 'denim')
+  await expect(texture).toHaveAttribute('data-texture', 'sand')
   await page.getByLabel('Remove color').click()
   await page.keyboard.press('Escape')
   await expect(page.locator('.theme-editor')).toHaveCount(0)

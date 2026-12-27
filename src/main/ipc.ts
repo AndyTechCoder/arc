@@ -38,7 +38,7 @@ import { browserInfo } from './browserInfo'
 import { showEssential } from './essential'
 import { openManager, openSettingsManager, closeManager } from './savedDataWindow'
 import { actOnBuild, noticeFor, syncUpdateChecks } from './updateNotices'
-import { checkForUpdates, buildVersion } from './updates'
+import { buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { pageRegion } from './paint'
 import { sampleToolbar } from './toolbarSample'
@@ -213,6 +213,7 @@ export function serveIPC(
   registerLittle: (value: boolean) => boolean,
   syncLittleShortcut: () => void,
   applyAppearance: (value: import('../shared/types').Appearance) => void,
+  showUpdates: () => void,
 ) {
   allowDisplayRequests()
   const handlers: Handlers = {
@@ -425,9 +426,7 @@ export function serveIPC(
           })
           break
         case 'checkUpdates':
-          checkForUpdates(ctx.store.data.settings.icon, (url) =>
-            send(main(), 'link', { where: 'foreground', url }),
-          )
+          showUpdates()
           break
         case 'defaultBrowser':
           if (app.isPackaged) {

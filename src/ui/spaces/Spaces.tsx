@@ -8,8 +8,7 @@ import {
   renameSpace,
   spaceIntoFolder,
 } from '../../shared/workspace'
-import { themeValues } from '../../shared/themes'
-import type { ID, Space } from '../../shared/types'
+import type { ID } from '../../shared/types'
 import {
   dismiss,
   get,
@@ -24,20 +23,8 @@ import {
 import { canCloseTabs } from '../browser/navigation'
 import { Keys, Modal } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
-import { SymbolMark } from '../common/SymbolMark'
+import { SpaceSwatch } from './SpaceSwatch'
 export { ChooseIcon } from './IconPicker'
-
-export function SpaceBadge({ space }: { space: Space }) {
-  const dark = useUI((s) => s.dark)
-  return (
-    <div
-      className="space-badge"
-      style={{ background: themeValues(space.theme, dark).style['--gradient'] }}
-    >
-      {space.icon ? <SymbolMark icon={space.icon} size={25} /> : <span>{space.name[0]}</span>}
-    </div>
-  )
-}
 
 export function moveSpaceAt(id: ID, to: number) {
   organize('Move Space', (s) => {
@@ -175,7 +162,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
     <Modal className="change-profile" label={creating ? 'New Profile' : 'Change Profile'}>
       <form onSubmit={finish}>
         <div className="profile-badge">
-          <SpaceBadge space={space} />
+          <SpaceSwatch className="space-badge" space={space} theme={space.theme} size={25} />
           <i>{profile?.icon || '🙂'}</i>
         </div>
         <h2>

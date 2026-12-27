@@ -330,10 +330,8 @@ export function App() {
           {drafting && (
             <div
               aria-hidden
-              className="swipe-color draft-shade"
-              style={{
-                background: themeValues(space.theme, appearanceDark, environment).style['--gradient'],
-              }}
+              className="swipe-color draft-shade space-preview"
+              style={themeValues(space.theme, appearanceDark, environment).style as CSSProperties}
             />
           )}
           {blend && <SpaceBlend key={space.id} {...blend} />}

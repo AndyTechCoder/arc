@@ -276,7 +276,17 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
               windowTheme: {
                 background: {
                   single: {
-                    _0: { style: { color: { _0: { blendedSingleColor: { _0: { color } } } } } },
+                    _0: {
+                      style: {
+                        color: {
+                          _0: {
+                            blendedSingleColor: {
+                              _0: { color, modifiers: { overlay: 'denim', noiseFactor: 0.62 } },
+                            },
+                          },
+                        },
+                      },
+                    },
                   },
                 },
               },
@@ -316,6 +326,15 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
   await expect(preview.getByRole('checkbox', { name: 'Research' })).toBeChecked()
   await expect(preview.getByRole('checkbox', { name: 'Little Arc' })).toHaveCount(0)
   await expect(preview.locator('[data-symbol="book"]')).toBeVisible()
+  const badge = preview
+    .locator('.import-space')
+    .filter({ has: preview.page().locator('[data-symbol="book"]') })
+  expect(
+    await badge.evaluate((el) => {
+      const css = getComputedStyle(el, '::before')
+      return [css.backgroundImage.includes('texture-denim'), css.opacity, css.mixBlendMode]
+    }),
+  ).toEqual([true, '0.62', 'multiply'])
   await d.snap(info.outputPath('import-spaces.png'))
   await preview.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(p.locator('.space-name')).toHaveText('Research')

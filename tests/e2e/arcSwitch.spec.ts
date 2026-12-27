@@ -2496,3 +2496,119 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await d.ready('Hotel de Russie')
   expect(await d.guest('location.href')).toBe(address)
 })
+
+test('a plain Arc Space keeps its unblended color from the switch preview through slider undo and restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Older Arc')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const theme = {
+    background: {
+      single: {
+        _0: {
+          style: {
+            color: {
+              _0: {
+                basicColor: {
+                  _0: {
+                    color: { colorSpace: 'extendedSRGB', red: 0.125, green: 0.5, blue: 0.75, alpha: 1 },
+                  },
+                },
+              },
+            },
+          },
+          isVibrant: false,
+        },
+      },
+    },
+    windowAppearance: { single: { _0: 'light' } },
+  }
+  const source = JSON.parse(await readFile(file, 'utf8'))
+  const spaces = source.sidebar.containers[1].spaces
+  spaces.find((s: { title?: string }) => s.title === 'Fieldwork').customInfo.windowTheme = theme
+  spaces.find((s: { title?: string }) => s.title === 'Client work').customInfo.windowTheme = {
+    background: {
+      single: {
+        _0: {
+          blendedSingleColor: {
+            color: { red: 0.1, green: 0.2, blue: 0.3 },
+            modifiers: { noiseFactor: 0.72, overlay: 'sand' },
+          },
+        },
+      },
+    },
+  }
+  const original = JSON.stringify(source)
+  await writeFile(file, original)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const preview = modal(d)
+    .locator('.switch-space')
+    .filter({ hasText: 'Fieldwork' })
+    .locator('.switch-swatch')
+  await expect(preview).toHaveCSS('background-image', /color\(srgb 0\.125 0\.5 0\.75\)/)
+  const swatch = modal(d)
+    .locator('.switch-space')
+    .filter({ hasText: 'Client work' })
+    .locator('.switch-swatch')
+  const texture = (el: Element) => {
+    const css = getComputedStyle(el, '::before')
+    return [
+      css.opacity,
+      css.mixBlendMode,
+      css.filter,
+      css.backgroundImage.includes('texture-sand'),
+      css.pointerEvents,
+    ]
+  }
+  const sand = ['0.72', 'screen', 'invert(1)', true, 'none']
+  expect(await swatch.evaluate(texture)).toEqual(sand)
+  expect((await preview.evaluate(texture))[0]).toBe('0')
+  await d.snap(info.outputPath('switch-basic-color.png'))
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  const current = () =>
+    d.page.locator('.app').evaluate((node) => {
+      const css = getComputedStyle(node)
+      return [css.getPropertyValue('--base').trim(), Number(css.getPropertyValue('--window-opacity'))]
+    })
+  const paint = ['color(srgb 0.125 0.5 0.75)', 1]
+  await expect.poll(current).toEqual(paint)
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  const intensity = p.getByRole('slider', { name: 'Intensity' })
+  await expect(intensity).toHaveAttribute('aria-valuenow', '100')
+  await intensity.hover()
+  await p.mouse.wheel(0, 6)
+  await expect(intensity).toHaveAttribute('aria-valuenow', '99')
+  await expect.poll(async () => (await current())[1]).toBeCloseTo(1 - 0.01 * 0.315, 5)
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect.poll(current).toEqual(paint)
+  await p.getByLabel('Preset 7', { exact: true }).click()
+  await expect.poll(current).not.toEqual(paint)
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect.poll(current).toEqual(paint)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  await d.restart()
+  await expect.poll(current).toEqual(paint)
+  expect((await d.snapshot()).spaces[0].theme).toMatchObject({
+    basicColor: true,
+    appearance: 'light',
+    intensity: 1,
+  })
+  await d.page.getByRole('button', { name: 'Library', exact: true }).click()
+  await d.page.locator('.library-rail').getByRole('button', { name: 'Spaces', exact: true }).click()
+  const card = d.page.locator('.manager-card[aria-label="Client work Space"]')
+  await expect(card).toBeVisible()
+  expect(await card.evaluate(texture)).toEqual(sand)
+  await d.snap(info.outputPath('spaces-sand-card.png'))
+  expect(await readFile(file, 'utf8')).toBe(original)
+})

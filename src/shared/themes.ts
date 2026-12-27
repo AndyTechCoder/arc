@@ -39,22 +39,25 @@ export const THEMES = {
 export const themeList = Object.values(THEMES)
 
 export function spaceTexture(value: unknown) {
-  if (value === 'denim' || value === 'tweed' || value === 'grain') return value
+  if (value === 'denim' || value === 'tweed' || value === 'grain' || value === 'sand') return value
   return undefined
 }
 
 export function nextTexture(value: ThemeFill['overlay']) {
-  return value === 'denim' ? 'tweed' : value === 'tweed' ? 'grain' : 'denim'
+  const textures = ['grain', 'sand', 'denim', 'tweed'] as const
+  return textures[(textures.indexOf(value ?? 'grain') + 1) % textures.length]
 }
 
 export function textureStyle(value: ThemeFill['overlay']) {
   switch (value) {
+    case 'sand':
+      return 'var(--sand-image)'
     case 'denim':
       return 'var(--denim-image)'
     case 'tweed':
       return 'var(--tweed-image)'
     default:
-      return 'var(--grain-image)'
+      return 'var(--space-grain-image)'
   }
 }
 
@@ -203,10 +206,13 @@ export function themeStops(source: Theme, isDark: boolean) {
   const theme =
     dark && source.darkFill
       ? {
-          ...source,
+          // Only the appearance and palettes belong to the whole window.
+          // Missing optional dark fields must stay absent after a restart.
           ...source.darkFill,
-          extended: source.darkFill.extended,
-          overlay: source.darkFill.overlay,
+          appearance: source.appearance,
+          darkFill: source.darkFill,
+          palette: source.palette,
+          semantic: source.semantic,
         }
       : source
   const empty = !theme.colors.length || defaultPair(source)
@@ -223,11 +229,17 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const keys = raw.map((hex, i) => precision[i] ?? components(hex))
   // A black swatch from the editor still uses light glass. Only the
   // content appearance controls which side of the ink palette it uses.
-  const mode = theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw))
-  const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
+  const mode =
+    theme.material === 'auto'
+      ? dark
+        ? 'dark'
+        : 'light'
+      : (theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw)))
+  const basic = theme.basicColor === true && raw.length === 1
+  const preset = !basic && !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
   const base = empty ? flat(dark ? 94 : 241) : glass
-  const alpha = solidAlpha(theme.intensity)
+  const alpha = basic ? theme.intensity : solidAlpha(theme.intensity)
   // Keep the launch palettes' illustrated stops. Custom picks, including
   // pale colors on Dark, retain their own hue in either appearance.
   const samples = keys.map((c) => materialChannels(c, alpha, base, 127.5))
@@ -312,9 +324,9 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--key': displayColor(raw[0], precision[0]),
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--space-texture': textureStyle(theme.overlay),
-      '--space-texture-filter':
-        lightInk && (theme.overlay === 'denim' || theme.overlay === 'tweed') ? 'invert(1)' : 'none',
-      '--grain': theme.grain * (theme.overlay === 'denim' || theme.overlay === 'tweed' ? 1 : 0.35),
+      '--space-texture-filter': lightInk ? 'invert(1)' : 'none',
+      '--space-texture-blend': lightInk ? 'screen' : 'multiply',
+      '--grain': theme.grain,
       '--tone-deep': toneColor(tones, 'shadedDark'),
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),

@@ -1123,7 +1123,7 @@ The **Arc preferences** review lists recognized positions. After the switch a fl
 
 ### Space textures and the theme editor
 
-Arc 1.178.2 names the dial button **Cycle noise texture** and the three materials Grain, Denim and Tweed. The [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) mention haptics in the theme picker. The 100- and 200-pixel fabric samples in the window theme resources provide scale, contrast and spacing measurements. The two Denim samples average 214.6 on a 0–255 scale with standard deviations of 8.56 and 12.58. The Tweed samples average 180 with standard deviations of 9.16 and 11.74. The generated tiles use original periodic weaves with these tonal ranges. Individual fibers will differ. A single grain setting controls the blend, and the light and dark halves can retain different textures during import.
+Arc 1.178.2 names the dial button **Cycle noise texture**. The first implementation offered Grain, Denim and Tweed. Support for Sand arrived in 0.48.0. The [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) mention haptics in the theme picker. The 100- and 200-pixel fabric samples in the window theme resources provide scale, contrast and spacing measurements. The two Denim samples average 214.6 on a 0–255 scale with standard deviations of 8.56 and 12.58. The Tweed samples average 180 with standard deviations of 9.16 and 11.74. The generated tiles use original periodic weaves with these tonal ranges. Individual fibers will differ. A single grain setting controls the blend, and the light and dark halves can retain different textures during import.
 
 In the [recording of the theme editor](https://github.com/VictorKildahl/cra/issues/942), the intensity track is 224 × 15 pt. At rest the crests begin near x = 70, 108, 146 and 184 in the 400 × 602 crop. The waveform spans 209 pt inside the rounded ends. The thumb scales to 1.1 on hover. The [control measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#theme-editor-the-slider-and-the-dial-arc-11731-18-nov-2026) indicate two haptic intervals. Assigning tenths to intensity and fifths to grain is an estimate. A physical Mac trackpad is needed to compare the feel. The implementation uses AppKit's generic feedback and coalesces rapid crossings.
 
@@ -2306,3 +2306,31 @@ On the same Mac, hide an image and a folder in Arc before switching. Verify the 
 The five targets sit at 30, 91, 149, 207 and 268 pt in a 298 pt sidebar. The 16 pt placeholder has a 6 pt continuous corner. At 2× its area at full opacity is equivalent to 238 pt², compared with 237 in [the reference](https://github.com/crabrowser/cra/pull/2764).
 
 Run the folded transport test on a large virtual desktop with `ARC_TEST_RETINA=1` and `ARC_TYPE_SAMPLES=1`. Compare the full window capture to the later cropped sample. On Linux, switching a running browser to 2× via the DevTools protocol alone retained some rounding to the original 1× grid.
+
+### 0.48.0 · Sand texture
+
+Arc 1.178.2 lists four WindowTheme overlays and includes a SandKnob in the Space editor. The [theme study](https://github.com/cyang2020/brk/blob/3af312e171ddf6f19fa4ae9ca349aa44626945a5/docs/arc-anatomy/visual-and-copy.md) also distinguishes the two sets of assets. The dial follows the case order Grain, Sand, Denim, Tweed. That order is inferred.
+
+The 100 and 200 pixel Sand samples for the Metal renderer have mean brightness 167.24 and 167.25 on a 0–255 scale. Their standard deviations are 41.33 and 52.81. Neighboring pixels correlate at about 0.20 and 0.55 respectively. The [generated tiles](../scripts/space-textures.mjs) use a periodic noise field with the same contrast and grain scale. Individual speckles differ.
+
+The [texture test](../tests/e2e/themeTexture.spec.ts) changes the live window and knob together, checks Undo and Redo and reopens the editor after a restart. Separate overlays survive in the light and dark halves of a saved theme.
+
+### 0.48.0 · Older Space colors
+
+Arc 1.178.2 describes three background colors in `WindowTheme.Background.Style.ColorType`. The [model notes](https://github.com/cyang2020/brk/blob/3af312e171ddf6f19fa4ae9ca349aa44626945a5/docs/arc-anatomy/model-and-shortcuts.md) and [plain background example](https://github.com/ardia-browser/ardia/blob/8fe3045f831e64d2f50746f948609695bae2a1d9/packages/import/fixtures/arc-themes/basic-appearance.json) show the nesting. Only the two blended forms carry noise and intensity modifiers. An older `basicColor` keeps its own alpha, including the endpoints. The intensity wave adjusts it linearly while it remains a plain color. Choosing a new swatch returns to the editor’s blended range. The mapping for partially transparent plain colors is inferred.
+
+The [import tests](../tests/unit/arcFormat.test.ts) separate a fixed window appearance from the appearance of text over the background. Automatic pairs retain independent colors, overlays, materials and text after serialization. The [switch test](../tests/e2e/arcSwitch.spec.ts) checks the preview, changes an opaque color by one percent, undoes the change, tries a new swatch, undoes again and reopens the browser.
+
+### 0.48.0 · Grain and Space previews
+
+The 100 and 200 pixel Grain tiles in the 1.178.2 window theme catalog have alpha 66 throughout. The mean premultiplied channel values range from 48.28 to 48.70. Standard deviations average 9.74 at 1× and 13.89 at 2×. Neighboring colors correlate at approximately 0.09 across and 0.15 down at 1×, then 0.39 on both axes at 2×. I used the [DeepMap2 format notes and decoder](https://github.com/blacktop/ipsw/blob/5dafab6f85d51f0265f07c6aab2dd9decd1d908d/pkg/car/deepmap2/decode.go) to interpret the sample values. The [texture generator](../scripts/space-textures.mjs) builds new, independent color fields from these aggregate measurements.
+
+The editor's dial is a separate 56 pt monochrome pattern with a lighter top and half opacity. In [the blue and orange example](https://github.com/crabrowser/cra/issues/1330) the middle 36 pt of the dial averages RGB (58, 54, 52) on a (42, 37, 33) panel at roughly 60% grain. The disc uses its own shading and noise. The exact lighting and the blend over each desktop remain estimates.
+
+The Switch from Arc preview, sidebar file import, Profile badge, New Space and Library now share the window’s texture and blending direction. [Switch](../tests/e2e/arcSwitch.spec.ts), [import](../tests/e2e/library.spec.ts) and [Library](../tests/e2e/themePanel.spec.ts) tests check individual swatches, live edits and undo on neighboring cards.
+
+### 0.48.0 · Color picker dots
+
+The dotted sheet covers 340 pt. The editor’s source grid measures 400 × 401 at 1× and 799 × 801 at 2×. [Light and Dark](https://github.com/crabrowser/cra/issues/1214) show 80 periods per axis. The first centers are about 1.8 pt from the left and 1.3 pt down. The slight difference in pitch between axes accumulates to less than one point by the last row.
+
+Across a 102 × 136 pixel patch in the 2× Light example, each dot darkens the pad by an average of 2.00 levels over its full cell. The [dark green example](https://github.com/crabrowser/cra/issues/1293) adds 2.30 levels over a base of 42. This implies 28% black and 36% white at 3% coverage. The [mask](../scripts/space-textures.mjs) samples a mathematical circle at each density. [The editor test](../tests/e2e/theme.spec.ts) switches modes and checks the dot opacity alongside the button positions.

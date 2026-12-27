@@ -39,6 +39,8 @@
   --muted: #777780;
   --blue: #3c45fb;
   --panel-rgb: 0 0 0;
+  --space-grain-image: image-set(url('./texture-grain.png') 1x, url('./texture-grain@2x.png') 2x);
+  --sand-image: image-set(url('./texture-sand.png') 1x, url('./texture-sand@2x.png') 2x);
   --denim-image: image-set(url('./texture-denim.png') 1x, url('./texture-denim@2x.png') 2x);
   --tweed-image: image-set(url('./texture-tweed.png') 1x, url('./texture-tweed@2x.png') 2x);
   --grain-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 150 150' width='150' height='150' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.91' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.9' d='M0 0h150v150H0z'/%3E%3C/svg%3E");
@@ -152,8 +154,20 @@ a {
   --tile-fill: rgb(var(--rgb)/0.045);
   --tile-hover: rgb(var(--rgb)/0.09);
 }
+.space-preview {
+  isolation: isolate;
+  background: var(--gradient);
+  color: var(--ink);
+}
+:where(.space-preview) {
+  position: relative;
+}
+.space-preview::before {
+  border-radius: inherit;
+}
 .app::before,
-.app::after {
+.app::after,
+.space-preview::before {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -164,11 +178,12 @@ a {
   background: var(--old-gradient, var(--gradient));
   opacity: 0;
 }
-.app::after {
+.app::after,
+.space-preview::before {
   background: var(--space-texture, var(--grain-image));
   filter: var(--space-texture-filter, none);
   opacity: var(--grain);
-  mix-blend-mode: multiply;
+  mix-blend-mode: var(--space-texture-blend, multiply);
 }
 .app.mac {
   background: linear-gradient(transparent, transparent);
@@ -201,9 +216,6 @@ a {
      window material. Focused Favorites have a slightly quieter fill. */
   --tile-fill: rgb(255 255 255 / 0.1);
   --active-fill: var(--tile-fill);
-}
-.app.light-ink::after {
-  mix-blend-mode: screen;
 }
 .truncate {
   overflow: hidden;
