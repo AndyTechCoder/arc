@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check typed application links and native sidebar text at both scales
+      - name: Verify Mac extension notifications and mail drafts stay with the selected Profile
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test sidebarDetails.spec.ts externalLinks.spec.ts protocolHandlers.spec.ts -g 'the narrow sidebar|the last Space fills|typed app address|Unrecognized app addresses|typed web protocol' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test extensionNotifications.spec.ts externalLinks.spec.ts protocolHandlers.spec.ts spaceMenu.spec.ts -g 'reminders|notification permission|notification map|notification id|notification switch|notification promises|updates preserve|typed app address|Unrecognized app addresses|typed web protocol|typed mail|Always open still|iconless Space names' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

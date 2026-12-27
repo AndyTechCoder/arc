@@ -16,21 +16,38 @@ test('A typed app address is never a search, a host with a port or a remembered 
     'spotify:track:sample',
     'todoist://',
     'unrecognized://open?item=12',
+    'unrecognized:item',
+    'custom+notes:/entry/1234',
+    'calendar:private?day=1',
+    'x-example:launch#test',
+    'NOTES:example',
+    'app:local@localhost',
+    'com.example.editor:read?file=sample',
     'web+local:private',
     'webcal://example.test/events',
     'ssh://fake@host.invalid',
     'mailto:user@example.test?attach=file:///tmp/note',
   ]) {
     assert.equal(suggestionText(input), false, input)
-    assert.equal(navigateTo(input,profile),null,input)
-    assert.equal(asAddress(input),null,input)
+    assert.equal(navigateTo(input, profile), null, input)
+    assert.equal(asAddress(input), null, input)
     const rows = matches({
-      data, space: data.spaces[0], input, mode: 'new', history: [],
-      suggestions: ['a stale suggestion'], recent: [], actionsOnly: false,
+      data,
+      space: data.spaces[0],
+      input,
+      mode: 'new',
+      history: [],
+      suggestions: ['a stale suggestion'],
+      recent: [],
+      actionsOnly: false,
     })
-    assert.deepEqual(rows.map(row => row.kind),['protocol'],input)
-    assert.equal(resultKey(rows[0]),'')
-    assert.doesNotMatch(JSON.stringify(rows),/private|fake|user@|localhost|attach|1234/)
+    assert.deepEqual(
+      rows.map((row) => row.kind),
+      ['protocol'],
+      input,
+    )
+    assert.equal(resultKey(rows[0]), '')
+    assert.doesNotMatch(JSON.stringify(rows), /private|fake|user@|localhost|attach|1234/)
   }
 })
 test('Bare host ports and search-engine operators keep their meaning', () => {
@@ -38,40 +55,76 @@ test('Bare host ports and search-engine operators keep their meaning', () => {
   assert.equal(navigateTo('localhost:3000', profile), 'http://localhost:3000/')
   assert.equal(navigateTo('example.org:8080/path', profile), 'https://example.org:8080/path')
   assert.equal(navigateTo('printer:631/jobs', profile), 'http://printer:631/jobs')
-  for (const query of ['site:example.org','filetype:pdf local','before:2026-04-04','time: 7pm']) {
-    assert.equal(new URL(navigateTo(query,profile)!).searchParams.get('q'), query)
+  for (const query of [
+    'site:example.org',
+    'filetype:pdf local',
+    'before:2026-04-04',
+    'time: 7pm',
+    'intitle:sample',
+    'after:2020-12-01',
+    'inurl:search',
+    'lang:fr',
+  ]) {
+    assert.equal(new URL(navigateTo(query, profile)!).searchParams.get('q'), query)
   }
 })
 
 test('Only explicit recognized actions can reach a desktop application', () => {
   for (const link of [
-    'mailto:local@example.test?body=local%20text', 'tel:+12125551234',
-    'sms:1234?body=synthetic', 'facetime-audio:local@example.test',
-    'spotify:playlist:12345','musics://music.apple.com/artist/123',
-    'todoist://','todoist://today',
-  ]) assert.equal(typedApplication(link)?.href,link,link)
-  assert.equal(appLink('todoist://'),undefined)
-  for(const link of [
-    'todoist://addtask?content=test', 'todoist://evil.example', 'https://site.test','x-custom://action',
-    'file:///tmp/test','javascript:void(0)','web+map:local', 'mailto:test?attach=file:///tmp/note',
-    'mailto:test?cc=a%0D%0ABCC:b','tel:*12#','sms:1234?body=test&attachment=/tmp/item',
-    'spotify:execute:example','itms://other.invalid/app','ssh://user@localhost',
-    'tel:1234\\56','spotify:track:track%00','mailto:local@example.test?body=bad\u202e',
-  ]) assert.equal(typedApplication(link), undefined,link)
-  assert.equal(appAddress('site:example.org'),undefined)
+    'mailto:local@example.test?body=local%20text',
+    'tel:+12125551234',
+    'sms:1234?body=synthetic',
+    'facetime-audio:local@example.test',
+    'spotify:playlist:12345',
+    'musics://music.apple.com/artist/123',
+    'todoist://',
+    'todoist://today',
+  ])
+    assert.equal(typedApplication(link)?.href, link, link)
+  assert.equal(appLink('todoist://'), undefined)
+  for (const link of [
+    'todoist://addtask?content=test',
+    'todoist://evil.example',
+    'https://site.test',
+    'x-custom://action',
+    'file:///tmp/test',
+    'javascript:void(0)',
+    'web+map:local',
+    'mailto:test?attach=file:///tmp/note',
+    'mailto:test?cc=a%0D%0ABCC:b',
+    'tel:*12#',
+    'sms:1234?body=test&attachment=/tmp/item',
+    'spotify:execute:example',
+    'itms://other.invalid/app',
+    'ssh://user@localhost',
+    'tel:1234\\56',
+    'spotify:track:track%00',
+    'mailto:local@example.test?body=bad\u202e',
+  ])
+    assert.equal(typedApplication(link), undefined, link)
+  assert.equal(appAddress('site:example.org'), undefined)
 })
 
-test('A chosen web handler wins only in its own regular Profile',()=>{
-  const profile=createWorkspace().profiles[0]
-  const origin='https://mail.example.test'
-  const text='mailto:local@example.test?subject=private'
-  profile.sites[origin]={handlers:[{scheme:'mailto',state:'default',url:origin+'/compose?d=%s'}]}
-  assert.deepEqual(typedLink(profile,'browser',text),{
-    type:'web',target:'mail.example.test',label:'email',website:origin+'/compose?d='+encodeURIComponent(text),
+test('A chosen web handler wins only in its own regular Profile', () => {
+  const profile = createWorkspace().profiles[0]
+  const origin = 'https://mail.example.test'
+  const text = 'mailto:local@example.test?subject=private'
+  profile.sites[origin] = {
+    handlers: [{ scheme: 'mailto', state: 'default', url: origin + '/compose?d=%s' }],
+  }
+  assert.deepEqual(typedLink(profile, 'browser', text), {
+    type: 'web',
+    target: 'mail.example.test',
+    label: 'email',
+    website: origin + '/compose?d=' + encodeURIComponent(text),
   })
-  for(const mode of ['little','incognito'] as const)assert.equal(typedLink(profile,mode,text)?.type,'native')
-  assert.equal(typedLink(profile,'browser','mailto:local@example.test?attach=file:///tmp/test')?.type,'unsupported')
-  assert.equal(typedLink(createWorkspace().profiles[0],'browser',text)?.type,'native')
-  profile.blockProtocolHandlers=true
-  assert.equal(typedLink(profile,'browser',text)?.type,'native')
+  for (const mode of ['little', 'incognito'] as const)
+    assert.equal(typedLink(profile, mode, text)?.type, 'native')
+  assert.equal(
+    typedLink(profile, 'browser', 'mailto:local@example.test?attach=file:///tmp/test')?.type,
+    'unsupported',
+  )
+  assert.equal(typedLink(createWorkspace().profiles[0], 'browser', text)?.type, 'native')
+  profile.blockProtocolHandlers = true
+  assert.equal(typedLink(profile, 'browser', text)?.type, 'native')
 })

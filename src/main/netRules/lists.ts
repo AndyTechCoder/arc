@@ -1,13 +1,5 @@
-import {
-  constants,
-  closeSync,
-  fstatSync,
-  lstatSync,
-  openSync,
-  readFileSync,
-  realpathSync,
-} from 'node:fs'
-import { join, resolve } from 'node:path'
+import { resolve } from 'node:path'
+import { extensionFile } from '../extensionFile'
 import { record, RequestRules, type Decision, type Request } from './match'
 import type { PublicFiles } from './publicFiles'
 import type { FramePolicy } from './policy'
@@ -29,30 +21,12 @@ const maxFile = 32 * 1024 * 1024
 // package or Chromium's fixed dynamic rules file in this Profile. Never
 // accept a file name or a directory from a renderer.
 export function readRules(directory: string, relative: string) {
-  const parts = relative.split('/')
-  if (parts.length > 32 || parts.some((p) => !p || p === '.' || p === '..' || /[\x00-\x1f\\:]/.test(p)))
-    return
+  const bytes = extensionFile(directory, relative, maxFile)
+  if (!bytes) return
   try {
-    let path = realpathSync(directory)
-    for (const part of parts) {
-      path = join(path, part)
-      if (lstatSync(path).isSymbolicLink()) return
-    }
-    const before = lstatSync(path, { bigint: true })
-    if (!before.isFile() || before.nlink !== 1n || before.size > maxFile || realpathSync(path) !== path)
-      return
-    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    try {
-      const now = fstatSync(fd, { bigint: true })
-      if (!now.isFile() || now.dev !== before.dev || now.ino !== before.ino || now.size !== before.size)
-        return
-      const value: unknown = JSON.parse(readFileSync(fd, 'utf8').replace(/^\uFEFF/, ''))
-      return Array.isArray(value) ? value : undefined
-    } finally {
-      closeSync(fd)
-    }
+    const value: unknown = JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''))
+    return Array.isArray(value) ? value : undefined
   } catch {
-    // Most packages do not have a dynamic list. Invalid resources stay inert.
     return undefined
   }
 }

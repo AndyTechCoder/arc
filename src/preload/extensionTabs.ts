@@ -11,6 +11,8 @@ type Signal = (receive: Listener) => () => void
 function install(api: {
   frame: (details: unknown) => Promise<unknown>
   navigation: ReturnType<typeof navigationSignals>
+  notifications: Record<string, (...args: unknown[]) => Promise<unknown>>
+  notificationEvents: Record<string, Signal>
   networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
@@ -466,6 +468,26 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.notifications) {
+    if (manifest.permissions?.includes('notifications')) {
+      for (const [name, fn] of Object.entries(api.notifications)) {
+        Object.assign(chrome.notifications, {
+          [name]: (...args: unknown[]) => {
+            const callback = typeof args.at(-1) === 'function' ? (args.pop() as Listener) : undefined
+            return invoke(fn(...args), callback)
+          },
+        })
+      }
+      for (const [name, signal] of Object.entries(api.notificationEvents)) {
+        Object.assign(chrome.notifications, { [name]: event(signal) })
+      }
+    } else {
+      // The pinned host freezes the chrome namespace before our preload.
+      // Remove the ungranted methods from its existing module too.
+      for (const key of Object.keys(chrome.notifications))
+        Reflect.deleteProperty(chrome.notifications, key)
+    }
+  }
   if (manifest.permissions?.includes('tabGroups')) {
     const groups = api.groups
     const edit =
@@ -790,6 +812,19 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    notifications: Object.fromEntries(
+      ['create', 'update', 'clear', 'getAll', 'getPermissionLevel'].map((name) => [
+        name,
+        (...args: unknown[]) =>
+          ipcRenderer.invoke('crx-msg', extensionId, 'notifications.' + name, ...args),
+      ]),
+    ),
+    notificationEvents: Object.fromEntries(
+      ['onClicked', 'onButtonClicked', 'onClosed', 'onPermissionLevelChanged'].map((name) => [
+        name,
+        signal('notifications.' + name),
+      ]),
+    ),
     frame: (details: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
     navigation: navigationSignals(signal),

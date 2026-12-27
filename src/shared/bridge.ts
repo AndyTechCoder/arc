@@ -181,6 +181,7 @@ export interface ExtensionInfo {
   keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
+  notificationAccess?: boolean
   sessionsAccess?: boolean
   fontSettingsAccess?: boolean
   fontSettingCount?: number
@@ -449,7 +450,6 @@ export interface Requests {
   copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
-  openExternal: [string, void]
   openTypedLink: [string, 'opened' | 'cancel' | 'missing' | 'changed' | 'failed']
   bookmarks: [
     { profileId: ID; op: import('./bookmarks').BookmarkOperation },
@@ -616,6 +616,8 @@ export interface Requests {
         | 'grantBookmarkEdits'
         | 'revokeBookmarkEdits'
         | 'revokeBookmarks'
+        | 'grantNotifications'
+        | 'revokeNotifications'
         | 'grantTopSites'
         | 'revokeTopSites'
         | 'grantSessions'

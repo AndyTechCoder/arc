@@ -2,6 +2,7 @@ import { requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
+import { bindExtensionNotifications } from './extensionNotifications'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionBookmarks } from './extensionBookmarks'
@@ -104,6 +105,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   windowAPI.bind()
   bindTabAccess(ses)
   bindExtensionNavigation(ses)
+  bindExtensionNotifications(ses, library, profileId)
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindActionPopups(ses, profileId)
   bindExtensionMenus(ses, library, profileId)

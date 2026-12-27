@@ -141,10 +141,10 @@ test('iconless Space names move only for a pin disclosure or picker, and one dou
       r.selectNodeContents(el)
       return r.getBoundingClientRect().left
     })
-  // The standard-density Mac heading moves its ink a quarter point
-  // left. The icon slot still adds exactly 28 pt at both scales.
-  const inset =
-    process.platform === 'darwin' && (await p.evaluate(() => devicePixelRatio < 1.5)) ? 16.25 : 16.5
+  // Match the 11 pt leading edge plus the measured label inset.
+  // Revealing the icon slot adds exactly 28 pt at either density.
+  const mac1x = process.platform === 'darwin' && (await p.evaluate(() => devicePixelRatio < 1.5))
+  const inset = mac1x ? 16.0625 : 16.5
   await empty()
   await expect.poll(titleX).toBe(inset)
   await name.hover()

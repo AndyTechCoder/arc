@@ -92,6 +92,8 @@ In **Details → Site permissions**, see what the enabled extensions in this Pro
 
 Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
 
+To silence a reminder extension for just one Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
+
 For an extension with the `fontSettings` permission, **Manage Extensions → Details → Allow font settings** lets it list your installed fonts and change the default type in new tabs. Under **Customize fonts**, you can follow the link back to its controls. Turning off access restores the defaults you saved in that Profile.
 
 If an extension offers a compatible search engine, open **Manage Extensions → Details → Use as default search engine**. Check the recipient and confirm for this Profile. Turn the switch off to return to your earlier choice and keep using the extension. Choosing a replacement engine under **Settings → Profiles** asks to turn off the whole extension for that Profile.
