@@ -162,7 +162,9 @@ To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or clic
 
 Select **New Easel** or an existing board to keep a Capture with its source. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
 
-Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. With the canvas focused, V selects the pointer, I inserts an image, T adds text, O draws an ellipse, R draws a rectangle, A draws an arrow and P draws freehand. Right-click **Image** to see recent captures and more tools. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
+Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. Double-click empty paper and type to add text. Press Escape to dismiss an untouched example. Pinch in to zoom toward the pointer and out to keep the middle of the view steady.
+
+With the canvas focused, V selects the pointer, I inserts an image, T adds text, O draws an ellipse, R draws a rectangle, A draws an arrow and P draws freehand. Right-click **Image** to see recent captures and more tools. Drag a tab into the middle of the canvas to add a [link preview](docs/privacy.md#easels). Drag a handle to resize, hold ⌘ while moving to skip alignment guides or hold Space to pan. Right-click the canvas to switch between Vibrant and Chill. Choose **Share Easel** for an image or a web page.
 
 The packaged Mac app has an [AppleScript dictionary](docs/applescript.md) for windows, Spaces and tabs. JavaScript from Apple Events starts disabled.
 
