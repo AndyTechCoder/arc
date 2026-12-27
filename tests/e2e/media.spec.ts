@@ -43,7 +43,20 @@ test('the mini player follows real audio, site track handlers, pause, volume, an
   await audio.hover()
   await d.snap(info.outputPath('tab-speaker.png'))
   expect((await title.boundingBox())!.x).toBe(x)
-  expect((await audio.locator('svg').boundingBox())!.width).toBe(17.5)
+  const mark = audio.locator(':scope > [aria-hidden]')
+  await expect.poll(() => mark.boundingBox()).toMatchObject({ width: 17.5, height: 11.5 })
+  if (process.platform === 'darwin')
+    await expect(mark).toHaveAttribute('data-system-symbol', 'playerTabSound')
+  await audio.click()
+  await expect(audio).toHaveAccessibleName('Unmute Tab')
+  await expect.poll(() => mark.boundingBox()).toMatchObject({ width: 14.5, height: 13 })
+  if (process.platform === 'darwin')
+    await expect(mark).toHaveAttribute('data-system-symbol', 'playerTabMuted')
+  await d.snap(info.outputPath('tab-muted.png'))
+  expect((await title.boundingBox())!.x).toBe(x)
+  await audio.click()
+  await expect(audio).toHaveAccessibleName('Mute Tab')
+  expect((await title.boundingBox())!.x).toBe(x)
   await expect(audio).toHaveCSS('transition-duration', '0.1s, 0.1s')
   await start(d)
   await expect(card).toBeVisible()
@@ -63,6 +76,13 @@ test('the mini player follows real audio, site track handlers, pause, volume, an
   await card.getByLabel('Adjust Tab Volume').click()
   await expect.poll(() => card.boundingBox()).toEqual({ x: 8, y: 491.5, width: 212, height: 98.5 })
   const slider = card.getByRole('slider')
+  const volume = card.getByLabel('Adjust Tab Volume')
+  expect(
+    await volume.evaluate((el) => {
+      const hover = getComputedStyle(el, '::before')
+      return [hover.width, hover.height]
+    }),
+  ).toEqual(['24px', '23px'])
   await slider.press('Home')
   await expect.poll(() => read('document.querySelector("audio").volume')).toBe(0)
   await slider.press('End')
@@ -367,6 +387,10 @@ test('a simulated call shows capture controls only while its tracks are live', a
   const cam = card.getByLabel('Toggle Camera')
   await expect(mic).toBeDisabled()
   await expect(cam).toBeDisabled()
+  if (process.platform === 'darwin') {
+    await expect(mic.locator('[data-system-symbol="playerMicrophone"]')).toBeVisible()
+    await expect(cam.locator('[data-system-symbol="playerCamera"]')).toBeVisible()
+  }
   const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
   await read(`
     const session=navigator.mediaSession
@@ -389,6 +413,10 @@ test('a simulated call shows capture controls only while its tracks are live', a
   await cam.click()
   await expect(cam).toHaveAttribute('aria-pressed', 'false')
   expect(await read('call.getVideoTracks()[0].enabled')).toBe(false)
+  if (process.platform === 'darwin') {
+    await expect(mic.locator('[data-system-symbol="playerMicrophoneOff"]')).toBeVisible()
+    await expect(cam.locator('[data-system-symbol="playerCameraOff"]')).toBeVisible()
+  }
   await expect(dot).toBeVisible()
   await expect.poll(protectedIds).toContain(tab)
   await read(

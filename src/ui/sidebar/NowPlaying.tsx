@@ -29,23 +29,47 @@ export function Speaker({
   muted?: boolean
   sidebar?: boolean
 }) {
-  const width = sidebar ? 17.5 : 19
+  if (muted)
+    return (
+      <svg
+        width={sidebar ? 14.5 : 16}
+        height={sidebar ? 13 : 13.5}
+        viewBox="0 0 16 14"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth="1.45"
+        aria-hidden
+      >
+        <path d="M2.4 4.7H1.5Q.85 4.7.85 5.4V8.6Q.85 9.3 1.5 9.3H4L7.2 12Q8 12.7 8 11.55V9.7M5.65 3.28L7.2 2Q8 1.3 8 2.45V5.3" />
+        <path d="M1.9.9L14.2 13.1" />
+      </svg>
+    )
   return (
-    <svg width={width} height={(width * 13) / 19} viewBox="0 0 19 13" fill="currentColor" aria-hidden>
-      <path d="M.3 4.9Q.3 3.9 1.3 3.9H3.25L6.7 1.04Q8.1-.08 8.1 1.69V11.31Q8.1 13.08 6.7 11.96L3.25 9.1H1.3Q.3 9.1.3 8.1Z" />
-      <g fill="none" stroke="currentColor" strokeWidth={sidebar ? 1.68 : 1.47} strokeLinecap="round">
-        {muted ? (
-          <path d={sidebar ? 'M11 3.6L16.8 9.4M11 9.4L16.8 3.6' : 'M11 4L16 9M11 9L16 4'} />
-        ) : (
-          volume > 0 && (
-            <>
-              <path d="M10.35 4.64Q11.36 6.5 10.35 8.36" />
-              {volume >= 0.5 && <path d="M12.9 2.99Q15 6.5 12.9 10.01" />}
-              {volume >= 0.75 && <path d="M15.45 1.12Q18.8 6.49 15.45 11.88" />}
-            </>
-          )
-        )}
-      </g>
+    <svg
+      width={sidebar ? 17.5 : 19}
+      height={sidebar ? 11.5 : 13}
+      viewBox="0 0 19 13"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={sidebar ? 1.55 : 1.47}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {sidebar ? (
+        <path d="M.8 4.95Q.8 4.3 1.5 4.3H3.5L6.9 1.4Q7.5.9 7.5 1.9V11.1Q7.5 12.1 6.9 11.6L3.5 8.7H1.5Q.8 8.7.8 8.05Z" />
+      ) : (
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M.3 4.9Q.3 3.9 1.3 3.9H3.25L6.7 1.04Q8.1-.08 8.1 1.69V11.31Q8.1 13.08 6.7 11.96L3.25 9.1H1.3Q.3 9.1.3 8.1Z"
+        />
+      )}
+      {volume > 0 && <path d="M10.35 4.64Q11.36 6.5 10.35 8.36" />}
+      {volume >= 0.5 && <path d="M12.9 2.99Q15 6.5 12.9 10.01" />}
+      {volume >= 0.75 && <path d="M15.45 1.12Q18.8 6.49 15.45 11.88" />}
     </svg>
   )
 }
@@ -169,7 +193,9 @@ function PlaybackButtons({
           data-tip={m.call.canMicrophone ? 'Toggle Microphone' : undefined}
           onClick={() => control(id, 'togglemicrophone')}
         >
-          <MicIcon size={16} />
+          <SystemSymbol name={m.call.microphone ? 'playerMicrophone' : 'playerMicrophoneOff'}>
+            <MicIcon size={16} />
+          </SystemSymbol>
         </IconButton>
         <IconButton
           label="Toggle Camera"
@@ -178,7 +204,9 @@ function PlaybackButtons({
           data-tip={m.call.canCamera ? 'Toggle Camera' : undefined}
           onClick={() => control(id, 'togglecamera')}
         >
-          <VideoIcon size={17} fill={m.call.camera ? 'currentColor' : 'none'} />
+          <SystemSymbol name={m.call.camera ? 'playerCamera' : 'playerCameraOff'}>
+            <VideoIcon size={17} fill={m.call.camera ? 'currentColor' : 'none'} />
+          </SystemSymbol>
         </IconButton>
       </div>
     )

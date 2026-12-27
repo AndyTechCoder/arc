@@ -2260,3 +2260,7 @@ Reserve 16, 13, 8.5, 13 and 16 pt for the five buttons and divide the remaining 
 [Arc on Mac](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) leaves 3 pt between the tab list’s scrollbar and the page. A 4 pt knob appears during scrolling. With **System Settings → Appearance → Show scroll bars → Always**, the knob is 5 pt wide, the first 4 pt above it are clear and each row gives up 8 pt. Neither mode paints a track.
 
 Drag the knob partway down a long list, change the setting and verify that the same rows remain in view. Collapse a large folder and check that all the space returns to the rows when they fit. In Automatic, AppKit chooses the style for the current input device.
+
+### 0.47.0 · Speaker and call controls
+
+The [playback and call observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) put a 17.5 × 11.5 pt speaker before the tab title. Keep its slot when muting. In a split, muting changes the indicated pane without switching to it. In a call, changing a track should switch the microphone or camera mark without shifting either button. The 24 × 23 pt hover sits inside the 24 pt target.

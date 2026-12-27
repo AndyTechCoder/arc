@@ -643,7 +643,11 @@ function TabSound({ tab, page, chip = false }: { tab: Tab; page: Page; chip?: bo
       else current.muted = true
     })
   }
-  const glyph = <Speaker muted={muted} sidebar />
+  const glyph = (
+    <SystemSymbol name={muted ? 'playerTabMuted' : 'playerTabSound'}>
+      <Speaker muted={muted} sidebar />
+    </SystemSymbol>
+  )
   const props = {
     className: 'tab-speaker',
     'aria-label': label,
