@@ -389,6 +389,73 @@ test('a transient compositor loss and an empty frame recover before the live Pee
   }
 })
 
+test('Find takes input over a live document before the first overlay frame arrives', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const view = d.page.locator('.page-frame.active webview')
+  const id = await view.evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+  await d.guest('document.body.style.background="#19b74a"')
+  // Hold both providers. This isolates the first layout without relying
+  // on how quickly the host can capture a page or decode a video frame.
+  await d.page.evaluate(() => {
+    const video = HTMLVideoElement.prototype
+    const request = video.requestVideoFrameCallback
+    video.requestVideoFrameCallback = function (callback) {
+      return this.classList.contains('page-layer') ? 0 : request.call(this, callback)
+    }
+  })
+  const gate = await d.app.evaluateHandle(({ webContents }, id) => {
+    const page = webContents.fromId(id)!
+    const capture = page.capturePage.bind(page)
+    let resume!: () => void
+    const ready = new Promise<void>((done) => (resume = done))
+    page.capturePage = async (rect, options) => {
+      if (options?.stayAwake && options.stayHidden) await ready
+      return capture(rect, options)
+    }
+    return () => {
+      page.capturePage = capture
+      resume()
+    }
+  }, id)
+  const bar = d.page.getByRole('search', { name: 'Find in page' })
+  const field = bar.getByRole('textbox')
+  try {
+    await d.guestKey('F', [primary])
+    await expect(field).toBeFocused()
+    const shade = async () => {
+      const area = (await bar.boundingBox())!
+      const [r, g, b] = await windowPixel(d, Math.round(area.x + 201), Math.round(area.y + 16))
+      return r < 66 && b > g + 10
+    }
+    await expect.poll(shade).toBe(true)
+    await expect(view.locator('.page-layer.painted')).toHaveCount(0)
+    const page = (await view.boundingBox())!
+    const sample = async () => {
+      const [r, g] = await windowPixel(d, Math.round(page.x + 74), Math.round(page.y + 16))
+      return g - r
+    }
+    await expect.poll(sample).toBeGreaterThan(100)
+    await d.guest('document.body.style.background="#e34a36"')
+    await expect.poll(sample).toBeLessThan(-110)
+    await d.page.keyboard.type('Rome')
+    await expect(field).toHaveValue('Rome')
+    await expect(bar.getByRole('status')).toHaveText('1/1')
+    await d.snap(info.outputPath('find-before-frame.png'))
+  } finally {
+    await gate.evaluate((release) => release())
+    await gate.dispose()
+  }
+  await expect(view.locator('img.still')).toBeVisible()
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(view.locator('img.still,iframe,video')).toHaveCount(0)
+  await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+})
+
 test('Find stays above the document when a delayed page frame is replaced during resize', async ({
   desktop: d,
 }) => {
