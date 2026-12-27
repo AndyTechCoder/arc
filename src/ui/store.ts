@@ -979,6 +979,7 @@ export function init(boot: Bootstrap) {
         ? {
             ...pageFor(options.url),
             ...(boot.restoredPageId && { id: boot.restoredPageId }),
+            ...(boot.initialChildId && { id: boot.initialChildId }),
           }
         : undefined,
     panel:

@@ -1,5 +1,6 @@
 import { nativeGuest, sendGuestMessage } from './guestMessage'
-import { followInChild, watchMenuLinks } from './nativeLink'
+import { linkIn, linkBounds } from './pageLink'
+import { followLink, watchMenuLinks } from './nativeLink'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import { watchLinkDrops } from './dropLink'
@@ -176,20 +177,11 @@ ipcRenderer.on('watch-link-frame', (_, generation: number) => {
   }
 })
 
-function linkIn(event: MouseEvent) {
-  return event
-    .composedPath()
-    .find(
-      (el): el is HTMLAnchorElement =>
-        el instanceof HTMLAnchorElement && !!el.href && !el.hasAttribute('download'),
-    )
-}
-
 // Observe the navigation the website actually chooses. A link handler
 // may cancel the default click or replace its target, and a button can
 // navigate without any anchor. Only follow this trusted click's task.
-function watchPinnedClick(target: Element) {
-  const rect = visibleLink(target.getBoundingClientRect(), documentViewport())
+function watchPinnedClick(event: MouseEvent, target: Element, link: ReturnType<typeof linkIn>) {
+  const rect = visibleLink(linkBounds(target, event.clientX, event.clientY).box, documentViewport())
   const controller = new AbortController()
   const stop = () => controller.abort()
   const timer = setTimeout(stop, 0)
@@ -220,9 +212,7 @@ function watchPinnedClick(target: Element) {
         return
       e.preventDefault()
       if (!e.defaultPrevented) return
-      const link = target instanceof HTMLAnchorElement ? target : undefined
-      if (!followInChild(to.href, 'peek', rect, link))
-        post('link', { url: to.href, where: 'peek', rect })
+      if (!followLink(to.href, 'peek', rect, link)) post('link', { url: to.href, where: 'peek', rect })
     },
     { capture: true, signal: controller.signal },
   )
@@ -248,7 +238,7 @@ function handleLink(event: MouseEvent) {
       !target.closest('form, [download]') &&
       (!link || ['', '_self', '_top', '_parent'].includes(link.target.toLowerCase()))
     ) {
-      watchPinnedClick(link ?? target)
+      watchPinnedClick(event, link?.node ?? target, link)
       if (link && ['https:', 'http:'].includes(link.protocol)) return
     }
   }
@@ -282,7 +272,25 @@ function handleLink(event: MouseEvent) {
           ? 'foreground'
           : null)
   if (!where) return
-  const rect = visibleLink(link.getBoundingClientRect(), documentViewport())
+  const rect = visibleLink(linkBounds(link.node, event.clientX, event.clientY).box, documentViewport())
+  // With the platform's native new-tab and new-window modifiers, let
+  // Chromium dispatch the page click once and perform its default action.
+  // An onclick handler may cancel it, retarget it or change the policy.
+  if (
+    nativeGuest &&
+    config.visible &&
+    !config.little &&
+    window === top &&
+    /^https?:$/.test(location.protocol) &&
+    !event.altKey &&
+    (event.button === 1 ||
+      event.shiftKey ||
+      (process.platform === 'darwin' ? event.metaKey : event.ctrlKey)) &&
+    (where === 'background' || where === 'foreground' || where === 'peek')
+  ) {
+    ipcRenderer.send('arc:child-link', link.href, rect, where)
+    return
+  }
   // Let Chromium follow the real target, including referrerpolicy,
   // rel=noopener and any page-side cancellation or redirect.
   if (
@@ -306,9 +314,9 @@ function handleLink(event: MouseEvent) {
   event.stopImmediatePropagation()
   if (
     config.visible &&
-    !config.little &&
+    (!config.little || where === 'window' || where === 'little' || where === 'current') &&
     (where !== 'split' || config.canSplit) &&
-    followInChild(link.href, where, rect, link)
+    followLink(link.href, where, rect, link)
   )
     return
   post('link', { url: link.href, where, rect })

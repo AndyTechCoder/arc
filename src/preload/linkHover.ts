@@ -1,7 +1,10 @@
+import { ipcRenderer } from 'electron'
 import { documentViewport } from '../shared/pageViewport'
+import { linkIn, linkBounds, pageLink, type LinkElement } from './pageLink'
 import { sendGuestMessage } from './guestMessage'
 import { automaticPreview, hoverDelay, type HoverLink } from '../shared/hoverCard'
 
+let nextWatch = 0
 let stop: (() => void) | undefined
 export function watchHoverLinks(enabled: boolean) {
   if (!enabled) {
@@ -13,55 +16,76 @@ export function watchHoverLinks(enabled: boolean) {
   const supported = automaticPreview(location.hostname)
   const controller = new AbortController()
   const options = { capture: true, passive: true, signal: controller.signal }
-  let anchor: HTMLAnchorElement | undefined
+  let anchor: LinkElement | undefined
   let href = ''
   let timer = 0
   let x = 0,
     y = 0
   let pending = false
-  let shown = false
+  let shown = 0
   let guard: MutationObserver | undefined
+
+  function release() {
+    guard?.disconnect()
+    guard = undefined
+    shown = 0
+    anchor = undefined
+  }
+  const hidden = (_e: Electron.IpcRendererEvent, watch: number) => {
+    if (shown && shown === watch) release()
+  }
+  ipcRenderer.on('summary-hidden', hidden)
 
   function end(immediate = true) {
     clearTimeout(timer)
     pending = false
     anchor = undefined
-    guard?.disconnect()
-    guard = undefined
     if (shown) sendGuestMessage('summary-leave', immediate)
-    // Crossing into the preview only requests a delayed dismissal. The
-    // chrome can keep it open while hovered. A subsequent viewport change
-    // must still retire that card at its old position.
-    if (immediate) shown = false
+    // A pointer leaving the page can be entering the card. Keep observing
+    // the source until the card closes, even when it covers the pointer.
+    if (immediate) release()
   }
   function ready() {
     if (
       !anchor ||
       !anchor.isConnected ||
       !anchor.matches(':hover') ||
-      anchor.href !== href ||
+      pageLink(anchor)?.href !== href ||
       document.hidden ||
       document.fullscreenElement
     )
       return end()
-    const box =
-      Array.from(anchor.getClientRects()).find(
-        (r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom,
-      ) ?? anchor.getBoundingClientRect()
+    const { box, image } = linkBounds(anchor, x, y)
     if (!innerWidth || !innerHeight || !box.width || !box.height) return end()
     const view = documentViewport()
     const link: HoverLink = {
+      watch: ++nextWatch,
       url: href,
-      left: Math.max(0, (box.left - view.x) / view.width),
-      top: Math.max(0, (box.top - view.y) / view.height),
-      bottom: Math.min(1, (box.bottom - view.y) / view.height),
+      left: Math.max(0, (box.x - view.x) / view.width),
+      top: Math.max(0, (box.y - view.y) / view.height),
+      bottom: Math.min(1, (box.y + box.height - view.y) / view.height),
     }
-    shown = true
-    guard = new MutationObserver(() => {
-      if (!anchor?.isConnected || anchor.href !== href) end()
+    shown = link.watch
+    const source = anchor
+    guard = new MutationObserver((changes) => {
+      if (
+        !source.isConnected ||
+        pageLink(source)?.href !== href ||
+        (image && (!image.isConnected || changes.some((c) => c.type === 'attributes'))) ||
+        source.hasAttribute('download')
+      )
+        end()
     })
-    guard.observe(anchor, { attributes: true, attributeFilter: ['href'] })
-    for (let el = anchor.parentNode; el; el = el.parentNode) guard.observe(el, { childList: true })
+    guard.observe(anchor, { attributes: true, attributeFilter: ['href', 'download', 'shape', 'coords'] })
+    if (image) guard.observe(image, { attributes: true, attributeFilter: ['src', 'srcset', 'usemap'] })
+    for (const node of [anchor, image]) {
+      for (
+        let el: Node | null = node?.parentNode ?? null;
+        el;
+        el = el instanceof ShadowRoot ? el.host : el.parentNode
+      )
+        guard.observe(el, { childList: true })
+    }
     sendGuestMessage('summary-link', link)
   }
 
@@ -69,25 +93,24 @@ export function watchHoverLinks(enabled: boolean) {
     'pointerover',
     (e) => {
       if (!e.isTrusted || e.buttons || e.pointerType === 'touch' || (!e.shiftKey && !supported)) return
-      const node = e.composedPath().find((n): n is HTMLAnchorElement => n instanceof HTMLAnchorElement)
+      const link = linkIn(e)
       if (
-        !node ||
-        node === anchor ||
-        !node.href ||
-        node.hasAttribute('download') ||
-        !/^https?:$/.test(node.protocol) ||
-        node.href.length > 8192 ||
-        node.username ||
-        node.password ||
-        node.href.split('#')[0] === location.href.split('#')[0]
+        !link ||
+        link.node === anchor ||
+        !/^https?:$/.test(link.protocol) ||
+        link.href.length > 8192 ||
+        link.username ||
+        link.password ||
+        link.href.split('#')[0] === location.href.split('#')[0]
       )
         return
+      const node = link.node
       // Shift must already be held on entry, including on multi-element links.
       if (e.relatedTarget instanceof Node && node.contains(e.relatedTarget)) return
       if (!e.shiftKey && !node.matches(supported) && !node.querySelector(supported)) return
       end()
       anchor = node
-      href = node.href
+      href = link.href
     },
     options,
   )
@@ -121,6 +144,7 @@ export function watchHoverLinks(enabled: boolean) {
   window.visualViewport?.addEventListener('scroll', reset, options)
   window.visualViewport?.addEventListener('resize', reset, options)
   stop = () => {
+    ipcRenderer.off('summary-hidden', hidden)
     controller.abort()
     end()
   }

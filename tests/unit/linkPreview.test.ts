@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { viewportFraction, visibleLink } from '../../src/shared/pageViewport'
+import { areaBounds, viewportFraction, visibleLink } from '../../src/shared/pageViewport'
 import { modifiedClick, previewText } from '../../src/shared/linkPreview'
 
 const normal = { optionLittle: true, shiftPeek: true, peekPage: false, little: false }
@@ -76,4 +76,20 @@ test('pinch clips a Peek source at the visible edges but keeps full Zap bounds',
   assert.deepEqual(viewportFraction(link, view), { x: -0.05, y: 0.85, width: 0.3, height: 0.3 })
   assert.equal(visibleLink({ ...link, x: 520 }, view), undefined)
   assert.equal(visibleLink({ ...link, y: -12 }, view), undefined)
+})
+
+test('image map regions follow the rendered image, including reversed corners, clipping and scale', () => {
+  const box = { x: 51, y: 24, width: 400, height: 150 }
+  const area = (shape: string, coords: string) => areaBounds(shape, coords, box, 200, 100)
+  assert.deepEqual(area('rect', '55,40,5,20'), { x: 61, y: 54, width: 100, height: 30 })
+  assert.deepEqual(area('circle', '190 52 20'), { x: 391, y: 72, width: 60, height: 60 })
+  assert.deepEqual(area('poly', '-25,24 124,6 55,75 10,96'), { x: 51, y: 33, width: 248, height: 135 })
+  for (const [name, coords] of [
+    ['default', '2,30,40,50'],
+    ['rect', '5,6,n/a,10'],
+    ['circ', '4,5'],
+    ['poly', '2,3,7,10'],
+    ['rect', '1 '.repeat(40000)],
+  ])
+    assert.deepEqual(area(name, coords), box)
 })

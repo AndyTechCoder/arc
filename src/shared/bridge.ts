@@ -97,6 +97,7 @@ export interface Bootstrap extends Snapshot {
   initialLibrary?: import('./libraryPages').LibraryPage
   options: WindowOptions
   restoredPageId?: ID
+  initialChildId?: ID
   selected?: WindowSelections
   inactive?: boolean
   sharedTab?: boolean

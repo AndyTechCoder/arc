@@ -204,9 +204,16 @@ export async function reservePage(context: WindowContext, source: Source) {
     !prior.guest.isDestroyed() &&
     prior.source.profileId === source.profileId &&
     prior.arriving.url === source.url &&
-    (sameDocument(context, source) || ownsPeekSource(context, prior.arriving.peekSource, source))
+    (sameDocument(context, source) ||
+      ownsPeekSource(context, prior.arriving.peekSource, source) ||
+      (context.options.mode === 'little' &&
+        context.options.profileId === source.profileId &&
+        context.initialChildId === source.pageId &&
+        context.state.little?.id === source.pageId &&
+        context.state.little.url === source.url))
   ) {
     const { native, child } = prior.arriving
+    if (context.initialChildId === source.pageId) delete context.initialChildId
     prior.arriving = undefined
     return { ...resumeNative(context, source, prior.guest, native), resumed: !child }
   }

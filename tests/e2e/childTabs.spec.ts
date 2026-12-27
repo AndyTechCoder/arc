@@ -86,9 +86,12 @@ test('a default blank link keeps its referrer and Chromium’s implicit noopener
   await d.ready('Hotel de Russie')
 })
 
-test('a form targeted to a new tab submits the original request exactly once', async ({
-  desktop: d,
-}) => {
+test('a form targeted to a new tab submits the original request exactly once', async ({ desktop: d }) =>
+  targetedForm(d, false))
+test('a pinned form opens the original POST result once in Peek', async ({ desktop: d }) =>
+  targetedForm(d, true))
+
+async function targetedForm(d: Desktop, asPeek: boolean) {
   const received: { method: string | undefined; body: string }[] = []
   const server = createServer((req, res) => {
     res.setHeader('Content-Type', 'text/html; charset=utf-8')
@@ -114,25 +117,37 @@ test('a form targeted to a new tab submits the original request exactly once', a
     await d.skip()
     await d.open(origin + '/')
     await d.ready('Write a postcard')
+    if (asPeek) {
+      await d.guestKey('D', [primary])
+      await expect(d.page.locator('.today .tab')).toHaveCount(0)
+    }
     await d.guestClick('button')
-    await expect(d.page.locator('.today .tab')).toHaveCount(2)
+    if (asPeek) await expect(d.page.locator('.page-frame.visible.peek')).toBeVisible({ timeout: 4000 })
+    await expect(d.page.locator('.today .tab')).toHaveCount(asPeek ? 0 : 2)
     await d.ready('Thanks for writing')
     expect(
       await d.app.evaluate(
         ({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible()).length,
       ),
     ).toBe(1)
+    expect(await d.guest('location.href')).toBe(origin + '/send')
+    if (asPeek) {
+      await d.guestKey('Escape')
+      await d.ready('Write a postcard')
+      expect(await d.guest('document.querySelector("input").value')).toBe('See you in Rome')
+    }
     const workspace = await d.snapshot()
-    expect(workspace.items[workspace.spaces[0].today[1]]).toMatchObject({
-      pages: [{ url: origin + '/send' }],
-    })
-    expect(JSON.stringify(workspace)).not.toContain('See+you+in+Rome')
+    if (!asPeek)
+      expect(workspace.items[workspace.spaces[0].today[1]]).toMatchObject({
+        pages: [{ url: origin + '/send' }],
+      })
+    expect(JSON.stringify(workspace)).not.toMatch(/See(?:\+| )you(?:\+| )in(?:\+| )Rome/)
     expect(received).toEqual([{ method: 'POST', body: 'note=See+you+in+Rome' }])
   } finally {
     server.close()
     server.closeAllConnections()
   }
-})
+}
 
 test('named targets reuse their own tab and the page survives the original opener closing', async ({
   desktop: d,
@@ -363,14 +378,16 @@ test('modifier-opened links carry the source document policy and preserve Peek, 
 }) => {
   const id = await begin(d)
   const card = d.page.locator('.page-frame.visible.peek')
-  await d.guest("document.querySelector('#link').onclick=()=>window.duplicates=true;void 0")
+  await d.guest(
+    "window.clicks=[];document.querySelector('#link').onclick=e=>window.clicks.push([e.isTrusted,e.shiftKey]);void 0",
+  )
   await d.guestClick('#link', ['shift'])
   await expect(card).toBeVisible()
   await d.ready('Italian Gardens')
   expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
   await d.guestKey('Escape')
   await d.ready('Hotel de Russie')
-  expect(await d.guest('!!window.duplicates')).toBe(false)
+  expect(await d.guest('window.clicks')).toEqual([[true, true]])
   expect((await d.snapshot()).spaces[0].activeId).toBe(id)
   await d.guest("document.querySelector('#link').rel='NoReferrer';void 0")
   await d.guestClick('#link', [primary, 'shift'])
@@ -474,6 +491,283 @@ test('Shift-click in a child frame opens one Peek and uses the frame as referrer
     await d.ready('Read more')
     expect(requests).toEqual([{ url: '/detail', referrer: base + 'frame' }])
     expect(await d.guest('document.referrer')).toBe(base + 'frame')
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+test('SVG and image map links keep their destinations and policies across direct Peek and Split View', async ({
+  desktop: d,
+}) => {
+  await begin(d)
+  const images =
+    '<section style="position:fixed;left:40px;top:30px;z-index:3"><svg width="163" height="62"><a id="chart" href="/next" rel="noreferrer"><rect id="region" width="160" height="60" fill="navy"/></a></svg><img id="photo" width="132" height="60" usemap="#map" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><map name="map"><area shape="rect" coords="0,0,132,60" href="/elsewhere"></map></section>'
+  await d.guest(`document.body.insertAdjacentHTML('afterbegin',${JSON.stringify(images)});void 0`)
+  await d.guestClick('#region', ['shift'])
+  await expect(d.page.locator('.page-frame.visible.peek')).toBeVisible()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#photo', ['alt'])
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
+  expect(await d.guest('document.referrer')).toBe(d.url)
+})
+
+test('a pinned site opens a sized popup in Peek with its own cross-origin opener and viewport', async ({
+  desktop: d,
+}, info) => {
+  const receiver = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<title>Sign-in result</title><p>Completed</p>')
+  })
+  receiver.listen(0, '127.0.0.1')
+  await once(receiver, 'listening')
+  try {
+    const address = receiver.address()
+    if (!address || typeof address === 'string') throw new Error('address')
+    const origin = 'http://127.0.0.1:' + address.port
+    const id = await pinned(d)
+    const windowCount = () =>
+      d.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible()).length)
+    const windows = await windowCount()
+    await d.guest(`window.addEventListener('message',e=>{
+      if(e.origin==='${origin}'&&e.source===window.result)replies.push(e.data)
+    });void 0`)
+    await openFromButton(
+      d,
+      `window.result=window.open('${origin}/result','report','popup,width=430,height=220')`,
+    )
+    const card = d.page.locator('.page-frame.visible.peek')
+    await expect(card).toBeVisible({ timeout: 4500 })
+    await d.ready('Sign-in result')
+    expect(await windowCount()).toBe(windows)
+    expect(await d.guest('[!!opener,toolbar.visible,typeof window.arc,innerHeight>220]')).toEqual([
+      true,
+      false,
+      'undefined',
+      true,
+    ])
+    await d.snap(info.outputPath('pinned-popup.png'))
+    await d.guest(
+      `opener.postMessage('Confirmed',${JSON.stringify(new URL(d.url).origin)});setTimeout(()=>window.close(),45);void 0`,
+    )
+    await expect(card).toHaveCount(0)
+    await d.ready('Hotel de Russie')
+    expect(await d.guest('replies')).toEqual(['Confirmed'])
+    expect(await d.guest('document.querySelector("input").value')).toBe('Please save this draft')
+    expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  } finally {
+    receiver.closeAllConnections()
+    receiver.close()
+  }
+})
+
+test('a Favorite keeps the same popup connection when Peek expands into Today', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  await expect(p.locator('.favorite')).toHaveCount(1)
+  await openFromButton(
+    d,
+    "window.receipt=window.open('/elsewhere','receipt','popup,width=460,height=255')",
+  )
+  const card = p.locator('.page-frame.visible.peek')
+  await expect(card).toBeVisible({ timeout: 4500 })
+  await d.ready('Around Rome')
+  await d.guest("document.querySelector('input').value='Pending review'")
+  const child = await card
+    .locator('webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.guestKey('O', [primary])
+  await expect(card).toHaveCount(0)
+  await expect(p.locator('.today .tab')).toHaveCount(1)
+  await d.ready('Around Rome')
+  expect(
+    await p
+      .locator('.page-frame.active webview')
+      .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId()),
+  ).toBe(child)
+  expect(await d.guest("[document.querySelector('input').value,opener?.receipt===window]")).toEqual([
+    'Pending review',
+    true,
+  ])
+  await d.guest(
+    "opener.postMessage('Received',location.origin);setTimeout(()=>window.close(),45);void 0",
+  )
+  await expect(p.locator('.today .tab')).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('replies')).toEqual(['Received'])
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+})
+
+test('a pinned page can write to a blank popup before navigating and closing Peek', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await openFromButton(
+    d,
+    `const w=window.review=window.open('','report','popup,width=360,height=250')
+    w.document.open()
+    w.document.write('<title>Writing report</title><body>Waiting for report…</body>')
+    w.document.close()
+  `,
+  )
+  await expect(card).toBeVisible({ timeout: 4000 })
+  await d.ready('Writing report')
+  expect(await d.guest('opener.review===window')).toBe(true)
+  await d.guest("location.replace('/next');void 0").catch(() => {})
+  await d.ready('Italian Gardens')
+  expect(await d.guest('opener.review===window')).toBe(true)
+  await d.guest("opener.postMessage('Read',location.origin);setTimeout(()=>window.close(),45);void 0")
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('replies')).toEqual(['Read'])
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+})
+
+test('an explicit popup block still applies to a click in a pinned site', async ({ desktop: d }) => {
+  const id = await pinned(d)
+  const p = d.page
+  await p.getByLabel('Site Settings', { exact: true }).click()
+  await p.locator('.site-card .site-preferences h3').hover()
+  await p.getByLabel('All Site Settings', { exact: true }).click()
+  const details = p.locator('.peek .ws-site-details')
+  await details.getByLabel('Pop-ups', { exact: true }).selectOption('deny')
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].sites[new URL(d.url).origin]?.permissions?.popups)
+    .toBe('deny')
+  await p.keyboard.press('Escape')
+  await expect(details).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await openFromButton(
+    d,
+    "window.blocked=window.open('/elsewhere','review','popup,width=410,height=240')===null",
+  )
+  await expect(
+    p.locator('.sidebar .address').getByRole('button', { name: 'Pop-ups Blocked' }),
+  ).toBeVisible()
+  expect(await d.guest('blocked')).toBe(true)
+  await expect(p.locator('.page-frame.visible.peek')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+})
+
+test('native modified clicks respect site cancellation and a retargeted destination', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const before = (await d.snapshot()).spaces[0].today
+  const p = d.page
+  await d.guest(`const blocked=document.getElementById('link')
+ window.seen=[]
+ for(const name of ['click','auxclick'])blocked.addEventListener(name,e=>{
+   window.seen.push([e.isTrusted,e.type,e.shiftKey])
+   if(!window.permit)e.preventDefault()
+   else {blocked.href='/elsewhere'; blocked.referrerPolicy='no-referrer'}
+ })
+ void 0`)
+  await d.guestClick('#link', [primary])
+  await d.guestClick('#link', ['shift'])
+  await d.guestClick('#link', [], undefined, 'middle')
+  await expect
+    .poll(() => d.guest('seen'))
+    .toEqual([
+      [true, 'click', false],
+      [true, 'click', true],
+      [true, 'auxclick', false],
+    ])
+  await expect(p.locator('.page-frame.visible.peek')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].today).toEqual(before)
+  await d.guest('window.permit=true')
+  await d.guestClick('#link', ['shift'])
+  await expect(p.locator('.page-frame.visible.peek')).toBeVisible({ timeout: 4200 })
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  expect(await d.guest('seen.length')).toBe(4)
+})
+
+test('Option-Command-click in a private page cannot open a regular Little Arc or forward its referrer', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const main = d.page
+  await d.guest("localStorage.setItem('test','regular')")
+  const w = d.app.waitForEvent('window')
+  await main.evaluate(() => window.arc.request('openWindow', { mode: 'incognito' }))
+  d.page = await w
+  await d.enter(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  const next = d.app.waitForEvent('window')
+  await d.guestClick('#link', [primary, 'alt'])
+  d.page = await next
+  await expect(d.page.locator('.private-badge')).toHaveText('Incognito')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null,localStorage.getItem("test")]')).toEqual(
+    ['', true, null],
+  )
+  d.page = main
+  expect((await d.snapshot()).spaces[0].today).toEqual([id])
+  expect(await d.guest("localStorage.getItem('test')")).toBe('regular')
+})
+
+test('a direct Little Arc link retains the original policy through a redirect and closes only its own window', async ({
+  desktop: d,
+}) => {
+  const received: { url: string; referrer: string }[] = []
+  const server = createServer((req, res) => {
+    const path = req.url!
+    if (path === '/first' || path === '/receipt')
+      received.push({ url: path, referrer: req.headers.referer ?? '' })
+    if (path === '/first') {
+      res.writeHead(302, { Location: '/receipt' })
+      res.end()
+      return
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Referrer-Policy': 'no-referrer' })
+    res.end(
+      path === '/receipt'
+        ? '<title>Receipt</title><p>Thank you.</p>'
+        : '<title>Statement</title><a referrerpolicy="origin" id="receipt" href="/first">Receipt</a> <input>',
+    )
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const address = server.address()
+    if (!address || typeof address === 'string') throw new Error('address')
+    const site = 'http://127.0.0.1:' + address.port + '/'
+    await d.skip()
+    await d.open(site + 'statement?selection=week')
+    await d.ready('Statement')
+    await d.guest("document.querySelector('input').value='Keep this draft'")
+    const main = d.page
+    const windows = d.app.windows()
+    const shell = () => d.app.windows().find((w) => !windows.includes(w) && w.url() === main.url())
+    await d.guestClick('#receipt', [primary, 'alt'])
+    await expect.poll(() => !!shell()).toBe(true)
+    d.page = shell()!
+    await expect(d.page.locator('.little-toolbar')).toBeVisible()
+    await d.ready('Receipt')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([site, true])
+    expect(received).toEqual([
+      { url: '/first', referrer: site },
+      { url: '/receipt', referrer: site },
+    ])
+    const closed = d.page.waitForEvent('close', { timeout: 4400 })
+    await d.guest('setTimeout(()=>window.close(),20);void 0')
+    await closed
+    d.page = main
+    await d.ready('Statement')
+    expect(await d.guest('document.querySelector("input").value')).toBe('Keep this draft')
     expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
   } finally {
     server.closeAllConnections()

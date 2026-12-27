@@ -212,7 +212,7 @@ The **All Site Settings** Peek can also show Chromium’s count of bytes in quot
 
 ## Pop-ups
 
-A fresh Profile blocks automatic pop-ups. An ordinary click, middle-click or key press sent to the web page can open one window or tab within five seconds. A site may open a blank window and fill it in the same click. The browser also recognizes a permitted notification click. An explicit site block on separate windows still applies, including to interactive Picture in Picture. Settings for each origin and Profile are available in `arc://settings/content/popups`.
+A fresh Profile blocks automatic pop-ups. An ordinary click, middle-click or key press sent to the web page can open one window or tab within five seconds. A site may open a blank window and fill it in the same click. The browser also recognizes a permitted notification click. An explicit site block on separate windows still applies, including to interactive Picture in Picture and sized popups presented in Peek. A popup from a pinned page or Favorite keeps Chromium’s opener rules even if you expand the Peek into a tab. A form targeted to a new page sends its body directly through Chromium. The sidebar stores no copy of that body. Settings for each origin and Profile are available in `arc://settings/content/popups`.
 
 **Pop-ups Blocked** shows up to 25 requests for the current document. It omits query strings and fragments from the menu. Choosing one address starts a fresh tab without giving the site an opener. **Always Allow Pop-ups** changes the site permission for future requests. It does not open the list. A blank window or form submission requires a new attempt on the page.
 

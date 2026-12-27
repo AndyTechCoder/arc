@@ -5,7 +5,7 @@ import { guestPreferences } from './guestInfo'
 import { nativeEnabled } from './nativePage'
 import { whenMainNavigation, whenMoved, type WindowContext } from './windows'
 
-type Placement = 'peek' | 'foreground' | 'background' | 'split'
+type Placement = 'peek' | 'foreground' | 'background' | 'split' | 'window' | 'little'
 interface Intent {
   url: string
   rect?: LinkMessage['rect']
@@ -69,7 +69,8 @@ export function watchChildLinks(guest: WebContents) {
       event.senderFrame !== guest.mainFrame ||
       typeof url !== 'string' ||
       url.length > 65536 ||
-      (where !== undefined && !['peek', 'foreground', 'background', 'split'].includes(where))
+      (where !== undefined &&
+        !['peek', 'foreground', 'background', 'split', 'little', 'window'].includes(where))
     )
       return
     const box =

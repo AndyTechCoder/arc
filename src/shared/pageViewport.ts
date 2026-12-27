@@ -40,3 +40,47 @@ export function visibleLink(box: Box, view: ReturnType<typeof documentViewport>)
     height: height * view.scale,
   }
 }
+
+// HTML <area> has no client rect. Chromium measures its coordinates in
+// local CSS pixels from the image's origin, independently of intrinsic size.
+// This only places UI after a real hit test. The browser chooses the link.
+export function areaBounds(shape: string, coords: string, box: Box, width: number, height: number): Box {
+  const name = shape.toLowerCase()
+  if (name === 'default' || !width || !height || coords.length > 65536) return box
+  const values = coords
+    .trim()
+    .split(/[,;\s]+/)
+    .map(parseFloat)
+  if (!values.every(Number.isFinite)) return box
+  let [x, y, right, bottom] = values
+  if (name === 'circle' || name === 'circ') {
+    const r = values[2]
+    if (!(r > 0)) return box
+    right = x + r
+    bottom = y + r
+    x -= r
+    y -= r
+  } else if (name === 'polygon' || name === 'poly') {
+    if (values.length < 6) return box
+    right = x
+    bottom = y
+    for (let i = 2; i + 1 < values.length; i += 2) {
+      x = Math.min(x, values[i])
+      y = Math.min(y, values[i + 1])
+      right = Math.max(right, values[i])
+      bottom = Math.max(bottom, values[i + 1])
+    }
+  } else {
+    if (values.length < 4) return box
+    if (x > right) [x, right] = [right, x]
+    if (y > bottom) [y, bottom] = [bottom, y]
+  }
+  x = Math.max(0, x)
+  y = Math.max(0, y)
+  right = Math.min(width, right)
+  bottom = Math.min(height, bottom)
+  if (right <= x || bottom <= y) return box
+  const sx = box.width / width,
+    sy = box.height / height
+  return { x: box.x + x * sx, y: box.y + y * sy, width: (right - x) * sx, height: (bottom - y) * sy }
+}

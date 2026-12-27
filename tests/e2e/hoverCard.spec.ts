@@ -146,3 +146,28 @@ test('a preview follows the magnified link and closes when the viewport changes'
   await expect.poll(() => d.guest<number>('visualViewport.scale')).toBeCloseTo(1, 2)
   await expect(card).toHaveCount(0)
 })
+
+test('Shift-hover follows SVG and image map regions and dismisses a changed destination', async ({
+  desktop: d,
+}) => {
+  const { card, move } = await fixture(d)
+  const images =
+    '<section style="position:fixed;left:64px;top:185px;z-index:3"><svg width="163" height="62"><a id="chart" href="https://story.example.org/gardens"><rect id="region" width="160" height="60" fill="navy"/></a></svg><img id="photo" width="132" height="60" usemap="#map" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><map name="map"><area id="hotspot" shape="rect" coords="3,7,90,49" href="https://story.example.org/gardens"></map></section>'
+  await d.guest(`document.body.insertAdjacentHTML('afterbegin',${JSON.stringify(images)})`)
+  for (const [image, link] of [
+    ['region', 'chart'],
+    ['photo', 'hotspot'],
+  ]) {
+    const anchor = await move('#' + image, true)
+    await expect(card.locator('strong')).toHaveText('The Gardens of Rome', { timeout: 4250 })
+    await expect
+      .poll(async () =>
+        Math.abs(
+          (await card.boundingBox())!.y - Math.round(anchor.bottom) + (image === 'photo' ? 11 : 0) - 6,
+        ),
+      )
+      .toBeLessThan(1)
+    await d.guest(`document.getElementById('${link}').setAttribute('href','/moved')`)
+    await expect(card, link).toHaveCount(0)
+  }
+})

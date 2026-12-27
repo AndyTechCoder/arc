@@ -151,22 +151,31 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
   await d.snap(info.outputPath('link-frame.png'))
   await d.guest('document.querySelector("iframe").remove();true')
   await expect(d.page.locator('.status-pill')).toHaveCount(0)
-  const second = d.app.waitForEvent('window')
-  await d.guestClick('#link', [primary, 'alt'])
-  d.page = await second
+  // Electron can expose both the child and its browser shell to Playwright.
+  async function clickToWindow(selector: string, modifiers: Electron.MouseInputEvent['modifiers']) {
+    const prior = d.app.windows()
+    const shellURL = d.page.url()
+    const shell = () => d.app.windows().find((w) => !prior.includes(w) && w.url() === shellURL)
+    await d.guestClick(selector, modifiers)
+    await expect.poll(() => !!shell(), { timeout: 12000 }).toBe(true)
+    d.page = shell()!
+  }
+  await clickToWindow('#link', [primary, 'alt'])
   await d.page.locator('.app').waitFor({ timeout: 20_000 })
   await d.ready('Italian Gardens')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
   await pointer(d, '#new')
   await expect(d.page.locator('.status-pill')).toHaveText(address + '/elsewhere')
   await d.snap(info.outputPath('link-little.png'))
   const little = d.page
-  const next = d.app.waitForEvent('window')
-  await d.guestClick('#new', ['shift'])
-  d.page = await next
+  await clickToWindow('#new', ['shift'])
   // The new regular window has a separate renderer. Start the page
   // navigation check after the browser interface is ready, as at launch.
   await d.page.locator('.app').waitFor({ timeout: 20_000 })
   await d.ready('Around Rome')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url + 'next', true])
   await expect(d.page.locator('.sidebar')).toBeVisible()
   await expect(d.page.locator('.page-frame.peek,.little-toolbar')).toHaveCount(0)
   expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(3)
@@ -174,10 +183,16 @@ test('a subframe shows its destination and Little Arc sends a Shift-click to a r
   await d.ready('Italian Gardens')
   await d.guestClick('#new', [primary])
   await d.ready('Around Rome')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('document.referrer')).toBe(d.url + 'next')
   await d.guestClick('#link', [], undefined, 'middle')
   await d.ready('Italian Gardens')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('document.referrer')).toBe(d.url + 'elsewhere')
+  await d.guest("document.querySelector('#new').rel='noreferrer'")
   await d.guestClick('#new', ['alt'])
   await d.ready('Around Rome')
+  expect(await d.guest('document.referrer')).toBe('')
   await expect(d.page.locator('.little-toolbar')).toBeVisible()
   expect(d.app.windows().filter((w) => w.url().startsWith('file:'))).toHaveLength(3)
 })

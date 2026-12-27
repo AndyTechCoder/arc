@@ -2,6 +2,7 @@ import type { CardImage } from './linkMetadata'
 
 export const hoverDelay = 1050
 export interface HoverLink {
+  watch: number
   url: string
   left: number
   top: number

@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Exercise native Peek and child link placement with original referrer policies
+      - name: Check Mac Little Arc navigation and popup policies for pins and Favorites
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test childTabs.spec.ts peek.spec.ts pageMenu.spec.ts popups.spec.ts -g 'pinned site can|pinned blank target|parked child Peek|modifier|Shift-click in a child frame|background children|menu follows|links insert after|one click|site-sized' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test childTabs.spec.ts linkPreview.spec.ts hoverCard.spec.ts -g 'subframe shows|direct Little Arc|private page cannot|a Favorite keeps|sized popup|explicit popup block|blank popup|POST result|native modified|Shift-hover follows|SVG and image|modifier-opened|middle click on a page' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
