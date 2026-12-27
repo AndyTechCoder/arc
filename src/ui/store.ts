@@ -1,3 +1,4 @@
+import type { LinkKeys } from '../shared/linkPreview'
 import { isLibraryPage } from '../shared/libraryPages'
 import { recentTabs, switcherTab } from '../shared/switcher'
 import { maxEnabled } from '../shared/max'
@@ -250,8 +251,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     leaving?: boolean
     swiped?: boolean
   }
-  status?: { pageId: ID; url: string; leaving?: boolean }
-  linkKeys?: import('../shared/linkPreview').LinkKeys
+  status?: { pageId: ID; url: string; leaving?: { keys?: LinkKeys } }
+  linkKeys?: LinkKeys
   // A tab dropped on a collapsed heading stays open without becoming
   // that heading's preview until it comes back on screen.
   concealedPin?: ID

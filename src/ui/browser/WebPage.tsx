@@ -373,7 +373,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     void view.send('watch-link-frame', url ? generation : 0).catch(() => {})
     update((s) => {
       if (url) s.status = { pageId: id, url }
-      else if (s.status?.pageId === id) s.status.leaving = true
+      // During the fade the address is already fitted. Freeze the click
+      // instructions with it, even if a modifier is released off the link.
+      else if (s.status?.pageId === id) s.status.leaving ??= { keys: s.linkKeys }
     })
     if (!url)
       hideTarget = window.setTimeout(() => {

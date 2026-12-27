@@ -534,8 +534,10 @@ function observeKeys(ctx: WindowContext, target: WebContents) {
     )
   })
   target.on('before-mouse-event', (_, input) => {
-    if (input.type !== 'mouseMove') return
-    const keys = input.modifiers ?? []
+    // Electron 45 omits the modifier list on mouse reports. An absent
+    // list does not mean the user let go of every key during this move.
+    if (input.type !== 'mouseMove' || !input.modifiers) return
+    const keys = input.modifiers
     change(
       keys.includes('meta') ||
         keys.includes('control') ||
@@ -548,6 +550,16 @@ function observeKeys(ctx: WindowContext, target: WebContents) {
         (keys.includes('meta') || keys.includes('command') || keys.includes('cmd')) &&
         !keys.some((key) => key === 'control' || key === 'ctrl' || key === 'alt' || key === 'shift'),
     )
+  })
+  if (target === ctx.window.webContents) return
+  target.ipc.on('arc:pointer-keys', (event, meta, ctrl, alt, shift) => {
+    if (
+      event.senderFrame !== target.mainFrame ||
+      !guestPreferences.get(target.id)?.visible ||
+      ![meta, ctrl, alt, shift].every((v) => typeof v === 'boolean')
+    )
+      return
+    change(meta || ctrl, alt, shift, mac && meta && !ctrl && !alt && !shift)
   })
 }
 
