@@ -187,6 +187,7 @@ test('saved semantic colors keep their own alpha and appearance while site data 
           dark: {
             focus: { ...rgb([0.9, 0.55, -0.2]), alpha: 0.81 },
             subtitle: rgb([0.31, 0.22, 0.08]),
+            hover: { ...rgb([0.38, 0.41, 1.02]), alpha: 0.48 },
             extra: 'url(bad)',
           },
         },
@@ -197,6 +198,22 @@ test('saved semantic colors keep their own alpha and appearance while site data 
   assert.notEqual(edited.semantic!.light!.focus, theme.semantic!.light!.focus)
   const saved = readLocalTheme(JSON.parse(JSON.stringify(edited)))!
   assert.deepEqual(saved.semantic, theme.semantic)
+  // The Create menu and navigation menus follow the app appearance even
+  // if the Space asks for the other one.
+  const menu = themeValues({ ...saved, appearance: 'light' }, true).style
+  assert.equal(menu['--menu-highlight'], 'color(srgb 0.38 0.41 1.02 / 0.48)')
+  assert.equal(menu['--menu-secondary'], 'color(srgb 0.31 0.22 0.08)')
+  assert.equal(menu['--menu-paper'], undefined)
+  const pale = themeValues({ ...saved, appearance: 'dark' }, false).style
+  assert.equal(pale['--menu-paper'], 'color(srgb 1 1 1)')
+  assert.equal(pale['--menu-secondary'], undefined)
+  const legacy = {
+    ...saved,
+    semantic: undefined,
+    palette: { ...primaryPalette(), lightHover: '#abcdef89', darkHover: 'url(bad)' },
+  }
+  assert.equal(themeValues(legacy, false).style['--menu-highlight'], '#abcdef89')
+  assert.equal(themeValues(legacy, true).style['--menu-highlight'], undefined)
   const light = siteThemeCSS(saved, 'auto', false)
   const dark = siteThemeCSS(saved, 'auto', true)
   assert.match(light, /--arc-palette-focus: #4080BF99;/)

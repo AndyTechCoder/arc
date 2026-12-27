@@ -8,7 +8,7 @@ import { useEdge } from './sidebar/useEdge'
 import { illuminateWindow } from './browser/launchGlow'
 import { usePaging } from './sidebar/paging'
 import { SpaceBlend, useSpaceBlend } from './spaces/SpaceBlend'
-import { useSidebarArea } from './sidebar/sidebarInput'
+import { useSidebarArea, useSidebarToggle } from './sidebar/sidebarInput'
 import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
@@ -148,6 +148,20 @@ export function App() {
   )
   const libraryPage = transition.page ?? librarySlide?.section
   const sliding = transition.moving || !!librarySlide
+  const toggling = useSidebarToggle(
+    root,
+    hidden,
+    data.settings.animations &&
+      !edge &&
+      !sliding &&
+      !full &&
+      !state.intro &&
+      !settings &&
+      !little &&
+      !showingLibrary &&
+      !drafting &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  )
   const previouslyEmpty = useRef(held)
   useLayoutEffect(() => {
     // A window with no selection must leave navigation available, even
@@ -218,6 +232,7 @@ export function App() {
     showingLibrary ? 'with-library' : '',
     state.layout.sidebarHidden && (libraryPage || showingLibrary) ? 'library-from-hidden' : '',
     sliding ? 'library-sliding' : '',
+    toggling ? 'sidebar-toggling' : '',
     transition.floatingOrigin || (edge && librarySlide?.opening) ? 'library-floating-origin' : '',
     stage?.kind === 'space' || stage?.kind === 'end' ? 'space-sliding' : '',
     mac ? 'mac' : '',
@@ -244,14 +259,14 @@ export function App() {
   useEffect(() => {
     if (mac)
       void request('trafficLights', {
-        visible: !little && !full && !sliding && (!hidden || state.intro),
+        visible: !little && !full && !sliding && !toggling && (!hidden || state.intro),
         lightInk: colors.lightInk,
         intro: state.intro,
       })
-  }, [hidden, mac, full, little, state.intro, sliding, colors.lightInk])
+  }, [hidden, mac, full, little, state.intro, sliding, toggling, colors.lightInk])
   const sidebar = (
     <Sidebar
-      movingLights={sliding}
+      movingLights={sliding || toggling}
       journey={stage?.kind === 'space' || stage?.kind === 'end' ? stage : undefined}
     />
   )

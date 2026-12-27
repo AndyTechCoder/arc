@@ -76,6 +76,11 @@ export function toneColor(
   return displayColor(tones[name], tones.extended?.[name])
 }
 
+export function savedHover(tones: NonNullable<Theme['palette']>, dark: boolean) {
+  const saved = dark ? tones.darkHover : tones.lightHover
+  return saved && /^#[0-9a-f]{8}$/i.test(saved) ? saved : undefined
+}
+
 export const semanticNames = [
   'title',
   'subtitle',

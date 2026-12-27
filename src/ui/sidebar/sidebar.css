@@ -10,8 +10,8 @@
   flex: none;
   padding-inline: 8px;
   transition:
-    transform 0.28s var(--ease),
-    opacity 0.17s;
+    transform var(--sidebar-toggle),
+    opacity var(--sidebar-toggle);
 }
 .player-controls {
   position: fixed;
@@ -32,28 +32,35 @@
 }
 @starting-style {
   .player-controls[open] .sidebar {
-    transform: translateX(calc(-100% - var(--edge-inset)));
+    transform: translateX(-100%);
   }
 }
 .sidebar-hidden .sidebar {
   --edge-inset: 5.5px;
   top: var(--edge-inset);
-  left: var(--edge-inset);
   height: calc(100% - 2 * var(--edge-inset));
   border-radius: 12px;
   z-index: 17;
   transition:
     transform 102ms cubic-bezier(0.14, 0, 0.53, 1),
     visibility 102ms;
-  transform: translateX(calc(-100% - var(--edge-inset)));
+  transform: translateX(-100%);
   background: var(--floating-gradient, var(--gradient));
   pointer-events: none;
   visibility: hidden;
 }
+.sidebar-toggling.sidebar-hidden .sidebar {
+  --edge-inset: 0px;
+  background: transparent;
+  border-radius: 0;
+  transition:
+    transform var(--sidebar-toggle),
+    visibility 85ms;
+}
 .sidebar-hidden.edge .sidebar {
   visibility: visible;
   pointer-events: auto;
-  transform: translateX(0);
+  transform: translateX(var(--edge-inset));
   transition:
     transform 256ms var(--edge-spring),
     visibility 0s;
@@ -1572,10 +1579,6 @@
   width: 21px;
   height: 21px;
 }
-.sidebar {
-  transition-duration: 85ms;
-  transition-timing-function: cubic-bezier(0.3, 0.7, 0.5, 1);
-}
 .sidebar .icon-btn {
   border-radius: 6px;
   transition:
@@ -1783,7 +1786,7 @@
 .zoom-light {
   --rim: rgb(52 199 89 / 45%);
 }
-.sidebar-hidden .window-header .lights:not(.native) {
+.sidebar-hidden:not(.sidebar-toggling) .window-header .lights:not(.native) {
   padding-left: 4.5px;
   gap: 8.5px;
   position: relative;
@@ -2357,7 +2360,9 @@
 }
 .library-sliding.library-from-hidden.library-floating-origin .sidebar {
   visibility: visible;
-  transform: translateX(calc(var(--library-retreat) * var(--library-fraction, 0)));
+  transform: translateX(
+    calc(var(--edge-inset, 0px) + var(--library-retreat) * var(--library-fraction, 0))
+  );
 }
 .library-sliding .library {
   position: absolute;

@@ -9,6 +9,7 @@ import {
   displayColor,
   hexColor,
   matchingRGB,
+  savedHover,
   toneColor,
 } from './gamut'
 import { primaryPalette } from './colors'
@@ -281,6 +282,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       : paper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
+  const menuHighlight = savedHover(tones, isDark)
   // Developer Mode always uses the dark palette. Composite over black
   // before gamut mapping so out-of-range keys keep their full saturation.
   const focus = readRGBA(theme.semantic?.dark?.focus)
@@ -317,6 +319,14 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),
       '--tone-light': toneColor(tones, 'tintedLight'),
+      // Arc menus use the application appearance, independent of the
+      // foreground chosen for the sidebar and the page's toolbar.
+      '--menu-paper': semanticColor(theme, isDark, 'backgroundExtra'),
+      '--menu-secondary': semanticColor(theme, isDark, 'subtitle'),
+      '--menu-highlight':
+        semanticColor(theme, isDark, 'hover') ??
+        (menuHighlight &&
+          displayColor(menuHighlight, tones.extended?.[isDark ? 'darkHover' : 'lightHover'])),
       '--dev-surface': developerFill,
       '--dev-ink': semanticColor(theme, true, 'foregroundPrimary'),
       '--dev-secondary': semanticColor(theme, true, 'foregroundSecondary'),

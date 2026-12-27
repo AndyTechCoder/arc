@@ -1,7 +1,9 @@
 :is(.panes, .empty-lift) {
   position: absolute;
   inset: 10px 10px 10px var(--width);
-  transition: left 0.29s var(--ease);
+  transition:
+    left var(--sidebar-toggle),
+    transform var(--sidebar-toggle);
   --frame-radius: 6px;
   --frame-shadow: 0 0.8px 7.2px rgb(0 0 0 / 0.26);
 }
@@ -853,11 +855,6 @@ webview {
   .learn-tabs button {
     width: 100%;
   }
-}
-:is(.panes, .empty-lift) {
-  transition:
-    left 85ms cubic-bezier(0.3, 0.7, 0.5, 1),
-    transform 85ms cubic-bezier(0.3, 0.7, 0.5, 1);
 }
 /* Slide the existing browser surface under the right edge. Keep its layout
    width stable so sites don't enter a tablet or phone layout in Library. */

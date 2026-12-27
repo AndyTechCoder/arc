@@ -2162,3 +2162,15 @@ Dragging freezes that set of objects and moves it vertically without changing th
 Arc 1.178.2’s main asset catalog gives EaselBackground and NotesBackground the same pair of colors. The Light variant is white with alpha 0.85 and the Dark variant black with alpha 0.50. The [Easel margin image](https://github.com/crabrowser/cra/issues/1059) is consistent with those values. The Space near its left edge measures approximately (236, 240, 245), the sheet (252, 253, 253). The previous solid fill measured (230, 236, 254) in the default Light Space and hid the gradient. Both editors now tint the window material, with a separate backing when in Peek.
 
 The [document test](../tests/e2e/emptyCard.spec.ts) switches appearance while each editor is open. It samples four backing colors and checks all three channels after blending. It deselects the new Easel title first so the type menu and its shadow stay out of the samples.
+
+### 0.46.0 · Window buttons during ⌘S
+
+The [Mac comparison](https://github.com/crabrowser/cra/issues/2022) shows the window buttons moving with the header. In the [60 fps measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md), the changes across five frames are 108, 34, 15, 6 and 1. Treating their cumulative fractions as travel gives an estimated 85 ms curve with control points (0.11, 0.87) and (0.46, 1). The sidebar and page now use this curve together for the toggle. Hover entry keeps its separate spring, and leaving a floating sidebar still takes 102 ms.
+
+While the sidebar moves, the same control group as the floating sidebar travels in the docked row. AppKit gets the window buttons back when the transform finishes. The [toggle test](../tests/e2e/sidebarScroll.spec.ts) freezes both transitions and samples five positions in each direction, including the three button centers on y = 24. It also checks the native handoff on Mac and verifies that Reduce Motion leaves no temporary controls behind.
+
+### 0.46.0 · Create menu
+
+In the [Mac screenshot of the plus menu](https://github.com/crabrowser/cra/issues/2279) the sidebar is 164 pt wide. The 210 × 290 pt menu starts 6 pt inside the window. Its straight 12 × 6 pt pointer is centered over the plus with a 10 pt gap to the button. The wider reference has a curved 26 × 12 pt pointer close to the right corner. The changeover at 194 pt inside the menu is inferred from those two positions. A 24 pt symbol box centers each drawing 28 pt from the left. New Folder includes an inner line, New Boost uses a sparkling brush and New Split pairs a plus with the ⌃⇧= hint.
+
+The dark blue menu measures (5, 7, 39) on the paper and (46, 51, 145) on the selected row in sRGB. The [dock tests](../tests/e2e/dock.spec.ts) check both samples with a light Space in a dark app. Menus follow the [app appearance](https://github.com/crabrowser/cra/issues/822) and use the Space’s saved background, subtitle and hover colors for that appearance. With no saved colors they use the same proportions as Arc’s page palette, retaining extended channels through the mix.

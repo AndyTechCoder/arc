@@ -1,8 +1,41 @@
-import { useLayoutEffect, type RefObject } from 'react'
+import { useLayoutEffect, useState, type RefObject } from 'react'
 import { SidebarWheel } from '../../shared/paging'
 import { markSidebarSwipe } from '../browser/historySwipe'
 import { focusContent, moveSpace } from '../browser/navigation'
 import { get, request, showLibrary, followsSpace } from '../store'
+
+// During a keyboard toggle, the painted lights travel in the same row
+// as the address controls. Hand them back to AppKit when the actual
+// transform finishes, including a mid-flight reversal. The floating
+// sidebar and Library already have their own presentation paths.
+export function useSidebarToggle(
+  root: RefObject<HTMLElement | null>,
+  hidden: boolean,
+  enabled: boolean,
+) {
+  const [last, remember] = useState({ hidden, enabled, moving: false })
+  const moving = enabled && last.enabled && (last.hidden !== hidden || last.moving)
+  useLayoutEffect(() => {
+    if (last.hidden === hidden && last.enabled === enabled) return
+    const motion =
+      moving &&
+      root.current
+        ?.querySelector(':scope > .sidebar')
+        ?.getAnimations()
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')
+    remember({ hidden, enabled, moving: !!motion })
+    if (!motion) return
+    let current = true
+    const done = () => {
+      if (current) remember({ hidden, enabled, moving: false })
+    }
+    void motion.finished.then(done, done)
+    return () => {
+      current = false
+    }
+  }, [root, hidden, enabled])
+  return moving
+}
 
 // AppKit distinguishes mouse lines from precise scrolling and reports
 // whether the device inverts them. The DOM exposes neither distinction.
@@ -20,7 +53,9 @@ export function useSidebarArea(
     }
     const measure = () => {
       void request('sidebarArea', {
-        x: area.offsetLeft,
+        // The floating inset is horizontal translation, matching the
+        // fixed top margin. AppKit needs its final (not animated) x.
+        x: column === 'floating' ? area.offsetTop : area.offsetLeft,
         y: area.offsetTop,
         width: area.offsetWidth,
         height: area.offsetHeight,

@@ -1,7 +1,7 @@
 import type { Appearance, ID, Theme, Workspace } from './types'
 import { findPage, locate } from './workspace'
 import { primaryPalette } from './colors'
-import { semanticColor, semanticNames } from './gamut'
+import { savedHover, semanticColor, semanticNames } from './gamut'
 
 type Tones = NonNullable<Theme['palette']>
 
@@ -29,8 +29,8 @@ function between(first: string, second: string, amount: number) {
 }
 
 export function hoverColor(tones: Tones, dark: boolean) {
-  const saved = dark ? tones.darkHover : tones.lightHover
-  if (saved && /^#[0-9a-f]{8}$/i.test(saved)) return saved
+  const saved = savedHover(tones, dark)
+  if (saved) return saved
   return dark
     ? between(tones.shadedDark, tones.tintedLight, 0.296) + '7a'
     : between('#ffffff', tones.shadedDark, 0.2)

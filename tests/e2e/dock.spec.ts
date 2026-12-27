@@ -1,7 +1,9 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newSpace } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, type Desktop } from './browser'
+import { windowPixel } from './windowCapture'
 
 test('the dock has continuous 34pt targets and themed tips with Profile and keycaps', async ({
   desktop: d,
@@ -111,6 +113,14 @@ test('the creation menu opens at the dock, aligns all six rows and skips disable
   await d.snap(info.outputPath('creation-menu.png'))
   const rect = (await menu.boundingBox())!
   expect(rect).toMatchObject({ x: 6.5, y: 287, width: 210, height: 290 })
+  const split = menu.getByRole('menuitem', { name: 'New Split' })
+  await expect(split.locator('kbd')).toHaveText(process.platform === 'darwin' ? '⌃⇧=' : 'Ctrl++')
+  expect(await split.locator('svg').boundingBox()).toMatchObject({
+    x: rect.x + 16,
+    y: rect.y + 210,
+    width: 24,
+    height: 24,
+  })
   expect(
     await menu.getByRole('menuitem').evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -415,4 +425,74 @@ test('a Space’s hover fill and inactive icon fade together on a normal-width d
   expect(phases.ink).toBeLessThan(0.65)
   // At 5% opacity the fill has only 13 distinct 8-bit alpha steps.
   expect(Math.abs(phases.fill - phases.ink)).toBeLessThan(0.06)
+})
+
+test('the narrow Create menu keeps its six point inset and points directly at the plus', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const side = p.locator('.sidebar')
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const start = (await grip.boundingBox())!
+  const x = start.x + start.width / 2
+  await p.mouse.move(x, 182)
+  await p.mouse.down()
+  await p.mouse.move(x - 72, 182, { steps: 10 })
+  await p.mouse.up()
+  await expect(grip).toHaveAttribute('aria-valuenow', '164')
+  const create = p.getByRole('button', { name: 'Create', exact: true })
+  const menu = p.getByRole('menu', { name: 'Create' })
+  for (const floating of [false, true]) {
+    if (floating) {
+      await p.mouse.move(618, 315)
+      for (const id of ['sidebar', 'reveal'])
+        await p.evaluate((id) => window.arc.request('command', { id }), id)
+      await expect.poll(async () => (await side.boundingBox())?.x).toBe(5.5)
+    }
+    const plus = (await create.boundingBox())!
+    await create.click()
+    await expect(menu).toBeFocused()
+    await menu.evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((m) => m.finished))
+    })
+    const rect = (await menu.boundingBox())!
+    const pointer = (await menu.locator('.plus-tail').boundingBox())!
+    expect(rect).toMatchObject({ x: 6, width: 210, height: 290 })
+    expect(pointer).toMatchObject({ width: 12, height: 6 })
+    expect(pointer.x + pointer.width / 2).toBeCloseTo(plus.x + plus.width / 2, 1)
+    expect(pointer.y).toBeCloseTo(rect.y + rect.height, 1)
+    expect(plus.y - pointer.y - pointer.height).toBeCloseTo(10, 1)
+    await d.snap(info.outputPath('create-menu-' + (floating ? 'floating' : 'narrow') + '.png'))
+    await p.keyboard.press('Escape')
+    await expect(menu).toHaveCount(0)
+  }
+})
+
+test('the dark Create menu keeps Arc’s blue paper and selected row on a light Space', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.spaces[0].theme = { ...emptyTheme, appearance: 'light' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const menu = p.getByRole('menu', { name: 'Create' })
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(menu).toBeFocused()
+  await expect(menu.locator('.chosen')).toHaveAttribute('aria-label', 'New Tab')
+  await d.snap(info.outputPath('create-menu-dark.png'))
+  const rect = (await menu.boundingBox())!
+  // Sample between the label and the shortcut, outside both glyph bounds.
+  const paper = await windowPixel(d, rect.x + 137, rect.y + 79)
+  const selected = await windowPixel(d, rect.x + 119, rect.y + 262)
+  const report = JSON.stringify({ paper, selected })
+  for (const [actual, reference] of [
+    [paper, [5, 7, 39]],
+    [selected, [46, 51, 145]],
+  ])
+    actual.forEach((value, i) => expect(Math.abs(value - reference[i]), report).toBeLessThanOrEqual(3))
 })
