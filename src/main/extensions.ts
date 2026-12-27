@@ -25,6 +25,7 @@ import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
 import { positionActionPopup } from './extensionWindow'
 import { bindExtensionListeners } from './extensionHost'
+import { bindRequestRules, initialRequestRules } from './netRules/controller'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
 import { broadcast, fromGuest, send, type WindowContext } from './windows'
@@ -95,6 +96,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   bindExtensionListeners(ses)
+  bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindExtensionMenus(ses, library, profileId)
@@ -255,6 +257,8 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
 
 export async function installed(ses: Session) {
   await ready.get(ses)
+  // Compile any packaged rules before the first restored tab starts loading.
+  await initialRequestRules(ses)
 }
 
 export function storeExtension(ses: Session, path: string) {

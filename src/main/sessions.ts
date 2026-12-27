@@ -18,6 +18,7 @@ import { extensionLoaded, extensionRemoved } from './extensionLifecycle'
 import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
+import { forgetRequestRules } from './netRules/controller'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -415,6 +416,7 @@ export async function extensions(
       extensionRemoved(ses, id)
       contentControls.get(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
+      forgetRequestRules(ses, id)
     }
   }
   const all = await enabledExtensions(ses)

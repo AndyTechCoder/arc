@@ -1,3 +1,4 @@
+import { applyRequestRules, watchResponses } from './netRules/controller'
 import { promptPolicy } from './sitePrompt'
 import { upgradeRequest } from './secureConnection'
 import { mainRequest } from './resubmission'
@@ -125,42 +126,57 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
   // Add a separate, restrictive policy to page responses. Keep the
   // server's own directives and policy reports intact. An image or
   // script preference takes effect at the next document navigation.
-  ses.webRequest.onHeadersReceived(
-    { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] },
-    (request, callback) => {
-      if (request.resourceType === 'mainFrame' && request.webContents)
-        promptPolicy(request.webContents, request.url, request.responseHeaders)
-      const profile = store.data.profiles.find((p) => p.id === profileId)
-      if (!profile || !request.responseHeaders) return callback({})
-      const guest = request.webContents
-      const top =
-        request.resourceType === 'subFrame' && guest && !guest.isDestroyed()
-          ? webURL(guest.getURL())?.origin
-          : undefined
-      const origin = top ?? webURL(request.url)?.origin
-      if (!origin) return callback({})
-      const blocked = (key: string) =>
-        extensionBlock(ses, origin, key) || sitePermission(profile, origin, key) === 'deny'
-      const policy = []
-      if (blocked('javascript')) policy.push("script-src 'none'", "worker-src 'none'")
-      if (blocked('images')) policy.push("img-src 'none'")
-      // Never turn a hidden frame, resource fetch or preview into a download.
-      const attachment =
-        profile.downloadPDFs === true &&
-        request.resourceType === 'mainFrame' &&
-        request.method !== 'HEAD'
-          ? pdfAttachment(request.responseHeaders, request.statusCode)
-          : undefined
-      if (!policy.length) return callback(attachment ? { responseHeaders: attachment } : {})
-      const headers = attachment ?? request.responseHeaders
-      const name =
-        Object.keys(headers).find((k) => k.toLowerCase() === 'content-security-policy') ??
-        'Content-Security-Policy'
-      callback({
-        responseHeaders: { ...headers, [name]: [...(headers[name] ?? []), policy.join('; ')] },
-      })
-    },
-  )
+  const framePolicy = (
+    request: Electron.OnHeadersReceivedListenerDetails,
+    callback: (value: Electron.HeadersReceivedResponse) => void,
+  ) => {
+    if (request.resourceType !== 'mainFrame' && request.resourceType !== 'subFrame') return callback({})
+    if (request.resourceType === 'mainFrame' && request.webContents)
+      promptPolicy(request.webContents, request.url, request.responseHeaders)
+    const profile = store.data.profiles.find((p) => p.id === profileId)
+    if (!profile || !request.responseHeaders) return callback({})
+    const guest = request.webContents
+    const top =
+      request.resourceType === 'subFrame' && guest && !guest.isDestroyed()
+        ? webURL(guest.getURL())?.origin
+        : undefined
+    const origin = top ?? webURL(request.url)?.origin
+    if (!origin) return callback({})
+    const blocked = (key: string) =>
+      extensionBlock(ses, origin, key) || sitePermission(profile, origin, key) === 'deny'
+    const policy = []
+    if (blocked('javascript')) policy.push("script-src 'none'", "worker-src 'none'")
+    if (blocked('images')) policy.push("img-src 'none'")
+    // Never turn a hidden frame, resource fetch or preview into a download.
+    const attachment =
+      profile.downloadPDFs === true && request.resourceType === 'mainFrame' && request.method !== 'HEAD'
+        ? pdfAttachment(request.responseHeaders, request.statusCode)
+        : undefined
+    if (!policy.length) return callback(attachment ? { responseHeaders: attachment } : {})
+    const headers = attachment ?? request.responseHeaders
+    const name =
+      Object.keys(headers).find((k) => k.toLowerCase() === 'content-security-policy') ??
+      'Content-Security-Policy'
+    callback({
+      responseHeaders: { ...headers, [name]: [...(headers[name] ?? []), policy.join('; ')] },
+    })
+  }
+  watchResponses(ses, (watch) => {
+    const urls = ['http://*/*', 'https://*/*']
+    ses.webRequest.onHeadersReceived(
+      watch ? { urls } : { urls, types: ['mainFrame', 'subFrame'] },
+      (request, callback) => {
+        if (
+          watch &&
+          applyRequestRules(ses, request, ({ cancel }) =>
+            cancel ? callback({ cancel: true }) : framePolicy(request, callback),
+          )
+        )
+          return
+        framePolicy(request, callback)
+      },
+    )
+  })
   ses.webRequest.onBeforeRequest(
     { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] },
     (request, callback) => {
@@ -169,7 +185,9 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
         if (request.webContents) mainRequest(request.webContents, request.method)
         const mode = store.data.profiles.find((p) => p.id === profileId)?.httpsFirst
         const redirectURL = upgradeRequest(request.webContents, mode, request.url, request.method)
-        return callback(redirectURL ? { redirectURL } : {})
+        if (redirectURL) return callback({ redirectURL })
+        if (!applyRequestRules(ses, request, callback)) callback({})
+        return
       }
       let cancel = false
       try {
@@ -188,7 +206,7 @@ export function installBlocker(ses: Session, store: WorkspaceStore, profileId: s
         // A bad index must not strand Chromium's network callback.
         console.warn('Could not apply request filters', error)
       }
-      callback({ cancel })
+      if (cancel || !applyRequestRules(ses, request, callback)) callback({ cancel })
     },
   )
 }

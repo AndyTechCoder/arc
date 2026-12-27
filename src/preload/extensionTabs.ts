@@ -8,6 +8,7 @@ import { contentTypes } from '../shared/extensionContent'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
   buttonIcon: (details: unknown) => Promise<void>
@@ -368,6 +369,46 @@ function install(api: {
     if (chrome.tabGroups) Object.assign(chrome.tabGroups, tabGroups)
     else if (Object.isExtensible(chrome)) Object.assign(chrome, { tabGroups })
   }
+  if (
+    chrome.declarativeNetRequest &&
+    manifest.permissions?.some(
+      (p) => p === 'declarativeNetRequest' || p === 'declarativeNetRequestWithHostAccess',
+    )
+  ) {
+    // Let Chromium validate every update and own the dynamic list. Only
+    // refresh the browser matcher after the native operation succeeds.
+    const dnr = chrome.declarativeNetRequest as typeof chrome.declarativeNetRequest & {
+      getDisabledRuleIds(settings: { rulesetId: string }): Promise<number[]>
+    }
+    function update<T>(fn: (input: T) => Promise<void>, refresh: (input: T) => Promise<unknown>) {
+      return (input: T, callback?: () => void) =>
+        invoke(
+          fn(input)
+            .then(() => refresh(input))
+            .then(() => undefined),
+          callback,
+        )
+    }
+    const session = dnr.getSessionRules.bind(dnr)
+    const disabled = dnr.getDisabledRuleIds?.bind(dnr)
+    Object.assign(dnr, {
+      getEnabledRulesets: (callback?: (v: unknown) => void) =>
+        invoke(api.networkRules('enabled'), callback),
+      updateDynamicRules: update(dnr.updateDynamicRules.bind(dnr), () => api.networkRules('dynamic')),
+      updateSessionRules: update(dnr.updateSessionRules.bind(dnr), async () =>
+        api.networkRules('session', await session()),
+      ),
+      updateEnabledRulesets: update<chrome.declarativeNetRequest.UpdateRulesetOptions>(
+        dnr.updateEnabledRulesets.bind(dnr),
+        (value) => api.networkRules('select', value),
+      ),
+      updateStaticRules: update<chrome.declarativeNetRequest.UpdateStaticRulesOptions>(
+        dnr.updateStaticRules.bind(dnr),
+        async ({ rulesetId }) =>
+          api.networkRules('skip', { id: rulesetId, disabled: await disabled({ rulesetId }) }),
+      ),
+    })
+  }
   if (chrome.search && manifest.permissions?.includes('search')) {
     Object.assign(chrome.search, {
       Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
@@ -633,6 +674,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
             )
           }
         : undefined,
+    networkRules: (op: string, input?: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'arc.requestRules', op, input),
     button: (op: string, tab?: number, value?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'browserAction.state', op, tab, value),
     buttonIcon: (details: unknown) =>

@@ -682,6 +682,9 @@ export class LibraryDB {
     this.db
       .prepare('DELETE FROM prefs WHERE substr(key,1,length(key)-32)=?')
       .run('extension-content-' + id + '-')
+    this.db
+      .prepare('DELETE FROM prefs WHERE substr(key,1,length(key)-32)=?')
+      .run('extension-rules-' + id + '-')
     this.put('extension-menus-' + id, {})
     this.put('extension-pages-' + id, [])
     this.put('store-updates-' + id, {})
