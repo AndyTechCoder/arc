@@ -149,7 +149,47 @@ export function zoomVideo(
   pixels: number,
   remainder = 0,
 ) {
-  const preferred = (box.width + remainder) * Math.pow(1.2, clamp(-pixels / 100, -4, 4))
+  return scaleVideo(
+    display,
+    aspect,
+    box,
+    anchor,
+    (box.width + remainder) * Math.pow(1.2, clamp(-pixels / 100, -4, 4)),
+  )
+}
+
+// Keep a docked edge fixed even when the video shrinks away from it.
+// For a loose window resize around its original center. Measuring from
+// the starting frame avoids a one-point drift at every odd pixel width.
+export function pinchVideo(
+  display: PictureDisplay,
+  aspect: number,
+  start: Rectangle,
+  previousWidth: number,
+  amount: number,
+) {
+  const area = display.workArea
+  function axis(leading: number, trailing: number) {
+    if (Math.abs(leading - pictureInset) <= 1) return 0
+    if (Math.abs(trailing - pictureInset) <= 1) return 1
+    return 0.5
+  }
+  const left = start.x - area.x
+  const top = start.y - area.y
+  const anchor = {
+    x: axis(left, area.width - left - start.width),
+    y: axis(top, area.height - top - start.height),
+  }
+  return scaleVideo(display, aspect, start, anchor, previousWidth * clamp(1 + amount, 0.5, 2))
+}
+
+function scaleVideo(
+  display: PictureDisplay,
+  aspect: number,
+  box: Rectangle,
+  anchor: Point,
+  preferred: number,
+) {
   const { width, height } = fitVideo(display, aspect, preferred)
   const frame = onScreen(
     {

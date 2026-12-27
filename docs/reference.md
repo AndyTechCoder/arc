@@ -2710,3 +2710,11 @@ A [report about the second color in translucent Spaces](https://github.com/crabr
 I modeled the two-color patches outside the Command Bar shadow as red and blue in sRGB, with a neutral material, a 45° direction and a Display P3 capture. Fitting the intensity, base level and reach separately for each model gave about 13 levels of root mean square error per channel with the previous order and about 3 after mixing the colors first. Those are model estimates for one set of samples. The renderer keeps the [measured 76% reach](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#the-empty-card-and-the-gradients-direction-arc-1174-21-nov-2026-issue-669-offline-arc).
 
 [The window test](../tests/e2e/themeTexture.spec.ts) samples the two ends and middle of the blend after reopening a Space and switches to one whose second dot extends beyond sRGB. For extended colors each sample receives the material before the display clips its channels. Existing imported Spaces pick up the change on their next draw.
+
+### 0.57.0 · Pinch to resize a floating video
+
+[Arc’s December 1, 2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) describe pinching over the Mini Video Player. Arc 1.178.2’s movable window content lists separate pinch, scroll and Command-scroll handlers. The host tracks the frame and anchor at the start of the gesture, and names leading, center and trailing resize anchors. The exact snapping threshold and sensitivity are estimates.
+
+The Mac monitor associates the event with the attached Chromium video window. A pinch cancels an earlier drag, since [the first two fingers can start a scroll](https://github.com/crabrowser/cra/issues/573). The initial frame stays fixed as a reference while the unrounded width changes. A player within a point of its usual 10 pt inset holds that edge. Free axes expand from the center. The previous width, aspect ratio and work area determine the next frame.
+
+[The Mac check](../tests/e2e/media.spec.ts) sends synthetic scroll and magnify events through the application with a live video, checks both native window frames and reads the saved size after minimizing. Physical trackpad feel still needs comparison on hardware.
