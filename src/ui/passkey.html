@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Choose a passkey</title>
+    <link rel="stylesheet" href="./passkey.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Choose a passkey</h1>
+      <div>Which passkey do you want to use for <strong id="site" dir="ltr"></strong>?</div>
+      <div id="origin" dir="ltr"></div>
+    </header>
+    <main aria-label="Passkeys"></main>
+    <template>
+      <button type="button" disabled>
+        <svg
+          aria-hidden="true"
+          width="22"
+          height="22"
+          viewBox="0 0 22 22"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.7"
+        >
+          <circle cx="7.5" cy="6.5" r="3.3" />
+          <path d="M12 18.5H2V16c0-4 7.6-5.3 10.6-2.6" />
+          <circle cx="17" cy="11.5" r="2.8" />
+          <path d="M17 14.3v6m0-2.5h2.5" />
+        </svg>
+        <span
+          ><bdi></bdi><small><bdi></bdi></small
+        ></span>
+        <svg
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 18 18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.5"
+        >
+          <path d="m7 4 5 5-5 5" />
+        </svg>
+      </button>
+    </template>
+    <footer><button type="button" id="cancel">Cancel</button></footer>
+  </body>
+</html>

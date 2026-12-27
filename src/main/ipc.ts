@@ -1,5 +1,5 @@
 import { askApplication } from './browserQuestions'
-import { cancelHttpAuth } from './httpAuth'
+import { cancelSignIn } from './signInSheet'
 import { appIconFile, appIcons } from '../shared/appIcons'
 import { answerPermission } from './permissionPrompts'
 import { filterStorage } from './filters'
@@ -726,7 +726,7 @@ export function serveIPC(
       if (kinds.includes('history')) forgetHistory(ctx, profileId, { since })
       if (kinds.includes('downloads')) forgetDownloads(ctx, profileId, since)
       if (kinds.includes('cookies')) {
-        cancelHttpAuth(ses, origin)
+        cancelSignIn(ses, origin)
         // clearAuthCache affects an entire partition, never use it to
         // clear a single site or the developer's cookies-only selection.
         if (!origin) await ses.clearAuthCache()
@@ -926,7 +926,7 @@ export function serveIPC(
       const all = await extensions(ctx, { profileId: id, op: 'list', manager: true })
       for (const ext of all) await extensions(ctx, { profileId: id, op: 'remove', id: ext.id })
       forgetDevices(ses)
-      cancelHttpAuth(ses)
+      cancelSignIn(ses)
       await ses.clearData()
       await ses.clearCache()
       stopHistoryWrites(ctx, id)

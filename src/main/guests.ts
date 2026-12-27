@@ -63,6 +63,8 @@ import { watchDisplay, displayFocus } from './display'
 import { sheetFocus, sheetActive, cancelSheet } from './sheets'
 import { watchPrompts } from './sitePrompt'
 import { watchHttpAuth } from './httpAuth'
+import { signInSheet } from './signInSheet'
+import { watchPasskeys } from './passkeys'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
@@ -806,7 +808,11 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     const activeOwner = () =>
       ctx.state.activePageId === launch.pageId && ownsPage(ctx, launch) ? ctx : undefined
     watchPrompts(guest, launch.pageId, activeOwner)
-    if (!extension) watchHttpAuth(guest, launch.pageId, activeOwner)
+    if (!extension) {
+      const present = signInSheet(guest, launch.pageId, activeOwner)
+      watchHttpAuth(guest, present)
+      watchPasskeys(guest, present)
+    }
   }
   guest.ipc.on('arc:site-palette', (event) => {
     // A page can read its palette from its very first inline script.
