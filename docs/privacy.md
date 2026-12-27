@@ -373,6 +373,8 @@ While the list is active the app watches the folder, reads names and modificatio
 
 Select up to 1,000 Notes. The ZIP can be up to 64 MB and contain up to 4,096 entries. Text files can be up to 2 MB each, with up to one million characters in the body and 16 MB of text in total. Oversized selections and damaged archives can stop the import. Try smaller groups of files.
 
+The Note preview displays a subset of Markdown. It treats HTML as text and leaves images offline. Only HTTP and HTTPS links without embedded login details can open from the preview. Pasting a web address over selected text adds a Markdown link. Arc Rebuilt reads the pasted text only during the paste.
+
 The review belongs to one regular window and expires after ten minutes. **Import** saves the text as it was when reviewed. A changed file cannot replace the reviewed text. The importer checks sidebar destinations again before saving. A reconnected Note stays in its original Profile. The source files are left untouched. Notes are stored in the local workspace. Protect your workspace, backups and any exported ZIP as private documents.
 
 ## Easels

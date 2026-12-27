@@ -1,8 +1,8 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { Bold, Code, Download, Heading2, Italic, Link, List, Pencil, Text } from 'lucide-react'
 import { noteMarkdown, noteName } from '../../shared/notes'
 import type { Easel, Note, ID } from '../../shared/types'
-import { webURL } from '../../shared/urls'
+import { notePreview, noteLink } from '../../shared/noteMarkup'
 import { patchWorkspace, request } from '../store'
 import { IconButton } from '../common/Controls'
 import { openURL } from '../browser/navigation'
@@ -14,34 +14,33 @@ export function renameDocument(id: ID, name: string) {
 }
 
 function Preview({ body }: { body: string }) {
+  const lines = notePreview(body)
   return (
     <div className="note-preview">
-      {body.split('\n').map((line, i) => {
-        if (line.startsWith('## ')) return <h2 key={i}>{line.slice(3)}</h2>
-        if (line.startsWith('# ')) return <h1 key={i}>{line.slice(2)}</h1>
-        const text = line.replace(/^- /, '• ')
-        return (
-          <div key={i}>
-            {text
-              .split(/(\*\*.+?\*\*|_.+?_|\x60.+?\x60|\[.+?\]\(https?:\/\/[^ )]+\))/g)
-              .map((chunk, j) => {
-                if (chunk.startsWith('**')) return <strong key={j}>{chunk.slice(2, -2)}</strong>
-                if (chunk.startsWith('_') && chunk.endsWith('_'))
-                  return <i key={j}>{chunk.slice(1, -1)}</i>
-                if (chunk.startsWith('\x60')) return <code key={j}>{chunk.slice(1, -1)}</code>
-                const link = chunk.match(/^\[(.+?)\]\((.+?)\)$/)
-                if (link && webURL(link[2]))
+      {lines
+        ? lines.map(({ tag: Tag, runs }, i) => (
+            <Tag key={i}>
+              {runs.length === 0 && <br />}
+              {runs.map((run, j) => {
+                if (typeof run === 'string') return run
+                if (run.kind === 'link')
                   return (
-                    <button className="note-link" key={j} onClick={() => openURL(link[2])}>
-                      {link[1]}
+                    <button
+                      className="note-link"
+                      key={j}
+                      title={run.url}
+                      onClick={() => openURL(run.url)}
+                    >
+                      {run.text}
                     </button>
                   )
-                return chunk
+                if (run.kind === 'bold') return <strong key={j}>{run.text}</strong>
+                if (run.kind === 'italic') return <i key={j}>{run.text}</i>
+                return <code key={j}>{run.text}</code>
               })}
-            {line ? '' : <br />}
-          </div>
-        )
-      })}
+            </Tag>
+          ))
+        : body}
     </div>
   )
 }
@@ -65,6 +64,13 @@ function NoteEditor({ doc }: { doc: Note }) {
     area.focus()
     document.execCommand('insertText', false, left + value + right)
     area.setSelectionRange(start + left.length, end + left.length)
+  }
+  function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const { value, selectionStart: start, selectionEnd: end } = e.currentTarget
+    if (start === end || e.defaultPrevented) return
+    const link = noteLink(value.slice(start, end), e.clipboardData.getData('text/plain'))
+    // Chromium records this as one edit, including the original selection.
+    if (link && document.execCommand('insertText', false, link)) e.preventDefault()
   }
   function key(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (!e.ctrlKey && !e.metaKey) return
@@ -101,6 +107,7 @@ function NoteEditor({ doc }: { doc: Note }) {
             placeholder="Your best ideas, here…"
             value={doc.body}
             onKeyDown={key}
+            onPaste={paste}
             onChange={(e) => change(e.target.value)}
           />
         )}

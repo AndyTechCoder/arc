@@ -310,6 +310,8 @@ Use **Help → Import Easels…** for an [Arc Easels export](https://resources.a
 
 Keep a separate backup of your original profile. Cookies, active sign-ins and Arc Sync stay behind. Saved HTTPS logins can be imported from an export through the separate [password review](docs/switch-from-arc.md#finish-setting-up). The browser can export links as Markdown or bookmark HTML and save documents for offline viewing. Choose **Help → Export Arc Notes** to save all Notes in the current Profile as a ZIP of Markdown files. On a switch receipt, **Import Notes…** lets you reconnect sidebar links and choose a Profile for each Note in a ZIP or selection of text files. [Review Notes before importing](docs/privacy.md#notes)
 
+While editing a Note, select a few words and paste a web address to make them a link. Use **Preview Markdown** to follow it or **Edit Note** to change the text.
+
 Right-click a folder, split or selection to share it. **Copy Link** creates an `arc://share/` link for someone to paste into Arc Rebuilt. **Save HTML…** saves the list for any browser. Review the addresses before sharing. Anyone with the file or link can read the included titles and URLs. A shared snapshot stays the same when you edit the original.
 
 ## Sync your sidebar
