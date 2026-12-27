@@ -678,6 +678,7 @@ export interface Events {
   extensionAction: { id: ID; profileId: ID; pageId?: ID; guestId?: number }
   keywordUpdate: import('./extensionOmnibox').KeywordUpdate
   extensionsChanged: ID
+  extensionDismissed: number
   extensionRestore: { key: string; profileId: ID; entryId: ID; when: number; pages: string[] }
   extensionTab: {
     key: string

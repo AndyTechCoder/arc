@@ -1,4 +1,4 @@
-import { actionEnabled } from './extensionButtons'
+import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import { hostOfGuest } from './windows'
 import { BrowserWindow, screen, webContents, type Session } from 'electron'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
@@ -11,12 +11,30 @@ import { send, windows, type WindowContext } from './windows'
 const openPopups = new WeakMap<Electron.BaseWindow, BrowserWindow>()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
 
-function watchPopup(parent: Electron.BaseWindow, win: BrowserWindow) {
+function watchPopup(ctx: WindowContext, win: BrowserWindow) {
+  const parent = ctx.window
+  const opener = activeExtensionTab(win.webContents.session, ctx)?.id
   const old = openPopups.get(parent)
-  if (old && !old.isDestroyed()) old.destroy()
   openPopups.set(parent, win)
+  if (old && old !== win && !old.isDestroyed()) old.destroy()
+  let activated = win.isFocused()
+  win.once('focus', () => {
+    activated = true
+  })
   win.once('closed', () => {
-    if (openPopups.get(parent) === win) openPopups.delete(parent)
+    if (openPopups.get(parent) !== win) return
+    openPopups.delete(parent)
+    if (!activated || opener === undefined || parent.isDestroyed()) return
+    // The OS may restore the first visible child (the tab underneath
+    // Peek, or the left split). Focus can arrive on either side of
+    // 'closed'. Never activate a background window or keep a pending
+    // request around for an unrelated switch back to the browser.
+    const restore = () => {
+      if (!openPopups.has(parent)) send(ctx, 'extensionDismissed', opener)
+    }
+    if (parent.isFocused()) return restore()
+    parent.once('focus', restore)
+    setTimeout(() => parent.off('focus', restore), 300).unref()
   })
   win.on('blur', () => {
     // Keep the guard until the mouse-down which caused the focus
@@ -150,7 +168,7 @@ async function presentExtension(
   const own = (value: URL | null) => extensionPage(id, value)
   if (popup) {
     if (process.platform === 'darwin') wc.on('page-title-updated', (e) => e.preventDefault())
-    watchPopup(parent, win)
+    watchPopup(ctx, win)
   }
   const close = () => {
     if (!win.isDestroyed()) win.destroy()
