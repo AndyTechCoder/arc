@@ -2336,7 +2336,12 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   const source = await readFile(join(root, 'Captures', 'one.png'))
-  const metadata = await readFile(join(root, 'StorableCaptures.json'))
+  const path = join(root, 'StorableCaptures.json')
+  const archive = JSON.parse(await readFile(path, 'utf8'))
+  const address = d.url + '#capture-original'
+  archive.items[0].sourceURL = address
+  await writeFile(path, JSON.stringify(archive))
+  const metadata = await readFile(path)
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -2369,7 +2374,7 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   expect(data.media[0]).toMatchObject({
     profileId: target.id,
     name: 'First draft',
-    url: 'https://journal.example/',
+    url: address,
     layout: { scroll: { x: 0, y: 441 } },
   })
   // The switch decodes and writes a new PNG. Compare its visible pixels
@@ -2407,4 +2412,33 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await expect
     .poll(() => captures.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
     .toBeGreaterThan(0)
+  await pick(d, captures, ['Copy URL'])
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(address)
+  if (process.platform === 'darwin') {
+    // Replace both native services before selecting either menu item. Never
+    // enter Messages or AirDrop from a test, including on a local desktop.
+    await d.app.evaluate(({ app, nativeImage }) => {
+      const module = process.getBuiltinModule('node:module')!
+      const file = app.getAppPath() + '/dist/window.node'
+      const addon = module.createRequire(file)(file)
+      const choices: string[] = []
+      Object.assign(globalThis, { captureShareChoices: choices })
+      addon.composeImage = (png: Buffer, airDrop: boolean) => {
+        if (nativeImage.createFromBuffer(png).isEmpty()) throw Error('Missing capture')
+        choices.push(airDrop ? 'AirDrop' : 'Messages')
+        return true
+      }
+    })
+    const shared = () =>
+      d.app.evaluate(
+        () => (globalThis as typeof globalThis & { captureShareChoices: string[] }).captureShareChoices,
+      )
+    await pick(d, captures, ['Send via iMessage…'])
+    await expect.poll(shared).toEqual(['Messages'])
+    await pick(d, captures, ['AirDrop…'])
+    await expect.poll(shared).toEqual(['Messages', 'AirDrop'])
+  }
+  await pick(d, captures, ['Open URL'])
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('location.href')).toBe(address)
 })

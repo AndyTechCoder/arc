@@ -2276,3 +2276,9 @@ The switch recognizes GitHub repository names and canonical pull request links. 
 The 1.178.2 Capture record includes imagePath, sourceURL, title, dateCreated, captureType and captureLayoutInfo. The last field records the web content size, scroll offset and capture frame relative to the viewport. The record has no Profile field. Keep explicit ownership from older formats. Only images without an owner follow the destination selected on the review screen.
 
 Check both named coordinates and Swift’s paired coordinates. A frame outside the viewport should leave a still image. Decode the PNG at switch time, use an independent filename and compare decoded pixels after restart. A file URL points to a filename in the selected Captures folder. Its original path can refer to an entirely different Mac.
+
+### 0.47.0 · Capture actions in Media
+
+The 1.178.2 Media menu identifies separate actions for opening and copying the source URL, Messages and AirDrop. The browser presents the same menu on the tile and the enlarged preview. Source commands require an HTTP or HTTPS address without embedded credentials. A local file with no web source has no such commands.
+
+The [switch test](../tests/e2e/arcSwitch.spec.ts) verifies the clipboard and the exact address, including a fragment, against a local site. On macOS it substitutes a test receiver for the two native services. Recipient selection and transfer require a person with a configured Mac.

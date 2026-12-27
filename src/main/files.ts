@@ -160,10 +160,29 @@ export async function shareCapture(
 }
 
 export async function mediaAction(ctx: WindowContext, { id, op }: Requests['media'][0]) {
-  const media = ctx.store.data.media.find((m) => m.id === id)
+  if (ctx.options.mode !== 'browser' && ctx.options.mode !== 'blank') return
+  const current = () => {
+    const data = ctx.store.data
+    const space = data.spaces.find((s) => s.id === ctx.state.spaceId)
+    return space && data.media.find((m) => m.id === id && m.profileId === space.profileId)
+  }
+  const media = current()
   if (!media) return
   const path = mediaPath(id)
   switch (op) {
+    case 'airdrop':
+    case 'message': {
+      if (process.platform !== 'darwin') return
+      const png = await readFile(path)
+      if (!current() || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
+      if (!appKit?.composeImage(png, op === 'airdrop'))
+        throw Error(
+          op === 'airdrop'
+            ? 'AirDrop is unavailable on this Mac.'
+            : 'Messages is unavailable on this Mac.',
+        )
+      break
+    }
     case 'copy':
       await clipboard.write([
         new ClipboardItem({
