@@ -112,6 +112,19 @@ export class SwitchTransaction {
         'The Back and Forward lists were incomplete. The import has been rolled back.',
       )
     if (navigation.length) library.stageNavigation(navigation)
+    const { littleSites } = bundle
+    if (littleSites.size) {
+      if ([...littleSites.keys()].some((id) => !this.marker.profiles.includes(id)))
+        throw new SwitchError('Unknown Little Arc Profile.')
+      const added = library.stageLittleSites(littleSites)
+      let kept = 0
+      for (const profile of report.profiles) {
+        const count = added.get(profile.id) ?? 0
+        if (count) profile.littleSiteCount = count
+        kept += (littleSites.get(profile.id)?.length ?? 0) - count
+      }
+      if (kept) report.skipped.push('Existing Little Arc Profile choices kept · ' + kept)
+    }
     for (const profile of report.profiles) {
       const collection = bundle.bookmarks.get(profile.id)
       if (collection || profile.counts.bookmarks) {

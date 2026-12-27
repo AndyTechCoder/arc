@@ -4047,3 +4047,83 @@ test('standalone sidebar recovery keeps links in fresh Profiles without assignin
   expect(JSON.stringify(result.items)).not.toContain('Work dashboard')
   expect(await readFile(path, 'utf8')).toBe(before)
 })
+
+test('Little Arc site review restores the chosen Profile for an external link after relaunch', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(75_000)
+  const root = join(d.profile, 'Little Arc choices')
+  writeArcFolder(root)
+  const path = join(root, 'company.thebrowser.Browser.plist')
+  const host = new URL(d.url).hostname
+  const body = `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key>
+    <dict>
+      <key>${host}</key><string>Default</string>
+      ${Array.from({ length: 10 }, (_, n) => '<key>team-' + n + '.example</key><string>Profile 2</string>').join('')}
+    </dict>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><true/>
+    <key>openExternalLinksInLittleBrowserEnabled</key><true/>
+  </dict></plist>`
+  await writeFile(path, body)
+  await writeFile(join(root, 'StorableLinkRouting.json'), '{}')
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const sites = dialog.locator('details').filter({ hasText: 'Little Arc Profile choices' })
+  await expect(sites).toContainText('0 of 11 selected')
+  await sites.locator('summary').click()
+  const filter = sites.getByRole('searchbox')
+  await filter.fill('Studio')
+  await expect(sites.getByRole('checkbox')).toHaveCount(10)
+  await sites.getByRole('button', { name: /Select matching sites/ }).click()
+  await expect(sites).toContainText('10 of 11 selected')
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Studio/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /Studio/ }).check()
+  await button(d, 'Continue').click()
+  await expect(sites).toContainText('0 of 11 selected')
+  await sites.locator('summary').click()
+  const pickSite = sites.getByRole('checkbox', { name: /Home/ })
+  await expect(pickSite).toContainText(host)
+  await pickSite.check()
+  const confirm = dialog.getByRole('checkbox', { name: /Use Arc’s confirmation setting/ })
+  await expect(confirm).not.toBeChecked()
+  await confirm.check()
+  await filter.fill(host)
+  await expect(sites.getByRole('checkbox')).toHaveCount(1)
+  await expect(pickSite).toBeChecked()
+  await pickSite.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-little-sites.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).toContainText('Little Arc will change Profiles without asking first.')
+  await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
+  await expect(dialog).toContainText('1 Little Arc site')
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(path, 'utf8')).toBe(body)
+  await d.restart()
+  const after = await d.snapshot()
+  expect(after.lastSpaceId).toBe(after.spaces[1].id)
+  const opened = d.app.waitForEvent('window')
+  await d.app.evaluate(
+    ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
+    d.url + 'little-redirect',
+  )
+  d.page = await opened
+  await d.ready('Italian Gardens')
+  const indicator = d.page.locator('.little-profile')
+  await expect(indicator).toHaveText('Home')
+  await expect(d.page.locator('.little-location')).toHaveText('localhost')
+  await expect(d.page.locator('.open-in')).toHaveText('Open in Fieldwork')
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, indicator, ['Studio'], false, 'left')
+  await expect(indicator).toHaveText('Studio')
+  await d.ready('Italian Gardens')
+})

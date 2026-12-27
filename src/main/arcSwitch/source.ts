@@ -459,6 +459,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       )
     const summary: SwitchProfile = {
       id,
+      littleSites: prefs.littleSites.byProfile.get(directory),
       searchOrigin: profile.defaultSearch?.origin,
       cookieReview: profile.cookieReview,
       downloadFolder: profile.downloadFolder,
@@ -531,6 +532,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const profiles = orderedProfiles(found, prefs.profileOrder, localState)
   if (commands?.sources.some((s) => !groups.has(s.name)))
     files.problem('Some Command Bar entries did not match a Profile and were left out.')
+  if (
+    prefs.littleSites.skipped ||
+    [...prefs.littleSites.byProfile.keys()].some((key) => !groups.has(key))
+  )
+    files.problem('Some Little Arc sites or Profile choices were unclear and were left out.')
   const shared: SwitchCounts = {
     ...(sharedBoosts.length && { boosts: sharedBoosts.length }),
     media: captures.filter((item) => !item.data.profileId).length,
@@ -582,6 +588,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   }
   const preview: SwitchPreview = {
     ticket,
+    askLittleProfile: prefs.askLittleProfile,
     sidebarSource,
     sidebarFile,
     sidebarVersions: versions,

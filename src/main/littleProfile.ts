@@ -7,7 +7,6 @@ import { confirmPages } from './unload'
 import type { WindowContext } from './windows'
 
 const pending = new WeakSet<WindowContext>()
-const bypass = 'skip-little-profile-confirmation'
 
 // Take just the clicked page's address. The original tab, selected split,
 // history, drafts and cookies all stay in their original view.
@@ -83,7 +82,7 @@ export async function changeLittleProfile(
   pending.add(ctx)
   try {
     let remember = false
-    if (!ctx.library.get(bypass, false)) {
+    if (ctx.library.askLittleProfile) {
       const answer = await askApplication(ctx.window, {
         type: 'question',
         message: 'Change Profile to “' + profile.name + '”?',
@@ -102,7 +101,7 @@ export async function changeLittleProfile(
     // Record a choice only after both the user and the old document agreed.
     // No Chromium session entries or site data follow this transition.
     ctx.library.rememberProfile(url, profileId)
-    if (remember) ctx.library.put(bypass, true)
+    if (remember) ctx.library.askLittleProfile = false
     const spaceId = littleSpace(ctx.store.data, ctx.littleTarget ?? ctx.state.spaceId, profileId).id
     ctx.options.profileId = profileId
     ctx.options.spaceId = spaceId

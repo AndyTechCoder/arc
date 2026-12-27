@@ -45,6 +45,7 @@ export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
   hiddenPaths?: string[]
+  littleSites: Map<ID, string[]>
   choices: Map<ID, CommandChoice[]>
   actions: Map<ID, ActionUsage[]>
   activity: TabActivity[]
@@ -87,6 +88,17 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
   const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  if (
+    (choice.restoreLittlePrompt !== undefined &&
+      (typeof choice.restoreLittlePrompt !== 'boolean' ||
+        (choice.restoreLittlePrompt && plan.preview.askLittleProfile === undefined))) ||
+    (choice.littleSites !== undefined &&
+      !only(
+        choice.littleSites,
+        selected.flatMap((p) => p.summary.littleSites ?? []),
+      ))
+  )
+    throw new SwitchError('Review the Little Arc Profile choices again.')
   const candidates = choice.categories.includes('profile')
     ? selected.filter((p) => p.profile.defaultSearch).map((p) => p.id)
     : []
@@ -196,11 +208,14 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     spaceId: '',
     backup: '',
     skipped: issues,
+    ...(choice.restoreLittlePrompt && { askLittleProfile: plan.preview.askLittleProfile }),
     ...(choice.reviewBlockLists && plan.preview.blockLists && { blockLists: plan.preview.blockLists }),
     ...(choice.blockExceptions?.length && { blockExceptionCount: choice.blockExceptions.length }),
     ...(choice.reviewDNS && plan.preview.dnsReview && { dnsReview: plan.preview.dnsReview }),
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
+  const approvedSites = new Set(choice.littleSites)
+  const littleSites = new Map<ID, string[]>()
   const choices = new Map<ID, CommandChoice[]>()
   const actions = new Map<ID, ActionUsage[]>()
   const activity: TabActivity[] = []
@@ -300,6 +315,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         items: p.bookmarks.pinned,
         icons: use('icons') ? p.tables.icons : undefined,
       })
+    const sites = p.summary.littleSites?.filter((host) => approvedSites.has(host))
+    if (sites?.length) littleSites.set(p.id, sites)
     destinations.set(p.id, destination)
     report.profiles.push(destination)
     if (use('commands') && p.choices.length) choices.set(p.id, p.choices)
@@ -573,6 +590,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     data,
     report,
     hiddenPaths: use('preferences') && plan.device.hiddenMediaPaths ? plan.hiddenPaths : undefined,
+    littleSites,
     choices,
     actions,
     activity: latestActivity(activity),

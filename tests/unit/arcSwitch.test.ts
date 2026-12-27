@@ -4009,3 +4009,111 @@ test('unreadable Profile keys never attach Spaces, Favorites, Boosts or Captures
   assert.match(plan.preview.problems.join(' '), /Profile identifiers/)
   assert.deepEqual(hash(), before)
 })
+
+test('Little Arc imports only approved sites in selected Profiles and keeps local choices on conflict', (t) => {
+  const { root, read, home, store, lib, hash } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  writeFileSync(
+    plist,
+    `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key>
+    <dict>
+      <key>www.assign.example</key><string>Default</string>
+      <key>other.assign.example</key><string>Profile 2</string>
+      <key>existing.example</key><string>Profile 2</string>
+      <key>refused.example</key><string>Profile 2</string>
+      <key>bad.example</key><string>Profile 2 </string>
+      <key>unknown.example</key><string>Profile 3</string>
+      <key>cannot.example</key><string>Default</string>
+      <key>WWW.CANNOT.EXAMPLE</key><string>Profile 2</string>
+      <key>https://private.example/path</key><string>Default</string>
+      <key>*.broad.example</key><string>Default</string>
+      <key>blocked.example:8080</key><string>Default</string>
+      <key>other@host.example</key><string>Default</string>
+    </dict>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><true/>
+    <key>shouldBypassConfirmInterProfileMoveDialog</key><false/>
+  </dict></plist>`,
+  )
+  const before = hash()
+  const plan = read()
+  const [personal, studio] = plan.preview.profiles
+  assert.deepEqual(personal.littleSites, ['assign.example'])
+  assert.deepEqual(studio.littleSites, ['existing.example', 'other.assign.example', 'refused.example'])
+  assert.equal(plan.preview.askLittleProfile, false)
+  assert.equal(plan.settings.warnBeforeProfileMove, true)
+  assert.match(plan.preview.problems.join(' '), /Little Arc sites/)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /unknown\.example|cannot\.example|private\.example\/path/,
+  )
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [personal.id, studio.id],
+    categories: ['preferences'],
+    reopen: false,
+  }
+  const check = (args: Partial<SwitchChoice>) => prepareSwitch(plan, { ...choice, ...args })
+  const defaultCopy = check({})
+  assert.equal(defaultCopy.littleSites.size, 0)
+  assert.equal(defaultCopy.report.askLittleProfile, undefined)
+  assert.throws(() => check({ profiles: [studio.id], littleSites: personal.littleSites }), /Little Arc/)
+  assert.throws(() => check({ littleSites: ['assign.example', 'assign.example'] }), /Little Arc/)
+  assert.throws(() => check({ littleSites: ['unlisted.example'] }), /Little Arc/)
+  const approved = check({
+    restoreLittlePrompt: true,
+    littleSites: ['assign.example', 'other.assign.example', 'existing.example'],
+  })
+  lib.rememberProfile('https://existing.example/local', 'local')
+  const tx = new SwitchTransaction(home, store, lib, approved)
+  assert.equal(lib.askLittleProfile, true)
+  const report = tx.finish()
+  assert.equal(lib.askLittleProfile, false)
+  assert.equal(lib.profileForLink('http://www.assign.example/path'), personal.id)
+  assert.equal(lib.profileForLink('https://other.assign.example:8443/path'), studio.id)
+  assert.equal(lib.profileForLink('https://existing.example/'), 'local')
+  assert.equal(lib.profileForLink('https://refused.example/'), undefined)
+  assert.equal(lib.profileForLink('https://unknown.example/'), undefined)
+  assert.equal(lib.profileForLink('https://extra.assign.example/'), undefined)
+  assert.deepEqual(
+    report.profiles.map((p) => p.littleSiteCount),
+    [1, 1],
+  )
+  assert.match(report.skipped.join(' '), /Profile choices kept · 1/)
+  assert.doesNotMatch(
+    JSON.stringify([readReport(lib, store.data), store.data]),
+    /assign\.example|existing\.example|refused\.example/,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('an unpublished Switch discards Little Arc picks and leaves the local prompt alone', async (t) => {
+  const { root, read, home, store, lib } = fixture(t)
+  const raw = Buffer.from(JSON.stringify({ 'approved.example': 'Default' })).toString('base64')
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key><data>${raw}</data>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><false/>
+  </dict></plist>`,
+  )
+  const plan = read()
+  lib.askLittleProfile = false
+  const bundle = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [plan.profiles[0].id],
+    categories: [],
+    reopen: false,
+    restoreLittlePrompt: true,
+    littleSites: ['approved.example'],
+  })
+  assert.equal(bundle.report.askLittleProfile, true)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  t.mock.method(store, 'publishSwitch', () => {
+    throw Error('Interrupted publication')
+  })
+  assert.throws(() => tx.finish(), /Interrupted publication/)
+  await tx.cancel()
+  assert.equal(lib.profileForLink('https://approved.example/'), undefined)
+  assert.equal(lib.askLittleProfile, false)
+})

@@ -77,6 +77,7 @@ export function readReport(library: LibraryDB, workspace: Workspace, ticket?: st
 export function rememberSwitch(library: LibraryDB, report: SwitchReport, hiddenPaths?: string[]) {
   // Only after the sidebar has been published. The pending marker
   // survives interruption and replaying each of these writes is safe.
+  if (typeof report.askLittleProfile === 'boolean') library.askLittleProfile = report.askLittleProfile
   const device = report.device
   if (isLibraryPage(device?.libraryPage)) library.put('library-page', device.libraryPage)
   if (device?.archiveNoticeSeen === true) library.put('auto-archive-education', true)

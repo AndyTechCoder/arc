@@ -624,6 +624,33 @@ export class LibraryDB {
     if (this.topRead?.profile === profile) this.topRead.until = 0
   }
 
+  get askLittleProfile() {
+    return this.get<boolean>('skip-little-profile-confirmation', false) !== true
+  }
+  set askLittleProfile(ask: boolean) {
+    this.put('skip-little-profile-confirmation', !ask)
+  }
+
+  // The pending Switch marker owns new Profiles. On interruption their
+  // rows are removed by clearProfile. Never replace a local decision.
+  stageLittleSites(sites: ReadonlyMap<ID, string[]>) {
+    const saved = new Map<ID, number>()
+    const add = this.db.prepare('INSERT OR IGNORE INTO littleProfiles VALUES(?,?)')
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      for (const [id, hosts] of sites) {
+        let count = 0
+        for (const host of hosts) count += Number(add.run(queryHash(host), id).changes)
+        saved.set(id, count)
+      }
+      this.db.exec('COMMIT')
+      return saved
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
   // Keep an explicit Little Arc pick on this device. Match the host
   // without www, ignoring the path, port and query string.
   profileForLink(url: string): ID | undefined {

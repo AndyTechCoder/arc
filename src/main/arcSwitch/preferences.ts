@@ -11,7 +11,7 @@ import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
 import { readRegular, type SourceFolder } from './files'
 import { arcLanguageChoices, archiveHours, validHost } from './profiles'
-import { savedDirectory } from '../../shared/arcProfile'
+import { directoryName, savedDirectory } from '../../shared/arcProfile'
 import type { Location } from './source'
 
 // Chromium can also store multiple servers, custom credentials and policy
@@ -81,6 +81,8 @@ const keys = new Set<string>([
   'LastDocumentPIPPosition',
   'LastPiPPosition',
   'profileOrdering',
+  'shouldBypassConfirmLittleBrowserProfileDialog',
+  'domainToProfilePreferences',
   'topAppsBadgingDisabledHosts',
   'topAppsSubtitleDisabledHosts',
   'liveCalendarPreviewPreferences',
@@ -196,6 +198,45 @@ export function preferenceLabels(settings: SwitchPreferences) {
               : String(value)
     return name + ' · ' + detail
   })
+}
+
+// Little Arc records the original link's host and a Profile directory.
+// Only an exact host can become a preference. Colliding spellings cannot
+// silently move the next external link into a different Profile.
+function littleSites(raw: unknown) {
+  const assignments = new Map<string, string | null>()
+  const byProfile = new Map<string, string[]>()
+  let skipped = 0
+  const entries = Object.entries(dict(raw))
+  if (entries.length > 2048) return { byProfile, skipped: entries.length }
+  for (const [site, profile] of entries) {
+    const host = validHost(site.toLowerCase())?.replace(/^www\./, '')
+    if (
+      !host ||
+      host.startsWith('www.') ||
+      host.endsWith('.') ||
+      (!host.startsWith('[') && host.split('.').some((label) => !/^[a-z0-9_-]{1,63}$/.test(label)))
+    ) {
+      skipped++
+      continue
+    }
+    if (
+      typeof profile !== 'string' ||
+      !directoryName(profile) ||
+      (assignments.has(host) && assignments.get(host) !== profile)
+    ) {
+      assignments.set(host, null)
+      skipped++
+    } else assignments.set(host, profile)
+  }
+  for (const [host, directory] of assignments) {
+    if (!directory) continue
+    const list = byProfile.get(directory) ?? []
+    list.push(host)
+    byProfile.set(directory, list)
+  }
+  for (const list of byProfile.values()) list.sort()
+  return { byProfile, skipped }
 }
 
 function hostList(raw: unknown) {
@@ -357,6 +398,7 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   ]
   const provider = choices.find((name) => name === app)
   const pip = hostList(extra.get('autoPipDisabledForHosts'))
+  const bypass = extra.get('shouldBypassConfirmLittleBrowserProfileDialog')
   return {
     settings,
     optional: Object.keys(optional).length
@@ -364,6 +406,8 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
       : undefined,
     previews,
     profileOrder: extra.get('profileOrdering'),
+    askLittleProfile: typeof bypass === 'boolean' ? !bypass : undefined,
+    littleSites: littleSites(extra.get('domainToProfilePreferences')),
     hours,
     globalHours,
     provider,

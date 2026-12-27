@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, Shield, ShieldOff } from 'lucide-react'
+import { ChevronRight, Shield } from 'lucide-react'
 import type { SwitchBlockLists } from '../../shared/arcSwitch'
 import { activeBlockLists, restoreBlockLists } from '../../shared/contentBlocking'
 import { filterSources } from '../../shared/filterSources'
@@ -40,87 +40,6 @@ export function BlockListInvitation({
           </span>
         }
       />
-    </section>
-  )
-}
-
-export function BlockExceptions({
-  hosts,
-  checked,
-  onChange,
-}: {
-  hosts: string[]
-  checked: string[]
-  onChange: (hosts: string[]) => void
-}) {
-  const [query, search] = useState('')
-  const [limit, more] = useState(40)
-  const [open, expand] = useState(false)
-  const term = query.trim().toLowerCase()
-  const matches = hosts.filter((host) => host.includes(term))
-  const selected = new Set(checked)
-  return (
-    <section className="switch-card switch-follow">
-      <details onToggle={(e) => expand(e.currentTarget.open)}>
-        <summary>
-          <ShieldOff size={17} />
-          <span>
-            Ad blocker exceptions
-            <small>
-              {checked.length} of {hosts.length} selected · New Profiles only
-            </small>
-          </span>
-          <ChevronRight size={14} />
-        </summary>
-        {open && (
-          <>
-            <p className="switch-extension-info">
-              Turn off built-in ad and tracker blocking for the sites you select in each new Profile.
-              This covers the exact host on HTTP and HTTPS. Cookie banner blocking stays separate.
-            </p>
-            {hosts.length > 8 && (
-              <div className="switch-filter">
-                <input
-                  type="search"
-                  aria-label="Find an exception"
-                  placeholder="Find an exception"
-                  value={query}
-                  onChange={(e) => {
-                    search(e.target.value)
-                    more(40)
-                  }}
-                />
-              </div>
-            )}
-            {matches.slice(0, limit).map((host) => (
-              <div key={host} className="switch-site">
-                <CheckBox
-                  label={<bdi dir="ltr">{host}</bdi>}
-                  checked={selected.has(host)}
-                  onChange={(on) =>
-                    onChange(on ? [...checked, host] : checked.filter((other) => other !== host))
-                  }
-                />
-              </div>
-            ))}
-            {!matches.length && <div>No matching sites</div>}
-            {matches.length > limit && (
-              <div>
-                <button className="switch-link" onClick={() => more(limit + 40)}>
-                  Show more sites
-                </button>
-              </div>
-            )}
-            {checked.length > 0 && (
-              <div>
-                <button className="switch-link" onClick={() => onChange([])}>
-                  Clear selection
-                </button>
-              </div>
-            )}
-          </>
-        )}
-      </details>
     </section>
   )
 }
