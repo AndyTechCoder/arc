@@ -5,8 +5,10 @@ import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/pr
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
+import { Resvg } from '@resvg/resvg-js'
 import { reportWorker, watchWorkers } from './reportWorker'
 import { signedExtension } from '../../src/main/crx'
+import { readNoteFiles } from '../../src/main/arcSwitch/noteExport'
 import { publisherID } from '../../src/main/verifyExtension'
 import {
   arcMarkdown,
@@ -16,6 +18,7 @@ import {
   addLiveFixture,
   addLocalAddressBook,
   addDocumentFixture,
+  addArchivedDocuments,
   addScratchpad,
   multipleLayouts,
   contentLayouts,
@@ -2790,4 +2793,195 @@ test('a local formatted Arc Note opens on its original pin, edits in place and k
   await expect(resumed.locator('[data-marker]').nth(1)).toHaveAttribute('data-marker', '•')
   expect(await resumed.textContent()).toBe(body.replace('Read', 'Browse'))
   expect(await readFile(file)).toEqual(before)
+})
+
+for (const batch of [true, false]) {
+  test(
+    'HTML Notes from ' +
+      (batch ? 'a ZIP' : 'a single pin') +
+      ' stay offline while restoring formatted links',
+    async ({ desktop: d }, info) => {
+      await d.skip()
+      const root = join(d.profile, 'Local HTML Notes')
+      writeArcFolder(root)
+      addDocumentFixture(root)
+      await folderPicker(d, root)
+      await applicationAction(d, 'switchArc')
+      await button(d, 'Choose Arc Folder…').click()
+      await button(d, 'Continue').click()
+      await button(d, 'Start Switch').click()
+      const dialog = modal(d)
+      await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+      const home = (await d.snapshot()).profiles.find((p) => p.name === 'Home')!
+      const id = Object.entries(home.pendingDocuments!).find(([, v]) => v.type === 'note')![0]
+      const scene = new Resvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="216" height="90">' +
+          '<rect width="216" height="90" fill="#c6defa"/><circle cx="158" cy="27" r="13" fill="#ffdd8c"/>' +
+          '<path d="M0 49L52 37 81 53H216V90H0" fill="#477491"/><path d="M0 65Q62 55 124 78L178 90H0" fill="#efd5a1"/></svg>',
+      )
+        .render()
+        .asPng()
+      const html = strToU8(
+        '<html><head><title>Travel notes</title><style>span.s1 {font-weight:bold;}</style></head>' +
+          '<body><h1>Travel notes</h1><p>Private route <span class="s1">Guide</span> <a href="https://guide.test/shore">Beach</a></p>' +
+          '<p><img alt="Sunset" src="data:image/png;base64,' +
+          scene.toString('base64') +
+          '"></p>' +
+          '<img src="https://blocked.invalid/test.png"><script>document.body.innerText="Changed"</script>' +
+          '<iframe src="https://blocked.invalid/online">Active</iframe></body></html>',
+      )
+      const requests: string[] = []
+      d.page.on('request', (req) => {
+        if (/blocked\.invalid|guide\.test/.test(req.url())) requests.push(req.url())
+      })
+      const file = join(d.profile, batch ? 'Arc-Notes-Export-2.zip' : 'Travel notes.html')
+      const bytes = batch ? zipSync({ 'Notes/Travel notes.html': html }) : html
+      await writeFile(file, bytes)
+      await folderPicker(d, file)
+      if (batch) {
+        await dialog.getByRole('button', { name: /Import Notes…/ }).click()
+        await expect(dialog.getByLabel('Destination for Notes/Travel notes.html')).toHaveValue(id)
+        await expect(dialog).toContainText('Formatted')
+        await expect(dialog).toContainText('1 picture')
+        await expect(dialog).not.toContainText('Sunset')
+        const warning = dialog.getByText(/Some items skipped/)
+        await expect(warning).toBeVisible()
+        expect(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await expect(dialog).not.toContainText('Private route')
+        await d.snap(info.outputPath('switch-html-note-import.png'))
+        await button(d, 'Import 1 Note').click()
+        await expect(dialog.getByRole('status')).toContainText('1 link reconnected')
+      }
+      await button(d, 'Done').click()
+      const pin = () => d.page.getByText('Travel notes', { exact: true }).first()
+      await pin().click()
+      if (!batch)
+        await d.page.locator('.reconnect-document').getByRole('button', { name: 'Import Note…' }).click()
+      const editor = d.page.locator('.rich-note')
+      await expect(editor.getByText('Guide', { exact: true })).toHaveCSS('font-weight', '700')
+      await expect(editor.locator('.note-link')).toHaveAttribute('title', 'https://guide.test/shore')
+      await expect(editor.locator('a, img, iframe, script')).toHaveCount(0)
+      const source = 'Private route Guide Beach\n\ufffc'
+      expect(await editor.textContent()).toBe(source)
+      const picture = () => d.page.locator('.rich-note').getByRole('img', { name: 'Sunset' })
+      await expect(picture()).toHaveCSS('width', '216px')
+      await expect(picture()).toHaveCSS('height', '90px')
+      await expect(picture()).toHaveCSS('background-image', /^url\("data:image\/png;base64,iVBOR/)
+      if (batch) {
+        await d.snap(info.outputPath('switch-note-picture.png'))
+        await editor.focus()
+        await editor.evaluate((el) => window.getSelection()!.collapse(el.firstChild!, 0))
+        await d.page.keyboard.insertText('My ')
+        expect(await editor.textContent()).toBe('My ' + source)
+        await picture().evaluate((el) =>
+          window.getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 1),
+        )
+        await d.page.keyboard.press('Backspace')
+        await expect(picture()).toHaveCount(0)
+        expect(await editor.textContent()).toBe('My ' + source.slice(0, -1))
+        await d.page.keyboard.press(mod + '+z')
+        await expect(picture()).toHaveCSS('height', '90px')
+        expect(await editor.textContent()).toBe('My ' + source)
+      }
+      expect(requests).toEqual([])
+      expect(await readFile(file)).toEqual(Buffer.from(bytes))
+      if (batch) {
+        await d.restart()
+        await pin().click()
+        await expect(d.page.locator('.rich-note .note-link')).toHaveText('Beach')
+        await expect(picture()).toHaveCSS('width', '216px')
+        expect((await d.snapshot()).docs[id]).toMatchObject({
+          images: [{ location: source.length + 2, alt: 'Sunset' }],
+        })
+        const output = join(d.profile, 'Recovered Notes.zip')
+        await d.app.evaluate(({ dialog }, filePath) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+        }, output)
+        await applicationAction(d, 'exportNotes')
+        await expect(d.page.getByRole('status')).toHaveText('Notes exported')
+        const { notes } = await readNoteFiles([output])
+        const recovered = notes.find((n) => n.name === 'Travel notes.html')
+        expect(recovered).toMatchObject({
+          title: 'Travel notes',
+          body: 'My ' + source,
+          images: [{ location: source.length + 2, alt: 'Sunset' }],
+        })
+        expect(recovered?.formats?.find((f) => f.type === 'link')?.url).toBe('https://guide.test/shore')
+        const stored = (await d.snapshot()).docs[id]
+        expect(recovered?.images).toEqual(stored.type === 'note' && stored.images)
+      }
+    },
+  )
+}
+
+test('Archive links reconnect from the switch receipt and the restored split opens its local Note', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addArchivedDocuments(root, d.url)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const archive = dialog.getByRole('checkbox', { name: /Archived tabs/ })
+  const notes = dialog.getByRole('checkbox', { name: /Local Notes/ })
+  await expect(notes).toBeChecked()
+  await archive.uncheck()
+  await expect(notes).toHaveCount(0)
+  await archive.check()
+  await expect(notes).toBeChecked()
+  await expect(dialog).not.toContainText('Private shoreline')
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  const docs = dialog.locator('summary').filter({ hasText: 'Documents to reconnect' })
+  await docs.click()
+  const file = dialog.getByRole('button', { name: 'Reconnect Local sketch.txt' })
+  await file.scrollIntoViewIfNeeded()
+  await expect(dialog).toContainText('Local file · Archive')
+  await expect(dialog).toContainText('Note · Archive')
+  await expect(dialog).not.toContainText('Sensitive')
+  await d.snap(info.outputPath('switch-archived-documents.png'))
+  const path = join(d.profile, 'Study.txt')
+  await writeFile(path, 'Offline study')
+  await folderPicker(d, path)
+  await file.click()
+  await expect(dialog.getByRole('status')).toContainText('Local sketch.txt reconnected')
+  const draft = join(d.profile, 'Travel notes.html')
+  await writeFile(draft, '<p><b>Check tide</b> before lunch</p>')
+  await folderPicker(d, draft)
+  await dialog.getByRole('button', { name: 'Reconnect Travel notes' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Travel notes reconnected')
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const saved = data.archive.filter((row) => row.profileId === home.id)
+  expect(
+    saved.some(
+      (row) => row.tab.pages[0].url.startsWith('arc-file://') && row.tab.pages[0].title === 'Study.txt',
+    ),
+  ).toBe(true)
+  expect(Object.values(data.docs).find((doc) => doc.title === 'Travel notes')).toMatchObject({
+    profileId: home.id,
+    body: 'Check tide before lunch',
+    formats: [{ location: 0, length: 10, type: 'bold' }],
+  })
+  expect(JSON.stringify(data)).not.toMatch(/Sensitive|Offline study/)
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByText('Archived Tabs', { exact: true }).first().click()
+  await p.getByLabel('Search Archive').fill('Dunes')
+  const row = p.locator('.library-row').filter({ hasText: 'Coast study' })
+  await row.hover()
+  await row.getByRole('button', { name: 'Restore Tab' }).click()
+  await p.getByRole('button', { name: /Tab restored to .*Click to view/ }).click()
+  await expect(p.locator('.page-frame.visible .note-editor textarea')).toHaveValue(
+    'Private shoreline measurements',
+  )
+  await expect(p.locator('.page-frame.visible webview')).toHaveCount(1)
+  await d.snap(info.outputPath('switch-archived-split.png'))
 })

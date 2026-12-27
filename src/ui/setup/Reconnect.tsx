@@ -23,6 +23,8 @@ export async function chooseLinkedDocument(profileId: string, id: string, op: 'f
       title: ref.title,
       id,
       body: result.body,
+      ...(result.formats && { formats: result.formats }),
+      ...(result.images && { images: result.images }),
       profileId,
       updated: Date.now(),
     }
@@ -86,7 +88,7 @@ export function Reconnect({ id, children }: { id: string; children: ReactNode })
             Arc saved a link to this {label} in your sidebar.{' '}
             {easel
               ? 'Choose your Easels export to reconnect matching links in this Profile.'
-              : 'Choose a local Markdown or text copy to restore the Note here.'}
+              : 'Choose a local HTML, Markdown or text copy to restore the Note here.'}
           </p>
         )}
         <button className="primary" disabled={busy} onClick={choose}>

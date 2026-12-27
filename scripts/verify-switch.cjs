@@ -52,7 +52,10 @@ app
     ])
       assert.ok(files.includes(name), name)
     const notes = join(temp, 'Arc-Notes-Export-1.zip')
-    const bytes = zipSync({ 'Notes/Home.md': strToU8('# Home\n\nFrom a ZIP') })
+    const bytes = zipSync({
+      'Notes/Home.md': strToU8('# Home\n\nFrom a ZIP'),
+      'Notes/Coast.html': strToU8('<p><b>Sunshine</b></p>'),
+    })
     writeFileSync(notes, bytes)
     worker = new Worker(join(archive, 'dist', 'note-import.cjs'), {
       workerData: { paths: [notes], receipt: 'fixture', profileId: 'original' },
@@ -63,7 +66,15 @@ app
       receipt: 'fixture',
       profileId: 'original',
       skipped: 0,
-      notes: [{ name: 'Notes/Home.md', title: 'Home', body: 'From a ZIP' }],
+      notes: [
+        { name: 'Notes/Home.md', title: 'Home', body: 'From a ZIP' },
+        {
+          name: 'Notes/Coast.html',
+          title: 'Coast',
+          body: 'Sunshine',
+          formats: [{ type: 'bold', location: 0, length: 8 }],
+        },
+      ],
     })
     assert.deepEqual(readFileSync(notes), Buffer.from(bytes))
     const root = mkdtempSync(join(temp, 'Arc-'))

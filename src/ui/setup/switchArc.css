@@ -606,6 +606,20 @@
   margin-right: auto;
   font-variant-numeric: tabular-nums;
 }
+.switch-note-import .switch-easel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 56%);
+  row-gap: 0;
+}
+.switch-note-import .switch-easel select {
+  max-width: 100%;
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.switch-note-import .switch-easel > small {
+  grid-column: 1 / -1;
+}
+
 .switch-note-import .switch-filter input,
 .switch-downloads .switch-filter input,
 .switch-follow .switch-filter input {

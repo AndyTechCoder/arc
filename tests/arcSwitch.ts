@@ -866,3 +866,64 @@ export function addScratchpad(root: string) {
   }
   writeFileSync(join(root, 'StorableARCDocuments', 'local-note.json'), JSON.stringify(note))
 }
+
+export function addArchivedDocuments(root: string, route = 'https://guide.test/shore') {
+  const file = join(root, 'StorableArchiveItems.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const source = { space: { id: projectId } }
+  const add = (
+    id: string,
+    data: object,
+    title: string,
+    childrenIds?: string[],
+    parentID?: string,
+    owner: unknown = source,
+  ) => {
+    raw.items.push({
+      archivedAt: sec + 120 + raw.items.length,
+      reason: 'manual',
+      source: owner,
+      sidebarItem: { id, data, title, childrenIds, parentID },
+    })
+  }
+  const journal = { arcDocument: { _0: { arcDocumentID: { rawValue: 'dunes' }, title: 'Dunes' } } }
+  add(
+    'pair',
+    {
+      splitView: {
+        _0: {
+          layoutOrientation: { vertical: {} },
+          focusItemID: 'entry',
+          itemWidthFactors: ['entry', 0.62],
+        },
+      },
+    },
+    'Coast study',
+    ['route', 'entry'],
+  )
+  add('route', { tab: { savedURL: route, savedTitle: 'Route' } }, 'Route', undefined, 'pair')
+  add('entry', journal, 'Field book', undefined, 'pair')
+  add('drawer', { list: {} }, 'Scraps', ['draft', 'board', 'file'])
+  add('draft', { arcDocument: { arcDocumentID: 'online' } }, 'Travel notes', undefined, 'drawer')
+  add('board', { easel: { easelID: 'sample-board', title: 'Moodboard' } }, 'Board', undefined, 'drawer')
+  const path = 'file:///Users/Sensitive%20Directory/Local%20sketch.txt'
+  add('file', { tab: { savedURL: path, savedTitle: path } }, path, undefined, 'drawer')
+  add('settings', { tab: { savedURL: 'chrome://settings/privacy' } }, 'Settings')
+  add('unsupported', { tab: { savedURL: 'arc://note/dunes' } }, 'Arbitrary internal URL')
+  add('action', { tab: { savedURL: 'chrome://restart' } }, 'Action')
+  add('ambiguous', { ...journal, tab: { savedURL: 'https://ambiguous.test' } }, 'Ambiguous')
+  add('other', journal, 'Other entry', undefined, undefined, { space: { id: otherId } })
+  add('detached', journal, 'Unassigned', undefined, undefined, 'standaloneSidebar')
+  writeFileSync(file, JSON.stringify(raw))
+  const dest = join(root, 'StorableARCDocuments')
+  mkdirSync(dest, { recursive: true })
+  writeFileSync(
+    join(dest, 'dunes.json'),
+    JSON.stringify({
+      documentID: 'dunes',
+      profile: original,
+      title: 'Dunes',
+      body: 'Private shoreline measurements',
+    }),
+  )
+}

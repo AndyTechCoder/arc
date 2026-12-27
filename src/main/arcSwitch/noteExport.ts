@@ -1,12 +1,17 @@
 import { basename } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl'
+import type { EaselFormat, NoteImage } from '../../shared/types'
+import { readHTMLNote } from './noteHTML'
 import { MB, readRegular, regularComponent, label, SwitchError } from './files'
 
 export interface ExportedNote {
   name: string
   title: string
   body: string
+  formats?: EaselFormat[]
+  images?: NoteImage[]
+  omitted?: number
 }
 
 export interface NoteExport {
@@ -14,7 +19,7 @@ export interface NoteExport {
   skipped: number
 }
 
-const suffix = /\.(?:md|markdown|txt)$/i
+const suffix = /\.(?:md|markdown|txt|html?)$/i
 const limit = 'Choose up to 1,000 Notes, 2 MB per file and 16 MB of text in total.'
 const damaged = 'This Notes export is incomplete or damaged. Try exporting it again.'
 const text = new TextDecoder('utf-8', { fatal: true })
@@ -28,13 +33,18 @@ function decode(name: string, data: Buffer): ExportedNote | undefined {
   }
   if (body.includes('\0')) return
   const file = name.split('/').at(-1)!
+  const fallback = label(file.replace(suffix, ''), 200) || 'Untitled Note'
+  if (/\.html?$/i.test(file)) {
+    const rich = readHTMLNote(body, fallback)
+    return rich && { name, ...rich }
+  }
   // Arc Rebuilt writes the title as a single first-level heading above
   // a blank line. Keep ordinary headings and all plain text intact.
   const heading = /\.txt$/i.test(file) ? null : /^# ([^\r\n]{1,200})\r?\n\r?\n/.exec(body)
   const title = heading && label(heading[1], 200)
   if (heading && title) body = body.slice(heading[0].length)
   if (body.length > 1_000_000) throw new SwitchError(limit)
-  return { name, title: title || label(file.replace(suffix, ''), 200) || 'Untitled Note', body }
+  return { name, title: title || fallback, body }
 }
 
 async function contents(archive: ZipFile, entry: Entry) {
@@ -117,13 +127,13 @@ export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
     for (const path of paths) {
       const file = basename(path)
       if (!regularComponent(file) || !suffix.test(file))
-        throw new SwitchError('Choose Markdown or plain text Notes.')
+        throw new SwitchError('Choose HTML, Markdown or plain text Notes.')
       const data = readRegular(path, 2 * MB)
       if (!data) throw new SwitchError(damaged)
       reserve(data.length)
       add(file, data)
     }
   }
-  if (!notes.length) throw new SwitchError('No UTF-8 Markdown or plain text Notes were found.')
+  if (!notes.length) throw new SwitchError('No UTF-8 HTML, Markdown or plain text Notes were found.')
   return { notes, skipped }
 }

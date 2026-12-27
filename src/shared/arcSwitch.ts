@@ -81,7 +81,7 @@ export const switchCategories = [
   [
     'notes',
     'Local Notes',
-    'Copy text, links and supported formatting from Notes stored in Arc’s document folder.',
+    'Copy text, links, embedded pictures and supported styles from Arc’s document folder.',
   ],
   ['media', 'Captures', 'Available local screenshots go to the Library.'],
   [
@@ -121,6 +121,7 @@ export interface SwitchProfile {
   counts: SwitchCounts
   history?: { first: number; last: number }
   archiveIcons?: number
+  archiveNotes?: number
   optionalIcons?: { bookmarks: number; history: number; both: number }
   previous?: string
 }
@@ -141,7 +142,14 @@ export interface SwitchPreview {
   previews?: string[]
   optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]
-  archiveGroups: { index: number; label: string; count: number; icons?: number; folders?: number }[]
+  archiveGroups: {
+    index: number
+    label: string
+    count: number
+    icons?: number
+    folders?: number
+    documents?: number
+  }[]
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
   otherWindows: number
   sidebarSource?: 'backup' | 'markdown' | 'missing' | 'dated'
@@ -232,6 +240,9 @@ export interface NotePreview {
     length: number
     repeated: boolean
     ambiguous: boolean
+    formatted?: true
+    images?: number
+    omitted?: number
     target: ID
   }[]
 }
@@ -258,7 +269,12 @@ export type SwitchResult =
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
   | { stage: 'unchanged'; message: string }
-  | { stage: 'note'; body: string }
+  | {
+      stage: 'note'
+      body: string
+      formats?: import('./types').EaselFormat[]
+      images?: import('./types').NoteImage[]
+    }
   | { stage: 'notes'; preview: NotePreview }
   | { stage: 'notesImported'; added: number; attached: number; repeated: number }
   | { stage: 'file'; url: string }
@@ -268,7 +284,10 @@ export type SwitchResult =
 export function availableCounts(profile: SwitchProfile, categories: SwitchCategory[]): SwitchCounts {
   const { counts, optionalIcons } = profile
   const history = categories.includes('history')
-  const selectable = history || !counts.navigation ? counts : { ...counts, navigation: 0 }
+  const selectable = { ...counts }
+  if (!history && counts.navigation) selectable.navigation = 0
+  if (!categories.includes('archive') && profile.archiveNotes)
+    selectable.notes = Math.max(0, (counts.notes ?? 0) - profile.archiveNotes)
   if (!counts.icons || !optionalIcons) return selectable
   const bookmarks = categories.includes('bookmarks')
   const icons =

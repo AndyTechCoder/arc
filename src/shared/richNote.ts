@@ -1,17 +1,44 @@
-import type { EaselFormat, Note } from './types'
+import { imageSlot, pngPrefix, readNoteImages } from './noteImages'
+import type { EaselRun, Paragraph } from './easelText'
+import type { EaselFormat, Note, NoteImage } from './types'
 import { maximumRanges, paragraphs, readFormats, replaceText } from './easelText'
 import { webURL } from './webURL'
 
-export type NoteText = { text: string; formats: EaselFormat[] }
+export type NoteText = { text: string; formats: EaselFormat[]; images?: NoteImage[] }
+type NoteRun = EaselRun & { image?: NoteImage }
+type NoteParagraph = Omit<Paragraph, 'runs'> & { runs: NoteRun[] }
 export type NoteBlock = 'h1' | 'h2' | 'h3' | 'orderedList' | 'unorderedList' | 'body'
 export type NoteSelection = [number, number]
 
-export function readNoteText(note: Pick<Note, 'body' | 'formats'>): NoteText {
-  return { text: note.body, formats: readFormats(note.body, note.formats) }
+export function readNoteText(note: Pick<Note, 'body' | 'formats' | 'images'>): NoteText {
+  return {
+    text: note.body,
+    formats: readFormats(note.body, note.formats),
+    ...readNoteImages(note.body, note.images),
+  }
 }
 
 export function editNote(item: NoteText, start: number, end: number, value: string) {
-  return replaceText(item, start, end, value, 1_000_000)
+  const updated = replaceText(item, start, end, value, 1_000_000)
+  if (item.images?.length) {
+    const shift = updated.text.length - item.text.length
+    const kept = item.images.filter((image) => image.location < start || image.location >= end)
+    if (kept.length)
+      updated.images = kept.map((image) =>
+        image.location < start || !shift ? image : { ...image, location: image.location + shift },
+      )
+    else delete updated.images
+  }
+  return updated
+}
+
+export function insertNoteImage(item: NoteText, start: number, end: number, png: string) {
+  const next = editNote(item, start, end, imageSlot)
+  if (next.text.length !== item.text.length + 1 - (end - start)) return
+  const proposed = [...(next.images ?? []), { location: start, png }]
+  const { images } = readNoteImages(next.text, proposed)
+  if (images?.length !== proposed.length) return
+  return { ...next, images }
 }
 
 export function linkAddress(input: string) {
@@ -80,9 +107,49 @@ export function linkAt(item: NoteText, start: number, end: number) {
 
 // A long text export may contain hundreds of thousands of line breaks.
 // Keep such a body editable as a single text node, retaining its ranges.
-export function noteParagraphs(item: NoteText) {
-  if (item.text.length >= 4096 && item.text.split('\n', 4097).length > 4096) return
-  return paragraphs(item.text, item.formats)
+export function noteParagraphs(item: NoteText): NoteParagraph[] | undefined {
+  const long = item.text.length >= 4096 && item.text.split('\n', 4097).length > 4096
+  if (long && !item.images?.length) return
+  const rows: NoteParagraph[] = long
+    ? [
+        {
+          level: 0,
+          runs: [
+            {
+              text: item.text,
+              bold: false,
+              italic: false,
+              underline: false,
+              strikethrough: false,
+            },
+          ],
+        },
+      ]
+    : paragraphs(item.text, item.formats)
+  if (!item.images?.length) return rows
+  // Split once per attachment, even for adjacent pictures in one style.
+  // The text node remains one character wide in the selection model.
+  let at = 0,
+    next = 0
+  for (const row of rows) {
+    const parts: NoteRun[] = []
+    for (const run of row.runs) {
+      let from = 0
+      while (next < item.images.length && item.images[next].location < at + run.text.length) {
+        const image = item.images[next++]
+        const i = image.location - at
+        if (i < from) continue
+        if (i > from) parts.push({ ...run, text: run.text.slice(from, i) })
+        parts.push({ ...run, text: run.text[i], image })
+        from = i + 1
+      }
+      if (from < run.text.length) parts.push(from ? { ...run, text: run.text.slice(from) } : run)
+      at += run.text.length
+    }
+    row.runs = parts
+    at++
+  }
+  return rows
 }
 
 function literal(text: string) {
@@ -119,7 +186,9 @@ export function richMarkdown(note: Note) {
           link = run.url
           if (link) parts.push('[')
         }
-        let value = literal(run.text)
+        let value = run.image
+          ? '![' + literal(run.image.alt ?? '') + '](' + pngPrefix + run.image.png + ')'
+          : literal(run.text)
         if (run.italic) value = '_' + value + '_'
         if (run.bold) value = '**' + value + '**'
         if (run.strikethrough) value = '~~' + value + '~~'

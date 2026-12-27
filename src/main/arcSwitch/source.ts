@@ -15,7 +15,7 @@ import {
 import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
-import { archiveIcons, readArchivedTabs } from '../arcArchive'
+import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
 import { preferences, preferenceLabels, performancePreferences } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
@@ -29,7 +29,7 @@ import { readDeviceChoices } from './device'
 import { calendarPins } from './calendars'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
-import { documentLinks } from './documents'
+import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons, assignItemIcons } from './itemIcons'
 import { currentSidebar, exportedLinks, sidebarVersions } from './sidebarVersions'
@@ -243,7 +243,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (!raw) return
     const items = dict(JSON.parse(raw)).items
     if (Array.isArray(items) && !items.length) return
-    return readArchivedTabs(raw, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'))
+    return readArchivedTabs(raw, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'), true)
   })
   if (archive?.skipped) files.problem(archive.skipped + ' archive entries could not be transferred.')
   const routes = files.optional('Air Traffic Control', () => {
@@ -285,6 +285,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
   const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
   const captures = readCaptures(files, ids)
+  const archived = indexArchivedDocuments(archive, order)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
   const profiles = [...groups].map(([directory, spaces]) => {
@@ -351,7 +352,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     }
     if (!files.optional(directory, () => files.knownProfile(directory)) && plan.source !== 'Markdown')
       files.problem(directory + ' · The sidebar is available, but its User Data folder is missing.')
-    const documents = documentLinks(files, spaces, id, directory)
+    const documents = documentLinks(files, spaces, id, directory, archived)
     const cachedIcons = assignItemIcons(spaces, sidebarIcon)
     const bookmarks = profileBookmarks(files, directory)
     const urls = new Set<string>()
@@ -417,6 +418,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       localFiles: documents.localFiles,
       easels: documents.easels,
       notes: documents.noteCount,
+      ...(documents.archiveNotes && { archiveNotes: documents.archiveNotes }),
       spaces: spaces.map((space) => {
         const { folders, splits } = counts({ ...space, favorites: [] })
         return {
@@ -505,8 +507,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }
     } else {
       const folders = s.rows.filter((row) => 'folder' in row).length
+      const documents = [...archiveDocuments(s)].length
       archiveGroups.push({
         index,
+        ...(documents ? { documents } : {}),
         label: s.name,
         count: s.rows.length,
         ...(icons ? { icons } : {}),

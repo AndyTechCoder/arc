@@ -428,6 +428,8 @@ function Options({
                 {[
                   group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
                   group.folders && quantity(group.folders, 'folder'),
+                  group.documents &&
+                    quantity(group.documents, 'link to reconnect', 'links to reconnect'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -861,7 +863,7 @@ function Receipt({
         <button disabled={busy} onClick={() => follow('reviewNotes')}>
           <Notebook size={17} />
           <span>
-            Import Notes…<small>Choose an Arc Notes ZIP, Markdown or plain text files</small>
+            Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
           </span>
           <ChevronRight size={14} />
         </button>

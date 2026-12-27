@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { unzipSync, strFromU8 } from 'fflate'
-import { noteName, noteArchive, noteMarkdown } from '../../src/shared/notes'
+import { readHTMLNote } from '../../src/main/arcSwitch/noteHTML'
+import { noteName, noteArchive, noteFile, noteMarkdown } from '../../src/shared/notes'
 import type { Note } from '../../src/shared/types'
 import {
   readNoteText,
@@ -60,7 +61,12 @@ test('rich Notes keep UTF-16 ranges, block order and links while editing and exp
   const file =
     '# Summer\n\n## Seaside\n☀️ **Read** [the _guide_](https://guide.test/shore)\n1. Pack lunch\n2. Take a map'
   assert.equal(noteMarkdown(original), file)
-  assert.equal(strFromU8(unzipSync(noteArchive([original]))['Summer.md']), file)
+  assert.deepEqual(noteFile(original, false), { name: 'Summer.md', data: file })
+  const html = strFromU8(unzipSync(noteArchive([original]))['Summer.html'])
+  const restored = readHTMLNote(html, 'x')!
+  assert.equal(restored.title, original.title)
+  assert.equal(restored.body, original.body)
+  assert.equal(noteMarkdown({ ...original, ...restored }), file)
   const base = readNoteText(original)
   const replacement = editNote(base, 11, 15, 'Browse')
   assert.equal(replacement.formats[1].length, 6)
@@ -93,4 +99,28 @@ test('literal content cannot introduce markup, remote images or a non-web link i
   assert.match(markdown, /&lt;script&gt;/)
   assert.ok(markdown.endsWith('\\_link\\_'))
   assert.equal(noteParagraphs({ text: '\n'.repeat(4096), formats: [] }), undefined)
+})
+
+test('formatted Note HTML keeps blank lines, preformatted whitespace, nesting and inert punctuation', () => {
+  const body = 'Line \n\n  A\tB\n\nC\n<script>x</script>\n'
+  const doc = note('T "A" & </title> / <img>', body)
+  doc.formats = [
+    { type: 'unorderedList', location: 8, length: 3, level: 3 },
+    { type: 'link', location: 8, length: 1, url: 'https://test.example/?x=1&b=2' },
+    { type: 'h3', location: 14, length: 1 },
+    { type: 'underline', location: 16, length: 8 },
+  ]
+  const file = noteFile(doc)
+  assert.ok(file.name.endsWith('.html'))
+  assert.doesNotMatch(file.data, /<script|<img|<\/title> \/|src="https:/)
+  assert.match(file.data, /Content-Security-Policy/)
+  const restored = readHTMLNote(file.data, 'name')!
+  assert.equal(restored.title, doc.title)
+  assert.equal(restored.body, doc.body)
+  assert.deepEqual(
+    restored.formats.find((f) => f.type === 'link'),
+    doc.formats[1],
+  )
+  assert.equal(restored.formats.find((f) => f.type === 'unorderedList')?.level, 3)
+  assert.equal(readHTMLNote(noteFile({ ...doc, body: '', formats: [] }).data, 'name')?.body, '')
 })

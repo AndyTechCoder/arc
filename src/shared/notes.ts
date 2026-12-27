@@ -1,6 +1,7 @@
 import { strToU8, zipSync, type Zippable } from 'fflate'
 import type { Note } from './types'
 import { richMarkdown } from './richNote'
+import { noteHTML } from './noteHTML'
 
 export function noteMarkdown(note: Note) {
   return (
@@ -24,6 +25,14 @@ export function noteName(title: string) {
   return /^(?:con|nul|prn|aux|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name) ? 'Note ' + name : name
 }
 
+// Keep Markdown for text Notes. Formatted Notes can be reopened in a
+// browser or read back through the same offline HTML import path.
+export function noteFile(note: Note, html = !!note.formats, name = noteName(note.title)) {
+  return html
+    ? { name: name + '.html', data: noteHTML(note) }
+    : { name: name + '.md', data: noteMarkdown(note) }
+}
+
 export function noteArchive(notes: Note[]) {
   const data: Zippable = Object.create(null)
   const names = new Set<string>()
@@ -36,7 +45,8 @@ export function noteArchive(notes: Note[]) {
     while (names.has(name.toLowerCase())) name = stem + ' (' + ++number + ')'
     names.add(name.toLowerCase())
     next.set(base, number)
-    data[name + '.md'] = strToU8(noteMarkdown(note))
+    const file = noteFile(note, !!note.formats, name)
+    data[file.name] = strToU8(file.data)
   }
   return zipSync(data, { level: 4 })
 }

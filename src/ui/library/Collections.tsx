@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Download, FileText, PenLine, Plus } from 'lucide-react'
 import type { Boost, Easel, Note } from '../../shared/types'
+import { noteFile } from '../../shared/notes'
 import { tabById, tabsIn } from '../../shared/workspace'
 import { setBoostEnabled } from '../../shared/boost'
 import { hostOf } from '../../shared/urls'
@@ -44,7 +45,10 @@ async function docMenu(doc: Easel | Note) {
             { id: 'web', label: 'Export as Web Page…' },
             { id: 'image', label: 'Export as Image…' },
           ]
-        : [{ id: 'md', label: 'Export as Markdown…' }]),
+        : [
+            ...(doc.formats ? [{ id: 'web', label: 'Export as Web Page…' }] : []),
+            { id: 'md', label: 'Export as Markdown…' },
+          ]),
       {},
       { id: 'delete', label: 'Delete…' },
     ],
@@ -68,11 +72,8 @@ async function docMenu(doc: Easel | Note) {
     )
   if (easel && (result === 'web' || result === 'image'))
     void exportEasel(doc, result === 'web').catch(notifyError)
-  if (!easel && result === 'md')
-    void request('saveFile', {
-      name: (doc.title || 'Untitled') + '.md',
-      data: '# ' + doc.title + '\n\n' + doc.body,
-    }).catch(notifyError)
+  if (!easel && (result === 'md' || result === 'web'))
+    void request('saveFile', noteFile(doc, result === 'web')).catch(notifyError)
 }
 
 type Progress = { task: AbortController; title: string; index: number; total: number }

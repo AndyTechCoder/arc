@@ -4,6 +4,8 @@ import { readFormats, maximumRanges } from '../../shared/easelText'
 import type { EaselFormat } from '../../shared/types'
 import { webURL } from '../../shared/webURL'
 import { arcMillis } from './layout'
+import { imageSlot, noteImages } from '../../shared/noteImages'
+import { readNotePNG } from './notePNG'
 
 const blockLimit = 4096
 
@@ -27,7 +29,14 @@ function property(raw: unknown, text: string) {
   const keys = Object.keys(dict(mark))
   const type = string(mark) || (keys.length === 1 && keys[0])
   if (!type) return
-  const payload = dict(unwrap(dict(mark)[type]))
+  const value = unwrap(dict(mark)[type])
+  const payload = dict(value)
+  if (type === 'image') {
+    if (!Number.isInteger(location) || length !== 1 || text[location] !== imageSlot) return
+    const png = readNotePNG(unwrap(payload.image ?? value), true)
+    if (png) return { type: 'image', location, png }
+    return
+  }
   if (type === 'formattedHyperlink' || type === 'hyperlink') {
     const target =
       type === 'formattedHyperlink'
@@ -77,6 +86,7 @@ export function readScratchpad(note: Dict) {
   const seen = new Set<string>()
   const pieces: string[] = []
   const formats: EaselFormat[] = []
+  const pictures = noteImages()
   let updated = Math.max(arcMillis(note.createdAt), arcMillis(dict(note.title).lastUpdatedAt))
   let size = 0,
     omitted = false
@@ -99,7 +109,13 @@ export function readScratchpad(note: Dict) {
     const source = list(block.properties)
     const candidates = source.slice(0, maximumRanges - formats.length).map((v) => property(v, text))
     const clean = readFormats(text, candidates)
-    if (clean.length !== source.length || (block.properties != null && !Array.isArray(block.properties)))
+    let embedded = 0
+    for (const entry of candidates)
+      if (entry?.png && pictures.add(size + entry.location, entry.png)) embedded++
+    if (
+      clean.length + embedded !== source.length ||
+      (block.properties != null && !Array.isArray(block.properties))
+    )
       omitted = true
     for (const f of clean) formats.push({ ...f, location: f.location + size })
     pieces.push(text)
@@ -109,5 +125,5 @@ export function readScratchpad(note: Dict) {
     if (!Array.isArray(children) || children.length + pending.length + seen.size > index.size) return
     for (let i = children.length - 1; i >= 0; i--) pending.push(children[i])
   }
-  return { body: pieces.join('\n'), formats, updated, omitted }
+  return { body: pieces.join('\n'), formats, updated, omitted, ...pictures.finish() }
 }
