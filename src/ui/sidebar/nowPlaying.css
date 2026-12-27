@@ -125,7 +125,7 @@
    Keep the play slot fixed while the symbol changes and leave the
    microphone/camera row on its own spacing. */
 .playback-buttons.transport {
-  inset-inline: 14px 13.5px;
+  inset-inline: 14px;
 }
 .playback-buttons.transport > button {
   margin-inline: -4px; /* 16pt */
@@ -134,11 +134,12 @@
   margin-inline: -5.5px; /* 13pt */
 }
 .playback-buttons.transport > button:nth-child(3) {
-  margin-inline: -7.75px; /* 8.5pt */
+  margin-inline: -7px; /* Keep the 10 pt Play slot for Pause too. */
 }
 .playback-buttons.transport .favicon-placeholder {
   min-width: 16px;
   min-height: 16px;
+  border-radius: 37.5%;
   opacity: 0.214;
 }
 .player-stack:not(.open) .mini-player:not(:first-child) .playback-buttons {

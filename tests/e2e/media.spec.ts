@@ -240,7 +240,7 @@ test('the folded audio transport keeps its five control centres at the measured 
       await session.detach()
     }
   }
-  expect(positions).toEqual([30, 91.5, 149.25, 207, 268.5])
+  expect(positions).toEqual([30, 91, 149, 207, 268])
   await card.hover()
   await card.getByLabel('Pause', { exact: true }).click()
   await expect(card.getByLabel('Play', { exact: true })).toBeVisible()

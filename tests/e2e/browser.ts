@@ -49,6 +49,9 @@ export class Desktop {
       chromiumSandbox: true,
       args: [
         ...fixtureArgs(entry),
+        // Starting Chromium at 2× also scales its layout rounding. A late
+        // device-metrics override alone can retain a one-point paint grid.
+        ...(process.env.ARC_TEST_RETINA === '1' ? ['--force-device-scale-factor=2'] : []),
         ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
         ...(this.mapSecureFixture ? ['--host-resolver-rules=MAP timetable.test 127.0.0.1'] : []),
       ],
