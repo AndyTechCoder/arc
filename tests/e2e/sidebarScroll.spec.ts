@@ -682,3 +682,107 @@ test('the floating window controls travel with the sidebar and light up as a gro
   await p.mouse.move(95, 29)
   await expect.poll(buttons).toEqual(quiet)
 })
+
+test('Toggle Sidebar carries all three window controls with the header in both directions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.mouse.move(755, 473)
+  const root = p.locator('.app'),
+    side = p.locator('.sidebar')
+  const path = process.platform === 'darwin' ? buildFixture(d) : undefined
+  const native = () =>
+    d.app.evaluate((_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return req(path).headerHover(false)
+    }, path!)
+  if (path) await expect.poll(native).toBe(true)
+  const width = (await side.boundingBox())!.width
+  for (const hide of [true, false]) {
+    // Pause both CSS transitions before even a slow runner can miss the
+    // short opening sample. Still use the normal page keyboard shortcut.
+    await root.evaluate((el) => {
+      const side = el.querySelector('.sidebar')!,
+        pane = el.querySelector('.panes')!
+      const watch = new MutationObserver(() => {
+        const slide = side
+          .getAnimations()
+          .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')
+        if (!slide) return
+        watch.disconnect()
+        for (const a of [...side.getAnimations(), ...pane.getAnimations()]) {
+          if (a instanceof CSSTransition) {
+            a.pause()
+            a.currentTime = 0.01
+          }
+        }
+      })
+      watch.observe(el, { attributes: true, attributeFilter: ['class'] })
+    })
+    await d.guestKey('S', [primary])
+    await expect
+      .poll(() => side.evaluate((el) => el.getAnimations().some((a) => a.playState === 'paused')))
+      .toBe(true)
+    if (path) await expect.poll(native).toBe(false)
+    const buttons = side.locator('.window-header .lights button')
+    await expect(buttons).toHaveCount(3)
+    const sample = (time: number) =>
+      root.evaluate((el, time) => {
+        const side = el.querySelector('.sidebar')!,
+          pane = el.querySelector('.panes')!
+        const active = [...side.getAnimations(), ...pane.getAnimations()].filter(
+          (a) => a.playState === 'paused',
+        )
+        for (const a of active) a.currentTime = time
+        const area = side.getBoundingClientRect()
+        const buttons = [...side.querySelectorAll('.window-header .lights button')].map((button) => {
+          const r = button.getBoundingClientRect()
+          return [r.x + r.width / 2 - area.x, r.y + r.height / 2]
+        })
+        return {
+          durations: active.map((a) => a.effect!.getTiming().duration),
+          buttons,
+          x: area.x,
+          page: pane.getBoundingClientRect().x,
+        }
+      }, time)
+    for (const [time, progress] of [
+      [0.01, 0],
+      [1000 / 60, 0.659],
+      [2000 / 60, 0.866],
+      [3000 / 60, 0.957],
+      [4000 / 60, 0.994],
+    ]) {
+      const shape = await sample(time)
+      expect(shape.durations.length).toBeGreaterThanOrEqual(2)
+      expect(shape.durations.every((d) => d === 85)).toBe(true)
+      for (const [i, [x, y]] of shape.buttons.entries()) {
+        expect(x).toBeCloseTo(20 + i * 23, 1)
+        expect(y).toBeCloseTo(24, 1)
+      }
+      const amount = hide ? progress : 1 - progress
+      expect(Math.abs(shape.x + width * amount)).toBeLessThan(3)
+      expect(Math.abs(shape.page - (width - (width - 10) * amount))).toBeLessThan(3)
+    }
+    await sample(hide ? 2 : 43)
+    await d.snap(info.outputPath('sidebar-toggle-' + (hide ? 'hide' : 'show') + '.png'))
+    await root.evaluate((el) => {
+      for (const part of el.querySelectorAll(':scope > .sidebar, :scope > .panes'))
+        for (const a of part.getAnimations()) if (a.playState === 'paused') a.finish()
+    })
+    await expect(root).not.toHaveClass(/sidebar-toggling/)
+    await expect(side).toHaveCSS('visibility', hide ? 'hidden' : 'visible')
+    if (path) await expect.poll(native).toBe(!hide)
+  }
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await command(d, 'sidebar')
+  await expect(side).toHaveCSS('visibility', 'hidden')
+  await command(d, 'sidebar')
+  await expect(side).toHaveCSS('visibility', 'visible')
+  await expect(root).not.toHaveClass(/sidebar-toggling/)
+  if (path) await expect.poll(native).toBe(true)
+})
