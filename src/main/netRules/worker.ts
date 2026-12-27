@@ -11,7 +11,13 @@ function execute(task: Work, reply: Reply) {
     const parents = task.frames.map(requestFacts).filter((v): v is Request => !!v)
     reply.blocked = []
     for (const [key, instance] of lists) {
-      if (instance.size && instance.blocks(r, parents)) reply.blocked.push(key)
+      if (!instance.size) continue
+      const result = instance.action(r, parents)
+      if (result?.action === 'block') reply.blocked.push(key)
+      else if (result?.redirectURL) {
+        reply.redirects ??= []
+        reply.redirects.push({ key, url: result.redirectURL })
+      }
     }
     return
   }

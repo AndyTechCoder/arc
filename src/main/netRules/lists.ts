@@ -17,7 +17,7 @@ export type PackageRules = {
   storage: string
   id: string
   hosts?: string[]
-  headerHosts?: string[]
+  hostPermissions?: string[]
   sets: Resource[]
 }
 
@@ -113,7 +113,7 @@ export class Lists {
   }
   headers() {
     const keys = new Map<string, boolean>()
-    if (this.info.headerHosts?.length) {
+    if (this.info.hostPermissions?.length) {
       for (const list of [this.dynamic, this.session, ...[...this.static.values()].map((s) => s.rules)])
         for (const [name, value] of list.headers) keys.set(name, value || !!keys.get(name))
     }
@@ -124,8 +124,8 @@ export class Lists {
     for (const { rules } of this.static.values()) count += rules.size
     return count
   }
-  private allowed(r: Request) {
-    const hosts = r.headers ? (this.info.headerHosts ?? []) : this.info.hosts
+  private allowed(r: Request, requireHosts = !!r.headers) {
+    const hosts = requireHosts ? (this.info.hostPermissions ?? []) : this.info.hosts
     if (!hosts) return true
     const access = (url: string) =>
       extensionAccess({ hosts }, url.replace(/^ws(s?):/, 'http$1:')) !== 'none'
@@ -136,13 +136,17 @@ export class Lists {
   }
   private decide(request: Request, result?: Decision, inherited = false) {
     if (!this.allowed(request)) return result
-    for (const { rules } of this.static.values()) result = rules.decide(request, result, inherited)
-    result = this.dynamic.decide(request, result, inherited)
-    return this.session.decide(request, result, inherited)
+    let access: boolean | undefined
+    const hasAccess = () => (access ??= this.allowed(request, true))
+    for (const { rules } of this.static.values())
+      result = rules.decide(request, result, inherited, hasAccess)
+    result = this.dynamic.decide(request, result, inherited, hasAccess)
+    return this.session.decide(request, result, inherited, hasAccess)
   }
-  blocks(request: Request, parents: Request[]) {
+  action(request: Request, parents: Request[]) {
     const match = this.decide(request)
-    if (match?.action !== 'block') return false
-    return !parents.some((parent) => this.decide(parent, match, true)?.action === 'allowAllRequests')
+    if (!match || (match.action !== 'block' && !match.redirectURL)) return
+    if (parents.some((parent) => this.decide(parent, match, true)?.action === 'allowAllRequests')) return
+    return match
   }
 }

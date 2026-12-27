@@ -51,15 +51,19 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
       y: centerY - 19.75 - 28,
     }
   }
-  if (dock === 'library')
+  if (dock === 'library' || (dock === 'exit' && tip)) {
+    // The exit arrow slides into the trigger's slot. Anchor the bubble
+    // at its destination even while the rail is moving underneath it.
+    const slide = element.closest('.library')?.getBoundingClientRect().left ?? 0
     return {
       element,
-      text: 'View Library',
-      shortcut: keyFor('library', s.data.settings.shortcuts, isMac()),
+      text: tip ?? 'View Library',
+      shortcut: dock === 'library' ? keyFor('library', s.data.settings.shortcuts, isMac()) : undefined,
       anchor: 'library',
-      x: centerX + 19.5,
+      x: centerX - slide + 19.5,
       y: centerY - 14,
     }
+  }
   if (!tip) return
   if (element.hasAttribute('data-tip-conflict')) {
     const row = element.closest('.shortcut-row')?.getBoundingClientRect()
@@ -161,7 +165,35 @@ export function Tooltips() {
       setTip((prev) => prev && { ...prev, fading: true })
       hiding = window.setTimeout(() => setTip(undefined), fade)
     }
+    let openingLibrary = false
+    function down(event: PointerEvent) {
+      openingLibrary =
+        event.button === 0 &&
+        displayed?.element.dataset.dock === 'library' &&
+        displayed.element.contains(event.target as Node)
+      hide()
+    }
+    function click({ target, clientX, clientY }: MouseEvent) {
+      if (!openingLibrary) return
+      openingLibrary = false
+      if (!(target instanceof Element && target.closest('[data-dock="library"]'))) return
+      // An already visible View Library tip changes without requiring a
+      // second pointer move. Movement, a key or a wheel cancels the handoff.
+      showing = window.setTimeout(() => {
+        const back = document.querySelector<HTMLElement>('.library:not([inert]) [data-dock="exit"]')
+        if (!back || !get().focused || get().drag || get().panel) return
+        const next = describe(back, clientX, clientY)
+        if (!next) return
+        const rect = back.getBoundingClientRect()
+        if (clientY < rect.top || clientY >= rect.bottom) return
+        clearTimeout(hiding)
+        hovering = back
+        displayed = next
+        setTip(next)
+      }, 150)
+    }
     function leave() {
+      openingLibrary = false
       suppressed.current = null
       hovering = undefined
       hide()
@@ -218,6 +250,7 @@ export function Tooltips() {
       modifier(e.key, false)
     }
     function move(event: PointerEvent) {
+      openingLibrary = false
       const el = (event.target as Element)?.closest?.<HTMLElement>(
         '[data-tip],[data-dock],.space-dot[data-space]',
       )
@@ -292,7 +325,8 @@ export function Tooltips() {
       }),
     ]
     document.addEventListener('pointermove', move, true)
-    document.addEventListener('pointerdown', hide, true)
+    document.addEventListener('pointerdown', down, true)
+    document.addEventListener('click', click, true)
     document.addEventListener('pointerleave', leave)
     document.addEventListener('wheel', hide, true)
     document.addEventListener('keydown', keyDown, true)
@@ -302,7 +336,8 @@ export function Tooltips() {
       clearTimeout(showing)
       clearTimeout(hiding)
       document.removeEventListener('pointermove', move, true)
-      document.removeEventListener('pointerdown', hide, true)
+      document.removeEventListener('pointerdown', down, true)
+      document.removeEventListener('click', click, true)
       document.removeEventListener('pointerleave', leave)
       document.removeEventListener('wheel', hide, true)
       document.removeEventListener('keydown', keyDown, true)

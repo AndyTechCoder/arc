@@ -12,4 +12,5 @@ export type Reply = {
   size?: number
   headers?: [string, boolean][]
   blocked?: number[]
+  redirects?: { key: number; url: string }[]
 }

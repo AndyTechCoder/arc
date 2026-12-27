@@ -1,5 +1,6 @@
 import { getDomain } from 'tldts'
 import { RE2JS } from 're2js'
+import { rewriteFor, type Rewrite } from './redirect'
 
 // Only the browser's own worker sees requests. No request URLs or matches
 // are sent to the package whose rules are being applied.
@@ -91,6 +92,12 @@ export function requestFacts(input: RequestFacts) {
   if (input.url.length > 65536) return
   const destination = URL.parse(input.url)
   if (!destination || !/^(?:https?|wss?):$/.test(destination.protocol)) return
+  const anchor = destination.hash
+  const canRedirect =
+    !destination.username &&
+    !destination.password &&
+    /^https?:$/.test(destination.protocol) &&
+    /^(GET|HEAD)$/i.test(input.method)
   destination.hash = destination.username = destination.password = ''
   const url = destination.href
   const host = destination.hostname
@@ -104,6 +111,8 @@ export function requestFacts(input: RequestFacts) {
     initiator,
     top,
     initiatorURL: input.initiator,
+    anchor,
+    canRedirect,
     method: methods.has(method) ? method : 'other',
     lower: url.toLowerCase(),
     offset: destination.protocol.length + 2,
@@ -329,12 +338,12 @@ function condition(c: Dict, session: boolean) {
   return { tests, requests, initiators, filter, headers }
 }
 
-// The order at equal priority is allow, allowAllRequests, block.
-export type Decision = { priority: number; action: 'allow' | 'block' | 'allowAllRequests' }
-type Rule = Decision & { tests: Test[]; response: boolean }
+const order = { redirect: 1, upgradeScheme: 2, block: 3, allowAllRequests: 4, allow: 5 }
+export type Decision = { priority: number; action: keyof typeof order; redirectURL?: string }
+type Rule = Decision & { tests: Test[]; response: boolean; rewrite?: Rewrite }
 export function wins(next: Decision, prior?: Decision) {
   if (!prior || next.priority !== prior.priority) return !prior || next.priority > prior.priority
-  return next.action === 'allow' || (next.action === 'allowAllRequests' && prior.action === 'block')
+  return order[next.action] >= order[prior.action]
 }
 function add<K>(map: Map<K, Rule[]>, key: K, rule: Rule) {
   const found = map.get(key)
@@ -369,9 +378,11 @@ export class RequestRules {
     )
       return
     const action = input.action.type
-    if (action !== 'block' && action !== 'allow' && action !== 'allowAllRequests') return
+    if (typeof action !== 'string' || !Object.hasOwn(order, action)) return
     try {
+      const rewrite = rewriteFor(input.action)
       const { requests, tests, initiators, filter, headers } = condition(input.condition, session)
+      if ((action === 'redirect' || action === 'upgradeScheme') && (!rewrite || headers.size)) return
       if (
         action === 'allowAllRequests' &&
         (!Array.isArray(input.condition.resourceTypes) ||
@@ -379,7 +390,7 @@ export class RequestRules {
       )
         return
       for (const [name, value] of headers) this.headers.set(name, value || !!this.headers.get(name))
-      const rule = { action, priority, tests, response: headers.size > 0 } as Rule
+      const rule = { action, priority, tests, rewrite, response: headers.size > 0 } as Rule
       // Only index on a mandatory part of the condition. Verify every
       // test again for candidates so collisions never change a decision.
       const host =
@@ -413,7 +424,7 @@ export class RequestRules {
     }
   }
 
-  decide(request: Request, prior?: Decision, inherited = false) {
+  decide(request: Request, prior?: Decision, inherited = false, hasAccess?: () => boolean) {
     let result = prior
     const check = (rules?: Rule[]) => {
       if (!rules) return
@@ -421,8 +432,17 @@ export class RequestRules {
         if (inherited && rule.action !== 'allowAllRequests') continue
         // A response cannot retroactively match a new pre-request
         // block. Earlier allows still protect lower priority matches.
-        if (rule.response !== !!request.headers && (rule.response || rule.action === 'block')) continue
-        if (wins(rule, result) && rule.tests.every((test) => test(request))) result = rule
+        if (
+          rule.response !== !!request.headers &&
+          (rule.response || rule.action === 'block' || rule.rewrite)
+        )
+          continue
+        if (!wins(rule, result) || !rule.tests.every((test) => test(request))) continue
+        if (rule.rewrite) {
+          if (!request.canRedirect || (rule.action === 'redirect' && !hasAccess?.())) continue
+          const redirectURL = rule.rewrite(request)
+          if (redirectURL) result = { action: rule.action, priority: rule.priority, redirectURL }
+        } else result = rule
       }
     }
     for (const name of suffixes(request.host)) check(this.host.get(name))

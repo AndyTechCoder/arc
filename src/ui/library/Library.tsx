@@ -573,7 +573,14 @@ export function Library({ section, movingLights }: { section: LibrarySection; mo
           ))}
         </div>
         <div className="rail-bottom">
-          <IconButton label="Back to Sidebar" className="library-back" action="library" onClick={close}>
+          <IconButton
+            label="Back to Sidebar"
+            data-dock="exit"
+            data-tip="Exit Library"
+            className="library-back"
+            action="library"
+            onClick={close}
+          >
             <SystemSymbol name="libraryBack">
               <ArrowLeft size={19} strokeWidth={2.35} />
             </SystemSymbol>
