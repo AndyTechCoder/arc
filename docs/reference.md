@@ -2114,3 +2114,7 @@ I compared the [paired samples with and without a third dot](https://github.com/
 ### 0.45.0 · Color wheel orientation
 
 In [the Arc blue and orange pair](https://github.com/crabrowser/cra/issues/1330), the dots are about (−72, −44) and (72, 44) from the pad center. The sampled hues are 211° and 31°. [The green sample](https://github.com/crabrowser/cra/issues/1293) lies near (−74, 40) at 151°. Tracking the white ring and its fill across [the 376-frame drag](https://github.com/crabrowser/cra/issues/1196) also places red at the right and hue increasing clockwise. The picker now uses that direction for placement, dragging and key presses. A secondary drag still turns every dot together. The original shows the dotted grid between handles without a connecting line.
+
+### 0.45.0 · Empty color pad
+
+[Arc’s Light and Dark panels](https://github.com/crabrowser/cra/issues/1214) both show a faint unfilled wave, an empty ring and twenty unlit dots. The thumb and dial handle disappear with the final color. A new color starts with a click on the pad or a preset. Until then, the intensity, grain, texture and color count controls ignore clicks, key presses and wheel events. Removing the last color restores the default backdrop. Picking another color before dismissal recovers the previous texture, intensity and grain.

@@ -130,7 +130,7 @@ test('the selected dark row loses its highlight and desktop translucency on blur
 
 test('an imported default has an empty pad in either appearance and Undo recovers both original fills', async ({
   desktop: d,
-}) => {
+}, info) => {
   await d.skip()
   const original = {
     appearance: 'auto',
@@ -166,6 +166,11 @@ test('an imported default has an empty pad in either appearance and Undo recover
     await expect(d.page.locator('.dot-sheet')).toContainText('Tap to pick a color for this space')
     await expect(d.page.locator('.pad-knob')).toHaveCount(0)
     await expect(d.page.getByLabel('Remove color')).toBeDisabled()
+    await expect(d.page.getByLabel('Add color')).toBeDisabled()
+    await expect(d.page.getByRole('slider', { name: 'Intensity' })).toBeDisabled()
+    await expect(d.page.getByRole('slider', { name: 'Grain' })).toBeDisabled()
+    await expect(d.page.getByLabel('Cycle noise texture')).toBeDisabled()
+    await expect(d.page.locator('.wave span, .grain-ring span')).toHaveCount(0)
   }
   await show()
   const p = d.page
@@ -183,20 +188,46 @@ test('an imported default has an empty pad in either appearance and Undo recover
   expect((await d.snapshot()).spaces[0].theme).toMatchObject(original)
   await d.restart()
   await show()
-  await d.page.getByLabel('Add color').click()
-  await expect(d.page.locator('.pad-knob')).toHaveCount(1)
-  await d.page.getByLabel('Remove color').click()
-  await d.page.getByRole('button', { name: 'Light', exact: true }).click()
-  const reset = d.page.getByRole('slider', { name: 'Intensity' })
-  await expect(reset).toHaveAttribute('aria-valuenow', '50')
-  await reset.press('End')
-  await reset.press('Shift+ArrowLeft')
-  await reset.press('Shift+ArrowLeft')
-  await expect(reset).toHaveAttribute('aria-valuenow', '80')
-  await d.page.keyboard.press('Escape')
-  await expect(d.page.locator('.theme-editor')).toHaveCount(0)
+  const page = d.page
+  const wave = page.getByRole('slider', { name: 'Intensity' })
+  const grain = page.getByRole('slider', { name: 'Grain' })
+  const texture = page.getByLabel('Cycle noise texture')
+  for (const [mode, amount] of [
+    ['Dark', '80'],
+    ['Light', '50'],
+  ]) {
+    await page.getByRole('button', { name: mode, exact: true }).click()
+    await d.snap(info.outputPath('empty-pad-' + mode + '.png'))
+    for (const control of [wave, grain, texture]) {
+      const r = (await control.boundingBox())!
+      await page.mouse.click(r.x + r.width - 7, r.y + r.height / 2)
+      await page.mouse.wheel(0, -30)
+    }
+    await expect(wave).toHaveAttribute('aria-valuenow', amount)
+    await expect(grain).toHaveAttribute('aria-valuenow', '0')
+    await expect(texture).toHaveAttribute('data-texture', 'grain')
+  }
+  await page.getByLabel('Preset 4').click()
+  await expect(wave).toBeEnabled()
+  await wave.press('End')
+  await wave.press('Shift+ArrowLeft')
+  await wave.press('Shift+ArrowLeft')
+  await expect(wave).toHaveAttribute('aria-valuenow', '80')
+  await grain.press('End')
+  await texture.click()
+  await page.getByLabel('Remove color').click()
+  await expect(wave).toBeDisabled()
+  await expect(grain).toBeDisabled()
+  await expect(texture).toBeDisabled()
+  await page.getByLabel('Preset 3').click()
+  await expect(wave).toHaveAttribute('aria-valuenow', '80')
+  await expect(grain).toHaveAttribute('aria-valuenow', '100')
+  await expect(texture).toHaveAttribute('data-texture', 'denim')
+  await page.getByLabel('Remove color').click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.theme-editor')).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].theme).toMatchObject({ colors: [], intensity: 0.8, grain: 0 })
   await d.restart()
   await show()
-  await expect(d.page.getByRole('slider', { name: 'Intensity' })).toHaveAttribute('aria-valuenow', '80')
+  await expect(d.page.getByRole('slider', { name: 'Intensity' })).toHaveAttribute('aria-valuenow', '50')
 })
