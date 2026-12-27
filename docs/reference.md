@@ -2498,3 +2498,9 @@ The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, r
 The top image in the [empty pane comparison](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-empty-pane.png) shows a 32 pt toolbar with a short address prompt. Its ink sits about 10 pt left of the pane center. At y = 130 in the 1,275 px capture, the gap between the white page and the empty pane has dark edges on both sides, with the brighter Space color at the midpoint. The empty card casts a shadow. It acquires the [focus ring](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-two-panes.png) once a page opens.
 
 The ordinary tab suggestions in that capture say **Switch to Tab**. Choosing a tab still adds it to the split. [The Split View checks](../tests/e2e/splitLayout.spec.ts) verify prompt alignment at both edges, the disabled close control on the original pane, and cancellation with a draft open in a two-page split.
+
+### 0.52.0 · Favorite preview motion
+
+The [five samples from Arc 1.172.1](https://github.com/crabrowser/cra/blob/main/docs/arc-parity.md#previews-measured-arc-11721-victors-signed-in-arc-8-nov-2026) give opacity 0.21, 0.47, 0.76, 0.95 and 1 at 60 Hz. Mail and Calendar use that curve over five frame intervals. Scale follows the same progress from 80% to 100%. The [test](../tests/e2e/appPreview.spec.ts) samples the actual animation on a mock inbox, including the stationary top-left corner.
+
+The browser bundle used the same keyframe names in two pairs of stylesheets. Separate names restore the short scale-up on Recent Pages and the seven-point entrance of ordinary dialog sheets. The [motion checks](../tests/e2e/entrance.ts) replay the animation in the document after the stylesheets have loaded together.

@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { sampleEntrance } from './entrance'
 import { join } from 'node:path'
 import { test, expect, mod } from './browser'
 
@@ -62,6 +63,7 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   desktop: d,
 }, info) => {
   const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
   const path = join(d.profile, 'Arc Data Export.md')
   await writeFile(path, '# Design\n\n## Favorites\n- https://www.figma.com/files/recent\n')
   await d.app.evaluate(({ dialog }, path) => {
@@ -86,6 +88,11 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   await p.locator('.favorite').first().hover()
   const card = p.getByRole('dialog', { name: 'Recent Figma Pages' })
   await expect(card.getByRole('option')).toHaveCount(2)
+  const reveal = await sampleEntrance(card, [0, 0.5])
+  expect(reveal.duration).toBeCloseTo(70, 1)
+  expect(reveal.frames[0].scale).toBeCloseTo(0.85, 3)
+  expect(reveal.frames[0].opacity).toBe(0)
+  expect(reveal.frames[1].scale).toBeGreaterThan(0.95)
   await expect(card).toContainText('Summer collection')
   await expect(card).toContainText('City guide')
   await expect(card).not.toContainText('Unrelated item')

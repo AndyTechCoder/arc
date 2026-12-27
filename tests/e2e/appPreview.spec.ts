@@ -1,4 +1,5 @@
 import { test, expect, mod, type Desktop } from './browser'
+import { sampleEntrance } from './entrance'
 import { applicationAction, pick } from './nativeMenu'
 
 const mailBase = 'https://mail.google.com/mail/u/2/'
@@ -128,8 +129,22 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   await expect.poll(() => d.guest('location.href')).toBe(mailBase + '#inbox/f69acb1')
   await expect(card).toHaveCount(0)
   await feeds(0)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
   await tile.hover()
   await expect(card).toContainText('No unread emails, you can exhale!')
+  const expected = [0, 0.21, 0.47, 0.76, 0.95, 1]
+  const reveal = await sampleEntrance(
+    card,
+    expected.map((_, i) => i / 5),
+  )
+  expect(reveal.duration).toBeCloseTo((5 * 1000) / 60, 1)
+  for (const [i, opacity] of expected.entries()) {
+    const frame = reveal.frames[i]
+    expect(frame.opacity).toBeCloseTo(opacity, 3)
+    expect(frame.left).toBeCloseTo(origin.x, 1)
+    expect(frame.top).toBeCloseTo(origin.y, 1)
+    expect(frame.width).toBeCloseTo(238 * (0.8 + 0.2 * opacity), 1)
+  }
   await d.snap(info.outputPath('mail-empty.png'))
   expect(await card.boundingBox()).toMatchObject({ width: 238, height: 62 })
   await p.mouse.move(30, 520)
