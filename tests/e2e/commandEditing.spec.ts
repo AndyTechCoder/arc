@@ -374,6 +374,26 @@ test('offline host suggestions send no requests before Return and leave the type
   await expect.poll(requests).toContain('https://wikimedia.org/')
   expect((await requests()).some((url) => url.includes('wikipedia.org'))).toBe(false)
   await p.keyboard.press(mod + '+t')
+  await field.pressSequentially('lin')
+  await expect(field).toHaveValue('linkedin.com')
+  await expect(rows.nth(1)).toHaveText('lin')
+  await expect(rows.nth(2)).toContainText('Linear — linear.app')
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue('linear.app')
+  await expect(rows.nth(2)).toHaveClass(/selected/)
+  await d.snap(info.outputPath('local-completion-linear.png'))
+  await expect(field).toHaveValue('linear.app')
+  const visited = async () =>
+    (await requests()).filter((url) =>
+      /^https:\/\/(linkedin\.com|linear\.app|line\.me|linktr\.ee)\//.test(url),
+    )
+  expect(await visited()).toEqual([])
+  await field.press('Enter')
+  await expect
+    .poll(async () => (await visited()).filter((url) => !url.endsWith('/favicon.ico')))
+    .toEqual(['https://linear.app/'])
+  await p.keyboard.press(mod + '+t')
   await field.fill('例え。テスト')
   await expect(field).toHaveValue('例え。テスト')
   await expect(rows.first()).toContainText('例え。テスト')

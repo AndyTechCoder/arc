@@ -1,3 +1,5 @@
+import { siteNames } from './siteNames'
+
 // Common addresses are completed locally. A completion does not prefetch
 // the suggested site, look up its favicon, or send keystrokes to a server.
 const domains = `
@@ -260,66 +262,14 @@ export function popularAddress(query: string) {
 // A secondary site is a selectable result, never an unsolicited inline
 // completion. Include only recognizable destinations with a display name.
 // Regional editions of the same service would otherwise fill the list.
-const namedSites = [
-  ['abc.net.au', 'ABC Australia'],
-  ['abc.es', 'ABC'],
-  ['alibaba.com', 'Alibaba'],
-  ['aliexpress.com', 'AliExpress'],
-  ['archive.org', 'Internet Archive'],
-  ['archiveofourown.org', 'Archive of Our Own'],
-  ['bandcamp.com', 'Bandcamp'],
-  ['bankofamerica.com', 'Bank of America'],
-  ['bbc.co.uk', 'BBC UK'],
-  ['blogger.com', 'Blogger'],
-  ['bloomberg.com', 'Bloomberg'],
-  ['books.google.com', 'Google Books'],
-  ['canada.ca', 'Government of Canada'],
-  ['canva.com', 'Canva'],
-  ['change.org', 'Change.org'],
-  ['chase.com', 'Chase'],
-  ['dailymotion.com', 'Dailymotion'],
-  ['developer.mozilla.org', 'MDN Web Docs'],
-  ['deviantart.com', 'DeviantArt'],
-  ['discord.com', 'Discord'],
-  ['disney.com', 'Disney'],
-  ['disneyplus.com', 'Disney+'],
-  ['docs.google.com', 'Google Docs'],
-  ['docs.github.com', 'GitHub Docs'],
-  ['docs.rs', 'Docs.rs'],
-  ['dribbble.com', 'Dribbble'],
-  ['drive.google.com', 'Google Drive'],
-  ['eventbrite.com', 'Eventbrite'],
-  ['evernote.com', 'Evernote'],
-  ['gitlab.com', 'GitLab'],
-  ['git-scm.com', 'Git'],
-  ['goodreads.com', 'Goodreads'],
-  ['indeed.com', 'Indeed'],
-  ['indiegogo.com', 'Indiegogo'],
-  ['instructables.com', 'Instructables'],
-  ['insider.com', 'Insider'],
-  ['netlify.com', 'Netlify'],
-  ['news.google.com', 'Google News'],
-  ['news.ycombinator.com', 'Hacker News'],
-  ['newyorker.com', 'The New Yorker'],
-  ['playstation.com', 'PlayStation'],
-  ['redbull.com', 'Red Bull'],
-  ['redis.io', 'Redis'],
-  ['redhat.com', 'Red Hat'],
-  ['stackexchange.com', 'Stack Exchange'],
-  ['stackoverflow.com', 'Stack Overflow'],
-  ['stanford.edu', 'Stanford University'],
-  ['theguardian.com', 'The Guardian'],
-  ['theverge.com', 'The Verge'],
-  ['theatlantic.com', 'The Atlantic'],
-  ['twitch.tv', 'Twitch'],
-  ['twitter.com', 'X'],
-  ['weather.gov', 'National Weather Service'],
-  ['wikimedia.org', 'Wikimedia'],
-  ['wikia.com', 'Fandom'],
-  ['wikihow.com', 'wikiHow'],
-  ['wiktionary.org', 'Wiktionary'],
-  ['wordpress.org', 'WordPress'],
-] as const
+const alternatives = new Map<string, { host: string; title: string; url: string }[]>()
+for (const [host, title] of siteNames) {
+  if (!exactHosts.has(host)) continue
+  const prefix = host.slice(0, 3)
+  const group = alternatives.get(prefix) ?? []
+  group.push({ host, title, url: 'https://' + host + '/' })
+  alternatives.set(prefix, group)
+}
 
 export function localSites(query: string) {
   const primary = popularAddress(query)
@@ -327,9 +277,9 @@ export function localSites(query: string) {
   const sites: { host: string; url: string; title?: string }[] = [primary]
   const prefix = query.toLowerCase()
   if (prefix.length < 3 || prefix.includes('.')) return sites
-  for (const [host, title] of namedSites) {
-    if (host === primary.host || !host.startsWith(prefix) || !exactHosts.has(host)) continue
-    sites.push({ host, title, url: 'https://' + host + '/' })
+  for (const site of alternatives.get(prefix.slice(0, 3)) ?? []) {
+    if (site.host === primary.host || !site.host.startsWith(prefix)) continue
+    sites.push(site)
     if (sites.length === 4) break
   }
   return sites
