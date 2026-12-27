@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { siteSearches } from '../../src/main/arcSwitch/chromium'
 import { separateWorkspace } from '../../src/shared/standalone'
+import { resetBrowserSettings } from '../../src/shared/browsingData'
 import { matches } from '../../src/shared/ranking'
 import {
   chooseEngine,
@@ -224,4 +225,41 @@ test('an exact fixed-address shortcut wins only on its own and never acts as a s
     'https://example.test/{token}',
   ])
     assert.equal(typeof validateSearch(profile, { ...direct, template }), 'string')
+})
+
+test('an extension controls only its regular Profile and keeps the previous provider intact', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  upsertSearch(profile, site)
+  chooseEngine(profile, 'site:custom')
+  const extension = {
+    id: 'a'.repeat(32),
+    name: 'Garden',
+    extensionName: 'Search Garden',
+    template: 'https://find.example/?q=%s',
+  }
+  profile.extensionSearch = extension
+  assert.equal(defaultChoice(profile), 'extension:' + extension.id)
+  assert.equal(chooseEngine(profile, 'Bing'), false)
+  assert.equal(offersSuggestions(profile), false)
+  assert.equal(navigateTo('local café', profile), 'https://find.example/?q=local%20caf%C3%A9')
+  assert.equal(
+    searchURL('garden', profile, site),
+    'https://search.example/results?q=garden&view=day#garden',
+  )
+  const privateProfile = separateWorkspace(data, 'incognito', profile.id).profiles[0]
+  assert.equal(defaultChoice(privateProfile), 'site:custom')
+  delete profile.extensionSearch
+  assert.equal(defaultChoice(profile), 'site:custom')
+  delete profile.defaultSearchId
+  assert.equal(offersSuggestions(profile), true)
+  profile.extensionSearch = extension
+  assert.equal(offersSuggestions(profile), false)
+  for (const template of ['https://%s.example/', 'http://find.example/?q=%s']) {
+    assert.equal(searchURL('garden', { ...profile, extensionSearch: { ...extension, template } }), null)
+  }
+  resetBrowserSettings(profile)
+  assert.equal(defaultChoice(profile), 'Google')
+  assert.equal(profile.extensionSearch, undefined)
+  assert.ok(profile.searches.some((s) => s.id === site.id))
 })

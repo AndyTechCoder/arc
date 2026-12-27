@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { manifestAccess, additionalAccess } from '../../src/main/extensionAccess'
+import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
 
 const site = 'https://*.example.org/*'
 const another = 'https://*.example.net/*'
@@ -89,4 +89,48 @@ test('native messaging warnings match only exact required or optional API declar
   assert.deepEqual(additionalAccess({}, { optional_permissions: ['nativeMessaging'] }), [
     'Optional permission · nativeMessaging',
   ])
+})
+
+test('only a fixed HTTPS GET can be offered as an extension search engine', () => {
+  const read = (url: unknown, extra = {}) =>
+    searchOverride({
+      chrome_settings_overrides: {
+        homepage: 'https://home.example/',
+        search_provider: {
+          name: 'Search\nGarden\u202e',
+          search_url: url,
+          is_default: true,
+          suggest_url: 'https://other.example/?q={searchTerms}',
+          ...extra,
+        },
+      },
+    })
+  const valid = 'https://find.example/web/{searchTerms}?q={searchTerms}&hl=en'
+  assert.deepEqual(read(valid), {
+    name: 'Search Garden',
+    template: 'https://find.example/web/%s?q=%s&hl=en',
+  })
+  assert.equal(read(valid, { name: '__MSG_missing__' })?.name, 'find.example')
+  assert.equal(read(valid, { encoding: 'utf-8' })?.name, 'Search Garden')
+  for (const raw of [
+    null,
+    {},
+    'https://find.example/',
+    'https://find.example/%s',
+    'https://{searchTerms}.example/',
+    'https://@find.example/?q={searchTerms}',
+    'https:find.example/?q={searchTerms}',
+    'https:///find.example/?q={searchTerms}',
+    'https://user:pass@find.example/?q={searchTerms}',
+    'http://find.example/?q={searchTerms}',
+    'javascript:{searchTerms}',
+    'https://find.example/{searchTerms}/{locale}',
+    valid + '\u202e',
+    valid + '&other=%s',
+    valid + 'a'.repeat(4096),
+  ])
+    assert.equal(read(raw), undefined, String(raw))
+  assert.equal(read(valid, { encoding: 'Shift_JIS' }), undefined)
+  assert.equal(read(valid, { encoding: ['utf-8'] }), undefined)
+  assert.equal(read(valid, { search_url_post_params: 'q={searchTerms}' }), undefined)
 })

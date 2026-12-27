@@ -86,6 +86,8 @@ Open **Extensions → Manage Extensions…** to search, disable, pin or remove e
 
 In **Details → Site permissions**, see what the enabled extensions in this Profile request. Choose **See extension permissions for other sites** to group website patterns by domain. Press ⌘F to find a site or an extension. Select an extension to see its settings or turn it off across the Profile.
 
+If an extension offers a compatible search engine, open **Manage Extensions → Details → Use as default search engine**. Check the recipient and confirm for this Profile. Turn the switch off to return to your earlier choice and keep using the extension. Choosing a replacement engine under **Settings → Profiles** asks to turn off the whole extension for that Profile.
+
 Some extensions have a **Command Bar shortcut** under **Manage Extensions → Details**. Type the full keyword, check the extension name next to the puzzle piece, then press Tab. The extension receives what you type next and can offer suggestions. Press Escape to leave the shortcut. Use ⌘⌥Delete on a removable suggestion to ask the extension to forget it.
 
 Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.

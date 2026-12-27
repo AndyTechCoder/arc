@@ -18,6 +18,7 @@ import { type BaseWindow, session, webContents, type Session, type WebContents }
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
+import { reconcileSearch } from './extensionSearch'
 import { join, isAbsolute } from 'node:path'
 import { extensionPath, storeRootFor } from './extensionPaths'
 import { readdir, readFile } from 'node:fs/promises'
@@ -248,6 +249,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     ses,
     Promise.all([task, ...local]).then(() => {
       for (const ext of ses.extensions.getAllExtensions()) extensionLoaded(ses, ext, 'startup')
+      reconcileSearch(ctx, profileId, ses)
       updates.schedule(30000)
       if (ctx.shared.data.profiles.some((p) => p.id === profileId && p.useExtensionBlocker))
         restoreContentBlocker(ctx, profileId, ses.extensions.getAllExtensions())

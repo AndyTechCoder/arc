@@ -20,6 +20,7 @@ import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
 import { forgetRequestRules } from './netRules/controller'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
+import { reconcileSearch, reviewSearch, revokeSearch } from './extensionSearch'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkSiteGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
@@ -263,7 +264,8 @@ export async function extensions(
   ctx: WindowContext,
   args: Requests['extensions'][0],
 ): Promise<ExtensionInfo[]> {
-  const { profileId, op, id } = args
+  const { profileId, id } = args
+  let { op } = args
   if (ctx.options.mode === 'incognito') return []
   // Visiting General shouldn't launch extension workers for dormant Profiles.
   if (op === 'activeBlockers' && !initialized.has(session.fromPartition(partition(profileId, false))))
@@ -271,6 +273,14 @@ export async function extensions(
   const ses = profileSession(ctx, profileId)
   await installed(ses)
   const api = ses.extensions
+  let replacement: Awaited<ReturnType<typeof reviewSearch>>
+  if (op === 'replaceSearch') {
+    if (!args.replacement || !id) throw Error('Choose a search engine.')
+    replacement = await reviewSearch(ctx, profileId, ses, id, args.replacement)
+    op = replacement ? 'disable' : 'list'
+  }
+  if (op === 'grantSearch' && id) await reviewSearch(ctx, profileId, ses, id)
+  if (op === 'revokeSearch' && id) revokeSearch(ctx, profileId, id)
   const disabledKey = 'disabled-extensions-' + profileId
   const updates = storeUpdates(ses)
   if (id && (op === 'remove' || op === 'disable')) await updates.stop(id)
@@ -378,6 +388,7 @@ export async function extensions(
     if (ext && api.getExtension(id)) {
       if (op === 'reload' && storeExtension(ses, ext.path))
         throw Error('Only developer folders can be reloaded.')
+      replacement?.check()
       const previous = disabledExtensions(ctx, profileId)
       ctx.library.put(disabledKey, [...previous, { ...ext, disabled: true }])
       try {
@@ -386,12 +397,17 @@ export async function extensions(
         ctx.library.put(disabledKey, previous)
         throw e
       }
-      if (op === 'reload') {
-        // If the edited manifest is invalid, retain a disabled row. The
-        // developer can repair the files and retry without losing the pin.
-        const next = await enableExtension(ses, ext)
-        forgetDisabled(id)
-        extensionLoaded(ses, next, 'reload', ext.version)
+      try {
+        replacement?.apply()
+        if (op === 'reload') {
+          // If the edited manifest is invalid, retain a disabled row. The
+          // developer can repair the files and retry without losing the pin.
+          const next = await enableExtension(ses, ext)
+          forgetDisabled(id)
+          extensionLoaded(ses, next, 'reload', ext.version)
+        }
+      } finally {
+        reconcileSearch(ctx, profileId, ses)
       }
     }
   }
@@ -406,6 +422,7 @@ export async function extensions(
     forgetDisabled(id)
     updates.forget(ctx, id)
     if (!api.getExtension(id)) {
+      reconcileSearch(ctx, profileId, ses)
       changeExtensionPin(ctx, profileId, id, false)
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)

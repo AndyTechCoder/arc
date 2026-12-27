@@ -171,6 +171,7 @@ export interface StoreUpdateStatus {
 }
 export interface ExtensionInfo {
   pendingInstall?: boolean
+  searchOverride?: { name: string; template: string }
   nativeMessaging?: boolean
   keyword?: string
   historyAccess?: boolean
@@ -577,6 +578,9 @@ export interface Requests {
         | 'disable'
         | 'reload'
         | 'reveal'
+        | 'grantSearch'
+        | 'revokeSearch'
+        | 'replaceSearch'
         | 'grantHistory'
         | 'revokeHistory'
         | 'grantSiteRules'
@@ -594,6 +598,7 @@ export interface Requests {
         | 'checkUpdate'
         | 'update'
       manager?: boolean
+      replacement?: { value: string; template?: string; expectedProvider: string }
       id?: ID
       popup?: string
       tabId?: number

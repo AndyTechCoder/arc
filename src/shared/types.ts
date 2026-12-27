@@ -141,6 +141,12 @@ export interface Space {
 }
 
 export type SearchEngine = 'Google' | 'DuckDuckGo' | 'Bing' | 'Ecosia' | 'Kagi' | 'Perplexity' | 'Brave'
+export interface ExtensionSearch {
+  id: ID
+  extensionName: string
+  name: string
+  template: string
+}
 export interface SiteSearch {
   id: ID
   inactive?: boolean
@@ -179,6 +185,8 @@ export interface Profile {
   archiveHours: number
   engine: SearchEngine
   defaultSearchId?: ID
+  // Keep the user's own choice underneath an approved extension override.
+  extensionSearch?: ExtensionSearch
   sites: Record<string, SitePreferences>
   defaultZoom?: number
   pageFonts?: import('./pageFonts').PageFonts

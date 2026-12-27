@@ -2118,3 +2118,7 @@ In [the Arc blue and orange pair](https://github.com/crabrowser/cra/issues/1330)
 ### 0.45.0 · Empty color pad
 
 [Arc’s Light and Dark panels](https://github.com/crabrowser/cra/issues/1214) both show a faint unfilled wave, an empty ring and twenty unlit dots. The thumb and dial handle disappear with the final color. A new color starts with a click on the pad or a preset. Until then, the intensity, grain, texture and color count controls ignore clicks, key presses and wheel events. Removing the last color restores the default backdrop. Picking another color before dismissal recovers the previous texture, intensity and grain.
+
+### 0.45.0 · Search engines offered by extensions
+
+[The Kagi report](https://github.com/crabrowser/cra/issues/1987) describes Chromium asking to disable a controlling extension before switching providers. [Chrome’s settings override manifest](https://developer.chrome.com/docs/extensions/reference/manifest/chrome-settings-overrides) defines the search template. Here an enabled extension can offer a fixed-origin HTTPS GET search with `{searchTerms}` and UTF-8 encoding. A separate native confirmation gives it control in one Profile. Choosing another engine asks to turn the extension off. A user can also relinquish just the search role under Details. No automatic changes to the home page, startup pages or suggestion provider are implemented.

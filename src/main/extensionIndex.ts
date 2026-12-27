@@ -6,7 +6,7 @@ import { extensionKeyword } from '../shared/extensionOmnibox'
 import { extensionStroke } from '../shared/extensionActions'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
-import { manifestAccess } from './extensionAccess'
+import { manifestAccess, searchOverride } from './extensionAccess'
 
 async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const { manifest, id, name, version, path } = ext
@@ -16,6 +16,7 @@ async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
   Object.assign(result, manifestAccess(manifest))
   result.keyword = extensionKeyword(manifest.omnibox?.keyword)
+  result.searchOverride = searchOverride(manifest)
   if (typeof manifest.description === 'string') result.description = manifest.description
   if (typeof manifest.background?.service_worker === 'string')
     result.worker = manifest.background.service_worker

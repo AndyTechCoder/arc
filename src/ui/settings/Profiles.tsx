@@ -4,7 +4,6 @@ import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
 import { DialogSheet } from '../common/DialogSheet'
 import {
-  chooseEngine,
   defaultChoice,
   offersSuggestions,
   removeSearch,
@@ -13,6 +12,7 @@ import {
   validateSearch,
 } from '../../shared/search'
 import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
+import { setProfileEngine } from './searchEngine'
 import { archivePeriod, newProfile, removeDocument, uid } from '../../shared/workspace'
 import type { Profile, SiteSearch } from '../../shared/types'
 import {
@@ -456,20 +456,27 @@ export function Profiles() {
         </Card>
         <div>
           <Card>
-            <Row label="Search engine">
+            <Row
+              label="Search engine"
+              help={p.extensionSearch && 'Controlled by ' + p.extensionSearch.extensionName}
+            >
               <Choice
                 label="Search engine"
                 value={defaultChoice(p)}
-                onChange={(v) =>
-                  change(p.id, (q) => {
-                    const site = v.startsWith('site:') && p.searches.find((s) => s.id === v.slice(5))
-                    chooseEngine(q, v, site ? site.template : undefined)
-                  })
-                }
+                onChange={(v) => {
+                  const site = v.startsWith('site:') && p.searches.find((s) => s.id === v.slice(5))
+                  setProfileEngine(p, v, site ? site.template : undefined)
+                }}
               >
                 {!searchProvider(p) && (
                   <option value={defaultChoice(p)} disabled>
                     Choose…
+                  </option>
+                )}
+                {p.extensionSearch && searchProvider(p) && (
+                  <option value={defaultChoice(p)}>
+                    {p.extensionSearch.name} —{' '}
+                    {searchOrigin(p.extensionSearch.template)?.slice('https://'.length)}
                   </option>
                 )}
                 {Object.keys(ENGINES).map((engine) => (
