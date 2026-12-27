@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { ArrowDown, ArrowUp, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ID } from '../../shared/types'
 import { current, get, liveViews, update, useUI } from '../store'
 import { clearNoticeSearch, noticeFrame, searchNotices } from '../webui/noticeSearch'
@@ -122,7 +122,19 @@ export function FindBar({ id }: { id: ID }) {
   const { matches, query, pending } = find
   return (
     <div className={'find' + (find.left ? ' left' : '')} role="search" aria-label="Find in page">
-      <Search aria-hidden size={16} strokeWidth={2.25} />
+      <svg
+        aria-hidden
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.42"
+        strokeLinecap="round"
+      >
+        <circle cx="6.87" cy="7.04" r="4.98" />
+        <path d="M10.38 10.49 13.12 13.25" />
+      </svg>
       <input
         ref={input}
         value={query}
@@ -162,7 +174,18 @@ export function FindBar({ id }: { id: ID }) {
         </>
       )}
       <IconButton label="Close Find" onClick={stopFind}>
-        <X size={15} strokeWidth={2.4} />
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.62"
+          strokeLinecap="round"
+        >
+          <path d="M4.06 4.285 11.94 12.165M11.94 4.285 4.06 12.165" />
+        </svg>
       </IconButton>
     </div>
   )

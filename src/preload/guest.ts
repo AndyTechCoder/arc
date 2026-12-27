@@ -100,6 +100,27 @@ watchHistorySwipe(
   },
 )
 
+// A key can already be held when the pointer first enters the window.
+// Only send changes from the isolated world's trusted pointer events.
+// A script dispatching a synthetic move cannot change the click hint.
+let pointerKeys = -1
+function trackPointerKeys(e: PointerEvent) {
+  const keys = Number(e.metaKey) + 2 * Number(e.ctrlKey) + 4 * Number(e.altKey) + 8 * Number(e.shiftKey)
+  if (pointerKeys === keys) return
+  pointerKeys = keys
+  ipcRenderer.send('arc:pointer-keys', e.metaKey, e.ctrlKey, e.altKey, e.shiftKey)
+}
+window.addEventListener(
+  'pointerover',
+  (e) => {
+    if (e.isTrusted && !e.relatedTarget) pointerKeys = -1
+  },
+  true,
+)
+window.addEventListener('blur', () => {
+  pointerKeys = -1
+})
+
 // When a page enters element full screen, Chromium can put its view above
 // the shell's five-point edge target. Report crossings from this isolated
 // world without covering any part of the page with a click interceptor.
@@ -112,6 +133,7 @@ window.addEventListener(
   'pointermove',
   (e) => {
     if (!e.isTrusted || e.buttons || !config.visible || !innerWidth || !innerHeight) return
+    trackPointerKeys(e)
     if (!floatingSidebar && !document.fullscreenElement && !atLeft) return
     const view = documentViewport()
     const near = !!document.fullscreenElement && (e.clientX - view.x) * view.scale < 10

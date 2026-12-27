@@ -18,7 +18,7 @@ function backdrop(view: HTMLElement, bounds?: PageLocation) {
   const app = document.querySelector<HTMLElement>('.app')
   if (!app) return
   view.toggleAttribute('data-under', !!bounds?.underneath)
-  if (!bounds?.visible || bounds.blank || bounds.covered) {
+  if (!bounds?.visible || bounds.blank || (bounds.covered && !bounds.findOverlay)) {
     if (!holes.delete(view)) return
     delete view.dataset.surface
   } else {
@@ -173,8 +173,9 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       ? Math.max(0, Math.ceil(Math.min(innerWidth / 2, state.layout.sidebarWidth) + 43 - rect.left))
       : 0
     const toast = state.toast ? document.querySelector<HTMLElement>('.toast') : null
+    const find = !!(state.find && frame.querySelector('.find'))
     const top = Math.max(
-      state.find && frame.querySelector('.find') ? 67 : 0,
+      find ? 67 : 0,
       toast ? Math.ceil(toast.offsetTop + toast.offsetHeight + 40 - rect.top) : 0,
     )
     const label =
@@ -221,6 +222,9 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       blank,
       underneath,
       sidebarOverPeek: !!(state.edge && state.peek),
+      // Leave the document visible through the window material even if
+      // the Find field beats the first frame from the tab compositor.
+      findOverlay: !!(find && remaining && !state.peek),
       covered: covered && !underneath,
       remaining,
       chrome,

@@ -14,6 +14,7 @@ export type PageLocation = Electron.Rectangle & {
   covered: boolean
   underneath: boolean
   sidebarOverPeek?: boolean
+  findOverlay?: boolean
   blank: boolean
   chrome: boolean
   radius: number
