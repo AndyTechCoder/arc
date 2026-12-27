@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Validate live extension navigation and sample Gmail and CSS completions on Retina
+      - name: Check Retina browser menus and CSS value completion in the Boost editor
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
@@ -397,30 +397,25 @@ jobs:
           const src = fs.readFileSync(file, 'utf8')
           const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
           const probe = `    if (!info.repeatEachIndex) {
-            for(let trial=0;trial<9;trial++){
+            for(let trial=0;trial<12;trial++){
             await card.evaluate((card,trial)=>{
               const sheet=document.createElement('div')
               sheet.id='mail-measurements'
               sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
               for(let i=0;i<36;i++){
-                const weight=trial<=3 ? [390,400,410,420,430,440][Math.floor(i/6)]:[400,410,420,430,440,450][Math.floor(i/6)]
-                const shift=[-.005,0,.005,.01,.015,.02][i%6]
-                const space = -(weight-400)*.00115+shift-.012
+                const weight=[398,400,405,410,415,420][Math.floor(i/6)]
+                const shift=[-.01,-.005,0,.005,.01,.015][i%6]
+                const word=[-.25,-.2,-.15,-.1][trial%4]
+                const stroke=[.06,.1,.14][Math.floor(trial/4)]
+                const space = -(weight-400)*.00115+shift-.002-word*5/32
                 const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
                 const mark=cell.querySelector('.mail-leaf')! as HTMLElement
                 cell.style.fontWeight=String(weight)
                 cell.style.setProperty('-webkit-font-smoothing','auto')
-                if(trial===8){
-                  mark.style.fontSize=15+0.125*(i%18)+'px';mark.style.transform='none'
-                  mark.style.setProperty('-webkit-font-smoothing',i<18?'auto':'antialiased')
-                  cell.replaceChildren(mark)
-                }else{
-                  mark.remove()
-                  const word=[0,0,0,0,.075,.15,-.075,-.15][trial]
-                  if(trial<=3)cell.style.setProperty('-webkit-text-stroke-width',[0,.04,.08,.12][trial]+'px')
-                  cell.style.wordSpacing=word+'px'
-                  cell.style.letterSpacing=(space-word*5/32)+'px'
-                }
+                mark.remove()
+                cell.style.setProperty('-webkit-text-stroke-width',stroke+'px')
+                cell.style.wordSpacing=word+'px'
+                cell.style.letterSpacing=space+'px'
                 cell.style.pointerEvents='none'
                 sheet.append(cell)
               }
@@ -433,7 +428,7 @@ jobs:
           if(!src.includes(mark))throw Error('Missing capture point')
           fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
           SAMPLE
-          node_modules/.bin/playwright test appPreview.spec.ts extensionNavigation.spec.ts boosts.spec.ts -g 'mail requires consent|in-window Code|extensionNavigation.spec.ts' --repeat-each=2 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test webToolbar.spec.ts boosts.spec.ts appPreview.spec.ts -g 'monochrome toolbar|compact Settings drawer|restore the compact|mail requires|in-window Code' --repeat-each=4 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

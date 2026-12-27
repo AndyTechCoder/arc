@@ -377,6 +377,7 @@
     letter-spacing: -0.0415px;
   }
   .mac .mail-leaf {
+    font-size: 16.25px;
     transform: translate(-0.5px, 1px);
   }
 }

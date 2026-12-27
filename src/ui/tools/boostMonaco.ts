@@ -140,9 +140,54 @@ export function start(node: HTMLElement, initial: Options) {
     }
     if (switchDocument) code.focus()
   }
+  // A cold CSS worker can finish its ':' request after the value word
+  // has already been typed. Monaco can then discard the stale list
+  // without requesting completions for the current column. Ask again
+  // once at the end of the word if no suggestions have appeared.
+  let pending: ReturnType<typeof setTimeout> | undefined
+  function cancelCompletion() {
+    clearTimeout(pending)
+    pending = undefined
+  }
+  function completeValue(event: editor.IModelContentChangedEvent) {
+    cancelCompletion()
+    if (changing || current.js || code.inComposition || event.isUndoing || event.isRedoing) return
+    const model = code.getModel()
+    const [change] = event.changes
+    if (!model || event.changes.length !== 1 || change.rangeLength || !/^[a-z-]$/i.test(change.text))
+      return
+    const lineNumber = change.range.startLineNumber
+    const column = change.range.startColumn + 1
+    pending = setTimeout(() => {
+      pending = undefined
+      const position = code.getPosition()
+      if (
+        code.getModel() !== model ||
+        model.getVersionId() !== event.versionId ||
+        !code.hasTextFocus() ||
+        code.inComposition ||
+        code.getSelections()?.length !== 1 ||
+        !code.getSelection()?.isEmpty() ||
+        position?.lineNumber !== lineNumber ||
+        position.column !== column ||
+        node.querySelector('.suggest-widget.visible')
+      )
+        return
+      const line = model.getLineContent(lineNumber)
+      if (/^[\w-]/.test(line.slice(column - 1))) return
+      if (/(?:^|[;{])\s*[\w-]+\s*:\s*[a-z-][\w-]*$/i.test(line.slice(0, column - 1)))
+        code.trigger('keyboard', 'editor.action.triggerSuggest', { auto: true })
+    }, 140)
+  }
+  code.onDidChangeModelContent(completeValue)
+  code.onDidChangeModel(cancelCompletion)
+  code.onDidBlurEditorText(cancelCompletion)
+  code.onDidCompositionStart(cancelCompletion)
+  code.onMouseDown(cancelCompletion)
   // A focused color picker routes Escape outside Monaco's text input.
   // Never let the same key dismiss its owning Boost window.
   function dismissWidget(event: KeyboardEvent) {
+    cancelCompletion()
     if (event.key !== 'Escape' || event.isComposing) return
     const action = node.querySelector('.suggest-widget.visible')
       ? 'hideSuggestWidget'
@@ -169,6 +214,7 @@ export function start(node: HTMLElement, initial: Options) {
   return {
     update,
     dispose() {
+      cancelCompletion()
       node.removeEventListener('keydown', dismissWidget, true)
       code.dispose()
       for (const { model } of buffers.values()) model.dispose()

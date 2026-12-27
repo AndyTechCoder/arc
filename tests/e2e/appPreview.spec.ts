@@ -148,11 +148,13 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   await d.snap(info.outputPath('mail-empty.png'))
   expect(await card.boundingBox()).toMatchObject({ width: 238, height: 62 })
   const leaf = card.locator('.mail-leaf')
-  await expect(leaf).toHaveCSS('font-size', '16px')
+  const retina =
+    process.platform === 'darwin' &&
+    (await p.evaluate(() => matchMedia('(min-resolution: 1.5dppx)').matches))
+  await expect(leaf).toHaveCSS('font-size', retina ? '16.25px' : '16px')
   expect(await leaf.boundingBox()).toMatchObject({ height: 16 })
   if (process.platform === 'darwin') {
     // The ink on the Retina card ends 32 px above the bottom border.
-    const retina = await p.evaluate(() => matchMedia('(min-resolution: 1.5dppx)').matches)
     const mark = (await leaf.boundingBox())!,
       box = (await card.boundingBox())!
     expect(mark.y).toBeCloseTo(box.y + (retina ? 32 : 31), 1)
