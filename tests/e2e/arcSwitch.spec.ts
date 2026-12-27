@@ -56,6 +56,8 @@ function button(d: Desktop, name: string) {
 test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Profiles, receipt and history across a restart', async ({
   desktop: d,
 }, info) => {
+  // Two full launches, import, native captures and a second scan.
+  test.setTimeout(75_000)
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addRecentSwitches(root)

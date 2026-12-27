@@ -1,12 +1,14 @@
 import { app, shell, type WebContents } from 'electron'
-import { appGrant, appLink, isAppScheme, type AppScheme } from '../shared/appLinks'
+import { appGrant, appLink, isAppScheme, typedApplication, type AppScheme } from '../shared/appLinks'
 import { secureWebOrigin, webURL } from '../shared/urls'
 import { canFocusChild } from './desktopFrame'
 import { requestSitePermission } from './sessions'
 import { cancelLinkQuestions } from './permissionPrompts'
 import { watchProtocolHandlers } from './protocolHandlers'
 import { handlerLink, handleProtocol } from '../shared/protocolHandlers'
-import { fromGuest, send, whenMoved } from './windows'
+import { askApplication } from './browserQuestions'
+import type { Requests } from '../shared/bridge'
+import { fromGuest, send, whenMoved, type WindowContext } from './windows'
 
 const active = new WeakSet<WebContents>()
 const clicks = new WeakMap<WebContents, { at: number; origin: string; href?: string }>()
@@ -20,7 +22,7 @@ export function appLinkFocus(guest: WebContents, selected: boolean) {
   }
 }
 
-function handler(scheme: AppScheme) {
+function handler(scheme: AppScheme | 'todoist:') {
   // Ask Launch Services about the scheme alone. The destination and
   // message are never part of the grant or forwarded to the shell UI.
   try {
@@ -30,6 +32,49 @@ function handler(scheme: AppScheme) {
     // The OS may have no registered application for this scheme.
   }
   return undefined
+}
+
+const asking = new WeakSet<WindowContext>()
+
+// Never reuse a grant from a web page. Confirm the application each
+// time and check again after the native sheet returns.
+export async function openTypedLink(
+  ctx: WindowContext,
+  text: string,
+): Promise<Requests['openTypedLink'][1]> {
+  const { window: win } = ctx
+  if (
+    typeof text !== 'string' ||
+    win.isDestroyed() ||
+    !win.isFocused() ||
+    asking.has(ctx) ||
+    ctx.options.mode === 'settings'
+  )
+    return 'cancel'
+  const link = typedApplication(text)
+  if (!link) return 'failed'
+  const name = handler(link.scheme)
+  if (!name) return 'missing'
+  asking.add(ctx)
+  try {
+    const { response } = await askApplication(win, {
+      type: 'question',
+      message: 'Open ' + name + '?',
+      detail: 'The ' + link.scheme + ' link will open in ' + name + ' outside this browser.',
+      buttons: ['Cancel', 'Open'],
+      cancelId: 0,
+      defaultId: 0,
+      noLink: true,
+    })
+    if (response !== 1 || win.isDestroyed() || !win.isFocused()) return 'cancel'
+    if (handler(link.scheme) !== name) return 'changed'
+    await shell.openExternal(link.href)
+    return 'opened'
+  } catch {
+    return 'failed'
+  } finally {
+    asking.delete(ctx)
+  }
 }
 
 export function watchAppLinks(guest: WebContents, profileId: string) {

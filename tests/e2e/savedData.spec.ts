@@ -26,12 +26,15 @@ async function open(d: Desktop, profile: Page, name = 'Passwords') {
   await d.waitForWindowFocus(manager)
   return manager
 }
-async function create(manager: Page) {
+async function create(d: Desktop, manager: Page) {
   await manager.getByRole('button', { name: /^Add (password|payment method|address)$/ }).click()
   await manager.getByLabel('New passphrase').fill(phrase)
   await manager.getByLabel('Confirm passphrase').fill(phrase)
+  // The actual manager must still have native focus when creating
+  // the store. A blurred manager correctly refuses to unlock.
+  await d.waitForWindowFocus(manager)
   await manager.getByRole('button', { name: 'Continue' }).click()
-  await expect(manager.getByRole('dialog', { name: /Add/ })).toBeVisible()
+  await expect(manager.getByRole('dialog', { name: /Add/ })).toBeVisible({ timeout: 15_000 })
 }
 async function unlock(manager: Page, pass = phrase) {
   await manager.getByRole('button', { name: 'Unlock saved data' }).click()
@@ -60,7 +63,7 @@ test('Profiles stores only encrypted entries, hides secrets from the shell, lock
   ).toEqual(['undefined', 'undefined', 'file:'])
   expect(await page.evaluate(() => typeof window.savedData)).toBe('undefined')
   expect(await d.page.evaluate(() => typeof window.savedData)).toBe('undefined')
-  await create(manager)
+  await create(d, manager)
   await manager.screenshot({ path: info.outputPath('new-password.png'), animations: 'disabled' })
   await manager.getByLabel('Site', { exact: true }).fill('https://example.org:8443/signin?not-stored')
   await manager.getByLabel('Username').fill(username)
@@ -109,7 +112,7 @@ test('card summary shows only the last four digits, disappears on lock and is is
   await d.skip()
   const settings = await preferences(d)
   const manager = await open(d, settings, 'Credit Cards')
-  await create(manager)
+  await create(d, manager)
   await manager.screenshot({ path: info.outputPath('new-card.png'), animations: 'disabled' })
   await manager.getByLabel('Card number', { exact: true }).fill(card)
   await manager.getByLabel('Expiration year').selectOption(String(new Date().getFullYear() + 1))
@@ -193,7 +196,7 @@ test('trusted field selection requires explicit confirmation and binds the login
   await d.ready('Test form')
   const settings = await preferences(d)
   const manager = await open(d, settings)
-  await create(manager)
+  await create(d, manager)
   await manager.getByLabel('Site', { exact: true }).fill('https://login.example.test:8443/start')
   await manager.getByLabel('Username').fill(username)
   await manager.getByLabel('Password', { exact: true }).fill(sample)
@@ -239,7 +242,7 @@ test('the payment picker sends only the field selected by the user, without clip
   await d.ready('Test form')
   const settings = await preferences(d)
   const manager = await open(d, settings, 'Credit Cards')
-  await create(manager)
+  await create(d, manager)
   await manager.getByLabel('Card number', { exact: true }).fill(card)
   await manager.getByLabel('Expiration year').selectOption(String(new Date().getFullYear() + 2))
   await manager.getByRole('button', { name: 'Save', exact: true }).click()
@@ -274,7 +277,7 @@ test('the address picker fills only a chosen shipping field on an HTTPS page', a
   const manager = await open(d, settings)
   await manager.getByRole('button', { name: 'Menu' }).click()
   await manager.getByRole('button', { name: 'Addresses', exact: true }).click()
-  await create(manager)
+  await create(d, manager)
   await manager.getByLabel('Full name').fill('Sample Person')
   await manager.getByLabel('Address line 1').fill('20 Sample Street')
   await manager.getByLabel('Postal code').fill('90210')

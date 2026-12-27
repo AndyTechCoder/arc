@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { appAddress } from '../../shared/appLinks'
 import { useExtensions } from '../browser/Utility'
 import { usePasteURLHint } from '../browser/pasteURL'
 import { commandsById } from '../../shared/commands'
@@ -120,7 +121,7 @@ export function useResults(
     (profile.suggest ?? state.data.settings.suggest) &&
     offersSuggestions(profile)
   useEffect(() => {
-    if (keyword || site || moving || /^arc:\/\/share\//i.test(query)) return
+    if (keyword || site || moving || appAddress(query) || /^arc:\/\/share\//i.test(query)) return
     const profileId = profile.id
     let generation = 0
     async function read() {
