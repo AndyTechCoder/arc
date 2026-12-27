@@ -6,7 +6,7 @@ import { documentSource } from '../../shared/documentLinks'
 import { dict, unwrap, string, type Dict } from '../../shared/arcFormat'
 import { MB, label, type SourceFolder } from './files'
 import { arcMillis } from './layout'
-import { profileDirectory } from './profiles'
+import { savedOwner } from '../../shared/arcProfile'
 import { readScratchpad } from './scratchpad'
 
 function noteText(row: Dict) {
@@ -96,20 +96,8 @@ export function documentLinks(
       if (!name || notes.size >= 1000) continue
       const root = files.json([path, name], 2 * MB, 'Local Note')
       const row = dict(unwrap(root.document ?? root.arcDocument ?? root))
-      const owners = [row.profile, row.profileID, root.profile, root.profileID]
-      if (
-        owners.some((owner) => {
-          if (owner === undefined) return false
-          const value = dict(unwrap(owner))
-          if (
-            Object.hasOwn(value, 'default') &&
-            (value.default !== true || Object.hasOwn(value, 'custom'))
-          )
-            return true
-          return profileDirectory(owner) !== directory
-        })
-      )
-        continue
+      const owner = savedOwner(row, root)
+      if (owner !== undefined && owner !== directory) continue
       const ids = [row.documentID, row.arcDocumentID, row.id]
       if (ids.some((id) => id !== undefined && documentSource(id) !== ref.source)) continue
       const data = dict(unwrap(row.data))

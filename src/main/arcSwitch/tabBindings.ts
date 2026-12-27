@@ -2,7 +2,7 @@ import { dict, list, type Dict } from '../../shared/arcFormat'
 import type { ImportItem, ImportSpace } from '../../shared/transfer'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
-import { profileDirectory } from './profiles'
+import { savedDirectory } from '../../shared/arcProfile'
 import { littleProfile, savedIdentifier, type LittlePage } from './littlePages'
 
 // Arc maps a sidebar item inside a specific window and Profile to
@@ -55,7 +55,7 @@ export function readBindings(
         panel.page.item !== item)
     )
       continue
-    const directory = owner?.name ?? profileDirectory(raw)
+    const directory = owner?.name ?? savedDirectory(raw)
     if (!directory) continue
     const group = profiles.get(directory) ?? []
     group.push({ window, item, tab, ...(panel && { little: true }) })

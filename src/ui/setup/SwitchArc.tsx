@@ -44,7 +44,8 @@ import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
-import { BlockListInvitation, BlockExceptions, ReviewBlockLists } from './ReviewBlocking'
+import { BlockListInvitation, ReviewBlockLists } from './ReviewBlocking'
+import { LittleSites, SiteChoices } from './SiteChoices'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
 import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
@@ -435,6 +436,29 @@ function Options({
           )}
         </section>
       )}
+      <LittleSites
+        profiles={selected}
+        checked={choice.littleSites ?? []}
+        onChange={(littleSites) => update({ ...choice, littleSites })}
+      />
+      {preview.askLittleProfile !== undefined && (
+        <section className="switch-card switch-list">
+          <CheckBox
+            label={
+              <span>
+                <strong>Use Arc’s confirmation setting for Little Arc</strong>
+                <small>
+                  {preview.askLittleProfile
+                    ? 'Ask before changing the Profile of a Little Arc window.'
+                    : 'Changing the Profile of a Little Arc window will reload it without asking first.'}
+                </small>
+              </span>
+            }
+            checked={!!choice.restoreLittlePrompt}
+            onChange={(restoreLittlePrompt) => update({ ...choice, restoreLittlePrompt })}
+          />
+        </section>
+      )}
       {preview.blockLists && (
         <BlockListInvitation
           lists={preview.blockLists}
@@ -443,7 +467,7 @@ function Options({
         />
       )}
       {preview.blockExceptions && (
-        <BlockExceptions
+        <SiteChoices
           hosts={preview.blockExceptions}
           checked={choice.blockExceptions ?? []}
           onChange={(blockExceptions) => update({ ...choice, blockExceptions })}
@@ -841,6 +865,7 @@ function Receipt({
               quantity(r.spaces, 'Space'),
               quantity(r.pages, 'page'),
               quantity(r.folders, 'folder'),
+              ...(r.littleSiteCount ? [quantity(r.littleSiteCount, 'Little Arc site')] : []),
               ...switchCategories.flatMap(([k, title]) =>
                 r.counts[k] ? [title + ' (' + r.counts[k]?.toLocaleString() + ')'] : [],
               ),
@@ -866,6 +891,13 @@ function Receipt({
       {report.pausedSync && (
         <p className="switch-fine">
           Sidebar sync was paused on this Mac. Review the copy before resuming in Settings → Account.
+        </p>
+      )}
+      {report.askLittleProfile !== undefined && (
+        <p className="switch-fine">
+          {report.askLittleProfile
+            ? 'Little Arc will ask before changing Profiles.'
+            : 'Little Arc will change Profiles without asking first.'}
         </p>
       )}
       {report.blockExceptionCount && (
@@ -1432,6 +1464,9 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    littleSites: profiles.includes(p.id)
+                      ? choice.littleSites
+                      : choice.littleSites?.filter((site) => !p.littleSites?.includes(site)),
                     captureTarget:
                       choice.captureTarget && !profiles.includes(choice.captureTarget)
                         ? null

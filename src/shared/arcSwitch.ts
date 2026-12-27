@@ -120,6 +120,7 @@ export interface SwitchSpace {
 export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
 
 export interface SwitchProfile {
+  littleSites?: string[]
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
@@ -151,6 +152,7 @@ export interface SwitchBlockLists {
   skipped: number
 }
 export interface SwitchPreview {
+  askLittleProfile?: boolean
   blockLists?: SwitchBlockLists
   blockExceptions?: string[]
   dnsReview?: import('./dns').DNSReview
@@ -181,6 +183,8 @@ export interface SwitchPreview {
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
+  littleSites?: string[]
+  restoreLittlePrompt?: boolean
   ticket: ID
   profiles: ID[]
   categories: SwitchCategory[]
@@ -219,6 +223,7 @@ export interface SwitchExtension {
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  littleSiteCount?: number
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
@@ -247,6 +252,7 @@ export interface SwitchDeviceChoices {
   archiveNoticeSeen?: true
 }
 export interface SwitchReport {
+  askLittleProfile?: boolean
   blockLists?: SwitchBlockLists
   blockExceptionCount?: number
   dnsReview?: import('./dns').DNSReview

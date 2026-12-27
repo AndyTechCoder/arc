@@ -2718,3 +2718,23 @@ I modeled the two-color patches outside the Command Bar shadow as red and blue i
 The Mac monitor associates the event with the attached Chromium video window. A pinch cancels an earlier drag, since [the first two fingers can start a scroll](https://github.com/crabrowser/cra/issues/573). The initial frame stays fixed as a reference while the unrounded width changes. A player within a point of its usual 10 pt inset holds that edge. Free axes expand from the center. The previous width, aspect ratio and work area determine the next frame.
 
 [The Mac check](../tests/e2e/media.spec.ts) sends synthetic scroll and magnify events through the application with a live video, checks both native window frames and reads the saved size after minimizing. Physical trackpad feel still needs comparison on hardware.
+
+### 0.57.0 · Profile order during Switch
+
+Arc 1.178.2 includes a `profileOrdering` preference and Profile identifiers for the initial and custom Profiles. The Mac representation is inferred. [Switch](../src/main/arcSwitch/profiles.ts) tries this list before the [Chromium Profile order](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h) in Local State. As in [Chromium’s order validation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/profiles/profile_attributes_storage.cc), each directory has to appear exactly once. Unknown names, duplicates and partial orders leave the next source in control. A preference cannot create a Profile or point the scan at another directory.
+
+[The import tests](../tests/unit/arcSwitch.test.ts) exercise conflicting lists and compare the fixture before and after import. [The browser test](../tests/e2e/arcSwitch.spec.ts) switches two Profiles with three interleaved Spaces, reopens the browser and checks Settings, the selected Space and the original Local State file.
+
+### 0.57.0 · Unmatched sidebar records
+
+[The ownership reader](../src/shared/arcProfile.ts) checks directory names in full. An older Space with no Profile field can still use the original Profile. Conflicting fields, false default markers, multiple enum cases and a directory that would have to be trimmed cannot. [Switch](../src/main/arcSwitch/source.ts) reports unmatched sidebar records and keeps valid Spaces. The standalone preview labels new recovery Profiles, avoids collisions with existing sidebar keys and leaves out Favorites with conflicting owners. No user folder is read by this fallback.
+
+[The tests](../tests/unit/arcSwitch.test.ts) cover synthetic damaged keys in Spaces, Favorites, Boosts and Captures. [The browser test](../tests/e2e/arcSwitch.spec.ts) recovers two damaged Spaces alongside a valid Profile already called Recovered Profile 1, checks the pins in each and compares the source file byte for byte.
+
+### 0.57.0 · Little Arc remembers a Profile for each incoming site
+
+Arc 1.178.2 names `domainToProfilePreferences` and `shouldBypassConfirmLittleBrowserProfileDialog` separately from ordinary inter-Profile moves. [Public observations of Little Arc](https://github.com/crabrowser/cra/issues/172) and the [recorded host checks](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) describe choosing a Profile in the address field and using the incoming host, even across a redirect. The copy accepts a host to directory dictionary, without paths or credentials.
+
+The [local site preview](../src/ui/setup/SiteChoices.tsx) starts with no sites selected. It groups by Profile, filters on the displayed name, directory or host and supports selecting all matches. [Storage](../src/main/storage.ts) keeps choices local and preserves existing picks during a switch. Only the counts are added to the receipt. The global confirmation preference is applied after publication, so an interrupted copy leaves it unchanged.
+
+[Switch tests](../tests/unit/arcSwitch.test.ts) exercise ambiguous hosts, invalid directories, unapproved destinations and failed publication. [An end-to-end test](../tests/e2e/arcSwitch.spec.ts) changes the Profile selection before switching, relaunches, opens a local link from outside the browser, follows a redirect and changes Profile in the Little Arc address field.

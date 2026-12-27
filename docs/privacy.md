@@ -142,6 +142,14 @@ The reader supports version 1 files with up to 1,000 rules and 2,048 characters 
 
 For destinations saved as a Profile, **Switch from Arc…** matches the exact source directory to a Profile included in that switch. It ignores display names and machine IDs. Importing the routes file on its own leaves these rows on **Skip** until you pick a destination. A direct Profile rule stays with the Profile when a Space moves. A regular tab uses a recent Space owned by that Profile, or its first Space if neither the current nor the last selected Space belongs to it. When no such Space exists, regular links wait for you to review the route. Little Arc can still use the Profile independently. Deleting the Profile removes its direct rules and clears its binding on the default.
 
+### Little Arc Profile choices
+
+The optional site review reads `domainToProfilePreferences` in the Arc preferences file. The local preview can show the site and its Profile. Only selected sites in selected Profiles transfer. The browser stores a hash of the host and a local Profile ID in the Library database. The report keeps counts. These hashes are easy to guess for common sites. They are local preferences and never enter sidebar sync. Removing the Profile removes the association.
+
+An incoming link sent to Little Arc checks the original host, with a leading `www.` removed. Redirect destinations, paths and ports do not choose the Profile. An explicit Profile in an Air Traffic Control rule wins. Links using other subdomains need their own choice. Picking another Profile in the Little Arc address field replaces the saved choice after the change succeeds.
+
+The confirmation setting for changing Profiles in Little Arc is a separate opt-in. Applying it affects subsequent Profile changes on this Mac, including changes in existing Little Arc windows. The switch leaves the warning for moving a tab between regular Profiles independent.
+
 ### Archived tabs import
 
 In a regular window, choose **Import → Choose File…** and select a copy of `~/Library/Application Support/Arc/StorableArchiveItems.json`. The preview shows the source, one example title, the date range and counts. A saved Space identifier from a sidebar import can suggest a unique destination. Other groups start on Skip. Choosing a Space puts those tabs in its Profile. The preview belongs to the window where you chose the file and expires after ten minutes.

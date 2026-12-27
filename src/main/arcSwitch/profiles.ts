@@ -2,7 +2,7 @@ import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFo
 import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
-import { profileKey } from '../../shared/transfer'
+import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
@@ -47,19 +47,13 @@ export function archiveHours(raw: unknown) {
   )
 }
 
-export function profileDirectory(raw: unknown) {
-  const obj = dict(unwrap(raw))
-  if (raw === '' || raw === 'Default' || obj.default === true || Object.hasOwn(obj, 'default'))
-    return 'Default'
-  const key = profileKey(raw)
-  return directoryName(key) ? key : undefined
-}
-
 export function profileInfo(root: Dict) {
   const result = new Map<string, { name?: string; hours?: number; icon?: string }>()
   function append(raw: unknown, key?: unknown) {
     const value = dict(unwrap(raw))
-    const directory = profileDirectory(value.id ?? value.profileID ?? value.profile ?? key ?? value)
+    const owner = savedOwner(value)
+    if (owner === null) return
+    const directory = owner ?? savedDirectory(value.id ?? key ?? value)
     if (!directory) return
     const threshold = unwrap(
       value.autoArchiveTimeThreshold ??
@@ -88,6 +82,34 @@ export function profileInfo(root: Dict) {
     else for (const [key, value] of pairs(source)) append(value, key)
   }
   return result
+}
+
+// Order only Profiles that the scan already identified. Display names can
+// repeat, and neither preference is a source of paths or data ownership.
+export function orderedProfiles<T extends { directory: string }>(
+  found: T[],
+  saved: unknown,
+  localState: Dict,
+) {
+  if (found.length < 2) return found
+  const byName = new Map(found.map((item) => [item.directory, item]))
+  function sequence(keys: unknown, arc: boolean) {
+    if (!Array.isArray(keys) || keys.length !== found.length) return
+    const ordered = new Set<T>()
+    for (const key of keys) {
+      if (!arc && typeof key !== 'string') return
+      const name = savedDirectory(key)
+      const entry = name && byName.get(name)
+      if (!entry || ordered.has(entry)) return
+      ordered.add(entry)
+    }
+    return [...ordered]
+  }
+  return (
+    sequence(unboxProfile(saved), true) ??
+    sequence(dict(localState.profile).profiles_order, false) ??
+    found
+  )
 }
 
 export function localProfiles(files: SourceFolder, localState: Dict) {

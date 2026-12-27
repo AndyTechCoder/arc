@@ -406,3 +406,28 @@ test('An Arc source tab remains source through a switch and a second sidebar imp
   )
   assert.equal(counts(html.spaces[0]).links, 1)
 })
+
+test('conflicting Favorites owners cannot choose a recipient by sidebar order', () => {
+  const personal = { default: true }
+  const work = { custom: { _0: { directoryBasename: 'Profile 2' } } }
+  const items = {
+    apps: {
+      data: { itemContainer: { containerType: { topApps: { _0: personal } } } },
+      childrenIds: ['favorite'],
+    },
+    favorite: { data: { tab: { savedURL: 'https://private.example/' } } },
+  }
+  for (const profiles of [
+    [personal, work],
+    [work, personal],
+  ]) {
+    const spaces = profiles.map((profile, i) => ({ id: 'tab-' + i, profile }))
+    const plan = parseImport(JSON.stringify({ items, spaces, topAppsContainerIDs: [work, 'apps'] }))
+    assert.equal(plan.unmatchedProfiles, 1)
+    assert.deepEqual(
+      plan.spaces.map((s) => s.favorites),
+      [[], []],
+    )
+    assert.doesNotMatch(JSON.stringify(plan), /private\.example/)
+  }
+})

@@ -8,7 +8,8 @@ import { boostFonts, boostSizes, extraFamily } from '../../shared/boost'
 import type { Boost, MediaItem } from '../../shared/types'
 import { boostCache } from './boostCache'
 import { arcMillis } from './layout'
-import { profileDirectory, validHost } from './profiles'
+import { validHost } from './profiles'
+import { savedOwner } from '../../shared/arcProfile'
 import { type SourceFolder, MB, label } from './files'
 
 function sourceRecords(items: unknown) {
@@ -20,19 +21,6 @@ function sourceRecords(items: unknown) {
 function value(x: unknown, base: number, min: number, max: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(x, max)) : base
 }
-function match(entries: Map<string, string>, row: Dict) {
-  const raw = row.profile ?? row.profileID ?? row.directoryBasename
-  const dir =
-    raw == null
-      ? entries.has('Default')
-        ? 'Default'
-        : entries.size === 1
-          ? [...entries.keys()][0]
-          : undefined
-      : profileDirectory(raw)
-  return dir && entries.get(dir)
-}
-
 export function boostDesign(input: unknown, profileId: string) {
   const b = dict(unwrap(input))
   const pattern = string(b.hostPattern ?? b.host ?? b.domain)
@@ -146,7 +134,11 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
     return true
   }
   for (const row of local.slice(0, 1000)) {
-    const id = match(profiles, row)
+    const owner = savedOwner(row, dict(row.data ?? row.boostData))
+    const id =
+      owner === undefined
+        ? (profiles.get('Default') ?? (profiles.size === 1 ? [...profiles.values()][0] : undefined))
+        : owner && profiles.get(owner)
     const key = reference(row.id)
     if (id && add(row.data ?? row.boostData ?? row, id, boosts)) {
       if (key) found.add(key)
@@ -239,7 +231,7 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
   const taken = new Set<string>()
   const output: Capture[] = []
   let size = 0
-  const attach = (name: string, record: Dict) => {
+  const attach = (name: string, record: Dict, outer: Dict = {}) => {
     if (
       !/^[^/\\:\p{Cc}]{1,250}\.png$/iu.test(name) ||
       taken.has(name) ||
@@ -247,9 +239,10 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
       size >= 128 * MB
     )
       return
-    const owner = record.profile ?? record.profileID ?? record.directoryBasename
-    const profileId = owner == null ? undefined : match(profiles, record)
-    if (owner != null && !profileId) return
+    const owner = savedOwner(record, outer)
+    if (owner === null) return
+    const profileId = owner === undefined ? undefined : profiles.get(owner)
+    if (owner !== undefined && !profileId) return
     const bytes = files.optional('Capture', () => files.bytes(['Captures', name], 20 * MB))
     if (!bytes || !localPNG(bytes) || size + bytes.length > 128 * MB) return
     const source = string(unwrap(record.sourceURL ?? record.url ?? record.pageURL))
@@ -274,7 +267,7 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
     const item = dict(unwrap(source.capture ?? source))
     const file = captureFilename(item)
     claimed.add(file)
-    attach(file, item)
+    attach(file, item, source)
   }
   // Some backups keep only the local capture folder. Include unclaimed
   // images in the group that needs a destination in the review.

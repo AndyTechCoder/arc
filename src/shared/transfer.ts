@@ -14,6 +14,7 @@ import {
 } from './arcFormat'
 import { macSymbolName } from './symbols'
 import { groupColor } from './groupColors'
+import { savedDirectory, savedOwner } from './arcProfile'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
@@ -95,6 +96,7 @@ export interface Plan {
   spaces: ImportSpace[]
   source: 'Arc sidebar' | 'Markdown' | 'Bookmarks'
   skipped: number
+  unmatchedProfiles?: number
 }
 
 const MAX_LINKS = 30_000
@@ -374,15 +376,6 @@ function readBookmarkJson(data: Dict) {
   return reader.finish()
 }
 
-export function profileKey(raw: unknown) {
-  const value = unwrap(raw)
-  if (typeof value === 'string') return value === 'Default' ? '' : title(value)
-  const profile = dict(unwrap(dict(value).profile ?? value))
-  const custom = dict(unwrap(profile.custom))
-  const name = title(custom.directoryBasename ?? profile.directoryBasename)
-  return name === 'Default' ? '' : name
-}
-
 function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
   for (const sections of [raw.newContainerIDs, raw.containerIDs]) {
     for (const [key, id] of pairs(sections)) {
@@ -504,12 +497,30 @@ export function readSidebar(
   const container = fullSidebar(sidebar)
   const items = new Map(records(container.items).map((item) => [string(item.id), item]))
   const favorites = new Map<string, string>()
+  const claimed = new Map<string, string | null>()
+  let unmatched = 0
+  function addFavorites(key: unknown, id: string) {
+    const directory = savedDirectory(key)
+    if (!directory) {
+      unmatched++
+      return
+    }
+    if (claimed.has(id) && claimed.get(id) !== directory) {
+      // The item and its index must not name two different owners.
+      claimed.set(id, null)
+      unmatched++
+      return
+    }
+    claimed.set(id, directory)
+    favorites.set(directory === 'Default' ? '' : directory, id)
+  }
   for (const [id, item] of items) {
     const type = dict(dict(dict(item.data).itemContainer).containerType)
-    if (Object.hasOwn(type, 'topApps')) favorites.set(profileKey(type.topApps), id)
+    if (Object.hasOwn(type, 'topApps')) addFavorites(type.topApps, id)
   }
   for (const [profile, id] of pairs(container.topAppsContainerIDs))
-    if (string(id)) favorites.set(profileKey(profile), string(id))
+    if (string(id)) addFavorites(profile, string(id))
+  for (const [key, id] of favorites) if (claimed.get(id) === null) favorites.delete(key)
   const visited = new Set<string>()
   function children(id: string, depth = 0, paneIDs?: string[]): ImportItem[] {
     const item = items.get(id)
@@ -618,8 +629,20 @@ export function readSidebar(
     spaces.sort((a, b) => (index.get(string(a.id)) ?? Infinity) - (index.get(string(b.id)) ?? Infinity))
   }
   const sharedFavorites = new Map<string, ImportItem[]>()
-  for (const value of spaces) {
-    const profile = profileKey(value.profile)
+  const owners = spaces.map((value) => savedOwner(value))
+  const reserved = new Set(owners)
+  let recovered = 0
+  for (const [i, value] of spaces.entries()) {
+    let owner = owners[i]
+    if (owner === null) {
+      unmatched++
+      if (switchDetails) continue
+      // The standalone importer can still recover links in a fresh Profile.
+      // Keep damaged Spaces separate from each other and all known Profiles.
+      do owner = 'Recovered Profile ' + ++recovered
+      while (reserved.has(owner) || favorites.has(owner))
+    }
+    const profile = owner && owner !== 'Default' ? owner : ''
     const label = string(value.title ?? value.name)
     const space = reader.space(label, profile)
     if (!title(label)) space.automaticName = true
@@ -647,6 +670,12 @@ export function readSidebar(
       space.theme = emptyTheme
       space.favorites = links
     }
+  if (unmatched) {
+    reader.plan.unmatchedProfiles = unmatched
+    // Do not replace the chosen sidebar with a stale snapshot just because
+    // its Spaces have no safe destination.
+    if (switchDetails && !reader.plan.spaces.length) return reader.plan
+  }
   return reader.finish()
 }
 

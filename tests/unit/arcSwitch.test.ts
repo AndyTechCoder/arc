@@ -3874,3 +3874,246 @@ test('only an explicit empty filter set proposes turning off all blocking', (t) 
     blockLists: { ids: ['fanboy', 'adguard'], skipped: 0 },
   })
 })
+
+test('Profile order follows the complete Mac list without changing Space order or assigning a different Profile', (t) => {
+  const { root, choice, read, hash, home, store, lib } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const state = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  local.profile.profiles_order = ['Default', 'Profile 2']
+  writeFileSync(state, JSON.stringify(local))
+  const saved = Buffer.from(JSON.stringify([business, original])).toString('base64')
+  writeFileSync(
+    plist,
+    '<plist version="1.0"><dict><key>profileOrdering</key><data>' + saved + '</data></dict></plist>',
+  )
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.name),
+    ['Studio', 'Home'],
+  )
+  assert.deepEqual(
+    plan.profiles.map((p) => p.directory),
+    ['Profile 2', 'Default'],
+  )
+  const bundle = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id).reverse(),
+    categories: ['profile', 'layout'],
+    archiveTargets: undefined,
+  })
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  const report = tx.finish()
+  const { profiles, spaces, lastSpaceId } = new WorkspaceStore(home).data
+  assert.deepEqual(
+    profiles.map((p) => p.name),
+    ['Studio', 'Home'],
+  )
+  assert.deepEqual(
+    report.profiles.map((p) => p.id),
+    profiles.map((p) => p.id),
+  )
+  assert.deepEqual(
+    spaces.map((s) => s.name),
+    ['Fieldwork', 'Client work', 'Reading'],
+  )
+  const [studio, homeProfile] = profiles
+  assert.deepEqual(
+    spaces.map((s) => s.profileId),
+    [homeProfile.id, studio.id, homeProfile.id],
+  )
+  assert.equal(lastSpaceId, spaces[1].id)
+  assert.equal(homeProfile.favorites.length, 1)
+  assert.equal(studio.engine, 'DuckDuckGo')
+  assert.deepEqual(hash(), before)
+})
+
+test('incomplete or conflicting Profile preferences cannot create Profiles, hide one or sort by a shortened name', (t) => {
+  const { root, read } = fixture(t)
+  const state = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  const inspect = () => read().preview.profiles.map((p) => p.directory)
+  const write = (list: unknown[]) => {
+    local.profile.profiles_order = list
+    writeFileSync(state, JSON.stringify(local))
+  }
+  write(['Profile 2', 'Default'])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  function saved(value: unknown) {
+    const data = Buffer.from(JSON.stringify(value)).toString('base64')
+    writeFileSync(
+      plist,
+      '<plist version="1.0"><dict><key>profileOrdering</key><data>' + data + '</data></dict></plist>',
+    )
+  }
+  saved([{ initial: {} }, business])
+  assert.deepEqual(inspect(), ['Default', 'Profile 2'])
+  saved([{ _0: 'Default', ...business }, business])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  saved([{ ...business, default: true }, business])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  for (const key of [
+    ['Profile 2'],
+    ['Profile 2', 'Profile 2'],
+    ['Profile 2', 'Missing'],
+    ['Studio', 'Home'],
+    ['Profile 2', 'Default '],
+    ['../Profile 2', 'Default'],
+    [business, original],
+  ]) {
+    write(key)
+    assert.deepEqual(inspect(), ['Default', 'Profile 2'])
+  }
+})
+
+test('unreadable Profile keys never attach Spaces, Favorites, Boosts or Captures to another Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const update = (name: string, change: (data: any) => void) => {
+    const path = join(root, name + '.json')
+    const data = JSON.parse(readFileSync(path, 'utf8'))
+    change(data)
+    writeFileSync(path, JSON.stringify(data))
+  }
+  update('StorableSidebar', ({ sidebar }) => {
+    const row = sidebar.containers[1]
+    row.spaces[1].profile = { custom: { _0: { directoryBasename: 'Profile 2 ' } } }
+    row.spaces[3].profile = { default: false }
+    row.spaces[5].profile = { _0: { profile: { default: {} } } }
+    row.topAppsContainerIDs[2] = { default: true, ...business }
+  })
+  update('StorableBoostsData', ({ boosts }) => {
+    boosts[0].profileID = 'Profile 2'
+  })
+  update('StorableCaptures', ({ items }) => {
+    items[0].profile = { _0: original, custom: business.custom }
+  })
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.order.map((s) => s.name),
+    ['Fieldwork', 'Studio'],
+  )
+  assert.deepEqual(plan.order[1].pinned, [])
+  assert.deepEqual(plan.order[1].today, [])
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.favorites),
+    [1, 0],
+  )
+  assert.match(JSON.stringify(plan.order[0].favorites), /My Journal/)
+  assert.doesNotMatch(JSON.stringify(plan.order[0].favorites), /Work dashboard/)
+  assert.equal(plan.boosts.length, 0)
+  assert.equal(plan.captures.length, 0)
+  assert.match(plan.preview.problems.join(' '), /Profile identifiers/)
+  assert.deepEqual(hash(), before)
+})
+
+test('Little Arc imports only approved sites in selected Profiles and keeps local choices on conflict', (t) => {
+  const { root, read, home, store, lib, hash } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  writeFileSync(
+    plist,
+    `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key>
+    <dict>
+      <key>www.assign.example</key><string>Default</string>
+      <key>other.assign.example</key><string>Profile 2</string>
+      <key>existing.example</key><string>Profile 2</string>
+      <key>refused.example</key><string>Profile 2</string>
+      <key>bad.example</key><string>Profile 2 </string>
+      <key>unknown.example</key><string>Profile 3</string>
+      <key>cannot.example</key><string>Default</string>
+      <key>WWW.CANNOT.EXAMPLE</key><string>Profile 2</string>
+      <key>https://private.example/path</key><string>Default</string>
+      <key>*.broad.example</key><string>Default</string>
+      <key>blocked.example:8080</key><string>Default</string>
+      <key>other@host.example</key><string>Default</string>
+    </dict>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><true/>
+    <key>shouldBypassConfirmInterProfileMoveDialog</key><false/>
+  </dict></plist>`,
+  )
+  const before = hash()
+  const plan = read()
+  const [personal, studio] = plan.preview.profiles
+  assert.deepEqual(personal.littleSites, ['assign.example'])
+  assert.deepEqual(studio.littleSites, ['existing.example', 'other.assign.example', 'refused.example'])
+  assert.equal(plan.preview.askLittleProfile, false)
+  assert.equal(plan.settings.warnBeforeProfileMove, true)
+  assert.match(plan.preview.problems.join(' '), /Little Arc sites/)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /unknown\.example|cannot\.example|private\.example\/path/,
+  )
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [personal.id, studio.id],
+    categories: ['preferences'],
+    reopen: false,
+  }
+  const check = (args: Partial<SwitchChoice>) => prepareSwitch(plan, { ...choice, ...args })
+  const defaultCopy = check({})
+  assert.equal(defaultCopy.littleSites.size, 0)
+  assert.equal(defaultCopy.report.askLittleProfile, undefined)
+  assert.throws(() => check({ profiles: [studio.id], littleSites: personal.littleSites }), /Little Arc/)
+  assert.throws(() => check({ littleSites: ['assign.example', 'assign.example'] }), /Little Arc/)
+  assert.throws(() => check({ littleSites: ['unlisted.example'] }), /Little Arc/)
+  const approved = check({
+    restoreLittlePrompt: true,
+    littleSites: ['assign.example', 'other.assign.example', 'existing.example'],
+  })
+  lib.rememberProfile('https://existing.example/local', 'local')
+  const tx = new SwitchTransaction(home, store, lib, approved)
+  assert.equal(lib.askLittleProfile, true)
+  const report = tx.finish()
+  assert.equal(lib.askLittleProfile, false)
+  assert.equal(lib.profileForLink('http://www.assign.example/path'), personal.id)
+  assert.equal(lib.profileForLink('https://other.assign.example:8443/path'), studio.id)
+  assert.equal(lib.profileForLink('https://existing.example/'), 'local')
+  assert.equal(lib.profileForLink('https://refused.example/'), undefined)
+  assert.equal(lib.profileForLink('https://unknown.example/'), undefined)
+  assert.equal(lib.profileForLink('https://extra.assign.example/'), undefined)
+  assert.deepEqual(
+    report.profiles.map((p) => p.littleSiteCount),
+    [1, 1],
+  )
+  assert.match(report.skipped.join(' '), /Profile choices kept · 1/)
+  assert.doesNotMatch(
+    JSON.stringify([readReport(lib, store.data), store.data]),
+    /assign\.example|existing\.example|refused\.example/,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('an unpublished Switch discards Little Arc picks and leaves the local prompt alone', async (t) => {
+  const { root, read, home, store, lib } = fixture(t)
+  const raw = Buffer.from(JSON.stringify({ 'approved.example': 'Default' })).toString('base64')
+  writeFileSync(
+    join(root, 'company.thebrowser.Browser.plist'),
+    `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key><data>${raw}</data>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><false/>
+  </dict></plist>`,
+  )
+  const plan = read()
+  lib.askLittleProfile = false
+  const bundle = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [plan.profiles[0].id],
+    categories: [],
+    reopen: false,
+    restoreLittlePrompt: true,
+    littleSites: ['approved.example'],
+  })
+  assert.equal(bundle.report.askLittleProfile, true)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  t.mock.method(store, 'publishSwitch', () => {
+    throw Error('Interrupted publication')
+  })
+  assert.throws(() => tx.finish(), /Interrupted publication/)
+  await tx.cancel()
+  assert.equal(lib.profileForLink('https://approved.example/'), undefined)
+  assert.equal(lib.askLittleProfile, false)
+})

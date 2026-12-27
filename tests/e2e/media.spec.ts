@@ -1166,7 +1166,13 @@ if (process.platform === 'darwin') {
     } finally {
       db.close()
     }
-    expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+    // Minimize keeps the source in the background. Read that page without
+    // selecting it, since selecting it could resume playback.
+    expect(
+      await background(d).evaluate((v: Electron.WebviewTag) =>
+        v.executeJavaScript('document.querySelector("video").paused', false),
+      ),
+    ).toBe(false)
   })
 
   test('the AppKit video controls track a lower left corner drag with vertical drift', async ({

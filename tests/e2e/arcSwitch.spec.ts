@@ -3963,3 +3963,167 @@ test('reviewing ad blocker lists waits for every download and copies only checke
   expect(await d.guest('window.loads')).not.toContain('/ordinary.js')
   expect(await readFile(file, 'utf8')).toBe(source)
 })
+
+test('Switch follows the saved Profile list independently of Space order across a restart', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Saved order')
+  writeArcFolder(root)
+  const metadata = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(await readFile(metadata, 'utf8'))
+  local.profile.profiles_order = ['Profile 2', 'Default']
+  const before = JSON.stringify(local)
+  await writeFile(metadata, before)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.locator('.switch-card strong')).toHaveText(['Studio', 'Home'])
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.profiles.map((p) => p.name)).toEqual(['Studio', 'Home'])
+  const [studio, home] = data.profiles
+  expect(data.spaces.map((s) => [s.name, s.profileId])).toEqual([
+    ['Fieldwork', home.id],
+    ['Client work', studio.id],
+    ['Reading', home.id],
+  ])
+  expect(data.lastSpaceId).toBe(data.spaces[1].id)
+  await d.restart()
+  const next = await d.snapshot()
+  expect(next.lastSpaceId).toBe(data.lastSpaceId)
+  expect(next.profiles.map((p) => p.id)).toEqual([studio.id, home.id])
+  const opened = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opened
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  const buttons = settings.locator('.profile-list button[aria-pressed]')
+  await expect(buttons.locator('span')).toHaveText(['Studio', 'Home'])
+  await expect(buttons.locator('small')).toHaveText(['1 Space', '2 Spaces'])
+  expect(await readFile(metadata, 'utf8')).toBe(before)
+})
+
+test('standalone sidebar recovery keeps links in fresh Profiles without assigning unrelated Favorites', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Unmatched owner')
+  writeArcFolder(root)
+  const path = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(await readFile(path, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.spaces[1].profile = { default: true, ...business }
+  container.spaces[3].profile = { default: false }
+  container.spaces[5].profile = 'Recovered Profile 1'
+  container.topAppsContainerIDs = ['Recovered Profile 1', 'apps', { default: false }, 'work-apps']
+  const before = JSON.stringify(sidebar)
+  await writeFile(path, before)
+  const initial = await d.snapshot()
+  await folderPicker(d, path)
+  await applicationAction(d, 'import')
+  await d.page.getByRole('button', { name: /Choose File/ }).click()
+  const dialog = d.page.getByRole('dialog', { name: 'Import Preview' })
+  await expect(dialog.getByRole('status')).toContainText('separate recovered Profiles')
+  await expect(dialog.locator('.import-name small')).toHaveText([
+    'Recovered Profile 1',
+    'Recovered Profile 2',
+    'Recovered Profile 3',
+  ])
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const result = await d.snapshot()
+  const recovered = result.profiles.slice(initial.profiles.length)
+  expect(recovered.map((p) => p.favorites.length)).toEqual([1, 0, 0])
+  for (const [i, name] of ['Fieldwork', 'Client work', 'Reading'].entries()) {
+    const space = result.spaces.find((s) => s.name === name)!
+    expect(space.profileId).toBe(recovered[i].id)
+    expect(space.pinned).toHaveLength(1)
+  }
+  expect(JSON.stringify(result.items)).not.toContain('Work dashboard')
+  expect(await readFile(path, 'utf8')).toBe(before)
+})
+
+test('Little Arc site review restores the chosen Profile for an external link after relaunch', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(75_000)
+  const root = join(d.profile, 'Little Arc choices')
+  writeArcFolder(root)
+  const path = join(root, 'company.thebrowser.Browser.plist')
+  const host = new URL(d.url).hostname
+  const body = `<plist version="1.0"><dict>
+    <key>domainToProfilePreferences</key>
+    <dict>
+      <key>${host}</key><string>Default</string>
+      ${Array.from({ length: 10 }, (_, n) => '<key>team-' + n + '.example</key><string>Profile 2</string>').join('')}
+    </dict>
+    <key>shouldBypassConfirmLittleBrowserProfileDialog</key><true/>
+    <key>openExternalLinksInLittleBrowserEnabled</key><true/>
+  </dict></plist>`
+  await writeFile(path, body)
+  await writeFile(join(root, 'StorableLinkRouting.json'), '{}')
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const sites = dialog.locator('details').filter({ hasText: 'Little Arc Profile choices' })
+  await expect(sites).toContainText('0 of 11 selected')
+  await sites.locator('summary').click()
+  const filter = sites.getByRole('searchbox')
+  await filter.fill('Studio')
+  await expect(sites.getByRole('checkbox')).toHaveCount(10)
+  await sites.getByRole('button', { name: /Select matching sites/ }).click()
+  await expect(sites).toContainText('10 of 11 selected')
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Studio/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /Studio/ }).check()
+  await button(d, 'Continue').click()
+  await expect(sites).toContainText('0 of 11 selected')
+  await sites.locator('summary').click()
+  const pickSite = sites.getByRole('checkbox', { name: /Home/ })
+  await expect(pickSite).toContainText(host)
+  await pickSite.check()
+  const confirm = dialog.getByRole('checkbox', { name: /Use Arc’s confirmation setting/ })
+  await expect(confirm).not.toBeChecked()
+  await confirm.check()
+  await filter.fill(host)
+  await expect(sites.getByRole('checkbox')).toHaveCount(1)
+  await expect(pickSite).toBeChecked()
+  await pickSite.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-little-sites.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).toContainText('Little Arc will change Profiles without asking first.')
+  await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
+  await expect(dialog).toContainText('1 Little Arc site')
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await readFile(path, 'utf8')).toBe(body)
+  await d.restart()
+  const after = await d.snapshot()
+  expect(after.lastSpaceId).toBe(after.spaces[1].id)
+  const opened = d.app.waitForEvent('window')
+  await d.app.evaluate(
+    ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
+    d.url + 'little-redirect',
+  )
+  d.page = await opened
+  await d.ready('Italian Gardens')
+  const indicator = d.page.locator('.little-profile')
+  await expect(indicator).toHaveText('Home')
+  await expect(d.page.locator('.little-location')).toHaveText('localhost')
+  await expect(d.page.locator('.open-in')).toHaveText('Open in Fieldwork')
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
+  })
+  await pick(d, indicator, ['Studio'], false, 'left')
+  await expect(indicator).toHaveText('Studio')
+  await d.ready('Italian Gardens')
+})
