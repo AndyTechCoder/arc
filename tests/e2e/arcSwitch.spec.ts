@@ -812,9 +812,23 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
       )
         throw Error('Unexpected request')
       incoming.push(url.searchParams.get('q') ?? '')
-      return new Response(JSON.stringify({ items: [] }), {
-        headers: { 'Content-Type': 'application/json' },
-      })
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              html_url: 'https://github.com/sample-org/Demo/pull/41',
+              title: 'Open a hidden review',
+              updated_at: '2026-02-04T15:22:05Z',
+              user: { login: 'drew' },
+              state: 'open',
+              pull_request: {},
+            },
+          ],
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
     }
   })
   const searches = () =>
@@ -840,18 +854,44 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   if (group?.kind !== 'folder') throw Error('Missing Live Folder')
   expect(group.github).toBeUndefined()
   expect(group.pendingGitHub).toBe(true)
-  expect(group.hiddenRepositories).toEqual(['local/maps', 'other/board', 'sample-org/legacy'])
+  expect(group.hiddenRepositories).toEqual([
+    'local/maps',
+    'other/board',
+    'sample-org/archive',
+    'sample-org/legacy',
+  ])
+  expect(group.hiddenPulls).toEqual(['https://github.com/sample-org/demo/pull/41'])
   expect(group.children).toHaveLength(1)
   expect(await searches()).toEqual([])
   await dialog.getByRole('button', { name: 'Reconnect Live Folder' }).click()
   await expect.poll(searches).toHaveLength(2)
-  for (const q of await searches()) expect(q).toContain('drew repo:sample-org/demo')
-  const updated = (await d.snapshot()).items[group.id]
+  const before = await searches()
+  expect(before.slice().sort()).toEqual([
+    'is:pr is:open author:drew repo:sample-org/demo',
+    'is:pr is:open review-requested:drew repo:sample-org/demo',
+  ])
+  const read = async () => {
+    const row = (await d.snapshot()).items[group.id]
+    if (row?.kind !== 'folder') throw Error('Missing Live Folder')
+    return row
+  }
+  await expect.poll(async () => (await read()).filteredPulls?.length).toBe(1)
+  const updated = await read()
   if (updated.kind !== 'folder') throw Error('Missing Live Folder')
   expect(updated.children).toEqual(group.children)
   expect(updated.github?.login).toBe('drew')
   expect(updated.hiddenRepositories).toEqual(group.hiddenRepositories)
   expect(updated.pendingGitHub).toBeUndefined()
+  expect(updated.hiddenPulls).toEqual(group.hiddenPulls)
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  const folder = d.page.locator('.side-row.folder').filter({ hasText: 'Code Review' })
+  await pick(d, folder, ['Show Hidden Pull Requests'])
+  await expect.poll(async () => (await read()).children).toHaveLength(2)
+  const shown = await read()
+  expect(shown.children[1]).toBe(group.children[0])
+  expect(shown.hiddenPulls).toBeUndefined()
+  expect(shown.hiddenRepositories).toEqual(group.hiddenRepositories)
+  expect(await searches()).toEqual(before)
 })
 
 test('download history scrolls past the recent shelf and searches older records without launching files', async ({
@@ -2288,4 +2328,83 @@ test('Switch narrows multiple imported ad blockers without changing other packag
       profileId,
     ),
   ).toEqual([])
+})
+
+test('unassigned Captures follow the reviewed Profile through switch and restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const source = await readFile(join(root, 'Captures', 'one.png'))
+  const metadata = await readFile(join(root, 'StorableCaptures.json'))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const selector = dialog.getByLabel('Profile for Captures')
+  const selected = selector.locator('option:checked')
+  await expect(selected).toHaveText('Home · Default')
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Home/ }).uncheck()
+  await button(d, 'Continue').click()
+  await expect(selected).toHaveText('Leave out')
+  await selector.selectOption({ label: 'Studio · Profile 2' })
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Home/ }).check()
+  await button(d, 'Continue').click()
+  await expect(selected).toHaveText('Studio · Profile 2')
+  await selector.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-captures.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const data = await d.snapshot()
+  const target = data.profiles.find((pr) => pr.name === 'Studio')!
+  expect(data.media).toHaveLength(1)
+  expect(data.media[0]).toMatchObject({
+    profileId: target.id,
+    name: 'First draft',
+    url: 'https://journal.example/',
+    layout: { scroll: { x: 0, y: 441 } },
+  })
+  // The switch decodes and writes a new PNG. Compare its visible pixels
+  // and ensure the source bytes are untouched.
+  const input = join(root, 'Captures', 'one.png')
+  const output = join(d.profile, 'Captures', data.media[0].id + '.png')
+  expect(await readFile(input)).toEqual(source)
+  expect(
+    await d.app.evaluate(
+      ({ nativeImage }, { input, output }) => {
+        const original = nativeImage.createFromPath(input)
+        const saved = nativeImage.createFromPath(output)
+        return !original.isEmpty() && saved.toBitmap().equals(original.toBitmap())
+      },
+      { input, output },
+    ),
+  ).toBe(true)
+  expect(await readFile(join(root, 'StorableCaptures.json'))).toEqual(metadata)
+  const library = p.getByRole('button', { name: 'Library', exact: true })
+  const captures = p.locator('.capture-tile[data-source="captures"]')
+  const show = async (name: string) => {
+    await p.getByRole('button', { name: 'Switch to ' + name, exact: true }).click()
+    await library.click()
+    await p.locator('.library-rail').getByRole('button', { name: 'Media', exact: true }).click()
+  }
+  await show('Fieldwork')
+  await expect(p.getByRole('button', { name: 'Show Media', exact: true })).toBeVisible()
+  await expect(captures).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await show('Client work')
+  await expect(captures).toHaveCount(1)
+  await expect(captures).toHaveAccessibleName('First draft')
+  await p.getByRole('button', { name: 'Dismiss Media introduction' }).click()
+  await expect(captures).toBeInViewport()
+  await expect
+    .poll(() => captures.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0)
 })

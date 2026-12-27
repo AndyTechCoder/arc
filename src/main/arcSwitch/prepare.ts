@@ -9,6 +9,7 @@ import type {
 } from '../../shared/arcSwitch'
 import {
   boostDestination,
+  captureDestination,
   switchCategories,
   countSwitch,
   assignedSpaces,
@@ -84,6 +85,8 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     : []
   if (choice.boostTarget !== undefined && !choice.profiles.includes(choice.boostTarget))
     throw new SwitchError('Choose a selected Profile for your Boosts.')
+  if (choice.captureTarget != null && !choice.profiles.includes(choice.captureTarget))
+    throw new SwitchError('Choose a selected Profile for your Captures.')
   if (
     choice.optional !== undefined &&
     !only(choice.optional, Object.keys(plan.preview.optional?.values ?? {}))
@@ -346,6 +349,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         if (folder?.kind === 'folder' && item.live) {
           folder.pendingGitHub = true
           if (item.hiddenRepositories) folder.hiddenRepositories = item.hiddenRepositories.slice()
+          if (item.hiddenPulls) folder.hiddenPulls = item.hiddenPulls.slice()
           ;(dest.liveFolders ??= []).push(folder.id)
         }
         if (folder?.kind === 'folder' && use('layout') && item.sourceId) {
@@ -432,8 +436,16 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       for (const boost of plan.sharedBoosts) data.boosts.push({ ...boost, profileId })
     }
   }
-  if (use('media'))
-    data.media = plan.captures.filter((c) => destinations.has(c.data.profileId)).map((c) => c.data)
+  if (use('media')) {
+    const target = captureDestination(plan.preview, choice)
+    for (const { data: image } of plan.captures) {
+      const profileId = image.profileId ?? target
+      const owner = profileId && destinations.get(profileId)
+      if (!owner) continue
+      if (!image.profileId) owner.counts.media = (owner.counts.media ?? 0) + 1
+      data.media.push({ ...image, profileId: owner.id })
+    }
+  }
   const windows = restoreLayouts(
     data,
     frames,

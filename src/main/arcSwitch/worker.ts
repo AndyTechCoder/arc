@@ -55,9 +55,9 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
     }
   }
   if (choice.categories.includes('media')) {
-    const selected = new Set(choice.profiles)
+    const selected = new Set(bundle.data.media.map((image) => image.id))
     for (const item of plan.captures) {
-      if (selected.has(item.data.profileId)) yield { picture: item.data.id, bytes: item.bytes }
+      if (selected.has(item.data.id)) yield { picture: item.data.id, bytes: item.bytes }
     }
   }
   yield { complete: true }

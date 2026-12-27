@@ -69,6 +69,7 @@ type WindowAddon = {
     width: number,
     height: number,
   ) => boolean
+  legacyScrollers: () => boolean
   scrollPhases: (
     phase: (
       code: number,

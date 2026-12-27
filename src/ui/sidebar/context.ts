@@ -135,11 +135,15 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
   const folder = selected.kind === 'folder'
   if (result.startsWith('repo:') && selected.kind === 'folder' && selected.github) {
     const expected = feedKey(selected.github)
-    organize('Filter Repositories', (d) => {
-      const area = d.data.spaces.find((sp) => sp.id === spaceId)
-      if (area?.profileId !== space.profileId || locate(d.data, id, spaceId)?.spaceId !== spaceId) return
-      filterRepository(d.data, id, expected, result)
-    })
+    organize(
+      result === 'repo:restore-pulls' ? 'Show Hidden Pull Requests' : 'Filter Repositories',
+      (d) => {
+        const area = d.data.spaces.find((sp) => sp.id === spaceId)
+        if (area?.profileId !== space.profileId || locate(d.data, id, spaceId)?.spaceId !== spaceId)
+          return
+        filterRepository(d.data, id, expected, result)
+      },
+    )
     return
   }
   if (result.startsWith('calendar:')) return chooseCalendar(id, result)

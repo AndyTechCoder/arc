@@ -160,8 +160,10 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       if (entry.github && feedKey(entry.github) !== feedKey(config)) delete entry.filteredPulls
       if (feed && feed.login.toLowerCase() !== config.login.toLowerCase()) {
         delete entry.hiddenRepositories
-      } else if (restoring?.hiddenRepositories) {
-        entry.hiddenRepositories = restoring.hiddenRepositories.slice()
+        delete entry.hiddenPulls
+      } else if (restoring) {
+        if (restoring.hiddenRepositories) entry.hiddenRepositories = restoring.hiddenRepositories.slice()
+        if (restoring.hiddenPulls) entry.hiddenPulls = restoring.hiddenPulls.slice()
       }
       entry.github = config
       delete entry.pendingGitHub
@@ -178,6 +180,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
       if (group?.kind === 'folder') {
         delete group.github
         delete group.hiddenRepositories
+        delete group.hiddenPulls
         delete group.filteredPulls
         for (const key of group.children) {
           const item = d.data.items[key]

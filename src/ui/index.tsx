@@ -799,6 +799,7 @@ async function start() {
     update((s) => {
       s.dark = value.dark
       s.systemDark = value.systemDark
+      s.legacyScrollers = value.legacyScrollers
       s.accent = value.accent
     }),
   )

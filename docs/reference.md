@@ -2248,3 +2248,31 @@ The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articl
 ### 0.47.0 · Translation in the toolbar
 
 [Arc’s translation measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax) put the 16 × 15 pt character bubble in a 32 × 24 pt control. Its centre sits 36 pt before Site Control Center. On a translated page the symbol is filled. The prompt uses a 17 × 10 pt typography mark. The 236 × 102 pt body starts 13 pt below the button and the tip extends 10.5 pt toward its centre. Check the right edge of a window where the card must shift to the left without moving its pointer off the button.
+
+### 0.47.0 · Mini Player transport
+
+In the [298 pt Arc sidebar at 2×](https://github.com/crabrowser/cra/pull/2764), the favicon placeholder is a 16 pt square. Previous, Pause, Next and volume have visible centres at x = 182, 297.5, 414 and 536 physical pixels from the left edge of the window. Their half-contrast bounds measure 26 × 22, 17 × 23, 26 × 22 and 38 × 27 px. The 1.178.2 media asset catalog defines PlaybackControlForeground as black at 50% or white at 66%. The card’s background depends on the Space.
+
+Reserve 16, 13, 8.5, 13 and 16 pt for the five buttons and divide the remaining space evenly, keeping each hit area 24 pt across. Compare the folded card, the Play button after pausing and the row above the open volume slider. A call has its own layout for the tab, microphone and camera.
+
+### 0.47.0 · Tab list scrollbars
+
+[Arc on Mac](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) leaves 3 pt between the tab list’s scrollbar and the page. A 4 pt knob appears during scrolling. With **System Settings → Appearance → Show scroll bars → Always**, the knob is 5 pt wide, the first 4 pt above it are clear and each row gives up 8 pt. Neither mode paints a track.
+
+Drag the knob partway down a long list, change the setting and verify that the same rows remain in view. Collapse a large folder and check that all the space returns to the rows when they fit. In Automatic, AppKit chooses the style for the current input device.
+
+### 0.47.0 · Speaker and call controls
+
+The [playback and call observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) put a 17.5 × 11.5 pt speaker before the tab title. Keep its slot when muting. In a split, muting changes the indicated pane without switching to it. In a call, changing a track should switch the microphone or camera mark without shifting either button. The 24 × 23 pt hover sits inside the 24 pt target.
+
+### 0.47.0 · Live Folder exclusions
+
+[Dia’s import guide](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) describes continued GitHub updates. In Arc 1.178.2 the saved AutomaticLiveFolderData has a filter with a GitHub case and a separate set of hidden item identifiers. The filter holds repository records with an owner, name and provider. A hidden item can identify a URL or a placeholder.
+
+The switch recognizes GitHub repository names and canonical pull request links. Placeholders, other hosts, provider settings, user information and URL parameters stay out of these filters. Reconnect a folder with a manually pinned page. Hiding or restoring a review should keep that page intact and leave the public query unchanged.
+
+### 0.47.0 · Capture ownership and crop details
+
+The 1.178.2 Capture record includes imagePath, sourceURL, title, dateCreated, captureType and captureLayoutInfo. The last field records the web content size, scroll offset and capture frame relative to the viewport. The record has no Profile field. Keep explicit ownership from older formats. Only images without an owner follow the destination selected on the review screen.
+
+Check both named coordinates and Swift’s paired coordinates. A frame outside the viewport should leave a still image. Decode the PNG at switch time, use an independent filename and compare decoded pixels after restart. A file URL points to a filename in the selected Captures folder. Its original path can refer to an entirely different Mac.

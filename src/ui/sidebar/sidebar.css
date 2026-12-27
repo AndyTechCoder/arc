@@ -447,6 +447,58 @@
   overflow-anchor: none;
   scrollbar-width: none;
 }
+/* A native scrolling surface keeps thumb dragging, track clicks and
+   accessibility actions on the same scrollTop as the tab reveal motion.
+   The transient bar uses the existing 8pt gutter. The persistent bar
+   reserves eight additional points, including the gap beside each row. */
+@property --tab-scroll-opacity {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+.space-scroll.overflowing {
+  scrollbar-width: auto;
+  transition: --tab-scroll-opacity 240ms ease-out;
+}
+.space-scroll.overflowing.show-scroller {
+  --tab-scroll-opacity: 0.49;
+  transition: none;
+}
+.space-scroll.overflowing::-webkit-scrollbar {
+  width: 8px;
+}
+.space-scroll.overflowing::-webkit-scrollbar-thumb {
+  border-width: 0 3px 0 1px;
+  min-height: 24px;
+  background-color: rgb(var(--rgb) / var(--tab-scroll-opacity));
+}
+.space-scroll.overflowing::-webkit-scrollbar-thumb:hover,
+.space-scroll.overflowing::-webkit-scrollbar-thumb:active {
+  background-color: rgb(var(--rgb) / 0.5);
+}
+.space-scroll.overflowing .tab-stack {
+  padding-right: 0;
+}
+.tab-viewport[data-legacy-scrollers] .space-scroll.overflowing {
+  --tab-scroll-opacity: 0.5;
+  transition: none;
+}
+.tab-viewport[data-legacy-scrollers] .space-scroll.overflowing::-webkit-scrollbar {
+  width: 10px;
+}
+.tab-viewport[data-legacy-scrollers] .space-scroll.overflowing::-webkit-scrollbar-track {
+  margin-block: 3px;
+}
+.tab-viewport[data-legacy-scrollers] .space-scroll.overflowing::-webkit-scrollbar-thumb {
+  border-width: 1px 3px 1px 2px;
+}
+.tab-viewport[data-legacy-scrollers] .space-scroll.overflowing .tab-stack {
+  padding-right: 6px;
+}
+.sidebar:has(.tab-viewport[data-legacy-scrollers] .overflowing, .space-scroll.show-scroller)
+  .sidebar-resize {
+  width: 4px;
+}
 .tab-stack {
   position: relative;
   display: flex;

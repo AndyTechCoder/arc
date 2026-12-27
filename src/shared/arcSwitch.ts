@@ -148,6 +148,7 @@ export interface SwitchChoice {
   reopen: boolean
   keepSync?: boolean
   boostTarget?: ID
+  captureTarget?: ID | null
   defaultSearchProfiles?: ID[]
   optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
@@ -274,6 +275,16 @@ export function boostDestination(
   choice: SwitchChoice,
 ) {
   return choice.boostTarget ?? profiles.find((p) => p.directory === 'Default')?.id ?? profiles[0]?.id
+}
+
+// A capture without an owner must never move to an unrelated Profile just
+// because the original Default was unchecked in the review.
+export function captureDestination(preview: Pick<SwitchPreview, 'profiles'>, choice: SwitchChoice) {
+  if (choice.captureTarget !== undefined) return choice.captureTarget ?? undefined
+  const home =
+    preview.profiles.find((p) => p.directory === 'Default') ??
+    (preview.profiles.length === 1 ? preview.profiles[0] : undefined)
+  return home && choice.profiles.includes(home.id) ? home.id : undefined
 }
 
 export function countSwitch(sources: SwitchCounts[]) {

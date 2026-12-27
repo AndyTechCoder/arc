@@ -121,6 +121,26 @@
   justify-content: space-between;
   bottom: 0;
 }
+/* The icon slots, not the hit targets, share the remaining width.
+   Keep the play slot fixed while the symbol changes and leave the
+   microphone/camera row on its own spacing. */
+.playback-buttons.transport {
+  inset-inline: 14px 13.5px;
+}
+.playback-buttons.transport > button {
+  margin-inline: -4px; /* 16pt */
+}
+.playback-buttons.transport > button:nth-child(even) {
+  margin-inline: -5.5px; /* 13pt */
+}
+.playback-buttons.transport > button:nth-child(3) {
+  margin-inline: -7.75px; /* 8.5pt */
+}
+.playback-buttons.transport .favicon-placeholder {
+  min-width: 16px;
+  min-height: 16px;
+  opacity: 0.214;
+}
 .player-stack:not(.open) .mini-player:not(:first-child) .playback-buttons {
   opacity: 0.15;
 }
@@ -135,13 +155,24 @@
   height: 24px;
   border-radius: 4px;
   color: inherit;
+  background: transparent;
+  isolation: isolate;
+}
+/* The visible hover is half a point inside the target at both ends. */
+.sidebar .mini-player .icon-btn::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0.5px 0;
+  border-radius: inherit;
+  transition: background-color 90ms;
 }
 .sidebar .mini-player .icon-btn:disabled {
   opacity: 0.3333;
   pointer-events: none;
 }
-.sidebar .mini-player .icon-btn:not(:disabled):hover,
-.sidebar .mini-player .icon-btn[aria-expanded='true'] {
+.sidebar .mini-player .icon-btn:not(:disabled):hover::before,
+.sidebar .mini-player .icon-btn[aria-expanded='true']::before {
   background: var(--player-hover);
 }
 .playback-buttons > .icon-btn:first-child > svg {
