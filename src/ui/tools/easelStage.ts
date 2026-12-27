@@ -1,6 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { Easel, EaselObject } from '../../shared/types'
-import { elements, textMetrics, type Point, type Guide } from '../../shared/easel'
+import {
+  elements,
+  shifted,
+  textMetrics,
+  type Point,
+  type Guide,
+  type EaselSpacing,
+} from '../../shared/easel'
 import { draw, loadImage, sources } from './easelDrawing'
 
 export interface StageView {
@@ -19,6 +26,7 @@ export function useStage(
   editing: string | undefined,
   guides: Guide[],
   live: ReadonlyMap<string, HTMLImageElement>,
+  cut?: EaselSpacing,
 ) {
   const images = useRef(new Map<string, HTMLImageElement>())
   const pending = useRef(new Set<string>())
@@ -67,9 +75,12 @@ export function useStage(
       if (index === -1) items.push(preview)
       else items[index] = preview
     }
-    for (const item of items) {
+    const outlined: EaselObject[] = []
+    for (const original of items) {
+      const item = cut?.delta ? shifted(original, cut) : original
       if (item.y * scale + offset.y > height + 40 || (item.y + item.height) * scale + offset.y < -40)
         continue
+      if (cut?.ids.has(item.id)) outlined.push(item)
       if (item.kind === 'text') {
         const font = textMetrics(item)
         if (!document.fonts.check(font.css)) void document.fonts.load(font.css).catch(() => {})
@@ -81,6 +92,14 @@ export function useStage(
         live: live.get(item.id),
         editing: editing === item.id,
       })
+    }
+    if (outlined.length) {
+      ctx.save()
+      ctx.lineWidth = 3 / scale
+      ctx.strokeStyle = '#6cbad9'
+      ctx.lineJoin = 'round'
+      for (const box of outlined) ctx.strokeRect(box.x, box.y, box.width, box.height)
+      ctx.restore()
     }
     ctx.lineWidth = 1 / scale
     ctx.strokeStyle = '#ff4977'
@@ -109,5 +128,6 @@ export function useStage(
     version,
     guides,
     live,
+    cut,
   ])
 }

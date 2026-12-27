@@ -127,6 +127,46 @@ export function elements(doc: Easel) {
   return title ? [title, ...doc.objects] : doc.objects.slice()
 }
 
+export interface EaselSpacing {
+  line: number
+  ids: ReadonlySet<string>
+  top: number
+  delta: number
+}
+
+// Freeze everything crossing the line or lying below it on pointer down.
+export function spacingAt(items: readonly EaselObject[], line: number): EaselSpacing {
+  const ids = new Set<string>()
+  let top = Infinity
+  for (const item of items) {
+    if (item.y + item.height < line) continue
+    ids.add(item.id)
+    top = Math.min(top, item.y)
+  }
+  return { line, ids, top, delta: 0 }
+}
+
+export function stretchSpacing(cut: EaselSpacing, y: number): EaselSpacing {
+  // Stop the group as a whole at the upper boundary, preserving gaps.
+  return { ...cut, delta: Math.max(-Math.max(0, cut.top), y - cut.line) }
+}
+
+export function shifted(item: EaselObject, cut: EaselSpacing) {
+  return cut.delta && cut.ids.has(item.id) ? { ...item, y: item.y + cut.delta } : item
+}
+
+// Apply to the live board on release. A link preview or live capture may
+// have finished loading during the drag. Never replace those new fields.
+export function applySpacing(board: Easel, cut: EaselSpacing) {
+  if (!cut.delta || !cut.ids.size) return
+  const title = heading(board)
+  if (title && cut.ids.has(headingId)) {
+    const { x, y, width, height, face, style } = shifted(title, cut)
+    board.titleFrame = { x, y, width, height, face, style }
+  }
+  board.objects = board.objects.map((o) => shifted(o, cut))
+}
+
 export interface Point {
   x: number
   y: number

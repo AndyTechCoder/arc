@@ -151,6 +151,28 @@
 .easel-share.icon-btn:hover {
   background: color-mix(in srgb, var(--tools-color) 89%, var(--tools-ink));
 }
+.easel-spacing {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+  background: #00000012;
+}
+.easel-night .easel-spacing {
+  background: #ffffff24;
+}
+.easel-spacing i {
+  position: absolute;
+  top: -5.5px;
+  left: 11px;
+  width: 13px;
+  height: 13px;
+  border-radius: 4px;
+  border: 2.5px solid var(--selection);
+  background: white;
+}
 .easel-text-hover,
 .easel-frame {
   position: absolute;

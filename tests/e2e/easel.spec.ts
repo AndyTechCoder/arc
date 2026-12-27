@@ -680,3 +680,136 @@ test('Easel pinch-out holds the viewport center while pinch-in follows the point
   expect(Math.abs(label.x + label.width / 2 - (view.x + view.width / 2))).toBeLessThan(1)
   expect(await rect(toolbar)).toEqual(start)
 })
+
+test('Making space from the left edge of an Easel moves crossing and lower items as one undoable edit', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, tool, frame } = await easel(d)
+  const paper = await rect(canvas)
+  const scale = paper.width / 1000
+  await title.fill('Lisbon')
+  for (const [name, x, y] of [
+    ['Rectangle', 214, 182],
+    ['Ellipse', 408, 381],
+  ] as const) {
+    await tool(name).click()
+    await canvas.click({ position: { x, y } })
+  }
+  await canvas.click({ position: { x: 540, y: 255 } })
+  const initial = await current(d)
+  expect(initial.objects).toHaveLength(2)
+  const ys = async () => (await current(d)).objects.map((o) => o.y)
+  const before = initial.objects.map((o) => o.y)
+  const edges = (dy: number) =>
+    canvas.evaluate(
+      (el: HTMLCanvasElement, { dy, shapes }) => {
+        const ratio = el.width / el.getBoundingClientRect().width
+        const scale = el.width / 1000
+        return shapes.map((o) =>
+          Array.from(
+            el
+              .getContext('2d')!
+              .getImageData(
+                Math.floor((o.x + o.width / 2) * scale),
+                Math.floor(o.y * scale + dy * ratio),
+                1,
+                1,
+              ).data,
+          ),
+        )
+      },
+      { dy, shapes: initial.objects },
+    )
+  const blue = [108, 186, 217, 255]
+  expect(await edges(0)).not.toContainEqual(blue)
+  const left = paper.x + 17,
+    y = paper.y + 186
+  const line = p.locator('.easel-spacing')
+  await p.mouse.move(left, y)
+  await expect(line).toBeVisible({ timeout: 3000 })
+  await expect(line).toHaveAttribute('data-count', '2')
+  await expect(canvas).toHaveCSS('cursor', 'ns-resize')
+  await expect(frame).toHaveCount(0)
+  expect(await rect(line)).toEqual({ x: paper.x, y: y - 1, width: paper.width, height: 2 })
+  const grip = await rect(line.locator('i'))
+  expect(grip).toMatchObject({ width: 13, height: 13 })
+  expect(grip.x - paper.x).toBeCloseTo(11, 0)
+  await expect.poll(() => edges(0)).toEqual([blue, blue])
+  await d.snap(info.outputPath('easel-make-space.png'))
+  await p.mouse.down()
+  await p.mouse.move(left + 78, y + 62, { steps: 4 })
+  expect((await rect(line)).y).toBeCloseTo(y + 61, 0)
+  expect(await ys()).toEqual(before)
+  await expect.poll(() => edges(62)).toEqual([blue, blue])
+  await d.snap(info.outputPath('easel-moving-space.png'))
+  await p.mouse.up()
+  await expect(frame).toHaveCount(0)
+  await expect(line).toHaveCount(0)
+  await expect.poll(() => edges(62)).not.toContainEqual(blue)
+  const after = await ys()
+  for (const [i, v] of after.entries()) expect((v - before[i]) * scale).toBeCloseTo(62, 0)
+  expect((await current(d)).titleFrame).toEqual(initial.titleFrame)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(ys).toEqual(before)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect.poll(ys).toEqual(after)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(async () => (await rect(title)).width).toBeCloseTo(paper.width * 0.894 * 1.25, 0)
+  // The cut now lies between the shapes. The set stays fixed on a drag
+  // even when moving the line past the first object.
+  const lower = paper.y + 350
+  await p.mouse.move(left, lower)
+  await expect(line).toHaveAttribute('data-count', '1')
+  await p.mouse.down()
+  await p.mouse.move(left, lower - 104, { steps: 4 })
+  await expect(line).toHaveAttribute('data-count', '1')
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  expect(await ys()).toEqual(after)
+  await p.mouse.move(left, lower)
+  await p.mouse.down()
+  await p.mouse.move(left, lower - 53, { steps: 4 })
+  await p.mouse.up()
+  const closed = await ys()
+  expect(closed[0]).toBe(after[0])
+  expect((closed[1] - after[1]) * scale * 1.25).toBeCloseTo(-53, 0)
+  await p.mouse.move(left + 70, lower)
+  await expect(line).toHaveCount(0)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(ys).toEqual(after)
+  await d.restart()
+  expect(await ys()).toEqual(after)
+})
+
+test('Easel spacing respects the title, tool changes and the top of the page', async ({
+  desktop: d,
+}) => {
+  const { p, canvas, title, tool, frame } = await easel(d)
+  await title.press('Enter')
+  const paper = await rect(canvas)
+  const x = paper.x + 17,
+    y = paper.y + 15
+  const line = p.locator('.easel-spacing')
+  await tool('Freehand').click()
+  await p.mouse.move(x, y)
+  await expect(line).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(line).toHaveAttribute('data-count', '1', { timeout: 3000 })
+  await p.keyboard.down('Space')
+  await expect(line).toHaveCount(0)
+  await p.keyboard.up('Space')
+  await expect(line).toHaveAttribute('data-count', '1')
+  const first = await rect(title)
+  await p.mouse.down()
+  await p.mouse.move(x, y + 47, { steps: 3 })
+  await p.mouse.up()
+  await expect(frame).toHaveCount(0)
+  await expect.poll(async () => (await rect(title)).y - first.y).toBeCloseTo(47, 0)
+  await p.mouse.move(x, y + 47)
+  await p.mouse.down()
+  await p.mouse.move(x, y - 80, { steps: 5 })
+  await p.mouse.up()
+  await expect.poll(async () => (await rect(title)).y).toBeCloseTo(paper.y, 0)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await rect(title)).y - first.y).toBeCloseTo(47, 0)
+})
