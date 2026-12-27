@@ -606,6 +606,7 @@
   margin-right: auto;
   font-variant-numeric: tabular-nums;
 }
+.switch-note-import .switch-filter input,
 .switch-downloads .switch-filter input,
 .switch-follow .switch-filter input {
   width: 100%;

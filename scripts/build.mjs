@@ -96,6 +96,7 @@ const [, , main, ui] = await Promise.all([
       'extension-package': 'src/main/extensionWorker.ts',
       'network-rules': 'src/main/netRules/worker.ts',
       'archive-import': 'src/main/archiveImportWorker.ts',
+      'note-import': 'src/main/arcSwitch/noteWorker.ts',
       'command-import': 'src/main/commandImportWorker.ts',
       shell: 'src/preload/shell.ts',
       guest: 'src/preload/guest.ts',

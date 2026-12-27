@@ -2,6 +2,8 @@
 // hook, debugging switch or alternate entry point in the shipping browser.
 const { app } = require('electron')
 const { Worker } = require('node:worker_threads')
+const { once } = require('node:events')
+const { zipSync, strToU8 } = require('fflate')
 const { join, resolve } = require('node:path')
 const { mkdtempSync, writeFileSync, readFileSync, rmSync, readdirSync } = require('node:fs')
 const { tmpdir } = require('node:os')
@@ -16,7 +18,7 @@ function finish(error) {
   if (error) console.error(error)
   else
     console.log(
-      'The packaged switch worker preserved the original and restored a synthetic Space and tab on ' +
+      'The packaged switch workers preserved the originals and restored a synthetic Space, tab and Note on ' +
         process.arch +
         '.',
     )
@@ -30,13 +32,14 @@ function finish(error) {
 setTimeout(() => finish(new Error('The packaged switch worker took too long.')), 30000)
 app
   .whenReady()
-  .then(() => {
+  .then(async () => {
     const archive = resolve(process.argv[2])
     assert.ok(archive.endsWith('.asar'))
     const files = readdirSync(join(archive, 'dist'))
     for (const name of [
       'main.cjs',
       'arc-switch.cjs',
+      'note-import.cjs',
       'history-worker.cjs',
       'history-checkpoint.cjs',
       'history-import.cjs',
@@ -48,6 +51,21 @@ app
       'easel-worker.js',
     ])
       assert.ok(files.includes(name), name)
+    const notes = join(temp, 'Arc-Notes-Export-1.zip')
+    const bytes = zipSync({ 'Notes/Home.md': strToU8('# Home\n\nFrom a ZIP') })
+    writeFileSync(notes, bytes)
+    worker = new Worker(join(archive, 'dist', 'note-import.cjs'), {
+      workerData: { paths: [notes], receipt: 'fixture', profileId: 'original' },
+    })
+    const [review] = await once(worker, 'message')
+    await worker.terminate()
+    assert.deepEqual(review, {
+      receipt: 'fixture',
+      profileId: 'original',
+      skipped: 0,
+      notes: [{ name: 'Notes/Home.md', title: 'Home', body: 'From a ZIP' }],
+    })
+    assert.deepEqual(readFileSync(notes), Buffer.from(bytes))
     const root = mkdtempSync(join(temp, 'Arc-'))
     const address = 'https://fixture.example.test/page'
     const sidebar = JSON.stringify({

@@ -1,0 +1,129 @@
+import { basename } from 'node:path'
+import { crc32 } from 'node:zlib'
+import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl'
+import { MB, readRegular, regularComponent, label, SwitchError } from './files'
+
+export interface ExportedNote {
+  name: string
+  title: string
+  body: string
+}
+
+export interface NoteExport {
+  notes: ExportedNote[]
+  skipped: number
+}
+
+const suffix = /\.(?:md|markdown|txt)$/i
+const limit = 'Choose up to 1,000 Notes, 2 MB per file and 16 MB of text in total.'
+const damaged = 'This Notes export is incomplete or damaged. Try exporting it again.'
+const text = new TextDecoder('utf-8', { fatal: true })
+
+function decode(name: string, data: Buffer): ExportedNote | undefined {
+  let body: string
+  try {
+    body = text.decode(data)
+  } catch {
+    return
+  }
+  if (body.includes('\0')) return
+  const file = name.split('/').at(-1)!
+  // Arc Rebuilt writes the title as a single first-level heading above
+  // a blank line. Keep ordinary headings and all plain text intact.
+  const heading = /\.txt$/i.test(file) ? null : /^# ([^\r\n]{1,200})\r?\n\r?\n/.exec(body)
+  const title = heading && label(heading[1], 200)
+  if (heading && title) body = body.slice(heading[0].length)
+  if (body.length > 1_000_000) throw new SwitchError(limit)
+  return { name, title: title || label(file.replace(suffix, ''), 200) || 'Untitled Note', body }
+}
+
+async function contents(archive: ZipFile, entry: Entry) {
+  const stream = await archive.openReadStreamPromise(entry)
+  const data = Buffer.alloc(entry.uncompressedSize)
+  let offset = 0
+  for await (const chunk of stream) {
+    if (chunk.length > data.length - offset) throw new SwitchError(damaged)
+    offset += chunk.copy(data, offset)
+  }
+  if (offset !== data.length || crc32(data) !== entry.crc32) throw new SwitchError(damaged)
+  return data
+}
+
+// Run only in the import worker. No archive member becomes a path on
+// disk. Attachments, links, rich text and embedded markup stay inert.
+export async function readNoteFiles(paths: string[]): Promise<NoteExport> {
+  const notes: ExportedNote[] = []
+  let skipped = 0
+  let files = 0
+  let remaining = 16 * MB
+  function reserve(bytes: number) {
+    if (
+      !Number.isSafeInteger(bytes) ||
+      bytes < 0 ||
+      bytes > 2 * MB ||
+      bytes > remaining ||
+      ++files > 1000
+    )
+      throw new SwitchError(limit)
+    remaining -= bytes
+  }
+  function add(name: string, data: Buffer) {
+    const note = decode(name, data)
+    if (note) notes.push(note)
+    else skipped++
+  }
+  if (!paths.length || paths.length > 1000) throw new SwitchError(limit)
+  if (paths.some((path) => /\.zip$/i.test(path))) {
+    if (paths.length !== 1) throw new SwitchError('Choose one Notes ZIP at a time.')
+    const bytes = readRegular(paths[0], 64 * MB)
+    if (!bytes) throw new SwitchError(damaged)
+    const archive = await fromBufferPromise(bytes, { strictFileNames: true, validateEntrySizes: true })
+    try {
+      let compressed = bytes.length
+      if (archive.entryCount > 4096) throw new SwitchError(limit)
+      for await (const entry of archive.eachEntry()) {
+        const name = entry.fileName
+        if (name.endsWith('/') || name.startsWith('__MACOSX/')) continue
+        const parts = name.split('/')
+        if (parts.some((part) => part.startsWith('.'))) continue
+        const kind = (entry.externalFileAttributes >>> 16) & 0xf000
+        if (
+          name.length > 1024 ||
+          !parts.every(regularComponent) ||
+          !suffix.test(name) ||
+          (kind && kind !== 0x8000) ||
+          entry.isEncrypted() ||
+          ![0, 8].includes(entry.compressionMethod)
+        ) {
+          skipped++
+          continue
+        }
+        // Repeated references to the same compressed bytes must not
+        // multiply the amount of work beyond the size of the archive.
+        if (
+          !Number.isSafeInteger(entry.compressedSize) ||
+          entry.compressedSize < 0 ||
+          entry.compressedSize > compressed
+        )
+          throw new SwitchError(damaged)
+        compressed -= entry.compressedSize
+        reserve(entry.uncompressedSize)
+        add(name, await contents(archive, entry))
+      }
+    } finally {
+      archive.close()
+    }
+  } else {
+    for (const path of paths) {
+      const file = basename(path)
+      if (!regularComponent(file) || !suffix.test(file))
+        throw new SwitchError('Choose Markdown or plain text Notes.')
+      const data = readRegular(path, 2 * MB)
+      if (!data) throw new SwitchError(damaged)
+      reserve(data.length)
+      add(file, data)
+    }
+  }
+  if (!notes.length) throw new SwitchError('No UTF-8 Markdown or plain text Notes were found.')
+  return { notes, skipped }
+}

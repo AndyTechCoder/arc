@@ -2234,3 +2234,9 @@ The player now moves as soon as the browser recognizes the native video. An auto
 ### 0.46.0 · Recording in Recent Tabs
 
 The [January 26, 2023 notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) mention a recording indicator in the Control-Tab chooser. The [switcher test](../tests/e2e/switcher.spec.ts) starts a simulated camera, creates a split, and stops the input while Recent Tabs stays open. It checks which pane carries the dot and what a screen reader can announce. The 7 pt dot and 750 ms pulse come from the sidebar. The positions beside the title and over a split pane’s icon are estimates.
+
+### 0.47.0 · Notes export review
+
+[Arc’s March and April 2024 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe the phase-out of Notes and the Export Arc Notes command. The Mac 1.178.2 bundle still names an `Arc-Notes-Export-` ZIP and a fallback file naming strategy. These references do not specify a stable archive schema. Switch from Arc accepts Markdown and plain text entries it can read and reports unsupported files. It does not retrieve material from an Arc account.
+
+Test with a local Draft, the same Draft in an export, a Note pinned in a different Profile and a separate plain text Note. Change the selected Profile, check the suggested titles, cancel and repeat. Replace the ZIP after preview. Confirm the original text is saved once, the intended pin still resolves after restart and no tab was activated. The mounted application check reads a synthetic Notes ZIP with the packaged worker and verifies the source bytes.

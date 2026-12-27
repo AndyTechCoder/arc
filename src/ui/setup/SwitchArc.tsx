@@ -12,6 +12,7 @@ import {
   KeyRound,
   LockKeyhole,
   MapPin,
+  Notebook,
   PanelsTopLeft,
   ShieldCheck,
   Star,
@@ -24,6 +25,7 @@ import {
   switchCategories,
   type DownloadCheck,
   type DownloadReview,
+  type NotePreview,
   type SwitchChoice,
   type SwitchPreview,
   type SwitchProgress,
@@ -33,6 +35,7 @@ import {
 } from '../../shared/arcSwitch'
 import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import type { SwitchedCard } from '../../shared/cardDesign'
+import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList, themeValues } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
@@ -552,15 +555,20 @@ function PendingDocuments({
     </details>
   )
 }
+function releaseNotes(ticket: string) {
+  void request('switchArc', { op: 'cancelNotes', ticket }).catch(() => {})
+}
 function Receipt({
   report,
   review,
+  reviewNotes,
   reviewDownloads,
   initialProfile,
   summary,
 }: {
   report: SwitchReport
-  review: (value: EaselReview) => void
+  review: (value: EaselReview, profileId: string) => void
+  reviewNotes: (plan: NotePreview) => void
   reviewDownloads: (plan: DownloadReview) => void
   initialProfile?: string
   summary: string
@@ -688,7 +696,7 @@ function Receipt({
       working(false)
     }
   }
-  async function follow(task: 'easels' | 'passwords' | 'addresses') {
+  async function follow(task: 'easels' | 'reviewNotes' | 'passwords' | 'addresses') {
     if (busy) return
     working(true)
     warn('')
@@ -704,7 +712,7 @@ function Receipt({
               selection.documents,
               id,
             )
-            review({ selection, suggestions, targets: suggestions.map((v) => v.target) })
+            review({ selection, suggestions, targets: suggestions.map((v) => v.target) }, id)
           }
         } catch (e) {
           warn(e instanceof Error ? e.message : 'Couldn’t read this Easels export.')
@@ -715,7 +723,10 @@ function Receipt({
           ticket: report.id,
           profileId: id,
         })
-        if (result.stage === 'error') warn(result.message)
+        if (result.stage === 'notes') {
+          if (alive.current) reviewNotes(result.preview)
+          else releaseNotes(result.preview.ticket)
+        } else if (result.stage === 'error') warn(result.message)
       }
     } catch {
       warn('Couldn’t open this item. Try again in a regular browser window.')
@@ -829,6 +840,13 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        <button disabled={busy} onClick={() => follow('reviewNotes')}>
+          <Notebook size={17} />
+          <span>
+            Import Notes…<small>Choose an Arc Notes ZIP, Markdown or plain text files</small>
+          </span>
+          <ChevronRight size={14} />
+        </button>
         {p.downloadFolder && (
           <button disabled={busy} onClick={chooseLocation}>
             <Folder size={17} />
@@ -906,7 +924,16 @@ function Receipt({
   )
 }
 
-type Step = 'downloads' | 'easels' | 'welcome' | 'scanning' | 'profiles' | 'options' | 'copying' | 'done'
+type Step =
+  | 'downloads'
+  | 'note-import'
+  | 'easels'
+  | 'welcome'
+  | 'scanning'
+  | 'profiles'
+  | 'options'
+  | 'copying'
+  | 'done'
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
   const [backup, setBackup] = useState(false)
@@ -917,6 +944,8 @@ export function SwitchArc() {
   const [report, finish] = useState<SwitchReport>()
   const [reports, listReports] = useState<SwitchReport[]>([])
   const [boards, setBoards] = useState<EaselReview>()
+  const [notes, setNotes] = useState<ReviewedNotes>()
+  const pendingNotes = useRef<string>(undefined)
   const [files, setFiles] = useState<ReviewedFiles>()
   const [lastProfile, setLastProfile] = useState<string>()
   const checkingFiles = useRef<string>(undefined)
@@ -965,6 +994,42 @@ export function SwitchArc() {
   }
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  function closeNotes() {
+    if (pendingNotes.current) releaseNotes(pendingNotes.current)
+    pendingNotes.current = undefined
+    setNotes(undefined)
+    warn('')
+    show('done')
+  }
+  async function saveNotes() {
+    if (!notes || saving) return
+    setSaving(true)
+    warn('')
+    try {
+      const result = await request('switchArc', {
+        op: 'importNotes',
+        ticket: notes.ticket,
+        targets: notes.targets,
+      })
+      if (result.stage !== 'notesImported')
+        return warn(result.stage === 'error' ? result.message : 'Choose your Notes again.')
+      pendingNotes.current = undefined
+      setMessage(
+        [
+          quantity(result.added, 'Note') + ' imported.',
+          result.attached && quantity(result.attached, 'link') + ' reconnected.',
+          result.repeated && quantity(result.repeated, 'duplicate') + ' skipped.',
+        ]
+          .filter(Boolean)
+          .join(' '),
+      )
+      closeNotes()
+    } catch {
+      warn('Couldn’t save your Notes. Choose the export again.')
+    } finally {
+      setSaving(false)
+    }
+  }
   function closeBoards() {
     setBoards(undefined)
     warn('')
@@ -1011,6 +1076,7 @@ export function SwitchArc() {
     return () => {
       active = false
       mounted.current = false
+      if (pendingNotes.current) releaseNotes(pendingNotes.current)
       releaseFiles()
       release()
       off()
@@ -1107,9 +1173,33 @@ export function SwitchArc() {
   function close() {
     if (saving) return
     if (step === 'downloads') return finishFiles()
+    if (step === 'note-import') return closeNotes()
+    if (step === 'easels') return closeBoards()
     release()
     dismiss()
   }
+  // Escape backs out of the follow-up review, just like Back and a
+  // click outside the card. The next Escape can close the receipt.
+  useEffect(() => {
+    if (step !== 'note-import' && step !== 'downloads' && step !== 'easels') return
+    function backToReceipt(e: KeyboardEvent) {
+      if (
+        e.key !== 'Escape' ||
+        e.defaultPrevented ||
+        e.isComposing ||
+        get().sheet ||
+        e.shiftKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        e.altKey
+      )
+        return
+      e.preventDefault()
+      close()
+    }
+    document.addEventListener('keydown', backToReceipt)
+    return () => document.removeEventListener('keydown', backToReceipt)
+  })
   return (
     <Modal label="Switch from Arc" className={'arc-switch switch-' + step} close={close}>
       <div className="switch-body" ref={body} tabIndex={-1} key={step}>
@@ -1358,13 +1448,22 @@ export function SwitchArc() {
             report={report}
             summary={message}
             initialProfile={lastProfile}
+            reviewNotes={(plan) => {
+              pendingNotes.current = plan.ticket
+              setLastProfile(plan.profileId)
+              setNotes({ ...plan, targets: plan.items.map((item) => item.target) })
+              setMessage('')
+              warn('')
+              show('note-import')
+            }}
             reviewDownloads={(plan) => {
               checkingFiles.current = plan.profileId
               setLastProfile(plan.profileId)
               setFiles(reviewFiles(plan))
               show('downloads')
             }}
-            review={(value) => {
+            review={(value, profileId) => {
+              setLastProfile(profileId)
               setBoards(value)
               setMessage('')
               warn('')
@@ -1379,6 +1478,12 @@ export function SwitchArc() {
             update={setFiles}
             saving={saving}
           />
+        )}
+        {step === 'note-import' && notes && report && (
+          <>
+            <ReviewNotes plan={notes} profiles={report.profiles} update={setNotes} saving={saving} />
+            <Warning>{error}</Warning>
+          </>
         )}
         {step === 'easels' && boards && report && (
           <>
@@ -1465,7 +1570,20 @@ export function SwitchArc() {
           </small>
         )}
         <i className="spacer" />
-        {step === 'easels' ? (
+        {step === 'note-import' && notes ? (
+          <>
+            <button className="secondary" disabled={saving} onClick={closeNotes}>
+              Back
+            </button>
+            <button
+              className="primary"
+              disabled={saving || !notes.targets.some(Boolean)}
+              onClick={saveNotes}
+            >
+              {saving ? 'Saving…' : 'Import ' + quantity(notes.targets.filter(Boolean).length, 'Note')}
+            </button>
+          </>
+        ) : step === 'easels' ? (
           <>
             <button className="secondary" disabled={saving} onClick={closeBoards}>
               Back
