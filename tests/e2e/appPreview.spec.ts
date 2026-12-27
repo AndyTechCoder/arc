@@ -149,6 +149,17 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   expect(await card.boundingBox()).toMatchObject({ width: 238, height: 62 })
   await p.mouse.move(30, 520)
   await expect(card).toHaveCount(0)
+  if (process.env.ARC_DETAIL_SAMPLES) {
+    await applicationAction(d, 'dark')
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+    await tile.hover()
+    await expect(card).toContainText('No unread emails, you can exhale!')
+    await expect(card).toHaveCSS('color-scheme', 'dark')
+    await card.evaluate((card) => Promise.allSettled(card.getAnimations().map((a) => a.finished)))
+    await d.snap(info.outputPath('mail-empty-dark.png'))
+    await p.mouse.move(30, 520)
+    await expect(card).toHaveCount(0)
+  }
   await feeds(1)
   await tile.hover()
   await card.getByRole('button', { name: 'Compose Email' }).click()
