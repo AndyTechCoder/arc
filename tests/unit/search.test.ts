@@ -10,6 +10,8 @@ import {
   siteColor,
   upgradeSearches,
 } from '../../src/shared/search'
+import { siteNames } from '../../src/shared/siteNames'
+import { localSites } from '../../src/shared/topDomains'
 import { matches, suggestionAddress, resultPreview } from '../../src/shared/ranking'
 import { internationalHost } from '../../src/shared/searchTerms'
 import { LibraryDB } from '../../src/main/storage'
@@ -795,6 +797,103 @@ test('local site alternatives follow the search row and yield to open tabs, visi
     .filter((r) => r.kind === 'address')
     .map(resultPreview)
   assert.deepEqual(shorter, ['twitch.tv'])
+})
+
+test('each offline alternative is reachable by its own prefix and only points to its HTTPS root', () => {
+  const keys = new Set<string>()
+  for (const [host, title] of siteNames) {
+    assert.ok(!keys.has(host), host)
+    keys.add(host)
+    const inputs = Array.from(host.split('.')[0], (_, i) => host.slice(0, i + 1))
+    const result = inputs.flatMap(localSites).find((s) => s.host === host && s.title)
+    const root = new URL('https://' + host)
+    assert.equal(root.hostname, host)
+    assert.deepEqual(result, { host, title, url: root.origin + '/' }, host)
+  }
+})
+
+test('overlapping named sites are alternatives to the same primary completion, with no regional repeats', () => {
+  const cases = [
+    ['lin', 'linkedin.com', 'Linear', 'LINE', 'Linktree'],
+    ['linE', 'linear.app', 'LINE'],
+    ['cla', 'classroom.google.com', 'Claude', 'Clarín'],
+    ['nas', 'nasdaq.com', 'NASA'],
+    ['dee', 'deepl.com', 'Deezer'],
+    ['fed', 'fedoraproject.org', 'FedEx', 'Federal Register'],
+    ['git', 'github.com', 'GitLab', 'Git', 'The GitHub Blog'],
+    ['amazon', 'amazon.com'],
+    ['ama', 'amazon.com'],
+    ['twit', 'twitch.tv', 'X'],
+    ['wik', 'wikipedia.org', 'Wikimedia', 'Fandom', 'wikiHow'],
+    ['the', 'theverge.com', 'The Guardian', 'The Atlantic', 'The Times'],
+  ]
+  for (const [prefix, host, ...titles] of cases) {
+    const [first, ...rest] = localSites(prefix)
+    assert.equal(first.host, host, prefix)
+    assert.deepEqual(
+      rest.map((site) => site.title),
+      titles,
+      prefix,
+    )
+    for (const site of rest) {
+      assert.equal(site.host.startsWith(prefix.toLowerCase()), true)
+      assert.equal(site.url, 'https://' + site.host + '/')
+    }
+    assert.ok(rest.length < 4)
+    assert.equal(new Set([first, ...rest].map((site) => site.host)).size, rest.length + 1)
+  }
+  for (const s of [
+    'lin ',
+    'line.me',
+    'line.me/path',
+    'line.me?',
+    'https://lin',
+    'lin@domain.test',
+    'news.gov',
+    'nas search',
+  ])
+    assert.deepEqual(localSites(s), [])
+  assert.equal(localSites('li').length, 1)
+  assert.equal(localSites('amazon.co.').length, 1)
+})
+
+test('an active host keeps completing through a partial preference name without hiding the command', () => {
+  const data = createWorkspace()
+  const args = {
+    space: data.spaces[0],
+    data,
+    input: 'lin',
+    mode: 'new' as const,
+    actionsOnly: false,
+    suggestions: [],
+    recent: [],
+    history: [],
+  }
+  const first = (input: string) => matches({ ...args, input })[0].title
+  for (const prefix of ['li', 'lin', 'LIN', 'link', 'linked', 'linkedin'])
+    assert.equal(first(prefix), 'linkedin.com')
+  assert.deepEqual(
+    matches(args)
+      .slice(0, 6)
+      .map((row) => row.title),
+    ['linkedin.com', 'lin', 'Linear', 'LINE', 'Linktree', 'Link Preferences'],
+  )
+  assert.equal(first('link preferences'), 'Link Preferences')
+  assert.equal(first('/ lin'), 'Link Preferences')
+  assert.equal(
+    matches({ ...args, memory: { choice: 'action:settings:Links', usage: {} } })[0].title,
+    'Link Preferences',
+  )
+  assert.equal(
+    matches({ ...args, memory: { usage: { 'settings:Links': 2 } } })[0].title,
+    'Link Preferences',
+  )
+  assert.equal(
+    matches({ ...args, complete: false }).some((r) => r.kind === 'address'),
+    false,
+  )
+  data.profiles[0].searches.find((s) => s.keyword === 'linkedin.com')!.inactive = true
+  assert.equal(first('lin'), 'Link Preferences')
 })
 
 test('only round-tripping domain labels supply search aliases and never inline completions', () => {

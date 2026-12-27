@@ -13,7 +13,7 @@ import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, completeAddress, fixedShortcut } from './search'
+import { chatSite, completeAddress, fixedShortcut, matchSite } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import {
   searchProvider,
@@ -694,7 +694,10 @@ export function matches(args: Query): Result[] {
     }
     return targets
   }
+  const sites = !site && !actionsOnly && args.complete !== false ? localSites(q) : []
   if (!site && !split && (actionsOnly || q)) {
+    const completingKeyword =
+      sites.length > 0 && matchSite(profile.searches, q)?.keyword.toLowerCase() === sites[0].host
     const learned = (id: string) => {
       const count = memory?.usage[id] ?? 0
       // Arc gives a typed match its usage boost after the second run.
@@ -759,6 +762,11 @@ export function matches(args: Query): Result[] {
       // "New…" or entering Actions makes document creation intentional.
       if (action.id.startsWith('create:') && !actionsOnly && !/^new\b/i.test(q))
         score = Math.min(score, 76)
+      // A partial preferences command should not interrupt an active
+      // shortcut's inline host, e.g. li → lin → link → linkedin.com.
+      // Keep explicitly picked, learned and fully typed commands ahead.
+      if (completingKeyword && !weight && action.id.startsWith('settings:') && score < 120)
+        score = Math.min(score, 77)
       const priority = startingActions.indexOf(action.id)
       if (!q) score += weight ? 9 + weight : priority < 0 ? 0 : 5 - priority
       else if (/^spl(?:i|it)?$/i.test(q) && splitActions.includes(action.id))
@@ -803,7 +811,6 @@ export function matches(args: Query): Result[] {
   }
   const address = asAddress(q)
   const used = new Set<string>()
-  const sites = args.complete === false ? [] : localSites(q)
   const needed = new Set(history.map((row) => row.url))
   if (typed) needed.add(typed)
   for (const { host, url } of sites) {
