@@ -2082,3 +2082,7 @@ At 3.47 s in [the Arc recording](https://github.com/crabrowser/cra/issues/1758),
 ### 0.44.0 · Fixed Site Search destinations
 
 The [Arc shortcut report](https://github.com/crabrowser/cra/issues/1785) and Chromium’s [KeywordProvider](https://github.com/chromium/chromium/blob/main/components/omnibox/browser/keyword_provider.cc) put an exact keyword for a fixed address ahead of the literal search. There is no Tab scope. Additional words produce a regular search. This implementation keeps explicit web addresses reserved for normal navigation. Switch reads fixed HTTPS destinations from the selected Profile’s keyword table and excludes them from default search choices.
+
+### 0.44.0 · Copying a keyboard preview
+
+In the [Arc arrow-key recording](https://github.com/crabrowser/cra/issues/805) the field shows a short address with the matching prefix intact. A [later observation](https://github.com/crabrowser/cra/issues/1074) reports a full HTTPS address. The reconstruction retains the short display on arrow keys. Selecting the entire preview and copying gives the complete link. A partial selection copies the highlighted characters.
