@@ -618,23 +618,26 @@
   border-radius: var(--curve-6);
   font-size: 14px;
   line-height: 20px;
+  transition: background-color 0.15s ease;
+  touch-action: none;
+}
+.dock-glyph {
+  display: grid;
+  place-items: center;
+}
+.space-dots:not(.squeezed) > .space-dot > * {
   filter: grayscale(1);
   opacity: var(--rest);
   transition:
     opacity 0.15s ease,
-    filter 0.15s ease,
-    background-color 0.15s ease;
-  touch-action: none;
+    filter 0.15s ease;
 }
 /* Monochrome symbols and plain dots have matching contrast at both
    ends of a swipe. Emoji keep their own grayscale fade. */
-.space-dot:has(> :is(i, .symbol-mark)) {
+.space-dot:has(> i, .symbol-mark) {
   --rest: var(--dot-rest);
 }
-.space-dot.current,
-.space-dot:hover,
-.space-dot.drag-over,
-.floating-space {
+.space-dots:not(.squeezed) > .space-dot:is(.current, :hover, .drag-over) > * {
   filter: grayscale(0);
   opacity: 1;
 }
@@ -662,11 +665,11 @@
 .switching .space-dot {
   transition: none;
 }
-.switching .space-dot.current {
+.space-dots.switching:not(.squeezed) > .space-dot.current > * {
   filter: grayscale(var(--swipe-progress));
   opacity: calc(1 - var(--swipe-progress) * (1 - var(--rest)));
 }
-.switching .space-dot.incoming {
+.space-dots.switching:not(.squeezed) > .space-dot.incoming > * {
   filter: grayscale(calc(1 - var(--swipe-progress)));
   opacity: calc(var(--rest) + var(--swipe-progress) * (1 - var(--rest)));
 }
@@ -701,8 +704,6 @@
     scale 200ms ease-in-out;
 }
 .squeezed > .space-dot > .dock-glyph {
-  display: grid;
-  place-items: center;
   opacity: var(--open);
   scale: calc(0.35 + 0.65 * var(--open));
 }
@@ -724,8 +725,8 @@
   transition: translate 0.17s var(--ease);
 }
 .squeezed.switching > .space-dot,
-.squeezed.switching > .space-dot > *,
-[data-finished-swipe] .squeezed > .space-dot > *,
+.space-dots.switching > .space-dot > *,
+[data-finished-swipe] .space-dots > .space-dot > *,
 [data-finished-swipe] .space-dot {
   transition: none;
 }

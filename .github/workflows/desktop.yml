@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check typed and fixed shortcuts with full URL copy on Mac
+      - name: Check Space dock hover and a draft during Site Search changes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test commandEditing.spec.ts searchProvider.spec.ts browserSettings.spec.ts -g 'fifteen matches|a fixed keyword|a Site Search path|site search and download preferences|Copy URL in an empty' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test searchProvider.spec.ts paging.spec.ts dock.spec.ts -g 'changing a Site Search|normal-width dock|Space swipe|crowded dock|dragging a Space|34pt targets|change of Profile' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

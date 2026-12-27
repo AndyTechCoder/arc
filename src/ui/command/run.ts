@@ -2,6 +2,7 @@ import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { resultKey, type Result } from '../../shared/ranking'
 import { asAddress, isShareURL, linkDestination, navigateTo } from '../../shared/urls'
+import { currentSite } from '../../shared/search'
 import type { SiteSearch } from '../../shared/types'
 import { current, get, notifyError, present, request, toast, update } from '../store'
 import { copyText, execute } from '../browser/actions'
@@ -28,6 +29,8 @@ export function runResult(
 ) {
   const state = get()
   const { profile, tab, page } = current(state)
+  // Recheck the live Profile for both Return and Shift-Return.
+  if (site && !currentSite(profile, site)) return
   const split = bar.mode === 'split' || bar.mode === 'vertical'
   const axis = bar.mode === 'vertical' ? 'vertical' : 'horizontal'
   const shouldKeep =

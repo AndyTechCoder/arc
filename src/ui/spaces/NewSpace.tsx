@@ -9,7 +9,7 @@ import { SystemSymbol } from '../common/SystemSymbol'
 import { WindowHeader } from '../browser/Toolbar'
 import { approveProfileMove, focusSpace } from '../browser/navigation'
 import { IconPicker } from './IconPicker'
-import { SymbolMark } from '../common/SymbolMark'
+import { DockMark, SymbolMark } from '../common/SymbolMark'
 import { ThemeCard } from './ThemePicker'
 import { useDraftMotion } from './draftMotion'
 import { NewSpaceEdge } from './SpaceDisc'
@@ -297,11 +297,11 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
                 aria-label={'Switch to ' + sp.name}
                 onClick={() => focusSpace(sp.id)}
               >
-                {sp.icon ? <SymbolMark icon={sp.icon} /> : <i />}
+                <DockMark icon={sp.icon} size={16} />
               </button>
             ))}
             <span className="space-dot current">
-              {icon && (customized || creating) ? <SymbolMark icon={icon} /> : <i />}
+              <DockMark icon={customized || creating ? icon : undefined} size={16} />
             </span>
           </div>
         </div>
