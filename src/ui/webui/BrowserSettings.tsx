@@ -95,7 +95,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
   downloads: 'folder ask save location files',
   accessibility:
-    'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs',
+    'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7',
   system:
     'developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
   resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',

@@ -422,6 +422,16 @@ export function profilePreferences(
     changes.spellcheck = spelling
     count++
   }
+  const a11y = dict(dict(prefs.settings).a11y)
+  const caret = dict(a11y.caretbrowsing)
+  if (typeof caret.enabled === 'boolean') {
+    changes.caretBrowsing = caret.enabled
+    count++
+  }
+  if (typeof caret.show_dialog === 'boolean') {
+    changes.skipCaretPrompt = !caret.show_dialog
+    count++
+  }
   if (prefs.enable_do_not_track === true) {
     changes.doNotTrack = true
     count++
