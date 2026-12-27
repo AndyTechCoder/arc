@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 typedef struct {
   napi_async_work work;
@@ -268,8 +269,9 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
       // AppKit's mouseEventWithType constructor has no button argument.
       // Set the center button explicitly in a local Quartz event. Do not
       // post to the desktop or send input outside this fixture.
-      NSPoint screen = [window convertPointToScreen:point];
-      CGPoint location = CGPointMake(screen.x, NSMaxY(NSScreen.screens.firstObject.frame) - screen.y);
+      // As in Chromium's ui/events/test/cocoa_test_event_utils.mm, the
+      // Quartz initializer flips the y axis before it knows the window.
+      CGPoint location = CGPointMake(point.x, NSMaxY(NSScreen.screens.firstObject.frame) - point.y);
       CGEventRef mouse = CGEventCreateMouseEvent(NULL,
           i ? kCGEventOtherMouseUp : kCGEventOtherMouseDown, location, kCGMouseButtonCenter);
       if (!mouse) {
@@ -282,9 +284,19 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
       CGEventSetFlags(mouse, 0);
       event = [NSEvent eventWithCGEvent:mouse];
       CFRelease(mouse);
-      if (!event || event.buttonNumber != 2 || event.window != window) {
-        napi_create_string_utf8(env, [[NSString stringWithFormat:@"button %ld window %ld (expected %ld)",
-          (long)event.buttonNumber, (long)event.windowNumber, (long)window.windowNumber] UTF8String], NAPI_AUTO_LENGTH, &result);
+      // Quartz's window-number fields alone leave NSEvent.window nil.
+      // Like Chromium, set the recipient on this test event only.
+      @try {
+        if (!event.window) [event setValue:window forKey:@"_window"];
+      } @catch (NSException *exception) {
+        napi_get_boolean(env, false, &result);
+        return result;
+      }
+      if (!event || event.buttonNumber != 2 || event.window != window ||
+          fabs(event.locationInWindow.x - point.x) > .5 || fabs(event.locationInWindow.y - point.y) > .5) {
+        napi_create_string_utf8(env, [[NSString stringWithFormat:@"button %ld window %ld point %@ (expected %ld %@)",
+          (long)event.buttonNumber, (long)event.windowNumber, NSStringFromPoint(event.locationInWindow),
+          (long)window.windowNumber, NSStringFromPoint(point)] UTF8String], NAPI_AUTO_LENGTH, &result);
         return result;
       }
     } else {
