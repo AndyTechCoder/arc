@@ -325,3 +325,41 @@ test('eighty Spaces stop at eight-point cells, scroll independently and center a
   await library.click()
   await expect(p.locator('.library')).toBeVisible()
 })
+
+test('the Library tooltip changes to Exit Library under a stationary pointer', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const show = p.getByRole('button', { name: 'Library', exact: true })
+  const tip = p.getByRole('tooltip')
+  await show.hover()
+  await expect(tip).toContainText('View Library')
+  const original = (await tip.boundingBox())!
+  await p.mouse.down()
+  await p.mouse.up()
+  await expect(tip).toHaveText('Exit Library', { timeout: 850 })
+  await expect(tip.locator('kbd')).toHaveCount(0)
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  const back = p.getByRole('button', { name: 'Back to Sidebar' })
+  const rect = (await back.boundingBox())!
+  expect(await tip.boundingBox()).toMatchObject({ x: original.x, y: rect.y + 2, height: 28 })
+  await d.snap(info.outputPath('library-exit-tip.png'))
+  await p.mouse.move(260, 304)
+  await expect(tip).toHaveCount(0)
+  await back.hover()
+  await expect(tip).toHaveText('Exit Library')
+  await back.click()
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await expect(show).toBeVisible()
+  await expect(tip).toHaveCount(0)
+  await p.mouse.move(260, 304)
+  await show.hover()
+  await expect(tip).toContainText('View Library')
+  await p.mouse.down()
+  await p.mouse.up()
+  await p.mouse.move(260, 304)
+  await expect(back).toBeVisible()
+  await expect(p.locator('.library-sliding')).toHaveCount(0)
+  await expect(tip).toHaveCount(0)
+})
