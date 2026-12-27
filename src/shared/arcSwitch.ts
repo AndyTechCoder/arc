@@ -33,6 +33,11 @@ export const switchCategories = [
   ],
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
+  [
+    'actionUsage',
+    'Command Bar actions',
+    'Remember how often and when you ran recognized commands in this Profile. No actions run during the switch.',
+  ],
   ['switches', 'Recent tab switches', 'Keep the order and recent use of matching tabs in each Profile.'],
   [
     'downloads',

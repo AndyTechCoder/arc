@@ -739,6 +739,25 @@ export function addTabVisits(
   }
 }
 
+export function addActionUsage(root: string) {
+  const name = join(root, 'StorableCommandBarAdditionalRanking.json')
+  const ranking = JSON.parse(readFileSync(name, 'utf8'))
+  ranking.version = 2
+  const usage = (action: string, frequency: number, ...offsets: number[]) => [
+    { typeTravel: { _0: action } },
+    { frequency, executed: { maxSize: 15, elements: offsets.map((n) => sec + n) } },
+  ]
+  ranking.dataByProfile[1].typeTravelUsage = [
+    ...usage('viewDownloads', 37, 0, 123, 94.5),
+    ...usage('viewHistory', 3, 10),
+    ...usage('open:private-target', 100, 50),
+  ]
+  ranking.dataByProfile.push(business, {
+    typeTravelUsage: [...usage('newFolder', 61, 50), ...usage('showSidebar', 5, 0)],
+  })
+  writeFileSync(name, JSON.stringify(ranking))
+}
+
 export function addRecentSwitches(root: string) {
   const name = join(root, 'StorableCommandBarAdditionalRanking.json')
   const ranking = JSON.parse(readFileSync(name, 'utf8'))

@@ -28,6 +28,7 @@ import {
   addWebsiteIcons,
   addTabVisits,
   addRecentSwitches,
+  addActionUsage,
   addDocumentFixture,
   multipleLayouts,
   contentLayouts,
@@ -37,7 +38,7 @@ import {
   arcAddon,
 } from '../arcSwitch'
 import { garden, base } from '../chromiumHistory'
-import { readLayout } from '../../src/main/arcSwitch/layout'
+import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
@@ -104,6 +105,116 @@ function fixture(t: TestContext, extra = 0) {
   }
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
+
+test('Switch previews action totals only and commits the selected Profiles independently of URL choices', (t) => {
+  const { root, hash, read, choice, home, store, lib } = fixture(t)
+  addActionUsage(root)
+  const before = hash()
+  const plan = read()
+  const [personal, work] = plan.profiles
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.actionUsage),
+    [2, 2],
+  )
+  assert.ok(plan.preview.defaults.includes('actionUsage'))
+  assert.ok(!JSON.stringify(plan.preview).includes('private-target'))
+  assert.ok(!JSON.stringify(plan.preview).includes(String(base + 94500)))
+  const options = {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: [personal.id, work.id],
+    archiveTargets: undefined,
+  }
+  const skip = prepareSwitch(plan, { ...options, categories: ['commands'] })
+  assert.equal(skip.actions.size, 0)
+  assert.equal(skip.choices.size, 1)
+  assert.equal(skip.report.counts.actionUsage, undefined)
+  const selected = prepareSwitch(plan, { ...options, profiles: [work.id], categories: ['actionUsage'] })
+  assert.deepEqual([...selected.actions.keys()], [work.id])
+  assert.equal(selected.report.counts.actionUsage, 2)
+  const bundle = prepareSwitch(plan, { ...options, categories: ['actionUsage'] })
+  assert.equal(bundle.choices.size, 0)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  const report = tx.finish()
+  assert.equal(report.counts.actionUsage, 4)
+  assert.ok(!JSON.stringify(report).includes(String(base + 94500)))
+  const mine = lib.commandMemory(personal.id, 'field', base + 200000)
+  assert.equal(mine.choice, undefined)
+  assert.deepEqual(mine.usage, { downloads: 37, history: 3 })
+  assert.ok(mine.activity.downloads > mine.activity.history)
+  assert.deepEqual(lib.commandMemory(work.id, '').usage, { newFolder: 61, sidebar: 5 })
+  assert.deepEqual(lib.history(personal.id), [])
+  assert.deepEqual(before, hash())
+  lib.removeHistory(personal.id, undefined, base + 100000)
+  assert.deepEqual(lib.commandMemory(personal.id, '').usage, { history: 3 })
+  lib.clearProfile(work.id)
+  assert.deepEqual(lib.commandMemory(work.id, '').usage, {})
+})
+
+test('incomplete action records fail before the switch publishes a new Profile', async (t) => {
+  const { root, read, choice, home, store, lib } = fixture(t)
+  addActionUsage(root)
+  const plan = read()
+  const id = plan.profiles[0].id
+  const make = () =>
+    prepareSwitch(plan, {
+      ...choice,
+      ticket: plan.preview.ticket,
+      profiles: [id],
+      archiveTargets: undefined,
+      categories: ['actionUsage'],
+    })
+  const bundle = make()
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  bundle.actions.set(id, bundle.actions.get(id)!.slice(1))
+  assert.throws(() => tx.finish(), /Command Bar/)
+  await tx.cancel()
+  assert.deepEqual(lib.commandMemory(id, '').usage, {})
+  assert.ok(!store.data.profiles.some((p) => p.id === id))
+  assert.equal(readReport(lib, store.data), undefined)
+
+  const failed = new SwitchTransaction(home, store, lib, make())
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('Storage unavailable')
+  }
+  assert.throws(() => failed.finish(), /Storage unavailable/)
+  store.publishSwitch = publish
+  assert.deepEqual(lib.commandMemory(id, '').usage, { downloads: 37, history: 3 })
+  await failed.cancel()
+  assert.deepEqual(lib.commandMemory(id, '').usage, {})
+  assert.ok(!store.data.profiles.some((p) => p.id === id))
+  assert.equal(readReport(lib, store.data), undefined)
+})
+
+test('Arc menu aliases work in shortcuts as well as action history', () => {
+  const override = (keyEquivalent: string) => ({
+    shortcut: { deviceIndependentModifierFlags: 0x140000, keyEquivalent },
+    priority: 'overrideWebView',
+  })
+  const prefs = readShortcuts({
+    userOverrides: {
+      showSidebar: override('b'),
+      toggleDeveloperMode: override('l'),
+      copyCurrentURLMarkdown: override('m'),
+      capturePrettyScreenshot: override('p'),
+      unknown: override('z'),
+    },
+  })
+  assert.deepEqual(prefs.shortcuts, {
+    sidebar: 'Mod+Ctrl+B',
+    devMode: 'Mod+Ctrl+L',
+    markdown: 'Mod+Ctrl+M',
+    portrait: 'Mod+Ctrl+P',
+  })
+  assert.deepEqual(prefs.priorities, {
+    sidebar: 'browser',
+    devMode: 'browser',
+    markdown: 'browser',
+    portrait: 'browser',
+  })
+  assert.equal(prefs.skipped, 1)
+})
 
 test('recent switches resolve current Profile tabs and Split panes without loading or archiving a page', (t) => {
   const { root, read, choice, temp } = fixture(t)

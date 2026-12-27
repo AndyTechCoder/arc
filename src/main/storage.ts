@@ -21,8 +21,8 @@ import { SidebarChunks } from './sidebarChunks'
 import { SidebarValidation } from './sidebarValidation'
 import { SidebarBackups } from './backups'
 import { join } from 'node:path'
-import { commandLimit, queryHash, type CommandChoice } from './commandChoices'
-import { actionHistory, prepareActions, recordAction } from './actionHistory'
+import { commandLimit, queryHash, type ActionUsage, type CommandChoice } from './commandChoices'
+import { actionHistory, prepareActions, recordAction, stageActions } from './actionHistory'
 import { DatabaseSync } from 'node:sqlite'
 import { enablePatches, type Patch } from 'immer'
 import { applyWorkspacePatches } from '../shared/archivePatches'
@@ -403,7 +403,7 @@ export class LibraryDB {
 
   // Keep local picks ahead of imported ones even when an Arc clock is
   // newer. Duplicate mappings and repeats must not evict a local entry.
-  importChoices(groups: Map<ID, CommandChoice[]>) {
+  importChoices(groups: Map<ID, CommandChoice[]>, actions?: ReadonlyMap<ID, ActionUsage[]>) {
     const count = this.db.prepare('SELECT COUNT(*) AS n FROM picks WHERE profile=?')
     const insert = this.db.prepare(
       'INSERT OR IGNORE INTO picks(profile,queryHash,choice,touched) VALUES(?,?,?,?)',
@@ -411,6 +411,7 @@ export class LibraryDB {
     let added = 0
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      if (actions?.size) stageActions(this.db, actions)
       for (const [profile, choices] of groups) {
         let left = commandLimit - Number(count.get(profile)?.n)
         for (const pick of choices.toSorted((a, b) => b.touched - a.touched)) {

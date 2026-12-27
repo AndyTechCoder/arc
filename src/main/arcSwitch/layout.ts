@@ -10,6 +10,7 @@ import type { Preferences } from '../../shared/types'
 import { MIN_WIDTH, MAX_WIDTH } from '../../shared/sidebar'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import { label } from './files'
+import { menuCommand } from './menuCommands'
 
 export function arcMillis(value: unknown, now = Date.now()) {
   const v = unwrap(value)
@@ -182,70 +183,6 @@ export function readLayout(source: Dict) {
   return { ...(windows[0] ?? windowData({})), count: regular.length, windows }
 }
 
-const shortcuts = new Map(
-  Object.entries({
-    newBlankWindow: 'blank',
-    newIncognitoWindow: 'incognito',
-    archiveTab: 'close',
-    reopenClosedTab: 'reopen',
-    reopenLastClosedTab: 'reopen',
-    pinTab: 'pin',
-    duplicateCurrentTab: 'duplicate',
-    renameCurrentTab: 'rename',
-    resetTab: 'reset',
-    resetCurrentTab: 'reset',
-    replacePinnedTab: 'replacePin',
-    addressBar: 'location',
-    typeTravel: 'location',
-    toggleSidebar: 'sidebar',
-    toggleToolbar: 'toolbar',
-    focusNextSpace: 'nextSpace',
-    focusPreviousSpace: 'previousSpace',
-    goBack: 'back',
-    goForward: 'forward',
-    goBack_Alternate: 'alternate:back',
-    goForward_Alternate: 'alternate:forward',
-    reloadPage: 'reload',
-    forceReloadPage: 'forceReload',
-    stopLoading: 'stop',
-    findPrevious: 'findPrev',
-    findAndReplace: 'findReplace',
-    copyCurrentURL: 'copy',
-    viewArchive: 'archive',
-    viewHistory: 'history',
-    viewDownloads: 'downloads',
-    viewLibrary: 'library',
-    viewPreferences: 'settings',
-    developerTools: 'devtools',
-    inspectElements: 'inspect',
-    viewSource: 'source',
-    printPage: 'print',
-    savePageAs: 'save',
-    capturePage: 'capture',
-    captureFullPage: 'captureFull',
-    addSplitView: 'split',
-    removeSplitView: 'removePane',
-    showLittleArc: 'little',
-    newNoteInSplitView: 'noteSplit',
-    pasteAndMatchStyle: 'pasteMatch',
-    javaScriptConsole: 'console',
-    networkInspector: 'network',
-    openSpaceManager: 'manageSpaces',
-    selectNextTab: 'nextTab',
-    selectPreviousTab: 'previousTab',
-    cycleTabForward: 'cycleForward',
-    cycleTabBackward: 'cycleBackward',
-    expandAllFolders: 'expandFolders',
-    collapseAllFolders: 'collapseFolders',
-    switchToNextWindowPane: 'focusNextPane',
-    switchToPreviousWindowPane: 'focusPreviousPane',
-    useSelectionForFind: 'findSelection',
-    separateTabFromSplitView: 'separate',
-    revealTabInSidebar: 'reveal',
-    developerTools_Alternate: 'alternate:devtools',
-    openExtensionsPicker: 'openExtensions',
-  }),
-)
 const keys = new Map(
   Object.entries({
     ' ': 'Space',
@@ -293,8 +230,7 @@ function stroke(row: Dict) {
 
 function actionID(raw: unknown) {
   const rawID = string(raw) || name(dict(raw).identifier ?? raw)
-  const numbered = rawID.replace(/^(item|space)([1-9])$/, '$1:$2')
-  const id = shortcuts.get(rawID) ?? numbered
+  const id = menuCommand(rawID)
   return shortcutIndex.has(id) && !['littleGlobal', 'globalLittle'].includes(id) ? id : undefined
 }
 export function readShortcuts(root: Dict) {

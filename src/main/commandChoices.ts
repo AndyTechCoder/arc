@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
 import { webURL } from '../shared/urls'
+import { commandsById } from '../shared/commands'
+import { directoryName } from './arcSwitch/files'
+import { menuCommand } from './arcSwitch/menuCommands'
 
 export const commandLimit = 2048
 export function queryHash(query: string) {
@@ -11,10 +14,16 @@ export interface CommandChoice {
   url: string
   touched: number
 }
+export interface ActionUsage {
+  id: string
+  uses: number
+  times: number[]
+}
 export interface CommandSource {
   name: string
   choices: CommandChoice[]
   switches?: Map<string, number[]>
+  actions?: ActionUsage[]
 }
 export interface CommandPlan {
   sources: CommandSource[]
@@ -53,6 +62,32 @@ function profileName(key: unknown) {
   return undefined
 }
 
+// A display label may be shortened or supplied by the user in the standalone
+// picker. Assigning activity automatically needs the full, exact directory.
+function rankingOwner(key: unknown) {
+  if (typeof key === 'string') return directoryName(key) ? key : undefined
+  const raw = object(key)
+  if (Object.hasOwn(raw, 'default'))
+    return raw.default === true &&
+      !Object.hasOwn(raw, 'custom') &&
+      !Object.hasOwn(raw, 'directoryBasename')
+      ? 'Default'
+      : undefined
+  const custom = object(raw.custom)
+  const names = [
+    raw.directoryBasename,
+    custom.directoryBasename,
+    object(custom._0).directoryBasename,
+  ].filter((n) => n !== undefined)
+  const [name] = names
+  return names.length === 1 &&
+    typeof name === 'string' &&
+    directoryName(name) &&
+    !(name === 'Default' && Object.hasOwn(raw, 'custom'))
+    ? name
+    : undefined
+}
+
 // A pick can only promote a web address already offered for this query.
 // Never translate a stored action, search string, file path or tab identity.
 function address(raw: unknown) {
@@ -71,6 +106,66 @@ function address(raw: unknown) {
   if (typeof url !== 'string' || /[\\\s\x00-\x1f]/.test(url) || url.length > 2048) return
   const href = webURL(url)?.href
   return href && href.length <= 2048 ? href : undefined
+}
+
+function recentTimes(elements: unknown[], now: number) {
+  const times = new Set<number>()
+  for (const seconds of elements) {
+    if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue
+    const time = Math.round((seconds + 978307200) * 1000)
+    if (time <= now) times.add(time)
+  }
+  return [...times].sort((a, b) => a - b)
+}
+
+// Arc's typeTravel dedup keys can also describe a particular folder,
+// extension or document. Keep only a fixed command from our own catalog.
+// No source text, target, URL or shortcut binding belongs in these rows.
+function actionUsage(raw: unknown, now: number) {
+  const actions = new Map<string, ActionUsage>()
+  const repeated = new Set<string>()
+  let skipped = 0,
+    examined = 0
+  for (const [key, record] of entries(raw)) {
+    if (++examined > 8192) {
+      skipped++
+      break
+    }
+    const candidate = object(key)
+    const payload = object(candidate.typeTravel)
+    const command = payload._0
+    const id = typeof command === 'string' && command.length <= 128 ? menuCommand(command) : ''
+    const { frequency, executed } = object(record)
+    const elements = object(executed).elements
+    if (
+      Object.keys(candidate).length !== 1 ||
+      Object.keys(payload).length !== 1 ||
+      !commandsById.has(id) ||
+      repeated.has(id) ||
+      typeof frequency !== 'number' ||
+      !Number.isSafeInteger(frequency) ||
+      frequency < 1 ||
+      frequency > 0x7fffffff ||
+      !Array.isArray(elements) ||
+      elements.length > 100
+    ) {
+      skipped++
+      continue
+    }
+    const times = recentTimes(elements, now).slice(-15)
+    if (!times.length || times.length > frequency) {
+      skipped++
+      continue
+    }
+    // Never inflate a count when two source IDs map to the same action.
+    if (actions.delete(id)) {
+      repeated.add(id)
+      skipped += 2
+      continue
+    }
+    actions.set(id, { id, uses: frequency, times })
+  }
+  return { entries: [...actions.values()], skipped }
 }
 
 // The guided switch has a current sidebar to resolve these IDs against.
@@ -97,13 +192,8 @@ function recentSwitches(value: unknown, now: number) {
       repeated.add(tab)
       continue
     }
-    const times = new Set<number>()
-    for (const seconds of elements) {
-      if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) continue
-      const time = Math.round((seconds + 978307200) * 1000)
-      if (time <= now) times.add(time)
-    }
-    if (times.size) switches.set(tab, [...times].sort((a, b) => b - a).slice(0, 10))
+    const times = recentTimes(elements, now)
+    if (times.length) switches.set(tab, times.slice(-10).reverse())
   }
   return switches
 }
@@ -111,15 +201,28 @@ function recentSwitches(value: unknown, now: number) {
 export function readCommandChoices(
   text: string,
   now = Date.now(),
-  { switches = false } = {},
+  { switches = false, actions = false } = {},
 ): CommandPlan {
   const root = object(JSON.parse(text.replace(/^\uFEFF/, '')))
-  if (root.version !== undefined && root.version !== 1)
+  if (root.version !== undefined && root.version !== 1 && root.version !== 2)
     throw Error('Unrecognized Arc ranking file version.')
   const sources: CommandSource[] = []
   let skipped = 0
+  const guided = switches || actions
+  const seen = new Set<string>()
+  const repeated = new Set<string>()
   for (const [key, group] of entries(root.dataByProfile)) {
-    if (!profileName(key) && !Object.hasOwn(object(key), 'custom')) continue
+    const directory = guided ? rankingOwner(key) : profileName(key)
+    if (guided) {
+      // Even an empty or unsupported group with the same directory makes
+      // automatic assignment ambiguous. Count the key before reading rows.
+      if (!directory || seen.has(directory)) {
+        if (directory) repeated.add(directory)
+        skipped++
+        continue
+      }
+      seen.add(directory)
+    } else if (!directory && !Object.hasOwn(object(key), 'custom')) continue
     const profile = object(group)
     const byHash = new Map<string, CommandChoice>()
     for (const [query, pick] of entries(profile.queriesToSelectedArchetype)) {
@@ -140,12 +243,10 @@ export function readCommandChoices(
       if (old) skipped++
       if (!old || old.touched < touched) byHash.set(hash, { hash, url, touched })
     }
-    const directory = profileName(key)
-    const recent =
-      switches && directory && !(object(key).custom && object(key).default)
-        ? recentSwitches(profile.recentlySwitchedToTabs, now)
-        : undefined
-    if (!byHash.size && !recent?.size) continue
+    const recent = switches ? recentSwitches(profile.recentlySwitchedToTabs, now) : undefined
+    const usage = actions ? actionUsage(profile.typeTravelUsage, now) : undefined
+    skipped += usage?.skipped ?? 0
+    if (!byHash.size && !recent?.size && !usage?.entries.length) continue
     const name = directory ?? 'Unnamed Profile ' + (sources.length + 1)
     const choices = [...byHash.values()].sort((a, b) => b.touched - a.touched)
     skipped += Math.max(0, choices.length - commandLimit)
@@ -153,19 +254,10 @@ export function readCommandChoices(
       name,
       choices: choices.slice(0, commandLimit),
       ...(recent?.size ? { switches: recent } : {}),
+      ...(usage?.entries.length && { actions: usage.entries }),
     })
   }
-  // Duplicate Profile entries give conflicting provenance for recent tabs.
-  if (switches) {
-    const seen = new Map<string, CommandSource>()
-    for (const source of sources) {
-      const earlier = seen.get(source.name)
-      if (earlier) {
-        delete earlier.switches
-        delete source.switches
-      } else seen.set(source.name, source)
-    }
-  }
-  if (!sources.length) throw Error('This file has no supported Command Bar choices.')
-  return { sources, skipped }
+  const unique = sources.filter((s) => !repeated.has(s.name))
+  if (!unique.length) throw Error('This file has no supported Command Bar choices.')
+  return { sources: unique, skipped: skipped + sources.length - unique.length }
 }

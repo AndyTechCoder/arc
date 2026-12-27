@@ -22,13 +22,14 @@ import {
   writeArcFolder,
   addTabVisits,
   addRecentSwitches,
+  addActionUsage,
   addCalendarFixture,
   pixel,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, pick } from './nativeMenu'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
   await d.app.evaluate(({ dialog }, root) => {
@@ -2611,4 +2612,59 @@ test('a plain Arc Space keeps its unblended color from the switch preview throug
   expect(await card.evaluate(texture)).toEqual(sand)
   await d.snap(info.outputPath('spaces-sand-card.png'))
   expect(await readFile(file, 'utf8')).toBe(original)
+})
+
+test('command usage from Arc ranks Actions after restart without running commands or importing web choices', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Action memory')
+  writeArcFolder(root)
+  addActionUsage(root)
+  const file = join(root, 'StorableCommandBarAdditionalRanking.json')
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const actions = dialog.getByRole('checkbox', { name: /Command Bar actions/ })
+  const choices = dialog.getByRole('checkbox', { name: /Command Bar choices/ })
+  await expect(actions).toBeChecked()
+  await choices.click()
+  await expect(choices).not.toBeChecked()
+  await expect(actions).toBeChecked()
+  await expect(dialog).not.toContainText('private-target')
+  await d.snap(info.outputPath('switch-actions.png'))
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  const [home, work] = data.profiles
+  const memory = (profileId: string) =>
+    d.page.evaluate(
+      (profileId) => window.arc.request('commandMemory', { profileId, query: 'field' }),
+      profileId,
+    )
+  expect((await memory(home.id)).usage).toEqual({ downloads: 37, history: 3 })
+  expect((await memory(work.id)).usage).toEqual({ newFolder: 61, sidebar: 5 })
+  expect((await memory(home.id)).choice).toBeUndefined()
+  await d.restart()
+  const showActions = async (space: string, top: string) => {
+    await d.page.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await d.page.keyboard.press(mod + '+t')
+    await d.page.locator('.command input').press('Tab')
+    await expect(d.page.locator('.command .scope')).toHaveText('Actions')
+    await expect(d.page.locator('.result.selected strong').first()).toHaveText(top)
+    await d.snap(info.outputPath('actions-' + space + '.png'))
+    await d.page.keyboard.press('Escape')
+    await expect(d.page.locator('.command .scope')).toHaveCount(0)
+    await d.page.locator('.command input').press('Escape')
+    await expect(d.page.locator('.command input')).toHaveCount(0)
+  }
+  await showActions('Fieldwork', 'View Downloads')
+  await showActions('Client work', 'New Folder…')
+  expect((await d.snapshot()).spaces.map((s) => s.pinned)).toEqual(data.spaces.map((s) => s.pinned))
+  expect(await readFile(file)).toEqual(before)
 })

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { commandsById } from '../shared/commands'
+import type { ActionUsage } from './commandChoices'
 
 // Keep the existing actionUsage table readable by older versions. A
 // cascading child of each counter holds only its most recent 15 times.
@@ -22,6 +23,27 @@ function times(value: unknown) {
     // Older counters are still usable without their recent times.
   }
   return []
+}
+
+// The switch owns new Profile IDs. Treat an existing counter as a
+// conflict and roll back the batch instead of blending two owners.
+export function stageActions(db: DatabaseSync, actions: ReadonlyMap<string, ActionUsage[]>) {
+  const count = db.prepare('INSERT INTO actionUsage(profile,id,uses,touched) VALUES(?,?,?,?)')
+  const history = db.prepare('INSERT INTO actionTimes VALUES(?,?,?)')
+  for (const [profile, rows] of actions) {
+    for (const { id, uses, times } of rows) {
+      if (
+        !commandsById.has(id) ||
+        !Number.isSafeInteger(uses) ||
+        !times.length ||
+        times.length > Math.min(15, uses) ||
+        times.some((t, i) => !Number.isSafeInteger(t) || t <= (times[i - 1] ?? 0))
+      )
+        throw Error('Invalid Command Bar activity.')
+      count.run(profile, id, uses, times.at(-1)!)
+      history.run(profile, id, JSON.stringify(times))
+    }
+  }
 }
 
 export function recordAction(db: DatabaseSync, profile: string, choice: string, now: number) {

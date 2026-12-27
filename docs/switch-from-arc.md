@@ -51,7 +51,9 @@ Expand **Arc preferences to apply** to see the last Library page, the sources un
 
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.
 
-**Recent tab switches** appears when Arc’s current sidebar and Command Bar data identify the same tabs in a Profile. It keeps recent tabs in order and helps the Command Bar pick between similar matches. A Split counts as one tab. Today tabs get a full auto-archive interval from the time of the switch. **Command Bar choices** independently brings over saved choices of web addresses. Neither option opens a page on its own. Control-Tab shows tabs you open in this window, including background tabs.
+**Recent tab switches** appears when Arc’s current sidebar and Command Bar data identify the same tabs in a Profile. It keeps recent tabs in order and helps the Command Bar pick between similar matches. A Split counts as one tab. Today tabs get a full auto-archive interval from the time of the switch. Control-Tab shows tabs you open in this window, including background tabs.
+
+Choose **Command Bar choices** for web addresses and **Command Bar actions** for frequently used commands. Either can be switched off independently. The second keeps the count and up to 15 recent times for each recognized command. After the switch, press ⌘T and then Tab to see **Actions** in that Profile. Commands only run when you select one. The switch leaves out ambiguous Profiles and commands that specify a private target.
 
 You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. If the browser quits during cleanup, the next launch finishes it. The final save is a single step and cannot be cancelled.
 
