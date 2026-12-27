@@ -406,75 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify View Source in Mac windows with extension access and measure the three sidebar labels
+      - name: Check typed application links and native sidebar text at both scales
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node <<'SAMPLE'
-          const fs = require('fs')
-          const file = 'tests/e2e/sidebarDetails.spec.ts'
-          const src = fs.readFileSync(file, 'utf8')
-          const mark = "    await sampleSidebarLabels(p, info)"
-          const probe = `
-              if (!info.repeatEachIndex) {
-                test.setTimeout(180000)
-                for (let sheet=0;sheet<50;sheet++){
-                  await p.evaluate((sheet)=>{
-                    const grid=document.createElement('div')
-                    grid.id='fine-samples'
-                    grid.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:10000;display:grid;grid-template-columns:repeat(4,263px);grid-auto-rows:72px;align-content:start;background:#474747'
-                    const labels=['.new-tab-label','.space-name','.build-message'].map((selector,j)=>{
-                      const live=document.querySelector<HTMLElement>('.sidebar '+selector)!
-                      const style=getComputedStyle(live)
-                      const a=document.createElement('div')
-                      const b=live.getBoundingClientRect()
-                      a.textContent=live.textContent
-                      a.style.cssText='display:flex;align-items:center;justify-content:start;line-height:24px;width:263px;height:24px;white-space:nowrap;overflow:hidden;text-align:left;box-sizing:border-box;'
-                      for(const prop of ['color','font-family','font-size','-webkit-text-stroke-width','-webkit-font-smoothing','font-feature-settings'])a.style.setProperty(prop,style.getPropertyValue(prop))
-                      if(j===2){
-                        a.style.justifyContent='center'
-                        a.style.background='#59565e'
-                      }
-                      return {a, origin:b.x+parseFloat(style.paddingLeft)}
-                    })
-                    for(let i=0;i<40;i++) {
-                      const j=i+(sheet%2)*40
-                      const col=j%10, row=Math.floor(j/10)
-                      const x=Math.floor(sheet/2)%5, y=Math.floor(sheet/10)
-                      const cell=document.createElement('div')
-                      for(let k=0;k<3;k++){
-                        const {a,origin}=labels[k]
-                        const sample=a.cloneNode(true) as HTMLDivElement
-                        const weight=[410,586,407][k]+row*[3,4,3][k]
-                        const track=[-.0065,-.014,-.007][k]+col*[.0005,.0006,.0005][k]
-                        const offset=(x-2)*.0625+[-.125,0,.5][k]
-                        sample.style.letterSpacing=track+'em'
-                        sample.style.fontWeight=String(weight)
-                        if(k===2){
-                          sample.style.paddingLeft=15+offset+'px'
-                          sample.style.paddingRight=17-offset+'px'
-                          sample.style.wordSpacing=(.05+y*.075)+'px'
-                        } else {
-                          sample.style.paddingLeft=origin+offset+'px'
-                          if(k===0) sample.style.wordSpacing=(y-2)*.075+'px'
-                          if(k===1) sample.style.setProperty('-webkit-text-stroke-width',y*.01+'px')
-                        }
-                        cell.append(sample)
-                      }
-                      grid.append(cell)
-                    }
-                    document.body.append(grid)
-                  },sheet)
-                  await p.screenshot({path:info.outputPath('sidebar-fine-'+sheet+'.png'),clip:{x:0,y:0,width:1052,height:720}})
-                  await p.evaluate(()=>document.getElementById('fine-samples')?.remove())
-                }
-              }
-          `
-          if(!src.includes(mark))throw Error('Missing capture point')
-          fs.writeFileSync(file,src.replace(mark,probe))
-          SAMPLE
-          node_modules/.bin/playwright test viewSource.spec.ts extensionNavigation.spec.ts extensionTabAccess.spec.ts sidebarDetails.spec.ts little.spec.ts pageMenu.spec.ts -g 'the last Space fills|viewSource.spec.ts|source viewer|Viewing source|View Source|native page menus' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test sidebarDetails.spec.ts externalLinks.spec.ts protocolHandlers.spec.ts -g 'the narrow sidebar|the last Space fills|typed app address|Unrecognized app addresses|typed web protocol' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

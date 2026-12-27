@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 
 const first = 'mailto:hello@example.test?subject=Rome'
 const second = 'mailto:store@example.test?subject=Rome'
@@ -252,4 +252,78 @@ test('keyboard activation supports email links and no receiver leaves the origin
   await expect(card).toHaveCount(0)
   await expect(d.page.locator('.today .tab')).toHaveCount(1)
   expect(await opened(d)).toEqual([])
+})
+
+test('The Command Bar confirms a typed app address once and preserves the page on cancellation or a changed app', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  await d.app.evaluate(({ dialog }) => {
+    const state = (globalThis as typeof globalThis & { testApps: Apps }).testApps
+    state.names['todoist:'] = 'Todoist'
+    const questions: Electron.MessageBoxOptions[] = []
+    Object.assign(globalThis, { questions })
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const options = args.at(-1) as Electron.MessageBoxOptions
+      questions.push(options)
+      if (questions.length === 2) state.names['mailto:'] = 'Another App'
+      return { response: questions.length === 1 ? 0 : 1, checkboxChecked: false }
+    }
+  })
+  const questions = () => d.app.evaluate(() =>
+    (globalThis as typeof globalThis & { questions: Electron.MessageBoxOptions[] }).questions)
+  const p = d.page
+  const before = await d.snapshot()
+  const input = p.locator('.command input')
+  const rows = p.locator('.command').getByRole('option')
+  await d.guestKey('L',[primary])
+  await input.fill(first)
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('Open email link')
+  await expect(rows.first()).not.toContainText('hello@example.test')
+  await d.snap(info.outputPath('typed-app-link.png'))
+  await input.press('Enter')
+  await expect.poll(questions).toMatchObject([{ message:'Open Mail?', buttons:['Cancel','Open'], defaultId:0, cancelId:0 }])
+  await expect(input).toHaveValue(first)
+  expect(await opened(d)).toEqual([])
+  await input.press('Shift+Enter')
+  await expect(p.locator('.toast')).toContainText('The default app changed')
+  expect(await opened(d)).toEqual([])
+  await input.press('Enter')
+  await expect.poll(() => opened(d)).toEqual([first])
+  await expect(input).toHaveCount(0)
+  expect((await questions()).at(-1)?.message).toBe('Open Another App?')
+  expect(JSON.stringify(await questions())).not.toContain('hello@example.test')
+  await d.ready('Hotel de Russie')
+  await d.open('todoist://')
+  await expect.poll(() => opened(d)).toEqual([first,'todoist://'])
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+  const profileId = before.spaces[0].profileId
+  const memory = await p.evaluate(({profileId,query}) => window.arc.request('commandMemory',{profileId,query}), {profileId,query:first})
+  expect(memory?.choice).toBeUndefined()
+  expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
+})
+
+test('Unrecognized app addresses, attachments and absent handlers stay local on Return and Shift Return', async ({
+  desktop: d,
+}) => {
+  await start(d)
+  const before = await d.snapshot()
+  const input = d.page.locator('.command input')
+  await d.page.locator('.side-row.new-tab').click()
+  for (const url of ['unregistered://example','mailto:local@example.test?attach=file:///tmp/note','web+maps:unknown','ssh://user@example.test']) {
+    await input.fill(url)
+    await expect(d.page.locator('.command').getByRole('option')).toContainText('This link can’t be opened')
+    await input.press('Enter')
+    await expect(input).toHaveValue(url)
+    await input.press('Shift+Enter')
+    await expect(input).toHaveValue(url)
+  }
+  await input.fill('facetime:+12125551234')
+  await input.press('Enter')
+  await expect(d.page.locator('.toast')).toContainText('No app is set to open facetime links.')
+  await input.press('Escape')
+  expect(await opened(d)).toEqual([])
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
 })

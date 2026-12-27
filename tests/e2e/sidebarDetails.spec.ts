@@ -210,8 +210,8 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
             return (parseFloat(style.letterSpacing) || 0) / parseFloat(style.fontSize)
           }),
         )
-        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.017 : -0.005, 4)
-        expect(tracking[1]).toBeCloseTo(-0.005, 4)
+        expect(tracking[0]).toBeCloseTo(scale === 1 ? -0.0086 : -0.005, 4)
+        expect(tracking[1]).toBeCloseTo(scale === 1 ? -0.0045 : -0.005, 4)
         expect(tracking[2]).toBeCloseTo(scale === 1 ? 0.0015 : -0.005, 4)
         await expect(row.locator('.row-title')).toHaveCSS('text-indent', scale === 1 ? '-0.25px' : '0px')
       }

@@ -298,6 +298,10 @@ The receiving code does not publish browsing activity to other devices. Apple co
 
 ### Links to other apps
 
+When you type a link into the Command Bar, a regular browser window first checks the current Profile for a web handler. If one is selected, the address goes to that site as an ordinary visit, which may appear in History. Otherwise a supported desktop app needs a separate confirmation every time, including in Little Arc and Incognito. Check the link before choosing **Open**. If the default app name changes while the question is open, the browser cancels the request.
+
+The Command Bar recognizes common communications and music links, registered web protocols, Todoist and addresses that begin with an app name followed by `://`. It keeps these links out of default search and suggestion requests and records no Command Bar choice for them. Unknown apps and unsafe addresses stay in the browser. App links typed into a specific search or extension keyword field are input to that provider.
+
 A click can open email, phone, text message, FaceTime, Spotify, Apple Music or iTunes Store links. **Open** passes the complete address to the default app once. The address can include recipients, a draft and other private details. The other app may handle the request immediately. **Cancel** or Escape keeps the link in the browser.
 
 **Always open** is available for a direct link from HTTPS or a local development site. The Profile remembers the site's origin, link type and receiving app's display name. It does not save the message in the permission. The browser asks again if the handler name changes. A button or a link rewritten by a page requires a separate confirmation. An Incognito choice ends with its window.

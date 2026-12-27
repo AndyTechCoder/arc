@@ -4,7 +4,7 @@ import { maxEnabled } from '../../shared/max'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowRight, Calculator, Globe, Info, Puzzle, Search, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, X } from 'lucide-react'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -86,6 +86,7 @@ function ResultIcon({
       <Globe size={size} />
     )
   if (r.kind === 'folder') return <FolderIcon size={size + 2} />
+  if (r.kind === 'protocol') return r.target ? <ArrowUpRight size={size} /> : <Info size={size} />
   if (r.kind === 'answer') return <Calculator size={size} />
   if (r.kind === 'extension' || r.kind === 'keyword')
     return r.item.icon ? (

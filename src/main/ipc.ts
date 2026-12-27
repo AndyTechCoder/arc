@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { openTypedLink } from './appLinks'
 import { cancelSignIn } from './signInSheet'
 import { appIconFile, appIcons } from '../shared/appIcons'
 import { answerPermission } from './permissionPrompts'
@@ -589,6 +590,7 @@ export function serveIPC(
       return clipboard.readText()
     },
     openExternal: openProtocol,
+    openTypedLink,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     siteSearchHistory: async (ctx, { profileId, id, template }) => {

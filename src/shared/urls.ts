@@ -1,3 +1,4 @@
+import { appAddress } from './appLinks'
 import { webURL } from './webURL'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { fileHint, localFile } from './localFile'
@@ -109,7 +110,7 @@ export function sameSite(a: string, b: string) {
 }
 
 const reservedScheme =
-  /^(?:javascript|vbscript|file|arc-file|data|blob|chrome|arc|about|view-source|devtools|https?):/i
+  /^(?:javascript|vbscript|file|arc-file|data|blob|chrome|chrome-extension|chrome-untrusted|arc|about|view-source|devtools|https?):/i
 
 // Classify before constructing a search. A bare port is not a scheme, and
 // pasted script/data URLs must never execute in either the shell or the guest.
@@ -122,7 +123,7 @@ export function asAddress(input: string): string | null {
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
   const absolute = webURL(value) ?? sourceURL(value)
   if (absolute) return absolute.href
-  if (reservedScheme.test(value)) return null
+  if (reservedScheme.test(value) || appAddress(value)) return null
   const [rawHost] = value.split(/[/?#]/, 1)
   if (!rawHost || /[\s@\\]/.test(rawHost)) return null
   // IDNA recognizes three other full stops. Use the same boundaries
@@ -221,7 +222,7 @@ export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   if (!site) {
     const address = asAddress(query)
     if (address) return address
-    if (reservedScheme.test(query)) return null
+    if (reservedScheme.test(query) || appAddress(query)) return null
   }
   return searchURL(query, profile, site)
 }

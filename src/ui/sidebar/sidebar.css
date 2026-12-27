@@ -1324,10 +1324,10 @@
    heading and tab label need different tracking at this density. */
 @media (resolution < 1.5dppx) {
   .mac .space-name {
-    font-weight: 610;
-    letter-spacing: -0.0112em;
-    -webkit-text-stroke-width: 0;
-    padding-inline: 5px 6px;
+    font-weight: 606;
+    letter-spacing: -0.0086em;
+    -webkit-text-stroke-width: 0.01px;
+    padding-inline: 5.0625px 5.9375px;
   }
   .mac .side-row.tab:not(.developer) {
     font-weight: 380;
@@ -1340,10 +1340,11 @@
   }
   .mac .side-row.new-tab {
     font-weight: 422;
-    letter-spacing: -0.004em;
+    letter-spacing: -0.0045em;
   }
   .mac .new-tab-label {
     text-indent: -0.125px;
+    word-spacing: 0.075px;
   }
 }
 .space-heading.collapsed.showing-pin .space-name {
@@ -2868,10 +2869,10 @@
   .mac .build-message {
     /* At 1x, center the ink on the whole pixel just left of the
        fractional midpoint of the 247pt capsule. */
-    font-weight: 425;
-    letter-spacing: -0.005em;
-    word-spacing: 0.2px;
-    padding-inline: 7.5px 8.5px;
+    font-weight: 413;
+    letter-spacing: -0.0025em;
+    word-spacing: 0.05px;
+    padding-inline: 7.625px 8.375px;
   }
 }
 .build-offer.open .build-message {

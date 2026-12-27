@@ -2636,3 +2636,7 @@ An active source tab reopens directly. Chromium keeps live Back and Forward work
 ### 0.54.0 · Mail preview text and leaf
 
 At 2×, [the empty Gmail Favorite](https://github.com/crabrowser/cra/blob/main/docs/screenshots/arc-gmail-preview-empty.png) wraps onto a separate line for the leaf. The Mac check now places the first and last text pixels at x=35 and x=443 relative to the card, with the original 21-pixel ink height. The leaf uses a 16.25-point strike and sits one backing pixel left and two down. Color saturation is adjusted independently of the text.
+
+### 0.54.0 · Links typed in the Command Bar
+
+[An Arc user describes opening Todoist with a typed link](https://github.com/crabrowser/cra/issues/604). Browser-owned fields distinguish a registered web handler, a supported desktop app, an unsupported link, a hostname with a port and a search operator. The [desktop checks](../tests/e2e/externalLinks.spec.ts) replace the OS app lookup, confirmation and launch boundaries to exercise cancellation and a change of default app without starting any external process. The [web handler check](../tests/e2e/protocolHandlers.spec.ts) uses a real Profile registration and loopback server.

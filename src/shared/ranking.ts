@@ -1,3 +1,4 @@
+import { typedLink } from './typedLink'
 import { recentSearches, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
@@ -48,6 +49,7 @@ export type Result = Base &
         deletable?: boolean
       }
     | { kind: 'command'; action: Command; pasteChange?: number }
+    | { kind: 'protocol'; target: string }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | {
@@ -78,6 +80,7 @@ export function suggestionAddress(url: string, short = false) {
 }
 
 export function resultPreview(row: Result) {
+  if (row.kind === 'protocol') return
   if (row.kind === 'keyword') return row.content
   if (row.kind === 'search' && row.siteTerm) return row.siteTerm
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
@@ -607,6 +610,17 @@ export function matches(args: Query): Result[] {
   if (/^arc:\/\/share\//i.test(q)) {
     if (!isShareURL(q) || actionsOnly || mode === 'move') return []
     return [{ kind: 'address', url: q, title: displayURL(q), trailing: 'Open in Arc Rebuilt' }]
+  }
+  if (!site && !actionsOnly && mode !== 'move') {
+    const link = typedLink(profile, args.windowMode, q)
+    if (link) {
+      const target = link.target
+      if (link.type === 'unsupported')
+        return [{ kind: 'protocol', target, title: 'This link can’t be opened' }]
+      if (link.type === 'web')
+        return [{ kind: 'protocol', target, title: 'Open ' + link.label + ' link', trailing: target }]
+      return [{ kind: 'protocol', target, title: 'Open ' + link.label + ' link', trailing: 'Open App' }]
+    }
   }
   const options: Array<{ score: number; item: Result }> = []
   const add = (score: number, item: Result) => {

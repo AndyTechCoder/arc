@@ -286,3 +286,24 @@ test('incoming email with no website asks before offering a compose action and a
   } else await answerMail(d, 0)
   expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
 })
+
+test('A typed web protocol uses the current Profile handler and keeps the address out of search', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const card = await site(d)
+  await enroll(d,'web+maps')
+  await card.getByRole('button',{name:'Allow'}).click()
+  await expect(card).toHaveCount(0)
+  const address = 'web+maps:Rome%20Italy?mode=walk&units=metric'
+  const field = d.page.locator('.command input')
+  const count = await d.page.locator('.today .tab').count()
+  await d.page.locator('.side-row.new-tab').click()
+  await field.fill(address)
+  const rows = d.page.locator('.command').getByRole('option')
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText(new URL(d.url).host)
+  await field.press('Enter')
+  await expect.poll(()=>d.guest('location.href').catch(()=>undefined)).toBe(d.url+'next?open='+encodeURIComponent(address))
+  await expect(d.page.locator('.today .tab')).toHaveCount(count+1)
+})

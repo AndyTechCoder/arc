@@ -1,3 +1,5 @@
+import { handlerScheme } from './protocolNames'
+
 // Restrict OS handoff to known communications and media schemes. A
 // registration in Launch Services alone doesn't make a URL safe to open.
 const schemes = {
@@ -76,4 +78,54 @@ export function incomingEmail(text: string) {
   }
   const names = recipients.join(', ')
   return { href: target.href, recipients: names.length > 170 ? names.slice(0, 169) + '…' : names }
+}
+
+// Typing an app link is never permission to start any installed application.
+// An unrecognized protocol needs the same protection from search fallback.
+export function appAddress(text: string) {
+  const match = /^([a-z][\w+.-]*):/i.exec(text.trim())
+  if (!match) return
+  const name = match[1].toLowerCase()
+  if (
+    /^(?:http|https|file|arc-file|about|arc|chrome|chrome-extension|devtools|view-source|javascript|vbscript|data|blob)$/.test(
+      name,
+    )
+  )
+    return
+  if (
+    name === 'todoist' ||
+    name.startsWith('web+') ||
+    handlerScheme(name) ||
+    isAppScheme(name + ':') ||
+    /^[/\\]{2}/.test(text.trim().slice(match[0].length))
+  )
+    return name
+  return undefined
+}
+
+export function typedApplication(input: string) {
+  const text = input.trim()
+  const name = appAddress(text)
+  if (!name || text.length > 32768 || /[\p{Cc}\p{Cf}\\]|%00/iu.test(text)) return
+  if (name === 'todoist') {
+    // Limit this shortcut to opening the app or one of its views.
+    if (!/^todoist:\/\/(?:(?:inbox|today|upcoming|search|projects)\/?)?$/i.test(text)) return
+    return { scheme: 'todoist:' as const, label: 'Todoist', href: new URL(text).href }
+  }
+  const link = appLink(text)
+  if (!link) return
+  const {scheme,href} = link
+  const url = new URL(href)
+  if (scheme === 'mailto:') {
+    if (!incomingEmail(href)) return
+  } else if (scheme==='tel:' || scheme==='sms:' || scheme==='facetime:' || scheme==='facetime-audio:') {
+    if (url.host || url.hash || href.startsWith(scheme+'//')) return
+    const address = url.pathname
+    const email = scheme.startsWith('facetime') && /^[\w.+-]+@[\w.-]+$/.test(address)
+    if (!email && !/^\+?[\d(). -]{1,48}$/.test(address)) return
+    if (url.search && (scheme!=='sms:' || !/^\?body=[^&]*$/.test(url.search))) return
+  } else if (scheme==='spotify:') {
+    if (!/^spotify:(?:track|album|playlist|artist|episode|show):[a-z0-9]{1,96}$/i.test(href)) return
+  } else if (!['music.apple.com','itunes.apple.com'].includes(url.hostname.toLowerCase())) return
+  return {scheme,label:schemes[scheme],href}
 }
