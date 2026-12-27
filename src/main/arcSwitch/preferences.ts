@@ -79,6 +79,7 @@ const keys = new Set<string>([
   'LastVideoPIPPosition',
   'LastDocumentPIPPosition',
   'LastPiPPosition',
+  'profileOrdering',
   'topAppsBadgingDisabledHosts',
   'topAppsSubtitleDisabledHosts',
   'liveCalendarPreviewPreferences',
@@ -361,6 +362,7 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
       ? { values: optional, inferredShift: !!value?.inferredShift }
       : undefined,
     previews,
+    profileOrder: extra.get('profileOrdering'),
     hours,
     globalHours,
     provider,

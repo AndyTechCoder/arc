@@ -2718,3 +2718,9 @@ I modeled the two-color patches outside the Command Bar shadow as red and blue i
 The Mac monitor associates the event with the attached Chromium video window. A pinch cancels an earlier drag, since [the first two fingers can start a scroll](https://github.com/crabrowser/cra/issues/573). The initial frame stays fixed as a reference while the unrounded width changes. A player within a point of its usual 10 pt inset holds that edge. Free axes expand from the center. The previous width, aspect ratio and work area determine the next frame.
 
 [The Mac check](../tests/e2e/media.spec.ts) sends synthetic scroll and magnify events through the application with a live video, checks both native window frames and reads the saved size after minimizing. Physical trackpad feel still needs comparison on hardware.
+
+### 0.57.0 · Profile order during Switch
+
+Arc 1.178.2 includes a `profileOrdering` preference and Profile identifiers for the initial and custom Profiles. The Mac representation is inferred. [Switch](../src/main/arcSwitch/profiles.ts) tries this list before the [Chromium Profile order](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h) in Local State. As in [Chromium’s order validation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/profiles/profile_attributes_storage.cc), each directory has to appear exactly once. Unknown names, duplicates and partial orders leave the next source in control. A preference cannot create a Profile or point the scan at another directory.
+
+[The import tests](../tests/unit/arcSwitch.test.ts) exercise conflicting lists and compare the fixture before and after import. [The browser test](../tests/e2e/arcSwitch.spec.ts) switches two Profiles with three interleaved Spaces, reopens the browser and checks Settings, the selected Space and the original Local State file.

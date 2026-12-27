@@ -3963,3 +3963,47 @@ test('reviewing ad blocker lists waits for every download and copies only checke
   expect(await d.guest('window.loads')).not.toContain('/ordinary.js')
   expect(await readFile(file, 'utf8')).toBe(source)
 })
+
+test('Switch follows the saved Profile list independently of Space order across a restart', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Saved order')
+  writeArcFolder(root)
+  const metadata = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(await readFile(metadata, 'utf8'))
+  local.profile.profiles_order = ['Profile 2', 'Default']
+  const before = JSON.stringify(local)
+  await writeFile(metadata, before)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.locator('.switch-card strong')).toHaveText(['Studio', 'Home'])
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.profiles.map((p) => p.name)).toEqual(['Studio', 'Home'])
+  const [studio, home] = data.profiles
+  expect(data.spaces.map((s) => [s.name, s.profileId])).toEqual([
+    ['Fieldwork', home.id],
+    ['Client work', studio.id],
+    ['Reading', home.id],
+  ])
+  expect(data.lastSpaceId).toBe(data.spaces[1].id)
+  await d.restart()
+  const next = await d.snapshot()
+  expect(next.lastSpaceId).toBe(data.lastSpaceId)
+  expect(next.profiles.map((p) => p.id)).toEqual([studio.id, home.id])
+  const opened = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opened
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  const buttons = settings.locator('.profile-list button[aria-pressed]')
+  await expect(buttons.locator('span')).toHaveText(['Studio', 'Home'])
+  await expect(buttons.locator('small')).toHaveText(['1 Space', '2 Spaces'])
+  expect(await readFile(metadata, 'utf8')).toBe(before)
+})

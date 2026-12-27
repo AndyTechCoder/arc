@@ -21,7 +21,7 @@ import { preferences, preferenceLabels, localPreferences, dnsReview } from './pr
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
-import { localProfiles, profileInfo, readProfile } from './profiles'
+import { localProfiles, orderedProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
@@ -320,7 +320,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const archived = indexArchivedDocuments(archive, order)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
-  const profiles = [...groups].map(([directory, spaces]) => {
+  const found = [...groups].map(([directory, spaces]) => {
     const id = ids.get(directory)!
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
     const original = arc.get(directory)
@@ -522,6 +522,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       navigation,
     }
   })
+  // Space and window order, including recovered and interleaved Spaces,
+  // have already been established independently of the Profile list.
+  const profiles = orderedProfiles(found, prefs.profileOrder, localState)
   if (commands?.sources.some((s) => !groups.has(s.name)))
     files.problem('Some Command Bar entries did not match a Profile and were left out.')
   const shared: SwitchCounts = {

@@ -3874,3 +3874,97 @@ test('only an explicit empty filter set proposes turning off all blocking', (t) 
     blockLists: { ids: ['fanboy', 'adguard'], skipped: 0 },
   })
 })
+
+test('Profile order follows the complete Mac list without changing Space order or assigning a different Profile', (t) => {
+  const { root, choice, read, hash, home, store, lib } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const state = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  local.profile.profiles_order = ['Default', 'Profile 2']
+  writeFileSync(state, JSON.stringify(local))
+  const saved = Buffer.from(JSON.stringify([business, original])).toString('base64')
+  writeFileSync(
+    plist,
+    '<plist version="1.0"><dict><key>profileOrdering</key><data>' + saved + '</data></dict></plist>',
+  )
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.name),
+    ['Studio', 'Home'],
+  )
+  assert.deepEqual(
+    plan.profiles.map((p) => p.directory),
+    ['Profile 2', 'Default'],
+  )
+  const bundle = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id).reverse(),
+    categories: ['profile', 'layout'],
+    archiveTargets: undefined,
+  })
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  const report = tx.finish()
+  const { profiles, spaces, lastSpaceId } = new WorkspaceStore(home).data
+  assert.deepEqual(
+    profiles.map((p) => p.name),
+    ['Studio', 'Home'],
+  )
+  assert.deepEqual(
+    report.profiles.map((p) => p.id),
+    profiles.map((p) => p.id),
+  )
+  assert.deepEqual(
+    spaces.map((s) => s.name),
+    ['Fieldwork', 'Client work', 'Reading'],
+  )
+  const [studio, homeProfile] = profiles
+  assert.deepEqual(
+    spaces.map((s) => s.profileId),
+    [homeProfile.id, studio.id, homeProfile.id],
+  )
+  assert.equal(lastSpaceId, spaces[1].id)
+  assert.equal(homeProfile.favorites.length, 1)
+  assert.equal(studio.engine, 'DuckDuckGo')
+  assert.deepEqual(hash(), before)
+})
+
+test('incomplete or conflicting Profile preferences cannot create Profiles, hide one or sort by a shortened name', (t) => {
+  const { root, read } = fixture(t)
+  const state = join(root, 'User Data', 'Local State')
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  const inspect = () => read().preview.profiles.map((p) => p.directory)
+  const write = (list: unknown[]) => {
+    local.profile.profiles_order = list
+    writeFileSync(state, JSON.stringify(local))
+  }
+  write(['Profile 2', 'Default'])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  function saved(value: unknown) {
+    const data = Buffer.from(JSON.stringify(value)).toString('base64')
+    writeFileSync(
+      plist,
+      '<plist version="1.0"><dict><key>profileOrdering</key><data>' + data + '</data></dict></plist>',
+    )
+  }
+  saved([{ initial: {} }, business])
+  assert.deepEqual(inspect(), ['Default', 'Profile 2'])
+  saved([{ _0: 'Default', ...business }, business])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  saved([{ ...business, default: true }, business])
+  assert.deepEqual(inspect(), ['Profile 2', 'Default'])
+  for (const key of [
+    ['Profile 2'],
+    ['Profile 2', 'Profile 2'],
+    ['Profile 2', 'Missing'],
+    ['Studio', 'Home'],
+    ['Profile 2', 'Default '],
+    ['../Profile 2', 'Default'],
+    [business, original],
+  ]) {
+    write(key)
+    assert.deepEqual(inspect(), ['Default', 'Profile 2'])
+  }
+})

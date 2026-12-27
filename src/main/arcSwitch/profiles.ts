@@ -3,6 +3,7 @@ import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
+import { activityDirectory } from '../../shared/arcProfile'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
@@ -88,6 +89,51 @@ export function profileInfo(root: Dict) {
     else for (const [key, value] of pairs(source)) append(value, key)
   }
   return result
+}
+
+function orderValue(raw: unknown) {
+  const box = dict(raw)
+  if (!Object.hasOwn(box, '_0')) return raw
+  return Object.keys(box).length === 1 ? box._0 : undefined
+}
+
+function orderDirectory(raw: unknown) {
+  const value = orderValue(raw)
+  const tag = dict(value)
+  if (!Object.hasOwn(tag, 'initial')) return activityDirectory(value)
+  // Older Codable enum values use an empty payload for the initial Profile.
+  const initial = dict(tag.initial)
+  return Object.keys(tag).length === 1 && initial === tag.initial && !Object.keys(initial).length
+    ? 'Default'
+    : undefined
+}
+
+// Order only Profiles that the scan already identified. Display names can
+// repeat, and neither preference is a source of paths or data ownership.
+export function orderedProfiles<T extends { directory: string }>(
+  found: T[],
+  saved: unknown,
+  localState: Dict,
+) {
+  if (found.length < 2) return found
+  const byName = new Map(found.map((item) => [item.directory, item]))
+  function sequence(keys: unknown, arc: boolean) {
+    if (!Array.isArray(keys) || keys.length !== found.length) return
+    const ordered = new Set<T>()
+    for (const key of keys) {
+      if (!arc && typeof key !== 'string') return
+      const name = arc ? orderDirectory(key) : activityDirectory(key)
+      const entry = name && byName.get(name)
+      if (!entry || ordered.has(entry)) return
+      ordered.add(entry)
+    }
+    return [...ordered]
+  }
+  return (
+    sequence(orderValue(saved), true) ??
+    sequence(dict(localState.profile).profiles_order, false) ??
+    found
+  )
 }
 
 export function localProfiles(files: SourceFolder, localState: Dict) {
