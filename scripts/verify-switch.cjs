@@ -97,6 +97,10 @@ app
     })
     const path = join(root, 'StorableSidebar.json')
     writeFileSync(path, sidebar)
+    const preferences = join(root, 'company.thebrowser.Browser.plist')
+    const plist =
+      '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><array><integer>814</integer><integer>609</integer></array></dict></plist>'
+    writeFileSync(preferences, plist)
     const ticket = 'mac-verification'
     worker = new Worker(join(archive, 'dist', 'arc-switch.cjs'), {
       workerData: {
@@ -117,11 +121,13 @@ app
           const { profiles } = message.preview
           assert.equal(profiles.length, 1)
           assert.equal(profiles[0].spaces[0].name, 'Fixture')
+          assert.ok(message.preview.settings.includes('Little Arc window · 814 × 609 pt'))
           worker.postMessage({
-            choice: { ticket, profiles: [profiles[0].id], categories: [], reopen: false },
+            choice: { ticket, profiles: [profiles[0].id], categories: ['preferences'], reopen: false },
           })
         } else if (message.bundle) {
           const { data } = message.bundle
+          assert.deepEqual(message.bundle.report.device.littleWindowSize, { width: 814, height: 609 })
           const space = data.spaces[0]
           assert.equal(space.name, 'Fixture')
           assert.equal(space.activeId, null)
@@ -132,7 +138,11 @@ app
           worker.postMessage('next')
         } else if (message.complete) {
           assert.ok(checked)
-          assert.deepEqual(readdirSync(root), ['StorableSidebar.json'])
+          assert.deepEqual(readdirSync(root).sort(), [
+            'StorableSidebar.json',
+            'company.thebrowser.Browser.plist',
+          ])
+          assert.equal(readFileSync(preferences, 'utf8'), plist)
           assert.equal(readFileSync(path, 'utf8'), sidebar)
           finish()
         }
