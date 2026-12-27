@@ -67,7 +67,7 @@ test('Recent Pages looks up a Favorite by Profile and service without starting t
   await d.app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
   }, path)
-  await p.getByLabel('Continue', { exact: true }).click()
+  await d.beginSetup()
   await p.getByRole('button', { name: /Import Spaces/ }).click()
   await p.getByRole('button', { name: /Choose File/ }).click()
   await p.getByText('Use the first links as shared Favorites').click()

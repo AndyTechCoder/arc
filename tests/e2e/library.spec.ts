@@ -146,7 +146,7 @@ test('import preview uses the native dialog result and keeps sites offline until
   await d.app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
   }, path)
-  await p.getByLabel('Continue', { exact: true }).click()
+  await d.beginSetup()
   await p.getByRole('button', { name: /Import Spaces/ }).click()
   await p.getByRole('button', { name: /Choose File/ }).click()
   await expect(p.getByRole('dialog', { name: 'Import Preview' })).toContainText('2 tabs · 1 folder')
@@ -262,7 +262,7 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
   await d.app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
   }, file)
-  await p.getByLabel('Continue', { exact: true }).click()
+  await d.beginSetup()
   await p.getByRole('button', { name: /Import Spaces/ }).click()
   await p.getByRole('button', { name: /Choose File/ }).click()
   const preview = p.getByRole('dialog', { name: 'Import Preview' })

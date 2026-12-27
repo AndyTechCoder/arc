@@ -274,9 +274,15 @@
 }
 @keyframes arrow-in {
   from {
+    /* During the delay the canvas owns clicks, even where the arrow
+       will start its rise. Keyboard focus can still reveal it at once. */
+    pointer-events: none;
     opacity: 0;
     filter: blur(27px);
     translate: 0 120px;
+  }
+  10% {
+    pointer-events: auto;
   }
   to {
     opacity: 1;
