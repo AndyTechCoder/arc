@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent,
+} from 'react'
 import { FileText, X } from 'lucide-react'
 import { springTiming } from '../../shared/spring'
 import {
@@ -19,7 +27,8 @@ import {
   trayMask,
   type FolderItem,
 } from '../../shared/downloads'
-import { localMediaURL, recentScreenshots, type LocalMedia } from '../../shared/libraryMedia'
+import { mediaUrl, recentImages, type RecentImage } from '../../shared/libraryMedia'
+import { mediaAction, mediaMenu } from '../library/captureItems'
 import { useComputerMedia, libraryAction, localMenu, sourceMenu } from '../library/mediaSources'
 import type { Download, ID } from '../../shared/types'
 import { current, get, request, update, useUI, notifyError } from '../store'
@@ -230,7 +239,7 @@ function DownloadBin({
   shotFading = false,
   floating,
 }: {
-  file: Download | LocalMedia
+  file: Download | RecentImage
   floating?: 'arriving' | 'landed'
   order?: number
   closing?: boolean
@@ -273,7 +282,7 @@ function DownloadBin({
           {live ? (
             <ProgressDisc file={file} />
           ) : (
-            <FileImage image={shot ? localMediaURL(file, true) : own ? badge?.image : undefined} />
+            <FileImage image={shot ? mediaUrl(file, true) : own ? badge?.image : undefined} />
           )}
         </span>
       )}
@@ -303,7 +312,7 @@ function FilePreview({ file }: { file: Download }) {
     </span>
   )
 }
-type TrayFile = (Download & { modified?: number }) | LocalMedia | FolderItem
+type TrayFile = (Download & { modified?: number }) | RecentImage | FolderItem
 const dateOf = (d: TrayFile) =>
   'created' in d ? d.created : 'directory' in d ? d.modified : (d.modified ?? d.started)
 function act(d: TrayFile, op: 'open' | 'drag' | 'show' | 'remove', trayOrder?: number) {
@@ -314,7 +323,9 @@ function act(d: TrayFile, op: 'open' | 'drag' | 'show' | 'remove', trayOrder?: n
       trayOrder,
       profileId: current().profile.id,
     }).catch(notifyError)
-  else if ('created' in d)
+  else if ('created' in d && !('source' in d)) {
+    if (op !== 'remove') void mediaAction(d, op, trayOrder)
+  } else if ('created' in d)
     void libraryAction({
       op: op === 'remove' ? 'hide' : op === 'show' ? 'showInFolder' : op,
       id: d.id,
@@ -345,11 +356,13 @@ function RecentFiles({
   function menu(event: MouseEvent, file: TrayFile) {
     event.preventDefault()
     event.stopPropagation()
+    hold(true)
     if ('created' in file) {
-      void localMenu(file).catch(notifyError)
+      void ('source' in file ? localMenu(file) : mediaMenu(file))
+        .catch(notifyError)
+        .finally(() => hold(false))
       return
     }
-    hold(true)
     const menu =
       'state' in file
         ? request('downloadMenu', file.id)
@@ -403,7 +416,7 @@ function RecentFiles({
               <div className="recent-thumbnail">
                 {'created' in d ? (
                   <span className="recent-picture preview">
-                    <FileImage image={localMediaURL(d, true)} />
+                    <FileImage image={mediaUrl(d, true)} />
                   </span>
                 ) : 'directory' in d ? (
                   <RecentIcon file={d} profileId={current().profile.id} />
@@ -451,7 +464,10 @@ export function DownloadDock() {
     const timer = setInterval(() => time(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [hovered])
-  const shots = recentScreenshots(local?.files ?? [], Math.max(now, Date.now())).slice(0, 6)
+  const shots = useMemo(
+    () => recentImages(local, s.data.media, profileId, Math.max(now, Date.now())),
+    [local, s.data.media, profileId, now],
+  )
   const shotIds = shots.map((d) => d.id).join(',')
   const [closing, close] = useState(false)
   const [menu, hold] = useState(false)
@@ -480,7 +496,11 @@ export function DownloadDock() {
   )
   const folderIds = folder.map((file) => file.id).join(',')
   const downloads = s.downloads
-  const shot = useScreenshotBadge(shots, !!local?.enabled, !!s.library)
+  const shot = useScreenshotBadge(
+    shots,
+    local && [profileId, local.enabled, ...local.sources].join(':'),
+    !!s.library,
+  )
   const badge = badgeFile(s) ?? shot.pending
   // While a tray is open its thumbnails stay in place across a rename.
   const recent = files
@@ -671,28 +691,27 @@ export function DownloadDock() {
 
 // Only a newly arriving capture earns a badge. Opening Media, restoring a
 // window or enabling a source must not replay yesterday's screenshots.
-function useScreenshotBadge(shots: LocalMedia[], enabled: boolean, viewing: boolean) {
-  const [pending, set] = useState<LocalMedia>()
-  const previous = useRef<number | undefined>(undefined)
+function useScreenshotBadge(shots: RecentImage[], scope: string | undefined, viewing: boolean) {
+  const [pending, set] = useState<RecentImage>()
+  const previous = useRef<{ scope: string; time: number } | undefined>(undefined)
   const [fading, fade] = useState(false)
   const newest = shots[0]
   useEffect(() => {
-    if (
-      enabled &&
-      !viewing &&
-      newest &&
-      previous.current !== undefined &&
-      newest.created > previous.current &&
-      Date.now() - newest.created < binHold
-    )
+    const last = previous.current
+    if (!scope || last?.scope !== scope) {
+      // Changing Profile, showing Captures or enabling Screenshots should
+      // expose the existing list without replaying its latest arrival.
+      set(undefined)
+      previous.current = scope ? { scope, time: Date.now() } : undefined
+      return
+    }
+    if (!viewing && newest && newest.created > last.time && Date.now() - newest.created < binHold)
       set(newest)
-    previous.current = enabled
-      ? Math.max(newest?.created ?? 0, previous.current ?? Date.now())
-      : undefined
-  }, [newest?.id, enabled])
+    last.time = Math.max(newest?.created ?? 0, last.time)
+  }, [newest?.id, scope])
   useEffect(() => {
     if (!pending) return
-    if (!enabled || viewing) {
+    if (!scope || viewing) {
       set(undefined)
       return
     }
@@ -705,9 +724,9 @@ function useScreenshotBadge(shots: LocalMedia[], enabled: boolean, viewing: bool
       Math.max(0, pending.created + binHold - Date.now()),
     )
     return () => clearTimeout(timer)
-  }, [pending, viewing, enabled])
+  }, [pending, viewing, scope])
   return {
-    pending: enabled && !viewing && shots.some((item) => item.id === pending?.id) ? pending : undefined,
+    pending: scope && !viewing && shots.some((item) => item.id === pending?.id) ? pending : undefined,
     fading,
     clear: () => set(undefined),
   }

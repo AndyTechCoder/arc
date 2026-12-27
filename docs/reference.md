@@ -2282,3 +2282,9 @@ Check both named coordinates and Swift’s paired coordinates. A frame outside t
 The 1.178.2 Media menu identifies separate actions for opening and copying the source URL, Messages and AirDrop. The browser presents the same menu on the tile and the enlarged preview. Source commands require an HTTP or HTTPS address without embedded credentials. A local file with no web source has no such commands.
 
 The [switch test](../tests/e2e/arcSwitch.spec.ts) verifies the clipboard and the exact address, including a fragment, against a local site. On macOS it substitutes a test receiver for the two native services. Recipient selection and transfer require a person with a configured Mac.
+
+### 0.47.0 · Captures over Library
+
+The HomeBadging records in Arc 1.178.2 distinguish a file, a Capture and a download. Capture records carry a title, image path, date and source URL. The actions include copying the source address and opening it. We use the same one-day cutoff for saved Captures as for screenshots. The exact lifetime for Arc’s in-app images still needs a timed comparison.
+
+Save a wide selection to Library with folder access off. Hover over the badge and copy the source URL. Switch Profiles, restart and toggle **Arc Captures**. None of those actions should repeat the arrival animation. On Mac, the image in the row uses a preview up to 320 physical pixels on the long edge. Copy Image and the viewer use the full resolution.

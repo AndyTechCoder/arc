@@ -1,3 +1,4 @@
+import { mediaUrl } from '../../shared/libraryMedia'
 import { type PointerEvent, useEffect, useRef, useState } from 'react'
 import {
   Check,
@@ -448,7 +449,7 @@ export function EaselTools({
                       insert('arc-media://' + m.id, m.name, m.url, m.layout)
                     }}
                   >
-                    <img draggable={false} alt="" src={'arc-media://' + m.id} />
+                    <img draggable={false} alt="" src={mediaUrl(m, true)} />
                   </button>
                 ))}
               </div>

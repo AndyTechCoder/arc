@@ -568,6 +568,7 @@ export interface Requests {
     {
       id: ID
       op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' | 'message' | 'airdrop'
+      trayOrder?: number
     },
     void,
   ]
