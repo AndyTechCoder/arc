@@ -304,7 +304,11 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
         location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
         windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
     }
-    [NSApp sendEvent:event];
+    // A locally created Quartz event has a zero window number. NSApp
+    // drops it even when event.window is set. Deliver it directly to the
+    // already verified NSWindow so Cocoa does its own hit testing.
+    if (middle) [window sendEvent:event];
+    else [NSApp sendEvent:event];
   }
   napi_get_boolean(env, true, &result);
   return result;
@@ -594,8 +598,41 @@ static napi_value browserQuestion(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Ask only this process's application delegate to continue a synthetic
+// web activity. Never publish an activity to another device.
+static napi_value webActivity(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  size_t count = 1, bytes = 0;
+  char url[2048];
+  napi_get_boolean(env, false, &result);
+  if (!NSThread.isMainThread || !NSApp.delegate ||
+      napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok || count != 1 ||
+      napi_get_value_string_utf8(env, arg, url, sizeof(url), &bytes) != napi_ok ||
+      !bytes || bytes >= sizeof(url) - 1) return result;
+  NSURL *page = [NSURL URLWithString:[NSString stringWithUTF8String:url]];
+  if (![page.scheme isEqualToString:@"http"] ||
+      !([page.host isEqualToString:@"127.0.0.1"] || [page.host isEqualToString:@"localhost"])) return result;
+  id<NSApplicationDelegate> app = NSApp.delegate;
+  if (![app respondsToSelector:@selector(application:willContinueUserActivityWithType:)] ||
+      ![app respondsToSelector:@selector(application:continueUserActivity:restorationHandler:)] ||
+      ![app application:NSApp willContinueUserActivityWithType:NSUserActivityTypeBrowsingWeb]) return result;
+  NSUserActivity *activity = [[NSUserActivity alloc] initWithActivityType:NSUserActivityTypeBrowsingWeb];
+  activity.eligibleForHandoff = NO;
+  activity.eligibleForSearch = NO;
+  activity.eligibleForPublicIndexing = NO;
+  activity.webpageURL = page;
+  activity.userInfo = @{@"webpageURL": @"file:///ignored"};
+  BOOL accepted = [app application:NSApp continueUserActivity:activity
+      restorationHandler:^(NSArray<id<NSUserActivityRestoring>> *objects) {}];
+  [activity invalidate];
+  napi_get_boolean(env, accepted, &result);
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "webActivity", NAPI_AUTO_LENGTH, webActivity, NULL, &fn);
+  napi_set_named_property(env, exports, "webActivity", fn);
   napi_create_function(env, "browserQuestion", NAPI_AUTO_LENGTH, browserQuestion, NULL, &fn);
   napi_set_named_property(env, exports, "browserQuestion", fn);
   napi_create_function(env, "pageQuestion", NAPI_AUTO_LENGTH, pageQuestion, NULL, &fn);

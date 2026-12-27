@@ -549,6 +549,19 @@ if (!testing && !app.requestSingleInstanceLock()) {
     event.preventDefault()
     external(url)
   })
+  // A web Handoff arrives here instead of open-url. Only the system's
+  // webpage URL participates in routing. Ignore app-specific activity data.
+  const browsingWeb = 'NSUserActivityTypeBrowsingWeb'
+  app.on('will-continue-activity', (event, type) => {
+    if (type === browsingWeb) event.preventDefault()
+  })
+  app.on('continue-activity', (event, type, _userInfo, details) => {
+    if (type !== browsingWeb || typeof details?.webpageURL !== 'string') return
+    const page = webURL(details.webpageURL)
+    if (!page) return
+    event.preventDefault()
+    external(page.href)
+  })
   app.on('second-instance', (_, args) => {
     const url = args.find((arg) => webURL(arg))
     if (url) external(url)

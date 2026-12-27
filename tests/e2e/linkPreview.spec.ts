@@ -312,21 +312,23 @@ test('a middle click on a page link opens one background tab without leaving the
   const space = (await d.snapshot()).spaces[0]
   await d.guest("document.querySelector('input').value = 'Keep the room'; true")
   if (process.platform === 'darwin') {
-    // Use real Cocoa otherMouseDown and otherMouseUp through the browser
-    // window, including the sidebar's separate Back and Forward handling.
+    // Exercise Cocoa's otherMouseDown and otherMouseUp route through the
+    // browser window and on to its embedded Chromium view.
     const path = buildFixture(d)
     await focusNativeWindow(d, d.page)
     const page = (await d.page.locator(selected + ' webview').boundingBox())!
-    const link = await d.guest<{ x: number; y: number }>(
+    const link = await d.guest<{ x: number; y: number; height: number }>(
       'document.querySelector("#link").getBoundingClientRect().toJSON()',
     )
     expect(
       await d.app.evaluate(
-        (_electron, { path, x, y }) => {
+        async (_electron, { path, x, y }) => {
           const req = process.getBuiltinModule('node:module')!.createRequire(path)
-          return req(path).editorClick(x, y, true)
+          const fixture = req(path)
+          await new Promise<void>((done) => setImmediate(done))
+          return fixture.editorClick(x, y, true)
         },
-        { path, x: page.x + link.x + 14, y: page.y + link.y + 8 },
+        { path, x: Math.round(page.x + link.x + 14), y: Math.round(page.y + link.y + link.height / 2) },
       ),
     ).toBe(true)
   } else await d.guestClick('#link', [], undefined, 'middle')
