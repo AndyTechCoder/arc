@@ -7,10 +7,10 @@ import { writeFile } from 'node:fs/promises'
 // The previews sit flush. Only the Dock versions cast a shadow on the desktop.
 const tile =
   'M41 12H87C107.5 12 116 20.5 116 41V87C116 107.5 107.5 116 87 116H41C20.5 116 12 107.5 12 87V41C12 20.5 20.5 12 41 12Z'
-const arch = 'M40.5 87L62.2 40.9L84.1 87'
-const bowl = 'M35 60.2C39.7 70.5 50.5 77 62.1 77C77.2 77 89.9 66.4 93.1 50.8'
+const arch = 'M40.47 86.9L62.32 40.95L84.15 86.9'
+const bowl = 'M35.01 60.16C39.52 70.2 50.41 77.33 62.13 77.09C76.63 76.8 89.58 65.81 93.07 50.97'
 const outline = arch + bowl
-const line = (path, color, width = 15.8, attrs = '') =>
+const line = (path, color, width = 16, attrs = '') =>
   `<path d="${path}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" ${attrs}/>`
 const mark = (color, width, attrs) => line(outline, color, width, attrs)
 const paint = (color, attrs = '') => `<path d="${tile}" fill="${color}" ${attrs}/>`
@@ -29,11 +29,11 @@ function ribbon([leg, foot, middle, left, right, tail]) {
   // not at a fixed x, so the colour boundaries stay aligned at high scales.
   return (
     line(arch, leg) +
-    line(arch, foot, 15.8, 'clip-path="url(#base)"') +
+    line(arch, foot, 16, 'clip-path="url(#base)"') +
     line(bowl, middle) +
-    line(bowl, left, 15.8, 'clip-path="url(#left)"') +
-    line(bowl, right, 15.8, 'clip-path="url(#right)"') +
-    line(bowl, tail, 15.8, 'clip-path="url(#tip)"')
+    line(bowl, left, 16, 'clip-path="url(#left)"') +
+    line(bowl, right, 16, 'clip-path="url(#right)"') +
+    line(bowl, tail, 16, 'clip-path="url(#tip)"')
   )
 }
 
@@ -57,15 +57,85 @@ function hollow(outer, inner, color, attrs = '') {
     attrs +
     '>' +
     cut('a', arch, 'M35 60.2Q41.4 73.8 55 76') +
-    cut('b', bowl, 'M62.2 40.9L84.1 87') +
+    cut('b', bowl, 'M62.32 40.95L84.15 86.9') +
     '</g>'
   )
 }
 const vertical = 'x2="0" y2="1"'
 const original =
-  mark('#e8e8e8', 25.2) +
-  mark('white', 23.6) +
+  mark('#e8e8e8', 24.85) +
+  mark('white', 23.5) +
   ribbon(['#ff6479', '#1a007e', '#1943cd', '#0329bf', '#ee4b60', '#ff9397'])
+// Early Birds fades the ribbons into the paper. Keep the two outlines
+// visible below the fade and use a dashed seam for the hidden ribbon.
+function earlyBirds() {
+  const sunrise = 'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="55.5" y2="90.2"'
+  const ribbonEdge = 'url(#sky)'
+  const left = 'M35.01 60.16C39.52 70.2 50.41 77.33 62.13 77.09C66 77 70 76.3 74 74.4'
+  const right = 'M62.32 40.95L84.15 86.9'
+  function band(path, fill) {
+    const ink = 'url(#' + fill + ')'
+    return line(path, ink, 16) + line(path, 'url(#trace)', 17.35) + line(path, ink, 14.35)
+  }
+  return (
+    '<defs>' +
+    gradient(
+      'dawn',
+      '#fd304b',
+      '#f5f4e3',
+      'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="56.5" y2="89.5"',
+    ) +
+    gradient('day', '#003bff', '#f5f4e3', sunrise) +
+    gradient('peach', '#ff7275', '#f5f4e3', sunrise) +
+    gradient('paper', '#ffffff', '#f6f4e6', sunrise) +
+    gradient(
+      'sky',
+      '#003dff',
+      '#00b5fe',
+      'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="48" y2="88"',
+    ) +
+    gradient(
+      'seam',
+      '#841c60',
+      '#00aefc',
+      'gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="62" y2="83"',
+    ) +
+    '<clipPath id="under"><path d="M25 67L58 80V100H25Z"/></clipPath>' +
+    '<clipPath id="warm"><path d="M66 31H105V92H87Z"/></clipPath>' +
+    '<clipPath id="over"><rect x="62" y="52" width="32" height="46"/></clipPath>' +
+    '<linearGradient id="trace" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="53" y2="84">' +
+    '<stop stop-color="#003bff" stop-opacity="0"/><stop offset=".35" stop-color="#006cfb" stop-opacity=".55"/><stop offset="1" stop-color="#00b5fe"/></linearGradient>' +
+    '<linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="51" y2="76">' +
+    '<stop stop-color="#c5deeb"/><stop offset="1" stop-color="#00b5fe"/></linearGradient>' +
+    '</defs>' +
+    paint('#f5f4e3') +
+    mark('#817766', 21.8, 'filter="url(#shadow)" opacity=".34" transform="translate(0 -4)"') +
+    mark('url(#rim)', 23.7) +
+    mark('url(#paper)', 21.1) +
+    band(arch, 'dawn') +
+    line(arch, '#f5f4e3', 14.35, 'clip-path="url(#under)"') +
+    line(left, '#574b80', 14.3, 'filter="url(#shadow)" opacity=".36" transform="translate(0 1.5)"') +
+    band(bowl, 'day') +
+    '<g clip-path="url(#warm)">' +
+    band(bowl, 'peach') +
+    '</g>' +
+    '<g clip-path="url(#over)">' +
+    band(right, 'dawn') +
+    '</g>' +
+    line(
+      'M37.7 73.8L44.3 60M57.5 68.5L51.2 82.4',
+      ribbonEdge,
+      1.35,
+      'stroke-dasharray="1.85 2.75" opacity=".87"',
+    ) +
+    line(
+      'M66.8 68.1Q74.4 66.4 80.7 59.2M74.3 82.5Q81.7 80.6 87.6 74.4',
+      'url(#seam)',
+      1.4,
+      'stroke-dasharray="1.85 2.75" opacity=".62"',
+    )
+  )
+}
 const designs = [
   () => paint('white') + original,
   () =>
@@ -113,7 +183,13 @@ const designs = [
     mark('#250883', 23) +
     line(arch, 'url(#sunset)') +
     line(bowl, 'url(#rose)') +
-    line('M62.2 40.9L84.1 87', 'url(#magenta)'),
+    line('M62.32 40.95L84.15 86.9', 'url(#magenta)'),
+  () =>
+    paint('#ff6479') +
+    mark('#4d1321', 23.7, 'filter="url(#shadow)" opacity=".27" transform="translate(0 1)"') +
+    mark('white', 23.5) +
+    ribbon(['#3c6ffe', '#2804b0', '#1943cd', '#0329bf', '#3363f3', '#3102c7']),
+  earlyBirds,
 ]
 
 function svg(i, surface) {
@@ -234,6 +310,9 @@ async function documentIcons() {
 }
 
 export async function buildIcons() {
+  const { appIcons } = await tsImport('../src/shared/appIcons.ts', import.meta.url)
+  if (appIcons.length !== designs.length)
+    throw Error('Each app icon needs matching Dock and Settings artwork.')
   const sizes = { ic07: 128, ic08: 256, ic09: 512, ic10: 1024, ic11: 32, ic12: 64, ic13: 256, ic14: 512 }
   const cache = new Map(Object.values(sizes).map((size) => [size, image(0, size)]))
   const chunks = Object.entries(sizes).map(([code, size]) => record(code, cache.get(size)))
@@ -247,4 +326,5 @@ export async function buildIcons() {
     ...designs.map((_, i) => writeFile('dist/choice-' + i + '.png', image(i, 256, 'preview'))),
     ...designs.slice(1).map((_, i) => writeFile('dist/icon-' + (i + 1) + '.png', image(i + 1, 512))),
   ])
+  return designs.length
 }

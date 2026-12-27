@@ -2130,3 +2130,9 @@ In [the Arc blue and orange pair](https://github.com/crabrowser/cra/issues/1330)
 ### 0.45.0 · Search after switching from Arc
 
 The [Kagi migration report](https://github.com/crabrowser/cra/issues/1987) also concerns installation during the switch. The receipt distinguishes a previous offer from an enabled extension’s current provider. With a different destination in the signed test package, the native prompt uses only the fresh destination. An extension kept off has no search action. Reopening the receipt can restore the previous provider without starting any other extensions.
+
+### 0.45.0 · Canary and Early Birds
+
+[The Mac 1.178.2 icon discussion](https://github.com/crabrowser/cra/issues/2511) distinguishes the two extra Mac choices from the illustrated phone icons. The Mac bundle includes separate Canary and Early Birds previews. The coral tile uses the blue version of the crossing ribbons. A cream tile, fades, blue edges and dashed hidden lines distinguish Early Birds. These are new drawings using the same two paths as the original. The 128 px references place the two feet near (40.5, 86.9) and (84.2, 86.9) with an approximately 16 px ribbon.
+
+The first seven indices stay in place. The switch recognizes `arc.canary` and `arc.earlyBirds` by the naming convention of the earlier choices. These names are inferred. Neither option selects a prerelease build or changes data collection. The packaged Dock tile reads the same selection as the running browser. About, version information, update checks and app dialogs share the artwork lookup.

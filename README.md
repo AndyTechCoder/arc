@@ -116,7 +116,7 @@ In Split View, drag a pane by its toolbar to move it. Drag the divider to resize
 
 Use **Mute All Tabs** or **Unmute All Tabs** from ⌘T to control loaded tabs in the current Profile across windows. Incognito stays separate. Each pane can also be muted from its sidebar speaker. **Reset All Tabs in This Space** returns pins and Favorites to their saved addresses, including those in folders.
 
-Choose one of seven Dock icons in **Settings → Icon**. The packaged app includes a Dock tile plug-in so macOS can show your choice while the browser is closed. Finder keeps the signed app’s original icon.
+Choose one of nine Dock icons in **Settings → Icon**. Canary and Early Birds change the artwork only. They leave the update channel and privacy settings alone. The packaged app includes a Dock tile plug-in so macOS can show your choice while the browser is closed. Finder keeps the signed app’s original icon.
 
 Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 

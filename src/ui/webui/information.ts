@@ -1,4 +1,5 @@
 import type { Page } from '../../shared/types'
+import { appIconFile } from '../../shared/appIcons'
 import { browserPages, webUIEntry } from '../../shared/webUI'
 import { openURL, openWebUI } from '../browser/navigation'
 import { copyText } from '../browser/actions'
@@ -35,7 +36,7 @@ export function paintInfo(doc: Document, dark: boolean, icon: number) {
   doc.documentElement.dataset.dark = String(dark)
   if (doc.getElementById('version')?.hidden === false) {
     const image = doc.querySelector('img')!
-    image.src = Number.isInteger(icon) && icon >= 1 && icon <= 6 ? 'icon-' + icon + '.png' : 'icon.png'
+    image.src = appIconFile(icon)
   }
 }
 
