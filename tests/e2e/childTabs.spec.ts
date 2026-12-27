@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 
 test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Adopting a live child requires native pages')
 
@@ -271,4 +271,212 @@ test('a private child sees only its Incognito session and never enters the regul
   d.page = main
   expect((await d.snapshot()).spaces[0].today).toEqual([parent])
   expect(await d.guest("localStorage.getItem('account')")).toBe('regular')
+})
+
+async function pinned(d: Desktop) {
+  const id = await begin(d)
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.includes(id)).toBe(true)
+  return id
+}
+
+test('a pinned blank target keeps Chromium referrer policy and lets the site cancel or retarget Peek', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await d.guest(`const a=document.querySelector('#new')
+ a.onclick=e=>{e.preventDefault(); window.canceled=true}
+ void 0`)
+  await d.guestClick('#new')
+  await expect.poll(() => d.guest('window.canceled')).toBe(true)
+  await expect(card).toHaveCount(0)
+  await d.guest(`document.querySelector('#new').onclick=e=>{e.currentTarget.href='/next'}
+ void 0`)
+  await d.guestClick('#new')
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.querySelector('#new').onclick=null
+ document.querySelector('#new').rel='noreferrer'
+ void 0`)
+  await d.guestClick('#new')
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+})
+
+test('a pinned site can message and close its own named Peek without closing the parent', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await openFromButton(d, "window.report=window.open('/next','review')")
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('opener && opener.report===window')).toBe(true)
+  expect(await d.guest('document.referrer')).toBe(d.url)
+  await d.guest(`opener.postMessage('Review complete',location.origin)
+ setTimeout(()=>window.close(),30)
+ void 0`)
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('replies')).toEqual(['Review complete'])
+  expect(await d.guest('document.querySelector("input").value')).toBe('Please save this draft')
+  const state = await d.snapshot()
+  expect(state.spaces[0].activeId).toBe(id)
+  expect(state.archive[0].reason).toBe('peek')
+})
+
+test('closing a parked child Peek leaves the active page and its draft alone', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  await openFromButton(d, "window.report=window.open('/next','review')")
+  await d.ready('Italian Gardens')
+  const child = await d.page
+    .locator('.page-frame.visible.peek webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.side-row .peek-badge')).toHaveCount(1)
+  const next = (await d.snapshot()).spaces[0].activeId
+  await d.guest('document.querySelector("input").value="Other draft"')
+  await d.app.evaluate(
+    ({ webContents }, child) =>
+      webContents.fromId(child)!.executeJavaScript('setTimeout(()=>window.close(),20); void 0'),
+    child,
+  )
+  await expect(d.page.locator('.side-row .peek-badge')).toHaveCount(0)
+  const state = await d.snapshot()
+  expect(state.spaces[0].activeId).toBe(next)
+  expect(state.spaces[0].pinned).toContain(id)
+  expect(state.archive[0].reason).toBe('peek')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Other draft')
+})
+
+test('modifier-opened links carry the source document policy and preserve Peek, foreground and split targets', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await d.guest("document.querySelector('#link').onclick=()=>window.duplicates=true;void 0")
+  await d.guestClick('#link', ['shift'])
+  await expect(card).toBeVisible()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('!!window.duplicates')).toBe(false)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  await d.guest("document.querySelector('#link').rel='NoReferrer';void 0")
+  await d.guestClick('#link', [primary, 'shift'])
+  await d.ready('Italian Gardens')
+  await expect(card).toHaveCount(0)
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  expect((await d.snapshot()).spaces[0].activeId).not.toBe(id)
+  await d.guestKey('W', [primary])
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#new', ['alt'])
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+})
+
+test('background children follow referrerpolicy without exposing their opener', async ({
+  desktop: d,
+}) => {
+  await begin(d)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const opener = (await d.snapshot()).spaces[0].activeId
+  await d.guest("document.querySelector('#new').referrerPolicy='origin';void 0")
+  await d.guestClick('#new', [primary])
+  const row = d.page.locator('.today .tab').filter({ hasText: 'Around Rome' })
+  await expect(row).toBeVisible()
+  expect((await d.snapshot()).spaces[0].activeId).toBe(opener)
+  await row.click()
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+})
+
+test('modifier clicks make one request with the page header and the individual link policy', async ({
+  desktop: d,
+}) => {
+  const requests: { path: string; referrer?: string }[] = []
+  const server = createServer((req, res) => {
+    const path = req.url!
+    if (path.startsWith('/article')) requests.push({ path, referrer: req.headers.referer ?? '' })
+    res.writeHead(200, { 'Content-Type': 'text/html', 'Referrer-Policy': 'no-referrer' })
+    res.end(
+      path.startsWith('/article')
+        ? '<title>Article</title><p>Chapter one</p>'
+        : '<title>Index</title><a id="hidden" href="/article-1">First</a> <a id="explicit" href="/article-2" referrerpolicy="origin">Second</a>',
+    )
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { port } = server.address() as { port: number }
+    const base = 'http://127.0.0.1:' + port + '/'
+    await d.skip()
+    await d.open(base + 'home?section=one#private')
+    await d.ready('Index')
+    for (const name of ['hidden', 'explicit']) {
+      await d.guestClick('#' + name, ['shift'])
+      await d.ready('Article')
+      expect(await d.guest('document.referrer')).toBe(name === 'hidden' ? '' : base)
+      await d.guestKey('Escape')
+      await d.ready('Index')
+    }
+    expect(requests).toEqual([
+      { path: '/article-1', referrer: '' },
+      { path: '/article-2', referrer: base },
+    ])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+test('Shift-click in a child frame opens one Peek and uses the frame as referrer', async ({
+  desktop: d,
+}) => {
+  const requests: { url: string; referrer?: string }[] = []
+  const server = createServer((req, res) => {
+    res.setHeader('content-type', 'text/html')
+    if (req.url === '/frame')
+      return res.end(
+        '<title>Frame</title><style>body{margin:0}a{display:block;width:100vw;height:100vh}</style><a href="/detail">Read more</a>',
+      )
+    if (req.url === '/detail') {
+      requests.push({ url: req.url, referrer: req.headers.referer })
+      return res.end('<title>Read more</title><h1>Detail</h1>')
+    }
+    return res.end('<title>Article list</title><iframe id="sub" src="/frame"></iframe>')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { port } = server.address() as { port: number }
+    const base = 'http://127.0.0.1:' + port + '/'
+    await d.skip()
+    await d.open(base + 'home')
+    await d.ready('Article list')
+    await expect
+      .poll(() => d.guest('document.querySelector("#sub").contentDocument.title'))
+      .toBe('Frame')
+    await d.guestClick('#sub', ['shift'])
+    await expect(d.page.locator('.page-frame.visible.peek')).toBeVisible({ timeout: 3500 })
+    await d.ready('Read more')
+    expect(requests).toEqual([{ url: '/detail', referrer: base + 'frame' }])
+    expect(await d.guest('document.referrer')).toBe(base + 'frame')
+    expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })

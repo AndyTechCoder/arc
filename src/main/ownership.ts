@@ -26,7 +26,7 @@ interface Seat {
   source: Source
   guest?: WebContents
   handoff?: Handoff
-  arriving?: { native: PageKey; url: string; child?: boolean }
+  arriving?: { native: PageKey; url: string; child?: boolean; peekSource?: Source }
   edited?: number | 'restored'
   played?: boolean
   pendingPlayback?: PlaybackPoint[]
@@ -168,12 +168,28 @@ function resumeNative(context: WindowContext, source: Source, guest: WebContents
 // Chromium creates a child synchronously, before the sidebar can select
 // its new tab. Only that window, profile, page id and initial URL can
 // claim it. No tab state or document data crosses the IPC boundary.
-export function stageChild(context: WindowContext, source: Source, native: PageKey) {
+export function stageChild(
+  context: WindowContext,
+  source: Source,
+  native: PageKey,
+  peekSource?: Source,
+) {
   seats(context.store).set(source.pageId, {
     context,
     source,
-    arriving: { native, url: source.url, child: true },
+    arriving: { native, url: source.url, child: true, peekSource },
   })
+}
+
+// Peek lives in one window's transient state. It has no entry in the
+// shared tab map until promotion. Match its original page instead, while
+// retaining the child's exact window, Profile, page id and URL checks.
+function ownsPeekSource(ctx: WindowContext, opener: Source | undefined, child: Source) {
+  if (!opener || child.profileId !== opener.profileId || !ownsPage(ctx, opener)) return false
+  const parent = findPage(ctx.store.data, opener.pageId)
+  if (!parent || parent.tab.sleeping) return false
+  const pos = locate(ctx.store.data, parent.tab.id, ctx.state.spaceId)
+  return !!pos && spaceById(ctx.store.data, pos.spaceId).profileId === child.profileId
 }
 
 export async function reservePage(context: WindowContext, source: Source) {
@@ -188,7 +204,7 @@ export async function reservePage(context: WindowContext, source: Source) {
     !prior.guest.isDestroyed() &&
     prior.source.profileId === source.profileId &&
     prior.arriving.url === source.url &&
-    sameDocument(context, source)
+    (sameDocument(context, source) || ownsPeekSource(context, prior.arriving.peekSource, source))
   ) {
     const { native, child } = prior.arriving
     prior.arriving = undefined

@@ -26,6 +26,7 @@ import { popupFrame } from '../shared/popupFrame'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
+import { watchChildLinks } from './childLinks'
 import { quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { extensionPage } from '../shared/extensionPanel'
@@ -200,7 +201,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     if ((ctx.shieldPages || sheetActive(ctx)) && input.type !== 'mouseLeave') event.preventDefault()
     else if (!event.defaultPrevented && input.type === 'mouseDown') {
       if (input.button === 'left') noteDownloadGesture(guest)
-      if (input.button === 'left' || input.button === 'middle') popupGesture(guest)
+      if (input.button === 'left' || input.button === 'middle') popupGesture(guest, 'click')
     }
   })
   guest.on('before-input-event', (event, input: Input) => {
@@ -266,6 +267,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
 }
 
 function handleNewWindow(ctx: WindowContext, guest: WebContents) {
+  const takeChildLink = watchChildLinks(guest)
   whenMoved(guest, (next) => {
     ctx = next
   })
@@ -273,7 +275,10 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
   const picture = watchDocumentPicture(guest, () => !!guestPreferences.get(guest.id)?.visible)
   guest.setWindowOpenHandler((details) => {
     const { url, disposition, features, postBody } = details
-    const activated = takePopupGesture(guest)
+    const candidate = takeChildLink(url)
+    const gesture = takePopupGesture(guest)
+    const activated = !!gesture || !!(candidate?.menu && !postBody && !features)
+    const hint = activated && !postBody ? candidate : undefined
     const source = launches.get(guest)
     if (url !== 'about:blank' && !webURL(url)) {
       if (source && !postBody)
@@ -300,7 +305,22 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       if (site && source) recordPopup(ctx, guest, site, details)
       return { action: 'deny' }
     }
-    if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
+    const requested = pref?.visible && hint?.where
+    // A subframe has no shell preload. A real Shift-click there reaches
+    // us as Chromium's own new-window navigation, with the correct frame
+    // referrer and sandbox policy already applied.
+    const shifted =
+      gesture === 'click' && disposition === 'new-window' && !popup && pref?.shiftPeek && !pref.peekPage
+    const childPeek = (peek || shifted) && pref?.visible && url !== 'about:blank' && !postBody
+    const where =
+      requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
+    if (
+      nativeEnabled(ctx) &&
+      source &&
+      !popup &&
+      (!peek || childPeek) &&
+      ctx.options.mode !== 'little'
+    ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
       return {
@@ -313,13 +333,14 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
           const child = (options as { webContents: WebContents }).webContents
           const launch = { profileId, pageId: uid(), url }
           const native = adoptNativeChild(ctx, child, prefs)
-          stageChild(ctx, launch, native)
+          stageChild(ctx, launch, native, where === 'peek' ? source : undefined)
           launches.set(child, launch)
           send(ctx, 'link', {
             id: guest.id,
             url,
             childPageId: launch.pageId,
-            where: disposition === 'background-tab' ? 'background' : 'foreground',
+            where,
+            ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
           })
           bindPage(ctx, child, launch, true)()
           return child
@@ -663,7 +684,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
-      popupGesture(guest, true)
+      popupGesture(guest, 'notification')
       send(ctx, 'notificationClicked', guest.id)
     })
     guest.on('did-navigate', () => updateGuestSound(guest))

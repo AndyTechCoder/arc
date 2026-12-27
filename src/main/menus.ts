@@ -1,5 +1,6 @@
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
+import { openMenuLink } from './childLinks'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
@@ -560,8 +561,10 @@ export function pageMenu(
   const action = (id: string) => () => send(ctx, 'command', id)
   const open =
     (where: LinkMessage['where'], url = p.linkURL) =>
-    () =>
+    () => {
+      if (url === p.linkURL && openMenuLink(ctx, guest, p, where)) return
       send(ctx, 'link', { where, url, id: guest.id })
+    }
   const command = (label: string, id: string, enabled = true): MenuEntry => ({
     label,
     click: action(id),

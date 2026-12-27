@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { produce } from 'immer'
 import {
   createWorkspace,
+  closeItem,
+  restore,
   makeFolder,
   tabById,
   openTab,
@@ -381,4 +383,42 @@ test('native filters leave at least one source and preserve existing team scopes
   assert.equal(toggleFeedFilter({ ...feed, team: undefined }, 'teamReviews'), 'team')
   assert.equal(toggleFeedFilter({ ...feed, team: undefined, authors: false }, 'reviews'), undefined)
   assert.deepEqual(legacy, feed)
+})
+
+test('unread pull requests stay hidden after removal and reappear on restore without a fetch', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Reviews')!
+  const group = data.items[folderId]
+  assert.ok(group.kind === 'folder')
+  group.github = feed
+  assert.ok(syncPulls(data, folderId, key, list))
+  const [first, second, third] = group.children
+  assert.equal(tabById(data, second)?.unread, true)
+  selectTab(data, second, spaceId)
+  assert.equal(tabById(data, second)?.unread, undefined)
+  closeItem(data, second, spaceId)
+  assert.equal(group.hiddenPulls, undefined)
+  closeItem(data, second, spaceId, 'removed')
+  assert.deepEqual(group.hiddenPulls, [list[1].url.toLowerCase()])
+  assert.deepEqual(group.filteredPulls, [{ index: 1, pull: list[1] }])
+  assert.ok(syncPulls(data, folderId, key, list))
+  assert.deepEqual(group.children, [first, third])
+  assert.equal(restore(data, data.archive[0].id), second)
+  assert.equal(group.hiddenPulls, undefined)
+  assert.equal(group.filteredPulls, undefined)
+  assert.deepEqual(group.children, [first, second, third])
+  closeItem(data, second, spaceId, 'removed')
+  closeItem(data, first, spaceId, 'removed')
+  const archive = structuredClone(data.archive)
+  assert.ok(filterRepository(data, folderId, key, 'repo:restore-pulls'))
+  assert.deepEqual(
+    group.children.map((id) => tabById(data, id)?.pull?.url),
+    list.map((t) => t.url),
+  )
+  assert.deepEqual(data.archive, archive)
+  assert.equal(restore(data, archive[0].id), first)
+  assert.equal(tabById(data, first)?.pull, undefined)
+  assert.equal(group.children.length, 4)
+  validateWorkspace(data)
 })

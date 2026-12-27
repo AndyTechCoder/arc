@@ -422,3 +422,33 @@ test('native Pull Requests filters refresh only selected searches and wait for t
   await expect(rows.locator('small')).toHaveCount(0)
   await expect.poll(calls).toHaveLength(4)
 })
+
+test('a removed review stays out after refresh and restart until Show Hidden Pull Requests', async ({
+  desktop: d,
+}) => {
+  const { folder, rows } = await liveFolder(d)
+  const review = rows.filter({ hasText: 'james' })
+  await expect(review.locator('.tab-unread')).toHaveCount(1)
+  await pick(d, review, ['Remove Pin'])
+  await expect(rows).toHaveCount(1)
+  await pick(d, folder, ['Pull Requests', 'Refresh'])
+  await expect(rows).toHaveCount(1)
+  const summary = async () => {
+    const data = await d.snapshot()
+    const folder = Object.values(data.items).find((i) => i.kind === 'folder' && i.github)
+    return folder?.kind === 'folder' ? folder.hiddenPulls : undefined
+  }
+  expect(await summary()).toEqual(['https://github.com/rome-travel/maps/pull/52'])
+  await d.restart()
+  await d.app.evaluate(({ net }) => {
+    net.fetch = async () => {
+      throw Error('Offline')
+    }
+  })
+  const group = d.page.locator('.side-row.folder').filter({ hasText: 'Pull Requests' })
+  await expect(d.page.locator('.side-row.pull-item')).toHaveCount(1)
+  expect(await summary()).toEqual(['https://github.com/rome-travel/maps/pull/52'])
+  await pick(d, group, ['Pull Requests', 'Show Hidden Pull Requests'])
+  await expect(d.page.locator('.side-row.pull-item')).toHaveCount(2)
+  expect(await summary()).toBeUndefined()
+})

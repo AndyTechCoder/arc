@@ -8,25 +8,29 @@ import { hostOfGuest, send, whenMoved, type WindowContext } from './windows'
 type Entry = { label: string; url?: string }
 type Blocked = { origin: string; entries: Entry[]; overflow: boolean }
 const blocked = new WeakMap<WebContents, Blocked>()
-const gestures = new WeakMap<WebContents, { start: number; notification: boolean }>()
+type InputKind = 'click' | 'key' | 'notification'
+const gestures = new WeakMap<WebContents, { start: number; kind: InputKind }>()
 
 // Electron 45's window-open handler runs synchronously, before creating
 // the child. It doesn't expose Chromium's userGesture flag at that point.
 // Record actual input from the browser process, never an assertion by the
 // site. Spend at most one activation, including when a site opens a blank
 // document first and then fills it synchronously.
-export function popupGesture(guest: WebContents, notification = false) {
-  gestures.set(guest, { start: performance.now(), notification })
+export function popupGesture(guest: WebContents, kind: InputKind = 'key') {
+  gestures.set(guest, { start: performance.now(), kind })
 }
 
 export function takePopupGesture(guest: WebContents) {
   const gesture = gestures.get(guest)
   gestures.delete(guest)
-  if (!gesture) return false
+  if (!gesture) return
   const age = performance.now() - gesture.start
   // A desktop notification can be clicked before its tab is foregrounded.
-  if (gesture.notification && age < 1000) return true
-  return age <= 5000 && !!guestPreferences.get(guest.id)?.visible
+  if (gesture.kind === 'notification' && age < 1000) return gesture.kind
+  if (age > 5000 || !guestPreferences.get(guest.id)?.visible) return
+  // A delayed script open can spend activation, but it does not carry
+  // the placement of a link clicked a few seconds earlier.
+  return age < 1000 ? gesture.kind : 'deferred'
 }
 
 function blockedCount(guest: WebContents) {

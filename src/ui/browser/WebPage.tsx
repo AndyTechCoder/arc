@@ -16,7 +16,7 @@ import { useToolbarSample } from './toolbarColor'
 import { swipeHistory } from './historySwipe'
 import { TriangleAlert } from 'lucide-react'
 import { NetworkError } from './NetworkError'
-import { bookmark } from '../../shared/workspace'
+import { bookmark, MAX_PANES } from '../../shared/workspace'
 import { extensionDocumentId, extensionDocumentKey, packageId } from '../../shared/extensionOptions'
 import { extensionPage } from '../../shared/extensionPanel'
 import { filePartition, localFile } from '../../shared/localFile'
@@ -495,6 +495,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     s.toast?.retry?.pageId === id && !s.toast.leaving ? s.toast.retry.stroke : undefined,
   )
   const pinned = !!page?.home
+  const canSplit = useUI(
+    (s) => visible && !s.peek && (current(s).tab?.pages.length ?? MAX_PANES) < MAX_PANES,
+  )
   const active = useUI((s) => current(s).page?.id === id)
   const focused = useUI((s) => (s.focused ? s.focusRevision : undefined))
   const languageDocument = runtime?.language?.document
@@ -682,6 +685,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         captureGesture: settings.captureGesture,
         optionLittle: settings.optionLittle,
         little,
+        canSplit,
         peekPage,
         pinned: pinned && settings.peek,
         shiftPeek: settings.shiftPeek,
@@ -745,6 +749,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     autoPip,
     windowVideo,
     pinned,
+    canSplit,
     peekPage,
     confirmingPeek,
     retry,

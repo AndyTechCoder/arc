@@ -558,6 +558,7 @@ test('a pinned site can choose the destination of Peek from a link handler or a 
     document.getElementById('local').onclick=()=>location.assign('/postcard')
     for (const id of ['route','cancel','plain']) document.getElementById(id).href=other+'elsewhere'
     document.getElementById('route').onclick=e=>{e.preventDefault();location.href=other+'postcard'}
+    document.getElementById('plain').rel='noreferrer'
     window.cancelled=0
     document.getElementById('cancel').onclick=e=>{e.preventDefault();window.cancelled++}
     true`)
@@ -574,6 +575,11 @@ test('a pinned site can choose the destination of Peek from a link handler or a 
     await expect(card).toBeVisible()
     await d.ready(title)
     expect(await d.guest('location.hostname')).toBe('localhost')
+    if (process.env.ARC_NATIVE_PAGES !== '0')
+      expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([
+        id === 'plain' ? '' : d.url,
+        true,
+      ])
     await d.guestKey('Escape')
     await expect(card).toHaveCount(0)
     await d.ready('Hotel de Russie')

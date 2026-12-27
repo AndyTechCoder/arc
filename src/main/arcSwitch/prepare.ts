@@ -319,6 +319,9 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         }
         const calendar = use('calendars') && p.calendar?.get(source)
         if (calendar) tab.calendar = { ...calendar }
+        const liveFolder = liveFolders.get(source)
+        if (liveFolder && source.livePull)
+          tab.originalPull = { folderId: liveFolder, profileId: p.id, url: source.livePull }
         const pull = use('pulls') && p.savedPulls?.get(source)
         if (pull) {
           const folderId = liveFolders.get(pull.folder)
@@ -361,6 +364,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           folder.pendingGitHub = true
           if (item.filters) folder.pendingFilters = { ...item.filters }
           liveFolders.set(item, id)
+          for (const child of item.children)
+            if (child.type === 'tab' && child.livePull) liveFolders.set(child, id)
           if (item.hiddenRepositories) folder.hiddenRepositories = item.hiddenRepositories.slice()
           if (item.hiddenPulls) folder.hiddenPulls = item.hiddenPulls.slice()
           ;(dest.liveFolders ??= []).push(folder.id)

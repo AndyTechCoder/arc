@@ -1,3 +1,5 @@
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { expect, test, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
@@ -157,10 +159,26 @@ test('links insert after the clicked split pane, preserve its orientation and st
   expect(four).toMatchObject({ urls: ['', 'postcard', 'elsewhere', 'next'], axis: 'vertical', focus: 1 })
   expect(four.ids.slice(2)).toEqual(three.ids.slice(1))
   await d.snap(info.outputPath('links-in-stacked-panes.png'))
-  await pick(d, () => d.guestClick('#new', [], left, 'right'), ['Open Link in Split View'])
-  await expect(p.locator('.toast')).toContainText('Cannot Add New Pane')
-  expect((await splitState(d)).ids).toEqual(four.ids)
-  expect(await d.guest("document.querySelector('input').value", left)).toBe('Keep this note')
+  let requests = 0
+  const server = createServer((_req, res) => {
+    requests++
+    res.end('Unexpected fifth pane')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { port } = server.address() as { port: number }
+    await d.guest("document.getElementById('new').href='http://127.0.0.1:" + port + "/fifth'", left)
+    await pick(d, () => d.guestClick('#new', [], left, 'right'), ['Open Link in Split View'])
+    await expect(p.locator('.toast')).toContainText('Cannot Add New Pane')
+    await d.guestClick('#new', ['alt'], left)
+    expect((await splitState(d)).ids).toEqual(four.ids)
+    expect(await d.guest("document.querySelector('input').value", left)).toBe('Keep this note')
+    expect(requests).toBe(0)
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })
 
 async function labels(d: Desktop, selector: string) {
@@ -253,4 +271,23 @@ test('a page in a Peek or Little Arc keeps its own menu without adding a pane to
   d.page = await next
   await d.ready('Hotel de Russie')
   expect((await labels(d, '#link')).slice(0, 5)).toEqual(expected)
+})
+
+test('native page menu follows the selected anchor policy in tabs and Split View', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0')
+  await d.skip()
+  await d.open(d.url + 'postcard?from=menu#private')
+  await d.ready('A postcard from Rome')
+  await d.guest("document.querySelector('#link').referrerPolicy='origin'; void 0")
+  await choose(d, '#link', 'Open Link in New Tab')
+  await d.page.locator('.today .tab').filter({ hasText: 'Italian Gardens' }).click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+  await d.guest("document.querySelector('#new').rel='noreferrer'; void 0")
+  await choose(d, '#new', 'Open Link in Split View')
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
 })
