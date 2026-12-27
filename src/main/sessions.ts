@@ -9,6 +9,7 @@ import { storeUpdates } from './extensionSchedule'
 import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionBookmarks } from './extensionBookmarks'
 import { contentControls, extensionBlock } from './extensionLimits'
+import { extensionFonts } from './extensionFonts'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
@@ -294,6 +295,11 @@ export async function extensions(
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  if (op === 'grantFontSettings' || op === 'revokeFontSettings') {
+    const fonts = extensionFonts(ses)
+    if (!id || !fonts) throw Error('Extension font settings are unavailable.')
+    fonts.change(id, op === 'grantFontSettings')
+  }
   if (op === 'grantSiteRules' || op === 'revokeSiteRules') {
     const controls = contentControls.get(ses)
     if (!id || !controls) throw Error('Site restrictions are unavailable.')
@@ -432,6 +438,7 @@ export async function extensions(
       forgetKeyword(ses, id)
       extensionRemoved(ses, id)
       contentControls.get(ses)?.change(id, false)
+      extensionFonts(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
       forgetRequestRules(ses, id)
     }
@@ -457,6 +464,8 @@ export async function extensions(
     ]
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
+        const declaredFonts = ext.permissions?.includes('fontSettings')
+        const fontSettingCount = declaredFonts ? extensionFonts(ses)?.read(ext) : undefined
         const declaredRules = ext.permissions?.includes('contentSettings')
         const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
         const declaredBookmarks = ext.permissions?.includes('bookmarks')
@@ -476,6 +485,8 @@ export async function extensions(
           historyAccess,
           topSitesAccess,
           sessionsAccess,
+          fontSettingsAccess: declaredFonts ? fontSettingCount !== undefined : undefined,
+          fontSettingCount,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
           bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,

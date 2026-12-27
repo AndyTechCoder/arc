@@ -3,8 +3,8 @@ import { promisify } from 'node:util'
 import { familyName } from '../shared/pageFonts'
 import { appKit } from './appKit'
 
-// Never expose a list of installed fonts on the guest bridge. Settings only
-// needs local family names, never file paths, font data or individual faces.
+// Only Settings and explicitly authorized extension callers may request this.
+// Never expose paths, font data, individual faces or a website bridge.
 export async function fontFamilies() {
   let names: string[] = []
   try {

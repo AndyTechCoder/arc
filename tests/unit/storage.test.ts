@@ -382,8 +382,13 @@ test('deleting a Profile removes every extension rule including disabled package
     for (const profile of profiles) {
       for (const id of ids) library.put(key(profile, id), { profile })
       library.put('extension-versions-' + profile, { [ids[0]]: { version: '1.0', chromium: '150' } })
+      library.put('extension-fonts-' + profile, [{ id: ids[1], values: { DefaultFontSize: 18 } }])
     }
     library.clearProfile(profiles[0])
+    assert.deepEqual(library.get('extension-fonts-' + profiles[0], null), [])
+    assert.deepEqual(library.get('extension-fonts-' + profiles[1], null), [
+      { id: ids[1], values: { DefaultFontSize: 18 } },
+    ])
     assert.deepEqual(library.get('extension-versions-' + profiles[0], null), {})
     assert.deepEqual(library.get('extension-versions-' + profiles[1], null), {
       [ids[0]]: { version: '1.0', chromium: '150' },

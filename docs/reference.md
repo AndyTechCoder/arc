@@ -2504,3 +2504,9 @@ The ordinary tab suggestions in that capture say **Switch to Tab**. Choosing a t
 The [five samples from Arc 1.172.1](https://github.com/crabrowser/cra/blob/main/docs/arc-parity.md#previews-measured-arc-11721-victors-signed-in-arc-8-nov-2026) give opacity 0.21, 0.47, 0.76, 0.95 and 1 at 60 Hz. Mail and Calendar use that curve over five frame intervals. Scale follows the same progress from 80% to 100%. The [test](../tests/e2e/appPreview.spec.ts) samples the actual animation on a mock inbox, including the stationary top-left corner.
 
 The browser bundle used the same keyframe names in two pairs of stylesheets. Separate names restore the short scale-up on Recent Pages and the seven-point entrance of ordinary dialog sheets. The [motion checks](../tests/e2e/entrance.ts) replay the animation in the document after the stylesheets have loaded together.
+
+### 0.52.0 · Extension font settings
+
+[Chromium’s API schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json) includes seven font families, three size settings, a system font list and four change events. The [extension host](../src/main/extensionFonts.ts) supports the common script `Zyyy`, which is what Electron can pass to new views. Script-specific requests fail explicitly. The values come from the same validated preferences used in the switch. Newer grants take precedence per field. A separate Profile grant is required even for reads.
+
+[The extension checks](../tests/e2e/extensionFonts.spec.ts) exercise a local Manifest V3 worker and its options page with promises and callbacks. They test new and loaded pages, a second Profile, relaunch, clearing one override after changing a user setting, disabling, revoking, updating, removal and a package without the permission.
