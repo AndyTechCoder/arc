@@ -1,5 +1,6 @@
 import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
+import { pasteAndGo } from '../browser/pasteURL'
 import { resultKey, type Result } from '../../shared/ranking'
 import { asAddress, isShareURL, linkDestination, navigateTo } from '../../shared/urls'
 import { currentSite } from '../../shared/search'
@@ -98,6 +99,10 @@ export function runResult(
           transition: site ? 'keyword' : asAddress(text) ? 'typed' : 'generated',
         })
     }
+    return
+  }
+  if (result.kind === 'command' && result.pasteChange !== undefined) {
+    void pasteAndGo(result.pasteChange, background)
     return
   }
   const choice = resultKey(result)

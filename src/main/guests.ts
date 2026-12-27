@@ -440,10 +440,16 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
 // A hovered link can belong to a different pane than the one taking
 // keyboard input. Send only changes to the three modifier flags.
 function previewKeys(ctx: WindowContext) {
-  let last = { primary: false, option: false, shift: false }
-  const change = (primary: boolean, option: boolean, shift: boolean) => {
-    if (last.primary === primary && last.option === option && last.shift === shift) return
-    last = { primary, option, shift }
+  let last = { primary: false, option: false, shift: false, commandOnly: false }
+  const change = (primary: boolean, option: boolean, shift: boolean, commandOnly = false) => {
+    if (
+      last.primary === primary &&
+      last.option === option &&
+      last.shift === shift &&
+      last.commandOnly === commandOnly
+    )
+      return
+    last = { primary, option, shift, commandOnly }
     send(ctx, 'linkKeys', last)
   }
   ctx.window.on('blur', () => change(false, false, false))
@@ -455,14 +461,15 @@ function observeKeys(ctx: WindowContext, target: WebContents) {
   whenMoved(target, (next) => {
     ctx = next
   })
-  const change = (primary: boolean, option: boolean, shift: boolean) =>
-    observers.get(ctx)?.(primary, option, shift)
+  const change = (primary: boolean, option: boolean, shift: boolean, commandOnly: boolean) =>
+    observers.get(ctx)?.(primary, option, shift, commandOnly)
   target.on('before-input-event', (_, input) => {
     const down = input.type === 'keyDown'
     change(
       input.key === 'Meta' || input.key === 'Control' ? down : input.meta || input.control,
       input.key === 'Alt' ? down : input.alt,
       input.key === 'Shift' ? down : input.shift,
+      mac && (input.key === 'Meta' ? down : input.meta) && !input.control && !input.alt && !input.shift,
     )
   })
   target.on('before-mouse-event', (_, input) => {
@@ -476,6 +483,9 @@ function observeKeys(ctx: WindowContext, target: WebContents) {
         keys.includes('cmd'),
       keys.includes('alt'),
       keys.includes('shift'),
+      mac &&
+        (keys.includes('meta') || keys.includes('command') || keys.includes('cmd')) &&
+        !keys.some((key) => key === 'control' || key === 'ctrl' || key === 'alt' || key === 'shift'),
     )
   })
 }

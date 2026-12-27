@@ -18,6 +18,12 @@ Site Search looks up previous keyword visits in this Profile’s History, includ
 
 **ChatGPT in the Command Bar** is off by default. Enabling it adds a local suggestion and a dedicated composer. In that composer typing stays on the device. Choosing Ask ChatGPT or submitting a message opens `https://chatgpt.com/?q=…` with your text in the URL. The site receives the message and can associate it with your signed-in account. The URL can be saved in the sidebar, local history, exported tabs and backups. A regular search outside the composer still follows your search provider settings.
 
+### Paste and Go
+
+In a regular Mac window, the empty Command Bar and ⌘-hover over **New Tab** can offer **Paste and Go**. On macOS 15.4 and later Arc Rebuilt asks [AppKit to detect a probable web URL](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:). Older systems need the source app to label the item as a URL and supply plain text. File references and clipboard items marked concealed or temporary are excluded.
+
+The offer contains a change number. It does not read or preview the copied text. Choosing the offer checks that number before and after the read, then opens a valid HTTP or HTTPS address. If the contents changed, the browser leaves the new address unopened. The separate **Paste URL as New Tab** command (⌥⌘V) is an explicit paste. It can put ordinary text into the Command Bar for editing.
+
 ## Instant Links
 
 Instant Links starts off. In a regular browser window, pressing Shift-Return on a search can turn the text into several queries using local rules or the on-device model. The browser sends the queries to the Profile’s search engine. If it cannot read any results from Google, it also tries Bing. The lookup omits cookies and referrer and runs no page scripts. Kagi and Perplexity open standard search pages. Option-Shift-Return opens a search on Perplexity.

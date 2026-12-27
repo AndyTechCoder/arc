@@ -1,5 +1,6 @@
 export interface LinkKeys {
   primary: boolean
+  commandOnly?: boolean
   option: boolean
   shift: boolean
 }

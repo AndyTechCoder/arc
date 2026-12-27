@@ -44,7 +44,7 @@ export type Result = Base &
         content?: string
         deletable?: boolean
       }
-    | { kind: 'command'; action: Command }
+    | { kind: 'command'; action: Command; pasteChange?: number }
     | { kind: 'space' | 'move'; id: ID; icon: string }
     | { kind: 'tab'; id: ID; page: Page; icon?: string; spaceId: ID }
     | {

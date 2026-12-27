@@ -99,7 +99,7 @@ export const COMMANDS = [
   action('copy', 'Copy URL', 'Mod+Shift+C', 'share clean link'),
   action('markdown', 'Copy URL as Markdown', 'Mod+Alt+Shift+C'),
   action('quote', 'Copy URL as Quote', 'Mod+Ctrl+Shift+C'),
-  action('paste', 'Paste URL as New Tab', 'Mod+Alt+V'),
+  action('paste', 'Paste URL as New Tab', 'Mod+Alt+V', 'paste and go'),
   action('shareArc', 'Gift Arc to a Friend', undefined, 'share arc rebuilt invite'),
   action('share', 'Share…', undefined, 'current url page link'),
   action('openFile', 'Open File…', undefined, 'local file document pdf'),

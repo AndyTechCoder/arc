@@ -425,6 +425,8 @@ export interface Requests {
   share: [{ url: string; point: MenuPosition }, void]
   shareCapture: [{ image: string; point: MenuPosition; message?: boolean }, void]
   clipboard: [{ text?: string }, string]
+  pasteURLHint: [undefined, number | null]
+  pasteURL: [{ change: number }, string | null]
   desktopPicture: [undefined, Uint8Array | undefined]
   calendarPreview: [import('./appPreview').PreviewQuery, import('./calendar').CalendarResult]
   mailPreview: [import('./appPreview').PreviewQuery, import('./appPreview').MailResult]

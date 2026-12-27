@@ -19,6 +19,8 @@ type WindowAddon = {
     ): Promise<Electron.MessageBoxReturnValue | null> | undefined
     (view: Buffer | undefined, options: string, blocking: true): number | undefined
   }
+  pasteURLHint: () => number | null | Promise<number | null>
+  pasteURLCurrent: (change: number) => boolean
   sitePrompt: (
     view: Buffer,
     token: string,
