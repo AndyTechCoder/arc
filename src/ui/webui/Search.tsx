@@ -3,7 +3,6 @@ import { EllipsisVertical, Globe2, Pencil } from 'lucide-react'
 import type { SiteSearch } from '../../shared/types'
 import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
 import {
-  chooseEngine,
   defaultChoice,
   offersSuggestions,
   removeSearch,
@@ -13,6 +12,7 @@ import {
 } from '../../shared/search'
 import { uid } from '../../shared/workspace'
 import { request, useUI } from '../store'
+import { setProfileEngine } from '../settings/searchEngine'
 import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows'
 
 export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
@@ -25,21 +25,34 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
   const provider = searchProvider(p)
   const custom = provider?.site !== undefined
-  const engines = Object.keys(ENGINES)
-  if (custom) engines.push(defaultChoice(p))
+  const engines = Object.keys(ENGINES).map((id) => ({ id, label: id, template: '' }))
+  function include(id: string, search: ReturnType<typeof searchProvider>, suffix = '') {
+    if (search?.site !== undefined)
+      engines.push({
+        id,
+        label: search.name + ' (' + searchOrigin(search.template) + ')' + suffix,
+        template: search.template,
+      })
+  }
+  include(defaultChoice(p), provider)
+  if (p.extensionSearch && p.defaultSearchId !== undefined)
+    include(
+      'site:' + p.defaultSearchId,
+      searchProvider({ ...p, extensionSearch: undefined }),
+      ' · Previous default',
+    )
+  const selected = engines.find((item) => item.id === engine)
   const picker = (
     <div className="ws-radios" role="radiogroup" aria-label="Search engines">
-      {engines.map((item) => (
-        <label key={item} className="ws-row">
+      {engines.map(({ id, label }) => (
+        <label key={id} className="ws-row">
           <input
             type="radio"
             name={'engine-' + p.id}
-            checked={engine === item}
-            onChange={() => choose(item)}
+            checked={engine === id}
+            onChange={() => choose(id)}
           />
-          {item.startsWith('site:') && provider
-            ? provider.name + ' (' + searchOrigin(provider.template) + ')'
-            : item}
+          {label}
         </label>
       ))}
       <div className="ws-actions">
@@ -48,11 +61,9 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
         </button>
         <button
           className="ws-button main"
-          disabled={!engines.includes(engine)}
+          disabled={!selected}
           onClick={() => {
-            editProfile(p.id, (q) => {
-              chooseEngine(q, engine, provider?.template)
-            })
+            if (selected) setProfileEngine(p, engine, selected.template || undefined)
             setChange(false)
           }}
         >
@@ -65,7 +76,16 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
     <>
       <Row
         label={provider?.name ?? 'Choose a search engine'}
-        detail={custom ? searchOrigin(provider.template) : undefined}
+        detail={
+          p.extensionSearch && provider
+            ? 'Controlled by ' +
+              p.extensionSearch.extensionName +
+              ' · ' +
+              searchOrigin(provider.template)
+            : custom
+              ? searchOrigin(provider.template)
+              : undefined
+        }
         icon={Globe2}
       >
         <button
@@ -117,12 +137,12 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   const active = matches.filter((site) => !site.inactive)
   const inactive = matches.filter((site) => site.inactive)
   function apply(site: SiteSearch, action: string) {
+    if (action === 'default') return setProfileEngine(p, 'site:' + site.id, site.template)
     editProfile(p.id, (profile) => {
       // The native menu or delete confirmation can outlive the row.
       const current = profile.searches.find((s) => s.id === site.id)
       if (!current || current.template !== site.template || current.inactive !== site.inactive) return
-      if (action === 'default') chooseEngine(profile, 'site:' + site.id, site.template)
-      else if (action === 'delete') removeSearch(profile, site.id)
+      if (action === 'delete') removeSearch(profile, site.id)
       else if (action === 'activate' || action === 'deactivate')
         setSearchActive(profile, site.id, action === 'activate')
     })
@@ -138,7 +158,7 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
               {
                 id: 'default',
                 label: 'Make default',
-                disabled: disabled || !searchOrigin(site.template),
+                disabled: (disabled && !p.extensionSearch) || !searchOrigin(site.template),
               },
               { id: 'deactivate', label: 'Deactivate', disabled },
             ]
@@ -263,7 +283,14 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
     return (
       <div key={site.id}>
         <Row
-          label={site.name + (site.id === p.defaultSearchId ? ' (Default)' : '')}
+          label={
+            site.name +
+            (site.id === p.defaultSearchId
+              ? p.extensionSearch
+                ? ' (Previous default)'
+                : ' (Default)'
+              : '')
+          }
           detail={
             <>
               <bdi>{site.keyword}</bdi> · <bdi>{searchOrigin(site.template) ?? site.template}</bdi>

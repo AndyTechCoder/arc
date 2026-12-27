@@ -1,6 +1,7 @@
 import type { Extension } from 'electron'
 import { requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { extensionKeyword } from '../shared/extensionOmnibox'
+import { searchOrigin } from '../shared/urls'
 
 type Manifest = Extension['manifest']
 function strings(value: unknown): string[] {
@@ -18,6 +19,43 @@ type Script = {
 }
 const scripts = (manifest: Manifest): Script[] =>
   Array.isArray(manifest.content_scripts) ? manifest.content_scripts.filter(Boolean) : []
+
+export function extensionLabel(value: unknown) {
+  return typeof value === 'string'
+    ? value
+        .replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
+        .trim()
+        .slice(0, 100)
+    : ''
+}
+
+// A manifest may offer a destination. It cannot grant itself access to
+// searches, change the Profile's home page or subscribe to keystrokes.
+export function searchOverride(manifest: Manifest) {
+  const provider = manifest.chrome_settings_overrides?.search_provider
+  const raw = provider?.search_url
+  if (
+    typeof raw !== 'string' ||
+    raw.length > 4096 ||
+    !raw.includes('{searchTerms}') ||
+    raw.includes('%s') ||
+    provider.search_url_post_params ||
+    (provider.encoding !== undefined &&
+      (typeof provider.encoding !== 'string' || !/^utf-?8$/i.test(provider.encoding)))
+  )
+    return
+  const template = raw.replaceAll('{searchTerms}', '%s')
+  if (/[{}\s]/.test(template)) return
+  const authority = /^https:\/\/([^/?#\\]+)/i.exec(template)?.[1]
+  if (!authority || authority.includes('@') || authority.includes('%s')) return
+  const origin = searchOrigin(template)
+  if (!origin?.startsWith('https://')) return
+  const name = extensionLabel(provider.name)
+  return {
+    name: name && !/^__MSG_/i.test(name) ? name : new URL(origin).hostname,
+    template,
+  }
+}
 
 export function shortcutAccess(manifest: Manifest) {
   const keyword = extensionKeyword(manifest.omnibox?.keyword)

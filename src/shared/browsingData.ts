@@ -37,6 +37,7 @@ export function resetSitePermissions(p: Profile) {
 export function resetBrowserSettings(p: Profile) {
   p.engine = 'Google'
   delete p.defaultSearchId
+  delete p.extensionSearch
   delete p.siteSearchSpace
   delete p.blockedPermissions
   delete p.allowPopups

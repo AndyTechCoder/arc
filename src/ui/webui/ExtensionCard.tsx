@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
 import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
+import { searchOrigin } from '../../shared/urls'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
 import { request } from '../store'
@@ -214,6 +215,7 @@ function StoreUpdates({ item, run, busy }: ExtensionControls) {
 }
 export function ExtensionDetails(props: ExtensionControls) {
   const { item, profile, run, remove, go } = props
+  const controlsSearch = profile.extensionSearch?.id === item.id
   const [size, setSize] = useState('')
   const dev = profile.extensionDeveloperMode
   const pinned = profile.pinnedExtensions?.includes(item.id) ?? false
@@ -273,6 +275,23 @@ export function ExtensionDetails(props: ExtensionControls) {
         )}
       </Info>
       {item.nativeMessaging && <Info label="Desktop app">{nativeMessagingNotice}</Info>}
+      {item.searchOverride && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Use as default search engine"
+            value={controlsSearch}
+            disabled={props.busy || (!!item.disabled && !controlsSearch)}
+            toggle={() => run(controlsSearch ? 'revokeSearch' : 'grantSearch', item.id)}
+          >
+            Use as default search engine
+          </ExtensionSwitch>
+          <p>
+            Send web searches from this Profile to{' '}
+            <bdi>{searchOrigin(item.searchOverride.template)}</bdi>. Turning this off restores your
+            previous search engine.
+          </p>
+        </div>
+      )}
       {item.historyAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

@@ -206,10 +206,13 @@ export function validateSearch(profile: Profile, draft: SiteSearch) {
 }
 
 export function defaultChoice(profile: Profile) {
+  if (profile.extensionSearch) return 'extension:' + profile.extensionSearch.id
   return profile.defaultSearchId !== undefined ? 'site:' + profile.defaultSearchId : profile.engine
 }
 
 export function chooseEngine(profile: Profile, value: string, expectedTemplate?: string) {
+  // A controlled selection is replaced in the main process after review.
+  if (profile.extensionSearch) return false
   if (Object.hasOwn(ENGINES, value)) {
     profile.engine = value as SearchEngine
     delete profile.defaultSearchId
@@ -241,7 +244,9 @@ export function removeSearch(profile: Profile, id: string) {
 
 export function offersSuggestions(profile: Profile) {
   return (
-    profile.defaultSearchId === undefined && ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
+    !profile.extensionSearch &&
+    profile.defaultSearchId === undefined &&
+    ['Google', 'Bing', 'DuckDuckGo'].includes(profile.engine)
   )
 }
 

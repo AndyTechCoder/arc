@@ -138,6 +138,16 @@ export function searchOrigin(template: string) {
 }
 
 export function searchProvider(profile: Profile) {
+  if (profile.extensionSearch) {
+    const { id, name, template } = profile.extensionSearch
+    if (
+      !/^[a-p]{32}$/.test(id) ||
+      typeof template !== 'string' ||
+      !searchOrigin(template)?.startsWith('https://')
+    )
+      return
+    return { name, template, site: 'extension:' + id }
+  }
   if (profile.defaultSearchId !== undefined) {
     const site = profile.searches.find((s) => s.id === profile.defaultSearchId)
     if (!site || site.inactive || !searchOrigin(site.template)) return
@@ -173,7 +183,9 @@ export function searchURL(query: string, profile: Profile, site?: SiteSearch) {
   const url = expandSearch(provider.template, query)
   if (
     !url ||
-    (!site && profile.defaultSearchId !== undefined && url.origin !== searchOrigin(provider.template))
+    (!site &&
+      (profile.extensionSearch || profile.defaultSearchId !== undefined) &&
+      url.origin !== searchOrigin(provider.template))
   )
     return null
   return url.href

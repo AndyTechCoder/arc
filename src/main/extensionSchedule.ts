@@ -3,6 +3,7 @@ import type { StoreUpdateStatus } from '../shared/bridge'
 import { broadcast, type WindowContext } from './windows'
 import { updateDirectory, updateStorePackage } from './extensionUpdate'
 import { refreshExtensions } from './extensionIndex'
+import { reconcileSearch } from './extensionSearch'
 
 type Owner = () => WindowContext | undefined
 type Job = { interactive: boolean; abort: AbortController; applying: boolean; done: Promise<void> }
@@ -181,7 +182,10 @@ class Schedule {
         if (!job.abort.signal.aborted) throw error
       } finally {
         this.jobs.delete(id)
-        if (job.applying) refreshExtensions(this.ses, this.profile)
+        if (job.applying) {
+          reconcileSearch(ctx, this.profile, this.ses)
+          refreshExtensions(this.ses, this.profile)
+        }
         broadcast(ctx.shared, 'extensionsChanged', this.profile)
       }
     }
