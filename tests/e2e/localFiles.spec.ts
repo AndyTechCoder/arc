@@ -1,3 +1,4 @@
+import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { postcardPDF } from './pdfFixture'
 import { test, expect, type Desktop } from './browser'
@@ -308,4 +309,51 @@ test('a chosen XHTML document uses the XML renderer and keeps local content in i
   await d.guestClick('#open')
   await content(d, 'Hotel de Russie')
   expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+})
+
+test('a Finder movie in Little Arc enters Picture in Picture and returns to the same player', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Trail.webm')
+  await writeFile(path, Buffer.from(await movieFixture(d.page, 285)))
+  const main = d.page
+  const little = () => d.app.windows().find((w) => w !== main && w.url() === main.url())
+  await d.app.evaluate(({ app }, file) => app.emit('open-file', { preventDefault() {} }, file), path)
+  await expect.poll(() => !!little()).toBe(true)
+  const popup = (d.page = little()!)
+  await expect(popup.locator('.little-toolbar')).toBeVisible()
+  await expect
+    .poll(() => d.guest('document.querySelector("video")?.videoWidth').catch(() => 0))
+    .toBe(160)
+  await d.guest(`(async()=>{
+    const video=window.originalPlayer=document.querySelector('video')
+    video.loop=true
+    video.muted=true
+    video.playbackRate=1.5
+    await video.play()
+  })()`)
+  await expect.poll(() => d.guest('originalPlayer.duration')).toBeLessThan(5)
+  const pip = () => d.guest('document.pictureInPictureElement===window.originalPlayer')
+  await applicationAction(d, 'pictureInPicture')
+  await expect.poll(pip).toBe(true)
+  if (process.platform === 'darwin') {
+    const controls = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!controls()).toBe(true)
+    const overlay = controls()!
+    await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect(overlay.locator('#site')).toHaveText('')
+    await overlay.keyboard.press('Space')
+    await expect.poll(() => d.guest('window.originalPlayer.paused')).toBe(true)
+    await overlay.keyboard.press('Space')
+    await expect.poll(() => d.guest('window.originalPlayer.paused')).toBe(false)
+    await exitVia(overlay, 'Back to Tab')
+  } else await applicationAction(d, 'pictureInPicture')
+  await expect.poll(pip).toBe(false)
+  expect(
+    await d.guest(
+      'originalPlayer===document.querySelector("video") && !originalPlayer.paused && originalPlayer.playbackRate===1.5',
+    ),
+  ).toBe(true)
+  await expect(popup.locator('.little-toolbar')).toBeVisible()
 })

@@ -42,7 +42,8 @@ window.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', updateLabel)
   let at = performance.now()
   let frame = 0
-  let start: { x: number; y: number; edge: string; id: number; moved: boolean } | undefined
+  let start:
+    { x: number; y: number; edge: string; id: number; delta?: { x: number; y: number } } | undefined
   let grip:
     | {
         id: number
@@ -179,15 +180,20 @@ window.addEventListener('DOMContentLoaded', () => {
       output.hidden = false
       output.textContent = clock(absolute)
     } else {
-      start = { x, y, id, edge: edge(event.clientX, event.clientY), moved: false }
+      start = { x, y, id, edge: edge(event.clientX, event.clientY) }
     }
   })
   const movement = (event: PointerEvent, final = false) => {
     if (!start || start.id !== event.pointerId) return
-    const delta = { x: event.screenX - start.x, y: event.screenY - start.y }
-    if (Math.hypot(delta.x, delta.y) >= 2) start.moved = true
-    if (!start.moved) return
-    send({ gesture: start.edge ? 'resize' : 'move', delta, edge: start.edge, final })
+    // Cancellation and capture loss may carry a synthetic (0, 0). Finish
+    // the native drag at its last sampled displacement without inventing
+    // movement for a click that never crossed the drag threshold.
+    if (event.type === 'pointermove' || event.type === 'pointerup') {
+      const delta = { x: event.screenX - start.x, y: event.screenY - start.y }
+      if (start.delta || Math.hypot(delta.x, delta.y) >= 2) start.delta = delta
+    }
+    if (!start.delta) return
+    send({ gesture: start.edge ? 'resize' : 'move', delta: start.delta, edge: start.edge, final })
   }
   document.addEventListener('pointermove', (event) => {
     const { screenX: x, screenY: y, pointerId: id } = event
