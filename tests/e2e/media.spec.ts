@@ -881,11 +881,12 @@ if (process.platform === 'darwin') {
                 x: number
                 y: number
                 width: number
+                alpha: number
               }>
               const video = windows.find(
                 (w) => w.level === 3 && !w.parent && w.kind.includes('NativeWidgetMac'),
               )
-              if (video) frames.push([video.x, video.y, video.width])
+              if (video) frames.push([video.x, video.y, video.width, video.alpha])
               if (frames.length > 300) clearInterval(timer)
             }
             const timer = setInterval(sample, 10)
@@ -915,7 +916,10 @@ if (process.platform === 'darwin') {
             await new Promise<void>((resolve) => setImmediate(resolve))
             return Reflect.get(globalThis, 'takeFrames')() as number[][]
           })
-          const positions = frames.filter(([, , w]) => w === 320).map(([x]) => Math.round(x))
+          const placed = frames.filter(([, , w]) => w === 320)
+          const positions = placed.map(([x]) => Math.round(x))
+          const alphas = placed.map(([, , , alpha]) => alpha).filter((alpha) => alpha > 0)
+          console.log('Mini Player visible alpha values', [...new Set(alphas)])
           console.log('Mini Player horizontal travel', [...new Set(positions)])
           expect(positions.at(-1)).toBe(target)
           if (reduced) expect(positions.every((x) => Math.abs(x - target) < 2)).toBe(true)
@@ -1010,13 +1014,32 @@ if (process.platform === 'darwin') {
           y: number
           width: number
           height: number
+          id: number
         }>
         const video = windows.find(
           (w) => w.level === 3 && !w.parent && w.kind.includes('NativeWidgetMac'),
         )
         if (!video) return
         const { x, y, width, height } = video
+        const alphas: number[] = []
         const started = performance.now()
+        // Inspect the native surface throughout Chromium’s entire 500 ms
+        // entry, including the time before the controller renderer is ready.
+        const sample = () => {
+          const frames = JSON.parse(fixture.videoFrames()) as { id: number; alpha: number }[]
+          const frame = frames.find((w) => w.id === video.id)
+          if (frame && frame.alpha > 0) alphas.push(frame.alpha)
+        }
+        sample()
+        const timer = setInterval(sample, 10)
+        const complete = new Promise<number[]>((resolve) =>
+          setTimeout(() => {
+            clearInterval(timer)
+            sample()
+            resolve([...new Set(alphas)])
+          }, 650),
+        )
+        Object.assign(overlay, { videoOpacity: complete })
         Object.assign(overlay, {
           initialVideoFrame: {
             x,
@@ -1048,6 +1071,10 @@ if (process.platform === 'darwin') {
       }))
       console.log('Video frame before controls and load time', before)
       expect(before.frame).toEqual(target)
+      const opacity = await holder.evaluate(
+        (win) => Reflect.get(win, 'videoOpacity') as Promise<number[]>,
+      )
+      console.log('Automatic video visible alpha values', opacity)
     } finally {
       await holder.dispose()
     }
