@@ -98,6 +98,9 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     !only(choice.optional, Object.keys(plan.preview.optional?.values ?? {}))
   )
     throw new SwitchError('Review the additional Arc settings again.')
+  if (choice.reviewCookieProfiles !== undefined &&
+      !only(choice.reviewCookieProfiles,selected.filter(p=>p.profile.cookieReview).map(p=>p.id)))
+    throw new SwitchError('Review the selected cookie settings again.')
   if (choice.defaultSearchProfiles !== undefined && !only(choice.defaultSearchProfiles, candidates))
     throw new SwitchError('Review the selected search engines again.')
   if (plan.detached.length) {
@@ -262,6 +265,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const destination: SwitchDestination = {
       id: p.id,
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
+      ...(choice.reviewCookieProfiles?.includes(p.id) && {cookieReview: p.profile.cookieReview}),
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
       name: p.name,
       directory: p.directory,

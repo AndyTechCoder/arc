@@ -30,6 +30,7 @@ import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
+import { cookieControls } from './thirdPartyCookies'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
@@ -591,6 +592,7 @@ export function serveIPC(
     },
     openExternal: openProtocol,
     openTypedLink,
+    cookieControls,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     siteSearchHistory: async (ctx, { profileId, id, template }) => {

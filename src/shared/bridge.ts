@@ -371,6 +371,12 @@ export interface CommandMemory {
   activity?: Record<string, number>
 }
 
+export interface CookieControls {
+  active: boolean
+  blocked: boolean
+  managed: boolean
+}
+
 export interface Requests {
   boostPanel: [import('./boostPanel').BoostPanelRequest, boolean]
   themePanel: [import('./themePanel').ThemePanelRequest, boolean]
@@ -378,6 +384,7 @@ export interface Requests {
   documentLocation: [string, string | null]
   revealDocument: [string, void]
   sidebarSync: [import('./sidebarSync').SyncRequest, import('./sidebarSync').SyncReply]
+  cookieControls: [boolean | undefined, CookieControls]
   secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
   sheetAnswer: [
     { id: string; choice: SheetChoice | 'shown'; value?: string; silence?: boolean },
@@ -676,6 +683,7 @@ export interface Events {
   buildNotice: BuildNotice | undefined
   archiveEducation: { profileId: ID; hours: number }
   launchGlow: undefined
+  cookieControlsChanged: CookieControls
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest
   sheetClosed: string

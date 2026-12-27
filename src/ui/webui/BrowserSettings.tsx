@@ -69,6 +69,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   payments: 'autofill credit debit cards fill payments',
   addresses: 'autofill fill saved contact phone number email street shipping zip code',
   privacy: 'cookie banners ad blockers tracker do not track dnt',
+  cookies: 'third party cookies privacy block allow cross site',
   security:
     'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',
@@ -104,7 +105,7 @@ function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'fonts') return 'appearance'
   if (route === 'searchEngines') return 'search'
-  if (route === 'content' || route === 'security' || route === 'clearBrowserData') return 'privacy'
+  if (route === 'content' || route === 'cookies' || route === 'security' || route === 'clearBrowserData') return 'privacy'
   if (route === 'handlers' || route.startsWith('content/')) return 'content'
   return
 }

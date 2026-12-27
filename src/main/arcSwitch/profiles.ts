@@ -6,7 +6,7 @@ import { profileKey } from '../../shared/transfer'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
-import { type SwitchExtension } from '../../shared/arcSwitch'
+import type { SwitchExtension, SwitchCookieReview } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
@@ -347,6 +347,21 @@ function downloadFolderName(raw: unknown) {
   return parts.every((part) => directoryName(part) && !/\.app$/i.test(part)) ? parts.at(-1) : undefined
 }
 
+// Only remember the kind of restrictions. A source folder cannot
+// enable a process-wide preference or supply origins for the receipt.
+function reviewCookies(profile: Dict):SwitchCookieReview|undefined{
+  const blocked=profile.cookie_controls_mode===1
+  const setting=dict(profile.default_content_setting_values).cookies
+  const sites=dict(dict(dict(profile.content_settings).exceptions).cookies)
+  const rules=setting===2||setting===4||
+    Object.values(sites).some(value=>{
+      const choice=dict(value).setting
+      return choice===1||choice===2||choice===4
+    })
+  if(blocked)return rules?'both':'third-party'
+  if(rules)return 'rules'
+}
+
 export function profilePreferences(
   prefs: Dict,
   secure: Dict,
@@ -576,6 +591,7 @@ export function profilePreferences(
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    cookieReview: reviewCookies(profile),
     downloadFolder,
     defaultSearch: engine ? undefined : customSearch(provider),
   }

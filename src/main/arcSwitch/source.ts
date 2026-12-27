@@ -455,6 +455,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const summary: SwitchProfile = {
       id,
       searchOrigin: profile.defaultSearch?.origin,
+      cookieReview: profile.cookieReview,
       downloadFolder: profile.downloadFolder,
       directory,
       name,
