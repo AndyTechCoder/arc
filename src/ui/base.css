@@ -864,12 +864,29 @@ body.grabbing * {
     scale: calc(315 / 316) 1;
   }
   .preview-title > :first-child,
+  .preview-title > .recording-dot + *,
   .preview-icons > * {
     translate: 0 -0.5px;
   }
 }
-.preview-title > *:first-child {
+.preview-title > *:first-child,
+.preview-title > .recording-dot + * {
   flex: none;
+}
+.preview-title .recording-dot {
+  margin-right: -1px;
+}
+.preview-recording {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.preview-recording .recording-dot {
+  position: absolute;
+  top: -3px;
+  left: -5px;
 }
 .preview-icons {
   display: grid;

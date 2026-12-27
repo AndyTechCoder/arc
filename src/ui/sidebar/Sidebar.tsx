@@ -7,6 +7,7 @@ import { savingPower } from '../../shared/battery'
 import { unreadBadge } from '../../shared/favoriteBadge'
 import { UnreadDot } from './UnreadDot'
 import { MusicNotes } from './MusicNotes'
+import { RecordingDot, recordingIn } from '../common/RecordingDot'
 import { FavoriteIcon } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
@@ -263,25 +264,6 @@ function PeekBadge({ id }: { id: ID }) {
     >
       <Favicon placeholder {...badge} size={16} />
     </span>
-  )
-}
-
-function recordingIn(s: ReturnType<typeof get>, item: SidebarItem) {
-  const peek = peekOn(s, item.id)
-  const recordingPeek = !!(peek && s.awake[peek.id]?.media?.call)
-  return (part: Page) =>
-    !!s.awake[part.id]?.media?.call ||
-    (recordingPeek && item.kind === 'tab' && part.id === item.activePage)
-}
-
-function RecordingDot() {
-  return (
-    <span
-      className="recording-dot"
-      role="img"
-      aria-label="Using camera or microphone"
-      data-tip="Using camera or microphone"
-    />
   )
 }
 
