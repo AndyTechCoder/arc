@@ -70,11 +70,30 @@ export interface PullRequest {
   draft: boolean
   review: boolean
 }
+// A saved card is local to the original pin. It does not give a new
+// feed permission to close, reorder or update an imported tab.
+export interface SavedPull extends Omit<PullRequest, 'comments'> {
+  profileId: ID
+  folderId: ID
+  state: 'open' | 'draft' | 'closed' | 'merged'
+  mine: boolean
+  decision?: 'approved' | 'changesRequested' | 'commented'
+  stats?: { additions: number; deletions: number; files: number }
+  checks?: { passed: number; waiting: number; failed: number; failures: string[] }
+  conflicts?: true
+}
+
+export interface GitHubFilters {
+  authors: boolean
+  reviews: boolean
+  teamReviews: boolean
+}
 export interface GitHubFeed {
   login: string
   repo?: string
   authors: boolean
   reviews: boolean
+  teamReviews?: boolean
   team?: string
 }
 export interface TodayGroup {
@@ -86,6 +105,7 @@ export interface TodayGroup {
 export interface Tab extends Item {
   todayGroup?: TodayGroup
   pull?: PullRequest & { managedBy: ID }
+  savedPull?: SavedPull
   calendar?: import('./calendar').CalendarOptions
   kind: 'tab'
   name?: string
@@ -108,6 +128,7 @@ export interface Folder extends Item {
   kind: 'folder'
   github?: GitHubFeed
   pendingGitHub?: true
+  pendingFilters?: GitHubFilters
   hiddenRepositories?: string[]
   hiddenPulls?: string[]
   filteredPulls?: { index: number; pull: PullRequest }[]

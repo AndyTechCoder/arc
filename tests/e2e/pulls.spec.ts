@@ -266,6 +266,8 @@ test('changing a Live Folder stops unfinished searches for the previous team', a
     }
   })
   await pick(d, folder, ['Edit Live Folder…'])
+  await panel.getByRole('checkbox', { name: 'Team Review Requests' }).check()
+  await expect(panel.getByRole('button', { name: 'Save' })).toBeDisabled()
   await panel.getByPlaceholder('organization/team').fill('Rome-Travel/maps')
   await panel.getByRole('button', { name: 'Save' }).click()
   await expect

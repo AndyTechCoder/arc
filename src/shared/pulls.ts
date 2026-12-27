@@ -1,16 +1,31 @@
-import type { Folder, GitHubFeed, ID, PullRequest, Tab, Workspace } from './types'
+import type { Folder, GitHubFeed, GitHubFilters, ID, PullRequest, Tab, Workspace } from './types'
 import { locate, openTab, tabById } from './workspace'
 
 const userPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i
 const repoPattern = /^(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/i
+export function validGitHubAuthor(value: string) {
+  return userPattern.test(value.replace(/\[bot\]$/, ''))
+}
 export function validScope(value: string) {
   const [user, repo, ...extra] = value.split('/')
   return !extra.length && userPattern.test(user) && !!repo && repoPattern.test(repo)
 }
+// Arc stores a three-bit option set, directly or under rawValue.
+// These are suggestions for a disconnected folder, never permission to fetch.
+export function arcPullFilters(mask: unknown): GitHubFilters | undefined {
+  if (typeof mask !== 'number' || !Number.isInteger(mask) || mask < 0 || mask > 7) return
+  return { authors: !!(mask & 1), reviews: !!(mask & 2), teamReviews: !!(mask & 4) }
+}
+
+export function wantsTeamReviews(feed: GitHubFeed) {
+  // Folders created before separate team controls followed the review switch.
+  return feed.teamReviews ?? (feed.reviews && !!feed.team)
+}
 export function validFeed(feed: GitHubFeed) {
   return (
     !!feed &&
-    (feed.authors || feed.reviews) &&
+    (feed.authors || feed.reviews || wantsTeamReviews(feed)) &&
+    (!wantsTeamReviews(feed) || !!feed.team) &&
     userPattern.test(feed.login) &&
     (!feed.repo || validScope(feed.repo)) &&
     (!feed.team || validScope(feed.team))
@@ -18,7 +33,9 @@ export function validFeed(feed: GitHubFeed) {
 }
 
 export function feedKey(feed: GitHubFeed) {
-  return [feed.login, feed.repo, feed.team, feed.authors, feed.reviews].join(':').toLowerCase()
+  return [feed.login, feed.repo, feed.team, feed.authors, feed.reviews, wantsTeamReviews(feed)]
+    .join(':')
+    .toLowerCase()
 }
 
 export function searches(feed: GitHubFeed) {
@@ -27,7 +44,7 @@ export function searches(feed: GitHubFeed) {
   const filters = [
     ...(feed.authors ? ['author:' + feed.login] : []),
     ...(feed.reviews ? ['review-requested:' + feed.login] : []),
-    ...(feed.reviews && feed.team ? ['team-review-requested:' + feed.team] : []),
+    ...(wantsTeamReviews(feed) && feed.team ? ['team-review-requested:' + feed.team] : []),
   ]
   return filters.map((filter) => {
     const url = new URL('https://api.github.com/search/issues')
@@ -52,6 +69,34 @@ export function parsePull(link: string) {
     url: url.origin + '/' + match[1] + '/pull/' + match[2],
   }
 }
+export function sidebarPull(data: Workspace, tab: Tab | undefined, profileId: ID) {
+  const pull = tab?.pull ?? tab?.savedPull
+  if (!tab || !pull) return
+  const saved = 'folderId' in pull
+  const owner = data.items[saved ? pull.folderId : pull.managedBy]
+  if (owner?.kind !== 'folder' || !owner.children.includes(tab.id)) return
+  if (!saved) return owner.github ? pull : undefined
+  if (
+    !owner.pendingGitHub ||
+    owner.github ||
+    tab.pages.length !== 1 ||
+    pull.profileId !== profileId ||
+    typeof pull.url !== 'string' ||
+    typeof pull.repo !== 'string'
+  )
+    return
+  const page = tab.pages[0]
+  const link = parsePull(page.home?.url ?? page.url)
+  if (
+    !link ||
+    link.url.toLowerCase() !== pull.url.toLowerCase() ||
+    link.number !== pull.number ||
+    link.repo.toLowerCase() !== pull.repo.toLowerCase()
+  )
+    return
+  return pull
+}
+
 const text = (v: unknown) =>
   typeof v === 'string'
     ? v
@@ -332,7 +377,7 @@ export function readReviews(body: unknown, requested: PullReview[] = []): PullRe
       const raw = record(item)
       const name = text(record(raw.user).login)
       const login = name.toLowerCase()
-      if (!userPattern.test(login.replace(/\[bot\]$/, ''))) continue
+      if (!validGitHubAuthor(login)) continue
       const id = count(raw.id) || undefined
       switch (raw.state) {
         case 'APPROVED':

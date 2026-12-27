@@ -16,6 +16,7 @@ import {
   addLocalFileLinks,
   addOlderDownloads,
   addLiveFixture,
+  addSavedPulls,
   addLocalAddressBook,
   addDocumentFixture,
   addArchivedDocuments,
@@ -860,6 +861,7 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   if (group?.kind !== 'folder') throw Error('Missing Live Folder')
   expect(group.github).toBeUndefined()
   expect(group.pendingGitHub).toBe(true)
+  expect(group.pendingFilters).toEqual({ authors: true, reviews: true, teamReviews: false })
   expect(group.hiddenRepositories).toEqual([
     'local/maps',
     'other/board',
@@ -888,6 +890,7 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   expect(updated.github?.login).toBe('drew')
   expect(updated.hiddenRepositories).toEqual(group.hiddenRepositories)
   expect(updated.pendingGitHub).toBeUndefined()
+  expect(updated.pendingFilters).toBeUndefined()
   expect(updated.hiddenPulls).toEqual(group.hiddenPulls)
   await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
   const folder = d.page.locator('.side-row.folder').filter({ hasText: 'Code Review' })
@@ -2984,4 +2987,115 @@ test('Archive links reconnect from the switch receipt and the restored split ope
   )
   await expect(p.locator('.page-frame.visible webview')).toHaveCount(1)
   await d.snap(info.outputPath('switch-archived-split.png'))
+})
+
+test('saved GitHub cards are opt-in and hover shows only matching local checks without contacting GitHub', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addSavedPulls(root)
+  await d.app.evaluate(({ net }) => {
+    const liveRequests: string[] = []
+    Object.assign(globalThis, { liveRequests })
+    const original = net.fetch
+    net.fetch = async (input, opts) => {
+      const url = String(input)
+      if (!url.includes('github.com')) return original(input, opts)
+      liveRequests.push(url)
+      throw Error('A saved card must stay offline')
+    }
+  })
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const enabled = dialog.getByRole('checkbox', { name: /Saved pull request previews/ })
+  await expect(enabled).not.toBeChecked()
+  await expect(dialog).not.toContainText('Prepare the guide')
+  await enabled.check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  const group = p.locator('.side-row.folder').filter({ hasText: 'Code Review' })
+  await group.click()
+  const other = p.locator('.side-row.tab').filter({ hasText: 'Original' })
+  await expect(other).toContainText('lee')
+  await expect(p.locator('.side-row.tab').filter({ hasText: 'My change' })).not.toContainText('dan')
+  await expect(p.locator('.side-row.pull-row')).toHaveCount(1)
+  await other.hover()
+  const card = p.getByRole('dialog', { name: 'Pull request' })
+  await expect(card).toContainText('Saved')
+  await expect(card).toContainText('Prepare the guide')
+  await expect(card).toContainText('Changes requested')
+  await expect(card).toContainText('7 files')
+  await expect(card).toContainText('Release tests')
+  await expect(card).toContainText('2 failed')
+  await expect(card.getByLabel(/Show comments/)).toHaveCount(0)
+  await d.snap(info.outputPath('switch-saved-pull.png'))
+  expect(
+    await d.app.evaluate(
+      () => (globalThis as typeof globalThis & { liveRequests: string[] }).liveRequests,
+    ),
+  ).toEqual([])
+  expect(JSON.stringify(await d.snapshot())).not.toMatch(
+    /hidden-viewer|wrong-owner|Private conversation|private-job/,
+  )
+  await d.restart()
+  const imported = Object.values((await d.snapshot()).items).filter(
+    (i) => i.kind === 'tab' && i.savedPull,
+  )
+  expect(imported).toHaveLength(2)
+  expect(imported.every((i) => i.kind === 'tab' && !i.pull && i.sleeping)).toBe(true)
+})
+
+test('a team-only GitHub Live Folder keeps its filters and waits for a verified team before searching', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addLiveFixture(root, 4)
+  await d.app.evaluate(({ net }) => {
+    const requests: string[] = []
+    Object.assign(globalThis, { teamSearches: requests })
+    const original = net.fetch
+    net.fetch = async (input, opts) => {
+      const target = new URL(String(input))
+      if (target.hostname !== 'api.github.com') return original(input, opts)
+      requests.push(target.searchParams.get('q') ?? '')
+      return new Response('{"items":[]}', { headers: { 'Content-Type': 'application/json' } })
+    }
+  })
+  const requests = () =>
+    d.app.evaluate(() => (globalThis as typeof globalThis & { teamSearches: string[] }).teamSearches)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  await report.getByRole('button', { name: /Reconnect Code Review/ }).click()
+  const dialog = d.page.getByRole('dialog', { name: 'GitHub Live Folder' })
+  await expect(dialog.getByRole('checkbox', { name: 'Pull Requests I Opened' })).not.toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Review Requests', exact: true })).not.toBeChecked()
+  await expect(dialog.getByRole('checkbox', { name: 'Team Review Requests' })).toBeChecked()
+  await dialog.getByPlaceholder('Username').fill('drew')
+  const team = dialog.getByPlaceholder('organization/team')
+  await expect(team).toHaveValue('')
+  const reconnect = dialog.getByRole('button', { name: 'Reconnect Live Folder' })
+  await expect(reconnect).toBeDisabled()
+  await team.fill('sample-org')
+  await expect(reconnect).toBeDisabled()
+  await team.fill('sample-org/design')
+  expect(await requests()).toEqual([])
+  await d.snap(info.outputPath('switch-github-filters.png'))
+  await reconnect.click()
+  await expect
+    .poll(requests)
+    .toEqual(['is:pr is:open team-review-requested:sample-org/design repo:sample-org/demo'])
 })

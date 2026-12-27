@@ -46,6 +46,7 @@ import {
   tabById,
   titleOf,
 } from '../../shared/workspace'
+import { sidebarPull } from '../../shared/pulls'
 import {
   current,
   get,
@@ -699,10 +700,8 @@ function Row({
       (choosingNewTab(s) || (s.instant?.spaceId === space.id && s.instant.active))
     )
   const away = !split && page && page.home && page.url !== page.home.url
-  const pull = !folder && item.pull
-  const owner = pull && s.data.items[pull.managedBy]
-  const live =
-    pull && owner && owner.kind === 'folder' && owner.github && owner.children.includes(item.id) && pull
+  const live = !folder && sidebarPull(s.data, item, space.profileId)
+  const byline = live && !away && (!('mine' in live) || !live.mine)
   const keep = !!(!today && (selected || away))
   const unread = !folder && !selected && item.unread === true
   const paneClose = split && selected && today && !item.name && !item.icon
@@ -753,7 +752,7 @@ function Row({
     split && !item.name && !item.icon ? 'split-tab' : '',
     editing ? 'editing' : '',
     indicator(item.id, s.drag),
-    live && !away ? 'pull-row' : '',
+    byline ? 'pull-row' : '',
     away ? 'away' : '',
     dev ? 'developer' : '',
   ].join(' ')
@@ -844,7 +843,7 @@ function Row({
                     <FolderIcon
                       size={18}
                       icon={icon}
-                      github={!!item.github}
+                      github={!!item.github || !!item.pendingGitHub}
                       open={open}
                       peeked={!open && childCount > 0}
                       preview={
@@ -881,7 +880,7 @@ function Row({
                 className="row-title truncate"
               >
                 {away && page ? pageLabel(page) : title}
-                {live && !away && <small className="truncate">{live.author}</small>}
+                {byline && <small className="truncate">{live.author}</small>}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
             )}

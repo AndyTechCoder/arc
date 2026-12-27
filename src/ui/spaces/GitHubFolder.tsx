@@ -3,7 +3,7 @@ import { GitPullRequest, RefreshCw } from 'lucide-react'
 import type { GitHubFeed, ID } from '../../shared/types'
 import { makeFolder, locate } from '../../shared/workspace'
 import { githubFolder } from '../../shared/spaceMenu'
-import { feedKey, syncPulls, validFeed, parsePull } from '../../shared/pulls'
+import { feedKey, syncPulls, validFeed, parsePull, wantsTeamReviews } from '../../shared/pulls'
 import {
   dismiss,
   get,
@@ -133,14 +133,19 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
     return repos.size === 1 ? [...repos][0] : ''
   })
   const [team, setTeam] = useState(feed?.team ?? '')
-  const [authors, setAuthors] = useState(feed?.authors ?? true)
-  const [reviews, setReviews] = useState(feed?.reviews ?? true)
+  const filters = reconnect ? folder.pendingFilters : undefined
+  const [authors, setAuthors] = useState(feed?.authors ?? filters?.authors ?? true)
+  const [reviews, setReviews] = useState(feed?.reviews ?? filters?.reviews ?? true)
+  const [teamReviews, setTeamReviews] = useState(
+    feed ? wantsTeamReviews(feed) : (filters?.teamReviews ?? false),
+  )
   const config: GitHubFeed = {
     login: login.trim().replace(/^@/, ''),
     repo: repo.trim() || undefined,
     authors,
     reviews,
-    team: (reviews && team.trim()) || undefined,
+    teamReviews,
+    team: (teamReviews && team.trim()) || undefined,
   }
   const ok = space && validFeed(config) && (!id || !!feed || !!reconnect) && s.options.mode === 'browser'
   function save(e: FormEvent) {
@@ -165,8 +170,14 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
         if (restoring.hiddenRepositories) entry.hiddenRepositories = restoring.hiddenRepositories.slice()
         if (restoring.hiddenPulls) entry.hiddenPulls = restoring.hiddenPulls.slice()
       }
+      if (entry.pendingGitHub)
+        for (const child of entry.children) {
+          const tab = d.data.items[child]
+          if (tab?.kind === 'tab' && tab.savedPull?.folderId === entry.id) delete tab.savedPull
+        }
       entry.github = config
       delete entry.pendingGitHub
+      delete entry.pendingFilters
       delete owner.previousGitHub
       d.layout.folders[entry.id] = true
       revealItem(d, entry.id, spaceId)
@@ -232,15 +243,23 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
         </label>
         <label className="feed-switch">
           <input type="checkbox" checked={authors} onChange={(e) => setAuthors(e.target.checked)} /> Pull
-          requests I opened
+          Requests I Opened
         </label>
         <label className="feed-switch">
-          <input type="checkbox" checked={reviews} onChange={(e) => setReviews(e.target.checked)} /> My
-          review requests
+          <input type="checkbox" checked={reviews} onChange={(e) => setReviews(e.target.checked)} />{' '}
+          Review Requests
         </label>
-        {reviews && (
+        <label className="feed-switch">
+          <input
+            type="checkbox"
+            checked={teamReviews}
+            onChange={(e) => setTeamReviews(e.target.checked)}
+          />{' '}
+          Team Review Requests
+        </label>
+        {teamReviews && (
           <label>
-            Team <span>Optional</span>
+            Team
             <input
               className="field"
               spellCheck={false}

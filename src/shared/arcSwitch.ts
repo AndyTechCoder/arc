@@ -62,6 +62,11 @@ export const switchCategories = [
     'Apply supported switches for Peek, Little Arc and related behavior.',
   ],
   [
+    'pulls',
+    'Saved pull request previews',
+    'Show authors, status and checks on matching GitHub Live Folder pins. Reconnect separately to refresh.',
+  ],
+  [
     'calendars',
     'Live Calendar settings',
     'Keep hover previews, countdowns and meeting link timing on matching pins. This leaves service access unchanged.',
