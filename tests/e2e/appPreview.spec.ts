@@ -110,10 +110,15 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   expect(await feeds()).toEqual([mailBase + 'feed/atom'])
   await expect(letters.first()).toContainText('Renée Barbier')
   await expect(letters.first().locator('time')).toHaveText('1m')
-  await letters.nth(1).hover()
-  await d.snap(info.outputPath('mail.png'))
   const at = (await tile.boundingBox())!
   const origin = { x: at.x + at.width - 3, y: at.y + at.height - 3 }
+  // Move like a person crossing from the Favorite. A locator hover can
+  // scroll the second letter to the top while the card scales in.
+  await card.evaluate((card) => Promise.allSettled(card.getAnimations().map((a) => a.finished)))
+  await p.mouse.move(origin.x + 115, origin.y + 127)
+  await d.snap(info.outputPath('mail.png'))
+  expect(await letters.nth(1).evaluate((row) => row.matches(':hover'))).toBe(true)
+  expect(await card.locator('.mail-rows').evaluate((list) => list.scrollTop)).toBe(0)
   expect(await card.boundingBox()).toMatchObject({ width: 238, height: 270, ...origin })
   expect(await letters.first().boundingBox()).toMatchObject({ height: 84 })
   expect(await letters.first().locator('small').boundingBox()).toMatchObject({ height: 30 })
