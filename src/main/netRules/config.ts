@@ -44,7 +44,7 @@ export function declarations(manifest: Record<string, unknown>, saved?: Selectio
         disabled: pref?.disabled,
       })
     }
-  return { hosts, sets, headerHosts: names(manifest.host_permissions) }
+  return { hosts, sets, hostPermissions: names(manifest.host_permissions) }
 }
 
 export function changeLists(sets: Resource[], input: unknown) {

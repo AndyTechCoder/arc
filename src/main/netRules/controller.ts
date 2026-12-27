@@ -192,7 +192,7 @@ class Controller {
     if (!(await this.send(source, instruction))) throw Error('Network rules are unavailable.')
     return undefined
   }
-  apply(details: NetworkDetails, done: (result: { cancel?: boolean }) => void) {
+  apply(details: NetworkDetails, done: (result: Electron.CallbackResponse) => void) {
     const guest = details.webContents
     if (
       !this.worker ||
@@ -248,10 +248,12 @@ class Controller {
     }
     void this.ask({ request, frames }).then((reply) => {
       // A late decision from a disabled or reloaded package expires with it.
-      const cancel = reply?.blocked?.some((key) =>
-        [...this.sources.values()].some((source) => source.key === key),
-      )
-      done({ cancel: !!cancel })
+      const enabled = (key: number) => [...this.sources.values()].some((source) => source.key === key)
+      if (reply?.blocked?.some(enabled)) return done({ cancel: true })
+      // A block in any package takes priority over an upgrade or redirect.
+      // Otherwise prefer the most recently loaded matching package.
+      const redirect = reply?.redirects?.findLast((rule) => enabled(rule.key))
+      done(redirect ? { redirectURL: redirect.url } : {})
     })
     return true
   }
@@ -270,7 +272,7 @@ export function forgetRequestRules(ses: Session, id: string) {
 export function applyRequestRules(
   ses: Session,
   details: NetworkDetails,
-  done: (result: { cancel?: boolean }) => void,
+  done: (result: Electron.CallbackResponse) => void,
 ) {
   return active.get(ses)?.apply(details, done)
 }

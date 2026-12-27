@@ -280,3 +280,80 @@ test('response-only decisions check the headers after a request and never swallo
     server.closeAllConnections()
   }
 })
+
+test('an extension removes matching query fields before the server sees them and preserves the page anchor', async ({
+  desktop: d,
+}) => {
+  const { options, change } = await install(d)
+  const hits: string[] = []
+  const server = createServer((req, res) => {
+    hits.push(req.url!)
+    res.writeHead(200, {
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/html',
+    })
+    res.end('<title>Clean links</title>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const fetch = (path: string) =>
+      d.guest('fetch(' + JSON.stringify(origin + path) + ').then(r=>r.status,()=>0)')
+    const page = await options()
+    await page.evaluate(async () => {
+      const api = chrome.declarativeNetRequest
+      await api.updateSessionRules({
+        addRules: [
+          {
+            id: 33,
+            priority: 2,
+            action: {
+              type: api.RuleActionType.REDIRECT,
+              redirect: { transform: { queryTransform: { removeParams: ['campaign'] } } },
+            },
+            condition: {
+              urlFilter: '/clean-link?',
+              resourceTypes: [api.ResourceType.XMLHTTPREQUEST, api.ResourceType.MAIN_FRAME],
+            },
+          },
+          {
+            id: 34,
+            priority: 2,
+            action: { type: api.RuleActionType.REDIRECT, redirect: { transform: { query: '' } } },
+            condition: { urlFilter: '/forget-all?' },
+          },
+          {
+            id: 35,
+            priority: 2,
+            action: { type: api.RuleActionType.ALLOW },
+            condition: { urlFilter: 'campaign=essential' },
+          },
+        ],
+      })
+    })
+    expect(await fetch('/clean-link?a=A%20B&campaign=summer&a=B%2BC&campaign=fall')).toBe(200)
+    expect(hits).toEqual(['/clean-link?a=A%20B&a=B%2BC'])
+    expect(await fetch('/clean-link?campaign=essential')).toBe(200)
+    expect(await fetch('/forget-all?test=123')).toBe(200)
+    expect(await fetch('/keep?campaign=fall')).toBe(200)
+    expect(hits.slice(1)).toEqual([
+      '/clean-link?campaign=essential',
+      '/forget-all',
+      '/keep?campaign=fall',
+    ])
+    await focusNativeWindow(d, d.page)
+    await d.open(origin + '/clean-link?campaign=spring&item=20#section')
+    await d.ready('Clean links')
+    expect(await d.guest('location.href')).toBe(origin + '/clean-link?item=20#section')
+    expect(hits.filter((path) => path.startsWith('/clean-link?') && path.includes('item'))).toEqual([
+      '/clean-link?item=20',
+    ])
+    await change('disable')
+    expect(await fetch('/clean-link?campaign=summer')).toBe(200)
+    expect(hits).toContain('/clean-link?campaign=summer')
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})

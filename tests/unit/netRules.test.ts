@@ -124,8 +124,7 @@ test('tab filters are session only and unobserved, invalid or unsupported predic
     assert.equal(matches(c), false, JSON.stringify(c))
   assert.equal(requestFacts({ ...base, url: 'chrome-extension://abc/' }), undefined)
   const rules = new RequestRules()
-  for (const action of ['redirect', 'modifyHeaders', 'upgradeScheme', 'allowAllRequests'])
-    rules.add(rule({}, action))
+  for (const action of ['redirect', 'modifyHeaders', 'allowAllRequests']) rules.add(rule({}, action))
   assert.equal(rules.size, 0)
 })
 
@@ -232,13 +231,13 @@ test('static lists use installed paths only and scope a disabled rule number to 
   }
   const lists = new Lists({ id: 'c'.repeat(32), root: folder, storage: root, ...settings })
   const r = requestFacts(base)!
-  assert.equal(lists.blocks(r, []), true)
+  assert.equal(lists.action(r, [])?.action, 'block')
   skipRules(settings.sets, { id: 'base', disabled: [1] })
   lists.configure(settings.sets)
-  assert.equal(lists.blocks(r, []), false)
+  assert.equal(lists.action(r, []), undefined)
   changeLists(settings.sets, { enableRulesetIds: ['another'], disableRulesetIds: ['base', 'unknown'] })
   lists.configure(settings.sets)
-  assert.equal(lists.blocks(r, []), true)
+  assert.equal(lists.action(r, [])?.action, 'block')
   changeLists(settings.sets, { disableRulesetIds: ['another'] })
   lists.configure(settings.sets)
   assert.equal(lists.size, 0)
@@ -249,23 +248,24 @@ test('host-limited rules need permission for the destination and initiator, and 
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const hosts = ['https://*.site.test/*']
   const info = { id: 'a'.repeat(32), root, storage: root, sets: [] }
-  const scoped = new Lists({ ...info, hosts, headerHosts: hosts })
+  const scoped = new Lists({ ...info, hosts, hostPermissions: hosts })
   const anywhere = new Lists(info)
   const headers = { server: ['test'] }
   const response = rule({ responseHeaders: [{ header: 'server', values: ['test'] }] })
   const facts = requestFacts({ ...base, headers })!
   for (const list of [scoped, anywhere]) {
     list.temporary([rule({})])
-    assert.equal(list.blocks(requestFacts(base)!, []), true)
+    assert.equal(list.action(requestFacts(base)!, [])?.action, 'block')
     list.temporary([response])
-    assert.equal(list.blocks(facts, []), list === scoped)
+    assert.equal(list.action(facts, [])?.action === 'block', list === scoped)
     list.temporary([rule({})])
     assert.equal(
-      list.blocks(requestFacts({ ...base, initiator: 'http://read.site.test' })!, []),
+      list.action(requestFacts({ ...base, initiator: 'http://read.site.test' })!, [])?.action ===
+        'block',
       list === anywhere,
     )
     assert.equal(
-      list.blocks(requestFacts({ ...base, url: 'https://outside.test' })!, []),
+      list.action(requestFacts({ ...base, url: 'https://outside.test' })!, [])?.action === 'block',
       list === anywhere,
     )
   }
@@ -274,7 +274,70 @@ test('host-limited rules need permission for the destination and initiator, and 
     { ...rule({}), id: 2 },
   ])
   assert.equal(
-    anywhere.blocks(requestFacts(base)!, [requestFacts({ ...base, type: 'main_frame' })!]),
-    false,
+    anywhere.action(requestFacts(base)!, [requestFacts({ ...base, type: 'main_frame' })!]),
+    undefined,
   )
+})
+
+const queryRule = (transform: unknown, priority = 1) => ({
+  ...rule({}, 'redirect', priority),
+  action: { type: 'redirect', redirect: { transform } },
+})
+test('query removal matches escaped names exactly and cannot redirect to a new origin', () => {
+  const clean = new RequestRules()
+  clean.add(queryRule({ queryTransform: { removeParams: ['track', 'full name', 'a+b', 'café'] } }))
+  const act = (url: string, access = true, method = 'GET') =>
+    clean.decide(requestFacts({ ...base, url, method })!, undefined, false, () => access)?.redirectURL
+  const prefix = 'https://site.test:8443/path?'
+  const source =
+    prefix + 'track&keep=a%20b&track=1&full+name=me&caf%C3%A9=yes&a%2Bb=3&keep=%2f&Track=y#anchor'
+  assert.equal(act(source), prefix + 'keep=a%20b&keep=%2f&Track=y#anchor')
+  assert.equal(act(prefix + 'track=2#one'), 'https://site.test:8443/path#one')
+  assert.equal(act(prefix + 'track=1&flag'), prefix + 'flag=')
+  assert.equal(act(prefix + 'keep=track&full%20name=me&%74rack=a'), undefined)
+  assert.equal(act(source, false), undefined)
+  assert.equal(act(source, true, 'POST'), undefined)
+  assert.equal(act('wss://site.test/?track'), undefined)
+  assert.equal(act('https://user@site.test/?track'), undefined)
+  for (const transform of [
+    { query: '?new=1' },
+    { queryTransform: { removeParams: ['keep'], addOrReplaceParams: [{ key: 'test', value: '1' }] } },
+    { query: '', host: 'else.test' },
+    { queryTransform: { removeParams: ['keep', null] } },
+    { queryTransform: { removeParams: [] } },
+    { queryTransform: { removeParams: ['\ud800'] } },
+  ])
+    clean.add(queryRule(transform))
+  assert.equal(clean.size, 1)
+})
+
+test('upgrade, redirect, blocking and frame exceptions honor request phase, hosts and priority', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'arc-redirect-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const list = new Lists({
+    id: 'b'.repeat(32),
+    root,
+    storage: root,
+    sets: [],
+    hostPermissions: ['*://*.site.test/*'],
+  })
+  const req = requestFacts({ ...base, url: 'http://news.site.test/item?a=1#start' })!
+  const https = { ...rule({}, 'upgradeScheme'), id: 2 }
+  const redirect = queryRule({ query: '' })
+  const decide = (...rules: unknown[]) => {
+    list.temporary(rules)
+    return list.action(req, [])
+  }
+  assert.equal(decide(redirect)?.redirectURL, 'http://news.site.test/item#start')
+  assert.equal(list.action(requestFacts({ ...base, initiator: 'https://outside.test' })!, []), undefined)
+  assert.equal(list.action(requestFacts({ ...base, headers: {} })!, []), undefined)
+  assert.equal(decide(https, redirect)?.redirectURL, 'https://news.site.test/item?a=1#start')
+  assert.equal(decide(redirect, https)?.action, 'upgradeScheme')
+  assert.equal(decide(https, queryRule({ query: '' }, 3))?.action, 'redirect')
+  assert.equal(decide({ ...rule({}), id: 3 }, https, redirect)?.action, 'block')
+  assert.equal(decide(https, redirect, { ...rule({}, 'allow'), id: 4 }), undefined)
+  decide(redirect, { ...rule({ resourceTypes: ['main_frame'] }, 'allowAllRequests'), id: 5 })
+  assert.equal(list.action(req, [requestFacts({ ...base, type: 'main_frame' })!]), undefined)
+  assert.equal(decide(https)?.action, 'upgradeScheme')
+  assert.equal(list.action(requestFacts(base)!, []), undefined)
 })
