@@ -33,9 +33,7 @@ import {
 } from './workspace'
 
 import type { ArcDocumentLink } from './types'
-import { documentSource } from './documentLinks'
-import { importedFilename } from './localFile'
-import { webUIEntry } from './webUI'
+import { switchLocalPage, switchDocument, switchPageName } from './arcLocalPage'
 import {
   bookmarkLimit,
   bookmarkPNG,
@@ -123,26 +121,10 @@ class Reader {
   }
   link(raw: unknown, label: unknown, switchDetails = false): ImportItem | undefined {
     const value = string(raw).trim()
-    if (switchDetails && value.length <= 32_768) {
-      // Only local, static settings pages. Never import an action, a
-      // share link, extension code, an origin grant or a command URL.
-      if (/^(?:arc|chrome):\/\/(?:history|extensions|settings)(?:\/[a-z]*)*$/i.test(value)) {
-        const entry = webUIEntry(value.replace(/^chrome:/i, 'arc:'))
-        if (entry) {
-          this.reserveDocument()
-          return { type: 'tab', pages: [entry] }
-        }
-      }
-      const filename = importedFilename(value)
-      if (filename) {
-        this.reserveDocument()
-        return {
-          type: 'tab',
-          pages: [
-            { url: 'arc://file/' + uid(), title: filename, document: { type: 'file', title: filename } },
-          ],
-        }
-      }
+    const local = switchDetails && switchLocalPage(value)
+    if (local) {
+      this.reserveDocument()
+      return { type: 'tab', pages: [local] }
     }
     const url = value.length <= 32_768 && webURL(value)
     if (!url) {
@@ -544,10 +526,7 @@ export function readSidebar(
             link.pages[0].muted = true
           output.push({
             ...link,
-            name:
-              link.pages[0].document?.type === 'file' && /[/\\]|^file:/i.test(name)
-                ? undefined
-                : name || undefined,
+            name: switchPageName(link.pages[0], name),
             icon: icon || undefined,
             sourceIds: [key],
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
@@ -555,11 +534,6 @@ export function readSidebar(
           })
         }
       } else if (switchDetails && (payload.easel || payload.arcDocument)) {
-        const kind = payload.easel ? 'easel' : 'note'
-        const raw = dict(unwrap(payload.easel ?? payload.arcDocument))
-        const source = documentSource(raw.easelID ?? raw.arcDocumentID ?? raw.documentID ?? raw.id)
-        const display =
-          title(raw.title ?? raw.name) || name || (kind === 'easel' ? 'Untitled Easel' : 'Untitled Note')
         reader.reserveDocument()
         paneIDs?.push(key)
         output.push({
@@ -567,13 +541,7 @@ export function readSidebar(
           name: name || undefined,
           icon: icon || undefined,
           sourceIds: [key],
-          pages: [
-            {
-              url: 'arc://' + kind + '/' + uid(),
-              title: display,
-              document: { type: kind, source, title: display },
-            },
-          ],
+          pages: [switchDocument(payload, name)],
         })
       } else if (payload.tabGroup) {
         // Import the children even if the original group title is missing.

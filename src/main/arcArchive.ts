@@ -1,6 +1,12 @@
 import { dict, list, string, unwrap, iconFor, splitLayout, type Dict } from '../shared/arcFormat'
 import { originalSpace } from '../shared/arcRoutes'
 import { webURL } from '../shared/urls'
+import {
+  switchDocument,
+  switchLocalPage,
+  switchPageName,
+  type ArcLocalPage,
+} from '../shared/arcLocalPage'
 import type { ArchiveEntry, ArchiveFolder, ID, Position, Space, Workspace } from '../shared/types'
 import { archiveLimit, archiveSize, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
 
@@ -18,9 +24,7 @@ interface ArchivedList extends ArchivedInfo {
   open: boolean
   split?: never
 }
-interface ArchivedPage extends ArchivedInfo {
-  url: string
-  title: string
+interface ArchivedPage extends ArchivedInfo, ArcLocalPage {
   favicon?: string
   muted: boolean
   split?: ReturnType<typeof splitLayout> & { panes: ArchivedPage[] }
@@ -155,6 +159,15 @@ function joinChildren(
   return count
 }
 
+// A split's outer title and URL are a preview of its active pane. Only
+// its real panes can own document references.
+export function* archiveDocuments(source: Source) {
+  for (const row of source.rows) {
+    if ('folder' in row) continue
+    for (const page of row.split?.panes ?? [row]) if (page.document) yield page
+  }
+}
+
 export function archiveIcons(row: ImportedRow) {
   if ('folder' in row) return 0
   return row.split ? row.split.panes.filter((pane) => pane.favicon).length : Number(!!row.favicon)
@@ -166,6 +179,7 @@ export function readArchivedTabs(
   body: string,
   now = Date.now(),
   findIcon?: (...ids: string[]) => string | undefined,
+  guided = false,
 ): ArchivePlan {
   const root = dict(JSON.parse(body.trim()))
   const rows = list(root.items)
@@ -225,6 +239,14 @@ export function readArchivedTabs(
       auto: reason === 'auto',
       ...(cleared && { cleared: true }),
     }
+    if (
+      guided &&
+      (data.arcDocument || data.easel) &&
+      (data.tab || data.list || data.splitView || (data.arcDocument && data.easel))
+    ) {
+      skipped++
+      continue
+    }
     if (data.list && !data.tab && !data.splitView) {
       const ids = item.childrenIds ?? item.childrenIDs
       if (!linked || info.little || !Array.isArray(ids) || ids.length > 120_000) {
@@ -258,24 +280,34 @@ export function readArchivedTabs(
     }
     const address = string(tab.savedURL ?? tab.url).trim()
     const url = address.length <= 32_768 && !/[\p{Cc}\p{Bidi_Control}]/u.test(address) && webURL(address)
-    if (!url) {
+    const target = url
+      ? { url: url.href, title: label(tab.savedTitle ?? tab.title) }
+      : !guided
+        ? undefined
+        : data.arcDocument || data.easel
+          ? switchDocument(data, meta.name ?? '')
+          : switchLocalPage(address)
+    if (!target) {
       skipped++
       continue
     }
     const group = groupFor(key, info)
     const mute = tab.savedMuteStatus
-    const favicon = findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
+    const favicon = url && findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
     const page: ArchivedPage = {
       ...meta,
+      ...target,
+      name: switchPageName(target, meta.name),
       ...(favicon ? { favicon } : {}),
-      url: url.href,
-      title: label(tab.savedTitle ?? tab.title),
       muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
     }
     if (linked) linked.row = page
     group.rows.push(page)
   }
-  if (!groups.size) throw Error('No archived web tabs in this file.')
+  if (!groups.size)
+    throw Error(
+      guided ? 'No supported Archive items in this file.' : 'No archived web tabs in this file.',
+    )
   if (splits.length || folders.length) skipped -= joinChildren(groups, links, splits, folders)
   for (const group of groups.values()) group.rows.sort((a, b) => b.when - a.when)
   return { sources: [...groups.values()], skipped }

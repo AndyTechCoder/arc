@@ -28,8 +28,8 @@ import {
 import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
 import { importInto, type ImportItem } from '../../shared/transfer'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
-import type { Download, ID, Workspace } from '../../shared/types'
-import { mergeArchive } from '../arcArchive'
+import type { ArcDocumentLink, Download, ID, Workspace } from '../../shared/types'
+import { archiveDocuments, mergeArchive } from '../arcArchive'
 import type { ActionUsage, CommandChoice } from '../commandChoices'
 import { SwitchError } from './files'
 import { applyShortcuts, itemKey } from './layout'
@@ -224,6 +224,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       }
     }
     for (const [id, link] of p.documents.links) {
+      if (p.documents.archiveOnly.has(id)) continue
       const note = use('notes') && p.documents.notes.get(id)
       if (note) data.docs[id] = note
       else (profile.pendingDocuments ??= {})[id] = link
@@ -424,10 +425,33 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       }
       if (merged.duplicate)
         report.skipped.push(merged.duplicate + ' identical archive entries were combined.')
+      // Attach only documents that survived assignment, deduplication
+      // and the archive capacity check. Unmatched groups have no automatic
+      // access to the chosen Profile's document folder.
+      const refs = new Map<string, ArcDocumentLink>()
+      for (const [i, source] of plan.archive.sources.entries()) {
+        if (!targets[i]) continue
+        for (const page of archiveDocuments(source)) refs.set(page.url, page.document!)
+      }
+      const profiles = new Map(data.profiles.map((p) => [p.id, p]))
+      const docs = new Map(selected.map((p) => [p.id, p.documents]))
       for (const row of data.archive) {
         const c = destinations.get(row.profileId)!.counts
         c.archive = (c.archive ?? 0) + 1
-        for (const pane of row.tab.pages) if (pane.favicon) c.icons = (c.icons ?? 0) + 1
+        const profile = profiles.get(row.profileId)!
+        for (const pane of row.tab.pages) {
+          if (pane.favicon) c.icons = (c.icons ?? 0) + 1
+          const ref = refs.get(pane.url)
+          if (!ref) continue
+          const id = pane.url.split('/').at(-1)!
+          if (data.docs[id] || profile.pendingDocuments?.[id]) continue
+          const known = docs.get(row.profileId)!
+          const note = use('notes') && known.archiveOnly.has(id) && known.notes.get(id)
+          if (note) {
+            data.docs[id] = note
+            c.notes = (c.notes ?? 0) + 1
+          } else (profile.pendingDocuments ??= {})[id] = ref
+        }
       }
     }
   }

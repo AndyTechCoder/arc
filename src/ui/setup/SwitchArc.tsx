@@ -428,6 +428,8 @@ function Options({
                 {[
                   group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
                   group.folders && quantity(group.folders, 'folder'),
+                  group.documents &&
+                    quantity(group.documents, 'link to reconnect', 'links to reconnect'),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

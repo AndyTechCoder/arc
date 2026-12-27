@@ -18,7 +18,12 @@ import {
 import { linkDestination, navigateTo } from '../../src/shared/urls'
 import { named, otherId, rule } from '../arcRoutes'
 import { fileAddress } from '../../src/shared/localFile'
-import { attachEasels, reconnectDocument, reconnectLocalFile } from '../../src/shared/documentLinks'
+import {
+  attachEasels,
+  remainingDocuments,
+  reconnectDocument,
+  reconnectLocalFile,
+} from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
 import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
@@ -30,6 +35,7 @@ import {
   addRecentSwitches,
   addActionUsage,
   addDocumentFixture,
+  addArchivedDocuments,
   addScratchpad,
   multipleLayouts,
   contentLayouts,
@@ -52,8 +58,10 @@ import {
   uid,
   validateWorkspace,
   autoArchive,
+  restore,
 } from '../../src/shared/workspace'
-import { switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
+import { readArchivedTabs } from '../../src/main/arcArchive'
+import { availableCounts, switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
 import { newSpace } from '../../src/shared/workspace'
 import { boostFolder } from '../arcBoostCache'
 import { SourceFolder } from '../../src/main/arcSwitch/files'
@@ -2970,4 +2978,135 @@ test('Capture assignments respect explicit owners and never follow a path or fet
     ['Wrong frame'],
   )
   assert.deepEqual(before, hash())
+})
+
+test('Archive preserves matching Notes, web panes, folder links and safe internal pages only with the guided switch', (t) => {
+  const { root, read, hash } = fixture(t)
+  addArchivedDocuments(root)
+  const before = hash()
+  const plan = read()
+  const {
+    ticket,
+    profiles: [home, studio],
+    archiveGroups,
+  } = plan.preview
+  assert.equal(home.archiveNotes, 1)
+  assert.equal(availableCounts(home, ['notes']).notes, 0)
+  assert.equal(availableCounts(home, ['archive', 'notes']).notes, 1)
+  assert.equal(home.localFiles, 1)
+  assert.equal(home.easels, 1)
+  assert.equal(studio.counts.notes, 0)
+  const choice: SwitchChoice = {
+    ticket,
+    profiles: [home.id, studio.id],
+    categories: ['archive', 'notes'],
+    reopen: false,
+    archiveTargets: archiveGroups.map((g) => (g.label === 'Blank Window' ? home.spaces[0].id : null)),
+  }
+  const { data, report } = prepareSwitch(plan, choice)
+  assert.deepEqual(hash(), before)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /Private shoreline|Sensitive|Local sketch|study|Dunes/,
+  )
+  assert.doesNotMatch(
+    JSON.stringify(plan.archive),
+    /Sensitive|restart|ambiguous\.test|file:\/\/|arc:\/\/note\/dunes/,
+  )
+  assert.equal(report.counts.notes, 1)
+  const docs = Object.values(data.docs)
+  assert.equal(docs.length, 1)
+  assert.ok(
+    docs[0].type === 'note' &&
+      docs[0].body === 'Private shoreline measurements' &&
+      docs[0].profileId === home.id,
+  )
+  const split = data.archive.find((a) => a.tab.name === 'Coast study')!
+  assert.equal(split.profileId, home.id)
+  assert.equal(split.tab.axis, 'vertical')
+  assert.deepEqual(split.tab.weights, [0.38, 0.62])
+  assert.deepEqual(
+    split.tab.pages.map((p) => p.url),
+    ['https://guide.test/shore', 'arc://note/' + docs[0].id],
+  )
+  assert.equal(split.tab.activePage, split.tab.pages[1].id)
+  assert.ok(data.archive.some((a) => a.tab.pages[0].url === 'arc://settings/privacy'))
+  const drawer = data.archiveFolders!.find((row) => row.name === 'Scraps')!
+  const inside = data.archive
+    .filter((row) => row.from.folderId === drawer.id)
+    .sort((a, b) => a.from.index! - b.from.index!)
+  assert.deepEqual(
+    inside.map((row) => row.tab.pages[0].title),
+    ['Travel notes', 'Moodboard', 'Local sketch.txt'],
+  )
+  assert.equal(inside[2].tab.name, undefined)
+  const links = remainingDocuments(data, home.id)
+  assert.equal(links.length, 4)
+  assert.ok(links.every((link) => link.where === 'Archive'))
+  const studioLinks = remainingDocuments(data, studio.id)
+  assert.equal(studioLinks.length, 1)
+  assert.equal(studioLinks[0].source, 'dunes')
+  assert.notEqual(studioLinks[0].id, docs[0].id)
+  const unassigned = links.find((link) => link.source === 'dunes')!
+  assert.notEqual(unassigned.id, docs[0].id)
+  assert.notEqual(unassigned.id, studioLinks[0].id)
+  const file = links.find((link) => link.type === 'file')!
+  const address = fileAddress(uid(), 'Sketch.txt')
+  assert.ok(reconnectLocalFile(data, home.id, file.id, address))
+  assert.equal(inside[2].tab.pages[0].url, address)
+  assert.equal(remainingDocuments(data, home.id).length, 3)
+  assert.equal(restore(data, split.id, studio.spaces[0].id, 'library', studio.id), undefined)
+  const result = restore(data, split.id)!
+  assert.equal(tabById(data, result)?.pages[1].url, 'arc://note/' + docs[0].id)
+  validateWorkspace(data)
+
+  const plain = readArchivedTabs(readFileSync(join(root, 'StorableArchiveItems.json'), 'utf8'))
+  assert.doesNotMatch(
+    JSON.stringify(plain),
+    /arc:\/\/(?:note|easel|file|settings)\/|Sensitive|Local sketch/,
+  )
+})
+
+test('Archive and Notes choices are independent and archive links share a pin only in the same Profile', (t) => {
+  const { root, read } = fixture(t)
+  addArchivedDocuments(root)
+  addDocumentFixture(root)
+  const source = read()
+  const [home, studio] = source.profiles
+  const options: SwitchChoice = {
+    ticket: source.preview.ticket,
+    profiles: [home.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const active = prepareSwitch(source, options)
+  const both = prepareSwitch(source, { ...options, categories: ['notes', 'archive'] })
+  assert.equal(active.report.counts.notes, 1)
+  assert.equal(both.report.counts.notes, 2)
+  assert.equal(active.data.archive.length, 0)
+  assert.doesNotMatch(JSON.stringify(active.data), /Dunes|Private shoreline|Local sketch/)
+  const pending = remainingDocuments(both.data, home.id)
+  assert.equal(pending.length, 3)
+  for (const source of ['online', 'sample-board']) {
+    const ref = pending.find((link) => link.source === source)!
+    assert.notEqual(ref.where, 'Archive')
+    const url = 'arc://' + ref.type + '/' + ref.id
+    assert.ok(both.data.archive.some((row) => row.tab.pages.some((p) => p.url === url)))
+    assert.ok(
+      Object.values(both.data.items).some((t) => t.kind === 'tab' && t.pages.some((p) => p.url === url)),
+    )
+  }
+  const links = prepareSwitch(source, { ...options, categories: ['archive'] })
+  assert.equal(Object.keys(links.data.docs).length, 0)
+  assert.ok(!links.report.counts.notes)
+  assert.ok(
+    remainingDocuments(links.data, home.id).some((r) => r.source === 'dunes' && r.where === 'Archive'),
+  )
+  const other = prepareSwitch(source, {
+    ...options,
+    profiles: [studio.id],
+    categories: ['archive', 'notes'],
+  })
+  assert.doesNotMatch(JSON.stringify(other.data), /Private shoreline|Coast study|First line/)
+  assert.equal(Object.keys(other.data.docs).length, 0)
 })

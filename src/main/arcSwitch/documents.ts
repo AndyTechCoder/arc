@@ -1,5 +1,7 @@
 import type { ArcDocumentLink, ID, Note } from '../../shared/types'
 import type { ImportSpace, ImportItem } from '../../shared/transfer'
+import type { ArcLocalPage } from '../../shared/arcLocalPage'
+import { archiveDocuments, type ArchivePlan } from '../arcArchive'
 import { documentSource } from '../../shared/documentLinks'
 import { dict, unwrap, string, type Dict } from '../../shared/arcFormat'
 import { MB, label, type SourceFolder } from './files'
@@ -16,7 +18,27 @@ function noteText(row: Dict) {
   return undefined
 }
 
-// Only documents referenced in the user's selected sidebar are eligible.
+// Automatic local lookups require a unique Space in the selected sidebar.
+// Little Arc, missing Spaces and ambiguous IDs can be assigned at review,
+// but only the link can travel to a manually chosen destination.
+export function indexArchivedDocuments(archive: ArchivePlan | undefined, order: ImportSpace[]) {
+  const bySpace = new Map<string, ImportSpace | undefined>()
+  const pages = new Map<ImportSpace, ArcLocalPage[]>()
+  if (!archive) return pages
+  for (const space of order) {
+    const id = space.arcSpaceId
+    if (id) bySpace.set(id, bySpace.has(id) ? undefined : space)
+  }
+  for (const source of archive.sources) {
+    if (!source.original) continue
+    const owner = bySpace.get(source.original)
+    if (owner) pages.set(owner, [...archiveDocuments(source)])
+    else if (bySpace.has(source.original)) delete source.original
+  }
+  return pages
+}
+
+// Only documents referenced in the sidebar or its own Archive are eligible.
 // An opaque ID can match an existing, regular file in this one directory.
 // Paths, HTML, external image URLs and opaque archives are never used.
 export function documentLinks(
@@ -24,24 +46,29 @@ export function documentLinks(
   spaces: ImportSpace[],
   profileId: ID,
   directory: string,
+  archived: Map<ImportSpace, ArcLocalPage[]>,
 ) {
   const links = new Map<ID, ArcDocumentLink>()
   const identities = new Map<string, ID>()
+  const archiveOnly = new Set<ID>()
+  function remember(page: ArcLocalPage, archived = false) {
+    const ref = page.document
+    if (!ref) return
+    const key = ref.source ? ref.type + '/' + ref.source : undefined
+    const id = (key && identities.get(key)) || page.url.split('/').at(-1)!
+    page.url = 'arc://' + ref.type + '/' + id
+    if (key) identities.set(key, id)
+    if (links.has(id)) return
+    links.set(id, ref)
+    if (archived) archiveOnly.add(id)
+  }
   function walk(items: ImportItem[]) {
     for (const item of items) {
       if (item.type === 'group') {
         walk(item.children)
         continue
       }
-      for (const page of item.pages) {
-        const ref = page.document
-        if (!ref) continue
-        const key = ref.source ? ref.type + '/' + ref.source : undefined
-        const id = (key && identities.get(key)) || page.url.split('/').at(-1)!
-        page.url = 'arc://' + ref.type + '/' + id
-        if (key) identities.set(key, id)
-        if (!links.has(id)) links.set(id, ref)
-      }
+      for (const page of item.pages) remember(page)
     }
   }
   walk(spaces[0].favorites)
@@ -49,6 +76,8 @@ export function documentLinks(
     walk(space.pinned)
     walk(space.today)
   }
+  // Prefer the title of a live pin when that document also occurs in the Archive.
+  for (const space of spaces) for (const page of archived.get(space) ?? []) remember(page, true)
   const notes = new Map<ID, Note>()
   let noteCount = 0,
     flattened = 0
@@ -140,5 +169,6 @@ export function documentLinks(
         ' Easel ' +
         (easels === 1 ? 'link.' : 'links.'),
     )
-  return { links, notes, easels, noteCount, localFiles }
+  const archiveNotes = [...notes.keys()].filter((id) => archiveOnly.has(id)).length
+  return { links, notes, easels, noteCount, localFiles, archiveOnly, archiveNotes }
 }

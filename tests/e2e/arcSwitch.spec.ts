@@ -18,6 +18,7 @@ import {
   addLiveFixture,
   addLocalAddressBook,
   addDocumentFixture,
+  addArchivedDocuments,
   addScratchpad,
   multipleLayouts,
   contentLayouts,
@@ -2912,3 +2913,75 @@ for (const batch of [true, false]) {
     },
   )
 }
+
+test('Archive links reconnect from the switch receipt and the restored split opens its local Note', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addArchivedDocuments(root, d.url)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const archive = dialog.getByRole('checkbox', { name: /Archived tabs/ })
+  const notes = dialog.getByRole('checkbox', { name: /Local Notes/ })
+  await expect(notes).toBeChecked()
+  await archive.uncheck()
+  await expect(notes).toHaveCount(0)
+  await archive.check()
+  await expect(notes).toBeChecked()
+  await expect(dialog).not.toContainText('Private shoreline')
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  const docs = dialog.locator('summary').filter({ hasText: 'Documents to reconnect' })
+  await docs.click()
+  const file = dialog.getByRole('button', { name: 'Reconnect Local sketch.txt' })
+  await file.scrollIntoViewIfNeeded()
+  await expect(dialog).toContainText('Local file · Archive')
+  await expect(dialog).toContainText('Note · Archive')
+  await expect(dialog).not.toContainText('Sensitive')
+  await d.snap(info.outputPath('switch-archived-documents.png'))
+  const path = join(d.profile, 'Study.txt')
+  await writeFile(path, 'Offline study')
+  await folderPicker(d, path)
+  await file.click()
+  await expect(dialog.getByRole('status')).toContainText('Local sketch.txt reconnected')
+  const draft = join(d.profile, 'Travel notes.html')
+  await writeFile(draft, '<p><b>Check tide</b> before lunch</p>')
+  await folderPicker(d, draft)
+  await dialog.getByRole('button', { name: 'Reconnect Travel notes' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Travel notes reconnected')
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  const home = data.profiles.find((p) => p.name === 'Home')!
+  const saved = data.archive.filter((row) => row.profileId === home.id)
+  expect(
+    saved.some(
+      (row) => row.tab.pages[0].url.startsWith('arc-file://') && row.tab.pages[0].title === 'Study.txt',
+    ),
+  ).toBe(true)
+  expect(Object.values(data.docs).find((doc) => doc.title === 'Travel notes')).toMatchObject({
+    profileId: home.id,
+    body: 'Check tide before lunch',
+    formats: [{ location: 0, length: 10, type: 'bold' }],
+  })
+  expect(JSON.stringify(data)).not.toMatch(/Sensitive|Offline study/)
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByText('Archived Tabs', { exact: true }).first().click()
+  await p.getByLabel('Search Archive').fill('Dunes')
+  const row = p.locator('.library-row').filter({ hasText: 'Coast study' })
+  await row.hover()
+  await row.getByRole('button', { name: 'Restore Tab' }).click()
+  await p.getByRole('button', { name: /Tab restored to .*Click to view/ }).click()
+  await expect(p.locator('.page-frame.visible .note-editor textarea')).toHaveValue(
+    'Private shoreline measurements',
+  )
+  await expect(p.locator('.page-frame.visible webview')).toHaveCount(1)
+  await d.snap(info.outputPath('switch-archived-split.png'))
+})

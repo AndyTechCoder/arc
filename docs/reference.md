@@ -2362,3 +2362,9 @@ The image format has a keyed image value in the document model. The same build c
 [Formatted Note export](../src/shared/noteHTML.ts) produces a self-contained HTML page with semantic headings and lists, local PNG data and links. Plain Notes use the existing Markdown export. This choice makes the archive readable outside Arc Rebuilt. It does not imply support for importing it into a particular Arc version. The browser test checks edited data returned from the exported ZIP after a restart. Separate tests check preformatted whitespace, punctuation, empty Notes, nested lists and the explicit Markdown option.
 
 [Arc 1.10.1 on September 28, 2023](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) added image paste in Notes. The [clipboard test](../tests/e2e/library.spec.ts) starts with a blank Note, pastes image data from the native clipboard, undoes and redoes the insertion, then copies, pastes and cuts a picture before restarting. The test checks the clipboard dimensions as well as local persistence.
+
+### 0.49.0 · Documents in Archive
+
+Arc 1.178.2’s Archive item contains a sidebar item, reason, date and source. Sidebar data can identify an Arc document or Easel directly. The guided switch now uses the [same reader](../src/shared/arcLocalPage.ts) for these items in both places. The document association step accepts a unique original Space. Missing and ambiguous sources remain eligible for manual link assignment. The separate file importer retains its existing web-only scope.
+
+[Switch tests](../tests/unit/arcSwitch.test.ts) exercise a Note in a 38/62 vertical split, a folder with an Easel and local filename, a duplicate ID in another Profile, unmatched sources, an internal page and a prohibited action. [Browser coverage](../tests/e2e/arcSwitch.spec.ts) changes the Archive selection, reconnects links in the receipt, restarts, then restores a split from Library.
