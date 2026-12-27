@@ -20,6 +20,7 @@ import {
   videoLaunch,
   resizeVideo,
   zoomVideo,
+  pinchVideo,
   throwVideo,
   onScreen,
   validVideoAction,
@@ -97,6 +98,7 @@ class FloatingVideo {
   private entering = false
   private start?: Rectangle
   private zoomRemainder = 0
+  private pinch?: { start: Rectangle; width: number }
   private saveZoom?: NodeJS.Timeout
   private gesture?: { last: number; lifted?: number; velocity: Point; position: Point }
   private handled = false
@@ -132,6 +134,7 @@ class FloatingVideo {
     if (frame && Math.abs(this.aspect - prior) > 0.001) {
       // The first decoded frame may change the aspect. Do not let an old
       // animation put the video back at its provisional size.
+      this.pinch = undefined
       const entering = !this.attached || this.entering
       this.stopMotion()
       const next = entering
@@ -260,6 +263,7 @@ class FloatingVideo {
   private adjust = () => {
     if (!this.frame || !this.attached) return
     this.stopMotion()
+    this.pinch = undefined
     const current = this.screen()
     const next = screen.getAllDisplays().find((d) => d.id === current.id)
     const owner = fromGuest(this.guest)?.window
@@ -372,6 +376,7 @@ class FloatingVideo {
         return
       this.stopMotion()
       this.gesture = undefined
+      this.pinch = undefined
       const { frame, remainder } = zoomVideo(
         this.screen(),
         this.aspect,
@@ -381,22 +386,14 @@ class FloatingVideo {
         this.zoomRemainder,
       )
       this.zoomRemainder = remainder
-      if (!same(frame, this.frame)) this.place(frame)
-      if (!this.attached) return
-      this.handled = true
-      clearTimeout(this.saveZoom)
-      this.saveZoom = setTimeout(() => {
-        this.saveZoom = undefined
-        this.zoomRemainder = 0
-        this.remember()
-      }, 200)
-      this.saveZoom.unref()
+      this.applyZoom(frame)
       return
     }
     if (!input.delta || !xy(input.delta)) return
     this.stopMotion()
     this.gesture = undefined
     this.zoomRemainder = 0
+    this.pinch = undefined
     const box = (this.start ??= this.frame)
     if (input.gesture === 'resize' && typeof input.edge === 'string') {
       const frame = resizeVideo(this.screen(), this.aspect, box, input.edge, input.delta)
@@ -414,8 +411,45 @@ class FloatingVideo {
       this.remember()
     }
   }
-  scroll(phase: number, x: number, y: number, time: number) {
-    if (!this.attached || !this.frame || this.start || ![x, y, time].every(Number.isFinite)) return
+  private applyZoom(frame: Rectangle) {
+    if (!this.frame) return
+    if (!same(frame, this.frame)) this.place(frame)
+    if (!this.attached) return
+    this.handled = true
+    clearTimeout(this.saveZoom)
+    this.saveZoom = setTimeout(() => {
+      this.saveZoom = undefined
+      this.zoomRemainder = 0
+      this.pinch = undefined
+      this.remember()
+    }, 200)
+    this.saveZoom.unref()
+  }
+  scroll(owner: number, phase: number, x: number, y: number, time: number, amount: number) {
+    if (
+      owner !== this.id ||
+      !this.attached ||
+      !this.frame ||
+      this.start ||
+      ![x, y, time, amount].every(Number.isFinite)
+    )
+      return
+    if (phase >= 17) {
+      // A trackpad can send a scroll begin before identifying a pinch.
+      // Discard that drag, including any late momentum from the lift.
+      this.stopMotion()
+      this.gesture = undefined
+      this.zoomRemainder = 0
+      if (phase === 17 || !this.pinch) this.pinch = { start: this.frame, width: this.frame.width }
+      const { start, width } = this.pinch
+      const next = pinchVideo(this.screen(), this.aspect, start, width, amount)
+      this.pinch.width = next.frame.width + next.remainder
+      if (phase === 19) this.pinch = undefined
+      this.applyZoom(next.frame)
+      return
+    }
+    // A missing magnify-end event expires with the zoom save timer.
+    if (this.pinch) return
     if (phase === 6) {
       this.stopMotion()
       this.gesture = {
@@ -475,8 +509,8 @@ export function hasFloatingVideo() {
   return !!active
 }
 
-export function videoScroll(phase: number, x = 0, y = 0, time = 0) {
-  active?.scroll(phase, x, y, time)
+export function videoScroll(owner: number, phase: number, x = 0, y = 0, time = 0, amount = 0) {
+  active?.scroll(owner, phase, x, y, time, amount)
 }
 export function watchVideoPicture(guest: WebContents) {
   if (!videoWindow) return

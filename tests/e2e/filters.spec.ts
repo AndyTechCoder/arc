@@ -59,6 +59,7 @@ test('EasyList and EasyPrivacy apply to requests, dynamic elements, and individu
   await p.locator('.sidebar .site-trigger').click()
   const toggle = p.getByRole('switch', { name: 'Block Ads & Trackers' })
   await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(toggle).toHaveAccessibleDescription('The built-in ad blocker is turned on for this site.')
   await toggle.click()
   await expect.poll(() => status(d).catch(() => null)).toEqual(unblocked)
   await p.keyboard.press('Escape')
@@ -69,6 +70,41 @@ test('EasyList and EasyPrivacy apply to requests, dynamic elements, and individu
   await d.open(example(d))
   await d.ready('Filter test')
   await expect.poll(() => status(d)).toEqual(unblocked)
+  await d.page.locator('.sidebar .address').hover()
+  await d.page.locator('.sidebar .site-trigger').click()
+  const resume = d.page.getByRole('switch', { name: 'Block Ads & Trackers' })
+  await expect(resume).not.toBeChecked()
+  await expect(resume).toHaveAccessibleDescription('The built-in ad blocker is disabled for this site.')
+  await resume.click()
+  await expect.poll(() => status(d).catch(() => null)).toEqual(regular)
+  expect((await d.snapshot()).profiles[0].sites[new URL(example(d)).origin]?.blockAds).toBeUndefined()
+})
+
+test('Site Control explains why the blocker is unavailable without changing a draft', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(example(d))
+  await d.ready('Filter test')
+  await d.guest("document.querySelector('#draft').value='keep editing'")
+  const prefs = await general(d)
+  await prefs.getByRole('button', { name: 'Turn Off All' }).click()
+  await expect.poll(() => status(d)).toMatchObject({ ad: true, draft: 'keep editing' })
+  await prefs.close()
+  const p = d.page
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  const item = p.getByRole('switch', { name: 'Block Ads & Trackers' })
+  await expect(item).toBeDisabled()
+  await expect(item).not.toBeChecked()
+  await item.hover()
+  await expect(item).toHaveAttribute(
+    'title',
+    'The built-in ad blocker is off. You can change this in Settings.',
+  )
+  await item.click({ force: true })
+  expect((await d.snapshot()).profiles[0].sites[new URL(example(d)).origin]?.blockAds).toBeUndefined()
+  expect(await status(d)).toMatchObject({ draft: 'keep editing' })
 })
 
 test('Block Cookie Banners applies without accepting consent or reloading a draft and follows Peek, Little Arc and private pages', async ({

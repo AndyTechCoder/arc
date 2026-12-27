@@ -504,12 +504,16 @@
   flex: none;
 }
 .boost-site-row:hover .site-setting i,
-.site-setting:hover i {
+.site-setting:enabled:hover i {
   transform: scale(1.025);
 }
 .boost-site-row .site-setting:active i,
-.site-setting:active i {
+.site-setting:enabled:active i {
   transform: scale(0.975);
+}
+/* Keep the explanation for a paused built-in blocker available on hover. */
+.site-setting:disabled[title] {
+  pointer-events: auto;
 }
 .site-setting[aria-checked='true'] i {
   background: var(--site-active);

@@ -47,8 +47,12 @@ static __weak NSWindow *documentPanel;
 static uint32_t panelOwner;
 static CGFloat panelHeader;
 
-bool arcVideoControl(NSWindow *window) {
-  return window && window == controls && controls.parentWindow == video;
+uint32_t arcVideoTarget(NSWindow *window) {
+  // AppKit can assign the scroll and magnify portions of one gesture
+  // to different members of this pair. Only accept the attached pair.
+  if (!window || !video.isVisible || !controls.isVisible || controls.parentWindow != video ||
+      (window != controls && window != video) || video.windowNumber <= 0) return 0;
+  return (uint32_t)video.windowNumber;
 }
 static void detach(void) {
   if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];

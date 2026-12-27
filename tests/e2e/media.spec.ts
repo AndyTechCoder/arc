@@ -1082,8 +1082,7 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
-  function frameReader(d: Desktop) {
-    const path = buildFixture(d)
+  function frameReader(d: Desktop, path = buildFixture(d)) {
     return async () =>
       d.app.evaluate((_electron, path) => {
         const req = process.getBuiltinModule('node:module')!.createRequire(path)
@@ -1101,6 +1100,74 @@ if (process.platform === 'darwin') {
         }>
       }, path)
   }
+
+  test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
+    desktop: d,
+  }) => {
+    const path = buildFixture(d)
+    const frames = frameReader(d, path)
+    await film(d)
+    await d.page.evaluate(async () => {
+      const { revision } = await window.arc.request('bootstrap', undefined)
+      window.arc.commit(revision, [
+        {
+          op: 'add',
+          path: ['settings', 'videoPosition'],
+          value: { kind: 'corner', corner: 'topRight', size: { width: 360, height: 199 } },
+        },
+      ])
+    })
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!control()).toBe(true)
+    const overlay = control()!
+    await expect(overlay.getByRole('button', { name: 'Pause' })).toBeVisible()
+    await expect.poll(() => overlay.evaluate(() => innerWidth)).toBe(360)
+    const win = await d.app.browserWindow(overlay)
+    const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    await win.dispose()
+    const pair = async () => {
+      const rows = await frames()
+      const child = rows.find((w) => w.id === id)!
+      const parent = rows.find((w) => w.id === child.parent)!
+      return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
+    }
+    const [[, , right, top]] = await pair()
+    const pinch = async (delta: number, width: number) => {
+      expect(
+        await d.app.evaluate(
+          (_electron, { id, path, delta }) => {
+            const req = process.getBuiltinModule('node:module')!.createRequire(path)
+            return req(path).videoPinch(id, delta)
+          },
+          { id, path, delta },
+        ),
+      ).toBe(true)
+      const geometry = [width, Math.round((width * 166) / 300), right, top]
+      await expect.poll(pair).toEqual([geometry, geometry])
+      await expect.poll(() => overlay.evaluate(() => innerWidth)).toBe(width)
+    }
+    await pinch(0.25, 450)
+    await pinch(-0.2, 360)
+    await pinch(0.1, 396)
+    await exitVia(overlay, 'Minimize')
+    await expect.poll(() => inPicture(d)).toBe(false)
+    const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+    try {
+      const key = 'LastVideoPIPPosition'
+      const read = db.prepare('SELECT value FROM prefs WHERE key=?')
+      await expect
+        .poll(() => {
+          const value = read.get(key)?.value
+          return typeof value === 'string' ? JSON.parse(value).box.width : undefined
+        })
+        .toBe(396)
+    } finally {
+      db.close()
+    }
+    expect(await d.guest('document.querySelector("video").paused')).toBe(false)
+  })
 
   test('the AppKit video controls track a lower left corner drag with vertical drift', async ({
     desktop: d,

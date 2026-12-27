@@ -1,11 +1,32 @@
-import { cssRGB } from './gamut'
+import { cssRGB, outsideSRGB } from './gamut'
 import type { RGB } from './types'
 
 // Native SVG gradients only interpolate in sRGB or linear RGB. Sample the
 // Oklab base more densely at the ends, where saturated colors turn fastest.
-const stops = [0, 1, 2, 4, 8, 14, 20, 27, 34, 42, 50, 58, 66, 73, 80, 86, 92, 96, 98, 99, 100]
+const offsets = [0, 1, 2, 4, 8, 14, 20, 27, 34, 42, 50, 58, 66, 73, 80, 86, 92, 96, 98, 99, 100]
+const stops = offsets
   .map((t) => `<stop offset="${t}%" stop-color="color-mix(in oklab,var(--a),var(--b) ${t}%)"/>`)
   .join('')
+
+// Tint the finished gradient. Mixing two already tinted stops in Oklab
+// changes their path through the middle, especially for opposite hues.
+export function twoColorGradient(keys: RGB[], angle: number, strength: number, ground: number) {
+  const [a, b] = keys.map((key) => cssRGB(key))
+  const grey = ground / (1 - strength)
+  const base: RGB = [grey, grey, grey]
+  if (keys.some(outsideSRGB)) {
+    // Compositing a second CSS layer could clip the underlying gradient to
+    // the screen's gamut before the material has brought it back in range.
+    const tint = cssRGB(base)
+    const colors = offsets.map(
+      (t) =>
+        `color-mix(in srgb,color-mix(in oklab,${a},${b} ${t}%) ${strength * 100}%,${tint}) ${t * 0.76}%`,
+    )
+    return `linear-gradient(${angle}deg in srgb,${colors.join(',')})`
+  }
+  const tint = cssRGB(base, 1 - strength)
+  return `linear-gradient(${angle}deg,${tint},${tint}),linear-gradient(${angle}deg in oklab,${a},${b} 76%)`
+}
 
 // CSS measures a diagonal against the projection of the whole box. Use
 // the image viewport so the same fill also works on small Space previews.

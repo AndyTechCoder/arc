@@ -687,8 +687,8 @@ if (!testing && !app.requestSingleInstanceLock()) {
           }
           return
         }
-        if (code >= 6) {
-          videoScroll(code, x, y, time)
+        if ((code >= 6 && code <= 10) || (code >= 17 && code <= 19)) {
+          if (id) videoScroll(id, code, x, y, time, amount)
           return
         }
         const phase = (['begin', 'end', 'cancel', 'momentum', 'stop'] as const)[code - 1]

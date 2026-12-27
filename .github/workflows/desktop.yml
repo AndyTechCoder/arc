@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify disabled extension lookups with Profile isolation and standard scale labels
+      - name: Check video pinch via AppKit in addition to Space gradients and Profile extension queries
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test extensionManagement.spec.ts extensionLifecycle.spec.ts extensionButtons.spec.ts arcSwitch.spec.ts find.spec.ts linkPreview.spec.ts -g 'management lists disabled|management installation events|omitted manifest|a clock extension|Review in order stops|disabled worker actions|Find positions|compact path' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test extensionManagement.spec.ts extensionLifecycle.spec.ts extensionButtons.spec.ts arcSwitch.spec.ts find.spec.ts linkPreview.spec.ts themeTexture.spec.ts filters.spec.ts media.spec.ts -g 'management lists disabled|management installation events|omitted manifest|a clock extension|Review in order stops|disabled worker actions|Find positions|compact path|a light Arc gradient|three-color Space|EasyList and EasyPrivacy|Site Control explains|AppKit video controls pinch|AppKit video controls track' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

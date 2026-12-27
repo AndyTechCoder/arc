@@ -442,21 +442,28 @@ function WebControls({ panel }: SiteProps) {
                 >
                   <SiteBadge name="siteHammer" />
                 </Setting>
-                {blocking && (
-                  <Setting
-                    title="Block Ads & Trackers"
-                    enabled={blocked}
-                    subtitle={blocked ? 'On' : 'Off'}
-                    onClick={() => {
-                      siteEdit(profile.id, origin, (v) => {
-                        v.blockAds = !blocked
-                      })
-                      void guestAction('reload', page)
-                    }}
-                  >
-                    <SiteBadge name="siteShield" />
-                  </Setting>
-                )}
+                <Setting
+                  title="Block Ads & Trackers"
+                  enabled={blocked}
+                  disabled={!blocking}
+                  subtitle={blocked ? 'On' : 'Off'}
+                  hint={
+                    !blocking
+                      ? 'The built-in ad blocker is off. You can change this in Settings.'
+                      : blocked
+                        ? 'The built-in ad blocker is turned on for this site.'
+                        : 'The built-in ad blocker is disabled for this site.'
+                  }
+                  onClick={() => {
+                    siteEdit(profile.id, origin, (v) => {
+                      if (blocked) v.blockAds = false
+                      else delete v.blockAds
+                    })
+                    void guestAction('reload', page)
+                  }}
+                >
+                  <SiteBadge name="siteShield" />
+                </Setting>
                 {preview && (
                   <Setting
                     title="Previews"

@@ -6,7 +6,7 @@
 #include <math.h>
 #include "historyTouch.h"
 
-bool arcVideoControl(NSWindow *window);
+uint32_t arcVideoTarget(NSWindow *window);
 uint32_t arcDocumentTarget(NSWindow *window, NSPoint point, bool magnify);
 typedef struct {
   uint32_t phase;
@@ -269,10 +269,25 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
         }
         return nil;
       }
-      if (zoom) return event;
-      // Only a gesture over our own video controls can move the floating
-      // player. Carry its precise deltas, without observing a global pointer.
-      if (arcVideoControl(event.window)) {
+      uint32_t video = arcVideoTarget(event.window);
+      if (zoom) {
+        if (!video || !sink) return event;
+        // Handle the native event before Chromium turns it into page zoom.
+        // Carry the video window number through the async queue, so samples
+        // from a closing player cannot resize the next player.
+        uint32_t code = (event.phase & NSEventPhaseBegan) ? 17u :
+          (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) ? 19u : 18u;
+        double amount = (event.phase & NSEventPhaseCancelled) ? 0 : event.magnification;
+        WheelSample *input = malloc(sizeof(WheelSample));
+        if (input) {
+          *input = (WheelSample){code,0,0,event.timestamp*1000,amount,video};
+          if (napi_call_threadsafe_function(sink,input,napi_tsfn_nonblocking) != napi_ok) free(input);
+        }
+        return nil;
+      }
+      // Only a gesture over our own player can move the floating window.
+      // Carry its precise deltas, without observing a global pointer.
+      if (video) {
         // Command-wheel belongs to the controls' wheel handler, including
         // precise mice. Do not pan or fling the window during that gesture.
         if (event.modifierFlags & NSEventModifierFlagCommand)
@@ -288,7 +303,7 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
           if (wheel) {
             double direction = event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
             *wheel = (WheelSample){phase,direction*event.scrollingDeltaX,
-                                direction*event.scrollingDeltaY, event.timestamp*1000};
+                                direction*event.scrollingDeltaY, event.timestamp*1000,0,video};
             if (napi_call_threadsafe_function(sink,wheel,napi_tsfn_nonblocking)!=napi_ok) free(wheel);
           }
         }

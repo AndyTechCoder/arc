@@ -344,6 +344,68 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 
 // Geometry only, in the fixture's own process. Page and window titles
 // never enter the diagnostics.
+// A magnify event has no public NSEvent constructor. Wrap a local event
+// for the fixture's own player and supply the trackpad fields AppKit reads.
+// Send each event through the application monitor, never to the desktop.
+@interface ArcTestVideoGesture : NSObject
+@property(nonatomic, strong) NSEvent *base;
+@property(nonatomic, weak) NSWindow *window;
+@property(nonatomic) NSEventType type;
+@property(nonatomic) NSEventPhase phase;
+@property(nonatomic) NSEventPhase momentumPhase;
+@property(nonatomic) CGFloat magnification;
+@property(nonatomic) CGFloat scrollingDeltaX;
+@end
+@implementation ArcTestVideoGesture
+- (NSPoint)locationInWindow { return self.base.locationInWindow; }
+- (NSEventModifierFlags)modifierFlags { return 0; }
+- (NSInteger)windowNumber { return self.window.windowNumber; }
+- (NSTimeInterval)timestamp { return self.base.timestamp; }
+- (BOOL)hasPreciseScrollingDeltas { return YES; }
+- (BOOL)isDirectionInvertedFromDevice { return YES; }
+- (CGFloat)scrollingDeltaY { return 0; }
+- (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
+@end
+
+static napi_value videoPinch(napi_env env, napi_callback_info info) {
+  size_t count = 2;
+  napi_value args[2], result;
+  napi_get_boolean(env, false, &result);
+  int32_t number = 0;
+  double delta = 0;
+  if (!NSThread.isMainThread || napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
+      count != 2 || napi_get_value_int32(env, args[0], &number) != napi_ok ||
+      napi_get_value_double(env, args[1], &delta) != napi_ok || !isfinite(delta) || fabs(delta) > .5) return result;
+  NSWindow *child = [NSApp windowWithWindowNumber:number];
+  NSWindow *video = child.parentWindow;
+  if (!video.isVisible || !child.isVisible ||
+      ![NSStringFromClass(video.class) containsString:@"NativeWidgetMac"]) return result;
+  // A scroll can start before macOS recognizes the pinch. Neither its
+  // final delta nor the later momentum should throw the resized window.
+  @try {
+    for (int step=0; step<6; step++) {
+      NSWindow *target = step == 2 ? video : child;
+      NSPoint point = NSMakePoint(NSWidth(target.frame)*.4, NSHeight(target.frame)*.7);
+      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+      e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
+        modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:target.windowNumber context:nil subtype:0 data1:0 data2:0];
+      e.window = target;
+      e.type = step >= 1 && step <= 3 ? NSEventTypeMagnify : NSEventTypeScrollWheel;
+      e.phase = step < 2 ? NSEventPhaseBegan : step == 2 ? NSEventPhaseChanged :
+                  step == 5 ? NSEventPhaseNone : NSEventPhaseEnded;
+      if (step == 2) e.magnification = delta;
+      if (step == 5) { e.momentumPhase = NSEventPhaseBegan; e.scrollingDeltaX = -120; }
+      [NSApp sendEvent:(NSEvent *)e];
+    }
+  } @catch (NSException *exception) {
+    napi_throw_error(env, NULL, exception.reason.UTF8String);
+    return NULL;
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
@@ -641,6 +703,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
+  napi_create_function(env, "videoPinch", NAPI_AUTO_LENGTH, videoPinch, NULL, &fn);
+  napi_set_named_property(env, exports, "videoPinch", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
   napi_create_function(env, "pageFormat", NAPI_AUTO_LENGTH, pageFormat, NULL, &fn);

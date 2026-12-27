@@ -6,6 +6,7 @@ import {
   fitVideo,
   onScreen,
   placeVideo,
+  pinchVideo,
   videoLaunch,
   restoreVideo,
   resizeVideo,
@@ -237,4 +238,40 @@ test('crossing the corner diagonal by one point never flips from one size to ano
       }
     }
   }
+})
+
+test('pinching a video keeps its initial corner or center stationary on either display', () => {
+  const free = { x: 156, y: 208, width: 401, height: 226 }
+  const large = pinchVideo(main, wide, free, free.width, 0.2)
+  assert.deepEqual(large.frame, { x: 116, y: 186, width: 481, height: 271 })
+  const restored = pinchVideo(main, wide, free, large.frame.width + large.remainder, 1 / 1.2 - 1)
+  assert.deepEqual(restored.frame, free)
+  for (const display of [main, side]) {
+    const { workArea: r } = display
+    for (const x of [r.x + 10, r.x + r.width - 410])
+      for (const y of [r.y + 10, r.y + r.height - 235]) {
+        const frame = { x, y, width: 400, height: 225 }
+        for (const delta of [-0.3, 0.4]) {
+          const { frame: next } = pinchVideo(display, wide, frame, 400, delta)
+          assert.equal(next.width, delta < 0 ? 280 : 560)
+          assert.equal(next.height, Math.round(next.width / wide))
+          assert.equal(next.x, x === r.x + 10 ? x : x + 400 - next.width)
+          assert.equal(next.y, y === r.y + 10 ? y : y + 225 - next.height)
+        }
+      }
+  }
+})
+test('pinching uses subpixel distance, stops at both limits, and can immediately reverse', () => {
+  const frame = placeVideo(main, wide, 224)
+  let width = frame.width
+  for (let i = 0; i < 40; i++) {
+    const next = pinchVideo(main, wide, frame, width, 0.001)
+    width = next.frame.width + next.remainder
+  }
+  assert.ok(Math.abs(width - 224 * 1.001 ** 40) < 1e-6)
+  const min = pinchVideo(main, wide, frame, width, -0.5)
+  assert.deepEqual(min, { frame, remainder: 0 })
+  const max = pinchVideo(main, wide, frame, 1050, 1.5)
+  assert.deepEqual(max, { frame: placeVideo(main, wide, 1066), remainder: 0 })
+  assert.equal(pinchVideo(main, wide, frame, max.frame.width, -0.01).frame.width, 1055)
 })

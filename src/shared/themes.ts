@@ -13,7 +13,7 @@ import {
   toneColor,
 } from './gamut'
 import { primaryPalette } from './colors'
-import { threeColorGradient } from './themeGradient'
+import { threeColorGradient, twoColorGradient } from './themeGradient'
 
 function preset(colors: string[], accent: string, angle = 145, grain = 0.15, intensity = 0.85): Theme {
   return { colors, accent, angle, grain, intensity, appearance: 'auto' }
@@ -273,9 +273,10 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const lightInk = preset ? darkKey(inkBase) : (theme.contentAppearance ?? inferred(raw)) === 'dark'
   function fill(surface: Material, backdrop: number, opacity = 1, stops?: string[]) {
     if (preset) return gradient(colors, theme.angle)
-    if (keys.length === 3) {
+    if (keys.length === 3 || (keys.length === 2 && !empty)) {
       const ground = materialChannels([0, 0, 0], alpha, surface, backdrop, opacity)[0]
-      return threeColorGradient(keys, theme.angle, alpha / opacity, ground)
+      const draw = keys.length === 3 ? threeColorGradient : twoColorGradient
+      return draw(keys, theme.angle, alpha / opacity, ground)
     }
     const ink =
       stops ??

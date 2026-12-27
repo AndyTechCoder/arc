@@ -251,3 +251,36 @@ test('Developer Mode composites extended dark focus over black before any clippi
   theme.semantic!.dark!.focus![3] = Infinity
   assert.equal(themeValues(theme, false).style['--dev-surface'], undefined)
 })
+
+test('two-dot Space gradients apply their material before clipping an extended stop', () => {
+  const keys: RGB[] = [
+    [1.03, 0.1, -0.07],
+    [0.1, 0.24, 1.08],
+  ]
+  const imported = readArcTheme({
+    background: {
+      single: {
+        isVibrant: true,
+        blendedGradient: {
+          baseColors: keys.map(rgb),
+          modifiers: { intensityFactor: 0.8 },
+          translucencyStyle: 'light',
+        },
+      },
+    },
+  })!
+  const restored = readLocalTheme(JSON.parse(JSON.stringify(imported)))!
+  assert.deepEqual(restored.extended, keys)
+  for (const focused of [true, false]) {
+    const style = themeValues(restored, true, { focused }).style
+    for (const key of ['--gradient', '--floating-gradient', '--window-fill'] as const) {
+      const value = style[key]
+      assert.match(
+        value,
+        /color-mix\(in srgb,color-mix\(in oklab,color\(srgb 1.03 0.1 -0.07\),color\(srgb 0.1 0.24 1.08\) 100%\)/,
+      )
+      assert.match(value, / 76%\)$/)
+      assert.doesNotMatch(value, /NaN|Infinity/)
+    }
+  }
+})
