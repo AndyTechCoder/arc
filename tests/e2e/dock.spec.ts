@@ -563,13 +563,15 @@ test('the dark Create menu keeps Arc’s blue paper and selected row on a light 
             filter: 'none',
           })
           clone.querySelectorAll<HTMLElement>('.creation-row').forEach((row) => {
-            row.style.fontWeight = String(440 + 20 * i)
-            row.style.letterSpacing = 0.13 - 0.045 * i + 'px'
+            row.style.fontWeight = String(i < 4 ? 500 : 600 + (i - 4) * 15)
+            row.style.letterSpacing = (i < 4 ? 0 : -0.2 - (i - 4) * 0.033) + 'px'
+            row.style.webkitTextStrokeWidth = (i < 4 ? 0.14 + 0.05 * i : 0) + 'px'
           })
           clone.querySelectorAll('kbd').forEach((kbd) => {
-            kbd.style.fontWeight = String(460 + 20 * i)
-            kbd.style.letterSpacing = 1.3 + 0.13 * (i % 4) + 'px'
-            kbd.style.marginRight = '-1.5px'
+            kbd.style.fontWeight = String(i < 4 ? 500 : 600)
+            kbd.style.webkitTextStrokeWidth = (i < 4 ? 0.04 : 0) + 'px'
+            kbd.style.letterSpacing = 1.51 + 0.23 * (i % 4) + 'px'
+            kbd.style.marginRight = -2.1 - 0.1 * (i % 4) + 'px'
           })
           grid.appendChild(clone)
         }

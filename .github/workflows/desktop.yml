@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Create menu Retina type metrics and shortcut spacing
+      - name: Compare native semibold and regular SF rendering at two times scale
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
