@@ -311,7 +311,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     // referrer and sandbox policy already applied.
     const shifted =
       gesture === 'click' && disposition === 'new-window' && !popup && pref?.shiftPeek && !pref.peekPage
-    const childPeek = (peek || shifted) && pref?.visible && url !== 'about:blank' && !postBody
+    const childPeek = (peek || (shifted && url !== 'about:blank' && !postBody)) && pref?.visible
     const where =
       requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
     // A site may request a specific popup size. A pinned page with Peek
