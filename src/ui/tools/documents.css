@@ -157,6 +157,20 @@
   position: absolute;
   opacity: 0.4;
 }
+.rich-note .note-picture {
+  display: inline-block;
+  max-height: 65vh;
+  vertical-align: middle;
+  background: center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  line-height: 0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.rich-note .note-picture::selection {
+  background: var(--note-cursor);
+}
 .rich-note .note-link {
   cursor: pointer;
 }

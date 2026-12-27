@@ -5,6 +5,7 @@ import { mkdir, readFile, realpath, rename, utimes, writeFile } from 'node:fs/pr
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { zipSync, strToU8 } from 'fflate'
+import { Resvg } from '@resvg/resvg-js'
 import { reportWorker, watchWorkers } from './reportWorker'
 import { signedExtension } from '../../src/main/crx'
 import { publisherID } from '../../src/main/verifyExtension'
@@ -2811,9 +2812,19 @@ for (const batch of [true, false]) {
       await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
       const home = (await d.snapshot()).profiles.find((p) => p.name === 'Home')!
       const id = Object.entries(home.pendingDocuments!).find(([, v]) => v.type === 'note')![0]
+      const scene = new Resvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="216" height="90">' +
+          '<rect width="216" height="90" fill="#c6defa"/><circle cx="158" cy="27" r="13" fill="#ffdd8c"/>' +
+          '<path d="M0 49L52 37 81 53H216V90H0" fill="#477491"/><path d="M0 65Q62 55 124 78L178 90H0" fill="#efd5a1"/></svg>',
+      )
+        .render()
+        .asPng()
       const html = strToU8(
         '<html><head><title>Travel notes</title><style>span.s1 {font-weight:bold;}</style></head>' +
           '<body><h1>Travel notes</h1><p>Private route <span class="s1">Guide</span> <a href="https://guide.test/shore">Beach</a></p>' +
+          '<p><img alt="Sunset" src="data:image/png;base64,' +
+          scene.toString('base64') +
+          '"></p>' +
           '<img src="https://blocked.invalid/test.png"><script>document.body.innerText="Changed"</script>' +
           '<iframe src="https://blocked.invalid/online">Active</iframe></body></html>',
       )
@@ -2829,6 +2840,8 @@ for (const batch of [true, false]) {
         await dialog.getByRole('button', { name: /Import Notes…/ }).click()
         await expect(dialog.getByLabel('Destination for Notes/Travel notes.html')).toHaveValue(id)
         await expect(dialog).toContainText('Formatted')
+        await expect(dialog).toContainText('1 picture')
+        await expect(dialog).not.toContainText('Sunset')
         const warning = dialog.getByText(/Some items skipped/)
         await expect(warning).toBeVisible()
         expect(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -2846,13 +2859,38 @@ for (const batch of [true, false]) {
       await expect(editor.getByText('Guide', { exact: true })).toHaveCSS('font-weight', '700')
       await expect(editor.locator('.note-link')).toHaveAttribute('title', 'https://guide.test/shore')
       await expect(editor.locator('a, img, iframe, script')).toHaveCount(0)
-      expect(await editor.textContent()).toBe('Private route Guide Beach')
+      const source = 'Private route Guide Beach\n\ufffc'
+      expect(await editor.textContent()).toBe(source)
+      const picture = () => d.page.locator('.rich-note').getByRole('img', { name: 'Sunset' })
+      await expect(picture()).toHaveCSS('width', '216px')
+      await expect(picture()).toHaveCSS('height', '90px')
+      await expect(picture()).toHaveCSS('background-image', /^url\("data:image\/png;base64,iVBOR/)
+      if (batch) {
+        await d.snap(info.outputPath('switch-note-picture.png'))
+        await editor.focus()
+        await editor.evaluate((el) => window.getSelection()!.collapse(el.firstChild!, 0))
+        await d.page.keyboard.insertText('My ')
+        expect(await editor.textContent()).toBe('My ' + source)
+        await picture().evaluate((el) =>
+          window.getSelection()!.setBaseAndExtent(el.firstChild!, 0, el.firstChild!, 1),
+        )
+        await d.page.keyboard.press('Backspace')
+        await expect(picture()).toHaveCount(0)
+        expect(await editor.textContent()).toBe('My ' + source.slice(0, -1))
+        await d.page.keyboard.press(mod + '+z')
+        await expect(picture()).toHaveCSS('height', '90px')
+        expect(await editor.textContent()).toBe('My ' + source)
+      }
       expect(requests).toEqual([])
       expect(await readFile(file)).toEqual(Buffer.from(bytes))
       if (batch) {
         await d.restart()
         await pin().click()
         await expect(d.page.locator('.rich-note .note-link')).toHaveText('Beach')
+        await expect(picture()).toHaveCSS('width', '216px')
+        expect((await d.snapshot()).docs[id]).toMatchObject({
+          images: [{ location: source.length + 2, alt: 'Sunset' }],
+        })
       }
     },
   )

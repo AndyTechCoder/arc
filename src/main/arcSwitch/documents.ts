@@ -97,6 +97,7 @@ export function documentLinks(
         title: label(string(row.title) || dict(row.title).value, 200) || ref.title,
         body,
         ...(rich && { formats: rich.formats }),
+        ...(rich?.images && { images: rich.images }),
         updated:
           rich?.updated ||
           arcMillis(

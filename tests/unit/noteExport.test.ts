@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { enablePatches } from 'immer'
 import { strToU8, zipSync } from 'fflate'
+import { pixel } from '../arcSwitch'
 import { noteArchive } from '../../src/shared/notes'
 import type { Note } from '../../src/shared/types'
 import { applyWorkspacePatches } from '../../src/shared/archivePatches'
@@ -283,4 +284,29 @@ test('formatted items stay private in review and different destinations are not 
   assert.equal(second.items[0].repeated, false)
   assert.equal(second.items[0].target, a.id)
   assert.equal(notePatches(next, owners, other, second, [a.id]).added, 1)
+})
+
+test('picture details stay out of review and saved copies with a different picture are distinct', async (t) => {
+  const { data, owners, plan, link } = example()
+  const { save } = folder(t)
+  const id = link(0, 'Portrait')
+  const png = pixel.toString('base64')
+  const result = {
+    ...plan,
+    ...(await readNoteFiles([
+      save('Portrait.html', '<p>A<img alt="First light" src="data:image/png;base64,' + png + '"></p>'),
+    ])),
+  }
+  const preview = previewNotes(data, owners, result, uid())
+  assert.equal(preview.items[0].images, 1)
+  assert.doesNotMatch(JSON.stringify(preview), /First light|iVBOR/)
+  const next = validateWorkspace(
+    applyWorkspacePatches(data, notePatches(data, owners, result, preview, [id]).patches),
+  )
+  const doc = next.docs[id]
+  assert.ok(doc.type === 'note')
+  assert.deepEqual(doc.images, [{ location: 1, png, alt: 'First light' }])
+  assert.ok(previewNotes(next, owners, result, uid()).items[0].repeated)
+  delete result.notes[0].images
+  assert.equal(previewNotes(next, owners, result, uid()).items[0].repeated, false)
 })

@@ -19,6 +19,7 @@ import {
   Check,
 } from 'lucide-react'
 import type { Note } from '../../shared/types'
+import { noteImageSize, pngPrefix } from '../../shared/noteImages'
 import { toggleMark, type Mark } from '../../shared/easelText'
 import {
   editNote,
@@ -68,6 +69,17 @@ function paint(box: HTMLDivElement, item: NoteText) {
         span.className = 'note-link'
         span.title = run.url
       }
+      if (run.image) {
+        const shape = noteImageSize(run.image.png)
+        if (shape) {
+          span.classList.add('note-picture')
+          span.setAttribute('role', 'img')
+          span.setAttribute('aria-label', run.image.alt || 'Picture')
+          span.style.width = 'min(100%, ' + shape.width + 'px)'
+          span.style.aspectRatio = shape.width + ' / ' + shape.height
+          span.style.backgroundImage = 'url("' + pngPrefix + run.image.png + '")'
+        }
+      }
       span.textContent = run.text
       line.append(span)
     }
@@ -115,7 +127,7 @@ export function RichNote({
   box: RefObject<HTMLDivElement | null>
   children: ReactNode
 }) {
-  const item = useMemo(() => readNoteText(doc), [doc.body, doc.formats])
+  const item = useMemo(() => readNoteText(doc), [doc.body, doc.formats, doc.images])
   const undo = useRef<Step[]>([]),
     redo = useRef<Step[]>([])
   const next = useRef<Cursor | undefined>([0, 0]),
@@ -169,6 +181,17 @@ export function RichNote({
       if (note?.type !== 'note') return
       note.body = updated.text
       note.formats = updated.formats
+      if (!updated.images?.length) delete note.images
+      else if (
+        note.images?.length === updated.images.length &&
+        note.images.every(
+          (old, i) => old.png === updated.images![i].png && old.alt === updated.images![i].alt,
+        )
+      ) {
+        // Shifting a picture by one character should send only the new
+        // offset in an edit, even for a multi-megabyte imported picture.
+        for (const [i, image] of updated.images.entries()) note.images[i].location = image.location
+      } else note.images = updated.images
       note.updated = Date.now()
     })
   }

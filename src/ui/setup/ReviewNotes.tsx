@@ -61,7 +61,7 @@ export function ReviewNotes({
       )}
       {matched
         .slice(0, limit)
-        .map(({ name, title, repeated, ambiguous, index, length, formatted, omitted }) => {
+        .map(({ name, title, repeated, ambiguous, index, length, formatted, images, omitted }) => {
           const links = plan.links.filter((link) => link.title === title.normalize('NFC').trim())
           const hint = repeated
             ? 'Already in Library'
@@ -109,6 +109,7 @@ export function ReviewNotes({
               <small>
                 {hint} · {length.toLocaleString()} {length === 1 ? 'character' : 'characters'}
                 {formatted ? ' · Formatted' : ''}
+                {images ? ' · ' + images + (images === 1 ? ' picture' : ' pictures') : ''}
                 {omitted ? ' · Some items skipped' : ''}
               </small>
             </label>

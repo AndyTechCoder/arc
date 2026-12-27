@@ -26,8 +26,8 @@ export async function linkedHTMLNote(
   const { ticket, plan } = await single.read(ctx, { profileId, receipt, paths: [path] })
   try {
     if ('error' in plan || plan.notes.length !== 1) throw new SwitchError(invalid)
-    const { body, formats } = plan.notes[0]
-    return { stage: 'note' as const, body, formats }
+    const { body, formats, images } = plan.notes[0]
+    return { stage: 'note' as const, body, formats, images }
   } finally {
     single.cancel(ctx, ticket)
   }

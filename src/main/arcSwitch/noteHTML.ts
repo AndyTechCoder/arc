@@ -1,4 +1,6 @@
 import { Parser } from 'htmlparser2'
+import { imageSlot, noteImages } from '../../shared/noteImages'
+import { readNotePNG } from './notePNG'
 import { maximumRanges, readFormats } from '../../shared/easelText'
 import { linkAddress } from '../../shared/richNote'
 import type { EaselFormat } from '../../shared/types'
@@ -102,6 +104,7 @@ export function readHTMLNote(source: string, fallback: string) {
   const stack: Context[] = [{ depth: 0, start: 0 }]
   const classes = new Map<string, Styling>()
   const formats: EaselFormat[] = []
+  const pictures = noteImages()
   const latest = new Map<string, EaselFormat>()
   const chunks: string[] = []
   let size = 0,
@@ -243,10 +246,17 @@ export function readHTMLNote(source: string, fallback: string) {
           next.url = linkAddress(attrs.href ?? '')
           if (attrs.href && !next.url) omitted++
           break
-        case 'img':
-          omitted++
-          if (attrs.alt) append(attrs.alt, next)
+        case 'img': {
+          const png = readNotePNG(attrs.src)
+          if (png && pictures.add(size + Number(!!gap && !next.pre), png, attrs.alt)) {
+            recognized = true
+            append(imageSlot, next)
+          } else {
+            omitted++
+            if (attrs.alt) append(attrs.alt, next)
+          }
           break
+        }
       }
     },
     ontext(text) {
@@ -276,9 +286,11 @@ export function readHTMLNote(source: string, fallback: string) {
   if (!body.trim()) return
   if (body.length > 1_000_000) throw new SwitchError('A formatted Note is over one million characters.')
   let heading = label(title, 200)
+  const images = pictures.finish()
   const first = body.split('\n', 1)[0]
   if (
     first.length <= 200 &&
+    !first.includes(imageSlot) &&
     first.trim() &&
     (!heading || first.trim() === heading) &&
     formats.some((f) => f.type === 'h1' && f.location === 0 && f.length === first.length)
@@ -287,11 +299,13 @@ export function readHTMLNote(source: string, fallback: string) {
     const cut = Math.min(body.length, first.length + 1)
     body = body.slice(cut)
     for (const f of formats) f.location -= cut
+    for (const image of images.images ?? []) image.location -= cut
   }
   return {
     title: heading || fallback,
     body,
     formats: readFormats(body, formats),
+    ...images,
     ...(omitted > 0 && { omitted }),
   }
 }

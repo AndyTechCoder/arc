@@ -340,6 +340,10 @@ export interface Preferences {
   saveWhenUnplugged: boolean
 }
 
+// The text includes an AppKit object replacement character at location.
+// Only an embedded, bounded PNG payload can occupy this position.
+export type NoteImage = { location: number; png: string; alt?: string }
+
 export type Note = {
   id: ID
   type: 'note'
@@ -347,6 +351,7 @@ export type Note = {
   body: string
   // When present, the body holds literal text with AppKit-style UTF-16 ranges.
   formats?: EaselFormat[]
+  images?: NoteImage[]
   updated: number
   profileId: ID
 }

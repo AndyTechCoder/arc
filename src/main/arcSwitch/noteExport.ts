@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { crc32 } from 'node:zlib'
 import { fromBufferPromise, type Entry, type ZipFile } from 'yauzl'
-import type { EaselFormat } from '../../shared/types'
+import type { EaselFormat, NoteImage } from '../../shared/types'
 import { readHTMLNote } from './noteHTML'
 import { MB, readRegular, regularComponent, label, SwitchError } from './files'
 
@@ -10,6 +10,7 @@ export interface ExportedNote {
   title: string
   body: string
   formats?: EaselFormat[]
+  images?: NoteImage[]
   omitted?: number
 }
 

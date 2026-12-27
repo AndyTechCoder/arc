@@ -13,10 +13,10 @@ const key = (title: string) => title.normalize('NFC').trim()
 
 // Different link destinations or styles can share all the visible text.
 // A repeat must preserve the entire document in the receiving Profile.
-type Content = Pick<Note, 'body' | 'formats'>
-function identity({ body, formats }: Content) {
+type Content = Pick<Note, 'body' | 'formats' | 'images'>
+function identity({ body, formats, images }: Content) {
   return createHash('sha256')
-    .update(JSON.stringify([body, formats ?? []]))
+    .update(JSON.stringify([body, formats ?? [], images ?? []]))
     .digest('hex')
 }
 
@@ -63,10 +63,10 @@ export function previewNotes(data: Workspace, owners: ID[], plan: NotePlan, tick
     profileId: plan.profileId,
     skipped: plan.skipped,
     links: [...names.keys()].flatMap((name) => links.get(name) ?? []),
-    items: plan.notes.map(({ name, title, body, formats, omitted }) => {
+    items: plan.notes.map(({ name, title, body, formats, images, omitted }) => {
       const normalized = key(title)
       const candidates = links.get(normalized) ?? []
-      const repeated = !!saved.get(normalized)?.has(identity({ body, formats }))
+      const repeated = !!saved.get(normalized)?.has(identity({ body, formats, images }))
       const ambiguous =
         names.get(normalized)! > 1 ||
         candidates.length > 1 ||
@@ -76,6 +76,7 @@ export function previewNotes(data: Workspace, owners: ID[], plan: NotePlan, tick
         title,
         length: body.length,
         ...(formats && { formatted: true as const }),
+        ...(images?.length && { images: images.length }),
         ...(omitted && { omitted }),
         repeated,
         ambiguous,
@@ -104,7 +105,7 @@ export function notePatches(
   let added = 0
   let repeated = 0
   const updated = Date.now()
-  for (const [i, { title, body, formats }] of plan.notes.entries()) {
+  for (const [i, { title, body, formats, images }] of plan.notes.entries()) {
     const target = targets[i]
     if (target === '') continue
     const name = key(title)
@@ -125,7 +126,7 @@ export function notePatches(
       if (used.has(target)) throw new SwitchError('Choose a different sidebar link for each Note.')
       used.add(target)
     }
-    const signature = identity({ body, formats })
+    const signature = identity({ body, formats, images })
     if (saved.get(name)?.get(signature)?.has(profileId)) {
       repeated++
       continue
@@ -136,7 +137,16 @@ export function notePatches(
       patches.push({ op: 'remove', path: ['profiles', profile, 'pendingDocuments', id] })
       attached++
     }
-    const note: Note = { id, type: 'note', title, body, ...(formats && { formats }), updated, profileId }
+    const note: Note = {
+      id,
+      type: 'note',
+      title,
+      body,
+      ...(formats && { formats }),
+      ...(images && { images }),
+      updated,
+      profileId,
+    }
     patches.push({ op: 'add', path: ['docs', id], value: note })
     added++
   }

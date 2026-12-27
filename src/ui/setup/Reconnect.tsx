@@ -24,6 +24,7 @@ export async function chooseLinkedDocument(profileId: string, id: string, op: 'f
       id,
       body: result.body,
       ...(result.formats && { formats: result.formats }),
+      ...(result.images && { images: result.images }),
       profileId,
       updated: Date.now(),
     }
