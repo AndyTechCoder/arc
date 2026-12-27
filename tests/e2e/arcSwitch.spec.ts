@@ -1578,6 +1578,57 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   expect(JSON.stringify(data)).not.toContain(root)
 })
 
+test('Switch previews the Little Arc size and replaces an earlier resize for the next window and relaunch', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const checkWindow = async (resize: boolean) => {
+    const main = d.page
+    const opened = d.app.waitForEvent('window')
+    await main.evaluate((url) => window.arc.request('openWindow', { mode: 'little', url }), d.url)
+    const page = await opened
+    d.page = page
+    await d.ready('Hotel de Russie')
+    const panel = await d.app.browserWindow(page)
+    try {
+      if (resize) await panel.evaluate((win) => win.setBounds({ width: 633, height: 420 }))
+      await expect
+        .poll(() => page.evaluate(() => [innerWidth, innerHeight]))
+        .toEqual(resize ? [633, 420] : [715, 489])
+      const closed = page.waitForEvent('close')
+      await panel.evaluate((win) => win.close())
+      await closed
+    } finally {
+      d.page = main
+      await panel.dispose()
+    }
+  }
+  await checkWindow(true)
+  const root = join(d.profile, 'Little Arc size')
+  writeArcFolder(root)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const raw =
+    '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><data>' +
+    Buffer.from('[715,489]').toString('base64') +
+    '</data></dict></plist>'
+  await writeFile(plist, raw)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await button(d, 'Continue').click()
+  await dialog.getByRole('checkbox', { name: /Arc preferences/ }).check()
+  await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
+  await expect(dialog.getByText('Little Arc window · 715 × 489 pt')).toBeVisible()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await checkWindow(false)
+  await d.restart()
+  await checkWindow(false)
+  expect(await readFile(plist, 'utf8')).toBe(raw)
+})
+
 test('Switch previews Mini Player placement and opens a call in the imported corner at the site’s requested size', async ({
   desktop: d,
 }) => {

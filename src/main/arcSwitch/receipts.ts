@@ -1,4 +1,5 @@
 import { validHiddenPaths } from '../hiddenMedia'
+import { readLittleSize, saveLittleSize } from '../littleSize'
 import { sourceNames, type MediaSource } from '../../shared/libraryMedia'
 import { isLibraryPage } from '../../shared/libraryPages'
 import type { LibraryDB } from '../storage'
@@ -79,6 +80,8 @@ export function rememberSwitch(library: LibraryDB, report: SwitchReport, hiddenP
   const device = report.device
   if (isLibraryPage(device?.libraryPage)) library.put('library-page', device.libraryPage)
   if (device?.archiveNoticeSeen === true) library.put('auto-archive-education', true)
+  const size = readLittleSize(device?.littleWindowSize)
+  if (size) saveLittleSize(library, size)
   const exclusions = device?.disabledMediaSources
   const paths = validHiddenPaths(hiddenPaths)
   if ((Array.isArray(exclusions) && exclusions.length) || paths.length) {

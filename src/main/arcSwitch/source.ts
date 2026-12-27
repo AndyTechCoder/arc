@@ -217,7 +217,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
   const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
   const prefs = preferences(files, where)
-  const device = readDeviceChoices(files, prefs.archiveNoticeSeen)
+  const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
   const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developerFile = 'StorableDeveloperModeState.json'

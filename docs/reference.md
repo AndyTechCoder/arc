@@ -2454,3 +2454,9 @@ The [IDNA mapping](https://www.unicode.org/reports/tr46/) recognizes ideographic
 Arc 1.178.2 identifies four `BaseModels.SidebarContainerType` cases. The global sidebar is separate from three cases that carry a window ID, `incognito`, `littleBrowser` and `standalone`. Its standard window state also identifies a global, standalone or incognito sidebar context. This describes the format. It does not imply that Arc normally saves private windows to disk.
 
 Both import paths exclude these window-specific records from regular sidebar recovery. [The file tests](../tests/unit/transfer.test.ts) exercise Swift dictionary keys, damaged pairings, conflicting tags and older unpaired data. [The guided switch](../tests/e2e/arcSwitch.spec.ts) gets a synthetic current file with a damaged global record and a readable Incognito record. It recovers the regular sidebar from a dated file and checks that the original bytes survived the switch and restart.
+
+### 0.51.0 · Little Arc window size
+
+Arc 1.178.2 names the preference `LittleBrowserWindow_size`. The [Little Arc observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) describe it as the last window size. The switch accepts a complete numeric pair, named width and height, or an AppKit size string. These encodings are compatibility choices tested with synthetic XML, binary and JSON data. Other encodings and full frames are ignored.
+
+This value stays in the local Library. [The transaction test](../tests/unit/arcSwitch.test.ts) checks cancellation, an interrupted receipt and a delayed resize that predates the switch. [The window test](../tests/e2e/arcSwitch.spec.ts) changes an existing size, checks the preview and opens a new Little Arc page before and after relaunch. Measurements use points on the current display.

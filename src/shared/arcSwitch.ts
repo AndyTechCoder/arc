@@ -217,6 +217,7 @@ export interface SwitchWindow {
   layout: Partial<import('./bridge').WindowLayout>
 }
 export interface SwitchDeviceChoices {
+  littleWindowSize?: { width: number; height: number }
   hiddenMediaPaths?: number
   disabledMediaSources?: import('./libraryMedia').MediaSource[]
   libraryPage?: import('./libraryPages').LibraryPage

@@ -54,6 +54,7 @@ import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
 import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arcSwitch/journal'
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
+import { deferLittleSize, preferredLittleSize } from '../../src/main/littleSize'
 import {
   createWorkspace,
   hiddenSpaceHeader,
@@ -2454,7 +2455,8 @@ test('Switch restores Library and dismissed Archive education only after publica
   )
   writeFileSync(
     join(root, 'company.thebrowser.Browser.plist'),
-    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/></dict></plist>',
+    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/>' +
+      '<key>LittleBrowserWindow_size</key><string>{732, 510}</string></dict></plist>',
   )
   writeFileSync(
     join(root, 'IgnoredPaths.json'),
@@ -2470,9 +2472,12 @@ test('Switch restores Library and dismissed Archive education only after publica
   )
   const before = hash()
   lib.put('library-page', 'boosts')
+  const old = { width: 691, height: 493 }
+  const staleResize = deferLittleSize(lib, old)
   const bundle = (on = true) => {
     const plan = read()
     assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
+    assert.ok(plan.preview.settings.includes('Little Arc window · 732 × 510 pt'))
     assert.ok(plan.preview.settings.includes('Hide in Library · Desktop, Arc Captures'))
     assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
     assert.ok(plan.preview.settings.includes('Hidden files and folders · 2'))
@@ -2491,6 +2496,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   const staged = bundle()
   assert.deepEqual(staged.report.device, {
     libraryPage: 'documents',
+    littleWindowSize: { width: 732, height: 510 },
     archiveNoticeSeen: true,
     disabledMediaSources: ['desktop', 'captures'],
     hiddenMediaPaths: 2,
@@ -2505,6 +2511,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   await cancelled.cancel()
   assert.equal(lib.get('library-page', null), 'boosts')
   applyMediaExclusions(lib, () => assert.fail('cancelled switch'))
+  assert.deepEqual(preferredLittleSize(lib), old)
   assert.equal(lib.get('auto-archive-education', null), null)
   const tx = new SwitchTransaction(home, store, lib, bundle())
   const put = lib.put.bind(lib)
@@ -2521,6 +2528,8 @@ test('Switch restores Library and dismissed Archive education only after publica
   assert.equal(readReport(lib, reopened.data)?.id, done.id)
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), true)
+  staleResize()
+  assert.deepEqual(preferredLittleSize(lib), { width: 732, height: 510 })
   assert.throws(
     () =>
       applyMediaExclusions(lib, () => {
