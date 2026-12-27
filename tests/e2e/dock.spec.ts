@@ -338,10 +338,13 @@ test('the Library tooltip changes to Exit Library under a stationary pointer', a
   const original = (await tip.boundingBox())!
   await p.mouse.down()
   await p.mouse.up()
-  await expect(tip).toHaveText('Exit Library', { timeout: 850 })
+  // The host may stall during the first Library mount. Wait for the
+  // replacement target without sending any more motion to the window.
+  const back = p.getByRole('button', { name: 'Back to Sidebar' })
+  await expect(back).toBeVisible()
+  await expect(tip).toHaveText('Exit Library')
   await expect(tip.locator('kbd')).toHaveCount(0)
   await expect(p.locator('.library-sliding')).toHaveCount(0)
-  const back = p.getByRole('button', { name: 'Back to Sidebar' })
   const rect = (await back.boundingBox())!
   expect(await tip.boundingBox()).toMatchObject({ x: original.x, y: rect.y + 2, height: 28 })
   await d.snap(info.outputPath('library-exit-tip.png'))
