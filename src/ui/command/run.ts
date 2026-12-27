@@ -7,7 +7,7 @@ import { currentSite } from '../../shared/search'
 import { typedLink } from '../../shared/typedLink'
 import type { SiteSearch } from '../../shared/types'
 import { current, get, notifyError, present, request, toast, update } from '../store'
-import { copyText, execute } from '../browser/actions'
+import { copyText, execute, openDesktopLink } from '../browser/actions'
 import {
   focusSpace,
   focusTab,
@@ -84,7 +84,7 @@ export function runResult(
     before: bar.before,
   }
   if (!site && !actions && bar.mode !== 'move') {
-    const link = typedLink(profile,state.options.mode,text)
+    const link = typedLink(profile, state.options.mode, text)
     if (link || result?.kind === 'protocol') {
       if (!link || result?.kind !== 'protocol' || result.target !== link.target) {
         toast('The link destination changed. Check it before opening.')
@@ -95,17 +95,16 @@ export function runResult(
         return
       }
       if (link.type === 'web') {
-        openURL(link.website,options)
+        openURL(link.website, options)
         return
       }
       const panel = state.panel
-      void request('openTypedLink',text.trim())
-        .then(outcome => {
-          if (get().panel !== panel || current().profile.id !== profile.id) return
-          if (outcome === 'opened') present()
-          else if (outcome === 'changed') toast('The default app changed. Review the link again.')
-          else if (outcome === 'missing') toast('No app is set to open '+link.target.slice(0,-1)+' links.')
-          else if (outcome === 'failed') toast('This link can’t be opened.')
+      void openDesktopLink(
+        text.trim(),
+        () => get().panel === panel && current().profile.id === profile.id,
+      )
+        .then((opened) => {
+          if (opened) present()
         })
         .catch(notifyError)
       return

@@ -449,7 +449,6 @@ export interface Requests {
   copyEaselItem: [{ doc: ID; id: ID; image?: string }, void]
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
-  openExternal: [string, void]
   openTypedLink: [string, 'opened' | 'cancel' | 'missing' | 'changed' | 'failed']
   bookmarks: [
     { profileId: ID; op: import('./bookmarks').BookmarkOperation },

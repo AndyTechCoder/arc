@@ -175,20 +175,6 @@ function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
   return frame && !frame.detached && frame === event.sender.mainFrame ? ctx : undefined
 }
 
-async function openProtocol(ctx: WindowContext, text: string) {
-  const url = URL.parse(text)
-  if (!url || !['mailto:', 'tel:', 'sms:'].includes(url.protocol)) return
-  const { response } = await askApplication(ctx.window, {
-    type: 'question',
-    message: 'Open this link in another application?',
-    detail: text.slice(0, 250),
-    buttons: ['Cancel', 'Open'],
-    cancelId: 0,
-    defaultId: 0,
-  })
-  if (response === 1) await shell.openExternal(url.href)
-}
-
 export function applyIcon(index: number) {
   if (!Number.isInteger(index) || index < 0 || index >= appIcons.length) return
   const file = join(__dirname, appIconFile(index))
@@ -589,7 +575,6 @@ export function serveIPC(
       }
       return clipboard.readText()
     },
-    openExternal: openProtocol,
     openTypedLink,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),

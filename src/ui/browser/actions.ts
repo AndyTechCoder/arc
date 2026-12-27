@@ -142,6 +142,16 @@ export async function copyText(text: string, message = 'Copied Current URL', sha
   }
 }
 
+export async function openDesktopLink(text: string, active: () => boolean = () => true) {
+  const outcome = await request('openTypedLink', text)
+  if (!active()) return false
+  if (outcome === 'changed') toast('The default app changed. Review the link again.')
+  else if (outcome === 'missing')
+    toast('No app is set to open ' + text.split(':', 1)[0].toLowerCase() + ' links.')
+  else if (outcome === 'failed') toast('This link can’t be opened.')
+  return outcome === 'opened'
+}
+
 export const projectURL = 'https://github.com/AndyTechCoder/arc'
 export async function shareLink(address: string, anchor?: { x: number; y: number }) {
   if (!webURL(address)) return
@@ -160,7 +170,7 @@ export async function shareLink(address: string, anchor?: { x: number; y: number
     ],
   })
   if (result === 'copy') void copyText(url)
-  if (result === 'email') void request('openExternal', 'mailto:?body=' + encodeURIComponent(url))
+  if (result === 'email') await openDesktopLink('mailto:?body=' + encodeURIComponent(url))
 }
 
 export async function copyPages(pages: Page[], mode = 'copy') {
