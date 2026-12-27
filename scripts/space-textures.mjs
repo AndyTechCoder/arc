@@ -1,9 +1,85 @@
 import { PNG } from 'pngjs'
 
+function noiseField(seed) {
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 4294967296
+  }
+  return () => (random() + random() + random() + random() - 2) * Math.sqrt(3)
+}
+
+// The little sample on the dial is a lit, monochrome disc. Its noise is
+// independent of the colored tile behind the sidebar.
+function grainDial(scale) {
+  const size = 56 * scale
+  const rgba = Buffer.alloc(size * size * 4, 128)
+  const noise = noiseField(43041)
+  for (let i = 0; i < size * size; i++) {
+    const x = ((i % size) + 0.5) / scale - 28
+    const y = (Math.floor(i / size) + 0.5) / scale - 28
+    const shade = 48.5 - 0.71 * y - 0.017 * x * y - 0.012 * y * y
+    const value = shade + (scale === 2 ? 10 : 6.4) * noise()
+    const gray = Math.max(0, Math.min(255, Math.round((255 * value) / 128)))
+    rgba.fill(gray, 4 * i, 4 * i + 3)
+  }
+  return PNG.sync.write({ width: size, height: size, data: rgba })
+}
+
+// Space grain has constant coverage. A translucent grayscale wash or
+// varying alpha would lose the tiny color differences on a neutral Space.
+function grain(size) {
+  const retina = size === 200
+  const area = size * size
+  const rgba = Buffer.alloc(area * 4, 66)
+  const noise = noiseField(95865)
+  const shared = Float64Array.from({ length: area }, noise)
+  const mean = retina ? [48.32, 48.48, 48.7] : [48.28, 48.47, 48.68]
+  const contrast = retina ? [14.08, 13.82, 13.77] : [9.91, 9.71, 9.61]
+  const samples = new Float64Array(area)
+  for (let c = 0; c < 3; c++) {
+    const field = shared.map((n) => noise() + (retina ? 0.125 : 0.151) * n)
+    // Neighbors are more closely related at double density. Wrap both
+    // axes so no line appears at the edge of a repeated tile.
+    const at = (x, y) => field[((y + size) % size) * size + ((x + size) % size)]
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const h = at(x - 1, y) + at(x + 1, y)
+        const v = at(x, y - 1) + at(x, y + 1)
+        const far = at(x - 2, y) + at(x + 2, y)
+        let value = at(x, y)
+        if (retina) {
+          const diagonal = at(x - 1, y - 1) + at(x + 1, y - 1) + at(x - 1, y + 1) + at(x + 1, y + 1)
+          value +=
+            0.244 * h +
+            0.236 * v +
+            0.042 * diagonal -
+            0.052 * far -
+            0.022 * (at(x, y - 2) + at(x, y + 2))
+        } else value += 0.051 * h + 0.082 * v - 0.015 * far
+        samples[y * size + x] = retina
+          ? Math.tanh(0.52 * value + 0.48)
+          : Math.tanh(0.113 * value + 0.927)
+      }
+    }
+    // Fit in premultiplied units. Account for the bright tail clipping
+    // to the coverage before converting to straight alpha for PNG.
+    for (let step = 0; step < 3; step++) {
+      const center = samples.reduce((a, x) => a + x, 0) / area
+      const spread = Math.sqrt(samples.reduce((a, x) => a + (x - center) ** 2, 0) / area)
+      for (let i = 0; i < area; i++)
+        samples[i] = Math.max(0, Math.min(66, mean[c] + ((samples[i] - center) * contrast[c]) / spread))
+    }
+    for (let i = 0; i < area; i++) rgba[i * 4 + c] = Math.round((samples[i] * 255) / 66)
+  }
+  return PNG.sync.write({ width: size, height: size, data: rgba })
+}
+
 // Original periodic textures. Generate both pixel densities at build time
 // so the compositor doesn't rescale a very fine weave while scrolling.
 function texture(fabric, scale) {
   const size = 100 * scale
+  if (fabric === 'grain') return grain(size)
+  if (fabric === 'dial') return grainDial(scale)
   const pixels = new Float64Array(size * size)
   const sand = fabric === 'sand'
   let seed = sand ? 62936 : fabric === 'denim' ? 47141 : 1973
@@ -108,10 +184,13 @@ function texture(fabric, scale) {
 export const spaceTextures = {
   name: 'space-textures',
   setup(builder) {
-    builder.onResolve({ filter: /^\.\/texture-(sand|denim|tweed)(@2x)?\.png$/ }, ({ path }) => ({
-      path: path.slice(2),
-      namespace: 'space-texture',
-    }))
+    builder.onResolve(
+      { filter: /^\.\/texture-(dial|grain|sand|denim|tweed)(@2x)?\.png$/ },
+      ({ path }) => ({
+        path: path.slice(2),
+        namespace: 'space-texture',
+      }),
+    )
     builder.onLoad({ filter: /.*/, namespace: 'space-texture' }, ({ path }) => ({
       loader: 'file',
       contents: texture(path.split(/[-@.]/)[1], path.includes('@2x') ? 2 : 1),

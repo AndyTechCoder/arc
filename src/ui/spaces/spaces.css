@@ -976,7 +976,9 @@
 .grain-preview div {
   height: 100%;
   border-radius: inherit;
-  filter: grayscale(1) contrast(3);
+}
+.grain-preview[data-texture='grain'] div {
+  background: center / cover image-set(url('./texture-dial.png') 1x, url('./texture-dial@2x.png') 2x);
 }
 .grain-preview[data-texture='sand'] div {
   filter: brightness(0.76) contrast(1.3);

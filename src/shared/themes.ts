@@ -57,7 +57,7 @@ export function textureStyle(value: ThemeFill['overlay']) {
     case 'tweed':
       return 'var(--tweed-image)'
     default:
-      return 'var(--grain-image)'
+      return 'var(--space-grain-image)'
   }
 }
 
@@ -229,7 +229,6 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const keys = raw.map((hex, i) => precision[i] ?? components(hex))
   // A black swatch from the editor still uses light glass. Only the
   // content appearance controls which side of the ink palette it uses.
-  const textured = theme.overlay !== undefined && theme.overlay !== 'grain'
   const mode =
     theme.material === 'auto'
       ? dark
@@ -325,9 +324,9 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--key': displayColor(raw[0], precision[0]),
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--space-texture': textureStyle(theme.overlay),
-      '--space-texture-filter': lightInk && textured ? 'invert(1)' : 'none',
+      '--space-texture-filter': lightInk ? 'invert(1)' : 'none',
       '--space-texture-blend': lightInk ? 'screen' : 'multiply',
-      '--grain': theme.grain * (textured ? 1 : 0.35),
+      '--grain': theme.grain,
       '--tone-deep': toneColor(tones, 'shadedDark'),
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),

@@ -206,7 +206,13 @@ function Grain(control: Control & { texture: Theme['overlay']; cycle: () => void
         data-texture={texture}
         onClick={cycle}
       >
-        <div key={texture} style={{ opacity: value, backgroundImage: textureStyle(texture) }} />
+        <div
+          key={texture}
+          style={{
+            opacity: value,
+            backgroundImage: texture === 'grain' ? undefined : textureStyle(texture),
+          }}
+        />
       </button>
     </div>
   )

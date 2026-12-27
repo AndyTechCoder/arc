@@ -39,6 +39,7 @@
   --muted: #777780;
   --blue: #3c45fb;
   --panel-rgb: 0 0 0;
+  --space-grain-image: image-set(url('./texture-grain.png') 1x, url('./texture-grain@2x.png') 2x);
   --sand-image: image-set(url('./texture-sand.png') 1x, url('./texture-sand@2x.png') 2x);
   --denim-image: image-set(url('./texture-denim.png') 1x, url('./texture-denim@2x.png') 2x);
   --tweed-image: image-set(url('./texture-tweed.png') 1x, url('./texture-tweed@2x.png') 2x);

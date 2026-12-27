@@ -33,12 +33,13 @@ test('the grain knob cycles four textures, including a distinct overlay for each
   assert.equal(restored.darkFill?.overlay, 'sand')
   assert.equal(themeValues(restored, true).style['--space-texture'], 'var(--sand-image)')
   assert.equal(themeValues(restored, true).style['--grain'], 0.65)
-  assert.equal(themeValues(restored, false).style['--space-texture'], 'var(--grain-image)')
+  assert.equal(themeValues(restored, false).style['--grain'], 0.65)
+  assert.equal(themeValues(restored, false).style['--space-texture'], 'var(--space-grain-image)')
   assert.equal(readLocalTheme({ ...theme, overlay: 'url(external)' })?.overlay, undefined)
   const mixed = readArcTheme({
     background: { appearanceBased: { light: solid('denim'), dark: solid('unknown') } },
   })!
-  assert.equal(themeValues(mixed, true).style['--space-texture'], 'var(--grain-image)')
+  assert.equal(themeValues(mixed, true).style['--space-texture'], 'var(--space-grain-image)')
 })
 
 test('one theme undo step for each changed drag or wheel burst and no step for an idle press', () => {
