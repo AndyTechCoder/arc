@@ -247,23 +247,31 @@ static napi_value headerHover(napi_env env, napi_callback_info info) {
 }
 
 static napi_value editorClick(napi_env env, napi_callback_info info) {
-  napi_value args[2], result;
-  size_t argc = 2;
+  napi_value args[3], result;
+  size_t argc = 3;
+  bool middle = false;
   double x, y;
   NSWindow *window = NSApp.keyWindow;
   if (!window || !NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 2 ||
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc < 2 ||
       napi_get_value_double(env, args[0], &x) != napi_ok ||
-      napi_get_value_double(env, args[1], &y) != napi_ok) {
+      napi_get_value_double(env, args[1], &y) != napi_ok ||
+      (argc > 2 && napi_get_value_bool(env, args[2], &middle) != napi_ok)) {
     napi_get_boolean(env, false, &result);
     return result;
   }
   NSView *view = window.contentView;
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
   for (int i=0; i<2; i++) {
-    NSEvent *event = [NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+    NSEventType type = middle ? (i ? NSEventTypeOtherMouseUp : NSEventTypeOtherMouseDown)
+                              : (i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown);
+    NSEvent *event = [NSEvent mouseEventWithType:type
       location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
       windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
+    if (middle && event.buttonNumber != 2) {
+      napi_get_boolean(env, false, &result);
+      return result;
+    }
     [NSApp sendEvent:event];
   }
   napi_get_boolean(env, true, &result);

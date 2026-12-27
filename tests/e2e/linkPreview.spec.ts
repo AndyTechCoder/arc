@@ -1,4 +1,6 @@
 import { test, expect, primary, type Desktop } from './browser'
+import { buildFixture } from './macFixture'
+import { focusNativeWindow } from './nativeMenu'
 
 const selected = '.page-frame.visible.active'
 async function pointer(d: Desktop, selector: string, frame = selected) {
@@ -299,4 +301,43 @@ test('an Option-click from Peek respects an unsaved draft before opening beside 
   ).toBe('owner')
   expect((await d.snapshot()).archive[0].reason).toBe('peek')
   await d.snap(info.outputPath('link-from-peek.png'))
+})
+
+test('a middle click on a page link opens one background tab without leaving the document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const space = (await d.snapshot()).spaces[0]
+  await d.guest("document.querySelector('input').value = 'Keep the room'; true")
+  if (process.platform === 'darwin') {
+    // Use real Cocoa otherMouseDown and otherMouseUp through the browser
+    // window, including the sidebar's separate Back and Forward handling.
+    const path = buildFixture(d)
+    await focusNativeWindow(d, d.page)
+    const page = (await d.page.locator(selected + ' webview').boundingBox())!
+    const link = await d.guest<{ x: number; y: number }>(
+      'document.querySelector("#link").getBoundingClientRect().toJSON()',
+    )
+    expect(
+      await d.app.evaluate(
+        (_electron, { path, x, y }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          return req(path).editorClick(x, y, true)
+        },
+        { path, x: page.x + link.x + 14, y: page.y + link.y + 8 },
+      ),
+    ).toBe(true)
+  } else await d.guestClick('#link', [], undefined, 'middle')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(space.today.length + 1)
+  const after = (await d.snapshot()).spaces[0]
+  const added = after.today.filter((id) => !space.today.includes(id))
+  expect(added).toHaveLength(1)
+  expect(after.activeId).toBe(space.activeId)
+  expect(await d.guest('location.href')).toBe(d.url)
+  expect(await d.guest('document.querySelector("input").value')).toBe('Keep the room')
+  await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
+  await d.page.locator('[data-item="' + added[0] + '"]').click()
+  await d.ready('Italian Gardens')
 })
