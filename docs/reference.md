@@ -182,6 +182,8 @@ A neutral dark Space has tab labels near RGB 224 in both captures. The [blue exa
 
 On a 1× Mac display, the occupied address field starts at x = 21 pt with its centerline at y = 64 pt. Measuring the same host as [the reference sidebar](https://github.com/VictorKildahl/cra/issues/2206) at 13 pt gave a weight of 600 and tracking of −0.03 em. With the background subtracted, root mean square error on a 0–255 scale fell from 9.87 to 6.76. In a separate frame with the controls visible, it fell from 11.94 to 7.33. The placeholder and Retina setting retain their own typography.
 
+In [the Arc recording of an empty Space](https://github.com/crabrowser/cra/issues/1492) the label changes immediately. At 60 frames per second, frames 507 through 513 place Search about 16.5, 12.5, 8.9, 5.5, 3, 1 and 0 pt left of its resting position. The reverse travel at 292 through 298 finishes on the host’s 13 pt inset. A 21 pt translation over 120 ms with ease-out tracks those frames within 0.35 pt. The magnifier has a shorter exit. The address hit area stays in place. The browser test samples both directions and checks Reduce Motion separately.
+
 The [narrow address field](https://github.com/VictorKildahl/cra/issues/1400) reads “Search...” in a 164 pt sidebar. The [wider recording](https://github.com/VictorKildahl/cra/issues/2207) reads “Search or Enter URL...” at 263 pt. The browser switches labels at the same 212 pt threshold as its navigation controls. The exact cutoff between the two measured widths is inferred. The Command Bar keeps its own prompt.
 
 ### Light across the window at launch

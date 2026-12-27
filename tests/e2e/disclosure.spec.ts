@@ -72,3 +72,83 @@ test('empty sidebar search shortens the 13 pt label at narrow widths while the C
   await address.click()
   await expect(p.getByRole('combobox', { name: /Search or Enter URL/ })).toBeFocused()
 })
+
+test('the Search hint slides the 21 pt difference from the URL on entry and return without moving its button', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const address = p.locator('.sidebar .address')
+  const label = address.locator('.address-body span')
+  const initial = await label.textContent()
+  const change = async (empty: boolean) => {
+    const dest = p.getByRole('button', {
+      name: empty ? 'Switch to Work' : 'Switch to Personal',
+      exact: true,
+    })
+    await expect(p.locator('.space-sliding')).toHaveCount(0)
+    return dest.evaluate(async (button: HTMLElement, empty) => {
+      const parent = document.querySelector<HTMLElement>('.sidebar .address')!
+      const body = parent.querySelector('button')!
+      const text = body.querySelector('span')!
+      const glass = body.querySelector('svg')!
+      button.click()
+      for (let i = 0; i < 60 && parent.classList.contains('empty') !== empty; i++)
+        await new Promise(requestAnimationFrame)
+      const get = (el: Element) =>
+        el
+          .getAnimations()
+          .find((a) => a instanceof CSSTransition && a.transitionProperty === 'translate')
+      const movement = get(text),
+        mark = get(glass)
+      if (!movement || !mark)
+        return { text: text.textContent, empty: parent.classList.contains('empty') }
+      const motions = parent.getAnimations({ subtree: true }).filter((a) => a instanceof CSSTransition)
+      for (const a of motions) a.pause()
+      const stages = [0, 1000 / 60, 2000 / 60, 3000 / 60, 4000 / 60, 5000 / 60, 6000 / 60, 120].map(
+        (time) => {
+          for (const a of motions) a.currentTime = time
+          const rect = parent.getBoundingClientRect()
+          return {
+            x: text.getBoundingClientRect().x - rect.x,
+            icon: glass.getBoundingClientRect().x - rect.x,
+            left: body.getBoundingClientRect().x - rect.x,
+            opacity: getComputedStyle(text).opacity,
+          }
+        },
+      )
+      for (const a of motions) a.currentTime = 50
+      return {
+        stages,
+        text: text.textContent,
+        duration: movement.effect!.getTiming().duration,
+        glass: mark.effect!.getTiming().duration,
+      }
+    }, empty)
+  }
+  for (const empty of [true, false]) {
+    const result = await change(empty)
+    expect(result).toMatchObject({
+      duration: 120,
+      glass: empty ? 108 : 67,
+      text: empty ? 'Search or Enter URL...' : initial,
+    })
+    const frames = result.stages!
+    const distance = [21, 16.5, 12.5, 8.9, 5.5, 3, 1, 0]
+    for (const [i, f] of frames.entries()) {
+      expect(f.opacity).toBe('1')
+      expect(f.left).toBe(0)
+      expect(Math.abs(f.x - (empty ? 34 - distance[i] : 13 + distance[i]))).toBeLessThan(0.35)
+    }
+    expect(frames[empty ? 0 : 7].icon).toBeLessThan(-13)
+    expect(frames[empty ? 7 : 0].icon).toBe(10.5)
+    if (process.env.ARC_DETAIL_SAMPLES === '1')
+      await d.snap(info.outputPath(empty ? 'search-in.png' : 'search-out.png'))
+    await address.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()))
+  }
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await change(true)).toEqual({ empty: true, text: 'Search or Enter URL...' })
+  await expect(label).toBeVisible()
+  expect((await label.boundingBox())!.x - (await address.boundingBox())!.x).toBe(34)
+})

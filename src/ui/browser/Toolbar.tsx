@@ -583,7 +583,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
         data-tip-cursor
         onClick={edit}
       >
-        {!page && <SearchMark />}
+        <SearchMark />
         <span dir="ltr">{label}</span>
       </button>
       {page && !quoting && <TranslationButton sidebar activate={() => activate(page)} page={page} />}
