@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWorkspace, makeFolder, newProfile, openTab } from '../../src/shared/workspace'
+import { createWorkspace, hasArchive, makeFolder, newProfile, openTab } from '../../src/shared/workspace'
 import { calculate } from '../../src/shared/calculator'
 import {
   completeAddress,
@@ -589,4 +589,41 @@ test('Developer addresses keep navigation first and offer a deliberate search fo
   ]) {
     assert.ok(!matches(other).some((r) => r.kind === 'search'))
   }
+})
+
+test('Clear Archive follows the current Profile even when a large archive contains only folders', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const profile = newProfile('Office')
+  data.profiles.push(profile)
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    input: 'Clear Archive',
+    recent: [],
+    actionsOnly: true,
+    suggestions: [],
+    history: [],
+  }
+  const clear = () => matches(args).some((r) => r.kind === 'command' && r.action.id === 'clearArchive')
+  data.archiveFolders = Array.from({ length: 1024 }, (_, i) => ({
+    id: 'folder-' + i,
+    name: 'Plan ' + i,
+    open: false,
+    reason: 'closed' as const,
+    when: i,
+    from: { spaceId: 'removed', zone: 'pinned' as const },
+    profileId: profile.id,
+  }))
+  assert.equal(clear(), false)
+  data.archiveFolders[900].profileId = space.profileId
+  assert.equal(clear(), true)
+  Object.freeze(data.archiveFolders)
+  assert.equal(hasArchive(data, profile.id), true)
+  assert.equal(clear(), true)
+  data.archiveFolders = data.archiveFolders.filter((f) => f.profileId !== space.profileId)
+  Object.freeze(data.archiveFolders)
+  assert.equal(clear(), false)
+  assert.equal(hasArchive(data, profile.id), true)
 })

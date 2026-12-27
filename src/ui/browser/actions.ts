@@ -28,6 +28,7 @@ import { recentTabs, switcherIndex } from '../../shared/switcher'
 import type { ID, Page, Position, Tab } from '../../shared/types'
 import {
   activePage,
+  hasArchive,
   hiddenSpaceHeader,
   duplicate,
   locate,
@@ -779,6 +780,7 @@ export function execute(binding: string) {
       restoreEntry()
       break
     case 'clearArchive':
+      if (!hasArchive(state.data, current(state).profile.id)) break
       confirm(
         "Are you sure you'd like to Clear Archive?",
         'This action is permanent.',

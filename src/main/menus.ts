@@ -32,7 +32,7 @@ import {
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
-import { MAX_PANES, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
+import { MAX_PANES, hasArchive, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
 import { mediaAction } from './pageMedia'
 import { searchProvider, searchURL, webURL } from '../shared/urls'
@@ -165,7 +165,7 @@ export function syncViewMenu(ctx: WindowContext) {
     ['boosts', 'Boosts'],
   ])
     command(id, true, library === id ? 'Hide ' + label : 'View ' + label + '…')
-  command('clearArchive', ctx.store.data.archive.length > 0 || !!ctx.store.data.archiveFolders?.length)
+  command('clearArchive', hasArchive(ctx.store.data, profileFor(ctx.store.data, space, ctx.options).id))
   // Share remains available in an empty Space. With no address to share
   // the Mac command quietly returns.
   command('share', main || little != null)
