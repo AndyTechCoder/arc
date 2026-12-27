@@ -11,7 +11,11 @@ export interface ReviewedFiles extends DownloadReview {
 export function reviewFiles(plan: DownloadReview): ReviewedFiles {
   const order = new Intl.Collator(undefined, { numeric: true })
   const files = plan.files.slice().sort((a, b) => order.compare(a.name, b.name))
-  return { ...plan, files, selected: new Set(files.filter((f) => f.verified).map((f) => f.id)) }
+  return {
+    ...plan,
+    files,
+    selected: new Set(files.filter((f) => f.verified && !f.originalName).map((f) => f.id)),
+  }
 }
 
 export function ReviewDownloads({
@@ -30,10 +34,20 @@ export function ReviewDownloads({
   const { files, selected } = plan
   const matches = useMemo(() => {
     const term = query.trim().toLocaleLowerCase()
-    return term ? files.filter((f) => f.name.toLocaleLowerCase().includes(term)) : files
+    return term
+      ? files.filter(
+          (f) =>
+            f.name.toLocaleLowerCase().includes(term) ||
+            f.originalName?.toLocaleLowerCase().includes(term),
+        )
+      : files
   }, [files, query])
   const groups = useMemo(
-    () => [matches.filter((f) => !f.verified), matches.filter((f) => f.verified)],
+    () => [
+      matches.filter((f) => !f.verified),
+      matches.filter((f) => f.verified && f.originalName),
+      matches.filter((f) => f.verified && !f.originalName),
+    ],
     [matches],
   )
   function select(rows: DownloadReview['files'], on: boolean) {
@@ -89,9 +103,14 @@ export function ReviewDownloads({
       {groups.map((rows) => {
         if (!rows.length) return null
         const verified = rows[0].verified
+        const renamed = !!rows[0].originalName
         const page = rows.slice(0, limit)
         const all = rows.every((f) => selected.has(f.id))
-        const title = verified ? 'Verified by content' : 'Check these files'
+        const title = renamed
+          ? 'Renamed downloads'
+          : verified
+            ? 'Verified by content'
+            : 'Check these files'
         return (
           <section key={title} aria-label={title}>
             <div className="switch-select">
@@ -104,17 +123,28 @@ export function ReviewDownloads({
               </button>
             </div>
             <small>
-              {verified
-                ? 'The files match the checksums saved by Arc.'
-                : 'Only the name, size and completion time match. Arc saved no checksums for these files. Choose only originals you recognize.'}
+              {renamed
+                ? 'The contents match. Check each new name against the original before reconnecting.'
+                : verified
+                  ? 'The files match the checksums saved by Arc.'
+                  : 'Only the name, size and completion time match. Arc saved no checksums for these files. Choose only originals you recognize.'}
             </small>
             <div className="switch-card switch-list">
               {page.map((f) => (
                 <CheckBox
                   label={
                     <>
-                      <span className="truncate" title={f.name}>
+                      <span
+                        className="truncate"
+                        title={f.originalName ? f.originalName + ' → ' + f.name : f.name}
+                      >
                         <bdi>{f.name}</bdi>
+                        {f.originalName && (
+                          <>
+                            {' '}
+                            (was <bdi>{f.originalName}</bdi>)
+                          </>
+                        )}
                       </span>
                       <b>{sizeText(f.bytes)}</b>
                     </>

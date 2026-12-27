@@ -24,6 +24,7 @@ import { localProfiles, profileInfo, readProfile } from './profiles'
 import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
+import { readDownloadHints } from './downloadHints'
 import { readMembershipCard } from './membership'
 import { readDeviceChoices } from './device'
 import { readLittlePages } from './littlePages'
@@ -240,6 +241,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
+  const downloadHints = readDownloadHints(files.json(['StorableDownloadMetadata.json'], 8 * MB))
   const settings = { ...performancePreferences(localState), ...prefs.settings }
   const developerFile = 'StorableDeveloperModeState.json'
   const developer = files.optional(developerFile, () =>
@@ -422,7 +424,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // Temporary pages are optional even when the regular sidebar and
     // history are selected. Count their icons with them, like Archive rows.
     const wanted = panels.length ? new Set([...urls, ...panels.map((p) => p.url)]) : urls
-    const tables = profileTables(files, directory, id, wanted, history?.hasPage)
+    const tables = profileTables(files, directory, id, wanted, history?.hasPage, downloadHints)
     includeDefaultSearch(tables.searches, profile.defaultSearch)
     const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
     for (const address of tables.icons.keys()) {

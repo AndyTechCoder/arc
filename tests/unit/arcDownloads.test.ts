@@ -20,6 +20,7 @@ import type { Download } from '../../src/shared/types'
 import { downloadItems } from '../../src/shared/downloadMenu'
 import { profilePreferences } from '../../src/main/arcSwitch/profiles'
 import { readDownloads } from '../../src/main/arcSwitch/chromium'
+import { downloadHint, readDownloadHints } from '../../src/main/arcSwitch/downloadHints'
 import {
   disconnect,
   folderDownloads,
@@ -255,4 +256,103 @@ test('Locate verifies the contents of a renamed file before changing its title a
   } finally {
     lib.close()
   }
+})
+
+const downloadGuid = '290119DF-58C6-436D-81B5-AB33FABB47EC'
+const downloadDate = (base + 1000) / 1000 - 978307200
+const savedUrl = 'file:///Users/Previous%20Mac/Files/Caf%C3%A9%20Guide.pdf'
+
+test('rename hints need a unique GUID, a plausible date, a local filename and an unchanged suffix', () => {
+  const read = (id: string, url: unknown, date: unknown = downloadDate) =>
+    readDownloadHints({
+      version: 1,
+      downloadIDToFilenameMap: { [id]: { url, date } },
+    })
+  const hints = read(downloadGuid, savedUrl)
+  assert.equal(hints.size, 1)
+  assert.equal(downloadHint(hints, downloadGuid.toLowerCase(), 'Guide.pdf', base), 'Café Guide.pdf')
+  assert.equal(downloadHint(hints, downloadGuid, 'Guide.doc', base), undefined)
+  assert.equal(downloadHint(hints, downloadGuid, 'Guide.pdf', base + 2000), undefined)
+  assert.equal(downloadHint(hints, downloadGuid, 'Café Guide.pdf', base), undefined)
+  assert.equal(downloadHint(hints, '1', 'Guide.pdf', base), undefined)
+  assert.equal(downloadHint(hints, downloadGuid.replace('DF', 'DE'), 'Guide.pdf', base), undefined)
+  const repeated = { date: downloadDate, url: savedUrl }
+  assert.equal(
+    readDownloadHints({
+      downloadIDToFilenameMap: {
+        [downloadGuid]: repeated,
+        [downloadGuid.toLowerCase()]: repeated,
+      },
+    }).size,
+    0,
+  )
+  for (const id of ['', '1', '00000000-0000-0000-0000-000000000000', 'key', downloadGuid + '1'])
+    assert.equal(read(id, savedUrl).size, 0)
+  for (const url of [
+    false,
+    null,
+    {},
+    'https://example.test/Download.pdf',
+    'file://other/f.pdf',
+    'file:////other/f.pdf',
+    'file:///Users/../stale.pdf',
+    'file:///Users/%2e%2e/stale.pdf',
+    'file:///Users/Hi%2fother.pdf',
+    'file:///Users/.hidden.pdf',
+    'file:///Users/%E2%80%AEHi.pdf',
+    'file:///Users/Test.pdf#name.pdf',
+    'file:///Users/Bad%zz.pdf',
+    'file:///Users/My%00File.pdf',
+    'file:///Users/g.pdf?item=1',
+    'file:///Users/c.pdf/',
+    '/some/path/Guide.pdf',
+  ])
+    assert.equal(read(downloadGuid, url).size, 0, String(url))
+  for (const date of [null, {}, '09', 'yesterday', Infinity])
+    assert.equal(read(downloadGuid, savedUrl, date).size, 0)
+})
+
+test('only saved checksums can match Tidy Downloads, with duplicate copies left for the picker', async (t) => {
+  const { root, folder, put } = files(t)
+  const source = join(root, 'Arc')
+  writeArcFolder(source)
+  const dbPath = join(source, 'User Data', 'Default', 'History')
+  const hints = readDownloadHints({
+    downloadIDToFilenameMap: {
+      [downloadGuid]: { url: savedUrl, date: downloadDate },
+    },
+  })
+  const read = () => readDownloads(dbPath, 'home', Date.now(), hints)[0]
+  assert.equal(read().arcDownload, undefined)
+  const db = new DatabaseSync(dbPath)
+  try {
+    db.exec(
+      'ALTER TABLE downloads ADD COLUMN guid TEXT; ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN end_time INTEGER',
+    )
+    db.prepare('UPDATE downloads SET guid=?, end_time=?').run(downloadGuid, chromiumTime(base + 100))
+    assert.equal(read().arcDownload?.renameHint, undefined)
+    db.prepare('UPDATE downloads SET hash=?').run(digest)
+  } finally {
+    db.close()
+  }
+  const row = read()
+  assert.equal(row.name, 'Guide.pdf')
+  assert.equal(row.arcDownload?.renameHint, 'Café Guide.pdf')
+  assert.ok(!JSON.stringify(row).includes('Previous'))
+  assert.ok(!JSON.stringify(row).includes(downloadGuid))
+  const scan = async (rows = [row]) => (await folderDownloads(folder, rows, ok))!.matches
+  put('Café Guide.pdf', Buffer.alloc(bytes.length))
+  assert.equal((await scan()).length, 0)
+  const found = put('Café Guide.pdf')
+  const matches = await scan()
+  assert.equal(matches.length, 1)
+  assert.equal(matches[0].proof, 'content')
+  assert.equal(matches[0].path, found)
+  assert.deepEqual(disconnect(reconnect(matches[0])), row)
+  assert.equal((await scan([row, { ...row, id: 'duplicate' }])).length, 0)
+  const unverified = { ...row, arcDownload: { ...row.arcDownload, sha256: undefined } }
+  assert.equal((await scan([unverified])).length, 0)
+  put('Guide.pdf')
+  assert.equal((await scan()).length, 0)
+  assert.equal((await selectedDownload(found, row, ok))?.proof, 'content')
 })

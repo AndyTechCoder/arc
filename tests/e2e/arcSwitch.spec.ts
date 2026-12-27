@@ -3374,3 +3374,74 @@ test('Profile fonts imported outside the five Fonts controls reach CSS cursive a
   expect(widths.slice(0, 2)).toEqual(widths.slice(2))
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+test('Tidy Downloads offers only verified renames and keeps both names searchable after relaunch', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(d.profile, 'Downloads')
+  await mkdir(folder, { recursive: true })
+  const path = join(folder, 'Travel notes.pdf')
+  const original = Buffer.alloc(1300, 42)
+  await writeFile(path, original)
+  const guid = 'BFE06CBF-FAE4-46CD-9449-E63A97122D1A'
+  const source = join(root, 'StorableDownloadMetadata.json')
+  const raw = JSON.stringify({
+    version: 1,
+    downloadIDToFilenameMap: {
+      [guid]: {
+        url: 'file:///Users/Previous%20Mac/Documents/Travel%20notes.pdf',
+        date: base / 1000 + 60 - 978307200,
+      },
+    },
+  })
+  await writeFile(source, raw)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN guid TEXT')
+    db.prepare('UPDATE downloads SET hash=?,guid=? WHERE id=1').run(
+      createHash('sha256').update(original).digest(),
+      guid.toLowerCase(),
+    )
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await folderPicker(d, folder)
+  await receipt.getByRole('button', { name: /^Reconnect Downloads/ }).click()
+  const check = receipt.getByRole('checkbox', { name: /Travel notes.pdf.*Guide.pdf/ })
+  await expect(check).not.toBeChecked()
+  await expect(receipt.getByRole('region', { name: 'Renamed downloads' })).toBeVisible()
+  await expect(receipt).not.toContainText('Previous Mac')
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await d.snap(info.outputPath('switch-renamed-download.png'))
+  await check.click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 download reconnected/)).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  const row = p.locator('.download-row').filter({ hasText: 'Travel notes.pdf' })
+  const search = p.getByLabel('Search Downloads')
+  await search.fill('Guide.pdf')
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await search.fill('Travel notes')
+  await expect(row).toBeVisible()
+  await pick(d, row, ['Disconnect File'])
+  await expect(row).toHaveCount(0)
+  await search.fill('Guide.pdf')
+  await expect(p.locator('.download-row').filter({ hasText: 'Guide.pdf' })).toBeVisible()
+  expect(await readFile(source, 'utf8')).toBe(raw)
+  expect(await readFile(path)).toEqual(original)
+})

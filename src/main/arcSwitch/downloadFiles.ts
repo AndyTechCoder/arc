@@ -140,9 +140,14 @@ export async function folderDownloads(
     count++
     if (!row.arcDownload?.sha256 && !row.arcDownload?.completed) continue
     const id = downloadKey(row.name)!
-    const group = byName.get(id)
-    if (group) group.push(row)
-    else byName.set(id, [row])
+    const other =
+      row.arcDownload.sha256 && row.arcDownload.renameHint && downloadKey(row.arcDownload.renameHint)
+    const keys = other && other !== id && sameDownloadType(id, other) ? [id, other] : [id]
+    for (const key of keys) {
+      const group = byName.get(key)
+      if (group) group.push(row)
+      else byName.set(key, [row])
+    }
   }
   const paths = new Map<string, string | undefined>()
   const directory = await opendir(root)
@@ -153,7 +158,9 @@ export async function folderDownloads(
     // Canonically equivalent names can coexist on a case-sensitive disk.
     paths.set(id, paths.has(id) ? undefined : join(root, item.name))
   }
-  const matches: DownloadMatch[] = []
+  // Both the original and the renamed file may exist. Offer neither if
+  // both match. Locate Download can resolve that ambiguity individually.
+  const matches = new Map<string, DownloadMatch | undefined>()
   let index = 0
   for (const [id, path] of paths) {
     index++
@@ -163,10 +170,13 @@ export async function folderDownloads(
     const report = (percent?: number) => progress?.(index, paths.size, percent)
     report()
     const match = await matchFile(path, byName.get(id)!, false, valid, report).catch(() => undefined)
-    if (match) matches.push(match)
+    if (match) {
+      const id = match.record.id
+      matches.set(id, matches.has(id) ? undefined : match)
+    }
   }
   if (!valid() || !(await current())) return
-  return { count, matches, root, current }
+  return { count, matches: [...matches.values()].filter((m) => m !== undefined), root, current }
 }
 
 export function reconnect(match: DownloadMatch): Download {

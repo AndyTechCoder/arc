@@ -2486,3 +2486,9 @@ The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current 
 [Chromium’s font preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) also cover cursive and fantasy. [Electron’s page preferences](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_preferences.cc) apply family overrides to Blink’s common script. The switch reads just the `Zyyy` entry for each family and leaves the five controls in Appearance unchanged.
 
 The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, relaunches and compares the width of text rendered with each CSS generic family against its named font. The sample includes two other script keys with the choices reversed.
+
+### 0.52.0 · Renamed downloads
+
+[Arc for Mac release notes](https://resources.arc.net/hc/en-us/articles/20498293324823) describe a Library issue after Tidy Downloads renamed files. Arc 1.178.2 names a `StorableDownloadMetadata.json` store and describes a `downloadIDToFilenameMap` with a URL and date. The [reader](../src/main/arcSwitch/downloadHints.ts) supports the case where that key matches a completed Chromium download’s GUID. This mapping is tested against [synthetic data](../tests/unit/arcDownloads.test.ts). Other identifiers and layouts provide no hint.
+
+[Reconnect Downloads](../src/main/arcSwitch/downloadFiles.ts) compares only the current folder entries matching one of the two names and the byte count. A change of name requires an exact checksum and matching extension. An ambiguous pair goes to neither file. [The browser tests](../tests/e2e/arcSwitch.spec.ts) cover review, search by both names, disconnect, manual location without a hint and a restart.

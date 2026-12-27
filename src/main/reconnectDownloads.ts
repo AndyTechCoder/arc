@@ -6,6 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import type { DownloadCursor } from '../shared/downloads'
 import { downloadsDirectory } from './downloads'
+import { downloadKey } from './arcSwitch/downloadNames'
 import { askApplication } from './browserQuestions'
 import { broadcast, send, type WindowContext } from './windows'
 import {
@@ -184,12 +185,17 @@ export async function reconnectDownloads(
     if (!plan || !valid()) return null
     if (!plan.matches.length) return { stage: 'done', linked: 0, remaining: plan.count }
     const ticket = randomUUID()
-    const files = plan.matches.map(({ record, proof }) => ({
-      id: record.id,
-      name: record.name,
-      bytes: record.bytes,
-      verified: proof === 'content',
-    }))
+    const files = plan.matches.map(({ record, proof, path }) => {
+      const name = downloadKey(basename(path))!
+      const renamed = name !== downloadKey(record.name)
+      return {
+        id: record.id,
+        name: renamed ? name : record.name,
+        ...(renamed && { originalName: record.name }),
+        bytes: record.bytes,
+        verified: proof === 'content',
+      }
+    })
     job.plan = { ...plan, ticket, destination }
     return { stage: 'review', ticket, profileId, folder: basename(folder) || folder, files }
   } catch {
