@@ -901,6 +901,19 @@
   overflow: hidden;
 }
 .dialog.traffic-sheet {
+  --pref-button: #e8e9ef;
+  --pref-popup: var(--pref-button);
+  --pref-line: #e3e5eb;
+  --pref-card: white;
+  --ui: #272931;
+  --muted: #767884;
+  background: #fafbff;
+  color: var(--ui);
+  border-radius: 31px;
+  corner-shape: superellipse(1.345);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: normal;
   height: 500px;
   max-height: 98vh;
   overflow: hidden;
@@ -908,14 +921,34 @@
   flex-direction: column;
   padding: 24px;
 }
+.dark .dialog.traffic-sheet {
+  --pref-button: #282d3f;
+  --pref-line: #2d3243;
+  --pref-card: #302d2b;
+  --ui: #dedfe2;
+  --muted: #8a8d97;
+  background: #161c2f;
+  box-shadow:
+    inset 0 0 0 1px #404554,
+    0 0 0 0.75px #040714,
+    0 15px 42px #0005;
+  color-scheme: dark;
+}
 .traffic-sheet h2 {
-  height: 21px;
-  font-size: 13px;
-  margin: 13px 0 20px;
+  height: 18.5px;
+  flex: none;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18.5px;
+  letter-spacing: normal;
+  margin: 13px 0 28px;
+}
+.dark .traffic-sheet h2 {
+  color: #fff;
 }
 .route-header {
   position: absolute;
-  top: 30px;
+  top: 30.5px;
   right: 24px;
   display: flex;
   gap: 24px;
@@ -924,6 +957,22 @@
 .route-header .icon-btn {
   width: 32px;
   height: 32px;
+  color: color-mix(in srgb, var(--ui) 80%, transparent);
+}
+.traffic-sheet :is(.pref-button, .pref-popup select) {
+  font-weight: 400;
+  font-size: 13px;
+  letter-spacing: normal;
+  border-radius: 6px;
+  corner-shape: var(--continuous);
+}
+.traffic-sheet .pref-popup select {
+  padding-left: 12px;
+}
+.traffic-sheet .pref-popup svg {
+  right: 8px;
+  width: 15px;
+  height: 15px;
 }
 .route-header .pref-button {
   display: flex;
@@ -931,20 +980,20 @@
   justify-content: center;
   width: 122px;
   height: 28px;
-  font-weight: 500;
-  gap: 4px;
 }
 .route-list {
   flex: 1;
   overflow: auto;
   border-block: 1px solid var(--pref-line);
-  padding-top: 13px;
+  padding-top: 24px;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
 }
 .route-row {
   position: relative;
   height: 76px;
   padding-left: 31px;
-  scroll-margin: 15px;
+  scroll-margin-top: 24px;
 }
 .route-row > div {
   display: flex;
@@ -972,6 +1021,15 @@
 .route-row .icon-btn {
   height: 20px;
   width: 18px;
+  color: var(--muted);
+  flex: none;
+}
+.route-row input + .icon-btn {
+  margin-left: -1.5px;
+}
+.route-row input + .icon-btn:hover {
+  color: var(--ui);
+  background: transparent;
 }
 .route-row > div span {
   color: var(--muted);
@@ -981,7 +1039,7 @@
   width: 49px;
 }
 .route-row > div:last-child {
-  padding-left: 74px;
+  padding-left: 74.5px;
 }
 .route-row > div:last-child span {
   width: 70px;
@@ -997,18 +1055,31 @@
 .route-row input {
   width: 210px;
   height: 24px;
-  border-radius: 5px;
-  border: 1px solid var(--pref-line);
-  padding: 3px 7px;
+  border-radius: 6px;
+  corner-shape: var(--continuous);
+  border: 0;
+  box-shadow: 0 0 0 1px var(--pref-line);
+  padding: 3px 6px;
   background: var(--pref-card);
-  font-size: 12px;
+  font-size: 13px;
+  color: var(--ui);
+}
+.dark .route-row input:not(:focus) {
+  color: #e0e0df;
+  box-shadow: 0 0 0 1px #202638;
 }
 .route-default {
-  font-weight: 500;
-  display: flex;
-  align-items: center;
-  gap: 60px;
-  padding: 0 0 0 36px;
-  height: 66px;
+  display: grid;
+  grid-template-columns: 104.5px 165px;
+  line-height: 24px;
+  padding: 23.5px 0 0 36px;
+  height: 65.5px;
+  align-items: start;
   flex: none;
+}
+.dark .route-default {
+  color: #dbdcdf;
+}
+.route-default select {
+  color: var(--ui);
 }

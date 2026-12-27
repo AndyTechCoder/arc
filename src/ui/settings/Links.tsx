@@ -2,19 +2,8 @@ import { archivePeriod } from '../../shared/workspace'
 import { defaultRoute, routeChoice, routeTarget, setDefaultRoute } from '../../shared/arcRoutes'
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
-import { useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  CircleMinus,
-  CornerDownRight,
-  Info,
-  Link,
-  Lock,
-  Plus,
-  X,
-} from 'lucide-react'
+import { useState, useLayoutEffect, useRef } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Info, Link, Lock, X } from 'lucide-react'
 import type { Route } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
@@ -65,36 +54,52 @@ function Destination({
 function AirTrafficControl() {
   const prefs = useUI((s) => s.data.settings)
   const close = () => settings('Links')
-  const add = () =>
+  const list = useRef<HTMLDivElement>(null)
+  const pending = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const id = pending.current
+    if (!id) return
+    pending.current = null
+    const row = list.current?.querySelector<HTMLElement>('[data-route="' + CSS.escape(id) + '"]')
+    if (!row) return
+    if (!row.contains(document.activeElement)) row.querySelector('input')?.focus({ preventScroll: true })
+    row.scrollIntoView({ block: 'nearest' })
+  }, [prefs.routes])
+  const add = () => {
+    const id = uid()
+    pending.current = id
     patchWorkspace((d) => {
-      d.settings.routes.push({ id: uid(), match: 'contains', pattern: '', target: 'current' })
+      d.settings.routes.push({ id, match: 'contains', pattern: '', target: 'current' })
     })
+  }
   const change = (id: string, attrs: Partial<Route>) =>
     patchWorkspace((d) => {
       const route = d.settings.routes.find((r) => r.id === id)
       if (route) Object.assign(route, attrs)
     })
-  const move = (i: number, step: number) =>
+  const move = (i: number, step: number) => {
+    pending.current = prefs.routes[i].id
     patchWorkspace((d) => {
       const routes = d.settings.routes
       routes.splice(i + step, 0, ...routes.splice(i, 1))
     })
+  }
   return (
     <Sheet title="Air Traffic Control" close={close} width={508} className="traffic-sheet">
       <div className="route-header">
         <button className="pref-button" onClick={add}>
-          <Plus size={13} /> New Route
+          New Route
         </button>
         <IconButton label="Close Air Traffic Control" onClick={close}>
-          <X size={15} strokeWidth={2.6} />
+          <X size={20} strokeWidth={1.75} />
         </IconButton>
       </div>
-      <div className="route-list">
+      <div className="route-list" ref={list}>
         {!prefs.routes.length && (
           <div className="pref-none">Add a route to send matching links to a Space.</div>
         )}
         {prefs.routes.map((rule, i) => (
-          <div key={rule.id} className="route-row">
+          <div key={rule.id} className="route-row" data-route={rule.id}>
             <div className="route-sort">
               <IconButton label="Move route up" disabled={!i} onClick={() => move(i, -1)}>
                 <ArrowUp size={12} />
@@ -109,7 +114,7 @@ function AirTrafficControl() {
             </div>
             <div>
               <span>
-                <Link size={13} />
+                <Link size={16} />
                 URL
               </span>
               <Choice
@@ -125,14 +130,13 @@ function AirTrafficControl() {
               </Choice>
               <input
                 aria-label="Route pattern"
-                autoFocus={!rule.pattern}
                 value={rule.pattern}
                 spellCheck={false}
                 maxLength={2048}
                 placeholder="arc.net"
                 onChange={(e) => change(rule.id, { pattern: e.target.value })}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') e.currentTarget.blur()
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur()
                 }}
               />
               <IconButton
@@ -144,12 +148,18 @@ function AirTrafficControl() {
                   )
                 }
               >
-                <CircleMinus size={14} />
+                <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">
+                  <path
+                    fillRule="evenodd"
+                    fill="currentColor"
+                    d="M6.5 0a6.5 6.5 0 1 1 0 13a6.5 6.5 0 1 1 0-13ZM3.8 6a.55.55 0 0 0 0 1.1h5.4a.55.55 0 0 0 0-1.1Z"
+                  />
+                </svg>
               </IconButton>
             </div>
             <div>
               <span>
-                <CornerDownRight size={14} />
+                <CornerDownRight size={16} />
                 Open in
               </span>
               <Destination
