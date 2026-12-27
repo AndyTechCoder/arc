@@ -3,6 +3,11 @@ import assert from 'node:assert/strict'
 import { wrapRows } from '../../src/ui/tools/easelDrawing'
 import type { Easel, EaselObject } from '../../src/shared/types'
 import {
+  applySpacing,
+  headingId,
+  spacingAt,
+  stretchSpacing,
+  shifted,
   arrowHead,
   contains,
   cornerAt,
@@ -132,4 +137,44 @@ test('narrow captions wrap between whole characters and preserve deliberate empt
   const ctx = { measureText: (text: string) => ({ width: text.length }) } as CanvasRenderingContext2D
   assert.deepEqual(wrapRows(ctx, 'e\u0301👨‍👧🇬🇧\n\na b', 1), ['e\u0301', '👨‍👧', '🇬🇧', '', 'a', 'b'])
   assert.deepEqual(wrapRows(ctx, 'Hello  again\nnow', 5), ['Hello', 'again', 'now'])
+})
+
+test('a spacing cut includes the exact bottom edge, freezes membership and keeps newer metadata', () => {
+  const inside = { ...item, id: 'paragraph', y: 121, height: 24 }
+  const link: EaselObject = { ...item, id: 'link', y: 500, kind: 'link' }
+  const board: Easel = {
+    type: 'easel',
+    id: 'board',
+    profileId: 'profile',
+    updated: 1,
+    title: 'Flowers',
+    objects: [inside, item, link],
+    thumbnail: link.id,
+  }
+  const cut = spacingAt(elements(board), 230)
+  assert.deepEqual([...cut.ids], ['a', 'link'])
+  const upward = stretchSpacing(cut, -400)
+  assert.deepEqual(upward.ids, cut.ids)
+  assert.equal(shifted(inside, upward), inside)
+  assert.equal(shifted(item, upward).y, 0)
+  assert.equal(shifted(link, upward).y, 350)
+  assert.equal(item.y, 150)
+  board.objects[2] = { ...link, description: 'Arrived during drag' }
+  board.objects.push({ ...link, id: 'arrival' })
+  applySpacing(board, stretchSpacing(upward, 287.25))
+  assert.deepEqual(
+    board.objects.map((o) => o.y),
+    [121, 207.25, 557.25, 500],
+  )
+  assert.equal(board.objects[2].description, 'Arrived during drag')
+  assert.equal(board.thumbnail, link.id)
+  assert.equal(board.titleFrame, undefined)
+  const all = spacingAt(elements(board), 10)
+  assert.ok(all.ids.has(headingId))
+  applySpacing(board, stretchSpacing(all, -75))
+  assert.equal(heading(board)?.y, 0)
+  assert.equal(board.objects[0].y, 69)
+  board.titleFrame = null
+  applySpacing(board, stretchSpacing(all, 49))
+  assert.equal(heading(board), undefined)
 })

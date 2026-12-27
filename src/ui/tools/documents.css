@@ -1,5 +1,11 @@
+/* The sheet tints the actual window material. Peek has a separate card
+   behind it so the page underneath stays out of the document. */
+.page-frame:not(.peek):has(> :is(.note-editor, .easel-editor)) {
+  background: transparent;
+}
 .note-editor,
 .easel-editor {
+  background: var(--document-wash);
   position: relative;
   overflow: hidden;
   flex: 1;
@@ -9,11 +15,12 @@
   container-type: inline-size;
 }
 .note-editor {
-  background: color-mix(in srgb, var(--paper) 92%, var(--base));
   display: flex;
   flex-direction: column;
 }
 .note-inner {
+  --ui: var(--document-ink);
+  color: var(--ui);
   display: flex;
   flex-direction: column;
   align-self: center;

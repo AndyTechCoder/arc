@@ -16,6 +16,11 @@ import { themeStops } from '../../shared/themes'
 import { siteColors } from '../../shared/siteTheme'
 import { primaryPalette } from '../../shared/colors'
 import {
+  applySpacing,
+  spacingAt,
+  stretchSpacing,
+  shifted,
+  type EaselSpacing,
   contains,
   cornerAt,
   cursor,
@@ -131,6 +136,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const [over, hover] = useState<ID>()
   const [overLink, hoverLink] = useState<string>()
   const drag = useRef<Drag | null>(null)
+  const [cut, setCut] = useState<EaselSpacing>()
+  const spacingDrag = useRef<EaselSpacing | undefined>(undefined)
   const state = useUI()
   const { space } = current(state)
   const dark =
@@ -146,7 +153,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const picked = preview ?? (active ? lookup(active) : undefined)
   const writing = editing && editing !== headingId ? lookup(editing) : undefined
   const extra = preview ?? draft
-  const camera = useEaselCamera(extra ? [...objects, extra] : objects)
+  const frames = cut?.delta ? objects.map((o) => shifted(o, cut)) : objects
+  const camera = useEaselCamera(extra ? [...frames, extra] : frames)
   const { canvas, surface, view, level, point, center, reveal, zoom } = camera
   const { scale, width } = view
   const hovered = objects.find((o) => o.id === over)
@@ -157,7 +165,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       : undefined
   const hint = outline && screenFrame(outline, view)
   const live = useLiveCards(doc)
-  useStage(canvas, view, doc, dark, preview, editing, guides, live.images)
+  useStage(canvas, view, doc, dark, preview, editing, guides, live.images, cut)
   useLayoutEffect(() => {
     if (
       !doc.titleFrame &&
@@ -193,6 +201,11 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     else if (item.href && webURL(item.href)) openURL(item.href)
   }
   function clear() {
+    if (spacingDrag.current) {
+      spacingDrag.current = undefined
+      setCut(undefined)
+      if (canvas.current) canvas.current.style.cursor = 'default'
+    }
     if (drag.current && lastPointer.current) indicate(point(lastPointer.current))
     drag.current = null
     show(undefined)
@@ -393,6 +406,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     reveal(field)
   }
 
+  function atMargin(p: Point) {
+    const x = p.x * scale + view.offset.x
+    return tool === 'select' && !spaceKey && x >= 0 && x < 30
+  }
   function start(e: PointerEvent, handle?: Handle) {
     if (e.button !== 0 && e.button !== 1) return
     e.preventDefault()
@@ -401,6 +418,16 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const pan = tool === 'hand' || e.button === 1 || spaceKey
     const item = !pan && tool === 'select' ? (handle ? picked : hit(p)) : undefined
     if (!handle || !draft) focus()
+    if (!pan && !handle && atMargin(p)) {
+      select(undefined)
+      edit(undefined)
+      const mark = spacingAt(objects, p.y)
+      spacingDrag.current = mark
+      setCut(mark)
+      canvas.current!.setPointerCapture(e.pointerId)
+      return
+    }
+    setCut(undefined)
     if (!item && !pan && tool === 'select') {
       select(undefined)
       edit(undefined)
@@ -481,13 +508,22 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   }
 
   function leave() {
+    if (!spacingDrag.current) setCut(undefined)
     lastPointer.current = null
     hover(undefined)
     hoverLink(undefined)
   }
 
   function indicate(p: Point) {
-    if (!canvas.current) return
+    if (!canvas.current || spacingDrag.current) return
+    if (atMargin(p)) {
+      setCut(spacingAt(objects, p.y))
+      hover(undefined)
+      hoverLink(undefined)
+      canvas.current.style.cursor = 'ns-resize'
+      return
+    }
+    setCut(undefined)
     const hitItem = tool === 'select' && !spaceKey ? hit(p) : undefined
     const key = picked && cornerAt(picked, p, scale)
     hover(hitItem?.id)
@@ -522,6 +558,12 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     lastPointer.current = { clientX: e.clientX, clientY: e.clientY }
     const g = drag.current,
       p = point(e)
+    if (spacingDrag.current) {
+      const next = stretchSpacing(spacingDrag.current, p.y)
+      spacingDrag.current = next
+      setCut(next)
+      return
+    }
     if (!g) {
       indicate(p)
       return
@@ -546,6 +588,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     align(lines)
   }
   function finish() {
+    const space = spacingDrag.current
+    if (space) {
+      clear()
+      if (space.ids.size && space.delta) history.save((d) => applySpacing(d, space))
+      if (lastPointer.current) indicate(point(lastPointer.current))
+      return
+    }
     const g = drag.current
     clear()
     if (!g || g.pan) return
@@ -567,7 +616,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (toolKey && (usable || toolKey !== 'image')) {
       choose(toolKey)
     } else if (k === 'escape') {
-      if (drag.current) clear()
+      if (drag.current || spacingDrag.current) clear()
       else if (tool === 'select' && !picked && root.current?.closest('.page-frame.peek')) return
       else choose('select')
     } else if (primary && !e.altKey && k === 'z') revert(e.shiftKey)
@@ -719,7 +768,6 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       }
       style={
         {
-          '--page-color': semanticColor(theme, dark, 'background') ?? tones.background,
           '--tools-color': semanticColor(theme, dark, 'backgroundExtra') ?? tones.backgroundExtra,
           '--tools-ink': semanticColor(theme, dark, 'foregroundPrimary') ?? tones.foregroundPrimary,
           '--tools-active': dark
@@ -767,11 +815,13 @@ export function EaselEditor({ doc }: { doc: Easel }) {
               if (e.key === ' ') holdSpace(false)
             }}
             onBlur={() => {
+              if (spacingDrag.current) clear()
               holdSpace(false)
             }}
             onDoubleClick={(e) => {
               if (tool !== 'select' || spaceKey || e.metaKey || e.ctrlKey || e.shiftKey) return
               const p = point(e)
+              if (atMargin(p)) return
               const item = hit(p)
               if (!item) return beginText(p)
               if (item?.kind === 'link') visit(item)
@@ -815,6 +865,16 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           {writing && editor(writing, false)}
         </div>
       </div>
+      {cut && (
+        <div
+          className="easel-spacing"
+          aria-hidden
+          data-count={cut.ids.size}
+          style={{ top: (cut.line + cut.delta) * scale + view.offset.y - 1 }}
+        >
+          <i />
+        </div>
+      )}
       {hint && (
         <div
           aria-hidden="true"

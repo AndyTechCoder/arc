@@ -2150,3 +2150,15 @@ The [reference image at 2×](https://github.com/crabrowser/cra/issues/2243) show
 ### 0.45.0 · Easel zoom
 
 [Pinching out in Arc](https://github.com/crabrowser/cra/issues/2307) keeps the sheet centered like ⌘−. In a 1024 × 640 test window, pinching out from 156.25% to 125% with the pointer near the left edge previously moved the center by 69.75 pt. The camera now keeps the point at the middle of the viewport steady, including after scrolling. Pinching in still follows the pointer. The test also sends three wheel events together and checks both scroll axes so that no sample disappears between repaints.
+
+### 0.46.0 · Making space on an Easel
+
+The [Arc measurement and screenshot](https://github.com/crabrowser/cra/issues/1059) show a 2 pt line and a 13 × 13 pt grip centered 17.5 pt in from the left. Every object crossing the line or lying below it receives a 3 pt blue outline. The 30 pt hit area and the stop at the top of the sheet are inferred.
+
+Dragging freezes that set of objects and moves it vertically without changing the selection to a group. The line and grip stay in screen points. The displacement uses the current zoom. The preview leaves the document intact until release and applies the change to the latest version of each item so arriving link metadata survives. Escape cancels the gesture. [Tests](../tests/e2e/easel.spec.ts) read the outline pixels before and during a drag, check the title and mixed shapes, then exercise undo, redo and a restart.
+
+### 0.46.0 · Easel and Note backgrounds
+
+Arc 1.178.2’s main asset catalog gives EaselBackground and NotesBackground the same pair of colors. The Light variant is white with alpha 0.85 and the Dark variant black with alpha 0.50. The [Easel margin image](https://github.com/crabrowser/cra/issues/1059) is consistent with those values. The Space near its left edge measures approximately (236, 240, 245), the sheet (252, 253, 253). The previous solid fill measured (230, 236, 254) in the default Light Space and hid the gradient. Both editors now tint the window material, with a separate backing when in Peek.
+
+The [document test](../tests/e2e/emptyCard.spec.ts) switches appearance while each editor is open. It samples four backing colors and checks all three channels after blending. It deselects the new Easel title first so the type menu and its shadow stay out of the samples.
