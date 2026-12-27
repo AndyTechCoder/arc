@@ -212,6 +212,16 @@ In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" r
 
 This is a voluntary signal. Sites can still track you. The switch leaves the separate ad and tracker filters unchanged. Electron controls the JavaScript value of `navigator.doNotTrack`, so a site that checks only that value may miss the request.
 
+## Third-party cookies
+
+Open **More Settings → Privacy and security → Third-party cookies**. Choose **Block third-party cookies** and click **Relaunch**. You can also quit and reopen the app later. Closing a window may leave Arc Rebuilt running. The status shows which setting is in effect until restart. A relaunch uses the normal checks for unfinished transfers and unsaved edits. If you cancel, the new choice stays pending. Select the previous setting to undo it. This choice is local to this computer and affects all Profiles, including Little Arc and Incognito.
+
+Blocking limits ordinary cross-site cookies. It can affect sign-ins and embedded documents. A site can still use its own cookies when you visit it directly. Partitioned cookies can work separately for each embedding site. Changing this setting leaves existing data in place. To delete it, open **See all site data and permissions**.
+
+Use the arrows to compare both choices without changing the setting. **Filter sites on page** searches the current Profile’s saved permissions and cookie domains. Arc Rebuilt can’t exempt individual sites from the block.
+
+Only regular browser windows can change this setting. The app saves the choice separately from the Sidebar. Importing a workspace, syncing Spaces or opening a settings link cannot change it.
+
 ## DNS and internal settings
 
 When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.

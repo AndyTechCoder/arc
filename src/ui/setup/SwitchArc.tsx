@@ -45,6 +45,7 @@ import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
+import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
 import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
@@ -405,6 +406,28 @@ function Options({
                         Google and review the shortcut later.
                       </small>
                     </span>
+                  }
+                />
+              ),
+          )}
+        </section>
+      )}
+      {selected.some((p) => p.cookieReview) && (
+        <section className="switch-card switch-list">
+          {selected.map(
+            (p) =>
+              p.cookieReview && (
+                <CookieInvitation
+                  key={p.id}
+                  review={p.cookieReview}
+                  name={p.name}
+                  directory={p.directory}
+                  checked={!!choice.reviewCookieProfiles?.includes(p.id)}
+                  onChange={() =>
+                    update({
+                      ...choice,
+                      reviewCookieProfiles: change(choice.reviewCookieProfiles ?? [], p.id),
+                    })
                   }
                 />
               ),
@@ -862,6 +885,7 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        {p.cookieReview && <ReviewCookies key={'cookies-' + id} review={p.cookieReview} busy={busy} />}
         <ReviewSites key={'sites-' + id} profile={p} busy={busy} />
         <button disabled={busy} onClick={() => follow('addresses')}>
           <MapPin size={17} />
@@ -1391,6 +1415,9 @@ export function SwitchArc() {
                       choice.boostTarget && profiles.includes(choice.boostTarget)
                         ? choice.boostTarget
                         : undefined,
+                    reviewCookieProfiles: choice.reviewCookieProfiles?.filter((id) =>
+                      profiles.includes(id),
+                    ),
                     defaultSearchProfiles: choice.defaultSearchProfiles?.filter((id) =>
                       profiles.includes(id),
                     ),

@@ -33,6 +33,7 @@ interface Props {
   children?: ReactNode
   disabled?: boolean
   acknowledgeOnly?: boolean
+  showQuitPreference?: boolean
   onCancel?: () => void
   onConfirm: (suppress: boolean) => void
   action: string
@@ -158,6 +159,7 @@ export function DialogSheet({
   extension,
   disabled,
   acknowledgeOnly,
+  showQuitPreference,
   onConfirm,
   onCancel = dismiss,
 }: Props) {
@@ -255,7 +257,7 @@ export function DialogSheet({
             Don’t ask again
           </label>
         )}
-        {variant === 'quit' && (
+        {showQuitPreference && (
           <button type="button" className="sheet-suppress" onClick={() => onConfirm(true)}>
             Quit, and don’t ask again
           </button>
@@ -441,11 +443,19 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
       </DialogSheet>
     )
   const extension = sheet.kind === 'install' ? sheet : undefined
+  const relaunch = sheet.kind === 'quit' && sheet.relaunch
   return (
     <DialogSheet
       variant={sheet.kind}
-      title={extension ? 'Add the “' + extension.name + '” extension to Arc?' : 'Quit Arc?'}
-      action={extension ? 'Add Extension' : 'Quit'}
+      showQuitPreference={sheet.kind === 'quit' && !relaunch}
+      title={
+        extension
+          ? 'Add the “' + extension.name + '” extension to Arc?'
+          : relaunch
+            ? 'Relaunch Arc?'
+            : 'Quit Arc?'
+      }
+      action={extension ? 'Add Extension' : relaunch ? 'Relaunch' : 'Quit'}
       disabled={!armed}
       onCancel={() => answer('cancel')}
       onConfirm={(suppress) => answer(suppress ? 'suppress' : 'accept')}

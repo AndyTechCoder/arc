@@ -3666,6 +3666,58 @@ test('DNS review recognizes only explicit modes and exact public provider templa
   }
 })
 
+test('cookie reminders stay with approved Profiles and never carry exception addresses or change settings', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const original = JSON.parse(readFileSync(path, 'utf8'))
+  const rules = {
+    content_settings: { exceptions: { cookies: { 'https://private.example,*': { setting: 4 } } } },
+  }
+  const blocked = { cookie_controls_mode: 1 }
+  for (const [profile, expected] of [
+    [{ cookie_controls_mode: '1' }, undefined],
+    [{ cookie_controls_mode: 2 }, undefined],
+    [{ default_content_setting_values: { cookies: 1 } }, undefined],
+    [{ default_content_setting_values: { cookies: 2 } }, 'rules'],
+    [{ default_content_setting_values: { cookies: 4 } }, 'rules'],
+    [rules, 'rules'],
+    [blocked, 'third-party'],
+    [{ ...blocked, ...rules }, 'both'],
+  ] as const) {
+    writeFileSync(path, JSON.stringify({ ...original, profile }))
+    const before = hash()
+    const plan = read()
+    const studio = plan.preview.profiles.find((p) => p.directory === 'Profile 2')!
+    const home = plan.preview.profiles.find((p) => p.directory === 'Default')!
+    assert.equal(studio.cookieReview, expected)
+    assert.equal(home.cookieReview, undefined)
+    const choice: SwitchChoice = {
+      ticket: plan.preview.ticket,
+      profiles: [home.id, studio.id],
+      categories: ['profile'],
+      reopen: false,
+    }
+    const regular = prepareSwitch(plan, choice)
+    assert.ok(regular.report.profiles.every((p) => !p.cookieReview))
+    const select = (ids: string[], profiles = choice.profiles) =>
+      prepareSwitch(plan, { ...choice, profiles, reviewCookieProfiles: ids })
+    assert.throws(() => select([home.id]), /cookie settings/)
+    assert.throws(() => select([studio.id, studio.id]), /cookie settings/)
+    assert.throws(() => select([studio.id], [home.id]), /cookie settings/)
+    if (!expected) assert.throws(() => select([studio.id]), /cookie settings/)
+    else {
+      const reminder = select([studio.id])
+      assert.equal(reminder.report.profiles.find((p) => p.id === studio.id)?.cookieReview, expected)
+      assert.equal(reminder.report.profiles.find((p) => p.id === home.id)?.cookieReview, undefined)
+      assert.deepEqual(reminder.report.counts, regular.report.counts)
+      assert.deepEqual(reminder.settings, regular.settings)
+      for (const value of [plan.preview, reminder.report, reminder.data, reminder.settings])
+        assert.ok(!JSON.stringify(value).includes('private.example'))
+    }
+    assert.deepEqual(hash(), before)
+  }
+})
+
 test('the switch can retain a DNS reminder without copying templates or applying a global setting', (t) => {
   const { root, hash, read, plan: original } = fixture(t)
   assert.equal(original.preview.dnsReview, undefined)

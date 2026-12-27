@@ -92,7 +92,10 @@ export function answerSheet(
   if (choice !== 'cancel') {
     if (
       choice !== 'accept' &&
-      !((op.sheet.kind === 'quit' || op.sheet.kind === 'profileMove') && choice === 'suppress')
+      !(
+        ((op.sheet.kind === 'quit' && !op.sheet.relaunch) || op.sheet.kind === 'profileMove') &&
+        choice === 'suppress'
+      )
     )
       return false
     if (op.shown === undefined || ctx.window.isDestroyed() || !ctx.window.isFocused()) return false

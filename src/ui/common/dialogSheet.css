@@ -317,6 +317,9 @@
 .dialog-sheet.quit .sheet-submit {
   width: 85px;
 }
+.dialog-sheet.quit .sheet-actions:not(:has(.sheet-suppress)) .sheet-submit {
+  width: 116px;
+}
 .dialog-sheet.install .sheet-submit {
   width: 146px;
 }
