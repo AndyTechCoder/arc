@@ -8,7 +8,9 @@ import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
-import { bindWindowQueries, callingWindow } from './extensionWindowQueries'
+import { bindWindowQueries, callingWindow, markPopup } from './extensionWindowQueries'
+import { bindWindowState } from './extensionWindowState'
+import { windowEdit } from './extensionWindowFrame'
 import { tabZoom } from './extensionZoom'
 import { setDiscardable, watchRetention } from './extensionRetention'
 import {
@@ -172,26 +174,26 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       throw Error('Tab is no longer available.')
     if (!urls.length) urls.push('about:blank')
     const bounds = from.window.getNormalBounds()
-    const frame = restoreFrame(
-      {
-        x: details.left ?? bounds.x + 22,
-        y: details.top ?? bounds.y + 22,
-        width: details.width ?? bounds.width,
-        height: details.height ?? bounds.height,
-      },
-      screen.getAllDisplays().map((d) => d.workArea),
-    )
+    const { left, top, width, height, state, focused } = details
+    const initial = { ...bounds, x: bounds.x + 22, y: bounds.y + 22 }
+    const displays = screen.getAllDisplays().map((d) => d.workArea)
+    const { frame } = windowEdit({ left, top, width, height, state, focused }, initial, displays, {
+      width: 590,
+      height: 360,
+    })
     // Use the ordinary standalone browser. Its temporary sidebar shares
     // this Profile's browsing session and always keeps the origin visible.
     const target = openWindow(
       { mode: 'blank', profileId },
       {
-        frame,
-        inactive: details.focused === false,
-        maximized: details.state === 'maximized',
-        minimized: details.state === 'minimized',
+        frame: frame ?? restoreFrame(initial, displays),
+        inactive: focused === false,
+        maximized: state === 'maximized',
+        minimized: state === 'minimized',
+        fullscreen: state === 'fullscreen',
       },
     )
+    if (details.type === 'popup') markPopup(target.window)
     if (guest && source) {
       if (!changeTabWindow(source, target, [guest], 0)) {
         target.window.close()
@@ -354,7 +356,8 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         store.lastFocusedWindowId = next?.window.id
       })
     })
-    bindWindowQueries(ses)
+    bindWindowQueries(ses, candidates)
+    bindWindowState(ses, profileId, candidates)
     watchRetention(ses)
     handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
       const caller = callingWindow(ses, event)

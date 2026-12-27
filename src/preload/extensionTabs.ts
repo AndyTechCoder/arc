@@ -17,6 +17,14 @@ function install(api: {
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
+  windows: {
+    get: (id: number, options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
+    current: (options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
+    last: (options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
+    all: (options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window[]>
+    create: (options?: chrome.windows.CreateData) => Promise<chrome.windows.Window>
+    update: (id: number, options: chrome.windows.UpdateInfo) => Promise<chrome.windows.Window>
+  }
   searchQuery: (query: chrome.search.QueryInfo) => Promise<void>
   keyword: {
     start: Signal
@@ -219,6 +227,39 @@ function install(api: {
   function method<T, R>(fn: (value: T) => Promise<R>) {
     return (value: T, callback?: (result: R | undefined) => void) => invoke(fn(value), callback)
   }
+  // The host catches errors and resolves undefined even when a window
+  // request failed. Preserve both the promise and callback contracts.
+  function optional<T extends object, R>(request: (options?: T) => Promise<R>) {
+    type Callback = (value: R | undefined) => void
+    return (options?: T | Callback, callback?: Callback) =>
+      typeof options === 'function'
+        ? invoke(request(), options as Callback)
+        : invoke(request(options), callback)
+  }
+  if (chrome.windows)
+    Object.assign(chrome.windows, {
+      get(
+        id: number,
+        options?: chrome.windows.QueryOptions | ((win?: chrome.windows.Window) => void),
+        callback?: (win?: chrome.windows.Window) => void,
+      ) {
+        return optional((value?: chrome.windows.QueryOptions) => api.windows.get(id, value))(
+          options,
+          callback,
+        )
+      },
+      getCurrent: optional(api.windows.current),
+      getLastFocused: optional(api.windows.last),
+      getAll: optional(api.windows.all),
+      create: optional(api.windows.create),
+      update(
+        id: number,
+        options: chrome.windows.UpdateInfo,
+        callback?: (win?: chrome.windows.Window) => void,
+      ) {
+        return invoke(api.windows.update(id, options), callback)
+      },
+    })
   if (chrome.omnibox && chrome.runtime.getManifest().omnibox?.keyword) {
     const keyword = api.keyword
     Object.assign(chrome.omnibox, {
@@ -737,6 +778,20 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
+    windows: {
+      get: (id: number, options?: chrome.windows.QueryOptions) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.get', id, options),
+      current: (options?: chrome.windows.QueryOptions) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.getCurrent', options),
+      last: (options?: chrome.windows.QueryOptions) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.getLastFocused', options),
+      all: (options?: chrome.windows.QueryOptions) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.getAll', options),
+      create: (options?: chrome.windows.CreateData) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.create', options),
+      update: (id: number, options: chrome.windows.UpdateInfo) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'windows.update', id, options),
+    },
     searchQuery: (query: chrome.search.QueryInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'search.query', query),
     keyword: {

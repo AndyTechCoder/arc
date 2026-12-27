@@ -1,5 +1,6 @@
 import { test, expect, mod, primary, type Desktop } from './browser'
-import { dockAction, applicationAction } from './nativeMenu'
+import { dockAction, applicationAction, focusNativeWindow } from './nativeMenu'
+import { notebook } from './notebook'
 import type { Page } from 'playwright'
 
 async function closeNative(d: Desktop, page: Page) {
@@ -649,4 +650,44 @@ test('Show Sidebar over a full-screen player toggles an overlay and preserves bo
   await expect(root).not.toHaveClass(/fullscreen/)
   await expect(root).toContainClass('sidebar-hidden')
   await expect.poll(title).toBe('Show Sidebar')
+})
+
+test('extension window states follow native presentation, restore and keep the live draft', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const { minimize } = await dockService(d)
+  await focusNativeWindow(d, d.page)
+  const id = await options.evaluate(async () => (await chrome.windows.getCurrent()).id!)
+  const update = (info: chrome.windows.UpdateInfo) =>
+    options.evaluate(({ id, info }) => chrome.windows.update(id, info), { id, info })
+  const normal = { state: 'normal', left: 92, top: 82, width: 842, height: 542 } as const
+  const native = await d.app.browserWindow(d.page)
+  const verify = async () => {
+    await expect
+      .poll(() => native.evaluate((w) => w.getBounds()))
+      .toEqual({ x: 92, y: 82, width: 842, height: 542 })
+    await expect(d.page.locator('.app')).not.toHaveClass(/fullscreen/)
+  }
+  await d.guest("document.querySelector('input').value='Keep this message'")
+  expect(await update(normal)).toMatchObject(normal)
+  await verify()
+  expect((await update({ state: 'fullscreen' })).state).toBe('fullscreen')
+  await expect(d.page.locator('.app')).toHaveClass(/fullscreen/)
+  expect((await options.evaluate((id) => chrome.windows.get(id), id)).state).toBe('fullscreen')
+  expect(await update(normal)).toMatchObject(normal)
+  await verify()
+  expect((await update({ state: 'maximized' })).state).toBe('maximized')
+  await expect.poll(() => native.evaluate((w) => w.isMaximized())).toBe(true)
+  expect(await update(normal)).toMatchObject(normal)
+  await verify()
+  if (minimize) {
+    expect((await update({ state: 'minimized' })).state).toBe('minimized')
+    await expect.poll(() => native.evaluate((w) => w.isMinimized())).toBe(true)
+    await update({ focused: true })
+    await expect.poll(() => native.evaluate((w) => w.isFocused() && !w.isMinimized())).toBe(true)
+    await verify()
+  }
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep this message')
+  await native.dispose()
 })
