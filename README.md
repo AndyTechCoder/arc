@@ -64,7 +64,7 @@ Use ⌃⌘← and ⌃⌘→ to go backward and forward through the tabs you visi
 
 In the Command Bar, type **Pin to** while a tab is open to see every folder. Add a Space or folder name to narrow the list. For example, **pin to work notes** can find **Work / Projects / Release Notes**. Selecting a folder takes the tab with you to that Space. To reveal a folder without moving your tab, type its name and choose **Open**.
 
-Use ↑ and ↓ to preview up to fifteen regular search matches. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
+Use ↑ and ↓ to preview up to fifteen regular search matches. Press ⇧⌘C on a web result to copy its full address without leaving the Command Bar. On a plain search, the shortcut still copies the current page. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
 
 Inside Site Search, the Command Bar completes a previous search from this Profile and selects just the suggested ending. Keep typing to replace it, press Backspace to remove it or press ⇧Return to search for exactly what you typed. The arrow keys let you choose a different match.
 

@@ -44,6 +44,7 @@ import {
   current,
   followsSpace,
   pageMenuState,
+  canCopyFromBar,
   get,
   init,
   request,
@@ -115,6 +116,7 @@ function trackWindow() {
     if (
       previous &&
       (s.panel?.kind === 'switcher') === (previous.panel?.kind === 'switcher') &&
+      canCopyFromBar(s) === canCopyFromBar(previous) &&
       s.awake === previous.awake &&
       s.webUIHistory === previous.webUIHistory &&
       s.mediaFullscreen === previous.mediaFullscreen &&

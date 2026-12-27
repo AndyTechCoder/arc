@@ -2070,3 +2070,7 @@ In the [Arc 1.174.1 comparison](https://github.com/crabrowser/cra/issues/691) th
 ### 0.44.0 · Closing a mixed selection
 
 The same Close action now applies to each tab in its own section. For example, with a pin and a Today tab selected, ⌘W unloads the pin and archives the Today tab. Both changes use one undo step. The explicit Archive Items and Delete actions can still remove items. The plural Close Tabs label and mixed behavior are inferred from the single-row commands.
+
+### 0.44.0 · Copy URL from the Command Bar
+
+At 3.47 s in [the Arc recording](https://github.com/crabrowser/cra/issues/1758), the field shows `you` with `tube.com` selected and the Copied Current URL notice is visible. Pasting into a fresh field yields `https://youtube.com/`. The reconstruction uses the highlighted web destination with the usual tracking cleanup. Only the availability of the action travels to the Mac menu. A search, action or unedited list of recents keeps the prior copy target. Closing the editor discards the temporary address.

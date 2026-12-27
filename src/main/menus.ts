@@ -130,7 +130,11 @@ export function syncViewMenu(ctx: WindowContext) {
   const close = actions.close.enabled || mode === 'settings'
   command('close', close, actions.close.title, close)
   command('pin', browser && actions.pin.enabled, actions.pin.title)
-  command('copy', actions.copy.enabled, actions.copy.title)
+  command(
+    'copy',
+    !!active?.copyFromBar || actions.copy.enabled,
+    active?.copyFromBar ? 'Copy URL' : actions.copy.title,
+  )
   command('markdown', actions.markdown.enabled, actions.markdown.title)
   command('quote', actions.quote.enabled)
   const targetId = little ? ctx.littleTarget : browser && peek ? active?.peekTarget : undefined
