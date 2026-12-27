@@ -440,6 +440,9 @@ type Fixtures = {
   mapSecureFixture: boolean
   firstLaunchDefaults: boolean
 }
+// The first Electron launch on a fresh hosted Mac can take 35–45 seconds.
+// Charge that setup separately, keeping all action and assertion limits.
+let firstMacLaunch = process.platform === 'darwin' && process.env.GITHUB_ACTIONS === 'true'
 export const test = base.extend<Fixtures>({
   mapSecureFixture: [false, { option: true }],
   firstLaunchDefaults: [false, { option: true }],
@@ -613,7 +616,13 @@ export const test = base.extend<Fixtures>({
       boostWindow,
     )
     try {
+      const cold = firstMacLaunch && testInfo.workerIndex === 0 && testInfo.timeout > 0
+      firstMacLaunch = false
+      const original = testInfo.timeout
+      const started = Date.now()
+      if (cold) testInfo.setTimeout(original + 45_000)
       await desktop.launch()
+      if (cold) testInfo.setTimeout(original + Math.min(Date.now() - started, 45_000))
       await use(desktop)
     } finally {
       try {
