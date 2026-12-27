@@ -485,6 +485,7 @@ webview {
 }
 .peek-dismiss-icon {
   display: grid;
+  place-content: center;
   place-items: center;
   width: 17px;
   flex: none;
