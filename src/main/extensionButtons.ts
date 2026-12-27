@@ -167,15 +167,4 @@ export function bindExtensionButtons(ses: Session, workspace: WorkspaceStore, pr
     tab((details as { tabId?: unknown })?.tabId)
     return original(event, details)
   })
-  handleBrowserRequest(ses, 'browserAction.openPopup', (original, event, options) => {
-    const id = (event as { extension: Extension }).extension.id
-    const winId = (options as { windowId?: number })?.windowId
-    const win = typeof winId === 'number' ? store.getWindowById(winId) : store.getCurrentWindow()
-    const active = win && !win.isDestroyed() && store.getActiveTabFromWindow(win)
-    if (!active || active.isDestroyed() || !actionEnabled(ses, id, active.id))
-      throw Error('The extension action is disabled on this tab.')
-    const action = buttons.actionMap.get(id)
-    if (!(action?.tabs[active.id]?.popup ?? action?.popup)) throw Error('The extension has no popup.')
-    return original(event, options)
-  })
 }

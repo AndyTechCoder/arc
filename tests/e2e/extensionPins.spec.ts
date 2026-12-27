@@ -1,4 +1,5 @@
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
@@ -520,7 +521,7 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
   await writeFile(join(dir, 'options.html'), '<button>Start</button><script src="options.js"></script>')
   await writeFile(
     join(dir, 'options.js'),
-    "document.querySelector('button').onclick=()=>chrome.action.openPopup()",
+    "document.querySelector('button').onclick=async()=>{await chrome.action.openPopup();document.title='Shown'}",
   )
   await writeFile(
     join(dir, 'panel.html'),
@@ -554,6 +555,20 @@ test('chrome.action.openPopup keeps a single document at the browser corner as i
       return [bounds.x - parent.x, bounds.y - parent.y, w.isVisible(), ...w.getContentSize()]
     })
   await expect.poll(measure).toEqual([40, 10, true, 270, 195])
+  await expect(launcher).toHaveTitle('Shown')
+  expect(await win.evaluate((w) => [w.isResizable(), w.isFullScreenable()])).toEqual([false, false])
+  if (process.platform === 'darwin') {
+    const frame = await win.evaluate((w) => ({
+      top: w.getContentBounds().y - w.getBounds().y,
+      title: w.getTitle(),
+      canMinimize: w.isMinimizable(),
+      canZoom: w.isMaximizable(),
+      closable: w.isClosable(),
+    }))
+    expect(frame.top).toBeGreaterThan(15)
+    expect(frame).toMatchObject({ title: ' ', canMinimize: false, canZoom: false, closable: true })
+  }
+  await expect(panel.evaluate(() => chrome.action.openPopup())).rejects.toThrow(/popup|active window/i)
   await more.click()
   await expect(more).toHaveText('Fewer trains')
   await expect.poll(measure).toEqual([40, 10, true, 270, 320])
@@ -719,4 +734,114 @@ test('an extension shortcut over Peek leaves the Command Bar in charge if it ope
   await d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()!.insertText('stay here'))
   await expect(field).toHaveValue('stay here')
   expect(await d.guest("document.querySelector('input').value")).toBe('Keep this draft')
+})
+
+test('the extension action toggles its popup from the menu or its keyboard shortcut and leaves other text alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const profile = (await d.snapshot()).profiles[0]
+  const [atlas] = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+    profile.id,
+  )
+  const action = 'extension:' + atlas.id
+  for (const via of ['shortcut', 'menu']) {
+    const owner = await d.app.browserWindow(d.page)
+    await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(true)
+    await owner.dispose()
+    const pending = d.app.waitForEvent('window', { timeout: 7000 })
+    await applicationAction(d, action)
+    const popup = await pending
+    await expect(popup.locator('h1')).toHaveText('Map 1')
+    await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true)
+    const input = popup.locator('input')
+    await popup.evaluate(() => document.body.appendChild(document.createElement('input')).focus())
+    await popup.keyboard.type('8s')
+    await expect(input).toHaveValue('8s')
+    if (via === 'menu') await applicationAction(d, action)
+    else
+      await d.app.evaluate(async ({ webContents }) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const wc = webContents.getFocusedWebContents()!
+        const mac = process.platform === 'darwin'
+        const keyCode = mac ? 'S' : '8'
+        const modifiers: Electron.KeyboardInputEvent['modifiers'] = mac
+          ? ['control', 'meta']
+          : ['control', 'shift']
+        wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers })
+        if (!wc.isDestroyed()) wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers })
+      })
+    await expect.poll(() => popup.isClosed(), { message: via, timeout: 2500 }).toBe(true)
+    await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  }
+})
+
+test('a late extension popup cannot take focus after the user continues typing on the page', async ({
+  desktop: d,
+}) => {
+  let image: ServerResponse | undefined
+  const server = createServer((req, res) => {
+    if (req.url === '/map.png') image = res
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as { port: number }).port
+    await d.skip()
+    const dir = join(d.profile, 'map')
+    await mkdir(dir)
+    await writeFile(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'Delayed Map',
+        version: '1.0',
+        action: { default_popup: 'slow.html' },
+      }),
+    )
+    await writeFile(
+      join(dir, 'slow.html'),
+      '<h1>Loading</h1><img src="http://127.0.0.1:' + port + '/map.png">',
+    )
+    await add(d, [dir])
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const profile = (await d.snapshot()).profiles[0]
+    const [map] = await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profile.id,
+    )
+    const popups = () =>
+      d.app.evaluate(
+        ({ BrowserWindow }, id) =>
+          BrowserWindow.getAllWindows()
+            .filter((w) => w.webContents.getURL() === 'chrome-extension://' + id + '/slow.html')
+            .map((w) => w.isVisible()),
+        map.id,
+      )
+    for (const kind of ['mouse', 'keyboard']) {
+      const previous = image
+      await applicationAction(d, 'extension:' + map.id)
+      await expect.poll(() => !!image && image !== previous).toBe(true)
+      await expect.poll(popups).toEqual([false])
+      if (kind === 'mouse') {
+        await d.guestClick('input')
+        await expect.poll(() => d.guest('document.activeElement.tagName')).toBe('INPUT')
+        await d.guest("document.querySelector('input').setSelectionRange(3,3)")
+      } else {
+        await d.guestKey('Right')
+        await expect.poll(() => d.guest("document.querySelector('input').selectionStart")).toBe(4)
+      }
+      if (image && !image.destroyed) image.writeHead(204).end()
+      await expect.poll(popups, { timeout: 2700 }).toEqual([])
+      await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+    }
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })
