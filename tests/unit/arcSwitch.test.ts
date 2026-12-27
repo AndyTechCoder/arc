@@ -1145,6 +1145,13 @@ test('window content maps, split focus and unique per-window bindings survive wi
   front.contents.splitViewState.windowContentIDs = ['first']
   writeFileSync(path, JSON.stringify(raw))
   assert.equal(read().layout.active, '')
+  front.windowContentsState = front.contents
+  delete front.contents
+  assert.equal(readLayout(raw).active, '')
+  front.windowContentsState.splitViewState.windowContentIDs.push('last')
+  assert.equal(readLayout(raw).active, 'left')
+  front.windowContentsState.incognito = {}
+  assert.equal(readLayout(raw).id, 'back')
 })
 
 test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
