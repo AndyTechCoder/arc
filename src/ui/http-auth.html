@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Sign In</title>
+    <link rel="stylesheet" href="./http-auth.css" />
+  </head>
+  <body>
+    <h1>Sign In</h1>
+    <div id="origin" dir="ltr"></div>
+    <p id="retry" hidden>Check your username and password. Try again.</p>
+    <form autocomplete="off">
+      <label for="username">Username</label>
+      <input id="username" maxlength="2048" pattern="[^:]*" autocomplete="off" spellcheck="false" />
+      <label for="password">Password</label>
+      <input id="password" maxlength="4096" type="password" autocomplete="off" />
+      <footer>
+        <button id="cancel" type="button">Cancel</button>
+        <button type="submit">Sign In</button>
+      </footer>
+    </form>
+  </body>
+</html>

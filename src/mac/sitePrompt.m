@@ -221,26 +221,28 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 }
 @end
 
+static NSWindow *promptOwner(napi_env env, napi_value argument) {
+  void *buffer = NULL, *handle = NULL;
+  size_t size;
+  if (napi_get_buffer_info(env, argument, &buffer, &size) != napi_ok ||
+      size != sizeof(void *) || !buffer) return nil;
+  memcpy(&handle, buffer, sizeof(handle));
+  for (NSWindow *window in NSApp.windows) {
+    if (handle && (__bridge void *)window.contentView == handle) return window;
+  }
+  return nil;
+}
+
 static napi_value sitePrompt(napi_env env, napi_callback_info info) {
-  size_t count = 8, size;
+  size_t count = 8;
   napi_value args[8], fallback, label, promise;
   napi_get_undefined(env, &fallback);
-  void *buffer = NULL, *handle = NULL;
   bool repeat, usePanel;
   if (!NSThread.isMainThread ||
       napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 8 ||
-      napi_get_buffer_info(env, args[0], &buffer, &size) != napi_ok ||
-      size != sizeof(void *) || !buffer ||
       napi_get_value_bool(env, args[5], &repeat) != napi_ok ||
       napi_get_value_bool(env, args[7], &usePanel) != napi_ok) return fallback;
-  memcpy(&handle, buffer, sizeof(handle));
-  NSWindow *owner = nil;
-  for (NSWindow *window in NSApp.windows) {
-    if (handle && (__bridge void *)window.contentView == handle) {
-      owner = window;
-      break;
-    }
-  }
+  NSWindow *owner = promptOwner(env, args[0]);
   NSString *token = readText(env, args[1], 128);
   NSString *origin = readText(env, args[2], 2048);
   NSString *message = readText(env, args[3], textLimit);
@@ -291,6 +293,87 @@ static napi_value sitePrompt(napi_env env, napi_callback_info info) {
     [question.sheet makeFirstResponder:field];
     [field selectText:nil];
   }
+  return promise;
+}
+
+// An HTTP challenge is answered by Chromium's main process. It never
+// travels through the JavaScript prompt path or a renderer on macOS.
+static void finishSignIn(napi_env env, napi_value unused, void *context, void *data) {
+  NSArray<NSString *> *pair = data ? CFBridgingRelease(data) : nil;
+  if (!env) return;
+  napi_value result, fields, username, password;
+  napi_get_null(env, &result);
+  if (pair.count == 2 &&
+      napi_create_string_utf8(env, pair[0].UTF8String, [pair[0] lengthOfBytesUsingEncoding:NSUTF8StringEncoding], &username) == napi_ok &&
+      napi_create_string_utf8(env, pair[1].UTF8String, [pair[1] lengthOfBytesUsingEncoding:NSUTF8StringEncoding], &password) == napi_ok &&
+      napi_create_object(env, &fields) == napi_ok &&
+      napi_set_named_property(env, fields, "username", username) == napi_ok &&
+      napi_set_named_property(env, fields, "password", password) == napi_ok) result = fields;
+  napi_resolve_deferred(env, (napi_deferred)context, result);
+}
+
+static napi_value httpAuth(napi_env env, napi_callback_info info) {
+  size_t count = 4;
+  napi_value args[4], fallback, label, promise;
+  napi_get_undefined(env, &fallback);
+  bool retry;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 4 ||
+      napi_get_value_bool(env, args[3], &retry) != napi_ok) return fallback;
+  NSWindow *owner = promptOwner(env, args[0]);
+  NSString *token = readText(env, args[1], 128);
+  NSString *origin = readText(env, args[2], 512);
+  if (!owner.isKeyWindow || !owner.visible || owner.attachedSheet ||
+      !token.length || prompts[token] || !origin.length) return fallback;
+  napi_deferred completion;
+  napi_threadsafe_function reply;
+  if (napi_create_string_utf8(env, "ArcHttpAuth", NAPI_AUTO_LENGTH, &label) != napi_ok ||
+      napi_create_promise(env, &completion, &promise) != napi_ok ||
+      napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
+                                      (void *)completion, finishSignIn, &reply) != napi_ok) return fallback;
+
+  NSView *area = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, 62)];
+  NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(8, 35, 264, 26)];
+  NSSecureTextField *secret = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(8, 1, 264, 26)];
+  name.identifier = @"ArcHttpUsername";
+  secret.identifier = @"ArcHttpPassword";
+  for (NSTextField *field in @[name, secret]) {
+    field.placeholderString = field == name ? @"Username" : @"Password";
+    [field setAccessibilityLabel:field.placeholderString];
+    [(NSTextFieldCell *)field.cell setUsesSingleLineMode:YES];
+    field.lineBreakMode = NSLineBreakByClipping;
+    field.bezelStyle = NSTextFieldRoundedBezel;
+    [area addSubview:field];
+  }
+  [(NSSecureTextFieldCell *)secret.cell setEchosBullets:YES];
+  ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
+  NSString *detail = retry ? [origin stringByAppendingString:@"\nCheck your username and password. Try again."] : origin;
+  [question preparePanel:@"Sign In" detail:detail area:area field:secret suppression:nil
+                  action:@"Sign In" cancel:@"Cancel" preferCancel:NO warning:NO];
+  NSWindow *sheet = question.sheet;
+  sheet.identifier = @"ArcHttpAuthPanel";
+  sheet.initialFirstResponder = name;
+  name.target = sheet;
+  name.action = @selector(selectNextKeyView:);
+  name.nextKeyView = secret;
+  secret.action = @selector(performClick:);
+  if (!prompts) prompts = [NSMutableDictionary dictionary];
+  prompts[token] = question;
+  [owner beginSheet:sheet completionHandler:^(NSModalResponse result) {
+    BOOL confirmed = prompts[token] && result == NSAlertFirstButtonReturn;
+    [prompts removeObjectForKey:token];
+    void *payload = NULL;
+    if (confirmed && [sheet makeFirstResponder:nil] &&
+        name.stringValue.length <= 2048 && secret.stringValue.length <= 4096) {
+      payload = (void *)CFBridgingRetain(@[name.stringValue, secret.stringValue]);
+    }
+    name.stringValue = @"";
+    secret.stringValue = @"";
+    if (napi_call_threadsafe_function(reply, payload, napi_tsfn_nonblocking) != napi_ok && payload)
+      CFRelease(payload);
+    napi_release_threadsafe_function(reply, napi_tsfn_release);
+  }];
+  [sheet makeFirstResponder:name];
   return promise;
 }
 
@@ -459,11 +542,13 @@ static napi_value openAppleMail(napi_env env, napi_callback_info info) {
 }
 
 bool registerSitePrompt(napi_env env, napi_value exports) {
-  napi_value show, dismiss, message, mail;
+  napi_value show, dismiss, message, mail, signIn;
   return napi_create_function(env, "openAppleMail", NAPI_AUTO_LENGTH, openAppleMail, NULL, &mail) == napi_ok &&
     napi_set_named_property(env, exports, "openAppleMail", mail) == napi_ok &&
     napi_create_function(env, "browserMessage", NAPI_AUTO_LENGTH, browserMessage, NULL, &message) == napi_ok &&
     napi_set_named_property(env, exports, "browserMessage", message) == napi_ok &&
+    napi_create_function(env, "httpAuth", NAPI_AUTO_LENGTH, httpAuth, NULL, &signIn) == napi_ok &&
+    napi_set_named_property(env, exports, "httpAuth", signIn) == napi_ok &&
     napi_create_function(env, "sitePrompt", NAPI_AUTO_LENGTH, sitePrompt, NULL, &show) == napi_ok &&
     napi_set_named_property(env, exports, "sitePrompt", show) == napi_ok &&
     napi_create_function(env, "dismissSitePrompt", NAPI_AUTO_LENGTH, dismissSitePrompt, NULL, &dismiss) == napi_ok &&

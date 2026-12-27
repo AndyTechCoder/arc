@@ -413,7 +413,8 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     }
   }
   if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) return result;
-  NSTextField *field = nil;
+  NSTextField *field = nil, *username = nil, *password = nil;
+  BOOL signIn = [sheet.identifier isEqualToString:@"ArcHttpAuthPanel"];
   NSButton *accept = nil, *cancel = nil, *quiet = nil;
   NSMutableArray<NSString *> *labels = [NSMutableArray array];
   NSMutableArray<NSView *> *views = [NSMutableArray arrayWithObject:sheet.contentView];
@@ -423,24 +424,31 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     if (view.hidden) continue;
     if ([view isKindOfClass:NSButton.class]) {
       NSButton *button = (NSButton *)view;
-      if ([button.title isEqualToString:@"OK"]) accept = button;
+      if ([button.title isEqualToString:signIn ? @"Sign In" : @"OK"]) accept = button;
       if ([button.title isEqualToString:@"Cancel"]) cancel = button;
       if ([button.title isEqualToString:@"Prevent this page from asking again"]) quiet = button;
     } else if ([view isKindOfClass:NSTextField.class]) {
       NSTextField *item = (NSTextField *)view;
-      if ([item.identifier isEqualToString:@"ArcSiteResponse"]) field = item;
+      if (signIn && [item.identifier isEqualToString:@"ArcHttpUsername"]) username = item;
+      else if (signIn && [item.identifier isEqualToString:@"ArcHttpPassword"]) password = item;
+      else if (!signIn && [item.identifier isEqualToString:@"ArcSiteResponse"]) field = item;
       else if (!item.editable && item.stringValue.length) [labels addObject:item.stringValue];
     } else if ([view isKindOfClass:NSTextView.class] && !((NSTextView *)view).editable)
       [labels addObject:((NSTextView *)view).string];
     [views addObjectsFromArray:view.subviews];
   }
   if (!accept || (field && !cancel)) return result;
-  NSText *editor = field.currentEditor;
-  NSRange range = editor ? editor.selectedRange : NSMakeRange(0, 0);
+  // Only test the types and first responder of the synthetic sign-in
+  // controls. Never return their text or selection to the test process.
+  NSText *editor = signIn ? (username.currentEditor ?: password.currentEditor) : field.currentEditor;
+  NSRange range = editor && !signIn ? editor.selectedRange : NSMakeRange(0, 0);
   NSDictionary *sample = @{
     // C comparisons box as NSNumber integers on Intel. The fixture
     // reports JSON booleans for both architectures.
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
+    @"secure": [password isKindOfClass:NSSecureTextField.class] ? @YES : @NO,
+    @"usernameFocused": username.currentEditor && username.currentEditor == sheet.firstResponder ? @YES : @NO,
+    @"passwordFocused": password.currentEditor && password.currentEditor == sheet.firstResponder ? @YES : @NO,
     @"panel": [sheet.identifier isEqualToString:@"ArcQuestionPanel"] ? @YES : @NO,
     @"field": field ? @YES : @NO, @"cancel": cancel ? @YES : @NO,
     @"checked": quiet.state == NSControlStateValueOn ? @YES : @NO,
@@ -460,12 +468,13 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   if ([action isEqualToString:@"type"] && editor && editor == sheet.firstResponder)
     [(id<NSTextInputClient>)editor insertText:[NSString stringWithUTF8String:text] replacementRange:range];
   BOOL enter = [action isEqualToString:@"enter"];
-  if (enter || [action isEqualToString:@"escape"]) {
-    NSString *key = enter ? @"\r" : @"\e";
+  BOOL tab = signIn && [action isEqualToString:@"tab"];
+  if (enter || tab || [action isEqualToString:@"escape"]) {
+    NSString *key = enter ? @"\r" : tab ? @"\t" : @"\e";
     NSEvent *event = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
                             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
                             context:nil characters:key charactersIgnoringModifiers:key
-                            isARepeat:NO keyCode:enter ? 36 : 53];
+                            isARepeat:NO keyCode:enter ? 36 : tab ? 48 : 53];
     [NSApp sendEvent:event];
   }
   return result;

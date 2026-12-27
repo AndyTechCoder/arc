@@ -541,50 +541,6 @@ test('the dark Create menu keeps Arc’s blue paper and selected row on a light 
       })
       const png = Buffer.from(data, 'base64')
       await writeFile(info.outputPath('create-menu-2x.png'), png)
-      // Measure system font advances and ink at full backing scale on macOS.
-      await menu.evaluate(async (el) => {
-        const grid = document.createElement('div')
-        Object.assign(grid.style, {
-          position: 'fixed',
-          inset: '0',
-          zIndex: '2147483647',
-          background: '#fff',
-          pointerEvents: 'none',
-        })
-        el.parentElement!.appendChild(grid)
-        for (let i = 0; i < 8; i++) {
-          const clone = el.cloneNode(true) as HTMLElement
-          Object.assign(clone.style, {
-            left: 10 + 222 * (i % 4) + 'px',
-            top: 10 + 308 * Math.floor(i / 4) + 'px',
-            bottom: 'auto',
-            right: 'auto',
-            animation: 'none',
-            filter: 'none',
-          })
-          clone.querySelectorAll<HTMLElement>('.creation-row').forEach((row) => {
-            row.style.fontWeight = String(i < 4 ? 500 : 600 + (i - 4) * 15)
-            row.style.letterSpacing = (i < 4 ? 0 : -0.2 - (i - 4) * 0.033) + 'px'
-            row.style.webkitTextStrokeWidth = (i < 4 ? 0.14 + 0.05 * i : 0) + 'px'
-          })
-          clone.querySelectorAll('kbd').forEach((kbd) => {
-            kbd.style.fontWeight = String(i < 4 ? 500 : 600)
-            kbd.style.webkitTextStrokeWidth = (i < 4 ? 0.04 : 0) + 'px'
-            kbd.style.letterSpacing = 1.51 + 0.23 * (i % 4) + 'px'
-            kbd.style.marginRight = -2.1 - 0.1 * (i % 4) + 'px'
-          })
-          grid.appendChild(clone)
-        }
-        await document.fonts.ready
-        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
-      })
-      const shot = await session.send('Page.captureScreenshot', {
-        format: 'png',
-        fromSurface: true,
-        captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width: 900, height: 620, scale: 1 },
-      })
-      await writeFile(info.outputPath('create-grid.png'), Buffer.from(shot.data, 'base64'))
       expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([460, 680])
     } finally {
       await session.send('Emulation.clearDeviceMetricsOverride')

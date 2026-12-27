@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare native semibold and regular SF rendering at two times scale
+      - name: Check native Mac sign in and cancellation for the active tab
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test dock.spec.ts -g 'dark Create menu' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test httpAuth.spec.ts pageDialogs.spec.ts -g 'HTTP authentication|replaced Digest|a site prompt shows|prompt cancellations|top-level navigation cancels' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
