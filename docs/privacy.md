@@ -441,6 +441,10 @@ A package’s exceptions apply only to its own rules. Host-limited packages need
 
 In addition to `block`, `allow` and frame exceptions with `allowAllRequests`, extensions can upgrade HTTP to HTTPS or remove query parameters before a GET or HEAD request. Query changes need declared host permissions for the destination and, for subresources, the initiator. They can remove named fields or clear the whole query. They cannot change its values or send them to a different host. A block from another package or a Profile protection still wins.
 
+For frames on declared hosts, `modifyHeaders` can add a separate Content Security Policy or deny a feature through Permissions Policy. The original policies and the Profile’s restrictions still apply. The matcher rejects edits that remove or replace headers, set cookies, add reporting destinations or grant a feature.
+
+For scripts, images, fonts, media, stylesheets, objects and fetches, a request can also use a local replacement from the installed extension. This requires site access and a matching `web_accessible_resources` declaration. Chromium loads the replacement. It can run code in the page and may reveal the extension’s presence to that site. The initial redirect uses Chromium’s temporary ID when the package requires it. The final response URL can identify the package. Disabling or reloading the extension invalidates the old route.
+
 The matcher skips unsupported conditions and actions, including other redirects and header changes. It covers ordinary page traffic, with limited support for nested frames and background requests. If a matcher fails or times out, the request proceeds subject to browser protections. An extension’s filtering can differ from Chrome’s.
 
 In **Manage Extensions**, open **Details** to inspect permissions and site patterns. A right-click on the extension's icon also shows its requested access to the current site. These are read-only descriptions of manifest requests. Electron does not implement Chrome’s controls for withholding individual site permissions. Keyboard shortcuts apply inside the browser and are saved per Profile.

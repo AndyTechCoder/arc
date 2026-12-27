@@ -1,4 +1,5 @@
 import type { Resource } from './lists'
+import type { PublicFiles } from './publicFiles'
 
 // Enabled IDs and individually disabled rules are the only state we
 // retain outside Chromium. A new package version gets its new defaults.
@@ -44,7 +45,23 @@ export function declarations(manifest: Record<string, unknown>, saved?: Selectio
         disabled: pref?.disabled,
       })
     }
-  return { hosts, sets, hostPermissions: names(manifest.host_permissions) }
+  const publicFiles: PublicFiles['publicFiles'] = []
+  const exposed = manifest.web_accessible_resources
+  // A partial manifest could lose a use_dynamic_url declaration. Treat
+  // oversize resource tables as unavailable, without affecting blocking.
+  if (Array.isArray(exposed) && exposed.length <= 1024) {
+    for (const entry of exposed) {
+      if (!entry || (entry.use_dynamic_url !== undefined && typeof entry.use_dynamic_url !== 'boolean'))
+        continue
+      const origins = names(entry.matches).filter(
+        (value) => value === '<all_urls>' || /^(https?|\*):\/\/[^/]+\/\*$/i.test(value),
+      )
+      const paths = names(entry.resources)
+      if (origins.length && paths.length)
+        publicFiles.push({ paths, origins, dynamic: entry.use_dynamic_url === true })
+    }
+  }
+  return { hosts, sets, hostPermissions: names(manifest.host_permissions), publicFiles }
 }
 
 export function changeLists(sets: Resource[], input: unknown) {

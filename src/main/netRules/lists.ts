@@ -9,13 +9,15 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { record, RequestRules, type Decision, type Request } from './match'
+import type { PublicFiles } from './publicFiles'
+import type { FramePolicy } from './policy'
 import { extensionAccess } from '../../shared/extensionActions'
 
+type Result = Decision | { action: 'modifyHeaders'; policies: FramePolicy[]; redirectURL?: never }
 export type Resource = { id: string; path: string; enabled: boolean; disabled?: number[] }
-export type PackageRules = {
+export type PackageRules = PublicFiles & {
   root: string
   storage: string
-  id: string
   hosts?: string[]
   hostPermissions?: string[]
   sets: Resource[]
@@ -55,8 +57,14 @@ export function readRules(directory: string, relative: string) {
   }
 }
 
-function compile(raw: unknown, limit: number, disabled: number[] = [], session = false) {
-  const rules = new RequestRules()
+function compile(
+  files: PublicFiles,
+  raw: unknown,
+  limit: number,
+  disabled: number[] = [],
+  session = false,
+) {
+  const rules = new RequestRules(files)
   if (!Array.isArray(raw)) return rules
   const exclude = new Set(disabled)
   for (const entry of raw) {
@@ -88,12 +96,13 @@ export class Lists {
     // Same location as Chromium's FileBackedRulesetSource::CreateDynamic.
     if (!/^[a-p]{32}$/.test(this.info.id)) return
     this.dynamic = compile(
+      this.info,
       readRules(resolve(this.info.storage), 'DNR Extension Rules/' + this.info.id + '/rules.json'),
       30000,
     )
   }
   temporary(value: unknown) {
-    this.session = compile(value, 5000, [], true)
+    this.session = compile(this.info, value, 5000, [], true)
   }
   configure(sets: Resource[]) {
     const next = new Map<string, { key: string; rules: RequestRules }>()
@@ -105,11 +114,20 @@ export class Lists {
       const list =
         existing?.key === key && existing.rules.size <= remaining
           ? existing
-          : { key, rules: compile(readRules(this.info.root, set.path), remaining, set.disabled) }
+          : {
+              key,
+              rules: compile(this.info, readRules(this.info.root, set.path), remaining, set.disabled),
+            }
       remaining -= list.rules.size
       next.set(set.id, list)
     }
     this.static = next
+  }
+  get editsFrames() {
+    if (!this.info.hostPermissions?.length) return false
+    if (this.dynamic.editsFrames || this.session.editsFrames) return true
+    for (const { rules } of this.static.values()) if (rules.editsFrames) return true
+    return false
   }
   headers() {
     const keys = new Map<string, boolean>()
@@ -143,10 +161,22 @@ export class Lists {
     result = this.dynamic.decide(request, result, inherited, hasAccess)
     return this.session.decide(request, result, inherited, hasAccess)
   }
-  action(request: Request, parents: Request[]) {
-    const match = this.decide(request)
-    if (!match || (match.action !== 'block' && !match.redirectURL)) return
-    if (parents.some((parent) => this.decide(parent, match, true)?.action === 'allowAllRequests')) return
-    return match
+  action(request: Request, parents: Request[]): Result | undefined {
+    let match = this.decide(request)
+    const frame = request.type === 'main_frame' || request.type === 'sub_frame'
+    const append = request.headers && frame && this.editsFrames && this.allowed(request)
+    if (!append && match?.action !== 'block' && !match?.redirectURL) return
+    for (const parent of parents) match = this.decide(parent, match, true)
+    if (match?.action === 'block' || match?.redirectURL) return match
+    if (!append) return
+    // A matched allow (including one on an ancestor) protects the frame
+    // from equal or lower priority header changes within this package.
+    const minimum = match?.priority ?? 0
+    const policies: FramePolicy[] = []
+    this.session.appendTo(request, minimum, policies)
+    this.dynamic.appendTo(request, minimum, policies)
+    for (const { rules } of this.static.values()) rules.appendTo(request, minimum, policies)
+    if (!policies.length) return
+    return { action: 'modifyHeaders', policies }
   }
 }
