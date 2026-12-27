@@ -10,9 +10,9 @@ import {
   X,
 } from 'lucide-react'
 import { previewAge } from '../../shared/preview'
-import type { PullDetails } from '../../shared/pulls'
+import { sidebarPull, type PullDetails } from '../../shared/pulls'
 import { tabById } from '../../shared/workspace'
-import { dismiss, get, request, useUI } from '../store'
+import { current, dismiss, get, request, useUI } from '../store'
 import { focusTab, openURL } from '../browser/navigation'
 
 const opinions = {
@@ -63,8 +63,10 @@ function Reviews({ info, url }: { info: PullDetails; url: string }) {
 
 export function PullPreview({ id }: { id: string }) {
   const s = useUI()
-  const pull = tabById(s.data, id)?.pull
-  const [info, result] = useState<PullDetails | null>()
+  const pull = sidebarPull(s.data, tabById(s.data, id), current(s).profile.id)
+  const saved = pull && 'folderId' in pull ? pull : undefined
+  const [remote, result] = useState<PullDetails | null>()
+  const info = saved ? undefined : remote
   const [allFailures, showAll] = useState(false)
   useEffect(() => {
     if (!pull) {
@@ -74,6 +76,7 @@ export function PullPreview({ id }: { id: string }) {
     let canceled = false
     result(undefined)
     showAll(false)
+    if (saved) return
     void request('pullDetails', id)
       .then((v) => {
         if (!canceled) result(v)
@@ -84,13 +87,22 @@ export function PullPreview({ id }: { id: string }) {
     return () => {
       canceled = true
     }
-  }, [id, pull])
+  }, [id, pull, saved])
   if (!pull || !s.anchor) return null
-  const state = info?.state ?? (pull.draft ? 'draft' : 'open')
+  const state = saved?.state ?? info?.state ?? (pull.draft ? 'draft' : 'open')
+  const stats = saved?.stats ?? info
+  const disposition = saved?.decision
+  const opinion = disposition
+    ? opinions[disposition === 'changesRequested' ? 'changes' : disposition]
+    : undefined
   const Icon = state === 'merged' ? GitMerge : state === 'closed' ? GitPullRequestClosed : GitPullRequest
-  const failures = info?.checks?.filter((v) => v.result === 'failure') ?? []
-  const waiting = info?.checks?.some((v) => v.result === 'waiting')
-  const count = info?.comments ?? pull.comments
+  const failures: { name: string; run?: number }[] =
+    saved?.checks?.failures.map((name) => ({ name })) ??
+    info?.checks?.filter((v) => v.result === 'failure') ??
+    []
+  const failed = saved?.checks?.failed ?? failures.length
+  const waiting = saved?.checks?.waiting || info?.checks?.some((v) => v.result === 'waiting')
+  const count = info?.comments ?? ('comments' in pull ? pull.comments : undefined)
   const sidebar =
     document.querySelector('.sidebar')?.getBoundingClientRect().right ?? s.layout.sidebarWidth
   const width = Math.min(308, innerWidth - 16)
@@ -124,47 +136,59 @@ export function PullPreview({ id }: { id: string }) {
               <i className="spacer" />
             </div>
           </button>
-          <button
-            className="row pull-comments"
-            aria-label={'Show comments, ' + count}
-            onClick={() => openURL(pull.url + '#discussion_bucket')}
-          >
-            <MessageSquare size={12} />
-            {count}
-          </button>
+          {count !== undefined ? (
+            <button
+              className="row pull-comments"
+              aria-label={'Show comments, ' + count}
+              onClick={() => openURL(pull.url + '#discussion_bucket')}
+            >
+              <MessageSquare size={12} />
+              {count}
+            </button>
+          ) : (
+            <span
+              className="pull-comments pull-saved"
+              title="Saved in Arc. Reconnect this folder to refresh."
+            >
+              Saved
+            </span>
+          )}
         </div>
+        {opinion && <small className={opinion[1]}>{opinion[0]}</small>}
         {pull.review &&
           (state === 'open' || state === 'draft') &&
           info?.reviews[0]?.state !== 'requested' && <small>Review requested</small>}
-        {info && (
+        {stats ? (
           <button className="pull-stats row" onClick={() => openURL(pull.url + '/files')}>
             <b className={state}>{state}</b>
             <span>
-              {info.files} file{info.files === 1 ? '' : 's'}
+              {stats.files} file{stats.files === 1 ? '' : 's'}
             </span>
             <span className="spacer" />
-            <span className="open">+{info.additions}</span>
-            <span className="closed">−{info.deletions}</span>
+            <span className="open">+{stats.additions}</span>
+            <span className="closed">−{stats.deletions}</span>
           </button>
-        )}
+        ) : saved ? (
+          <small className={state}>{state}</small>
+        ) : null}
         {info && <Reviews info={info} url={pull.url} />}
-        {info?.conflicts && (
+        {(saved?.conflicts || info?.conflicts) && (
           <button className="row" onClick={() => openURL(pull.url + '/conflicts')}>
             <span className="waiting">Resolve conflicts on GitHub</span>
           </button>
         )}
-        {info?.checks?.length || info?.moreChecks ? (
+        {saved?.checks || info?.checks?.length || info?.moreChecks ? (
           <button className="pull-checks row" onClick={() => openURL(pull.url + '/checks')}>
-            {failures.length ? (
+            {failed ? (
               <X className="closed" size={14} />
-            ) : waiting || info.moreChecks ? (
+            ) : waiting || info?.moreChecks ? (
               <CircleDot size={14} />
             ) : (
               <Check size={14} className="open" />
             )}
-            {failures.length
-              ? failures.length + (info.moreChecks ? '+' : '') + ' failed'
-              : info.moreChecks
+            {failed
+              ? failed + (info?.moreChecks ? '+' : '') + ' failed'
+              : info?.moreChecks
                 ? 'More checks'
                 : waiting
                   ? 'Checks running'

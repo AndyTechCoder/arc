@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { webURL } from '../shared/urls'
 import { commandsById } from '../shared/commands'
-import { directoryName } from './arcSwitch/files'
+import { activityDirectory } from './arcSwitch/files'
 import { menuCommand } from './arcSwitch/menuCommands'
 
 export const commandLimit = 2048
@@ -60,32 +60,6 @@ function profileName(key: unknown) {
   )
     return label.trim().slice(0, 96)
   return undefined
-}
-
-// A display label may be shortened or supplied by the user in the standalone
-// picker. Assigning activity automatically needs the full, exact directory.
-function rankingOwner(key: unknown) {
-  if (typeof key === 'string') return directoryName(key) ? key : undefined
-  const raw = object(key)
-  if (Object.hasOwn(raw, 'default'))
-    return raw.default === true &&
-      !Object.hasOwn(raw, 'custom') &&
-      !Object.hasOwn(raw, 'directoryBasename')
-      ? 'Default'
-      : undefined
-  const custom = object(raw.custom)
-  const names = [
-    raw.directoryBasename,
-    custom.directoryBasename,
-    object(custom._0).directoryBasename,
-  ].filter((n) => n !== undefined)
-  const [name] = names
-  return names.length === 1 &&
-    typeof name === 'string' &&
-    directoryName(name) &&
-    !(name === 'Default' && Object.hasOwn(raw, 'custom'))
-    ? name
-    : undefined
 }
 
 // A pick can only promote a web address already offered for this query.
@@ -212,7 +186,7 @@ export function readCommandChoices(
   const seen = new Set<string>()
   const repeated = new Set<string>()
   for (const [key, group] of entries(root.dataByProfile)) {
-    const directory = guided ? rankingOwner(key) : profileName(key)
+    const directory = guided ? activityDirectory(key) : profileName(key)
     if (guided) {
       // Even an empty or unsupported group with the same directory makes
       // automatic assignment ambiguous. Count the key before reading rows.

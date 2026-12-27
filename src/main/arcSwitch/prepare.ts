@@ -291,6 +291,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       target.arcSpaceId = space.arcSpaceId
       if (use('layout') && plan.layout.focus.toLowerCase() === space.arcSpaceId) focused = target.id
     }
+    const liveFolders = new Map<ImportItem, ID>()
     const importer = importInto(
       data,
       target.id,
@@ -318,6 +319,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         }
         const calendar = use('calendars') && p.calendar?.get(source)
         if (calendar) tab.calendar = { ...calendar }
+        const pull = use('pulls') && p.savedPulls?.get(source)
+        if (pull) {
+          const folderId = liveFolders.get(pull.folder)
+          if (folderId) tab.savedPull = { ...pull.card, folderId, profileId: p.id }
+        }
         const times = use('switches') && p.switches.get(source)
         if (times) {
           latest = Math.max(latest, times[0])
@@ -353,6 +359,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         const folder = data.items[id]
         if (folder?.kind === 'folder' && item.live) {
           folder.pendingGitHub = true
+          if (item.filters) folder.pendingFilters = { ...item.filters }
+          liveFolders.set(item, id)
           if (item.hiddenRepositories) folder.hiddenRepositories = item.hiddenRepositories.slice()
           if (item.hiddenPulls) folder.hiddenPulls = item.hiddenPulls.slice()
           ;(dest.liveFolders ??= []).push(folder.id)

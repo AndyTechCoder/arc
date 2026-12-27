@@ -486,7 +486,7 @@ export function addLocalAddressBook(root: string, legacy = false) {
   return path
 }
 
-export function addLiveFixture(root: string) {
+export function addLiveFixture(root: string, attributes: unknown = { rawValue: 3 }) {
   const file = join(root, 'StorableSidebar.json')
   const raw = JSON.parse(readFileSync(file, 'utf8'))
   const items = raw.sidebar.containers[1].items
@@ -500,7 +500,7 @@ export function addLiveFixture(root: string) {
           filter: {
             github: {
               _0: {
-                attributes: { rawValue: 3 },
+                attributes,
                 hiddenRepositories: [
                   { owner: 'sample-org', name: 'archive', provider: 'github' },
                   { owner: 'local', name: 'maps', provider: { github: {} } },
@@ -926,4 +926,79 @@ export function addArchivedDocuments(root: string, route = 'https://guide.test/s
       body: 'Private shoreline measurements',
     }),
   )
+}
+
+export function addSavedPulls(root: string) {
+  addLiveFixture(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const list = raw.sidebar.containers[1].items
+  const key = (n: number) => ({ url: { _0: 'https://github.com/sample-org/demo/pull/' + n } })
+  list.pull.data.tab.liveItemID = key(42)
+  list.pull.isUnread = true
+  list.prs.childrenIds.push('mine', 'manual')
+  list.mine = {
+    data: { tab: { liveItemID: key(43), savedURL: key(43).url._0, savedTitle: 'My change' } },
+  }
+  list.manual = { data: { tab: { savedURL: key(44).url._0, savedTitle: 'Kept by hand' } } }
+  writeFileSync(file, JSON.stringify(raw))
+  const request = (number: number) => ({
+    number,
+    repo: { owner: 'sample-org', name: 'demo', provider: 'github' },
+    author: { username: number === 43 ? 'dan' : 'lee' },
+    title: number === 43 ? 'Local change' : 'Prepare the guide',
+    status: number === 43 ? { draft: {} } : { open: {} },
+    reviewStatus: 'changesRequested',
+    viewerLogin: 'hidden-viewer',
+    createdByMe: number === 43,
+    isAwaitingMyReview: number !== 43,
+    updatedAt: sec - 30,
+    linesAdded: 98,
+    linesRemoved: 21,
+    filesChanged: 7,
+    hasConflicts: true,
+    checks: {
+      passedCount: 6,
+      inProgressCount: 0,
+      pendingCount: 0,
+      failingCount: 2,
+      failingChecks: [
+        { name: 'Mac desktop', url: 'https://ci.test/private-job' },
+        { name: 'Release tests' },
+      ],
+    },
+  })
+  const item = (number: number, github: boolean) => ({
+    id: key(number),
+    data: github
+      ? { github: { pullRequest: request(number) } }
+      : { pullRequest: { github: { _0: request(number) } } },
+  })
+  const items = [
+    key(42),
+    item(42, true),
+    key(43),
+    item(43, false),
+    key(44),
+    item(44, true),
+    key(45),
+    { data: { chat: { title: 'Private conversation' } } },
+  ]
+  const state = {
+    version: 1,
+    liveDataPerProfile: [
+      original,
+      {
+        items: [
+          key(42),
+          { data: { github: { pullRequest: { ...request(42), author: 'wrong-owner' } } } },
+        ],
+      },
+      business,
+      { items },
+    ],
+  }
+  const cache = join(root, 'StorableLiveData.json')
+  writeFileSync(cache, JSON.stringify(state))
+  return { cache, state, items }
 }

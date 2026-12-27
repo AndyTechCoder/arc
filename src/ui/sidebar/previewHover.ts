@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { previewTarget } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
+import { sidebarPull } from '../../shared/pulls'
 import { activePage } from '../../shared/workspace'
 import { current, dismiss, get, present, update, type Panel } from '../store'
 import { focusContent } from '../browser/navigation'
@@ -23,10 +24,12 @@ function candidate(row: HTMLElement): Panel | undefined {
   if (item?.kind === 'folder') {
     if (s.data.settings.folderPreview && item.children.length && !(s.layout.folders[id] ?? item.open))
       return { kind: 'folder', id, hover: true }
-  } else if (item?.kind === 'tab' && item.pull && s.data.settings.folderPreview) {
-    const owner = s.data.items[item.pull.managedBy]
-    if (owner?.kind === 'folder' && owner.github && owner.children.includes(id))
-      return { kind: 'pull', id }
+  } else if (
+    item?.kind === 'tab' &&
+    s.data.settings.folderPreview &&
+    sidebarPull(s.data, item, current(s).profile.id)
+  ) {
+    return { kind: 'pull', id }
   } else if (item?.kind === 'tab' && current(s).tab?.id !== id) {
     if (s.options.mode === 'browser') {
       const source = previewTarget(s.data, s.spaceId, { id, profileId: current(s).profile.id })?.source

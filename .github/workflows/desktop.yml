@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac clipboard and archived documents with full rich Note exports
+      - name: Check native Live Folder submenus and offline pull request previews
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test arcSwitch.spec.ts library.spec.ts archiveImport.spec.ts -g 'a clipboard picture|Archive links reconnect|HTML Notes|Notes ZIP preview|a local formatted Arc Note|a cleared split is searchable|the receipt can reconnect' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts pulls.spec.ts -g 'GitHub|Live Folder|native Pull Requests|repository menu|pull card' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

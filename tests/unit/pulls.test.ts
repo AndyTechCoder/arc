@@ -10,6 +10,8 @@ import {
   validateWorkspace,
 } from '../../src/shared/workspace'
 import {
+  arcPullFilters,
+  toggleFeedFilter,
   feedKey,
   filterRepository,
   repositoryChoices,
@@ -335,4 +337,48 @@ test('individual exclusions survive repository toggles, and restoring one filter
   assert.deepEqual(numbers(), [1, 2, 3])
   assert.deepEqual(data.archive, [])
   assert.equal(folder.filteredPulls, undefined)
+})
+
+test('Live Folder filter choices are independent and team queries require a valid name', () => {
+  for (const bad of [false, null, {}, 2.1, -1, 8, '7', Infinity, NaN])
+    assert.equal(arcPullFilters(bad), undefined)
+  for (let n = 0; n < 8; n++) {
+    const modes = arcPullFilters(n)!
+    const config = { ...feed, ...modes }
+    assert.equal(validFeed(config), n > 0)
+    const queries = searches(config).map((q) => new URL(q.url).searchParams.get('q')!)
+    assert.equal(
+      queries.some((q) => q.includes(' author:')),
+      !!(n & 1),
+    )
+    assert.equal(
+      queries.some((q) => q.includes(' review-requested:')),
+      !!(n & 2),
+    )
+    assert.equal(
+      queries.some((q) => q.includes(' team-review-requested:')),
+      !!(n & 4),
+    )
+  }
+  for (const team of [undefined, 'reviews', 'a/..', 'bad/space here'])
+    assert.equal(validFeed({ ...feed, team, teamReviews: true }), false)
+  assert.equal(feedKey(feed), feedKey({ ...feed, teamReviews: true }))
+  assert.notEqual(feedKey(feed), feedKey({ ...feed, teamReviews: false }))
+})
+
+test('native filters leave at least one source and preserve existing team scopes', () => {
+  const legacy = { ...feed }
+  const reviews = toggleFeedFilter(legacy, 'reviews')
+  assert.ok(reviews && reviews !== 'team')
+  assert.equal(reviews.reviews, false)
+  assert.equal(reviews.teamReviews, true)
+  assert.equal(searches(reviews).length, 2)
+  const team = toggleFeedFilter(reviews, 'authors')
+  assert.ok(team && team !== 'team')
+  assert.equal(searches(team).length, 1)
+  assert.equal(toggleFeedFilter(team, 'teamReviews'), undefined)
+  assert.equal(toggleFeedFilter(team, 'unknown'), undefined)
+  assert.equal(toggleFeedFilter({ ...feed, team: undefined }, 'teamReviews'), 'team')
+  assert.equal(toggleFeedFilter({ ...feed, team: undefined, authors: false }, 'reviews'), undefined)
+  assert.deepEqual(legacy, feed)
 })

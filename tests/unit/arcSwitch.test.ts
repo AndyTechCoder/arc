@@ -36,6 +36,7 @@ import {
   addActionUsage,
   addDocumentFixture,
   addArchivedDocuments,
+  addSavedPulls,
   addScratchpad,
   multipleLayouts,
   contentLayouts,
@@ -58,8 +59,14 @@ import {
   uid,
   validateWorkspace,
   autoArchive,
+  moveItems,
+  duplicate,
+  changeProfile,
+  closeItem,
+  locate,
   restore,
 } from '../../src/shared/workspace'
+import { sidebarPull } from '../../src/shared/pulls'
 import { readArchivedTabs } from '../../src/main/arcArchive'
 import { availableCounts, switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
 import { newSpace } from '../../src/shared/workspace'
@@ -3109,4 +3116,145 @@ test('Archive and Notes choices are independent and archive links share a pin on
   })
   assert.doesNotMatch(JSON.stringify(other.data), /Private shoreline|Coast study|First line/)
   assert.equal(Object.keys(other.data.docs).length, 0)
+})
+
+test('saved Live Folder cards require the original Profile, the exact pin and a separate choice', (t) => {
+  const { root, read, hash } = fixture(t)
+  addSavedPulls(root)
+  const before = hash()
+  const source = read()
+  const {
+    ticket,
+    profiles: [home, studio],
+    defaults,
+  } = source.preview
+  assert.equal(studio.counts.pulls, 2)
+  assert.ok(!home.counts.pulls)
+  assert.ok(!defaults.includes('pulls'))
+  assert.doesNotMatch(
+    JSON.stringify(source.preview),
+    /hidden-viewer|Prepare the guide|wrong-owner|desktop|Private conversation|private-job|Mac desktop/,
+  )
+  const base: SwitchChoice = { ticket, profiles: [studio.id], categories: ['pulls'], reopen: false }
+  const ordinary = prepareSwitch(source, { ...base, categories: [] }).data
+  assert.doesNotMatch(JSON.stringify(ordinary), /savedPull|Prepare the guide|hidden-viewer/)
+  const { data, report } = prepareSwitch(source, base)
+  assert.equal(report.counts.pulls, 2)
+  const group = Object.values(data.items).find((t) => t.kind === 'folder' && t.pendingGitHub)
+  assert.ok(group?.kind === 'folder')
+  assert.ok(!group.github)
+  const [entry, mine, manual] = group.children.map((id) => tabById(data, id)!)
+  assert.equal(entry.pages[0].url, 'https://github.com/sample-org/demo/pull/42')
+  assert.equal(entry.name, 'Original')
+  assert.equal(entry.unread, true)
+  assert.equal(entry.pull, undefined)
+  assert.equal(sidebarPull(data, entry, studio.id)?.author, 'lee')
+  assert.equal(sidebarPull(data, mine, studio.id)?.author, 'dan')
+  assert.equal(sidebarPull(data, entry, home.id), undefined)
+  assert.equal(mine.savedPull?.mine, true)
+  assert.equal(mine.savedPull?.state, 'draft')
+  assert.equal(sidebarPull(data, manual, studio.id), undefined)
+  assert.equal(entry.savedPull?.decision, 'changesRequested')
+  assert.deepEqual(entry.savedPull?.checks, {
+    passed: 6,
+    failed: 2,
+    waiting: 0,
+    failures: ['Mac desktop', 'Release tests'],
+  })
+  assert.deepEqual(entry.savedPull?.stats, { additions: 98, deletions: 21, files: 7 })
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /hidden-viewer|wrong-owner|Private conversation|private-job|ci\.test/,
+  )
+  const copied = duplicate(data, entry.id)!
+  assert.ok(!tabById(data, copied)?.savedPull)
+  assert.ok(moveItems(data, [entry.id], { spaceId: data.spaces[0].id, zone: 'pinned' }))
+  assert.ok(!tabById(data, entry.id)?.savedPull)
+  validateWorkspace(data)
+  assert.deepEqual(hash(), before)
+})
+
+test('a stale, duplicated or mismatched GitHub cache never changes the pins or authorizes a feed', (t) => {
+  const { root, read } = fixture(t)
+  const { cache, items, state } = addSavedPulls(root)
+  const check = (body: unknown, expected: number) => {
+    writeFileSync(cache, JSON.stringify(body))
+    const source = read()
+    const studio = source.profiles[1]
+    assert.equal(studio.summary.counts.pulls ?? 0, expected)
+    const { data } = prepareSwitch(source, {
+      ticket: source.preview.ticket,
+      profiles: [studio.id],
+      categories: ['pulls'],
+      reopen: false,
+    })
+    const group = Object.values(data.items).find((t) => t.kind === 'folder' && t.pendingGitHub)
+    assert.ok(group?.kind === 'folder' && !group.github)
+    assert.equal(group.children.length, 3)
+  }
+  const owner = state.liveDataPerProfile[2]
+  const live = (entries: unknown[]) => ({ version: 1, liveDataPerProfile: [owner, { items: entries }] })
+  check({ ...state, version: 99 }, 0)
+  for (const ambiguous of [
+    { custom: { _0: { directoryBasename: 'Profile 2' } }, default: false },
+    { custom: { directoryBasename: 'Profile 2' }, directoryBasename: 'Profile 2' },
+    { directoryBasename: 'Profile 2', profileID: 'Default' },
+    { directoryBasename: 'Profile 2 ' },
+  ])
+    check({ version: 1, liveDataPerProfile: [ambiguous, { items }] }, 0)
+  const bot = JSON.parse(JSON.stringify(items[1]))
+  bot.data.github.pullRequest.author = { login: 'dependabot[bot]' }
+  check(live([items[0], bot]), 1)
+  check({ ...state, liveDataPerProfile: [...state.liveDataPerProfile, owner, { items }] }, 0)
+  check(live([...items, items[0], items[1]]), 1)
+  check(live([items[0], items[3]]), 0)
+  check(live([items[0], items[1], items[2]]), 0)
+  for (const change of [
+    { number: 43 },
+    { repo: { owner: 'different', name: 'demo', provider: 'github' } },
+    { author: 'https://test.example/' },
+    { status: 'invalid' },
+  ]) {
+    const entry = JSON.parse(JSON.stringify(items[1]))
+    Object.assign(entry.data.github.pullRequest, change)
+    check(live([items[0], entry]), 0)
+  }
+})
+
+test('saved pulls follow a folder in the same Profile and stay out of Archive and other Profiles', (t) => {
+  const { root, read } = fixture(t)
+  addSavedPulls(root)
+  const source = read()
+  const {
+    ticket,
+    profiles: [home, studio],
+  } = source.preview
+  const { data } = prepareSwitch(source, {
+    ticket,
+    profiles: [home.id, studio.id],
+    categories: ['pulls'],
+    reopen: false,
+  })
+  const group = Object.values(data.items).find((t) => t.kind === 'folder' && t.pendingGitHub)
+  assert.ok(group?.kind === 'folder')
+  const [pin] = group.children
+  const old = locate(data, group.id)!.spaceId
+  const other = data.spaces.find((s) => s.profileId === home.id)!
+  const next = newSpace('Review', studio.id)
+  data.spaces.push(next)
+  assert.ok(moveItems(data, [group.id], { spaceId: next.id, zone: 'pinned' }))
+  assert.ok(tabById(data, pin)?.savedPull)
+  assert.notEqual(old, next.id)
+  const switched = structuredClone(data)
+  changeProfile(switched, next.id, home.id)
+  assert.equal(tabById(switched, pin)?.savedPull, undefined)
+  validateWorkspace(switched)
+  const closed = structuredClone(data)
+  closeItem(closed, pin, next.id, 'removed')
+  assert.equal(closed.archive[0].tab.id, pin)
+  assert.equal(closed.archive[0].tab.savedPull, undefined)
+  assert.ok(moveItems(data, [group.id], { spaceId: other.id, zone: 'pinned' }))
+  assert.ok(tabById(data, pin))
+  assert.equal(tabById(data, pin)?.savedPull, undefined)
+  validateWorkspace(data)
 })

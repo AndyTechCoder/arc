@@ -32,7 +32,7 @@ import {
   uid,
 } from './workspace'
 
-import type { ArcDocumentLink } from './types'
+import type { ArcDocumentLink, GitHubFilters } from './types'
 import { switchLocalPage, switchDocument, switchPageName } from './arcLocalPage'
 import {
   bookmarkLimit,
@@ -43,7 +43,7 @@ import {
   type BookmarkRoot,
   type BookmarkNode,
 } from './bookmarks'
-import { parsePull, repositoryNames } from './pulls'
+import { arcPullFilters, parsePull, repositoryNames } from './pulls'
 
 type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string; icon?: string }
 
@@ -56,6 +56,7 @@ export type ImportItem =
       icon?: string
       sourceId?: string
       live?: true
+      filters?: GitHubFilters
       hiddenRepositories?: string[]
       hiddenPulls?: string[]
     }
@@ -65,6 +66,7 @@ export type ImportItem =
       todayGroup?: TodayGroup
       sourceIds?: string[]
       liveItemId?: string
+      livePull?: string
       referrer?: string
       unread?: boolean
       pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink })[]
@@ -429,7 +431,7 @@ export function isLiveFolder(entry: Dict) {
 }
 
 // AutomaticLiveFolderData uses an enum-wrapped filter and a set of
-// LiveItem.IDs. Retain only validated local exclusions. Leave the account,
+// LiveItem.IDs. Retain the filters and validated local exclusions. Leave the account,
 // refresh status and any provider-specific data in the source.
 function liveDetails(entry: Dict) {
   const raw = liveFolderData(entry)
@@ -444,6 +446,9 @@ function liveDetails(entry: Dict) {
     dict(unwrap(source.pullRequestFilter)),
     dict(unwrap(github.pullRequestFilter)),
   ]
+  const attributes = options.map((o) => unwrap(o.attributes)).filter((v) => v !== undefined)
+  const [mask] = attributes
+  const filters = attributes.length === 1 ? arcPullFilters(dict(mask).rawValue ?? mask) : undefined
   const names: string[] = []
   for (const option of options) {
     for (const rawName of list(option.hiddenRepositories).slice(0, 256)) {
@@ -471,6 +476,7 @@ function liveDetails(entry: Dict) {
   }
   return {
     live: true as const,
+    ...(filters && { filters }),
     ...(hidden.length ? { hiddenRepositories: hidden } : {}),
     ...(excluded.size ? { hiddenPulls: [...excluded] } : {}),
   }
@@ -518,6 +524,10 @@ export function readSidebar(
           paneIDs?.push(key)
           if (switchDetails && source.liveItemID) {
             const raw = unwrap(source.liveItemID)
+            const address = string(unwrap(dict(raw).url))
+            const pull = address && address.length <= 2048 && parsePull(address)
+            if (pull && pull.url.toLowerCase() === parsePull(link.pages[0].url)?.url.toLowerCase())
+              link.livePull = pull.url.toLowerCase()
             const live = string(raw) || string(unwrap(dict(raw).rawValue ?? dict(raw).id))
             if (/^[A-Za-z0-9_-]{1,128}$/.test(live)) link.liveItemId = live
           }

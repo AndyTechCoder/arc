@@ -27,6 +27,7 @@ import { profileTables } from './chromium'
 import { readMembershipCard } from './membership'
 import { readDeviceChoices } from './device'
 import { calendarPins } from './calendars'
+import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
 import { indexArchivedDocuments, documentLinks } from './documents'
@@ -285,6 +286,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
   const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
   const captures = readCaptures(files, ids)
+  const pulls = sidebarSource
+    ? undefined
+    : files.optional('GitHub Live Folders', () => livePulls(files, groups))
   const archived = indexArchivedDocuments(archive, order)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
@@ -403,6 +407,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const actions = ranking?.actions ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
     const calendar = calendars?.get(directory)
+    const savedPulls = pulls?.get(directory)
     const favorites = spaces[0].favorites.length
     if (favorites > MAX_FAVORITES)
       files.problem(
@@ -440,6 +445,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         actionUsage: actions.length,
         switches: switches.size,
         ...(calendar && { calendars: calendar.size }),
+        ...(savedPulls && { pulls: savedPulls.size }),
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
@@ -464,6 +470,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       actions,
       switches,
       calendar,
+      savedPulls,
       profile,
       tables,
       history,
@@ -486,6 +493,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const defaults = switchCategories.flatMap(([k]) =>
     k === 'card' ||
     k === 'previews' ||
+    k === 'pulls' ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
       : [k],

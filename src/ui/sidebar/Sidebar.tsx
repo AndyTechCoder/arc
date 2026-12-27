@@ -34,7 +34,17 @@ import {
   createContext,
   useContext,
 } from 'react'
-import { ChevronDown, ClipboardPaste, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
+import {
+  TriangleAlert,
+  ChevronDown,
+  ClipboardPaste,
+  Ellipsis,
+  Minus,
+  Search,
+  Volume2,
+  Star,
+  X,
+} from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
 import {
   activePage,
@@ -46,6 +56,8 @@ import {
   tabById,
   titleOf,
 } from '../../shared/workspace'
+import { refreshPulls, usePullFailure } from '../spaces/GitHubFolder'
+import { sidebarPull, showPullAuthor } from '../../shared/pulls'
 import {
   current,
   get,
@@ -673,6 +685,28 @@ function TabSound({ tab, page, chip = false }: { tab: Tab; page: Page; chip?: bo
   )
 }
 
+function FolderAction({ id, live, children }: { id: ID; live: boolean; children: ReactNode }) {
+  return live ? <LiveFolderAction id={id}>{children}</LiveFolderAction> : children
+}
+
+function LiveFolderAction({ id, children }: { id: ID; children: ReactNode }) {
+  const failed = usePullFailure(id)
+  if (!failed) return children
+  return (
+    <button
+      aria-label="Retry GitHub update"
+      data-tip="Failed to update. Click to refresh."
+      className="row-action visible live-warning"
+      onClick={(e) => {
+        e.stopPropagation()
+        void refreshPulls(id, true)
+      }}
+    >
+      <TriangleAlert size={16} strokeWidth={2} />
+    </button>
+  )
+}
+
 function Row({
   item,
   depth = 0,
@@ -699,10 +733,8 @@ function Row({
       (choosingNewTab(s) || (s.instant?.spaceId === space.id && s.instant.active))
     )
   const away = !split && page && page.home && page.url !== page.home.url
-  const pull = !folder && item.pull
-  const owner = pull && s.data.items[pull.managedBy]
-  const live =
-    pull && owner && owner.kind === 'folder' && owner.github && owner.children.includes(item.id) && pull
+  const live = !folder && sidebarPull(s.data, item, space.profileId)
+  const byline = live && !away && showPullAuthor(s.data, live)
   const keep = !!(!today && (selected || away))
   const unread = !folder && !selected && item.unread === true
   const paneClose = split && selected && today && !item.name && !item.icon
@@ -753,7 +785,8 @@ function Row({
     split && !item.name && !item.icon ? 'split-tab' : '',
     editing ? 'editing' : '',
     indicator(item.id, s.drag),
-    live && !away ? 'pull-row' : '',
+    byline ? 'pull-row' : '',
+    live ? 'pull-item' : '',
     away ? 'away' : '',
     dev ? 'developer' : '',
   ].join(' ')
@@ -844,7 +877,7 @@ function Row({
                     <FolderIcon
                       size={18}
                       icon={icon}
-                      github={!!item.github}
+                      github={!!item.github || !!item.pendingGitHub}
                       open={open}
                       peeked={!open && childCount > 0}
                       preview={
@@ -881,7 +914,7 @@ function Row({
                 className="row-title truncate"
               >
                 {away && page ? pageLabel(page) : title}
-                {live && !away && <small className="truncate">{live.author}</small>}
+                {byline && <small className="truncate">{live.author}</small>}
                 {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
               </span>
             )}
@@ -890,16 +923,18 @@ function Row({
         {!editing && (
           <>
             {folder ? (
-              <button
-                aria-label="Preview Folder"
-                className="row-action"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  present({ kind: 'folder', id: item.id }, e.currentTarget.closest('.side-row'))
-                }}
-              >
-                <Search size={14} />
-              </button>
+              <FolderAction id={item.id} live={!!item.github}>
+                <button
+                  aria-label="Preview Folder"
+                  className="row-action"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    present({ kind: 'folder', id: item.id }, e.currentTarget.closest('.side-row'))
+                  }}
+                >
+                  <Search size={14} />
+                </button>
+              </FolderAction>
             ) : (
               <>
                 {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (

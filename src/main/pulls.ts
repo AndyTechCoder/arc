@@ -17,7 +17,8 @@ import type { GitHubFeed, PullRequest } from '../shared/types'
 import { locate, spaceById } from '../shared/workspace'
 
 type FeedResult = { pulls: PullRequest[]; error?: string; fetched?: number }
-const cache = new Map<string, { time: number; result: Promise<FeedResult> }>()
+const offline = 'Couldn’t refresh pull requests. The last list has been kept.'
+const cache = new Map<string, { time: number; result: Promise<FeedResult>; retry?: true }>()
 
 async function load(feed: GitHubFeed, stillEnabled: () => boolean): Promise<FeedResult> {
   const requests = searches(feed)
@@ -43,7 +44,7 @@ async function load(feed: GitHubFeed, stillEnabled: () => boolean): Promise<Feed
     }
     return { pulls: uniquePulls(rows), fetched: Date.now() }
   } catch {
-    return { pulls: [], error: 'Couldn’t refresh pull requests. The last list has been kept.' }
+    return { pulls: [], error: offline }
   }
 }
 
@@ -69,7 +70,9 @@ export async function pulls(
   for (const [name, slot] of cache) if (now - slot.time >= 240_000) cache.delete(name)
   const last = cache.get(key)
   const stillEnabled = () => activeFeed(ctx, id)?.key === key
-  const cached = last && (!refresh || now - last.time < 12_000)
+  // Coalesce successes and rate limits across windows. After a network
+  // failure a deliberate click on the warning must retry immediately.
+  const cached = last && (!refresh || (!last.retry && now - last.time < 12_000))
   const result = cached ? last.result : load(feed, stillEnabled)
   if (!cached) cache.set(key, { time: now, result })
   const reply = await result
@@ -79,6 +82,8 @@ export async function pulls(
     if (!cached && cache.get(key)?.result === result) cache.delete(key)
     return { pulls: [], error: 'Live Folder settings changed.' }
   }
+  const slot = cache.get(key)
+  if (slot && reply.error === offline) slot.retry = true
   return reply
 }
 

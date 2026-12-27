@@ -558,6 +558,15 @@ export function selectionContents(data: Workspace, selection: ID[]) {
   return descendants(data, selectionRoots(data, selection))
 }
 
+// Cached reviews belong to the importing Profile. A folder can move
+// with all its children in one step, bypassing individual tab moves.
+function forgetSavedPulls(data: Workspace, children: ID[]) {
+  for (const id of descendants(data, children)) {
+    const item = data.items[id]
+    if (item?.kind === 'tab' && item.savedPull) delete item.savedPull
+  }
+}
+
 export function moveItems(data: Workspace, selection: ID[], dest: Position, reveal = true): boolean {
   const target = listAt(data, dest)
   if (!target || !selection.length) return false
@@ -577,9 +586,17 @@ export function moveItems(data: Workspace, selection: ID[], dest: Position, reve
     list.splice(source.index!, 1)
     const item = data.items[id]
     if (item.kind === 'tab') {
+      if (
+        item.savedPull &&
+        (dest.folderId !== item.savedPull.folderId ||
+          item.savedPull.profileId !== spaceById(data, dest.spaceId).profileId)
+      )
+        delete item.savedPull
       setZone(item, dest.zone !== 'today')
       if (group) item.todayGroup = { ...group }
       else delete item.todayGroup
+    } else if (spaceById(data, source.spaceId).profileId !== spaceById(data, dest.spaceId).profileId) {
+      forgetSavedPulls(data, item.children)
     }
   }
   target.splice(Math.max(0, index), 0, ...ids)
@@ -623,6 +640,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     const copy = { ...item, id: uid(), children: [] as ID[] }
     delete copy.github
     delete copy.pendingGitHub
+    delete copy.pendingFilters
     delete copy.hiddenRepositories
     delete copy.hiddenPulls
     delete copy.filteredPulls
@@ -644,6 +662,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
   delete copy.referrerId
   delete copy.unread
   delete copy.pull
+  delete copy.savedPull
   if (pos.zone !== 'today') copy.sleeping = true
   else delete copy.sleeping
   return insert(data, copy, pos) ? copy.id : undefined
@@ -694,6 +713,10 @@ export function archiveTab(
 ) {
   const profileId = spaceById(data, from.spaceId).profileId
   const archive = editArchive(data)
+  if (tab.savedPull) {
+    tab = { ...tab }
+    delete tab.savedPull
+  }
   archive.unshift({ id: uid(), when, profileId, from, tab, reason })
   const limit = archiveLimit(data)
   // Both lists are newest first. Respect the shared limit even in a
@@ -894,6 +917,7 @@ export function removeSpace(data: Workspace, id: ID) {
 export function changeProfile(data: Workspace, spaceId: ID, profileId: ID) {
   const space = spaceById(data, spaceId)
   if (!data.profiles.some((p) => p.id === profileId)) return
+  if (space.profileId !== profileId) forgetSavedPulls(data, space.pinned)
   space.profileId = profileId
   repairSelections(data)
 }
@@ -995,6 +1019,7 @@ export function combine(
   if (inPlace) {
     setZone(split, dest.zone === 'pinned')
     if (split.pull) delete split.pull
+    if (split.savedPull) delete split.savedPull
     if (move && split.referrerId === sourceId) delete split.referrerId
   } else insert(data, split, { spaceId: dest.spaceId, zone: 'today' })
   repairSelections(data)

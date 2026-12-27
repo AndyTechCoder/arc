@@ -92,6 +92,20 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
       item.github = existing?.kind === 'folder' && item.github ? existing.github : undefined
       continue
     }
+    // Do not resurrect stale review details after the user disconnected,
+    // moved or removed a Live Folder. Only retain a current local match.
+    if (item.savedPull) {
+      const currentItem = current.items[item.id]
+      const saved = currentItem?.kind === 'tab' && currentItem.savedPull
+      if (
+        !saved ||
+        saved.profileId !== item.savedPull.profileId ||
+        saved.folderId !== item.savedPull.folderId ||
+        saved.url !== item.savedPull.url
+      )
+        delete item.savedPull
+      else item.savedPull = saved
+    }
     if (item.pull) {
       const source = current.items[item.pull.managedBy]
       if (source?.kind !== 'folder' || !source.github) delete item.pull

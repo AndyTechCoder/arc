@@ -113,7 +113,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'importPreview':
       return <ImportPreview panel={p} key={p.file} />
     case 'github':
-      return <GitHubFolder spaceId={p.spaceId} id={p.id} />
+      return <GitHubFolder spaceId={p.spaceId} id={p.id} setupTeam={p.setupTeam} />
     case 'spaceDialog':
       return <SpaceDialog panel={p} />
     case 'gift':

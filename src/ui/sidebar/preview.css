@@ -210,6 +210,12 @@
   right: 0;
   font-variant-numeric: tabular-nums;
 }
+.pull-heading .pull-saved {
+  padding: 5px 7px;
+  opacity: 0.74;
+  font-size: 11px;
+  line-height: 16px;
+}
 .pull-content .waiting {
   color: #ffcf79;
 }
