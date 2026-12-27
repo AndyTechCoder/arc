@@ -17,6 +17,7 @@ import './pageFilters'
 import { configureJSON } from './jsonViewer'
 import type { JsonDisplay } from '../shared/jsonDocument'
 import './shortcutChoice'
+import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
 import { mediaDocuments } from '../shared/mediaDocuments'
 import { reportCallPicture } from './documentPicture'
@@ -45,6 +46,7 @@ let config = {
   peekPage: false,
   canSplit: false,
   hoverCards: false,
+  focusHighlight: false,
   captureGesture: true,
   jsonDisplay: 'off' as JsonDisplay,
 }
@@ -432,6 +434,7 @@ function watchMedia(root: Document) {
     if (listening.has(owner)) continue
     listening.add(owner)
     watchVideoPicture(owner)
+    watchFocus(owner)
     for (const event of mediaEvents) owner.addEventListener(event, scheduleMedia, true)
     owner.addEventListener(
       'load',
@@ -450,6 +453,7 @@ watchMedia(document)
 ipcRenderer.on('configure', (_, next: typeof config) => {
   if (!next.visible) releaseFrame?.()
   watchHoverLinks(next.hoverCards && next.visible)
+  configureHighlight(!!next.focusHighlight && next.visible)
   config = next
   configureJSON(next.jsonDisplay ?? 'off')
 })

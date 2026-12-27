@@ -510,6 +510,15 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].spellcheck, false)
   assert.equal(saved.profiles[0].spellcheck, undefined)
   assert.equal(plain.data.profiles[1].spellcheck, undefined)
+  assert.equal(saved.profiles[1].caretBrowsing, true)
+  assert.equal(saved.profiles[1].skipCaretPrompt, true)
+  assert.equal(saved.profiles[0].caretBrowsing, undefined)
+  assert.equal(saved.profiles[0].skipCaretPrompt, undefined)
+  assert.equal(plain.data.profiles[1].caretBrowsing, undefined)
+  assert.equal(plain.data.profiles[1].skipCaretPrompt, undefined)
+  assert.equal(saved.profiles[1].focusHighlight, true)
+  assert.equal(saved.profiles[0].focusHighlight, undefined)
+  assert.equal(plain.data.profiles[1].focusHighlight, undefined)
   assert.deepEqual(saved.profiles[1].translation, {
     target: 'de',
     never: ['de', 'it'],

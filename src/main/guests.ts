@@ -65,6 +65,8 @@ import { startNavigation, forgetNavigationEntry } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
+import { appKit } from './appKit'
+import { toggleCaretBrowsing } from './caretBrowsing'
 import { watchResponsiveness } from './responsiveness'
 import { watchSecureConnection, returningFromWarning } from './secureConnection'
 import { watchCertificateFailure } from './failedCertificate'
@@ -110,6 +112,8 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   if (!guest) return
   const prior = guestPreferences.get(settings.id)
   if (settings.active && !prior?.active) selectGuest(guest)
+  if (settings.caretBrowsing !== prior?.caretBrowsing)
+    guest.setCaretBrowsingEnabled(settings.caretBrowsing)
   if (settings.muted !== undefined) updateGuestSound(guest, settings.muted)
   configureExtensionTab(guest, settings)
   if (settings.ticket) tabReady(ctx, settings.ticket, settings.id)
@@ -246,6 +250,17 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       handleExtensionKey(ctx, event, input, key)
     )
       return
+    if (
+      key === 'F7' &&
+      !input.meta &&
+      !ctx.shieldPages &&
+      !event.defaultPrevented &&
+      guestPreferences.get(guest.id)?.active
+    ) {
+      event.preventDefault()
+      if (!input.isAutoRepeat) void toggleCaretBrowsing(ctx, guest).catch(() => {})
+      return
+    }
     // Unclaimed Undo and Redo go to this window's sidebar history. Native
     // editors and web apps get first refusal inside the focused document.
     if (key === 'Mod+Z' || key === 'Mod+Shift+Z')
@@ -701,6 +716,7 @@ function nativePreferences(
   const prefs = pagePreferences(ctx, file, profileId, session)
   prefs.session = session
   prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
+  if (appKit?.pageFocus) prefs.additionalArguments.push('--arc-native-highlight')
   return prefs
 }
 

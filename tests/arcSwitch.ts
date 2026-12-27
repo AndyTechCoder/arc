@@ -65,6 +65,7 @@ export function writeArcFolder(root: string, extra = 0) {
   })
   write('User Data/Profile 2/Preferences', {
     browser: { enable_spellchecking: false },
+    settings: { a11y: { focus_highlight: true, caretbrowsing: { enabled: true, show_dialog: false } } },
     intl: { selected_languages: 'de-CH,fr-CA,it', accept_languages: 'es,de-CH,fr-CA,it' },
     translate_recent_target: 'de',
     translate_blocked_languages: ['de', 'it'],

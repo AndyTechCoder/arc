@@ -240,6 +240,8 @@ Open **More Settings → Reset settings** or `arc://settings/reset` to restore o
 
 In **More Settings → Appearance**, choose the default **Page zoom** for this Profile. Use ⌘+ and ⌘− to change a site, or ⌘0 to return to the Profile default. **Zoom levels** lists the sites you’ve changed. A pinch on the page zooms in temporarily without changing the saved percentage.
 
+Open **More Settings → Accessibility** to turn on **Navigate pages with a text cursor**. On a webpage, F7 (fn-F7 on some keyboards) also switches this on or off. Move the cursor with the arrow keys and hold Shift to select text. An assigned F7 shortcut takes priority. To make focus easier to follow, turn on **Show a quick highlight on the focused object**. Try Tab and Shift-Tab on a form.
+
 In **More Settings → Languages**, choose **Add languages** and search by name, local spelling or language code. Use the three dots beside a language to move it up or down. The next request in this Profile uses the new order, even from a tab that’s already open. Sites that use JavaScript to check your system language may still show a different language.
 
 Use **Appearance → Font size** or open `arc://settings/fonts` to choose type for new pages. **Customize fonts** previews the minimum size, regular text, fixed-width text and mathematical notation. Each Profile keeps its own choices. Existing tabs retain their current type until reopened.
@@ -281,6 +283,8 @@ To let sites adapt to your Space, enable **Settings → Advanced → Allow websi
 On a foreign-language page, choose **Translation Available** under the URL, then **Translate**. Use **Options** to change languages or stop seeing prompts for the site. **Use Original** restores the page. The browser downloads language packs from Mozilla on demand and translates locally. [How translation handles your data](docs/privacy.md#page-translation).
 
 To translate a passage, select text on a web page and right-click **Translate Selection to…**. Switch between the language tabs, copy the result or choose **Translate Full Page**. Under **Translate Options**, correct the source language or choose another target. The choices apply to this passage.
+
+Open **More Settings → Accessibility** to turn on **Navigate pages with a text cursor**. On a webpage, F7 (fn-F7 on some keyboards) also switches this on or off. Move the cursor with the arrow keys and hold Shift to select text. An assigned F7 shortcut takes priority. To make focus easier to follow, turn on **Show a quick highlight on the focused object**. Try Tab and Shift-Tab on a form.
 
 In **More Settings → Languages**, choose the destination and add languages to **Automatically translate these languages** or **Never offer to translate these languages**. Each Profile has its own choices. New pages translate when you bring them forward. Choose **Use Original** to keep that document in its original language until the next load. Imported automatic pairs start off. Click **Enable** beside each pair you want to use.
 

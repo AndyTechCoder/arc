@@ -273,6 +273,25 @@ export function Other(props: SectionProps) {
     case 'accessibility':
       return (
         <Group title="Accessibility">
+          <Switch
+            label="Navigate pages with a text cursor"
+            detail="To turn caret browsing on or off, use the shortcut F7"
+            value={!!p.caretBrowsing}
+            change={(enabled) =>
+              editProfile(p.id, (q) => {
+                q.caretBrowsing = enabled
+              })
+            }
+          />
+          <Switch
+            label="Show a quick highlight on the focused object"
+            value={!!p.focusHighlight}
+            change={(enabled) =>
+              editProfile(p.id, (q) => {
+                q.focusHighlight = enabled
+              })
+            }
+          />
           <Setting label="Animate transitions" name="animations" />
           <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
           <Setting label="Play Arc sound effects" name="sounds" />

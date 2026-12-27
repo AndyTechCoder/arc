@@ -15,6 +15,7 @@ import type {
   PageLocation,
 } from '../shared/nativePage'
 import type { WindowOptions } from '../shared/bridge'
+import { watchFocusHighlight } from './focusHighlight'
 import { paintedFrame } from './paint'
 import { returningFromWarning } from './secureConnection'
 import { reloadPage } from './resubmission'
@@ -45,6 +46,7 @@ class NativePage {
   mounted = false
   begin?: () => void
   private claimTimer?: NodeJS.Timeout
+  private clearHighlight?: () => void
   private failure?: Pick<PageUpdate, 'name' | 'data'>
   private httpResponseCode = -1
   last?: PageLocation
@@ -114,6 +116,7 @@ class NativePage {
   }
   attach(ctx: WindowContext) {
     this.releaseLayer()
+    this.clearHighlight?.()
     this.owner = ctx
     this.key = { id: this.guest.id, token: crypto.randomUUID() }
     this.last = undefined
@@ -148,6 +151,11 @@ class NativePage {
   }
   install() {
     const g = this.guest
+    this.clearHighlight = watchFocusHighlight(
+      g,
+      () => this.owner,
+      () => this.last,
+    )
     g.on('did-start-navigation', (e) => {
       // A provisional request may be canceled by the current document.
       // Keep that document ready until a replacement actually commits.
@@ -266,6 +274,18 @@ class NativePage {
     )
       return
     if (!visible || !covered) this.releaseLayer()
+    const prior = this.last
+    if (
+      !visible ||
+      bounds.chrome ||
+      bounds.blank ||
+      !prior ||
+      x !== prior.x ||
+      y !== prior.y ||
+      width !== prior.width ||
+      height !== prior.height
+    )
+      this.clearHighlight?.()
     this.last = bounds
     this.layout()
   }
