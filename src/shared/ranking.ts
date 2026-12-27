@@ -735,6 +735,7 @@ export function matches(args: Query): Result[] {
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112
       if (q && action.id === 'clearSiteCache') score += 1
+      if (phrase === 'new' && action.id === 'split') score = 94
       // Service names alone are usually navigation requests. Typing
       // "New…" or entering Actions makes document creation intentional.
       if (action.id.startsWith('create:') && !actionsOnly && !/^new\b/i.test(q))
@@ -864,6 +865,27 @@ export function matches(args: Query): Result[] {
         (r) => r.kind === 'space' && r.trailing?.toLowerCase().startsWith(q.toLowerCase()),
       )
       if (focus > 0) result.unshift(...result.splice(focus, 1))
+    }
+  }
+  // A run of previously visited pages can fill all the visible rows.
+  // Reserve one for a named command. Keep live tabs, explicit picks and
+  // inline addresses selected, with the typed search directly below.
+  const lead = result[0]
+  if (!split && q.length >= 3 && !address && (lead?.kind === 'history' || lead?.kind === 'tab')) {
+    const prefix = q.toLowerCase()
+    const index = result.findIndex((r) =>
+      r.kind === 'extension'
+        ? r.item.name.toLowerCase().startsWith(prefix)
+        : r.kind === 'command' &&
+          (r.title.toLowerCase().startsWith(prefix) || (prefix === 'new' && r.action.id === 'split')),
+    )
+    if (index > 0) {
+      const keep =
+        lead.kind === 'tab' ||
+        memory?.choice === resultKey(lead) ||
+        lead.title.toLowerCase() === prefix ||
+        (args.complete !== false && completeAddress(q, lead.url))
+      result.splice(keep ? 1 : 0, 0, ...result.splice(index, 1))
     }
   }
   // Developer Mode offers Search for a literal URL. Add it after ranking,

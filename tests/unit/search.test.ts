@@ -627,3 +627,120 @@ test('Clear Archive follows the current Profile even when a large archive contai
   assert.equal(clear(), false)
   assert.equal(hasArchive(data, profile.id), true)
 })
+
+test('three letters keep a matching extension in view alongside a dense page history', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const extensions = ['Dark Reader', 'Dark Room'].map((name, i) => ({
+    name,
+    id: (i ? 'b' : 'a').repeat(32),
+    version: '1',
+    path: '/local',
+    action: true,
+  }))
+  const history = Array.from({ length: 12 }, (_, i) => ({
+    url: 'https://darkreader.org/help/' + i,
+    title: 'Dark Reader help ' + i,
+    visits: 20,
+    lastVisit: 100 - i,
+  }))
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    actionsOnly: false,
+    recent: [],
+    input: 'dar',
+    suggestions: [],
+    history,
+    extensions,
+  }
+  const keys = (rows: ReturnType<typeof matches>) => rows.slice(0, 4).map((r) => r.kind)
+  const rows = matches(args)
+  assert.deepEqual(keys(rows), ['history', 'search', 'extension', 'history'])
+  assert.equal(rows[2].title, 'Extension: Dark Reader')
+  assert.equal(matches({ ...args, input: 'DARK' })[2].title, 'Extension: Dark Reader')
+  assert.equal(
+    matches({ ...args, input: 'da' })
+      .slice(0, 4)
+      .some((r) => r.kind === 'extension'),
+    false,
+  )
+  assert.equal(matches({ ...args, input: 'darkreader.org' })[0].kind, 'address')
+  assert.equal(
+    matches({ ...args, windowMode: 'incognito' }).some((r) => r.kind === 'extension'),
+    false,
+  )
+  for (const mode of ['split', 'vertical', 'move'] as const)
+    assert.equal(
+      matches({ ...args, mode }).some((r) => r.kind === 'extension'),
+      false,
+    )
+  const pages = history.map((h, i) => ({ ...h, url: 'https://store.example/' + i }))
+  assert.deepEqual(keys(matches({ ...args, history: pages })), [
+    'extension',
+    'search',
+    'history',
+    'history',
+  ])
+  const chosen = matches({ ...args, history: pages, memory: { choice: pages[5].url, usage: {} } })
+  assert.equal(chosen[0].title, pages[5].title)
+  assert.deepEqual(keys(chosen), ['history', 'search', 'extension', 'history'])
+  const learned = matches({ ...args, memory: { choice: 'extension:' + extensions[1].id, usage: {} } })
+  assert.equal(learned[0].title, 'Extension: Dark Room')
+  const complete = openTab(
+    data,
+    'https://darkreader.org/docs',
+    { spaceId: space.id, zone: 'today' },
+    'Dark Reader notes',
+  )
+  assert.deepEqual(keys(matches({ ...args, recent: [complete.id] })), [
+    'tab',
+    'search',
+    'extension',
+    'history',
+  ])
+})
+
+test('a named command stays visible without overriding a completed host, exact pick or keyword', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const tab = openTab(data, 'https://museum.test/', { spaceId: space.id, zone: 'today' }, 'Museum')
+  const history = Array.from({ length: 9 }, (_, i) => ({
+    url: 'https://setting.example/' + i,
+    title: 'Settings help ' + i,
+    visits: 20,
+    lastVisit: 200 - i,
+  }))
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    currentId: tab.id,
+    input: 'sett',
+    actionsOnly: false,
+    suggestions: [],
+    recent: [],
+    history,
+  }
+  const rows = matches(args)
+  assert.equal(rows[0].title, history[0].title)
+  assert.equal(rows[1].kind, 'search')
+  assert.equal(rows[2].title, 'Settings')
+  const pages = history.map((h, i) => ({ ...h, url: 'https://help.example/' + i }))
+  assert.equal(matches({ ...args, history: pages })[0].title, 'Settings')
+  assert.equal(
+    matches({ ...args, history: pages, memory: { usage: {}, choice: pages[5].url } })[0].title,
+    pages[5].title,
+  )
+  assert.equal(matches({ ...args, input: 'new', history: [] })[0].title, 'Add Split View')
+  assert.equal(matches({ ...args, input: 'new space', history: [] })[0].title, 'New Space…')
+  const profile = data.profiles[0]
+  profile.searches.push({
+    id: 'keyword',
+    name: 'Store',
+    keyword: 'sett',
+    template: 'https://store.example/',
+  })
+  assert.equal(matches(args)[0].kind, 'address')
+})
