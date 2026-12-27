@@ -115,6 +115,7 @@ export function writeArcFolder(root: string, extra = 0) {
     download: { prompt_for_download: true },
     plugins: { always_open_pdf_externally: true },
     enable_do_not_track: true,
+    message_center: { disabled_extension_ids: [arcAddon, arcAddon, 'c'.repeat(32), 'unknown', 12] },
     extensions: {
       pinned_extensions: [arcAddon],
       pinned_by_default: true,

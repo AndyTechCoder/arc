@@ -13,6 +13,7 @@ async function install(d: Desktop) {
       names: { 'mailto:': 'Mail', 'tel:': 'Phone', 'sms:': 'Messages', 'spotify:': 'Spotify' },
     }
     Object.assign(globalThis, { testApps: state })
+    app.isDefaultProtocolClient = () => false
     app.getApplicationNameForProtocol = (scheme) => state.names[scheme] ?? ''
     shell.openExternal = async (href) => {
       state.opened.push(href)
@@ -270,20 +271,24 @@ test('The Command Bar confirms a typed app address once and preserves the page o
       return { response: questions.length === 1 ? 0 : 1, checkboxChecked: false }
     }
   })
-  const questions = () => d.app.evaluate(() =>
-    (globalThis as typeof globalThis & { questions: Electron.MessageBoxOptions[] }).questions)
+  const questions = () =>
+    d.app.evaluate(
+      () => (globalThis as typeof globalThis & { questions: Electron.MessageBoxOptions[] }).questions,
+    )
   const p = d.page
   const before = await d.snapshot()
   const input = p.locator('.command input')
   const rows = p.locator('.command').getByRole('option')
-  await d.guestKey('L',[primary])
+  await d.guestKey('L', [primary])
   await input.fill(first)
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Open email link')
   await expect(rows.first()).not.toContainText('hello@example.test')
   await d.snap(info.outputPath('typed-app-link.png'))
   await input.press('Enter')
-  await expect.poll(questions).toMatchObject([{ message:'Open Mail?', buttons:['Cancel','Open'], defaultId:0, cancelId:0 }])
+  await expect
+    .poll(questions)
+    .toMatchObject([{ message: 'Open Mail?', buttons: ['Cancel', 'Open'], defaultId: 0, cancelId: 0 }])
   await expect(input).toHaveValue(first)
   expect(await opened(d)).toEqual([])
   await input.press('Shift+Enter')
@@ -296,10 +301,13 @@ test('The Command Bar confirms a typed app address once and preserves the page o
   expect(JSON.stringify(await questions())).not.toContain('hello@example.test')
   await d.ready('Hotel de Russie')
   await d.open('todoist://')
-  await expect.poll(() => opened(d)).toEqual([first,'todoist://'])
+  await expect.poll(() => opened(d)).toEqual([first, 'todoist://'])
   expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
   const profileId = before.spaces[0].profileId
-  const memory = await p.evaluate(({profileId,query}) => window.arc.request('commandMemory',{profileId,query}), {profileId,query:first})
+  const memory = await p.evaluate(
+    ({ profileId, query }) => window.arc.request('commandMemory', { profileId, query }),
+    { profileId, query: first },
+  )
   expect(memory?.choice).toBeUndefined()
   expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
 })
@@ -311,9 +319,18 @@ test('Unrecognized app addresses, attachments and absent handlers stay local on 
   const before = await d.snapshot()
   const input = d.page.locator('.command input')
   await d.page.locator('.side-row.new-tab').click()
-  for (const url of ['unregistered://example','mailto:local@example.test?attach=file:///tmp/note','web+maps:unknown','ssh://user@example.test']) {
+  for (const url of [
+    'unregistered://example',
+    'notes:private',
+    'com.example.editor:read?file=sample',
+    'mailto:local@example.test?attach=file:///tmp/note',
+    'web+maps:unknown',
+    'ssh://user@example.test',
+  ]) {
     await input.fill(url)
-    await expect(d.page.locator('.command').getByRole('option')).toContainText('This link can’t be opened')
+    await expect(d.page.locator('.command').getByRole('option')).toContainText(
+      'This link can’t be opened',
+    )
     await input.press('Enter')
     await expect(input).toHaveValue(url)
     await input.press('Shift+Enter')
@@ -326,4 +343,19 @@ test('Unrecognized app addresses, attachments and absent handlers stay local on 
   expect(await opened(d)).toEqual([])
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+})
+
+test('Always open still checks the requested operation on each mail link', async ({ desktop: d }) => {
+  const card = await start(d)
+  await d.guestClick('#link')
+  await card.getByRole('button', { name: 'Always open' }).click()
+  await expect.poll(() => opened(d)).toEqual([first])
+  await d.guest(
+    "document.querySelector('#link').href='mailto:local@example.test?attach=file:///tmp/note'",
+  )
+  await d.guestClick('#link')
+  await d.guestClick('#new')
+  await expect.poll(() => opened(d)).toEqual([first, second])
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
 })

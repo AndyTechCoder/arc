@@ -30,6 +30,7 @@ jobs:
         timeout-minutes: 8
         run: npm ci --prefer-offline --fetch-timeout=45000 --fetch-retry-mintimeout=3000 --fetch-retries=2
       - run: npm run check
+      - run: node_modules/.bin/tsx --test tests/unit/arcSwitch.test.ts tests/unit/extensionNotice.test.ts
       # The prebuilt browser is fetched separately from npm and verified
       # against Electron's bundled checksums on each new download.
       - &install-electron
@@ -54,14 +55,9 @@ jobs:
         id: linux-build
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test arcSwitch.spec.ts --grep 'publisher-matched|Review in order' --retries=0
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test arcSwitch.spec.ts thirdPartyCookies.spec.ts --grep 'publisher-matched|Review in order|[Tt]hirdPartyCookies.spec' --retries=0
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
-      - name: Review formatting on the touched sources
-        if: always()
-        run: |
-          node_modules/.bin/prettier --write src/shared/bridge.ts src/main/sessions.ts src/ui/setup/ReviewExtensions.tsx docs/switch-from-arc.md tests/e2e/arcSwitch.spec.ts
-          git diff --no-color --unified=2 -- src/shared/bridge.ts src/main/sessions.ts src/ui/setup/ReviewExtensions.tsx docs/switch-from-arc.md tests/e2e/arcSwitch.spec.ts
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -81,8 +77,8 @@ jobs:
       - *install-dependencies
       - *install-electron
       - run: npm run build
-      - name: Check the extension options window and destination Profile on Mac
-        run: node_modules/.bin/playwright test arcSwitch.spec.ts --grep 'publisher-matched|Review in order' --retries=0
+      - name: Check the guarded relaunch and extension settings on Mac
+        run: node_modules/.bin/playwright test arcSwitch.spec.ts thirdPartyCookies.spec.ts --grep 'publisher-matched|Review in order|[Tt]hirdPartyCookies.spec' --retries=0
       - uses: actions/upload-artifact@v6
         if: always()
         with:

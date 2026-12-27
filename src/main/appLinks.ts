@@ -1,6 +1,7 @@
 import { app, shell, type WebContents } from 'electron'
 import { appGrant, appLink, isAppScheme, typedApplication, type AppScheme } from '../shared/appLinks'
 import { secureWebOrigin, webURL } from '../shared/urls'
+import { appKit } from './appKit'
 import { canFocusChild } from './desktopFrame'
 import { requestSitePermission } from './sessions'
 import { cancelLinkQuestions } from './permissionPrompts'
@@ -22,16 +23,34 @@ export function appLinkFocus(guest: WebContents, selected: boolean) {
   }
 }
 
-function handler(scheme: AppScheme | 'todoist:') {
+type Receiver = { name: string; appleMail: boolean }
+function handler(scheme: AppScheme | 'todoist:'): Receiver | undefined {
   // Ask Launch Services about the scheme alone. The destination and
   // message are never part of the grant or forwarded to the shell UI.
   try {
+    // Opening our own mailto registration through Launch Services would
+    // redeliver the draft to whichever regular Profile is active, even
+    // when the link started in a Little Arc or Incognito window.
+    if (scheme === 'mailto:' && app.isDefaultProtocolClient('mailto')) {
+      if (!appKit?.openAppleMail) return
+      return { name: 'Mail', appleMail: true }
+    }
     const raw = app.getApplicationNameForProtocol(scheme).trim()
-    if (raw && raw.length <= 100 && !/[\p{Cc}\p{Cf}]/u.test(raw)) return raw
+    if (raw && raw.length <= 100 && !/[\p{Cc}\p{Cf}]/u.test(raw)) return { name: raw, appleMail: false }
   } catch {
     // The OS may have no registered application for this scheme.
   }
   return undefined
+}
+
+function unchanged(scheme: AppScheme | 'todoist:', expected: Receiver) {
+  const now = handler(scheme)
+  return now?.name === expected.name && now.appleMail === expected.appleMail
+}
+
+async function launch(receiver: Receiver, href: string) {
+  if (!receiver.appleMail) return shell.openExternal(href)
+  if (!(await appKit?.openAppleMail?.(href))) throw Error('Couldn’t open Mail.')
 }
 
 const asking = new WeakSet<WindowContext>()
@@ -53,8 +72,9 @@ export async function openTypedLink(
     return 'cancel'
   const link = typedApplication(text)
   if (!link) return 'failed'
-  const name = handler(link.scheme)
-  if (!name) return 'missing'
+  const receiver = handler(link.scheme)
+  if (!receiver) return 'missing'
+  const { name } = receiver
   asking.add(ctx)
   try {
     const { response } = await askApplication(win, {
@@ -67,8 +87,8 @@ export async function openTypedLink(
       noLink: true,
     })
     if (response !== 1 || win.isDestroyed() || !win.isFocused()) return 'cancel'
-    if (handler(link.scheme) !== name) return 'changed'
-    await shell.openExternal(link.href)
+    if (!unchanged(link.scheme, receiver)) return 'changed'
+    await launch(receiver, link.href)
     return 'opened'
   } catch {
     return 'failed'
@@ -134,11 +154,12 @@ export function openAppLink(
   }
   if (!target) return
   const { scheme, href } = target
-  const name = handler(scheme)
-  if (!name) {
+  const receiver = handler(scheme)
+  if (!receiver) {
     send(owner, 'toast', 'No app is set to open ' + scheme.slice(0, -1) + ' links.')
     return
   }
+  const { name } = receiver
   cancelLinkQuestions(guest)
   // Buttons and rewritten URLs must be explicitly approved each time.
   // Only a direct click from a trustworthy site can use Always open.
@@ -150,9 +171,9 @@ export function openAppLink(
     origin,
     [appGrant(scheme, name)],
     (allow) => {
-      if (!allow) return
-      void shell.openExternal(href).catch(() => send(owner, 'toast', 'Couldn’t open ' + name + '.'))
+      if (!allow || !selected() || !unchanged(scheme, receiver)) return
+      void launch(receiver, href).catch(() => send(owner, 'toast', 'Couldn’t open ' + name + '.'))
     },
-    { name, scheme, remember, valid: () => selected() && handler(scheme) === name },
+    { name, scheme, remember, valid: () => selected() && unchanged(scheme, receiver) },
   )
 }

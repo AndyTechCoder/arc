@@ -50,7 +50,7 @@ import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
 import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
-import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
+import { activeEdits, confirmPages, confirmSidebarRestore, relaunchBrowser } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { themePanel } from './themePanel'
 import { boostPanel, floatingBoost } from './boostPanel'
@@ -174,20 +174,6 @@ function trustedContext(event: IpcMainEvent | IpcMainInvokeEvent) {
   if (!ctx || ctx.window.isDestroyed() || ctx.window.webContents !== event.sender) return
   const frame = event.senderFrame
   return frame && !frame.detached && frame === event.sender.mainFrame ? ctx : undefined
-}
-
-async function openProtocol(ctx: WindowContext, text: string) {
-  const url = URL.parse(text)
-  if (!url || !['mailto:', 'tel:', 'sms:'].includes(url.protocol)) return
-  const { response } = await askApplication(ctx.window, {
-    type: 'question',
-    message: 'Open this link in another application?',
-    detail: text.slice(0, 250),
-    buttons: ['Cancel', 'Open'],
-    cancelId: 0,
-    defaultId: 0,
-  })
-  if (response === 1) await shell.openExternal(url.href)
 }
 
 export function applyIcon(index: number) {
@@ -389,6 +375,11 @@ export function serveIPC(
         case 'close':
           win.close()
           break
+        case 'applyCookieControls': {
+          const state = cookieControls(ctx)
+          if (win.isFocused() && !state.managed && state.blocked !== state.active) relaunchBrowser()
+          break
+        }
         case 'quit':
           app.quit()
           break
@@ -590,7 +581,6 @@ export function serveIPC(
       }
       return clipboard.readText()
     },
-    openExternal: openProtocol,
     openTypedLink,
     cookieControls,
     secureDNS,

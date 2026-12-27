@@ -20,7 +20,7 @@ export function isAppScheme(scheme: string): scheme is AppScheme {
   return Object.hasOwn(schemes, scheme)
 }
 
-export function appLink(text: string) {
+function parseAppLink(text: string) {
   if (
     typeof text !== 'string' ||
     !text ||
@@ -48,7 +48,7 @@ export function appGrantLabel(key: string) {
 // page. Only handle ordinary compose fields. In particular do not pass
 // file or attachment directives to a desktop mail application.
 export function incomingEmail(text: string) {
-  const target = appLink(text)
+  const target = parseAppLink(text)
   if (target?.scheme !== 'mailto:' || target.href.length > 32768 || /^mailto:[/\\]/i.test(text)) return
   const url = new URL(target.href)
   if (url.host || url.hash) return
@@ -80,14 +80,21 @@ export function incomingEmail(text: string) {
   return { href: target.href, recipients: names.length > 170 ? names.slice(0, 169) + '…' : names }
 }
 
+// Preserve familiar search operators even without a space after the colon.
+// A deliberately selected Site Search is handled separately by the field.
+const searchOperator =
+  /^(?:after|before|allinanchor|allintext|allintitle|allinurl|around|author|cache|contains|country|date|define|domain|ext|feed|filetype|group|has|hasfeed|imagesize|in|inanchor|info|intext|intitle|inurl|ip|is|lang|language|link|loc|location|map|movie|near|related|site|source|stocks|tag|title|url|weather)$/
+
 // Typing an app link is never permission to start any installed application.
 // An unrecognized protocol needs the same protection from search fallback.
 export function appAddress(text: string) {
-  const match = /^([a-z][\w+.-]*):/i.exec(text.trim())
+  const value = text.trim()
+  const match = /^([a-z][\w+.-]*):/i.exec(value)
   if (!match) return
   const name = match[1].toLowerCase()
+  const rest = value.slice(match[0].length)
   if (
-    /^(?:http|https|file|arc-file|about|arc|chrome|chrome-extension|devtools|view-source|javascript|vbscript|data|blob)$/.test(
+    /^(?:http|https|file|arc-file|about|arc|chrome|chrome-extension|chrome-untrusted|devtools|view-source|javascript|vbscript|data|blob)$/.test(
       name,
     )
   )
@@ -97,9 +104,14 @@ export function appAddress(text: string) {
     name.startsWith('web+') ||
     handlerScheme(name) ||
     isAppScheme(name + ':') ||
-    /^[/\\]{2}/.test(text.trim().slice(match[0].length))
+    /^[/\\]{2}/.test(rest)
   )
     return name
+  // Scheme-specific paths need not start with two slashes. Keep those
+  // addresses local too. A host followed by a numeric port is still a URL,
+  // and a sentence with a colon and space is still a search.
+  if (!rest || /^\s|^\d+(?:[/?#]|$)/.test(rest) || searchOperator.test(name)) return
+  if (!/\s/.test(rest) || /^[\\/]|[?@#%]/.test(rest)) return name
   return undefined
 }
 
@@ -113,19 +125,43 @@ export function typedApplication(input: string) {
     return { scheme: 'todoist:' as const, label: 'Todoist', href: new URL(text).href }
   }
   const link = appLink(text)
-  if (!link) return
-  const {scheme,href} = link
+  if (link) return { ...link, label: schemes[link.scheme] }
+  return undefined
+}
+
+// Apply the same operation limits to web page clicks and to typed links.
+// A remembered app choice only identifies the receiver.
+export function appLink(text: string) {
+  const link = parseAppLink(text)
+  if (!link || text.includes('\\') || link.href.length > 32768) return
+  const { scheme, href } = link
   const url = new URL(href)
   if (scheme === 'mailto:') {
     if (!incomingEmail(href)) return
-  } else if (scheme==='tel:' || scheme==='sms:' || scheme==='facetime:' || scheme==='facetime-audio:') {
-    if (url.host || url.hash || href.startsWith(scheme+'//')) return
-    const address = url.pathname
-    const email = scheme.startsWith('facetime') && /^[\w.+-]+@[\w.-]+$/.test(address)
-    if (!email && !/^\+?[\d(). -]{1,48}$/.test(address)) return
-    if (url.search && (scheme!=='sms:' || !/^\?body=[^&]*$/.test(url.search))) return
-  } else if (scheme==='spotify:') {
+  } else if (
+    scheme === 'tel:' ||
+    scheme === 'sms:' ||
+    scheme === 'facetime:' ||
+    scheme === 'facetime-audio:'
+  ) {
+    if (url.host || url.hash || href.startsWith(scheme + '//')) return
+    // A formatted number often reaches the browser with spaces and the
+    // international prefix escaped. Validate the decoded recipient, then
+    // hand off the original encoding so the text of the draft is intact.
+    try {
+      const address = decodeURIComponent(url.pathname)
+      const draft = scheme === 'sms:' && /^\?body=[^&]+$/.test(url.search)
+      const email = scheme.startsWith('facetime') && /^[\w.+-]+@[\w.-]+$/.test(address)
+      const number = /^\+?[\d(). -]{1,48}$/.test(address) && /\d/.test(address)
+      const compose = !address && draft
+      if (!email && !number && !compose) return
+      if (url.search && !draft) return
+      if (draft && /\p{Cc}/u.test(decodeURIComponent(url.search).replace(/[\n\r\t]/g, ''))) return
+    } catch {
+      return
+    }
+  } else if (scheme === 'spotify:') {
     if (!/^spotify:(?:track|album|playlist|artist|episode|show):[a-z0-9]{1,96}$/i.test(href)) return
-  } else if (!['music.apple.com','itunes.apple.com'].includes(url.hostname.toLowerCase())) return
-  return {scheme,label:schemes[scheme],href}
+  } else if (!['music.apple.com', 'itunes.apple.com'].includes(url.hostname.toLowerCase())) return
+  return link
 }

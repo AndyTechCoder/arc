@@ -680,6 +680,7 @@ export class LibraryDB {
     this.put('panel-action-' + id, {})
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
+    this.put('extension-notifications-' + id, [])
     this.put('extension-sessions-' + id, {})
     this.put('extension-bookmarks-' + id, {})
     this.put('extension-fonts-' + id, [])

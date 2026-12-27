@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
 const message = 'mailto:hello@example.test?subject=Arc%20on%20Mac&body=One%20%26%20two'
@@ -152,6 +152,7 @@ test('an Incognito window does not route mail to a Profile website or offer to r
   await enroll(d)
   await card.getByRole('button', { name: 'Allow' }).click()
   await d.app.evaluate(({ app }) => {
+    app.isDefaultProtocolClient = () => false
     app.getApplicationNameForProtocol = () => 'Local Mail'
   })
   const next = d.app.waitForEvent('window')
@@ -292,8 +293,8 @@ test('A typed web protocol uses the current Profile handler and keeps the addres
 }) => {
   await d.skip()
   const card = await site(d)
-  await enroll(d,'web+maps')
-  await card.getByRole('button',{name:'Allow'}).click()
+  await enroll(d, 'web+maps')
+  await card.getByRole('button', { name: 'Allow' }).click()
   await expect(card).toHaveCount(0)
   const address = 'web+maps:Rome%20Italy?mode=walk&units=metric'
   const field = d.page.locator('.command input')
@@ -304,6 +305,57 @@ test('A typed web protocol uses the current Profile handler and keeps the addres
   await expect(rows).toHaveCount(1)
   await expect(rows).toContainText(new URL(d.url).host)
   await field.press('Enter')
-  await expect.poll(()=>d.guest('location.href').catch(()=>undefined)).toBe(d.url+'next?open='+encodeURIComponent(address))
-  await expect(d.page.locator('.today .tab')).toHaveCount(count+1)
+  await expect
+    .poll(() => d.guest('location.href').catch(() => undefined))
+    .toBe(d.url + 'next?open=' + encodeURIComponent(address))
+  await expect(d.page.locator('.today .tab')).toHaveCount(count + 1)
 })
+
+for (const mode of ['incognito', 'little'] as const) {
+  test(
+    mode + ' keeps typed mail out of the regular Profile when this browser is the default',
+    async ({ desktop: d }) => {
+      await d.skip()
+      const card = await site(d)
+      await enroll(d)
+      await card.getByRole('button', { name: 'Allow' }).click()
+      await installMail(d)
+      await d.app.evaluate(({ app }) => {
+        app.isDefaultProtocolClient = (scheme) => scheme === 'mailto'
+        app.getApplicationNameForProtocol = () => 'Arc Rebuilt'
+      })
+      const main = d.page
+      const next = d.app.waitForEvent('window')
+      await main.evaluate(({ mode, url }) => window.arc.request('openWindow', { mode, url }), {
+        mode,
+        url: d.url,
+      })
+      d.page = await next
+      await d.ready('Hotel de Russie')
+      const field = d.page.locator('.command input')
+      await d.guestKey('L', [primary])
+      await field.fill(message)
+      await expect(d.page.locator('.command').getByRole('option')).toContainText('Open App')
+      await field.press('Enter')
+      if (process.platform === 'darwin') {
+        await expect.poll(() => questions(d)).toMatchObject([{ message: 'Open Mail?', defaultId: 0 }])
+        await answerMail(d, 0)
+        await expect(field).toHaveValue(message)
+        await field.press('Enter')
+        await expect.poll(() => questions(d)).toHaveLength(2)
+        await answerMail(d, 1)
+        await expect.poll(() => applications(d)).toEqual([message])
+        await expect(field).toHaveCount(0)
+      } else {
+        await expect(d.page.locator('.toast')).toContainText('No app is set')
+        await expect(field).toHaveValue(message)
+        expect(await applications(d)).toEqual([])
+        expect(await questions(d)).toEqual([])
+        await field.press('Escape')
+      }
+      await d.ready('Hotel de Russie')
+      expect(await d.guest('location.href')).toBe(d.url)
+      expect(JSON.stringify(await d.snapshot())).not.toContain('hello@example.test')
+    },
+  )
+}

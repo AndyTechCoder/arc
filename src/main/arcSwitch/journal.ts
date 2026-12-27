@@ -87,6 +87,7 @@ export class SwitchTransaction {
     // An exact count check catches interrupted streams, not just failures
     // reported by the reader. A short copy never becomes an empty Profile.
     for (const p of report.profiles) {
+      if (!this.marker.profiles.includes(p.id)) throw new SwitchError('Invalid destination Profile.')
       if ((p.counts.history ?? 0) !== (this.visits.get(p.id) ?? 0))
         throw new SwitchError('Some visits were missing. The import has been rolled back.')
     }
@@ -122,6 +123,10 @@ export class SwitchTransaction {
           icons: collection.icons,
         })
       }
+      // Apply mutes before the Profile's first Session can start a worker.
+      // clearProfile removes them on rollback or Profile deletion.
+      const muted = profile.extensions.filter((item) => item.notificationsOff).map((item) => item.id)
+      if (muted.length) library.put('extension-notifications-' + profile.id, muted)
       const actions = profile.extensions.filter((item) => item.openPanel)
       if (actions.length)
         library.put(

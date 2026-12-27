@@ -10,6 +10,7 @@ import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionBookmarks } from './extensionBookmarks'
 import { contentControls, extensionBlock } from './extensionLimits'
 import { extensionFonts } from './extensionFonts'
+import { extensionNotifications } from './extensionNotifications'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
@@ -298,6 +299,12 @@ export async function extensions(
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  if (op === 'grantNotifications' || op === 'revokeNotifications') {
+    const controls = extensionNotifications(ses)
+    if (!id || !controls) throw Error('Extension notifications are unavailable.')
+    controls.change(id, op === 'grantNotifications')
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
   if (op === 'grantFontSettings' || op === 'revokeFontSettings') {
     const fonts = extensionFonts(ses)
     if (!id || !fonts) throw Error('Extension font settings are unavailable.')
@@ -434,6 +441,7 @@ export async function extensions(
       reconcileSearch(ctx, profileId, ses)
       changeExtensionPin(ctx, profileId, id, false)
       panelController(ses)?.forget(id)
+      extensionNotifications(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
       extensionHistory(ses)?.change(id, false, 'sessions')
@@ -496,6 +504,9 @@ export async function extensions(
           unpacked,
           historyAccess,
           topSitesAccess,
+          notificationAccess: ext.permissions?.includes('notifications')
+            ? extensionNotifications(ses)?.enabled(ext.id)
+            : undefined,
           sessionsAccess,
           fontSettingsAccess: declaredFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,

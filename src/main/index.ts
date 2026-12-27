@@ -109,7 +109,7 @@ function mainBrowser(spaceId?: string): WindowContext {
   return ctx
 }
 
-function confirmQuit() {
+function confirmQuit(relaunch: boolean) {
   // The introduction has no browsing windows to close. Documents and
   // transfers still get their independent checks in guardQuit.
   if (!workspace.data.onboarded || !workspace.data.settings.warnBeforeQuit) return true
@@ -130,15 +130,15 @@ function confirmQuit() {
     return (
       askApplicationSync(undefined, {
         type: 'question',
-        buttons: ['Cancel', 'Quit'],
+        buttons: ['Cancel', relaunch ? 'Relaunch' : 'Quit'],
         defaultId: 1,
         cancelId: 0,
-        message: 'Quit Arc?',
+        message: relaunch ? 'Relaunch Arc?' : 'Quit Arc?',
         detail: 'All open windows will close.',
       }) === 1
     )
   if (!ctx.window.isFocused()) ctx.window.focus()
-  return askSheet(ctx, { id: uid(), kind: 'quit' }).then((choice) => {
+  return askSheet(ctx, { id: uid(), kind: 'quit', relaunch }).then((choice) => {
     if (choice === 'suppress') {
       const [, patches] = produceWithPatches(workspace.data, (d) => {
         d.settings.warnBeforeQuit = false

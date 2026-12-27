@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { Cookie, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Cookie, ChevronsRight, LockKeyhole, ShieldCheck, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { execute } from '../browser/actions'
 import { patchWorkspace, useUI } from '../store'
 import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { editProfile, Group, Jump, Setting, Switch, type SectionProps } from './Rows'
-import { ThirdPartyCookies } from './ThirdPartyCookies'
+import { CookieLink, ThirdPartyCookies } from './ThirdPartyCookies'
 import { SecureDNS } from './SecureDNS'
 import { Permissions } from './Permissions'
 import { SettingsDialog } from './SettingsDialog'
@@ -33,6 +33,8 @@ function DoNotTrack({ profile }: SectionProps) {
     <>
       <Switch
         label={'Send a "Do Not Track" request with your browsing traffic'}
+        icon={ChevronsRight}
+        detail="Sites use their discretion when responding to this request"
         value={profile.doNotTrack === true}
         change={(enabled) => (enabled ? confirm(true) : set(false))}
       />
@@ -119,7 +121,15 @@ function SecureConnections({ profile }: SectionProps) {
 
 export function Privacy(props: SectionProps) {
   const { route, go } = props
-  if (route === 'cookies') return <ThirdPartyCookies {...props} />
+  if (route === 'cookies')
+    return (
+      <>
+        <ThirdPartyCookies />
+        <h3 className="ws-cookie-advanced">Advanced</h3>
+        <DoNotTrack key={props.profile.id} {...props} />
+        <Jump label="See all site data and permissions" action={() => go('content/all')} />
+      </>
+    )
   if (route === 'privacy')
     return (
       <>
@@ -130,12 +140,7 @@ export function Privacy(props: SectionProps) {
             detail="Delete history, cookies, cache, and more"
             action={() => go('clearBrowserData')}
           />
-          <Jump
-            icon={Cookie}
-            label="Third-party cookies"
-            detail="Control how embedded sites use cookies across websites"
-            action={() => go('cookies')}
-          />
+          <CookieLink {...props} />
           <Jump
             icon={Cookie}
             label="Cookies and site data"

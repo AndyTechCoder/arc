@@ -92,6 +92,8 @@ In **Details → Site permissions**, see what the enabled extensions in this Pro
 
 Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
 
+To silence a reminder extension for just one Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
+
 For an extension with the `fontSettings` permission, **Manage Extensions → Details → Allow font settings** lets it list your installed fonts and change the default type in new tabs. Under **Customize fonts**, you can follow the link back to its controls. Turning off access restores the defaults you saved in that Profile.
 
 If an extension offers a compatible search engine, open **Manage Extensions → Details → Use as default search engine**. Check the recipient and confirm for this Profile. Turn the switch off to return to your earlier choice and keep using the extension. Choosing a replacement engine under **Settings → Profiles** asks to turn off the whole extension for that Profile.
@@ -227,6 +229,8 @@ If the active page stops responding, **Wait** gives it time to recover. Return a
 To investigate a slow page, open **Help → Troubleshooting → Open Task Manager**. Search by tab name, Profile or process ID. Double-click a tab to return to it. Right-click the table to change columns. **End Task** stops the selected page processes and can discard unsaved work. The tabs stay in the sidebar. Select a stopped tab and click **Reload** to use it again. See [which tasks can be stopped](docs/reference.md#task-manager) and [how usage is measured](docs/privacy.md#task-manager).
 
 Type **Manage Search Settings** or **Manage Passwords** in the Command Bar. Both open in the current Profile. Under **More Settings → Your profile**, select the name to edit it, pick an avatar or jump to another Space that shares the Profile. Under **Autofill and passwords**, choose which right-click actions to offer for addresses, payment methods and logins. Opening a page leaves the [protected manager](docs/privacy.md#saved-passwords-and-cards) closed until you choose its button.
+
+To limit cookies shared across websites, visit `arc://settings/cookies`, choose **Block third-party cookies**, then click **Relaunch**. This control affects all Profiles on this computer.
 
 Open **Settings → Advanced → More Settings…** or type `arc://settings` in the Command Bar. Search for DNS, downloads, memory, site search or permissions. Under **Search engine → Manage search engines and site search** choose **Tab** or **Space or Tab** for site shortcuts. Try typing `youtube.com` in the Command Bar, then press the shortcut and type a query. To use a custom site for ordinary searches, choose **⋮ → Make default** next to its address. **Deactivate** keeps a shortcut in **Inactive shortcuts** until you activate it again. The default engine belongs to the Profile. **Site settings** applies to the current Profile. You can block requests for a permission by default and make exceptions for specific sites. **Use secure DNS** applies to all windows and starts with the system provider.
 
