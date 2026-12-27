@@ -55,8 +55,13 @@ import {
   receipt,
   thumbsUp,
   train,
+  logoRss,
+  logoGithub,
+  logoFigma,
+  search,
 } from 'ionicons/icons'
-import { symbolName, type SymbolName } from '../../shared/symbols'
+import { useEffect, useState } from 'react'
+import { macSymbolName, symbolName, type SymbolName } from '../../shared/symbols'
 
 // Only the icons referenced here are included in the renderer bundle.
 const svgIcons: Record<SymbolName, string> = {
@@ -116,6 +121,14 @@ const svgIcons: Record<SymbolName, string> = {
   receipt,
   thumbsUp,
   train,
+  rss: logoRss,
+  github: logoGithub,
+  figma: logoFigma,
+  search,
+  linear: `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <clipPath id="disc"><circle cx="12" cy="12" r="11"/></clipPath>
+    <path clip-path="url(#disc)" d="M0 0H24V24Z M0 2.2L21.8 24H18.8L0 5.2Z M0 7.4L16.6 24H13.6L0 10.4Z M0 12.6L11.4 24H0Z"/>
+  </svg>`,
 }
 const masks = new Map<SymbolName, string>()
 export function glyphImage(name: SymbolName) {
@@ -125,8 +138,46 @@ export function glyphImage(name: SymbolName) {
   }
   return masks.get(name)!
 }
+const systemMasks = new Map<string, { image?: string; pending?: Promise<string | undefined> }>()
+
+// Mount only for a named Mac symbol. Never put imported strings into a mask URL.
+// Multiple surfaces can ask for one icon in the same commit, including the dock,
+// sidebar header and a moving Space tile.
+export function MacMark({ name, size }: { name: string; size?: number }) {
+  const [mask, setMask] = useState(() => systemMasks.get(name)?.image)
+  useEffect(() => {
+    let entry = systemMasks.get(name)
+    if (!entry) {
+      if (systemMasks.size >= 128) systemMasks.delete(systemMasks.keys().next().value!)
+      const record = {
+        pending: window.arc.request('sidebarSymbol', 'symbol:sf:' + name).catch(() => undefined),
+      }
+      entry = record
+      systemMasks.set(name, entry)
+      void record.pending.then((image) => {
+        if (systemMasks.get(name) === record) systemMasks.set(name, { image })
+      })
+    }
+    let live = true
+    if (entry.pending) void entry.pending.then((image) => live && setMask(image))
+    else setMask(entry.image)
+    return () => {
+      live = false
+    }
+  }, [name])
+  return (
+    <span
+      className="symbol-mark"
+      data-mac-symbol={name}
+      aria-hidden
+      style={{ width: size, height: size, maskImage: 'url("' + (mask || glyphImage('ellipse')) + '")' }}
+    />
+  )
+}
 export function SymbolMark({ icon, size = 16 }: { icon?: string; size?: number }) {
   const name = symbolName(icon)
+  const mac = macSymbolName(icon)
+  if (mac) return <MacMark key={mac} name={mac} size={size} />
   if (!name) return <>{icon}</>
   return (
     <span

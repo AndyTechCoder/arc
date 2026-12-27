@@ -406,51 +406,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare Mail typography Profile resume and website icons on Retina
+      - name: Verify native Space symbols and measure the Gmail preview at Retina density
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_RETINA: '1'
         run: |
-          node <<'SAMPLE'
-          const fs = require('fs')
-          const file = 'tests/e2e/appPreview.spec.ts'
-          const src = fs.readFileSync(file, 'utf8')
-          const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
-          const probe = `    if (!info.repeatEachIndex) {
-            for(let trial=0;trial<12;trial++){
-            await card.evaluate((card,trial)=>{
-              const sheet=document.createElement('div')
-              sheet.id='mail-measurements'
-              sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
-              for(let i=0;i<36;i++){
-                const weight=[390,400,405,410,415,420][Math.floor(i/6)]
-                const shift=[-.01,-.005,0,.005,.01,.015][i%6]
-                const word=[-.25,-.2,-.15,-.1][trial%4]
-                const stroke=Math.max(0,.1-(weight-400)*.003)
-                const space = -(weight-400)*.00115+shift-.002-word*5/32
-                const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
-                const mark=cell.querySelector('.mail-leaf')! as HTMLElement
-                cell.style.fontWeight=String(weight)
-                cell.style.setProperty('-webkit-font-smoothing','auto')
-                mark.remove()
-                cell.style.setProperty('-webkit-text-stroke-width',stroke+'px')
-                cell.style.wordSpacing=word+'px'
-                cell.style.letterSpacing=space+'px'
-                cell.style.textIndent=[-.5,-.25,0][Math.floor(trial/4)]+'px'
-                cell.style.pointerEvents='none'
-                sheet.append(cell)
-              }
-              document.body.append(sheet)
-            },trial)
-            await p.screenshot({path:info.outputPath('mail-type-'+trial+'.png'),clip:{x:0,y:0,width:720,height:384}})
-            await p.evaluate(()=>document.getElementById('mail-measurements')?.remove())
-            }
-          }`
-          if(!src.includes(mark))throw Error('Missing capture point')
-          fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
-          SAMPLE
-          node_modules/.bin/playwright test appPreview.spec.ts favicon.spec.ts extensionIdle.spec.ts arcSwitch.spec.ts -g 'mail requires|signing back in|favicon.spec.ts|extensionIdle.spec.ts|during setup keeps' --repeat-each=2 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test appPreview.spec.ts little.spec.ts arcSwitch.spec.ts icons.spec.ts extensionDownloads.spec.ts -g 'mail requires|Tabs menu follows|signing back in|during setup keeps|pickers preserve|the folder picker|file icon' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

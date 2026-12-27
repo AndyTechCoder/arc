@@ -57,7 +57,10 @@ export const spaceSymbols = [
   'thumbsUp',
   'train',
 ] as const
-export type SymbolName = (typeof spaceSymbols)[number]
+// Arc stores these additional SidebarIconType cases on disk, even
+// though the desktop Space picker ends at train.
+export const sidebarSymbols = [...spaceSymbols, 'rss', 'github', 'linear', 'figma', 'search'] as const
+export type SymbolName = (typeof sidebarSymbols)[number]
 export const folderSymbols: SymbolName[] = [
   'star',
   'bookmark',
@@ -143,17 +146,33 @@ const fallback = [
   '🧾',
   '👍',
   '🚆',
-]
+  'RSS',
+  'GitHub',
+  'Linear',
+  'Figma',
+  '🔍',
+] as const satisfies { length: typeof sidebarSymbols.length }
 export function symbolName(icon?: string): SymbolName | undefined {
   if (!icon?.startsWith('symbol:')) return
   const key = icon.slice(7) as SymbolName
-  return spaceSymbols.includes(key) ? key : undefined
+  return sidebarSymbols.includes(key) ? key : undefined
+}
+// SidebarCustomIcon.symbol is a name, independent of the picker enum.
+// Use only the system symbol lookup, never a path, URL, selector or image
+// supplied by a sidebar. Keep the original value across different OS versions.
+export function macSymbolName(icon: unknown) {
+  if (typeof icon !== 'string' || icon.length > 106 || !icon.startsWith('symbol:sf:')) return
+  const name = icon.slice(10)
+  return /^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(name) ? name : undefined
 }
 export function textIcon(icon?: string) {
+  if (macSymbolName(icon)) return '●'
   const symbol = symbolName(icon)
-  return symbol ? fallback[spaceSymbols.indexOf(symbol)] : (icon ?? '')
+  return symbol ? fallback[sidebarSymbols.indexOf(symbol)] : (icon ?? '')
 }
 const names: Partial<Record<SymbolName, string>> = {
+  rss: 'RSS',
+  github: 'GitHub',
   flash: 'Lightning',
   medical: 'Asterisk',
   notifications: 'Bell',

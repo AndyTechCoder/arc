@@ -1,7 +1,9 @@
 import { nativeImage, type MenuItem, type NativeImage } from 'electron'
 import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
-import { symbolName } from '../shared/symbols'
+import { macSymbolName, symbolName } from '../shared/symbols'
+import { sidebarImage } from './systemSymbols'
+import { squareIcon } from './squareIcon'
 import { appKit } from './appKit'
 
 let symbols: Record<string, string> | undefined
@@ -11,15 +13,17 @@ export function spaceImage(icon?: string) {
   if (!icon) return
   const cached = images.get(icon)
   if (cached) return cached
-  const name = symbolName(icon)
-  let bytes: Buffer | undefined
-  if (name) {
+  const mac = macSymbolName(icon)
+  const source = mac && sidebarImage(icon)
+  let bytes = source ? squareIcon(source, 32)?.toPNG() : undefined
+  const name = symbolName(icon) ?? (mac ? 'ellipse' : undefined)
+  if (name && !bytes) {
     symbols ??= JSON.parse(readFileSync(join(__dirname, 'menu-symbols.json'), 'utf8')) as Record<
       string,
       string
     >
     if (symbols[name]) bytes = Buffer.from(symbols[name], 'base64')
-  } else {
+  } else if (!name) {
     bytes = appKit?.menuEmoji(icon)
   }
   if (!bytes?.length) return
