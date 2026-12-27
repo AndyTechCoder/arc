@@ -409,3 +409,83 @@ test('the theme pad uses the dots and wheel of the imported appearance and a cli
   await expect(p.locator('.theme-editor')).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].theme).toEqual(original)
 })
+
+test('a light Arc gradient keeps the second color and mixes both dots underneath the glass', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  const color = (red: number, blue: number) => ({
+    red,
+    green: 0,
+    blue,
+    alpha: 1,
+    colorSpace: 'extendedSRGB',
+  })
+  const gradient = (red: number, blue: number) =>
+    readArcTheme({
+      background: {
+        single: {
+          _0: {
+            isVibrant: true,
+            style: {
+              color: {
+                _0: {
+                  blendedGradient: {
+                    _0: {
+                      baseColors: [color(red, 0), color(0, blue)],
+                      overlayColors: [],
+                      modifiers: { intensityFactor: 0.8, noiseFactor: 0 },
+                      translucencyStyle: 'light',
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    })!
+  data.spaces[0].theme = gradient(1, 1)
+  data.spaces[1].theme = gradient(1.03, 1.08)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await expect(d.page.locator('.launch-light')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme.colors).toEqual(['#ff0000', '#0000ff'])
+  async function measure(name: string) {
+    const file = info.outputPath(name + '.png')
+    await d.snap(file)
+    const patches = await d.app.evaluate(({ nativeImage }, file) => {
+      const image = nativeImage.createFromPath(file)
+      const scale = image.getSize().width / 1024
+      function rgb(x: number, y: number) {
+        const strip = image.crop({
+          x: Math.round(x * scale),
+          y: Math.round(y * scale),
+          width: 2,
+          height: 2,
+        })
+        return Array.from<number>(strip.toBitmap().subarray(0, 3)).reverse()
+      }
+      return [rgb(103, 4), rgb(628, 4), rgb(1002, 4), rgb(1018, 588)]
+    }, file)
+    const [start, [red, green, blue], upperRight, end] = patches
+    const report = JSON.stringify(patches)
+    expect(start[0] - start[2], report).toBeGreaterThan(85)
+    expect(upperRight[2] - upperRight[0], report).toBeGreaterThan(70)
+    expect(end[2] - end[0], report).toBeGreaterThan(125)
+    // Halfway is 38% of the window diagonal. Subtract the neutral background
+    // so a live desktop and a fixed preview can use the same test.
+    expect(Math.abs((red + blue) / 2 - green - 43), report).toBeLessThan(9)
+    return patches
+  }
+  const ordinary = await measure('space-two-colors')
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  const extended = await measure('space-wide-colors')
+  // An endpoint clipped before compositing would lose the extra blue.
+  const contrast = ([r, , b]: number[]) => b - r
+  const difference = contrast(extended[3]) - contrast(ordinary[3])
+  expect(difference, JSON.stringify({ ordinary, extended })).toBeGreaterThan(5)
+})
