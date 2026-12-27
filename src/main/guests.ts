@@ -205,6 +205,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     }
   })
   guest.on('before-input-event', (event, input: Input) => {
+    dismissExtensionPopup(ctx.window, event, input)
     if (sheetActive(ctx)) {
       event.preventDefault()
       if (input.type === 'keyDown' && input.key === 'Escape') cancelSheet(ctx)
@@ -560,6 +561,7 @@ export function allowGuests(ctx: WindowContext) {
   observers.set(ctx, previewKeys(ctx))
   observeKeys(ctx, shell)
   shell.on('before-input-event', (event, input) => {
+    dismissExtensionPopup(ctx.window, event, input)
     if (input.type === 'keyDown' && (input.meta || input.control || input.alt) && !sheetActive(ctx))
       handleExtensionKey(ctx, event, input, keyStroke(input, mac))
   })

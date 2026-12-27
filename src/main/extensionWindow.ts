@@ -8,6 +8,7 @@ import {
 import { BrowserWindow, Menu, screen, webContents, type Session } from 'electron'
 import { accelerator, keyStroke } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
+import { sheetActive } from './sheets'
 import { panelController } from './extensionPanels'
 import { extensionPage } from '../shared/extensionPanel'
 import { extensionPosition } from '../shared/extensionActions'
@@ -72,12 +73,25 @@ function watchPopup(ctx: WindowContext, win: BrowserWindow, id: string, profileI
 export function dismissExtensionPopup(
   parent: Electron.BaseWindow,
   event: Electron.Event,
-  input: Electron.MouseInputEvent,
+  input: Electron.MouseInputEvent | Electron.Input,
 ) {
-  if (input.type !== 'mouseDown') return false
+  if (input.type !== 'mouseDown' && input.type !== 'keyDown') return false
   const popup = openPopups.get(parent)?.win
-  if (!popup || popup.isDestroyed() || !popup.isVisible() || popup.webContents.isDevToolsOpened())
+  if (!popup || popup.isDestroyed() || popup.webContents.isDevToolsOpened()) return false
+  // A slow subresource can hold the action open in an invisible
+  // window. Continuing in the browser cancels only the pending popup,
+  // leaving the first press and the page's text selection intact.
+  if (!popup.isVisible()) {
+    if (
+      input.type === 'mouseDown' ||
+      (input.type === 'keyDown' &&
+        !input.isAutoRepeat &&
+        !['Control', 'Meta', 'Shift', 'Alt'].includes(input.key))
+    )
+      popup.destroy()
     return false
+  }
+  if (input.type !== 'mouseDown') return false
   event.preventDefault()
   popup.destroy()
   if (!parent.isDestroyed() && parent.isVisible() && !parent.isFocused()) parent.focus()
@@ -237,6 +251,7 @@ async function presentExtension(
   wc.on('before-input-event', (_e, input) => {
     if (input.type === 'keyDown' && !input.isAutoRepeat && win.isFocused()) panel?.gesture(ctx, id)
   })
+  const pageAtOpen = ctx.state.activePageId
   const own = (value: URL | null) => extensionPage(id, value)
   if (popup) {
     if (process.platform === 'darwin') wc.on('page-title-updated', (e) => e.preventDefault())
@@ -362,7 +377,17 @@ async function presentExtension(
   try {
     await load()
     if (popup) await Promise.race([sized, new Promise((resolve) => setTimeout(resolve, 120))])
-    if (win.isDestroyed() || !own(URL.parse(wc.getURL())) || (canShow && !canShow())) {
+    if (
+      win.isDestroyed() ||
+      !own(URL.parse(wc.getURL())) ||
+      (popup &&
+        (pageAtOpen !== ctx.state.activePageId ||
+          sheetActive(ctx) ||
+          ctx.shieldPages ||
+          parent.isDestroyed() ||
+          parent.isMinimized() ||
+          !(canShow ? canShow() : parent.isFocused() || win.isFocused())))
+    ) {
       if (canShow) throw Error('The popup could not open in the active window.')
       return close()
     }

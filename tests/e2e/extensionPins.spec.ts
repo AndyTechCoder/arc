@@ -1,4 +1,5 @@
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
@@ -776,5 +777,71 @@ test('the extension action toggles its popup from the menu or its keyboard short
       })
     await expect.poll(() => popup.isClosed(), { message: via, timeout: 2500 }).toBe(true)
     await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+  }
+})
+
+test('a late extension popup cannot take focus after the user continues typing on the page', async ({
+  desktop: d,
+}) => {
+  let image: ServerResponse | undefined
+  const server = createServer((req, res) => {
+    if (req.url === '/map.png') image = res
+    else res.writeHead(404).end()
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = (server.address() as { port: number }).port
+    await d.skip()
+    const dir = join(d.profile, 'map')
+    await mkdir(dir)
+    await writeFile(
+      join(dir, 'manifest.json'),
+      JSON.stringify({
+        manifest_version: 3,
+        name: 'Delayed Map',
+        version: '1.0',
+        action: { default_popup: 'slow.html' },
+      }),
+    )
+    await writeFile(
+      join(dir, 'slow.html'),
+      '<h1>Loading</h1><img src="http://127.0.0.1:' + port + '/map.png">',
+    )
+    await add(d, [dir])
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const profile = (await d.snapshot()).profiles[0]
+    const [map] = await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+      profile.id,
+    )
+    const popups = () =>
+      d.app.evaluate(
+        ({ BrowserWindow }, id) =>
+          BrowserWindow.getAllWindows()
+            .filter((w) => w.webContents.getURL() === 'chrome-extension://' + id + '/slow.html')
+            .map((w) => w.isVisible()),
+        map.id,
+      )
+    for (const kind of ['mouse', 'keyboard']) {
+      const previous = image
+      await applicationAction(d, 'extension:' + map.id)
+      await expect.poll(() => !!image && image !== previous).toBe(true)
+      await expect.poll(popups).toEqual([false])
+      if (kind === 'mouse') {
+        await d.guestClick('input')
+        await expect.poll(() => d.guest('document.activeElement.tagName')).toBe('INPUT')
+        await d.guest("document.querySelector('input').setSelectionRange(3,3)")
+      } else {
+        await d.guestKey('Right')
+        await expect.poll(() => d.guest("document.querySelector('input').selectionStart")).toBe(4)
+      }
+      if (image && !image.destroyed) image.writeHead(204).end()
+      await expect.poll(popups, { timeout: 2700 }).toEqual([])
+      await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+    }
+  } finally {
+    server.close()
+    server.closeAllConnections()
   }
 })
