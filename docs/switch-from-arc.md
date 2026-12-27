@@ -63,6 +63,10 @@ You can cancel while the switch is copying. The existing sidebar stays available
 
 The preview takes Spaces and Favorites from the main sidebar. It excludes containers marked Incognito, standalone or Little Arc from the regular sidebar, even if the main copy is damaged. In that case, look for a dated backup in **Sidebar version**. Check the names and counts before copying.
 
+**Little Arc windows** appears separately when the current sidebar and window records agree on a saved web page and its Profile. Check it to keep those pages without opening any sites. This choice works even with **Archived tabs** off. After switching, choose a Space in the imported Profile, open **Library → Archived Tabs** and choose **Filter → Little Arc**. Right-click a title and choose **Restore in Little Arc**.
+
+This recovers the saved page, including its mute setting. It skips browser popups, Peek, private windows and uncertain matches. It does not resume a running document, a form or an authenticated session. Older backups and Markdown exports have no matching current window records.
+
 ### If Arc no longer opens
 
 Keep the original folder intact. Version 0.6.0 and later recognize dated sidebar copies such as `StorableSidebar.2026-12-18-11-40-17-221.json` in the top level of the selected folder. The date comes from the file name. If the current sidebar is unreadable, the preview tries up to five recent copies within a combined 96 MB and then looks for `Arc Data Export.md`. A named backup supplies the Spaces and tabs. Other data comes from the selected Arc folder.

@@ -4,7 +4,16 @@ import { fileHint, localFile } from './localFile'
 import { optionsId, extensionDocumentId, packageId } from './extensionOptions'
 import { webUIEntry } from './webUI'
 import { getDomain } from 'tldts'
-import type { Bookmark, Profile, Route, SearchEngine, SiteSearch, Workspace } from './types'
+import type {
+  ArchiveEntry,
+  ArchiveFolder,
+  Bookmark,
+  Profile,
+  Route,
+  SearchEngine,
+  SiteSearch,
+  Workspace,
+} from './types'
 
 export const ENGINES: Record<SearchEngine, string> = {
   Google: 'https://www.google.com/search?q=%s',
@@ -335,6 +344,17 @@ export function linkDestination(
       : null
   }
   return { target: match?.target ?? (littleArc ? 'little' : (defaultSpace ?? 'current')) }
+}
+
+// A direct return to Little Arc is available only for one web page
+// originally associated with a Little Arc window.
+export function littleArchivePage(entry: ArchiveEntry | ArchiveFolder) {
+  return (
+    'tab' in entry &&
+    entry.reason === 'little' &&
+    entry.tab.pages.length === 1 &&
+    !!webURL(entry.tab.pages[0].url)
+  )
 }
 
 // Restoring a page can revive a local back stack. Only honor a Little

@@ -58,7 +58,7 @@ function dataRows(source: unknown) {
 // In the contents format focusedContentID belongs to a window, not the
 // sidebar. Translate through that same window's map. Older snapshots have
 // a sidebar reference directly in focusedContentID instead.
-function activeItem(row: Dict) {
+export function activeItem(row: Dict) {
   const direct = name(
     row.focusedItemID ?? row.focusedSidebarItemID ?? row.activeItemID ?? row.focusedTabID,
   )

@@ -17,6 +17,9 @@ import {
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
+  addLittlePages,
+  littleSnapshot,
+  business,
   addLocalAddressBook,
   addDocumentFixture,
   addArchivedDocuments,
@@ -3167,4 +3170,87 @@ test('a team-only GitHub Live Folder keeps its filters and waits for a verified 
   await expect
     .poll(requests)
     .toEqual(['is:pr is:open team-review-requested:sample-org/design repo:sample-org/demo'])
+})
+
+test('open Little Arc pages stay offline through the switch and restore muted in their original Profile', async ({
+  desktop: d,
+}, info) => {
+  const requests: string[] = []
+  const server = createServer((req, res) => {
+    requests.push(req.url ?? '')
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<title>Concert schedule</title><p>Opening night</p>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await d.skip()
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const address = base + '/tickets'
+    const root = join(d.profile, 'Live Little Arc')
+    writeArcFolder(root)
+    addLittlePages(root, [
+      littleSnapshot('Concert', address, business),
+      littleSnapshot('Home', base + '/morning'),
+    ])
+    await folderPicker(d, root)
+    await applicationAction(d, 'switchArc')
+    await button(d, 'Choose Arc Folder…').click()
+    await button(d, 'Continue').click()
+    const dialog = modal(d)
+    const windows = dialog.getByRole('checkbox', { name: /Little Arc windows/ })
+    await expect(windows).not.toBeChecked()
+    await expect(dialog).not.toContainText('Little Concert')
+    await dialog.getByRole('checkbox', { name: /Archived tabs/ }).uncheck()
+    await windows.check()
+    await d.snap(info.outputPath('little-pages-review.png'))
+    await button(d, 'Start Switch').click()
+    await expect(dialog.getByText('Restore in Little Arc')).toBeVisible()
+    await button(d, 'Done').click()
+    await d.restart()
+    const data = await d.snapshot()
+    const studio = data.profiles.find((p) => p.name === 'Studio')!
+    expect(data.archive).toHaveLength(2)
+    const entry = data.archive.find((row) => row.profileId === studio.id)!
+    expect(entry.tab.pages[0].url).toBe(address)
+    const p = d.page
+    const by = (name: string) => p.getByRole('button', { name, exact: true })
+    await by('Switch to Fieldwork').click()
+    await expect(p.locator('.space-name')).toHaveText('Fieldwork')
+    expect(await p.evaluate((id) => window.arc.request('restoreLittle', id), entry.id)).toBeNull()
+    await by('Switch to Client work').click()
+    await expect(p.locator('.space-name')).toHaveText('Client work')
+    await by('Library').click()
+    await by('Archived Tabs').click()
+    await by('Filter').click()
+    await by('Little Arc').click()
+    const rows = p.locator('.library-row')
+    await expect(rows).toHaveCount(1)
+    await expect(rows).toContainText('Little Concert')
+    expect(requests).toEqual([])
+    const next = d.app.waitForEvent('window')
+    await pick(d, rows.first(), ['Restore in Little Arc'])
+    d.page = await next
+    await d.ready('Concert schedule')
+    const boot = await d.page.evaluate(() => window.arc.request('bootstrap', undefined))
+    expect(boot.options).toMatchObject({ mode: 'little', profileId: studio.id })
+    expect(boot.restoredPageId).toBe(entry.tab.pages[0].id)
+    await expect
+      .poll(() =>
+        d.app.evaluate(
+          ({ webContents }, url) =>
+            webContents
+              .getAllWebContents()
+              .find((w) => w.getURL() === url)
+              ?.isAudioMuted(),
+          address,
+        ),
+      )
+      .toBe(true)
+    expect(requests.filter((path) => path === '/tickets')).toHaveLength(1)
+    expect(requests).not.toContain('/morning')
+    expect((await d.snapshot()).archive.map((row) => row.tab.pages[0].url)).toEqual([base + '/morning'])
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })

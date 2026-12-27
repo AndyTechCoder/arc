@@ -277,6 +277,7 @@ export function serveIPC(
         ...ctx.store.snapshot(),
         options: ctx.options,
         restoredPageId: ctx.restoredLittle?.pageId,
+        restoredMuted: ctx.restoredLittle?.muted,
         initialChildId: ctx.initialChildId,
         layout: ctx.state.layout,
         selected: ctx.state.selected,

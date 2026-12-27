@@ -14,7 +14,7 @@ import {
 } from '../shared/standalone'
 import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
 import { localFile } from '../shared/localFile'
-import { documentURL, internalURL, restoreInLittle } from '../shared/urls'
+import { documentURL, internalURL, littleArchivePage, restoreInLittle } from '../shared/urls'
 import { archivePatches, readArchive } from '../shared/archivePatches'
 import { canMovePage, stagePages } from './ownership'
 import { broadcast, send, windows, type WindowContext } from './windows'
@@ -37,7 +37,7 @@ export function restoreLittle(source: WindowContext, id: string, open: Open) {
     entry.profileId !== space.profileId ||
     entry.tab.pages.length !== 1 ||
     findPage(store.data, page.id) ||
-    !restoreInLittle(store.data, page.url, space.profileId)
+    (!littleArchivePage(entry) && !restoreInLittle(store.data, page.url, space.profileId))
   )
     return null
 
@@ -53,7 +53,7 @@ export function restoreLittle(source: WindowContext, id: string, open: Open) {
     target.window.destroy()
     return null
   }
-  target.restoredLittle = { pageId: page.id, source: source.window.webContents.id }
+  target.restoredLittle = { pageId: page.id, muted: page.muted, source: source.window.webContents.id }
   // The new renderer has not bootstrapped yet and will read the new snapshot.
   broadcast(store, 'patch', { revision: store.revision, patches }, target)
   return target.window.webContents.id

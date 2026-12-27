@@ -31,6 +31,8 @@ import {
   business,
   original,
   addLocalFileLinks,
+  addLittlePages,
+  littleSnapshot,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -3440,4 +3442,74 @@ test('only global regular windows supply selected tabs, dates and layout on swit
   assert.equal(layout.id, 'main')
   assert.equal(layout.count, 1)
   assert.equal(readLayout({ windows: windows.slice(0, 4) }).count, 0)
+})
+
+test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  addLittlePages(root, [
+    littleSnapshot('one', url + 'one'),
+    littleSnapshot('two', url + 'two', business),
+    littleSnapshot('unsafe', 'file:///tmp/Draft'),
+    littleSnapshot('userpass', 'https://user:test@journal.example/title'),
+  ])
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.layout.windows.length, 1)
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.littlePages),
+    [1, 1],
+  )
+  assert.equal(plan.preview.defaults.includes('littlePages'), false)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Little (one|two)|Draft|userpass/)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: [],
+    reopen: false,
+  }
+  const off = prepareSwitch(plan, choice)
+  assert.deepEqual(off.data.archive, [])
+  assert.deepEqual(
+    off.data.spaces.map((s) => s.name),
+    ['Fieldwork', 'Client work', 'Reading'],
+  )
+  const picked = prepareSwitch(plan, {
+    ...choice,
+    profiles: [choice.profiles[1]],
+    categories: ['littlePages'],
+  })
+  assert.equal(picked.report.counts.littlePages, 1)
+  assert.equal(picked.report.counts.archive, undefined)
+  assert.equal(picked.data.archive.length, 1)
+  const [entry] = picked.data.archive
+  assert.equal(entry.tab.pages[0].url, url + 'two')
+  assert.equal(entry.tab.pages[0].muted, true)
+  assert.equal(entry.reason, 'little')
+  assert.equal(entry.profileId, choice.profiles[1])
+  assert.equal(entry.from.spaceId, picked.data.spaces[0].id)
+  assert.equal(entry.when, base + 73000)
+  assert.equal(picked.data.spaces[0].activeId, null)
+  const both = prepareSwitch(plan, { ...choice, categories: ['littlePages', 'archive'] })
+  assert.equal(both.report.counts.littlePages, 2)
+  assert.equal(both.data.archive.filter((entry) => entry.reason === 'little').length, 2)
+  assert.ok(both.report.counts.archive)
+  assert.deepEqual(
+    both.data.archive.map((e) => e.when),
+    both.data.archive.map((e) => e.when).sort((a, b) => b - a),
+  )
+  new SwitchTransaction(home, store, lib, picked).finish()
+  const live = new WorkspaceStore(home)
+  assert.deepEqual(live.data.archive, JSON.parse(JSON.stringify(picked.data.archive)))
+  assert.deepEqual(hash(), before)
+  assert.equal(
+    readSource({
+      root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      backupSidebar: join(root, 'StorableSidebar.json'),
+    }).preview.profiles.some((p) => p.counts.littlePages),
+    false,
+  )
 })

@@ -2472,3 +2472,9 @@ The [settings test](../tests/e2e/settings.spec.ts) checks the frames, keyboard l
 ### 0.51.0 · Matching the active split pane
 
 The window data type in Arc 1.178.2 includes a `windowContentsState` field. [The layout reader](../src/main/arcSwitch/layout.ts) recognizes this spelling as well as `contents`. It resolves the focused content through the same window’s sidebar item map. The tests cover a missing pane, a repeated mapping and a private record. The field name alone does not establish which spelling every release writes.
+
+### 0.52.0 · Recovering open Little Arc pages
+
+[An Arc 1.174.2 sidebar example](https://github.com/crabrowser/cra/issues/749) includes a temporary Space with a single unpinned section and no children. [Window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#little-arc-24-oct-night--cras-little-windows) show the associated Profile, entry point and session. In Arc 1.178.2 the Little Browser container tag carries a window identifier. This is separate from the closed Little Arc entries described in [Arc’s release notes](https://resources.arc.net/hc/en-us/articles/20498293324823).
+
+The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current files using the explicit window key, Profile, focused Space and child under the unpinned section. A mapped focus must resolve in that window. Empty, private, ambiguous and modal records supply no page. The opt-in Archive destination is a local recovery choice. The complete pair is modeled in [synthetic fixtures](../tests/arcSwitch.ts). [The browser test](../tests/e2e/arcSwitch.spec.ts) counts requests to a local site and tries the other Profile first.

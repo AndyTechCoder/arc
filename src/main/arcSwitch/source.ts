@@ -1,6 +1,6 @@
 import type { SwitchProfile, SwitchProgress, SwitchPreview, SwitchCounts } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
-import { dict, records, string, unwrap } from '../../shared/arcFormat'
+import { dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
@@ -26,6 +26,7 @@ import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
 import { readMembershipCard } from './membership'
 import { readDeviceChoices } from './device'
+import { readLittlePages } from './littlePages'
 import { calendarPins } from './calendars'
 import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
@@ -70,7 +71,12 @@ function savedSidebar(path: string) {
     throw new SwitchError('Choose a readable Arc sidebar JSON backup under 96 MB.')
   }
 }
-function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, string>, where: Location) {
+function sidebarInput(
+  files: SourceFolder,
+  profileNames: ReadonlyMap<string, string>,
+  where: Location,
+  windows: Dict,
+) {
   const { backupSidebar: backup, preferredSidebar: requested } = where
   const versions = backup ? [] : sidebarVersions(files)
   if (requested && !versions.some((v) => v.name === requested))
@@ -93,6 +99,7 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
     return plan
   }
   let sidebarFile: string | undefined
+  let little: ReturnType<typeof readLittlePages> | undefined
   let result: Plan | undefined, alternative: Plan | undefined
   if (backup) {
     if (/\.(?:md|markdown)$/i.test(backup)) alternative = savedExport(backup)
@@ -108,7 +115,14 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
     if (!requested || requested === currentSidebar) {
       const raw = files.json([currentSidebar], 96 * MB)
       result = files.optional('Arc sidebar', () => parse(raw))
-      if (result) sidebarFile = currentSidebar
+      if (result) {
+        sidebarFile = currentSidebar
+        // Pair only current records. Backups and exports can reuse an
+        // identifier that now refers to a different Profile or page.
+        little = files.optional('Little Arc pages', () =>
+          readLittlePages(dict(raw.sidebar ?? raw), windows),
+        )
+      }
     }
     // A readable current sidebar wins even when a dated copy has more
     // tabs. Limit automatic fallback so a directory full of broken
@@ -170,6 +184,7 @@ function sidebarInput(files: SourceFolder, profileNames: ReadonlyMap<string, str
   return {
     plan,
     times,
+    little,
     sidebarSource,
     sidebarFile,
     versions:
@@ -215,7 +230,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   for (const directory of new Set([...names.keys(), ...arc.keys()]))
     if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
-  const { plan, times, sidebarSource, sidebarFile, versions } = sidebarInput(files, available, where)
+  const windowSource = files.json(['StorableWindows.json'])
+  const { plan, times, little, sidebarSource, sidebarFile, versions } = sidebarInput(
+    files,
+    available,
+    where,
+    windowSource,
+  )
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
@@ -226,7 +247,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // file or deliberately empty list must not revive obsolete settings.
     files.path([developerFile]) ? files.json([developerFile]) : { enabledHosts: prefs.developerHosts },
   )
-  const layout = readLayout(files.json(['StorableWindows.json']))
+  const layout = readLayout(windowSource)
   // A dated recovery or export can refer to an older generation of the same item.
   const bindings =
     sidebarSource || !layout.windows.length
@@ -406,6 +427,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const choices = ranking?.choices ?? []
     const actions = ranking?.actions ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
+    const littlePages = little?.get(directory) ?? []
     const calendar = calendars?.get(directory)
     const savedPulls = pulls?.get(directory)
     const favorites = spaces[0].favorites.length
@@ -444,6 +466,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         commands: choices.length,
         actionUsage: actions.length,
         switches: switches.size,
+        ...(littlePages.length && { littlePages: littlePages.length }),
         ...(calendar && { calendars: calendar.size }),
         ...(savedPulls && { pulls: savedPulls.size }),
         history: history?.preview.visits ?? 0,
@@ -469,6 +492,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       choices,
       actions,
       switches,
+      littlePages,
       calendar,
       savedPulls,
       profile,
@@ -494,6 +518,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'card' ||
     k === 'previews' ||
     k === 'pulls' ||
+    k === 'littlePages' ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
       : [k],

@@ -1,4 +1,5 @@
 import { readArchive } from '../../shared/archivePatches'
+import { littleArchivePage } from '../../shared/urls'
 import { SymbolMark } from '../common/SymbolMark'
 import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
@@ -140,10 +141,12 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
     const answer = await request('menu', {
       items: [
         { id: 'restore', label: 'Restore' },
+        ...(littleArchivePage(entry) ? [{ id: 'little', label: 'Restore in Little Arc' }] : []),
         { id: 'remove', label: 'Delete' },
       ],
     })
     if (answer === 'restore') restoreEntry(entry.id)
+    if (answer === 'little') restoreEntry(entry.id, 'little')
     if (answer === 'remove') remove(entry)
   }
   if (!items.length) return <EmptyArchive query={query} />

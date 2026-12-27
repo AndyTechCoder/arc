@@ -809,6 +809,12 @@ function Receipt({
         <div>Before switching, Arc Rebuilt saved a sidebar backup. Find it in Help → Restore Data.</div>
       </details>
       <Notes summary="Things to check" items={report.skipped} />
+      {!!report.counts.littlePages && (
+        <p className="switch-fine">
+          To reopen a Little Arc page, go to Library → Archived Tabs in its Profile. Filter by Little
+          Arc, right-click a page and choose <strong>Restore in Little Arc</strong>.
+        </p>
+      )}
       {report.pausedSync && (
         <p className="switch-fine">
           Sidebar sync was paused on this Mac. Review the copy before resuming in Settings → Account.

@@ -32,6 +32,11 @@ export const switchCategories = [
     'Restore linked visits for matching tabs. Page contents and forms stay behind.',
   ],
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
+  [
+    'littlePages',
+    'Little Arc windows',
+    'Save the last page of each matched window in its Profile’s archive. Reopen pages individually from the Library.',
+  ],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   [
     'actionUsage',
