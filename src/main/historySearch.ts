@@ -40,7 +40,9 @@ export function historySearch(
       SELECT hits.url, substr(log.title,1,512) AS title,hits.lastVisit,hits.visits
       FROM (
         SELECT url,max(visited) AS lastVisit,count(*) AS visits
-        FROM visitTypes WHERE profile=? AND url>=? AND url<? AND kind IN (9,10) AND length(url)<=8192
+        FROM visitTypes t WHERE profile=? AND url>=? AND url<? AND kind IN (9,10) AND length(url)<=8192
+          AND NOT EXISTS (SELECT 1 FROM visitFailures f
+            WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
         GROUP BY url ORDER BY lastVisit DESC LIMIT 2048
       ) hits JOIN visitLog log ON log.profile=? AND log.url=hits.url AND log.visited=hits.lastVisit
       ORDER BY hits.lastVisit DESC
@@ -58,15 +60,20 @@ export function historySearch(
     ? `,(SELECT count(*) FROM visitTypes t
         WHERE t.profile=${owner}.profile AND t.url=${owner}.url AND t.kind=1) typedCount`
     : ''
+  // A URL becomes eligible after its first successful top-level visit.
+  // Keep the sparse failure check after text matching and before LIMIT,
+  // so a run of broken links cannot crowd out working suggestions.
+  const visible = `AND ${owner}.visits > coalesce((SELECT sum(f.weight) FROM visitFailures f
+    WHERE f.profile=${owner}.profile AND f.url=${owner}.url),0)`
   // CROSS JOIN keeps the folded keys on the outside of the loop. SQLite
   // only reads the matching titles and icons and can stop at the limit.
   const sql = unicode
     ? `SELECT h.url,h.title,h.favicon,h.lastVisit,h.visits${typed} FROM historyWords w CROSS JOIN history h
         ON h.profile=w.profile AND h.url=w.url
-      WHERE w.profile=? ${conditions}
+      WHERE w.profile=? ${conditions} ${visible}
       ORDER BY ${ranked ? 'w.score' : 'h.lastVisit'} DESC LIMIT ? OFFSET ?`
     : `SELECT url,title,favicon,lastVisit,visits${typed} FROM history
-      WHERE profile=? ${conditions}
+      WHERE profile=? ${conditions} ${visible}
       ORDER BY ${ranked ? rank : 'lastVisit'} DESC LIMIT ? OFFSET ?`
   return db
     .prepare(sql)

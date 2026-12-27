@@ -1,4 +1,4 @@
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 import { optInMax } from './max'
 
@@ -393,4 +393,28 @@ test('changing a Site Search in another window keeps its draft private and avail
   await expect(field).toHaveValue('')
   await field.press(mod + '+z')
   await expect(field).toHaveValue('')
+})
+
+test('editing a configured search URL keeps its full address in the history list after Backspace', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await create(d)
+  const url = d.url + '?q=test'
+  await d.open(url)
+  await d.ready('A postcard from Rome')
+  await d.guestKey('L', [primary])
+  const field = p.locator('.command input')
+  await expect(field).toHaveValue(url)
+  await field.press('ArrowRight')
+  await field.press('Backspace')
+  await expect(field).toHaveValue(url.slice(0, -1))
+  const row = p.getByRole('option').filter({ hasText: 'A postcard from Rome' })
+  await expect(row).toContainText('?q=test')
+  await expect(row.locator('.history-clock')).toBeVisible()
+  await expect(field).toHaveValue(url.slice(0, -1))
+  await row.click()
+  await expect(field).toHaveCount(0)
+  await expect.poll(() => d.guest('location.href')).toBe(url)
 })

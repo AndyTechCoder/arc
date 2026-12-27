@@ -22,7 +22,7 @@ try {
       const next = rows.next()
       if (next.done) break
       batch.push(next.value)
-      sites.add(next.value)
+      if (!next.value.failed) sites.add(next.value)
       chars += next.value.url.length + next.value.title.length
     }
     remaining -= batch.length

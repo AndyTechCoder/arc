@@ -68,3 +68,14 @@ test('daily frequency and recency favor repeat visits over bursts and limit the 
   db.removeHistory(profile, undefined, current - 90 * day)
   assert.deepEqual(await db.queryTopSites(profile), [])
 })
+
+test('failed typed pages and bookmarked sites do not create or promote a site', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  db.visit(profile, page, true, current - 3, 'typed', true)
+  db.visit(profile, page, true, current - 2, 'auto_bookmark', true)
+  assert.deepEqual(await db.queryTopSites(profile), [])
+  db.visit(profile, page, true, current - 1, 'typed')
+  db.visit(profile, { url: page.url + '?missing', title: 'Error' }, true, current, 'typed', true)
+  assert.deepEqual(await db.queryTopSites(profile), [page])
+})

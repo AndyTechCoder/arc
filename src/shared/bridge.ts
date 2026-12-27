@@ -458,7 +458,13 @@ export interface Requests {
     HistoryEntry[],
   ]
   visit: [
-    { profileId: ID; page: Bookmark; count: boolean; transition?: import('./historyImport').VisitKind },
+    {
+      profileId: ID
+      page: Bookmark
+      count: boolean
+      transition?: import('./historyImport').VisitKind
+      failed?: boolean
+    },
     void,
   ]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]

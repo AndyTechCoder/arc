@@ -46,6 +46,7 @@ class NativePage {
   begin?: () => void
   private claimTimer?: NodeJS.Timeout
   private failure?: Pick<PageUpdate, 'name' | 'data'>
+  private httpResponseCode = -1
   last?: PageLocation
   underlay = false
   layer?: WebFrameMain
@@ -157,13 +158,14 @@ class NativePage {
         isInPlace: e.isSameDocument,
       })
     })
-    g.on('did-navigate', (_, url) => {
+    g.on('did-navigate', (_, url, httpResponseCode) => {
+      this.httpResponseCode = httpResponseCode
       this.documentVersion++
       this.ready = false
       this.info.clear()
       this.style = undefined
       this.script = ''
-      this.notify('did-navigate', { url, isMainFrame: true })
+      this.notify('did-navigate', { url, httpResponseCode, isMainFrame: true })
     })
     g.on('did-navigate-in-page', (_, url, isMainFrame) =>
       this.notify('did-navigate-in-page', { url, isMainFrame }),
@@ -228,7 +230,12 @@ class NativePage {
       const g = this.guest
       // A failed navigation has a browser entry, but no successful visit.
       // Replaying did-navigate would replace the last good title on handoff.
-      if (!this.failure) this.notify('did-navigate', { url: g.getURL(), isMainFrame: true })
+      if (!this.failure)
+        this.notify('did-navigate', {
+          url: g.getURL(),
+          httpResponseCode: this.httpResponseCode,
+          isMainFrame: true,
+        })
       if (this.ready) this.notify('dom-ready')
       for (const [channel, value] of this.info)
         this.notify('ipc-message', { channel, args: [value] }, false)

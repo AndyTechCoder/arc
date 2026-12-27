@@ -99,6 +99,10 @@ test('rejects symlinks, active write-ahead logs, views and generated columns wit
       `DROP VIEW urls; CREATE TABLE urls(id INTEGER PRIMARY KEY,url TEXT,title TEXT GENERATED ALWAYS AS ('title'),hidden INTEGER)`,
     )
     reject(path)
+    file.exec(
+      'DROP TABLE urls; CREATE TABLE urls(id INTEGER PRIMARY KEY DESC,url TEXT,title TEXT,hidden INTEGER)',
+    )
+    reject(path)
     file.exec('DROP TABLE urls; ALTER TABLE saved RENAME TO urls;')
   } finally {
     file.close()
@@ -194,4 +198,58 @@ test('a bulk update coalesces one day without losing out-of-order visits, retrie
   assert.equal(db.visits.merge('a', rows), 1)
   assert.equal(db.history('a', 'gardens')[0].title, 'Newest')
   assert.equal(typed(), 1)
+})
+
+test('the switch keeps unannotated visits but ignores 404s and remembers URLs that only returned errors', (t) => {
+  const { path } = fixture(t)
+  const source = new DatabaseSync(path)
+  source.exec(`
+    CREATE TABLE context_annotations(visit_id INTEGER PRIMARY KEY, response_code INTEGER, unrelated TEXT);
+    INSERT INTO context_annotations VALUES(3,404,'private'),(5,503,'private'),(6,403,'private');
+  `)
+  source.close()
+  const before = readFileSync(path)
+  const info = readHistorySource(path)
+  assert.equal(info.preview.visits, 3)
+  assert.equal(info.visitTitle(garden, last), undefined)
+  const rows = [...info.rows()]
+  assert.deepEqual(
+    rows.map(({ time, failed }) => [time, failed]),
+    [
+      [base, undefined],
+      [base + 20, true],
+      [base + 40, true],
+    ],
+  )
+  assert.equal(JSON.stringify(rows).includes('private'), false)
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  assert.equal(db.visits.merge('main', rows), 3)
+  assert.equal(db.visits.merge('main', rows), 0)
+  assert.deepEqual(
+    db.history('main').map(({ url }) => url),
+    [garden],
+  )
+  assert.equal(db.visits.list({ profileId: 'main' }).total, 2)
+  assert.deepEqual(readFileSync(path), before)
+})
+
+test('old and nonstandard annotation tables cannot trigger broad joins or generated fields', (t) => {
+  const { path } = fixture(t)
+  const db = new DatabaseSync(path)
+  t.after(() => db.close())
+  for (const definition of [
+    'visit_id INTEGER PRIMARY KEY, tab_id INTEGER',
+    'visit_id INTEGER, response_code INTEGER',
+    'visit_id INTEGER PRIMARY KEY, response_code INTEGER GENERATED ALWAYS AS (404)',
+    'visit_id INTEGER PRIMARY KEY DESC, response_code INTEGER',
+    'visit_id INTEGER, response_code INTEGER, x INTEGER, PRIMARY KEY(visit_id,x)',
+  ]) {
+    db.exec(
+      'DROP TABLE IF EXISTS context_annotations; CREATE TABLE context_annotations(' +
+        definition +
+        '); INSERT INTO context_annotations(visit_id) VALUES(3)',
+    )
+    assert.equal(readHistorySource(path).preview.visits, 4, definition)
+  }
 })

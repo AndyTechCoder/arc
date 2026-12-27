@@ -69,12 +69,16 @@ function logVisit(id: ID, count: boolean, transition?: import('../../shared/hist
   const s = get()
   const page = pageById(s, id)
   const runtime = s.awake[id]
-  if (page && runtime && webURL(page.url) && !runtime.error) {
+  // A 404 is absent from both History and chrome.history. Ignore later
+  // title and icon callbacks too, even if an earlier visit succeeded.
+  if (page && runtime && webURL(page.url) && !runtime.error && runtime.httpResponseCode !== 404) {
+    const status = runtime.httpResponseCode ?? -1
     void request('visit', {
       profileId: runtime.profileId,
       page: bookmark(page),
       count,
       transition,
+      failed: status >= 400 && status < 600,
     }).catch(notifyError)
   }
 }
@@ -226,6 +230,11 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
           }
         })
       change(id, (r) => {
+        // Electron 45 forwards the response on both webview and
+        // WebContents. Its webview event type only declares the URL.
+        r.httpResponseCode = (
+          e as Electron.DidNavigateEvent & { httpResponseCode?: number }
+        ).httpResponseCode
         delete r.language
         delete r.media
         delete r.mediaStarted
