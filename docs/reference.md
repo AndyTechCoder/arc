@@ -2196,3 +2196,55 @@ The [geometry tests](../tests/unit/picture.test.ts) exercise all four corners, p
 ### 0.46.0 · Clear Archive by Profile
 
 The [deleted Space case](https://github.com/crabrowser/cra/issues/2811) prompted a check across Profiles. Each archive entry records its own Profile. The clear confirmation and the Library already used it, but the Command Bar and menu bar tested whether there was anything archived anywhere. The [archive test](../tests/e2e/archiveActions.spec.ts) deletes a Space, checks the command is unavailable in a different Profile, then clears the archived tab in a surviving Space of its original Profile. Archived folders count even when empty.
+
+### 0.46.0 · Browser sign-in sheets
+
+[Arc’s HTTP sign-in box](https://github.com/crabrowser/cra/issues/2492) appears during navigation, before there’s a page with a form. [Electron’s login handler](https://github.com/electron/electron/blob/v45.8.2/shell/browser/login_handler.cc) reports a navigation flag and a separate main frame flag. An iframe can set the first one. Arc Rebuilt requires both and compares the host, port and full URL to the pending navigation, including redirects.
+
+Sign-in is manual for Basic and Digest on HTTPS or loopback. The sheet shows the actual origin. Saved passwords and imports stay out of this dialog. The [browser checks](../tests/e2e/httpAuth.spec.ts) sign in to a local fixture, exercise a retry, refuse an image and a frame, replace a Digest navigation with an unfinished draft, and check that clearing the Profile’s site data signs out.
+
+### 0.46.0 · Retina measurements in the Create menu
+
+At twice the logical resolution, the [original menu](https://github.com/crabrowser/cra/issues/2279) has 68 pt of visible type in **New Space**, starting 51 pt from the left. The shortcut for **New Easel** spans 34 pt and ends 21 pt from the right. To compare weight, sum each pixel’s contrast with the surrounding paper as a fraction of the brightest stroke and divide by four. The reference measures 279 square points for **New Space**. The [Mac capture](../tests/e2e/dock.spec.ts) measures 279.2. **New Folder** measures 275.5 and 277.4 respectively. These comparisons use the same display scale. Apparent stroke weight varies with the system font and display.
+
+The menu grows to accommodate a longer shortcut. A test assigns ⌃⌥⇧⌘F12 to **New Folder** and checks that all five keys fit next to the label.
+
+### 0.46.0 · Paste and Go
+
+Arc’s [2023 macOS release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe Paste and Go in the Command Bar and when holding Command over New Tab. In a regular Mac window the action appears near the top of an empty bar. The field stays empty. Both orders of pressing Command and moving the pointer work in the sidebar.
+
+On macOS 15.4 and later [AppKit can detect a probable link](https://developer.apple.com/documentation/appkit/nspasteboard/detectpatternsforpatterns:completionhandler:) without giving the browser the text. A declared URL also works on older Macs. The [Mac clipboard checks](../tests/e2e/pasteAndGo.spec.ts) change the clipboard between the offer and the click. Only a deliberate choice on the same pasteboard revision can navigate.
+
+### 0.46.0 · Middle clicks on links
+
+The [middle-button example](https://github.com/crabrowser/cra/issues/2890) should open a single background tab. The [test](../tests/e2e/linkPreview.spec.ts) leaves a draft in the first page, opens the second and then checks the URL, draft and selection. On Mac it sends the center button through the browser’s own window. A locally constructed Quartz event can have the correct button, point and window object but still report window number zero. Sending it through NSApp in that state delivered no mouse event to the page. The window fixture uses the [Chromium test convention](https://github.com/chromium/chromium/blob/main/ui/events/test/cocoa_test_event_utils.mm) for local events. It never posts to the desktop.
+
+### 0.46.0 · Incoming web Handoff
+
+Arc’s [July 28, 2022 notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) describe opening a page from Mobile Safari or Chrome in the Mac Dock. Arc Rebuilt already declared `NSUserActivityTypeBrowsingWeb` in its Mac property list. The [application delegate](https://github.com/electron/electron/blob/v45.8.2/shell/browser/mac/electron_application_delegate.mm) also needs a response to both the offer and the delivered activity.
+
+The [fixture](../tests/e2e/webHandoff.spec.ts) sends a local browsing activity to the Mac delegate. It verifies the destination Space, independent Profile cookies, the fragment and the original tab. It also checks rejections with invalid event data. Apple’s cross-device discovery and signing requirements are outside this test.
+
+### 0.46.0 · First video frame
+
+[Arc’s automatic player](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#picture-in-picture-24-oct-late-evening) appears directly in position. The Mini Player’s manual return has its own travel animation. The [Mac test](../tests/e2e/media.spec.ts) asks for a bottom-left player with an imported width of 360 pt. Before the fix, the native window was still 345 × 191 pt at x = 1552 when the controls were created. On that run the controls took another 451 ms to become ready. The window moved to x = 10 and 360 × 199 pt only then.
+
+The player now moves as soon as the browser recognizes the native video. An automatic launch and Reduce Motion both go straight to the target. For a manual launch from the Mini Player, loading the controls leaves the motion in progress.
+
+### 0.46.0 · Recording in Recent Tabs
+
+The [January 26, 2023 notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) mention a recording indicator in the Control-Tab chooser. The [switcher test](../tests/e2e/switcher.spec.ts) starts a simulated camera, creates a split, and stops the input while Recent Tabs stays open. It checks which pane carries the dot and what a screen reader can announce. The 7 pt dot and 750 ms pulse come from the sidebar. The positions beside the title and over a split pane’s icon are estimates.
+
+### 0.47.0 · Notes export review
+
+[Arc’s March and April 2024 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe the phase-out of Notes and the Export Arc Notes command. The Mac 1.178.2 bundle still names an `Arc-Notes-Export-` ZIP and a fallback file naming strategy. These references do not specify a stable archive schema. Switch from Arc accepts Markdown and plain text entries it can read and reports unsupported files. It does not retrieve material from an Arc account.
+
+Test with a local Draft, the same Draft in an export, a Note pinned in a different Profile and a separate plain text Note. Change the selected Profile, check the suggested titles, cancel and repeat. Replace the ZIP after preview. Confirm the original text is saved once, the intended pin still resolves after restart and no tab was activated. The mounted application check reads a synthetic Notes ZIP with the packaged worker and verifies the source bytes.
+
+### 0.47.0 · Links in Notes
+
+The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articles/20498463803799-Arc-for-macOS-2021-Release-Notes) describe pasting an address over a selection in Arc Notes. In the local Markdown editor try a label containing square brackets and a URL with parentheses, undo once and paste ordinary text. The selected words should return after Undo. Preview should keep unmatched markup visible and open the full address only when the link is chosen. This preserves a legacy workflow for recovered Notes.
+
+### 0.47.0 · Translation in the toolbar
+
+[Arc’s translation measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax) put the 16 × 15 pt character bubble in a 32 × 24 pt control. Its centre sits 36 pt before Site Control Center. On a translated page the symbol is filled. The prompt uses a 17 × 10 pt typography mark. The 236 × 102 pt body starts 13 pt below the button and the tip extends 10.5 pt toward its centre. Check the right edge of a window where the card must shift to the left without moving its pointer off the button.

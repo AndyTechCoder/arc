@@ -367,6 +367,16 @@ While the list is active the app watches the folder, reads names and modificatio
 
 **Remove from List** hides an outside item without changing it on disk. Right-click Library and choose **Show Hidden Downloads on Hover** to restore hidden items. The browser keeps this preference and hashes of hidden file identities locally. Switching off the option stops the watch and invalidates temporary references. Dragging an item into a website or another app gives that destination the item. For programs and unknown file types, clicking the name shows the item in the system file manager.
 
+## Notes
+
+**Import Notes…** in a switch receipt accepts a single ZIP or individual UTF-8 `.md`, `.markdown` and `.txt` files. It reads the selection locally without extracting files to disk. The review shows titles, file names, text lengths and matching links from the imported Profiles. A Markdown heading at the top followed by a blank line becomes the title. Otherwise the file name supplies the title. Attachments, encrypted entries, hidden files and links to other files are skipped. Keep the original export for these items.
+
+Select up to 1,000 Notes. The ZIP can be up to 64 MB and contain up to 4,096 entries. Text files can be up to 2 MB each, with up to one million characters in the body and 16 MB of text in total. Oversized selections and damaged archives can stop the import. Try smaller groups of files.
+
+The Note preview displays a subset of Markdown. It treats HTML as text and leaves images offline. Only HTTP and HTTPS links without embedded login details can open from the preview. Pasting a web address over selected text adds a Markdown link. Arc Rebuilt reads the pasted text only during the paste.
+
+The review belongs to one regular window and expires after ten minutes. **Import** saves the text as it was when reviewed. A changed file cannot replace the reviewed text. The importer checks sidebar destinations again before saving. A reconnected Note stays in its original Profile. The source files are left untouched. Notes are stored in the local workspace. Protect your workspace, backups and any exported ZIP as private documents.
+
 ## Easels
 
 Adding or pasting a web address on the canvas, including dropping a tab, asks the destination for its page title, description and preview artwork. The request uses the address without its fragment. The site can see the request, your IP address and any query parameters in that address. This lookup omits cookies and the referring page, follows no redirects and only fetches artwork on the same origin. A blocked or unavailable page still makes a usable card. Reopening a saved card does not repeat the lookup.

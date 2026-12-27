@@ -10,9 +10,9 @@ interface Pending<T> {
   dispose: () => void
 }
 
-// A preview belongs to one regular window, one file and one kind of import.
+// A preview belongs to one regular window, one selection and one kind of import.
 // The UI receives only the summary. Confirmation uses that exact snapshot.
-export function importPreview<T>(workerName: string, errorMessage: string) {
+export function importPreview<T, Input = Buffer>(workerName: string, errorMessage: string) {
   const previews = new WeakMap<WindowContext, Pending<T>>()
   function cancel(ctx: WindowContext, ticket?: ID) {
     const pending = previews.get(ctx)
@@ -22,7 +22,7 @@ export function importPreview<T>(workerName: string, errorMessage: string) {
     const pending = previews.get(ctx)
     return ctx.options.mode === 'browser' && pending?.ticket === ticket ? pending : undefined
   }
-  async function read(ctx: WindowContext, data: Buffer) {
+  async function read(ctx: WindowContext, data: Input) {
     if (ctx.options.mode !== 'browser') throw Error('Use a regular window to import this file.')
     cancel(ctx)
     const ticket = uid()

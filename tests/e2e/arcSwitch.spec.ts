@@ -499,6 +499,146 @@ test('the official collection picker reconnects board positions and imports a se
   )
 })
 
+test('the Notes ZIP preview reconnects pins, leaves duplicates out and saves only reviewed text across a restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addDocumentFixture(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const dialog = modal(d)
+  const profiles = dialog.getByLabel('Destination Profile')
+  await profiles.selectOption({ label: 'Studio · Profile 2' })
+  const before = await d.snapshot()
+  const home = before.profiles.find((p) => p.name === 'Home')!
+  const studio = before.profiles.find((p) => p.name === 'Studio')!
+  const id = Object.entries(home.pendingDocuments!).find(([, v]) => v.type === 'note')![0]
+  const file = join(d.profile, 'Arc-Notes-Export-1.zip')
+  const bytes = zipSync({
+    'Notes/Packing.md': strToU8('# Travel notes\n\nA waterproof camera'),
+    'Notes/Local draft.md': strToU8('First line\nSecond line'),
+    'Notes/Studio.txt': strToU8('Unpublished text'),
+    'Notes/Photo.jpg': new Uint8Array(32),
+  })
+  const open = dialog.getByRole('button', { name: /Import Notes…/ })
+  await folderPicker(d, file)
+  await writeFile(file, bytes.slice(0, -4))
+  await open.click()
+  await expect(dialog.getByRole('alert')).toContainText('ZIP')
+  await writeFile(file, bytes)
+  await open.click()
+  const row = (name: string) => dialog.getByLabel('Destination for Notes/' + name)
+  await expect(row('Packing.md')).toHaveValue(id)
+  await expect(row('Local draft.md')).toHaveValue('')
+  await expect(row('Studio.txt')).toHaveValue(studio.id)
+  await expect(dialog).toContainText('One file couldn’t be read as a Note')
+  await expect(dialog).not.toContainText('Unpublished text')
+  await d.snap(info.outputPath('switch-note-import.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(profiles).toHaveValue(studio.id)
+  expect((await d.snapshot()).docs).toEqual(before.docs)
+  expect(new Uint8Array(await readFile(file))).toEqual(bytes)
+  await open.click()
+  await row('Studio.txt').selectOption({ label: 'Home · Default' })
+  await row('Local draft.md').selectOption({ label: 'Home · Default' })
+  // Even a changed file can never substitute new content after review.
+  await writeFile(file, zipSync({ 'Counterfeit.md': strToU8('unreviewed') }))
+  await button(d, 'Import 3 Notes').click()
+  await expect(dialog.getByRole('status')).toHaveText(
+    '2 Notes imported. 1 link reconnected. 1 duplicate skipped.',
+  )
+  await expect(profiles).toHaveValue(studio.id)
+  const after = await d.snapshot()
+  expect(after.docs[id]).toMatchObject({
+    title: 'Travel notes',
+    body: 'A waterproof camera',
+    profileId: home.id,
+  })
+  expect(after.profiles.find((p) => p.id === home.id)?.pendingDocuments?.[id]).toBeUndefined()
+  expect(Object.values(after.docs).find((v) => v.title === 'Studio')).toMatchObject({
+    profileId: home.id,
+    body: 'Unpublished text',
+  })
+  expect(Object.keys(after.docs).length).toBe(Object.keys(before.docs).length + 2)
+  expect(after.spaces.map((s) => s.activeId)).toEqual(before.spaces.map((s) => s.activeId))
+  expect(JSON.stringify(after)).not.toContain('unreviewed')
+  await writeFile(file, bytes)
+  await open.click()
+  await expect(button(d, 'Import 0 Notes')).toBeDisabled()
+  await button(d, 'Back').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  expect((await d.snapshot()).docs).toEqual(after.docs)
+})
+
+test('a Notes selection stays private to its preview until confirmed once in the receiving window', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  const text = 'PRIVATE BODY'
+  const first = join(d.profile, 'Brief.txt')
+  const second = join(d.profile, 'Agenda.md')
+  await writeFile(first, text)
+  await writeFile(second, '# Today\n\nDraft')
+  await d.app.evaluate(
+    ({ dialog }, paths) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: paths })
+    },
+    [first, second],
+  )
+  const receipt = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  if (receipt.stage !== 'done') throw Error('Missing receipt')
+  const profileId = receipt.report.profiles[0].id
+  const choose = (owner = profileId) =>
+    d.page.evaluate((args) => window.arc.request('switchArc', { op: 'reviewNotes', ...args }), {
+      ticket: receipt.report.id,
+      profileId: owner,
+    })
+  const save = (ticket: string, targets = [profileId, profileId]) =>
+    d.page.evaluate((args) => window.arc.request('switchArc', { op: 'importNotes', ...args }), {
+      ticket,
+      targets,
+    })
+  expect(await choose('other-profile')).toMatchObject({ stage: 'error' })
+  const review = await choose()
+  if (review.stage !== 'notes') throw Error('Missing preview')
+  const summary = JSON.stringify(review)
+  expect(summary).not.toContain(text)
+  expect(summary).not.toContain(first)
+  expect(review.preview.items.map((item) => item.title)).toEqual(['Brief', 'Today'])
+  const prior = review.preview.ticket
+  expect(await save(receipt.report.id)).toMatchObject({ stage: 'error' })
+  const next = await choose()
+  if (next.stage !== 'notes') throw Error('Missing replacement preview')
+  const ticket = next.preview.ticket
+  expect(await save(prior)).toMatchObject({ stage: 'error' })
+  expect(await save(ticket, [profileId, 'elsewhere'])).toMatchObject({ stage: 'error' })
+  expect(JSON.stringify((await d.snapshot()).docs)).not.toContain(text)
+  await d.page.evaluate(
+    (ticket) => window.arc.request('switchArc', { op: 'cancelNotes', ticket }),
+    ticket,
+  )
+  expect(await save(ticket)).toMatchObject({ stage: 'error' })
+  const last = await choose()
+  if (last.stage !== 'notes') throw Error('Missing final preview')
+  expect(await save(last.preview.ticket)).toMatchObject({ stage: 'notesImported', added: 2 })
+  expect(await save(last.preview.ticket)).toMatchObject({ stage: 'error' })
+  expect(JSON.stringify((await d.snapshot()).docs)).toContain(text)
+})
+
 // Restored pages also appear as Playwright windows. The first event can
 // belong to a page that finished loading before its owning browser.
 async function restoredBrowser(d: Desktop) {

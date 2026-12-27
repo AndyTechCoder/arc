@@ -3,6 +3,7 @@ import { Languages, LoaderCircle } from 'lucide-react'
 import { languageName, languages } from '../../shared/languages'
 import { webURL } from '../../shared/urls'
 import type { Page } from '../../shared/types'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { IconButton, Popover } from '../common/Controls'
 import { dismiss, get, pageById, patchWorkspace, present, request, useUI } from '../store'
 import { settings } from './actions'
@@ -46,7 +47,9 @@ export function TranslationButton({
       {language.pending ? (
         <LoaderCircle className="translating" size={16} />
       ) : (
-        <Languages size={16} strokeWidth={1.7} />
+        <SystemSymbol name={language.translated ? 'siteTranslated' : 'siteTranslate'}>
+          <Languages size={16} strokeWidth={1.7} />
+        </SystemSymbol>
       )}
     </IconButton>
   )
@@ -104,7 +107,9 @@ export function TranslateBubble({ id }: { id: string }) {
     <Popover width={236} height={102} className="translate-bubble" arrow point={point}>
       <div role="dialog" aria-label="Translation Options">
         <div className="translate-prompt">
-          <i aria-hidden>Aa</i>
+          <i aria-hidden>
+            <SystemSymbol name="siteTranslateBadge">Aa</SystemSymbol>
+          </i>
           <span>{message}</span>
         </div>
         <div className="translate-actions">

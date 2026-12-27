@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strFromU8, unzipSync } from 'fflate'
 import { applicationAction } from './nativeMenu'
-import { expect, test, primary } from './browser'
+import { expect, test, mod, primary } from './browser'
 
 test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, info) => {
   test.setTimeout(75_000)
@@ -79,6 +79,52 @@ test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, in
   await expect(p.locator('.library')).toHaveCount(0)
   await d.ready('Hotel de Russie')
   expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('pasting a URL over selected Note text creates one undoable link and preview keeps images offline', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'newNote' }))
+  await p.getByLabel('Note title').fill('Walking tour')
+  const note = p.getByLabel('Note', { exact: true })
+  const title = 'Garden [north]'
+  const value = 'Visit ' + title + ' at **noon**.'
+  const link = d.url + 'next#(gate)'
+  const markdown = 'Visit [Garden \\[north\\]](' + d.url + 'next#\\(gate\\)) at **noon**.'
+  await note.fill(value)
+  async function select() {
+    await note.evaluate((el: HTMLTextAreaElement, length) => {
+      el.focus()
+      el.setSelectionRange(6, 6 + length)
+    }, title.length)
+  }
+  async function paste(value: string) {
+    await d.app.evaluate(({ clipboard }, value) => clipboard.writeText(value), value)
+    await p.keyboard.press(mod + '+v')
+  }
+  await select()
+  await paste(link)
+  await expect(note).toHaveValue(markdown)
+  await p.keyboard.press(mod + '+z')
+  await expect(note).toHaveValue(value)
+  expect(
+    await note.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd)),
+  ).toBe(title)
+  await paste('the courtyard')
+  await expect(note).toHaveValue('Visit the courtyard at **noon**.')
+  await note.fill(markdown + '\n![map](' + d.url + 'photo.png)\n<img src="' + d.url + 'photo.png">')
+  await p.getByLabel('Preview Markdown').click()
+  const preview = p.locator('.note-preview')
+  await expect(preview.locator('img,iframe,script,video')).toHaveCount(0)
+  await expect(preview.getByRole('button')).toHaveCount(1)
+  await expect(preview.locator('strong')).toHaveText('noon')
+  const button = preview.getByRole('button', { name: title })
+  await expect(button).toHaveAttribute('title', link)
+  await d.snap(info.outputPath('note-preview-paste.png'))
+  await button.click()
+  await d.ready('Italian Gardens')
 })
 
 test('Notes, Easel objects and an exported offline collection persist across sessions', async ({

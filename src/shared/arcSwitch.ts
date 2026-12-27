@@ -209,7 +209,27 @@ export interface SwitchReport {
   pausedSync?: boolean
   layout?: { sidebarWidth?: number; sidebarHidden?: boolean; toolbar?: boolean }
 }
+export interface NotePreview {
+  ticket: ID
+  profileId: ID
+  skipped: number
+  links: { id: ID; profileId: ID; title: string; where: string }[]
+  items: {
+    name: string
+    title: string
+    length: number
+    repeated: boolean
+    ambiguous: boolean
+    target: ID
+  }[]
+}
+
+export type NoteRequest =
+  | { op: 'reviewNotes'; ticket: ID; profileId: ID }
+  | { op: 'importNotes'; ticket: ID; targets: ID[] }
+  | { op: 'cancelNotes'; ticket: ID }
 export type SwitchRequest =
+  | NoteRequest
   | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
   | { op: 'sidebar'; ticket: ID; name: string }
@@ -227,6 +247,8 @@ export type SwitchResult =
   | { stage: 'error'; message: string }
   | { stage: 'unchanged'; message: string }
   | { stage: 'note'; body: string }
+  | { stage: 'notes'; preview: NotePreview }
+  | { stage: 'notesImported'; added: number; attached: number; repeated: number }
   | { stage: 'file'; url: string }
   | { stage: 'installed'; name: string; disabled?: boolean }
   | { stage: 'cancelled' | 'empty' }
