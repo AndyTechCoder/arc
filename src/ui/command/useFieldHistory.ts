@@ -1,7 +1,13 @@
 import { type RefObject, useLayoutEffect, useRef } from 'react'
 import type { DeveloperEdit } from '../store'
 
-type Edit = { text: string; complete: boolean; start: number; end: number }
+type Edit = {
+  text: string
+  complete: boolean
+  start: number
+  end: number
+  direction?: 'forward' | 'backward' | 'none'
+}
 
 // Chromium clears the undo stack when React replaces the input value with
 // a completion. Keep only this open field's edits. A completion isn't a
@@ -25,6 +31,7 @@ export function useFieldHistory(
       complete,
       start: field.selectionStart ?? text.length,
       end: field.selectionEnd ?? text.length,
+      direction: field.selectionDirection ?? undefined,
     }
   }
   function step(redo: boolean) {
@@ -56,7 +63,7 @@ export function useFieldHistory(
     const saved = selection.current
     if (saved) {
       selection.current = undefined
-      field.setSelectionRange(saved.start, saved.end)
+      field.setSelectionRange(saved.start, saved.end, saved.direction)
     }
     function before(event: InputEvent) {
       const type = event.inputType

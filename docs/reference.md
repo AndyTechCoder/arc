@@ -2058,3 +2058,7 @@ For a matching subresource, `extensionPath` uses the extension’s [public resou
 ### 0.44.0 · Floating address editor
 
 In the [Arc 1.174.1 comparison](https://github.com/crabrowser/cra/issues/691) the sidebar stays visible while the address editor is open. Moving onto the page leaves both in place. Clicking empty sidebar space closes only the editor. Clicking the page closes both, even if the pointer stops there.
+
+### 0.44.0 · Selecting a completed address
+
+[The two Arc keyboard sequences](https://github.com/crabrowser/cra/issues/1846) start with `twitch` and a highlighted `.tv`. Both ⌘A and ⇧⌘← followed by Delete clear the entire field. In the reconstruction the selection runs from the end of the suggested address back to the typing position. Extending to the start therefore keeps the suggested part in the range. Undo and Redo preserve that direction. Pressing Delete directly removes just the highlighted part.
