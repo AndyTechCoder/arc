@@ -151,8 +151,12 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
   await expect(leaf).toHaveCSS('font-size', '16px')
   expect(await leaf.boundingBox()).toMatchObject({ height: 16 })
   if (process.platform === 'darwin') {
-    // At 2× the mark is centered on the second 32 px line.
-    expect((await leaf.boundingBox())!.y).toBeCloseTo((await card.boundingBox())!.y + 31, 1)
+    // The ink on the Retina card ends 32 px above the bottom border.
+    const retina = await p.evaluate(() => matchMedia('(min-resolution: 1.5dppx)').matches)
+    const mark = (await leaf.boundingBox())!,
+      box = (await card.boundingBox())!
+    expect(mark.y).toBeCloseTo(box.y + (retina ? 32 : 31), 1)
+    expect(mark.x + mark.width / 2).toBeCloseTo(box.x + box.width / 2 - (retina ? 0.5 : 0), 1)
   }
   await p.mouse.move(30, 520)
   await expect(card).toHaveCount(0)

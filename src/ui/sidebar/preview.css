@@ -368,6 +368,18 @@
   letter-spacing: normal;
   color: white;
 }
+/* The Retina label uses the system's regular advances. Increasing its
+   weight in grayscale shifts the punctuation by a backing pixel. */
+@media (min-resolution: 1.5dppx) {
+  .mac .mail-empty {
+    -webkit-font-smoothing: auto;
+    font-weight: 430;
+    letter-spacing: -0.0415px;
+  }
+  .mac .mail-leaf {
+    transform: translate(-0.5px, 1px);
+  }
+}
 .mail-rows {
   overflow-y: auto;
   overscroll-behavior: contain;
