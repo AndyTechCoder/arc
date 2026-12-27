@@ -17,7 +17,8 @@ export interface DownloadPage {
   next?: DownloadCursor
 }
 export const downloadMatches = (item: Download, query: string) =>
-  (item.name + ' ' + item.source).toLowerCase().includes(query)
+  (item.name + ' ' + item.source).toLowerCase().includes(query) ||
+  !!item.arcDownload?.originalName?.toLowerCase().includes(query)
 export type Point = { x: number; y: number }
 // A 1,361 pt run with an 840 pt drop has a measured 90 pt rise.
 // Lower clicks get a longer upswing. Seven short throws in the

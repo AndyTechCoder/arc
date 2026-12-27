@@ -76,7 +76,13 @@ export async function locateArcFile(ctx: WindowContext, row: Download) {
   if (!linkable(row) || !valid()) return
   const picker = await dialog.showOpenDialog(ctx.window, {
     title: 'Locate Download',
-    message: 'Choose “' + row.name + '” on this computer.',
+    message:
+      'Choose “' +
+      row.name +
+      '” on this computer.' +
+      (row.arcDownload?.sha256
+        ? ' If you renamed it, choose the same file with its original extension.'
+        : ''),
     properties: ['openFile', 'noResolveAliases'],
     buttonLabel: 'Choose File',
   })
@@ -85,7 +91,10 @@ export async function locateArcFile(ctx: WindowContext, row: Download) {
   if (!valid()) return
   if (!match)
     throw Error(
-      'Choose the unchanged original file with the same name and size. Links and executable files cannot be reconnected.',
+      (row.arcDownload?.sha256
+        ? 'Choose the unchanged original file with the same extension.'
+        : 'Choose the unchanged original file with the same name and size.') +
+        ' Links and executable files cannot be reconnected.',
     )
   if (match.proof === 'choice') {
     const { response } = await askApplication(ctx.window, {

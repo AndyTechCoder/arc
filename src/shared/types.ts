@@ -534,6 +534,8 @@ export interface Download {
   arcDownload?: {
     sha256?: string
     completed?: number
+    // Only while linked to a renamed file, for search and disconnect.
+    originalName?: string
     linked?: true
   }
   id: ID

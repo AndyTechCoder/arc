@@ -207,3 +207,52 @@ test('a details match needs a close date and one unambiguous record, and disconn
     lib.close()
   }
 })
+
+test('Locate verifies the contents of a renamed file before changing its title and keeps the original searchable', async (t) => {
+  const { row, folder, root, put } = files(t)
+  const next = 'The Café.PDF'
+  const path = put(next.normalize('NFD'))
+  const exact = { ...row, arcDownload: { sha256: digest.toString('hex'), completed: base } }
+  assert.equal((await folderDownloads(folder, [exact], ok))?.matches.length, 0)
+  assert.equal(await selectedDownload(path, row, ok), undefined)
+  assert.equal(await selectedDownload(path, { ...row, arcDownload: { completed: base } }, ok), undefined)
+  assert.equal(
+    await selectedDownload(put('Same length.pdf', Buffer.alloc(bytes.length)), exact, ok),
+    undefined,
+  )
+  for (const name of [
+    'Contract.pdf.exe',
+    '.hidden.pdf',
+    'Contract',
+    'Hi\u202e.pdf',
+    'Hi.pdf ',
+    'Hi.html',
+    'Hi\\there.pdf',
+  ])
+    assert.equal(await selectedDownload(put(name), exact, ok), undefined, name)
+  const match = await selectedDownload(path, exact, ok)
+  assert.ok(match)
+  assert.equal(match.proof, 'content')
+  assert.throws(() => reconnect({ ...match, proof: 'choice' }))
+  assert.throws(() => reconnect({ ...match, path: join(folder, 'other.txt') }))
+  const linked = reconnect(match)
+  assert.equal(linked.name, next)
+  assert.equal(linked.path, path)
+  assert.equal(visibleTransfer(linked), false)
+  const lib = new LibraryDB(root)
+  try {
+    lib.stageDownloads([exact])
+    assert.deepEqual(lib.updateArcFiles([{ before: exact, after: linked }]), [linked])
+    const search = (query: string) =>
+      lib.downloadPage({ profiles: [row.profileId], query }).items.map((i) => i.name)
+    assert.deepEqual(search('Café'), [next])
+    assert.deepEqual(search('Guide.pdf'), [next])
+    const removed = disconnect(linked)
+    assert.deepEqual(removed, exact)
+    lib.updateArcFiles([{ before: linked, after: removed }])
+    assert.deepEqual(search('Café'), [])
+    assert.deepEqual(search('Guide.pdf'), ['Guide.pdf'])
+  } finally {
+    lib.close()
+  }
+})
