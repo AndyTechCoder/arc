@@ -490,6 +490,21 @@
   margin: 0 12px 12px 40px;
   font-size: 12px;
 }
+.switch-follow .switch-extension-info strong {
+  display: inline;
+}
+.switch-follow details > .switch-site {
+  padding: 0;
+}
+.switch-site > .checkbox {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+  padding: 9px 18px;
+}
+.switch-site > .checkbox:hover {
+  background: #8881;
+}
 .switch-follow .switch-blockers {
   margin: 0;
 }
