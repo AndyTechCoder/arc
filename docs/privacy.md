@@ -208,6 +208,8 @@ The default is Chromium’s automatic mode. It uses your system’s resolver and
 
 The choice affects every Profile and window, including Incognito. Only a regular window can change it. The address for a custom provider can contain private information. Arc stores it locally in the library database and leaves it out of the Sidebar and its backups. A settings link can open the page but cannot set the resolver. The chooser does not send test queries.
 
+**Switch from Arc** reads the saved mode in Local State. If you ask for a reminder, the switch report keeps only Off, Automatic, a built-in provider identifier or a generic custom label. It discards source addresses, server lists and any credentials they contain. Comparing settings makes no resolver changes. Changing the setting requires a separate confirmation in the report. Review the current setting first, especially if you use a managed network.
+
 The **All sites** list combines saved site settings with cookie counts grouped by domain. The main process reads cookies from the current Profile. The settings tab receives domain names and counts only. A site using only local storage may be absent. Deleting data for one site may sign you out of related subdomains.
 
 The **All Site Settings** Peek can also show Chromium’s count of bytes in quota-managed storage for the current origin. This figure can exclude local storage and cache files. If a matching page is available in this window and its developer tools are closed, the browser briefly attaches Chromium’s debugger to that page and requests the aggregate usage. It skips this step when another debugger is connected. The origin in the settings address excludes the page path and query. The settings tab receives no cookie names or contents.

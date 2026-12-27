@@ -16,7 +16,7 @@ import { readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
-import { preferences, preferenceLabels, performancePreferences } from './preferences'
+import { preferences, preferenceLabels, performancePreferences, dnsReview } from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
@@ -595,6 +595,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     problems: files.problems,
     setup,
     settings: [...preferenceLabels(settings), ...device.labels],
+    dnsReview: dnsReview(localState),
     ...(card && { card }),
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),

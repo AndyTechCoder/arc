@@ -80,6 +80,7 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       switchCategories.map(([k]) => k),
     ) ||
     typeof choice.reopen !== 'boolean' ||
+    (choice.reviewDNS !== undefined && typeof choice.reviewDNS !== 'boolean') ||
     (choice.pinBookmarks !== undefined && typeof choice.pinBookmarks !== 'boolean') ||
     (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
   )
@@ -184,6 +185,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     spaceId: '',
     backup: '',
     skipped: issues,
+    ...(choice.reviewDNS && plan.preview.dnsReview && { dnsReview: plan.preview.dnsReview }),
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
   const choices = new Map<ID, CommandChoice[]>()

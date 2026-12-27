@@ -2556,3 +2556,9 @@ In the left window of the [drop comparison](https://github.com/crabrowser/cra/bl
 ### 0.53.0 · Canceling a sidebar rename
 
 Arc has a separate [custom title](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L25) for a renamed item. Escape and an unchanged Return leave the original title source alone. If a loading page changes its title mid-edit, the field keeps the initial draft until a decision. A real click inside the webpage commits a changed name even when the page and the sidebar are separate native views. [Tab tests](../tests/e2e/tabTitles.spec.ts) change the title before and after the edit. The [folder test](../tests/e2e/closedFolders.spec.ts) keeps focus while hovering another closed folder as in [this report](https://github.com/crabrowser/cra/issues/2431).
+
+### 0.53.0 · Secure DNS review after switching
+
+[Arc’s resolver observations](https://github.com/crabrowser/cra/issues/110) distinguish the implicit system default from a selected Google template in Local State. [Chromium’s reader](https://github.com/chromium/chromium/blob/main/chrome/browser/net/stub_resolver_config_reader.cc) also accepts lists of servers and can override the saved preference through policy. The switch labels the saved setting only. It never infers the effective resolver, contacts a server or copies a custom template.
+
+[Source tests](../tests/unit/arcSwitch.test.ts) exercise exact template matches, altered URLs, malformed modes and multiple servers. [Receipt tests](../tests/e2e/arcSwitch.spec.ts) intercept resolver calls, close and reopen the saved report, change the current resolver during review and verify that the confirmation clears. A built-in selection and Off require a separate action. A custom configuration offers directions only.

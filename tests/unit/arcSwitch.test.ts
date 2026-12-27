@@ -25,7 +25,8 @@ import {
   reconnectLocalFile,
 } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
-import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/preferences'
+import { dnsProviders } from '../../src/shared/dns'
+import { decodePreferences, dnsReview, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
   arcMarkdown,
   business,
@@ -3642,4 +3643,60 @@ test('Switch preserves removed, inactive and explicitly empty Site Search lists 
     invalid.close()
   }
   assert.equal(youtube(imported()[1]), true)
+})
+
+test('DNS review recognizes only explicit modes and exact public provider templates', () => {
+  const match = (mode: unknown, templates?: unknown) =>
+    dnsReview({ dns_over_https: { mode, templates } })
+  assert.equal(dnsReview({}), undefined)
+  assert.equal(match('automatic'), 'automatic')
+  assert.equal(match('off', 'https://private.test/secret'), 'off')
+  assert.equal(match('automatic', 'https://private.test/secret'), 'custom')
+  assert.equal(match('secure'), 'custom')
+  assert.equal(match('broken'), undefined)
+  for (const { endpoint, id } of dnsProviders) {
+    assert.equal(match('secure', endpoint), id)
+    for (const extra of [
+      endpoint + 'x',
+      endpoint + ' ' + endpoint,
+      [endpoint],
+      { servers: [{ template: endpoint }] },
+    ])
+      assert.equal(match('secure', extra), 'custom')
+  }
+})
+
+test('the switch can retain a DNS reminder without copying templates or applying a global setting', (t) => {
+  const { root, hash, read, plan: original } = fixture(t)
+  assert.equal(original.preview.dnsReview, undefined)
+  const path = join(root, 'User Data/Local State')
+  const state = JSON.parse(readFileSync(path, 'utf8'))
+  for (const [template, expected] of [
+    [dnsProviders[1].endpoint, 'google'],
+    ['https://example.test/secret-token{?dns}', 'custom'],
+  ]) {
+    writeFileSync(
+      path,
+      JSON.stringify({ ...state, dns_over_https: { mode: 'secure', templates: template } }),
+    )
+    const before = hash()
+    const plan = read()
+    assert.equal(plan.preview.dnsReview, expected)
+    const choice: SwitchChoice = {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: ['preferences'],
+      reopen: false,
+    }
+    const regular = prepareSwitch(plan, choice)
+    assert.equal(regular.report.dnsReview, undefined)
+    const requested = prepareSwitch(plan, { ...choice, reviewDNS: true })
+    assert.equal(requested.report.dnsReview, expected)
+    assert.deepEqual(requested.report.counts, regular.report.counts)
+    assert.deepEqual(requested.settings, regular.settings)
+    for (const value of [plan.preview, requested.report, requested.data, requested.settings])
+      assert.ok(!JSON.stringify(value).includes(template))
+    assert.throws(() => prepareSwitch(plan, { ...choice, reviewDNS: 'custom' as unknown as boolean }))
+    assert.deepEqual(hash(), before)
+  }
 })
