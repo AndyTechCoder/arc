@@ -181,6 +181,7 @@ export interface ExtensionInfo {
   keyword?: string
   historyAccess?: boolean
   topSitesAccess?: boolean
+  notificationAccess?: boolean
   sessionsAccess?: boolean
   fontSettingsAccess?: boolean
   fontSettingCount?: number
@@ -615,6 +616,8 @@ export interface Requests {
         | 'grantBookmarkEdits'
         | 'revokeBookmarkEdits'
         | 'revokeBookmarks'
+        | 'grantNotifications'
+        | 'revokeNotifications'
         | 'grantTopSites'
         | 'revokeTopSites'
         | 'grantSessions'

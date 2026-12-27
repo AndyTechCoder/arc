@@ -2640,3 +2640,11 @@ At 2×, [the empty Gmail Favorite](https://github.com/crabrowser/cra/blob/main/d
 ### 0.54.0 · Links typed in the Command Bar
 
 [An Arc user describes opening Todoist with a typed link](https://github.com/crabrowser/cra/issues/604). Browser-owned fields distinguish a registered web handler, a supported desktop app, an unsupported link, a hostname with a port and a search operator. The [desktop checks](../tests/e2e/externalLinks.spec.ts) replace the OS app lookup, confirmation and launch boundaries to exercise cancellation and a change of default app without starting any external process. The [web handler check](../tests/e2e/protocolHandlers.spec.ts) uses a real Profile registration and loopback server.
+
+### 0.55.0 · Extension notifications
+
+[Chromium’s implementation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/notifications/notifications_api.cc) generates a fresh UUID for an omitted or empty identifier, limits identifiers to 500 bytes and returns a dictionary of active IDs. The [Mac API description](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/notifications.webidl) marks button artwork, the image template’s thumbnail and the app icon mask as invisible on macOS.
+
+The [extension checks](../tests/e2e/extensionNotifications.spec.ts) run a Manifest V3 worker and options page. They replace only the delivery and close steps for native notifications and simulate system actions. The installed extension, Profile separation, updates, mute preference, restart and events use the browser’s actual code. The built-in adapter previously gave every unnamed notification the ID `guid`. The current registry holds at most 50 active alerts per extension and Profile. Late events from an alert that has been replaced are ignored. Progress percentages and list entries use the body text. The operating system determines which buttons appear.
+
+The checks do not measure real Notification Center presentation. System settings can suppress delivery even when the extension’s own permission is granted.

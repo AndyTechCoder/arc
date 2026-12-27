@@ -403,6 +403,24 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.notificationAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow notifications"
+            value={item.notificationAccess}
+            disabled={props.busy || !!item.disabled}
+            toggle={() =>
+              run(item.notificationAccess ? 'revokeNotifications' : 'grantNotifications', item.id)
+            }
+          >
+            Allow notifications
+          </ExtensionSwitch>
+          <p>
+            Show desktop notifications from this extension. Turning this off also closes its current
+            notifications in this Profile.
+          </p>
+        </div>
+      )}
       {item.topSitesAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch
