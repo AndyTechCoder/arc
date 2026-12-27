@@ -1,0 +1,423 @@
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import type { Page } from 'playwright'
+import { test, expect } from './browser'
+import { installNotebook, notebook } from './notebook'
+import { focusNativeWindow } from './nativeMenu'
+
+type Visit = {
+  kind: string
+  tabId: number
+  sourceTabId?: number
+  url: string
+  frameId: number
+  parentFrameId: number
+  documentId?: string
+  parentDocumentId?: string
+  frameType: string
+  error?: string
+}
+const documentToken = /^[0-9A-F]{32}$/
+function singleFrame({
+  frameId: _frame,
+  processId: _process,
+  ...detail
+}: chrome.webNavigation.GetAllFrameResultDetails) {
+  return detail
+}
+const activeTab = (panel: Page) =>
+  panel.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].id!)
+const frames = (panel: Page, tabId: number) =>
+  panel.evaluate(async (tabId) => (await chrome.webNavigation.getAllFrames({ tabId })) ?? [], tabId)
+const visits = (panel: Page) =>
+  panel.evaluate(() => JSON.parse(document.body.dataset.visits ?? '[]') as Visit[])
+async function observe(panel: Page) {
+  await panel.evaluate(() => {
+    const log: object[] = []
+    const record = (kind: string) => (details: object) => {
+      log.push({ kind, ...details })
+      document.body.dataset.visits = JSON.stringify(log)
+    }
+    const nav = chrome.webNavigation
+    nav.onBeforeNavigate.addListener(record('before'))
+    nav.onCommitted.addListener(record('commit'))
+    nav.onDOMContentLoaded.addListener(record('dom'))
+    nav.onCompleted.addListener(record('done'))
+    nav.onHistoryStateUpdated.addListener(record('history'))
+    nav.onReferenceFragmentUpdated.addListener(record('fragment'))
+    nav.onCreatedNavigationTarget.addListener(record('target'))
+    nav.onErrorOccurred.addListener(record('error'))
+  })
+}
+
+test('webNavigation assigns live document IDs, keeps fragments separate and replaces the ID on reload', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const id = await activeTab(panel)
+  const [first] = await frames(panel, id)
+  expect(first).toMatchObject({
+    url: d.url,
+    frameId: 0,
+    frameType: 'outermost_frame',
+    parentFrameId: -1,
+    errorOccurred: false,
+    documentId: expect.stringMatching(documentToken),
+  })
+  await observe(panel)
+  await d.guest("location.hash='one';true")
+  await expect
+    .poll(() => visits(panel))
+    .toMatchObject([{ kind: 'fragment', url: d.url + '#one', documentId: first.documentId }])
+  await d.guest("history.pushState({},'', '/next?view=1#two');true")
+  const url = d.url + 'next?view=1#two'
+  await expect
+    .poll(async () => (await visits(panel)).at(-1))
+    .toMatchObject({ kind: 'history', tabId: id, frameId: 0, documentId: first.documentId, url })
+  expect(await frames(panel, id)).toEqual([{ ...first, url }])
+  await d.guest('location.reload();true').catch(() => {})
+  await expect
+    .poll(async () => (await visits(panel)).map((v) => v.kind))
+    .toEqual(['fragment', 'history', 'before', 'commit', 'dom', 'done'])
+  const [next] = await frames(panel, id)
+  expect(next.documentId).toMatch(documentToken)
+  expect(next.documentId).not.toBe(first.documentId)
+  for (const entry of (await visits(panel)).slice(-3))
+    expect(entry).toMatchObject({ tabId: id, frameId: 0, documentId: next.documentId, url })
+  const byId = (value: string) =>
+    panel.evaluate(
+      (documentId) =>
+        chrome.webNavigation.getFrame({ documentId } as unknown as chrome.webNavigation.GetFrameDetails),
+      value,
+    )
+  expect(await byId(first.documentId)).toBeNull()
+  expect(await byId(next.documentId)).toEqual(singleFrame(next))
+  expect(await byId(next.documentId.toLowerCase())).toEqual(singleFrame(next))
+  await expect(byId('not-a-document')).rejects.toThrow('Invalid documentId')
+  expect(
+    await panel.evaluate(
+      () =>
+        new Promise((resolve) =>
+          chrome.webNavigation.getFrame({} as chrome.webNavigation.GetFrameDetails, (result) =>
+            resolve([result, chrome.runtime.lastError?.message]),
+          ),
+        ),
+    ),
+  ).toEqual([undefined, expect.stringContaining('Either documentId')])
+  expect(await panel.evaluate(() => chrome.runtime.lastError)).toBeUndefined()
+})
+
+test('webNavigation reports the child URL and its parent once, then forgets a removed frame', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const tabId = await activeTab(panel)
+  await observe(panel)
+  await d.guest(`new Promise(resolve=>{
+    window.article=document.createElement('iframe')
+    article.src='/next'
+    article.onload=()=>resolve(true)
+    document.body.append(article)
+  })`)
+  const list = await frames(panel, tabId)
+  expect(list).toHaveLength(2)
+  const [top, child] = list
+  expect(child).toMatchObject({
+    url: d.url + 'next',
+    frameType: 'sub_frame',
+    documentId: expect.stringMatching(documentToken),
+    parentDocumentId: top.documentId,
+    parentFrameId: 0,
+  })
+  expect(child.frameId).toBeGreaterThan(0)
+  expect(child.documentId).not.toBe(top.documentId)
+  const read = () =>
+    panel.evaluate((query) => new Promise((resolve) => chrome.webNavigation.getFrame(query, resolve)), {
+      tabId,
+      frameId: child.frameId,
+    })
+  expect(await read()).toEqual(singleFrame(child))
+  await d.guest("article.contentWindow.location.hash='story';true")
+  await expect.poll(async () => (await visits(panel)).at(-1)?.kind).toBe('fragment')
+  const rows = (await visits(panel)).filter((e) => e.frameId === child.frameId)
+  expect(rows.map((e) => e.kind)).toEqual(['before', 'commit', 'dom', 'done', 'fragment'])
+  for (const row of rows.slice(1))
+    expect(row).toMatchObject({
+      tabId,
+      frameId: child.frameId,
+      documentId: child.documentId,
+      parentFrameId: 0,
+      parentDocumentId: top.documentId,
+      url: child.url + (row.kind === 'fragment' ? '#story' : ''),
+    })
+  await d.guest('article.remove();true')
+  await expect.poll(read).toBeNull()
+  expect(await frames(panel, tabId)).toEqual([top])
+})
+
+test('webNavigation cannot inspect a tab through a package without its declared permission', async ({
+  desktop: d,
+}) => {
+  const first = await notebook(d, false, undefined, ['tabs'])
+  const id = await activeTab(first)
+  const panel = await installNotebook(d, { name: 'Pages', search: ['webNavigation'] })
+  await observe(panel)
+  const available = await first.evaluate(() => !!chrome.webNavigation)
+  if (available) await observe(first)
+  await d.guest("location.hash='calm';true")
+  await expect.poll(async () => (await visits(panel)).length).toBeGreaterThan(0)
+  if (available) {
+    expect(await frames(first, id)).toEqual([])
+    expect(
+      await first.evaluate((tabId) => chrome.webNavigation.getFrame({ tabId, frameId: 0 }), id),
+    ).toBeNull()
+    expect(await visits(first)).toEqual([])
+  }
+})
+
+test('webNavigation links a real new tab to its opener without inventing a target for an ordinary link', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'A WindowProxy requires a native child tab.')
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const sourceTabId = await activeTab(panel)
+  await observe(panel)
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  const tabId = await activeTab(panel)
+  expect(tabId).not.toBe(sourceTabId)
+  const expected = [
+    expect.objectContaining({
+      kind: 'target',
+      sourceTabId,
+      tabId,
+      sourceFrameId: 0,
+      url: d.url + 'elsewhere',
+    }),
+  ]
+  const targets = async () => (await visits(panel)).filter((e) => e.kind === 'target')
+  await expect.poll(targets).toEqual(expected)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  expect(await targets()).toEqual(expected)
+})
+test('webNavigation reports one failed load and a new successful document on recovery', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const id = await activeTab(panel)
+  const [original] = await frames(panel, id)
+  await observe(panel)
+  let working = false
+  const server = createServer((req, res) => {
+    if (!working) return void req.socket.destroy()
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<title>City rail</title>Roma Termini')
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  try {
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/rail'
+    await d.guest(`location.href=${JSON.stringify(url)}; true`)
+    const errors = async () => (await visits(panel)).filter((v) => v.kind === 'error')
+    await expect
+      .poll(errors)
+      .toMatchObject([{ url, frameId: 0, tabId: id, error: expect.stringMatching(/^net::ERR_/) }])
+    await expect.poll(() => frames(panel, id)).toMatchObject([{ url, errorOccurred: true }])
+    const [failed] = await frames(panel, id)
+    expect(failed.documentId).not.toBe(original.documentId)
+    expect(await errors()).toMatchObject([{ processId: -1, documentId: failed.documentId }])
+    expect((await visits(panel)).filter((v) => v.kind === 'done')).toHaveLength(0)
+    working = true
+    await panel.evaluate((id) => chrome.tabs.reload(id), id)
+    await d.ready('City rail')
+    const [ready] = await frames(panel, id)
+    expect(ready).toMatchObject({ url, errorOccurred: false })
+    expect(ready.documentId).not.toBe(failed.documentId)
+    expect(await errors()).toHaveLength(1)
+    await expect
+      .poll(async () => (await visits(panel)).filter((v) => v.kind === 'done'))
+      .toMatchObject([{ url, documentId: ready.documentId }])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+test('webNavigation filters each subscriber and removes a listener without losing its neighbors', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  expect(
+    await panel.evaluate((base) => {
+      const event = chrome.webNavigation.onHistoryStateUpdated
+      const log: string[] = []
+      const exact = () => log.push('exact')
+      const broad = (v: { url: string }) => log.push(v.url)
+      const miss = () => log.push('miss')
+      const url = new URL(base)
+      const config = {
+        url: [
+          { pathEquals: '/other' },
+          { hostContains: '.127.0', pathPrefix: '/next', queryEquals: 'view=1', urlSuffix: '?view=1' },
+        ],
+      }
+      event.addListener(exact, config)
+      config.url[1].queryEquals = 'different'
+      event.addListener(exact)
+      event.addListener(broad, {
+        url: [
+          {
+            schemes: ['http'],
+            ports: [Number(url.port)],
+            urlMatches: 'view=[12]$',
+            originAndPathMatches: '/next$',
+          },
+        ],
+      })
+      event.addListener(miss, {
+        url: [{ hostEquals: url.hostname, pathSuffix: 'Next' }, { urlContains: '#' }, { ports: [1] }],
+      })
+      Object.assign(globalThis, { log, exact, broad, miss })
+      return [event.hasListener(exact), event.hasListener(() => {}), event.hasListeners()]
+    }, d.url),
+  ).toEqual([true, false, true])
+  const send = (n: number) => d.guest("history.pushState({},'', '/next?view=" + n + "#district');true")
+  const log = () => panel.evaluate(() => Reflect.get(globalThis, 'log') as string[])
+  await send(2)
+  const one = d.url + 'next?view=1#district'
+  const two = d.url + 'next?view=2#district'
+  await expect.poll(log).toEqual([two])
+  await send(1)
+  await expect.poll(log).toEqual([two, 'exact', one])
+  expect(
+    await panel.evaluate(() => {
+      const event = chrome.webNavigation.onHistoryStateUpdated
+      const exact = Reflect.get(globalThis, 'exact')
+      event.removeListener(exact)
+      return [event.hasListener(exact), event.hasListeners()]
+    }),
+  ).toEqual([false, true])
+  await send(2)
+  await expect.poll(log).toEqual([two, 'exact', one, two])
+  expect(
+    await panel.evaluate(() => {
+      const event = chrome.webNavigation.onHistoryStateUpdated
+      for (const name of ['broad', 'miss']) event.removeListener(Reflect.get(globalThis, name))
+      const result = event.hasListeners()
+      event.addListener(Reflect.get(globalThis, 'exact'))
+      return result
+    }),
+  ).toBe(false)
+  await send(1)
+  await expect.poll(log).toEqual([two, 'exact', one, two, 'exact'])
+})
+test('a Manifest V3 worker can filter webNavigation and read the matching document by ID', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(
+    d,
+    false,
+    `
+   const log=[]
+   chrome.webNavigation.onHistoryStateUpdated.addListener(async e=>{
+     const frame=await chrome.webNavigation.getFrame({documentId:e.documentId})
+     log.push([e.tabId,e.documentId,frame?.url])
+   },{url:[{pathEquals:'/next'}]})
+   chrome.runtime.onMessage.addListener((_message,_sender,reply)=>{reply(log)})
+ `,
+    ['webNavigation'],
+  )
+  const tabId = await activeTab(panel)
+  const [doc] = await frames(panel, tabId)
+  const log = () => panel.evaluate(() => chrome.runtime.sendMessage('visits'))
+  await expect.poll(log).toEqual([])
+  await d.guest(
+    "history.pushState({},'', '/unmatched');history.pushState({},'', '/next?train=yes');true",
+  )
+  await expect.poll(log).toEqual([[tabId, doc.documentId, d.url + 'next?train=yes']])
+})
+test('webNavigation stays within the installing Profile when the same window switches Spaces', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, true, undefined, ['webNavigation'])
+  const tabId = await activeTab(panel)
+  const [doc] = await frames(panel, tabId)
+  await observe(panel)
+  await focusNativeWindow(d, d.page)
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest("location.hash='studio';true")
+  const work = await d.app.evaluate(
+    ({ webContents }) =>
+      webContents.getAllWebContents().find((w) => w.getURL().endsWith('/next#studio'))?.id,
+  )
+  expect(work).toBeGreaterThan(0)
+  expect(await frames(panel, work!)).toEqual([])
+  expect(
+    await panel.evaluate((tabId) => chrome.webNavigation.getFrame({ tabId, frameId: 0 }), work!),
+  ).toBeNull()
+  await d.page.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await d.ready('Hotel de Russie')
+  await d.guest("location.hash='rome';true")
+  await expect
+    .poll(() => visits(panel))
+    .toMatchObject([{ kind: 'fragment', url: d.url + '#rome', documentId: doc.documentId }])
+})
+
+test('webNavigation distinguishes a redirected link from a reload and a history traversal', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const tabId = await activeTab(panel)
+  await observe(panel)
+  const commits = async () => (await visits(panel)).filter((e) => e.kind === 'commit')
+  await d.guest("location.href='/redirect';true")
+  await d.ready('Italian Gardens')
+  const url = d.url + 'next'
+  await expect
+    .poll(commits)
+    .toMatchObject([{ url, transitionType: 'link', transitionQualifiers: ['server_redirect'] }])
+  expect((await visits(panel)).filter((v) => v.kind === 'before')).toMatchObject([
+    { url: d.url + 'redirect', processId: -1 },
+  ])
+  await panel.evaluate((id) => chrome.tabs.reload(id), tabId)
+  await expect
+    .poll(async () => (await commits())[1])
+    .toMatchObject({ url, transitionType: 'reload', transitionQualifiers: [] })
+  await d.ready('Italian Gardens')
+  await panel.evaluate((id) => chrome.tabs.goBack(id), tabId)
+  await d.ready('Hotel de Russie')
+  await expect
+    .poll(async () => (await commits())[2])
+    .toMatchObject({ url: d.url, transitionQualifiers: ['forward_back'] })
+  await panel.evaluate((id) => chrome.tabs.goForward(id), tabId)
+  await d.ready('Italian Gardens')
+  await expect
+    .poll(async () => (await commits())[3])
+    .toMatchObject({ url, transitionQualifiers: ['forward_back'] })
+})
+
+test('replacing one extension document discards its listeners and keeps a second listener alive', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const second = await installNotebook(d, { name: 'Commuter', search: ['webNavigation'] })
+  await observe(panel)
+  await observe(second)
+  await d.guest("location.hash='departures';true")
+  for (const client of [panel, second])
+    await expect.poll(() => visits(client)).toMatchObject([{ url: d.url + '#departures' }])
+  await panel.evaluate(() => {
+    location.hash = 'preferences'
+  })
+  await d.guest("location.hash='arrivals';true")
+  await expect.poll(() => visits(panel)).toHaveLength(2)
+  await panel.reload()
+  await expect(panel.getByText('Notebook settings')).toBeVisible()
+  await observe(panel)
+  await d.guest("location.hash='platforms';true")
+  await expect.poll(() => visits(panel)).toMatchObject([{ url: d.url + '#platforms' }])
+  await expect.poll(() => visits(second)).toHaveLength(3)
+})

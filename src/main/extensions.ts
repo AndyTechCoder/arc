@@ -12,6 +12,7 @@ import { bindExtensionFonts } from './extensionFonts'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
+import { bindExtensionNavigation } from './extensionNavigation'
 import { bindTabAccess } from './extensionTabAccess'
 import { watchStore } from './extensionSchedule'
 import { bindExtensionMenus, extensionPageMenus } from './extensionPageMenus'
@@ -102,6 +103,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()
   bindTabAccess(ses)
+  bindExtensionNavigation(ses)
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindActionPopups(ses, profileId)
   bindExtensionMenus(ses, library, profileId)
