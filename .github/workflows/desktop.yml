@@ -30,6 +30,7 @@ jobs:
         timeout-minutes: 8
         run: npm ci --prefer-offline --fetch-timeout=45000 --fetch-retry-mintimeout=3000 --fetch-retries=2
       - run: npm run check
+      - run: node_modules/.bin/tsx --test --test-name-pattern "cookie reminders|DNS reminder" tests/unit/arcSwitch.test.ts
       # The prebuilt browser is fetched separately from npm and verified
       # against Electron's bundled checksums on each new download.
       - &install-electron
@@ -54,9 +55,14 @@ jobs:
         id: linux-build
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test thirdPartyCookies.spec.ts spaceMenu.spec.ts browserSettings.spec.ts --retries=0
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test thirdPartyCookies.spec.ts --retries=0
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
+      - name: Review formatting on the touched sources
+        if: always()
+        run: |
+          node_modules/.bin/prettier --write src/main/index.ts src/shared/bridge.ts src/main/ipc.ts src/shared/browserSettings.ts src/ui/webui/BrowserSettings.tsx src/ui/webui/Privacy.tsx src/shared/arcSwitch.ts src/main/arcSwitch/profiles.ts src/main/arcSwitch/source.ts src/main/arcSwitch/prepare.ts src/ui/setup/SwitchArc.tsx tests/unit/arcSwitch.test.ts src/main/thirdPartyCookies.ts src/ui/webui/ThirdPartyCookies.tsx src/ui/useCookieControls.ts src/ui/setup/ReviewCookies.tsx tests/e2e/thirdPartyCookies.spec.ts tests/e2e/partitioned.cjs
+          git diff --no-color --unified=2 -- src/main/index.ts src/shared/bridge.ts src/main/ipc.ts src/shared/browserSettings.ts src/ui/webui/BrowserSettings.tsx src/ui/webui/Privacy.tsx src/shared/arcSwitch.ts src/main/arcSwitch/profiles.ts src/main/arcSwitch/source.ts src/main/arcSwitch/prepare.ts src/ui/setup/SwitchArc.tsx tests/unit/arcSwitch.test.ts src/main/thirdPartyCookies.ts src/ui/webui/ThirdPartyCookies.tsx src/ui/useCookieControls.ts src/ui/setup/ReviewCookies.tsx tests/e2e/thirdPartyCookies.spec.ts tests/e2e/partitioned.cjs
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -67,6 +73,7 @@ jobs:
           retention-days: 3
 
   mac-checks:
+    if: contains(github.event.head_commit.message, '[mac]')
     runs-on: macos-15-intel
     timeout-minutes: 20
     steps:

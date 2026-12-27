@@ -2,13 +2,13 @@ import { useCookieControls } from '../useCookieControls'
 import { Group, Jump, Row, type SectionProps } from './Rows'
 
 export function ThirdPartyCookies({go}:SectionProps){
-  const {state,error,saving,change}=useCookieControls()
+  const {state,error,saving,change,pending}=useCookieControls()
   return <>
     <Group title="Third-party cookies">
       <Row label="Third-party cookies" detail="A site can embed content from other sites. Those sites can use cookies to recognize you as you browse. This choice applies to every Profile and window on this computer." />
       {state && <div className="ws-radios" role="radiogroup" aria-label="Third-party cookies">
         {[false,true].map(value=><label key={String(value)} className="ws-row">
-          <input type="radio" name="third-party-cookies" checked={state.blocked===value}
+          <input type="radio" name="third-party-cookies" checked={(pending??state.blocked)===value}
             disabled={saving||state.managed} onChange={()=>void change(value)}/>
           <span className="ws-name">{value?'Block third-party cookies':'Allow third-party cookies'}
             <span className="ws-detail">{value?'Some sign-ins and embedded content may stop working. Each site can still use its own cookies.':'Sites can use cookies across different websites, subject to their own cookie policies.'}</span>

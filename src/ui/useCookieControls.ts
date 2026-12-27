@@ -5,7 +5,8 @@ import type { CookieControls } from '../shared/bridge'
 export function useCookieControls(){
   const [state,set]=useState<CookieControls>()
   const [error,fail]=useState('')
-  const [saving,busy]=useState(false)
+  const [pending,choose]=useState<boolean>()
+  const saving=pending!==undefined
   const revision=useRef(0)
   useEffect(()=>{
     const initial=++revision.current
@@ -22,7 +23,7 @@ export function useCookieControls(){
   },[])
   async function change(blocked:boolean){
     if(!state||state.managed||saving||state.blocked===blocked)return
-    busy(true)
+    choose(blocked)
     const start=revision.current
     try{
       const value=await request('cookieControls',blocked)
@@ -34,8 +35,8 @@ export function useCookieControls(){
     }catch{
       if(start===revision.current)fail('Couldn’t save this setting. Try again.')
     }finally{
-      busy(false)
+      choose(undefined)
     }
   }
-  return {state,error,saving,change}
+  return {state,error,saving,change,pending}
 }
