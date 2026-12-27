@@ -5,6 +5,11 @@ import { test, expect, type Desktop } from './browser'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 
+async function start(d:Desktop){
+  await d.shutdown()
+  await d.launch('./tests/e2e/partitioned.cjs')
+}
+
 function cookieSite(){
   return createServer((req,res)=>{
     res.setHeader('content-type','text/html;charset=utf-8')
@@ -43,6 +48,7 @@ test('third-party cookies respect the pending setting, restart and reversal in t
   const server=cookieSite()
   await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve))
   try{
+    await start(d)
     await d.skip()
     const port=(server.address() as AddressInfo).port
     const inspect=(blocked:boolean)=>expect.poll(()=>d.page.evaluate(()=>window.arc.request('cookieControls',undefined))).toMatchObject({active:blocked,blocked,managed:false})
@@ -55,14 +61,14 @@ test('third-party cookies respect the pending setting, restart and reversal in t
     await choice(true).check()
     await expect(d.page.getByText('Quit and reopen',{exact:false})).toBeVisible()
     expect(await d.page.evaluate(()=>window.arc.request('cookieControls',undefined))).toMatchObject({active:false,blocked:true})
-    await d.restart()
+    await start(d)
     await inspect(true)
     expect(await check(d,port)).toEqual({header:false,script:false,write:false})
     await d.open('chrome://settings/cookies')
     await expect(choice(true)).toBeChecked()
     await choice(false).check()
     await expect(d.page.getByText('Quit and reopen',{exact:false})).toBeVisible()
-    await d.restart()
+    await start(d)
     await inspect(false)
     expect(await check(d,port)).toEqual({header:true,script:true,write:true})
   }finally{server.closeAllConnections();server.close()}
@@ -81,6 +87,7 @@ test('Switch carries a chosen cookie reminder by Profile and waits for separate 
   await writeFile(join(root,'User Data/Default/Preferences'),JSON.stringify({
     profile:{name:'Home',cookie_controls_mode:1},
   }))
+  await start(d)
   await d.app.evaluate(({dialog},root)=>{
     dialog.showOpenDialog=async()=>({canceled:false,filePaths:[root]})
   },root)
@@ -118,7 +125,7 @@ test('Switch carries a chosen cookie reminder by Profile and waits for separate 
   await expect(report).toContainText('Quit and reopen Arc Rebuilt to start blocking')
   expect(await current()).toMatchObject({active:false,blocked:true})
   await button('Done').click()
-  await d.restart()
+  await start(d)
   expect(await current()).toMatchObject({active:true,blocked:true})
   const saved=await d.page.evaluate(()=>window.arc.request('switchArc',{op:'report'}))
   expect(saved.stage).toBe('done')
