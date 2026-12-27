@@ -371,7 +371,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
           version: '2.0.1',
           action: {},
           options_page: 'options.html#restore',
-          permissions: ['storage'],
+          permissions: ['storage', 'notifications'],
           content_scripts: [{ matches: ['https://example.test/*'], js: ['marker.js'] }],
         }),
       ),
@@ -462,8 +462,19 @@ test('only an explicitly approved publisher-matched store package is installed, 
   const settings = () =>
     d.app.windows().filter((w) => w.url() === 'chrome-extension://' + id + '/options.html#restore')
   expect(settings()).toHaveLength(0)
+  await expect(report).toContainText('Notifications off in Arc')
+  await d.app.evaluate(({ Notification }) => {
+    Notification.isSupported = () => true
+  })
   await options.click()
   await expect.poll(() => settings().length).toBe(1)
+  await expect
+    .poll(() =>
+      settings()[0].evaluate(
+        () => new Promise((resolve) => chrome.notifications.getPermissionLevel(resolve)),
+      ),
+    )
+    .toBe('denied')
   await expect(settings()[0].getByRole('heading', { name: 'Import backup' })).toBeVisible()
   expect(
     await d.app.evaluate(
@@ -482,6 +493,12 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await button(d, 'Done').click()
   await d.restart()
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      studio.id,
+    ),
+  ).toMatchObject([{ id, notificationAccess: false }])
   expect(
     await d.page.evaluate(
       (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),

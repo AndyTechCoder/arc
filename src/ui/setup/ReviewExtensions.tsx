@@ -284,6 +284,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
               {[
                 e.pinned && 'Pinned',
                 e.openPanel && 'Opens side panel',
+                e.notificationsOff && 'Notifications off in Arc',
                 !offer && e.offeredSearch && 'Offered search in Arc',
                 !e.enabled && 'Was disabled',
                 e.nativeMessaging && 'Requests native messaging',

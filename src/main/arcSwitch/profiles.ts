@@ -145,6 +145,11 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   const order = new Map(
     pins.filter((x) => typeof x === 'string' && storeID.test(x)).map((id, i) => [id, i]),
   )
+  // Chromium's NotifierStateTracker keeps this list separately from
+  // extension settings. A mute can only apply to an ID we actually list.
+  const muted = new Set(
+    [prefs, secure].flatMap((data) => list(dict(data.message_center).disabled_extension_ids)),
+  )
   const result: SwitchExtension[] = []
   for (const [id, value] of Object.entries(settings)) {
     const row = dict(value)
@@ -180,6 +185,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       pinned: order.has(id),
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
+      ...(muted.has(id) && { notificationsOff: true }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.
       ...(searchOverride(manifest) && { offeredSearch: true }),

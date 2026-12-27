@@ -97,7 +97,7 @@ export const switchCategories = [
   [
     'extensions',
     'Extensions',
-    'Save an install list with the original order and pins. Review access before installation.',
+    'Save an install list with the original order, pins and notification mutes. Review access before installation.',
   ],
   [
     'extensionKeys',
@@ -206,6 +206,7 @@ export interface SwitchExtension {
   enabled: boolean
   store: boolean
   openPanel?: boolean
+  notificationsOff?: boolean
   offeredSearch?: boolean
   nativeMessaging?: boolean
 }

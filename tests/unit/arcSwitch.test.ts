@@ -474,6 +474,12 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
     report.profiles.flatMap((p) => p.extensions.filter((e) => e.openPanel).map((e) => e.id)),
     [arcAddon],
   )
+  assert.deepEqual(lib.get('extension-notifications-' + saved.profiles[1].id, []), [arcAddon])
+  assert.deepEqual(lib.get('extension-notifications-' + saved.profiles[0].id, []), [])
+  assert.deepEqual(
+    report.profiles.flatMap((p) => p.extensions.filter((e) => e.notificationsOff).map((e) => e.id)),
+    [arcAddon],
+  )
   assert.equal(saved.profiles[1].pinNewExtensions, true)
   assert.deepEqual(saved.profiles[1].extensionShortcuts, {
     [arcAddon]: 'Mod+Shift+9',
@@ -762,7 +768,10 @@ test('cancellation or interrupted staging discards only new rows and images, and
     assert.equal(lib.history(keep).length, 1)
     assert.equal(lib.bookmarks.forProfile(keep).read('getChildren', '2').length, 1)
     assert.equal(lib.bookmarks.forProfile(target.id).read('getChildren', '1').length, 0)
-    for (const p of plan.profiles) assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
+    for (const p of plan.profiles) {
+      assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
+      assert.deepEqual(lib.get('extension-notifications-' + p.id, []), [])
+    }
     assert.equal(lib.history(target.id).length, 0)
     assert.equal(lib.downloads(target.id).length, 0)
     assert.equal(readReport(lib, store.data), undefined)
