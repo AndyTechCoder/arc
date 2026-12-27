@@ -2,8 +2,7 @@ import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFo
 import { timePeriod } from '../../shared/browsingData'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
-import { profileKey } from '../../shared/transfer'
-import { activityDirectory } from '../../shared/arcProfile'
+import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
@@ -48,19 +47,13 @@ export function archiveHours(raw: unknown) {
   )
 }
 
-export function profileDirectory(raw: unknown) {
-  const obj = dict(unwrap(raw))
-  if (raw === '' || raw === 'Default' || obj.default === true || Object.hasOwn(obj, 'default'))
-    return 'Default'
-  const key = profileKey(raw)
-  return directoryName(key) ? key : undefined
-}
-
 export function profileInfo(root: Dict) {
   const result = new Map<string, { name?: string; hours?: number; icon?: string }>()
   function append(raw: unknown, key?: unknown) {
     const value = dict(unwrap(raw))
-    const directory = profileDirectory(value.id ?? value.profileID ?? value.profile ?? key ?? value)
+    const owner = savedOwner(value)
+    if (owner === null) return
+    const directory = owner ?? savedDirectory(value.id ?? key ?? value)
     if (!directory) return
     const threshold = unwrap(
       value.autoArchiveTimeThreshold ??
@@ -91,23 +84,6 @@ export function profileInfo(root: Dict) {
   return result
 }
 
-function orderValue(raw: unknown) {
-  const box = dict(raw)
-  if (!Object.hasOwn(box, '_0')) return raw
-  return Object.keys(box).length === 1 ? box._0 : undefined
-}
-
-function orderDirectory(raw: unknown) {
-  const value = orderValue(raw)
-  const tag = dict(value)
-  if (!Object.hasOwn(tag, 'initial')) return activityDirectory(value)
-  // Older Codable enum values use an empty payload for the initial Profile.
-  const initial = dict(tag.initial)
-  return Object.keys(tag).length === 1 && initial === tag.initial && !Object.keys(initial).length
-    ? 'Default'
-    : undefined
-}
-
 // Order only Profiles that the scan already identified. Display names can
 // repeat, and neither preference is a source of paths or data ownership.
 export function orderedProfiles<T extends { directory: string }>(
@@ -122,7 +98,7 @@ export function orderedProfiles<T extends { directory: string }>(
     const ordered = new Set<T>()
     for (const key of keys) {
       if (!arc && typeof key !== 'string') return
-      const name = arc ? orderDirectory(key) : activityDirectory(key)
+      const name = savedDirectory(key)
       const entry = name && byName.get(name)
       if (!entry || ordered.has(entry)) return
       ordered.add(entry)
@@ -130,7 +106,7 @@ export function orderedProfiles<T extends { directory: string }>(
     return [...ordered]
   }
   return (
-    sequence(orderValue(saved), true) ??
+    sequence(unboxProfile(saved), true) ??
     sequence(dict(localState.profile).profiles_order, false) ??
     found
   )

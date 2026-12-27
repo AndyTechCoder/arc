@@ -37,12 +37,7 @@ function empty(value: unknown) {
 // ADKModels.Profile is also used in the sidebar. A direct route must
 // name exactly one case. Ignore the machine ID without storing it.
 function profileDirectory(value: unknown) {
-  if (only(value, 'default') && dict(value).default === true) return 'Default'
-  if (!only(value, 'custom')) return
-  const custom = dict(value).custom
-  const id = dict(only(custom, '_0') ? dict(custom)._0 : custom)
-  if (Object.keys(id).some((key) => key !== 'directoryBasename' && key !== 'machineID')) return
-  if (Object.hasOwn(id, 'machineID') && typeof id.machineID !== 'string') return
+  if (!only(value, 'default') && !only(value, 'custom')) return
   return activityDirectory(value)
 }
 

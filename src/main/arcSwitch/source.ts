@@ -161,6 +161,10 @@ function sidebarInput(
       throw new SwitchError('Couldn’t read this saved sidebar. The previous preview is still selected.')
   }
   const plan: Plan = result || alternative || { source: 'Arc sidebar', spaces: [], skipped: 0 }
+  if (plan.unmatchedProfiles)
+    files.problem(
+      'Some Profile identifiers were invalid or inconsistent. Their Spaces or Favorites were left out. To recover Space links, choose Import from Another Browser… and select the sidebar file.',
+    )
   if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
   if (folders.size)
     files.problem(

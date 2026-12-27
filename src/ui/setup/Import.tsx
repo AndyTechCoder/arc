@@ -316,6 +316,12 @@ function SpaceImport({
           />
         </div>
       )}
+      {plan.unmatchedProfiles && (
+        <p className="import-tip" role="status">
+          Spaces with an unknown owner get separate recovered Profiles. Favorites without a clear owner
+          are left out.
+        </p>
+      )}
       {plan.skipped > 0 && (
         <p className="import-tip">
           Skipped {plan.skipped} unsupported or invalid item{plan.skipped === 1 ? '' : 's'}.

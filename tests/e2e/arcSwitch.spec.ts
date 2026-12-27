@@ -4007,3 +4007,43 @@ test('Switch follows the saved Profile list independently of Space order across 
   await expect(buttons.locator('small')).toHaveText(['1 Space', '2 Spaces'])
   expect(await readFile(metadata, 'utf8')).toBe(before)
 })
+
+test('standalone sidebar recovery keeps links in fresh Profiles without assigning unrelated Favorites', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Unmatched owner')
+  writeArcFolder(root)
+  const path = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(await readFile(path, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.spaces[1].profile = { default: true, ...business }
+  container.spaces[3].profile = { default: false }
+  container.spaces[5].profile = 'Recovered Profile 1'
+  container.topAppsContainerIDs = ['Recovered Profile 1', 'apps', { default: false }, 'work-apps']
+  const before = JSON.stringify(sidebar)
+  await writeFile(path, before)
+  const initial = await d.snapshot()
+  await folderPicker(d, path)
+  await applicationAction(d, 'import')
+  await d.page.getByRole('button', { name: /Choose File/ }).click()
+  const dialog = d.page.getByRole('dialog', { name: 'Import Preview' })
+  await expect(dialog.getByRole('status')).toContainText('separate recovered Profiles')
+  await expect(dialog.locator('.import-name small')).toHaveText([
+    'Recovered Profile 1',
+    'Recovered Profile 2',
+    'Recovered Profile 3',
+  ])
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  const result = await d.snapshot()
+  const recovered = result.profiles.slice(initial.profiles.length)
+  expect(recovered.map((p) => p.favorites.length)).toEqual([1, 0, 0])
+  for (const [i, name] of ['Fieldwork', 'Client work', 'Reading'].entries()) {
+    const space = result.spaces.find((s) => s.name === name)!
+    expect(space.profileId).toBe(recovered[i].id)
+    expect(space.pinned).toHaveLength(1)
+  }
+  expect(JSON.stringify(result.items)).not.toContain('Work dashboard')
+  expect(await readFile(path, 'utf8')).toBe(before)
+})

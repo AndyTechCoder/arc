@@ -3968,3 +3968,44 @@ test('incomplete or conflicting Profile preferences cannot create Profiles, hide
     assert.deepEqual(inspect(), ['Default', 'Profile 2'])
   }
 })
+
+test('unreadable Profile keys never attach Spaces, Favorites, Boosts or Captures to another Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const update = (name: string, change: (data: any) => void) => {
+    const path = join(root, name + '.json')
+    const data = JSON.parse(readFileSync(path, 'utf8'))
+    change(data)
+    writeFileSync(path, JSON.stringify(data))
+  }
+  update('StorableSidebar', ({ sidebar }) => {
+    const row = sidebar.containers[1]
+    row.spaces[1].profile = { custom: { _0: { directoryBasename: 'Profile 2 ' } } }
+    row.spaces[3].profile = { default: false }
+    row.spaces[5].profile = { _0: { profile: { default: {} } } }
+    row.topAppsContainerIDs[2] = { default: true, ...business }
+  })
+  update('StorableBoostsData', ({ boosts }) => {
+    boosts[0].profileID = 'Profile 2'
+  })
+  update('StorableCaptures', ({ items }) => {
+    items[0].profile = { _0: original, custom: business.custom }
+  })
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.order.map((s) => s.name),
+    ['Fieldwork', 'Studio'],
+  )
+  assert.deepEqual(plan.order[1].pinned, [])
+  assert.deepEqual(plan.order[1].today, [])
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.favorites),
+    [1, 0],
+  )
+  assert.match(JSON.stringify(plan.order[0].favorites), /My Journal/)
+  assert.doesNotMatch(JSON.stringify(plan.order[0].favorites), /Work dashboard/)
+  assert.equal(plan.boosts.length, 0)
+  assert.equal(plan.captures.length, 0)
+  assert.match(plan.preview.problems.join(' '), /Profile identifiers/)
+  assert.deepEqual(hash(), before)
+})

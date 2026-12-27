@@ -10,7 +10,8 @@ import { readLittleSize } from '../littleSize'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
 import { readRegular, type SourceFolder } from './files'
-import { arcLanguageChoices, archiveHours, profileDirectory, validHost } from './profiles'
+import { arcLanguageChoices, archiveHours, validHost } from './profiles'
+import { savedDirectory } from '../../shared/arcProfile'
 import type { Location } from './source'
 
 // Chromium can also store multiple servers, custom credentials and policy
@@ -246,14 +247,14 @@ function favoritesInvitation(extra: Map<string, unknown>) {
   } else if (Array.isArray(raw) && !raw.some((v) => typeof v === 'boolean')) {
     if (raw.length > 500) return
     for (const entry of raw) {
-      const directory = profileDirectory(entry)
+      const directory = savedDirectory(entry)
       if (!directory) return
       values.set(directory, true)
     }
     return { values, unlisted: false }
   } else {
     for (const [key, value] of pairs(raw).slice(0, 500)) {
-      const directory = profileDirectory(key)
+      const directory = savedDirectory(key)
       if (directory && typeof value === 'boolean') values.set(directory, value)
     }
   }
@@ -336,7 +337,7 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   const globalHours = archiveHours(extra.get('autoArchiveTimeThreshold'))
   const hours = new Map<string, number>()
   for (const [key, v] of pairs(extra.get('autoArchiveTimeThresholdsPerProfile'))) {
-    const profile = profileDirectory(key)
+    const profile = savedDirectory(key)
     const h = archiveHours(unwrap(v))
     if (profile && h !== undefined) hours.set(profile, h)
   }
