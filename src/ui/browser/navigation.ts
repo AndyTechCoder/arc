@@ -94,8 +94,15 @@ import {
 export function focusContent() {
   requestAnimationFrame(() => {
     const { page } = current()
-    if (page && get().focused && !get().panel && !get().find && !get().editing && !get().sidebarRing)
-      liveViews.get(page.id)?.focus()
+    if (page && get().focused && !get().panel && !get().find && !get().editing && !get().sidebarRing) {
+      if (page.url.startsWith('arc://note/')) {
+        const sheet = document.querySelector<HTMLElement>(
+          '.page-frame.visible[data-page="' + CSS.escape(page.id) + '"] .note-editor',
+        )
+        if (sheet && !sheet.contains(document.activeElement))
+          sheet.querySelector<HTMLElement>('.rich-note,textarea')?.focus({ preventScroll: true })
+      } else liveViews.get(page.id)?.focus()
+    }
   })
 }
 

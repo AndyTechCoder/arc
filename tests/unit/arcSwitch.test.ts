@@ -30,6 +30,7 @@ import {
   addRecentSwitches,
   addActionUsage,
   addDocumentFixture,
+  addScratchpad,
   multipleLayouts,
   contentLayouts,
   writeArcFolder,
@@ -733,6 +734,74 @@ test('source links and unrelated files are ignored, and unreadable optional data
   assert.ok(plan.preview.problems.some((s) => s.includes('Profile 2 bookmarks')))
   assert.ok(plan.preview.problems.some((s) => s.includes('StorableKeyBindings')))
   assert.ok(!JSON.stringify(plan.preview).includes('AuthState'))
+})
+
+test('Switch reads only referenced blocks of a formatted local Note and keeps text and links out of the preview', (t) => {
+  const { root, read, hash, home, store, lib } = fixture(t)
+  addScratchpad(root)
+  const before = hash()
+  const plan = read()
+  const personal = plan.profiles[0]
+  assert.equal(personal.summary.counts.notes, 1)
+  assert.equal(plan.profiles[1].summary.counts.notes, 0)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Seaside|Read the guide|guide\.test|private-account/)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [personal.id],
+    categories: ['notes'],
+    reopen: false,
+  }
+  const declined = prepareSwitch(plan, { ...choice, categories: [] })
+  assert.deepEqual(Object.keys(declined.data.docs), [])
+  const bundle = prepareSwitch(plan, choice)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  const report = tx.finish()
+  assert.equal(report.counts.notes, 1)
+  assert.doesNotMatch(JSON.stringify(report), /Seaside|Read the guide|guide\.test|private-account/)
+  const records = Object.values(store.data.docs)
+  assert.equal(records.length, 1)
+  const doc = records[0]
+  assert.ok(doc.type === 'note')
+  assert.equal(doc.profileId, personal.id)
+  assert.equal(doc.title, 'On the coast')
+  assert.equal(doc.updated, base + 20000)
+  assert.equal(doc.body, 'Seaside\n☀️ Read the guide\nPack lunch\nTake a map')
+  assert.deepEqual(doc.formats, [
+    { type: 'h2', location: 0, length: 7 },
+    { type: 'bold', location: 11, length: 4 },
+    { type: 'link', location: 16, length: 9, url: 'https://guide.test/shore' },
+    { type: 'italic', location: 20, length: 5 },
+    { type: 'orderedList', location: 26, length: 21 },
+  ])
+  assert.doesNotMatch(
+    JSON.stringify(store.data),
+    /Obsolete paragraph|unused-private-account|Private draft from another Profile/,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('a document association needs one file, a matching Profile and an intact block graph', (t) => {
+  const { root, read } = fixture(t)
+  addScratchpad(root)
+  const dir = join(root, 'StorableARCDocuments')
+  const file = join(dir, 'local-note.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const check = (arcDocument: object, profile?: unknown) => {
+    writeFileSync(file, JSON.stringify({ ...raw, profile, arcDocument }))
+    const source = read()
+    assert.equal(source.profiles[0].summary.counts.notes, 0)
+    assert.equal(source.profiles[0].documents.notes.size, 0)
+  }
+  check({ ...raw.arcDocument, id: 'other-note' })
+  check({ ...raw.arcDocument, profileID: { default: true, custom: { directoryBasename: 'Profile 2' } } })
+  check(raw.arcDocument, 'Profile 2')
+  check({
+    ...raw.arcDocument,
+    body: 'stale',
+    data: { type: 'scratchpad', contents: { rootBlocks: ['gone'], blocks: {} } },
+  })
+  writeFileSync(join(dir, 'local-note'), JSON.stringify(raw))
+  check(raw.arcDocument)
 })
 
 test('local Notes keep their text, and reconnecting a ZIP Easel preserves nested and split links only inside the chosen Profile', (t) => {

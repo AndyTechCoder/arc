@@ -7,6 +7,7 @@ import { patchWorkspace, request } from '../store'
 import { IconButton } from '../common/Controls'
 import { openURL } from '../browser/navigation'
 import { EaselEditor } from './Easel'
+import { RichNote } from './RichNote'
 import { rename } from './easelDocument'
 
 export function renameDocument(id: ID, name: string) {
@@ -47,6 +48,7 @@ function Preview({ body }: { body: string }) {
 
 function NoteEditor({ doc }: { doc: Note }) {
   const ref = useRef<HTMLTextAreaElement>(null)
+  const rich = useRef<HTMLDivElement>(null)
   const [preview, setPreview] = useState(false)
   function change(text: string) {
     patchWorkspace((data) => {
@@ -94,10 +96,14 @@ function NoteEditor({ doc }: { doc: Note }) {
             if (e.target.value === 'Untitled Note') e.target.select()
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') ref.current?.focus()
+            if (e.key === 'Enter') (rich.current ?? ref.current)?.focus()
           }}
         />
-        {preview ? (
+        {doc.formats ? (
+          <RichNote key={doc.id} doc={doc} box={rich}>
+            <ExportNote doc={doc} />
+          </RichNote>
+        ) : preview ? (
           <Preview body={doc.body} />
         ) : (
           <textarea
@@ -112,51 +118,63 @@ function NoteEditor({ doc }: { doc: Note }) {
           />
         )}
       </div>
-      <div className="note-tools">
-        {!preview && (
-          <>
-            <IconButton label="Heading" onClick={() => wrap('## ', '')}>
-              <Heading2 size={17} />
-            </IconButton>
-            <IconButton label="Bold" onClick={() => wrap('**')}>
-              <Bold size={16} />
-            </IconButton>
-            <IconButton label="Italic" onClick={() => wrap('_')}>
-              <Italic size={16} />
-            </IconButton>
-            <IconButton label="Code" onClick={() => wrap('\x60')}>
-              <Code size={16} />
-            </IconButton>
-            <IconButton label="List" onClick={() => wrap('- ', '')}>
-              <List size={16} />
-            </IconButton>
-            <IconButton label="Link" onClick={() => wrap('[', '](https://)')}>
-              <Link size={16} />
-            </IconButton>
-          </>
-        )}
-        <IconButton
-          label={preview ? 'Edit Note' : 'Preview Markdown'}
-          onClick={() => setPreview(!preview)}
-        >
-          {preview ? <Pencil size={16} /> : <Text size={17} />}
-        </IconButton>
-        <IconButton
-          label="Export Note"
-          onClick={() =>
-            void request('saveFile', {
-              name: noteName(doc.title) + '.md',
-              data: noteMarkdown(doc),
-            })
-          }
-        >
-          <Download size={16} />
-        </IconButton>
-      </div>
+      {!doc.formats && (
+        <div className="note-tools">
+          {!preview && (
+            <>
+              <IconButton label="Heading" onClick={() => wrap('## ', '')}>
+                <Heading2 size={17} />
+              </IconButton>
+              <IconButton label="Bold" onClick={() => wrap('**')}>
+                <Bold size={16} />
+              </IconButton>
+              <IconButton label="Italic" onClick={() => wrap('_')}>
+                <Italic size={16} />
+              </IconButton>
+              <IconButton label="Code" onClick={() => wrap('\x60')}>
+                <Code size={16} />
+              </IconButton>
+              <IconButton label="List" onClick={() => wrap('- ', '')}>
+                <List size={16} />
+              </IconButton>
+              <IconButton label="Link" onClick={() => wrap('[', '](https://)')}>
+                <Link size={16} />
+              </IconButton>
+            </>
+          )}
+          <IconButton
+            label={preview ? 'Edit Note' : 'Preview Markdown'}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? <Pencil size={16} /> : <Text size={17} />}
+          </IconButton>
+          <ExportNote doc={doc} />
+        </div>
+      )}
     </div>
   )
 }
 
+function ExportNote({ doc }: { doc: Note }) {
+  return (
+    <IconButton
+      label="Export Note"
+      onClick={() =>
+        void request('saveFile', {
+          name: noteName(doc.title) + '.md',
+          data: noteMarkdown(doc),
+        })
+      }
+    >
+      <Download size={16} />
+    </IconButton>
+  )
+}
+
 export function DocumentPage({ doc }: { doc: Easel | Note }) {
-  return doc.type === 'easel' ? <EaselEditor key={doc.id} doc={doc} /> : <NoteEditor doc={doc} />
+  return doc.type === 'easel' ? (
+    <EaselEditor key={doc.id} doc={doc} />
+  ) : (
+    <NoteEditor key={doc.id} doc={doc} />
+  )
 }

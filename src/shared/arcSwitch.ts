@@ -78,7 +78,11 @@ export const switchCategories = [
   ],
   ['shortcuts', 'Keyboard shortcuts', 'Apply supported custom key combinations and priorities.'],
   ['boosts', 'Boosts', 'Bring over local visual designs. Review before turning one on.'],
-  ['notes', 'Local Notes', 'Copy the text of Notes stored in Arc’s document folder.'],
+  [
+    'notes',
+    'Local Notes',
+    'Copy text, links and supported formatting from Notes stored in Arc’s document folder.',
+  ],
   ['media', 'Captures', 'Available local screenshots go to the Library.'],
   [
     'extensions',

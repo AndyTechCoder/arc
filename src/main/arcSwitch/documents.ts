@@ -5,6 +5,7 @@ import { dict, unwrap, string, type Dict } from '../../shared/arcFormat'
 import { MB, label, type SourceFolder } from './files'
 import { arcMillis } from './layout'
 import { profileDirectory } from './profiles'
+import { readScratchpad } from './scratchpad'
 
 function noteText(row: Dict) {
   for (const key of ['body', 'text', 'plainText', 'attributedString', 'content']) {
@@ -17,7 +18,7 @@ function noteText(row: Dict) {
 
 // Only documents referenced in the user's selected sidebar are eligible.
 // An opaque ID can match an existing, regular file in this one directory.
-// Paths, HTML, external image URLs and rich-text archives are never used.
+// Paths, HTML, external image URLs and opaque archives are never used.
 export function documentLinks(
   files: SourceFolder,
   spaces: ImportSpace[],
@@ -49,13 +50,16 @@ export function documentLinks(
     walk(space.today)
   }
   const notes = new Map<ID, Note>()
-  let noteCount = 0
+  let noteCount = 0,
+    flattened = 0
   if ([...links.values()].some((d) => d.type === 'note')) {
     const path = 'StorableARCDocuments'
     const names = files.optional('Notes', () => files.filenames([path])) ?? []
-    const paths = new Map(
-      names.map((name) => [documentSource(name.replace(/\.json$/i, '')), name] as const),
-    )
+    const paths = new Map<string, string | undefined>()
+    for (const name of names) {
+      const key = documentSource(name.replace(/\.json$/i, ''))
+      if (key) paths.set(key, paths.has(key) ? undefined : name)
+    }
     for (const [id, ref] of links) {
       if (ref.type !== 'note') continue
       noteCount++
@@ -63,21 +67,53 @@ export function documentLinks(
       if (!name || notes.size >= 1000) continue
       const root = files.json([path, name], 2 * MB, 'Local Note')
       const row = dict(unwrap(root.document ?? root.arcDocument ?? root))
-      if (row.profile !== undefined && profileDirectory(row.profile) !== directory) continue
-      const source = documentSource(row.documentID ?? row.arcDocumentID ?? row.id)
-      if (source && source !== ref.source) continue
-      const body = noteText(row)
+      const owners = [row.profile, row.profileID, root.profile, root.profileID]
+      if (
+        owners.some((owner) => {
+          if (owner === undefined) return false
+          const value = dict(unwrap(owner))
+          if (
+            Object.hasOwn(value, 'default') &&
+            (value.default !== true || Object.hasOwn(value, 'custom'))
+          )
+            return true
+          return profileDirectory(owner) !== directory
+        })
+      )
+        continue
+      const ids = [row.documentID, row.arcDocumentID, row.id]
+      if (ids.some((id) => id !== undefined && documentSource(id) !== ref.source)) continue
+      const data = dict(unwrap(row.data))
+      const rich = readScratchpad(row)
+      // A broken block graph must not load a stale cached body as a complete Note.
+      if (!rich && (data.type === 'scratchpad' || Object.hasOwn(data, 'scratchpad'))) continue
+      const body = rich?.body ?? noteText(row)
       if (body === undefined) continue
+      if (rich?.omitted) flattened++
       notes.set(id, {
         type: 'note',
         profileId,
         id,
-        title: label(string(row.title), 200) || ref.title,
+        title: label(string(row.title) || dict(row.title).value, 200) || ref.title,
         body,
-        updated: arcMillis(row.updatedAt ?? row.lastModified ?? row.createdDate) || Date.now(),
+        ...(rich && { formats: rich.formats }),
+        updated:
+          rich?.updated ||
+          arcMillis(
+            row.updatedAt ?? row.lastUpdatedAt ?? row.lastModified ?? row.createdDate ?? row.createdAt,
+          ) ||
+          Date.now(),
       })
     }
   }
+  if (flattened)
+    files.problem(
+      directory +
+        ' · ' +
+        flattened +
+        (flattened === 1 ? ' Note has' : ' Notes have') +
+        ' unsupported formatting or attachments. Text and supported styles will be kept.',
+    )
   if (noteCount > notes.size)
     files.problem(
       directory +

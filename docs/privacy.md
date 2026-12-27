@@ -372,6 +372,8 @@ While the list is active the app watches the folder, reads names and modificatio
 
 ## Notes
 
+**Local Notes** in **Switch from Arc** reads files with matching sidebar identifiers in `StorableARCDocuments`. The reader follows the document’s list of current blocks and their children. Unreferenced blocks, sharing status, creator account details and inline images stay out. A malformed block tree leaves a link for later review. The switch copies the text, edit date and supported formatting into the receiving Profile in `Sidebar.json`. Web addresses in a formatted Note are readable there. A link opens only when you follow it. The editor keeps up to 4,096 ranges and displays especially long Notes with over 4,096 lines as plain text.
+
 **Import Notes…** in a switch receipt accepts a single ZIP or individual UTF-8 `.md`, `.markdown` and `.txt` files. It reads the selection locally without extracting files to disk. The review shows titles, file names, text lengths and matching links from the imported Profiles. A Markdown heading at the top followed by a blank line becomes the title. Otherwise the file name supplies the title. Attachments, encrypted entries, hidden files and links to other files are skipped. Keep the original export for these items.
 
 Select up to 1,000 Notes. The ZIP can be up to 64 MB and contain up to 4,096 entries. Text files can be up to 2 MB each, with up to one million characters in the body and 16 MB of text in total. Oversized selections and damaged archives can stop the import. Try smaller groups of files.
