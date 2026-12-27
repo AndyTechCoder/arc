@@ -2522,3 +2522,9 @@ The [two-window check](../tests/e2e/extensionWindows.spec.ts) leaves a Notebook 
 [Chrome’s activeTab permission](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) lasts through same-origin navigation in one tab. Chromium also [checks that a title or address may be read before returning a matching tab](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/api/tabs/tabs_api.cc). Extension permissions determine what a query or event can disclose.
 
 The [tab access tests](../tests/e2e/extensionTabAccess.spec.ts) subscribe two extensions to the same page changes, read the same window and compare their results. The [toolbar tests](../tests/e2e/extensionButtons.spec.ts) compare background workers with and without `activeTab`. A script opening an action popup does not count as a user invocation.
+
+### 0.52.0 · Peek controls
+
+[Arc’s three controls in the left-hand image](https://github.com/crabrowser/cra/issues/2373) have peak RGB (240, 240, 240) on black. The visible close mark is 12 × 12 pt. The diagonal arrows and split icon are about 14 pt across. On a gold Space [the measured controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#peek-and-the-copy-toasts-share-button-arc-1171-3-nov-2026-offline-arc) use a dark gold fill and light ink. The buttons now use the Space’s palette. macOS draws the symbols with AppKit, with a vector fallback for an unavailable symbol.
+
+At rest the column starts 13 pt beyond the card and 7 pt below its top. Hover raises the button by 1 pt and widens the shadow. Press scales it to 95% while the fill stays the same. The [browser test](../tests/e2e/peek.spec.ts) checks all three positions and compares the same button at rest, on hover, during a press and after moving away.

@@ -460,36 +460,15 @@ webview {
   pointer-events: auto;
   width: 34px;
   height: 33px;
-  background: color-mix(in srgb, var(--tint) 12%, #060509);
-  color: color-mix(in srgb, var(--tint) 18%, white);
-  box-shadow: 0 1px 4px #0001;
+  background: color-mix(in srgb, var(--tone-deep) 30%, black);
+  color: var(--tone-light);
+  box-shadow: 0 1px 8px rgb(0 0 0 / 20%);
   border-radius: 30px;
-  transition:
-    transform 180ms var(--spring),
-    filter 100ms linear;
+  --control-transition:
+    translate var(--peek-hover), box-shadow var(--peek-hover), scale var(--peek-press);
+  transition: var(--control-transition);
 }
 .peek-tools .peek-close {
-  /* Arc's 0.25 s response, 0.8 damping ratio sampled every 20 ms. */
-  --expand: 320ms
-    linear(
-      0,
-      0.0964,
-      0.2931,
-      0.5013,
-      0.6793,
-      0.8134,
-      0.9051,
-      0.9623,
-      0.9943,
-      1.0096,
-      1.0148,
-      1.0146,
-      1.012,
-      1.0088,
-      1.0059,
-      1.0036,
-      1
-    );
   display: flex;
   align-items: center;
   gap: 4px;
@@ -498,24 +477,25 @@ webview {
   overflow: hidden;
   left: 0;
   transition:
-    width var(--expand),
-    left var(--expand),
+    width var(--peek-expand),
+    left var(--peek-expand),
     background-color 150ms,
     color 150ms,
-    transform 180ms var(--spring),
-    filter 100ms linear;
+    var(--control-transition);
 }
-.peek-close svg {
+.peek-dismiss-icon {
+  display: grid;
+  place-items: center;
   width: 17px;
   flex: none;
 }
-.peek-close span {
+.peek-confirm {
   opacity: 0;
   font-size: 13px;
   font-weight: 500;
   transform: translateX(-12px);
   transition:
-    transform var(--expand),
+    transform var(--peek-expand),
     opacity 150ms;
 }
 .peek-tools .peek-close.confirm {
@@ -524,16 +504,18 @@ webview {
   color: white;
   background: #f53714;
 }
-.peek-close.confirm span {
+.peek-close.confirm .peek-confirm {
   opacity: 1;
   transform: none;
 }
 .peek-tools .icon-btn:hover {
-  transform: scale(1.07);
-  filter: brightness(1.24);
+  translate: 0 -1px;
+  box-shadow: 0 1px 12px rgb(0 0 0 / 30%);
 }
 .peek-tools .icon-btn:active {
-  transform: scale(0.92);
+  transform: none;
+  scale: 0.95;
+  box-shadow: 0 1px 8px rgb(0 0 0 / 30%);
 }
 @container page (width<450px) {
   .page-frame .peek-toolbar .toolbar-address {

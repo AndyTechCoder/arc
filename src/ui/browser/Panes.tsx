@@ -11,6 +11,8 @@ import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
 import { MAX_PANES, tabById } from '../../shared/workspace'
 import { current, dismiss, pageById, pendingSplit, update, useUI, usesToolbar } from '../store'
 import { IconButton } from '../common/Controls'
+import { SystemSymbol } from '../common/SystemSymbol'
+import { springTiming } from '../../shared/spring'
 import { closePeek, promote, changeActivePage, openBar, leavePlayer } from './navigation'
 import { LoadingBar } from './LoadingBar'
 import { watchPeekSwipe } from './peekSwipe'
@@ -18,6 +20,12 @@ import { WebPage } from './WebPage'
 import { animatePeek, expandPeek, measureBackdrop, stopPeekMotion } from './peekMotion'
 import { NavControls, PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
+
+const peekControls = {
+  '--peek-hover': springTiming(0.15, 0.95, 0.18),
+  '--peek-press': springTiming(0.28, 0.63, 0.42),
+  '--peek-expand': springTiming(0.25, 0.8, 0.32),
+} as CSSProperties
 
 interface Layout {
   axis: Tab['axis']
@@ -303,7 +311,7 @@ export function Panes() {
             />
           ))}
       {s.peek && !s.mediaFullscreen && (
-        <div className="peek-tools">
+        <div className="peek-tools" style={peekControls}>
           <IconButton
             label={
               s.peekClose?.reason === 'call'
@@ -313,30 +321,49 @@ export function Panes() {
                   : 'Close Peek'
             }
             action="close"
+            data-tip={s.peekClose ? undefined : 'Close'}
             className={'peek-close' + (s.peekClose ? ' confirm' : '')}
             onClick={() => void closePeek()}
           >
-            {s.peekClose?.reason === 'call' ? <PhoneOff size={15} /> : <X size={20} strokeWidth={2.2} />}
-            <span aria-hidden={!s.peekClose}>Confirm</span>
+            <span className="peek-dismiss-icon">
+              {s.peekClose?.reason === 'call' ? (
+                <PhoneOff size={15} />
+              ) : (
+                <SystemSymbol name="peekClose">
+                  <X size={20} strokeWidth={2.4} />
+                </SystemSymbol>
+              )}
+            </span>
+            <span className="peek-confirm" aria-hidden={!s.peekClose}>
+              Confirm
+            </span>
           </IconButton>
-          <IconButton label="Expand Peek" action="moveHere" onClick={() => promote()}>
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.65"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M1.8 7V1.8H7M2.1 2.1L6.9 6.9M9 14.2h5.2V9M13.9 13.9L9.1 9.1" />
-            </svg>
+          <IconButton label="Expand Peek" data-tip="Expand" action="moveHere" onClick={() => promote()}>
+            <SystemSymbol name="peekExpand">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M1.8 7V1.8H7M2.1 2.1L6.9 6.9M9 14.2h5.2V9M13.9 13.9L9.1 9.1" />
+              </svg>
+            </SystemSymbol>
           </IconButton>
           {!s.libraryPreview && !s.peek.url.startsWith('arc://easel/') && (
-            <IconButton label="Open in Split View" onClick={() => promote(s.spaceId, 'horizontal')}>
-              <Columns2 size={15} />
+            <IconButton
+              label="Open in Split View"
+              data-tip="Add To Split"
+              onClick={() => promote(s.spaceId, 'horizontal')}
+            >
+              <SystemSymbol name="peekSplit">
+                <Columns2 size={16.5} strokeWidth={2.4} />
+              </SystemSymbol>
             </IconButton>
           )}
         </div>
