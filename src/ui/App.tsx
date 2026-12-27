@@ -7,6 +7,7 @@ import { PlayerControls } from './sidebar/PlayerControls'
 import { useEdge } from './sidebar/useEdge'
 import { illuminateWindow } from './browser/launchGlow'
 import { usePaging } from './sidebar/paging'
+import { SpaceBlend, useSpaceBlend } from './spaces/SpaceBlend'
 import { useSidebarArea } from './sidebar/sidebarInput'
 import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
@@ -194,7 +195,21 @@ export function App() {
   useLayoutEffect(() => {
     void request('shieldPages', shield)
   }, [shield])
+  const empty = !primary && colors.dark && !little && !drafting
+  const blend = useSpaceBlend(
+    root,
+    space.id,
+    { colors, empty },
+    target && destination
+      ? {
+          colors: destination,
+          empty: destination.dark && !current({ ...state, spaceId: target.id }).primary,
+        }
+      : undefined,
+    data.settings.animations && !drafting && !settings && !little && !state.intro,
+  )
   const classes = [
+    blend ? (blend.finish ? 'space-mixing space-dissolve' : 'space-mixing') : '',
     shield ? 'shield-pages' : '',
     'app',
     full ? 'fullscreen' : '',
@@ -234,33 +249,6 @@ export function App() {
         intro: state.intro,
       })
   }, [hidden, mac, full, little, state.intro, sliding, colors.lightInk])
-  const previousSpace = useRef(space.id)
-  const gradient = colors.style['--gradient']
-  useLayoutEffect(() => {
-    const el = root.current
-    if (!el) return
-    const last = el.dataset.fill
-    el.dataset.fill = gradient
-    const different = space.id !== previousSpace.current
-    previousSpace.current = space.id
-    if (
-      !different ||
-      !state.data.settings.animations ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return
-    if (last && last !== gradient && !el.hasAttribute('data-finished-swipe')) {
-      const layer = document.createElement('div')
-      layer.className = 'theme-transition'
-      layer.style.background = last
-      el.appendChild(layer)
-      const animation = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
-        duration: 340,
-        easing: 'ease-out',
-      })
-      animation.onfinish = () => layer.remove()
-    }
-  }, [space.id, gradient])
   const sidebar = (
     <Sidebar
       movingLights={sliding}
@@ -289,6 +277,8 @@ export function App() {
       style={
         {
           ...colors.style,
+          '--other-floating':
+            blend && (blend.finish ? blend.from : blend.to).colors.style['--floating-gradient'],
           '--edge-spring': spring,
           '--system-accent': state.accent,
           '--page-canvas': appearanceDark ? '#000' : '#fff',
@@ -304,7 +294,7 @@ export function App() {
       ) : (
         <>
           <div className="window-material" aria-hidden />
-          {!primary && colors.dark && !little && !drafting && (
+          {empty && (
             <div className="empty-wash" aria-hidden>
               <div className="empty-lift" />
             </div>
@@ -329,13 +319,7 @@ export function App() {
               }}
             />
           )}
-          {destination && (
-            <div
-              aria-hidden
-              className="swipe-color"
-              style={{ background: destination.style['--gradient'] }}
-            />
-          )}
+          {blend && <SpaceBlend key={space.id} {...blend} />}
           <Panes />
           {state.extensionPanel?.profileId === profile.id && !player && !showingLibrary && !drafting && (
             <ExtensionPanel key={state.extensionPanel.key} heading={state.extensionPanel} />

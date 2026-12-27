@@ -3091,3 +3091,92 @@
     --summary-rotation: 224deg;
   }
 }
+
+/* Cross-fade two complete window materials. Adding their premultiplied
+   colors inside an isolated group preserves the desktop's share of each
+   pixel, including when both Spaces have translucent gradients. */
+.app.space-mixing {
+  background: transparent;
+  --space-fade: 220ms ease-out both;
+}
+.app.space-mixing::before,
+.app.space-mixing::after,
+.app.space-mixing > .empty-wash,
+.app.space-mixing[data-under] > .window-material {
+  display: none;
+}
+.space-blend,
+.space-surface,
+.space-glass,
+.space-surface::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.space-blend {
+  z-index: -1;
+  isolation: isolate;
+}
+.space-surface {
+  isolation: isolate;
+  opacity: calc(1 - var(--swipe-progress, 0));
+}
+.space-surface + .space-surface {
+  opacity: var(--swipe-progress, 0);
+  mix-blend-mode: plus-lighter;
+}
+.space-glass {
+  background: var(--gradient);
+  --wash-alpha: 1;
+}
+@media (prefers-reduced-transparency: no-preference) {
+  .mac .space-glass {
+    background: var(--window-fill);
+    --wash-alpha: var(--window-opacity);
+    opacity: var(--wash-alpha);
+  }
+}
+.space-surface::after {
+  content: '';
+  background: var(--space-texture, var(--grain-image));
+  filter: var(--space-texture-filter, none);
+  opacity: var(--grain);
+  mix-blend-mode: multiply;
+}
+.space-surface.pale-grain::after {
+  mix-blend-mode: screen;
+}
+/* The floating panel uses its own opaque stops over a live page. */
+.space-mixing.sidebar-hidden .sidebar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--other-floating);
+  pointer-events: none;
+  opacity: var(--swipe-progress, 0);
+}
+.space-dissolve.sidebar-hidden .sidebar::before,
+.theme-transition .space-surface {
+  animation: space-paint-out var(--space-fade);
+}
+.theme-transition .space-surface + .space-surface {
+  animation-name: space-paint-in;
+}
+@keyframes space-paint-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes space-paint-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -702,12 +702,6 @@ body.grabbing * {
     animation-iteration-count: 1 !important;
   }
 }
-.theme-transition {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
 .app.bar-open::after {
   z-index: -1;
 }

@@ -348,6 +348,9 @@ test('a dock jump carries the outgoing list across the seam with shared Favorite
           inert: !!departing?.closest('[inert]'),
         }
       })
+  // A cold launch sweeps light over this same rectangle for 590 ms.
+  // Compare the list after that independent animation has left the window.
+  await expect(p.locator('.launch-light')).toHaveCount(0)
   const clip = (await rail.locator('.space-list').boundingBox())!
   const original = info.outputPath('space-at-rest.png')
   await p.screenshot({ path: original, clip })

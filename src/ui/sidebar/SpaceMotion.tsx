@@ -40,6 +40,7 @@ function departure(deck: HTMLElement, changeProfile: boolean) {
   const palette = app.cloneNode() as HTMLElement
   const rail = sidebar.cloneNode() as HTMLElement
   palette.style.display = rail.style.display = 'contents'
+  palette.classList.remove('space-mixing', 'space-dissolve')
   palette.classList.add('reduce-motion')
   palette.append(rail)
   shadow.append(sheet, palette)
