@@ -147,3 +147,27 @@ test('Arc import honors inactive and auto-discovered Chromium keywords when is_a
   assert.equal(matchSite(items, 'city')?.keyword, 'city1')
   assert.equal(matchSite(items, 'city2'), undefined)
 })
+
+test('a path shortcut keeps segments separate and its query and fragment slots encoded', () => {
+  const profile = newProfile()
+  const at = (template: string, value: string) => searchURL(value, profile, { ...site, template })
+  assert.equal(at('https://github.com/%s', 'AndyTechCoder/arc'), 'https://github.com/AndyTechCoder/arc')
+  assert.equal(
+    at('https://garden.example/plants/%s?term=%s#%s', 'café/rose + tea'),
+    'https://garden.example/plants/caf%C3%A9/rose%20+%20tea?term=caf%C3%A9%2Frose%20%2B%20tea#caf%C3%A9%2Frose%20%2B%20tea',
+  )
+  assert.equal(
+    at('https://garden.example/find/%s?view=grid', 'one/two?x=3#four/%2F'),
+    'https://garden.example/find/one/two%3Fx=3%23four/%252F?view=grid',
+  )
+  assert.equal(
+    at('https://garden.example/#/find/%s', 'one/two'),
+    'https://garden.example/#/find/one%2Ftwo',
+  )
+  assert.equal(at('https://%s.garden.example/', 'one/two'), null)
+  assert.equal(at('https://%s.garden.example/', 'test'), 'https://test.garden.example/')
+  assert.equal(
+    at('https://garden.example/%s', '//another.example'),
+    'https://garden.example///another.example',
+  )
+})

@@ -2074,3 +2074,7 @@ The same Close action now applies to each tab in its own section. For example, w
 ### 0.44.0 · Copy URL from the Command Bar
 
 At 3.47 s in [the Arc recording](https://github.com/crabrowser/cra/issues/1758), the field shows `you` with `tube.com` selected and the Copied Current URL notice is visible. Pasting into a fresh field yields `https://youtube.com/`. The reconstruction uses the highlighted web destination with the usual tracking cleanup. Only the availability of the action travels to the Mac menu. A search, action or unedited list of recents keeps the prior copy target. Closing the editor discards the temporary address.
+
+### 0.44.0 · Site Search path segments
+
+[The public GitHub shortcut comparison](https://github.com/crabrowser/cra/issues/1777) and Chromium’s [search template](https://github.com/chromium/chromium/blob/main/components/search_engines/template_url.cc) and [path escaping](https://github.com/chromium/chromium/blob/main/base/strings/escape.cc) distinguish paths from query values. For example, `https://github.com/%s` takes `AndyTechCoder/arc` to this repository. A query or fragment keeps `%2F`. Each occurrence of the placeholder is handled in its own component. Repeated placeholders still skip history completion, which needs one unambiguous slot.

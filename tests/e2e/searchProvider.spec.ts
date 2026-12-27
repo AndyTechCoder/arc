@@ -2,19 +2,50 @@ import { test, expect, mod, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 import { optInMax } from './max'
 
-async function create(d: Desktop) {
+async function create(d: Desktop, template = d.url + '?q=%s') {
   await d.open('arc://settings/searchEngines')
   const web = d.page.locator('.web-settings')
   await web.getByRole('button', { name: 'Add', exact: true }).click()
   const form = web.locator('.ws-editor')
   await form.getByLabel('Name', { exact: true }).fill('Garden tours')
   await form.getByLabel('Shortcut', { exact: true }).fill('tour')
-  await form.getByLabel(/URL with/).fill(d.url + '?q=%s')
+  await form.getByLabel(/URL with/).fill(template)
   await form.getByRole('button', { name: 'Add' }).click()
   const button = web.getByRole('button', { name: 'More actions for Garden tours (tour)' })
   await expect(button).toBeVisible()
   return { web, button }
 }
+
+test('a Site Search path opens several segments and completes that same path from history', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await create(d, d.url + 'gardens/%s?style=cards')
+  const field = p.locator('.command input')
+  const open = async () => {
+    await p.keyboard.press(mod + '+t')
+    await field.fill('tour')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Garden tours')
+  }
+  await open()
+  await field.fill('rome/villa borghese')
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + 'gardens/rome/villa%20borghese?style=cards')
+  await open()
+  await field.pressSequentially('rome/')
+  await expect(field).toHaveValue('rome/villa borghese')
+  expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+    5, 19,
+  ])
+  await field.press('Backspace')
+  await expect(field).toHaveValue('rome/')
+  await field.pressSequentially('garden')
+  await field.press('Enter')
+  await expect.poll(() => d.guest('location.href')).toBe(d.url + 'gardens/rome/garden?style=cards')
+})
 
 test('custom search defaults survive relaunch in both settings windows and stop built-in suggestions', async ({
   desktop: d,

@@ -135,11 +135,30 @@ export function searchProvider(profile: Profile) {
   return { name: profile.engine, template: ENGINES[profile.engine], site: undefined }
 }
 
+// A path may take several segments (for example owner/repository). Escape
+// query values independently even when the template repeats the same term.
+// Keep delimiters encoded in the authority and don't interpret typed escapes.
+export function expandSearch(template: string, query: string) {
+  const component = encodeURIComponent(query.toWellFormed())
+  const authority = /^https?:\/\/[^/?#\\]+/i.exec(template)?.[0]
+  if (!authority || !template.includes('%s')) return null
+  const stop = template.search(/[?#]/)
+  let path: string | undefined
+  return webURL(
+    template.replaceAll('%s', (_, index: number) => {
+      if (index < authority.length || (stop >= 0 && index > stop)) return component
+      // Chromium's EscapePath also leaves $ & + , / ; = @ intact.
+      path ??= component.replace(/%(?:24|26|2B|2C|2F|3B|3D|40)/g, decodeURIComponent)
+      return path
+    }),
+  )
+}
+
 export function searchURL(query: string, profile: Profile, site?: SiteSearch) {
   if (site?.inactive) return null
   const provider = site ?? searchProvider(profile)
   if (!provider) return null
-  const url = webURL(provider.template.replaceAll('%s', encodeURIComponent(query.toWellFormed())))
+  const url = expandSearch(provider.template, query)
   if (
     !url ||
     (!site && profile.defaultSearchId !== undefined && url.origin !== searchOrigin(provider.template))
