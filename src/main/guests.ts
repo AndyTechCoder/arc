@@ -24,6 +24,7 @@ import {
 } from 'electron'
 import { join } from 'node:path'
 import { popupFrame } from '../shared/popupFrame'
+import { createdNavigationTarget } from './extensionNavigation'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
@@ -386,6 +387,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
               ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
             })
           bindPage(target, child, launch, true)()
+          createdNavigationTarget(guest, child, url)
           return child
         },
       }

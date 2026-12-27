@@ -22,6 +22,9 @@ export function extensionFocused(ctx: WindowContext, ses: Session, id: string) {
 }
 
 type Handler = (event: ExtensionCaller, ...args: unknown[]) => unknown
+type ExtensionListener = { extensionId: string } & (
+  { type: 'frame'; host: Electron.WebContents } | { type: 'service-worker' }
+)
 export type ExtensionCaller = { extension: Electron.Extension } & (
   | { type: 'frame'; sender: Electron.WebContents }
   | { type: 'service-worker'; sender: Electron.ServiceWorkerMain }
@@ -41,6 +44,7 @@ export function extensionHost(ses: Session) {
         getWindowById(id: number): Electron.BaseWindow | undefined
         getActiveTabFromWindow(win: Electron.BaseWindow): Electron.WebContents | undefined
         on(event: 'active-tab-changed', callback: () => void): void
+        on(event: 'tab-added', callback: (tab: Electron.WebContents) => void): void
         on(event: 'window-added', callback: (win: Electron.BaseWindow) => void): void
         windows: Set<Electron.BaseWindow>
         getTabById(id: number): Electron.WebContents | undefined
@@ -55,12 +59,9 @@ export function extensionHost(ses: Session) {
       }
       router: {
         handlers: Map<string, { callback: Handler; extensionContext: boolean; allowRemote: boolean }>
-        addListener(
-          listener: { type: 'frame' | 'service-worker'; extensionId: string },
-          id: string,
-          event: string,
-        ): void
-        listeners: Map<string, { type: 'frame' | 'service-worker'; extensionId: string }[]>
+        addListener(listener: ExtensionListener, id: string, event: string): void
+        filterListeners(predicate: (listener: ExtensionListener) => boolean): void
+        listeners: Map<string, ExtensionListener[]>
         handle(
           name: string,
           callback: (event: ExtensionCaller, ...args: unknown[]) => unknown,
@@ -94,9 +95,33 @@ export function extensionHost(ses: Session) {
 export function bindExtensionListeners(ses: Session) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
+  const pages = new WeakSet<Electron.WebContents>()
   const add = router.addListener.bind(router)
   router.addListener = (listener, id, event) => {
-    if (listener.extensionId === id && ses.extensions.getExtension(id)) add(listener, id, event)
+    if (listener.extensionId !== id || typeof event !== 'string') return
+    const ext = ses.extensions.getExtension(id)
+    if (!ext) return
+    if (
+      event.startsWith('webNavigation.') &&
+      (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes('webNavigation'))
+    )
+      return
+    if (listener.type === 'frame') {
+      const page = listener.host
+      if (!page || page.isDestroyed() || page.session !== ses) return
+      const url = URL.parse(page.getURL())
+      if (url?.protocol !== 'chrome-extension:' || url.hostname !== id) return
+      if (!pages.has(page)) {
+        pages.add(page)
+        // The host removes listeners on destruction only. A WebContents
+        // can survive its document. Drop subscriptions on a successful
+        // top-level commit, never on a canceled link or a fragment change.
+        page.on('did-navigate', () => {
+          router.filterListeners((entry) => entry.type !== 'frame' || entry.host !== page)
+        })
+      }
+    }
+    add(listener, id, event)
   }
 }
 

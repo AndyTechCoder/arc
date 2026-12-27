@@ -318,9 +318,9 @@ jobs:
           # electron-builder omits the architecture suffix for x64.
           case "$(uname -m)" in
             arm64) native=mac-arm64; other=x64; runner=macos-26-intel ;;
-            # Exercise the Apple Silicon installer on the older supported
-            # desktop as well as running the Intel build on macOS 26.
-            x86_64) native=mac; other=arm64; runner=macos-15 ;;
+            # Start on the same macOS release as the packaging host.
+            # The mac-checks job still exercises the older desktop.
+            x86_64) native=mac; other=arm64; runner=macos-26 ;;
             *) exit 1 ;;
           esac
           bash ../scripts/mac-terms.sh "$PWD/$native/Arc Rebuilt.app" "$(mktemp -d)"
@@ -385,7 +385,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac video opacity and compare the Secure button and Favorite typography
+      - name: Validate live extension navigation and sample Gmail and CSS completions on Retina
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
@@ -397,21 +397,30 @@ jobs:
           const src = fs.readFileSync(file, 'utf8')
           const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
           const probe = `    if (!info.repeatEachIndex) {
-            for(let trial=0;trial<5;trial++){
+            for(let trial=0;trial<9;trial++){
             await card.evaluate((card,trial)=>{
               const sheet=document.createElement('div')
               sheet.id='mail-measurements'
               sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
-              for(const weight of (trial===1?[400,430,450,475,500,525]:[500,540,560,575,590,600]))for(const shift of [-.045,-.03,-.015,0,.015,.03]){
-                const space = (trial===1 ? -.152-((weight-500)*.00115) : -.152-((weight-500)*.00115))+shift
+              for(let i=0;i<36;i++){
+                const weight=trial<=3 ? [390,400,410,420,430,440][Math.floor(i/6)]:[400,410,420,430,440,450][Math.floor(i/6)]
+                const shift=[-.005,0,.005,.01,.015,.02][i%6]
+                const space = -(weight-400)*.00115+shift-.012
                 const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
-                cell.querySelector('.mail-leaf')?.remove()
+                const mark=cell.querySelector('.mail-leaf')! as HTMLElement
                 cell.style.fontWeight=String(weight)
-                cell.style.setProperty('-webkit-font-smoothing',trial===1?'auto':'antialiased')
-                if(trial===2)cell.style.textRendering='geometricPrecision'
-                if(trial===3)cell.style.wordSpacing='0.5px'
-                if(trial===4)cell.style.wordSpacing='0.25px'
-                cell.style.letterSpacing=(space-(trial===3?.08:trial===4?.04:0))+'px'
+                cell.style.setProperty('-webkit-font-smoothing','auto')
+                if(trial===8){
+                  mark.style.fontSize=15+0.125*(i%18)+'px';mark.style.transform='none'
+                  mark.style.setProperty('-webkit-font-smoothing',i<18?'auto':'antialiased')
+                  cell.replaceChildren(mark)
+                }else{
+                  mark.remove()
+                  const word=[0,0,0,0,.075,.15,-.075,-.15][trial]
+                  if(trial<=3)cell.style.setProperty('-webkit-text-stroke-width',[0,.04,.08,.12][trial]+'px')
+                  cell.style.wordSpacing=word+'px'
+                  cell.style.letterSpacing=(space-word*5/32)+'px'
+                }
                 cell.style.pointerEvents='none'
                 sheet.append(cell)
               }
@@ -424,7 +433,7 @@ jobs:
           if(!src.includes(mark))throw Error('Missing capture point')
           fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
           SAMPLE
-          node_modules/.bin/playwright test appPreview.spec.ts media.spec.ts siteDetails.spec.ts localFiles.spec.ts pictureControls.spec.ts -g 'mail requires consent|AppKit video controls|Finder movie|Site Control fits|interrupted player' --repeat-each=2 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test appPreview.spec.ts extensionNavigation.spec.ts boosts.spec.ts -g 'mail requires consent|in-window Code|extensionNavigation.spec.ts' --repeat-each=2 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -498,7 +507,7 @@ jobs:
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.mac.outputs.other-image != '' && needs.mac.outputs.other-sha != '' }}
     # A queue cancellation on one ARM image should not send every retry
     # back to the same pool. Both images mount and test the original DMG.
-    runs-on: ${{ needs.mac.outputs.other-runner == 'macos-15' && github.run_attempt > 1 && 'macos-26' || needs.mac.outputs.other-runner }}
+    runs-on: ${{ needs.mac.outputs.other-runner == 'macos-26' && github.run_attempt == 2 && 'macos-15' || needs.mac.outputs.other-runner }}
     timeout-minutes: 26
     steps:
       - *hosted-icons

@@ -1,4 +1,4 @@
-import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
+import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
 import { askApplication } from '../browserQuestions'
 import { join, dirname } from 'node:path'
 import { renameSync } from 'node:fs'
@@ -101,7 +101,7 @@ export async function reviewExtension(
       access.length
         ? 'This extension requests access to:'
         : 'No additional site or API access declared.',
-      ...access.map((p) => '• ' + label(p, 512)),
+      ...access.map((p) => '• ' + permissionLabel(label(p, 512))),
     ].join('\n')
     if (!title || access.some((p) => !p || label(p, 512) !== p) || detail.length > 3500)
       return error(

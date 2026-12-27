@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
-import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
+import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
 import { searchOrigin } from '../../shared/urls'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
@@ -267,7 +267,7 @@ export function ExtensionDetails(props: ExtensionControls) {
         {item.permissions?.length ? (
           <ul>
             {item.permissions.map((s) => (
-              <li key={s}>{s}</li>
+              <li key={s}>{permissionLabel(s)}</li>
             ))}
           </ul>
         ) : (

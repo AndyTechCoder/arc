@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { LoadEvents } from '../shared/extensionLifecycle'
 import { contentTypes } from '../shared/extensionContent'
+import type { navigationSignals } from './extensionNavigation'
 
 // Add a narrow set of methods alongside the installed extension host.
 // Every call has a fixed operation and the ID of this extension document
@@ -8,6 +9,8 @@ import { contentTypes } from '../shared/extensionContent'
 type Listener = (...args: unknown[]) => void
 type Signal = (receive: Listener) => () => void
 function install(api: {
+  frame: (details: unknown) => Promise<unknown>
+  navigation: ReturnType<typeof navigationSignals>
   networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
@@ -260,6 +263,37 @@ function install(api: {
         return invoke(api.windows.update(id, options), callback)
       },
     })
+  if (chrome.webNavigation && chrome.runtime.getManifest().permissions?.includes('webNavigation')) {
+    Object.assign(chrome.webNavigation, {
+      getFrame(details: unknown, callback?: (result: unknown) => void) {
+        return invoke(api.frame(details), callback)
+      },
+    })
+    for (const [name, subscribe] of Object.entries(api.navigation)) {
+      const listeners = new Map<Listener, () => void>()
+      Object.assign(chrome.webNavigation, {
+        [name]: {
+          addListener(listener: Listener, filters?: unknown) {
+            if (typeof listener !== 'function') throw new TypeError('Expected a function.')
+            if (!listeners.has(listener)) listeners.set(listener, subscribe(listener, filters))
+          },
+          removeListener(listener: Listener) {
+            const remove = listeners.get(listener)
+            if (remove) {
+              listeners.delete(listener)
+              remove()
+            }
+          },
+          hasListener(listener: Listener) {
+            return listeners.has(listener)
+          },
+          hasListeners() {
+            return listeners.size > 0
+          },
+        },
+      })
+    }
+  }
   if (chrome.omnibox && chrome.runtime.getManifest().omnibox?.keyword) {
     const keyword = api.keyword
     Object.assign(chrome.omnibox, {
@@ -740,6 +774,10 @@ const extensionId: string | undefined =
       : identity()
 
 if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
+  // This preload also runs in ordinary page frames. Only initialize
+  // the bundled URL matcher in extension pages and background workers.
+  const { navigationSignals } =
+    require('./extensionNavigation') as typeof import('./extensionNavigation')
   const signal =
     (name: string): Signal =>
     (receive) => {
@@ -752,6 +790,9 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       }
     }
   const api = {
+    frame: (details: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
+    navigation: navigationSignals(signal),
     lifecycle:
       process.type === 'service-worker'
         ? (listen: (version: string, events: LoadEvents) => void) => {

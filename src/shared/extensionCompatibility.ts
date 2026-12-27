@@ -8,3 +8,9 @@ export function requestsNativeMessaging(manifest: Record<string, unknown>) {
 
 export const nativeMessagingNotice =
   'Arc Rebuilt doesn’t support native messaging. Features that connect to a companion desktop app may be unavailable.'
+
+export function permissionLabel(permission: string) {
+  return permission === 'webNavigation'
+    ? 'webNavigation · See the addresses of pages and embedded frames as you browse in this Profile'
+    : permission
+}
