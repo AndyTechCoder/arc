@@ -2100,3 +2100,9 @@ In [the Arc recording of an open Command Bar](https://github.com/crabrowser/cra/
 [The Space swipe report](https://github.com/crabrowser/cra/issues/1420) describes a flash on release with mixed tint and transparency, especially over a live page. In the reconstruction, a held swipe left a peach floating sidebar completely unchanged until release. The destination color also covered part of the site. The new transition blends the two window fills and textures in isolation, clips them around live documents and paints the floating panel with its own colors. A canceled swipe returns to the original material.
 
 In the Linux fixture the floating sidebar travels from RGB (240, 207, 185) through (174, 167, 195) to (109, 128, 205). The same page pixel stays (245, 241, 230) throughout. The test compares each platform against its own endpoints.
+
+### 0.45.0 · Three-color Space gradients
+
+[The Arc capture in the theme report](https://github.com/crabrowser/cra/issues/1581) shows pink and green at the two upper corners with teal across the bottom. The third dot sits in a separate layer. Rotating that layer by a quarter turn put teal in the upper right even before scrolling.
+
+I compared the [paired samples with and without a third dot](https://github.com/crabrowser/cra/blob/45fa02fbc/Packages/CraCore/Tests/CraCoreTests/Fixtures/arc-three-colours-samples.txt) from a 1,280 × 1,084 point Arc window. A fit away from the Command Bar shadow put the vertical exponent near 0.99 and the strength at the bottom near 0.80 after accounting for the light ground. These are estimates from one reference theme. The renderer blends in linear light above the first two Oklab colors and applies the material afterwards. The same image uses each surface’s own dimensions, including Space previews and the floating sidebar. [The screenshot test](../tests/e2e/themeTexture.spec.ts) measures the third dot at three heights on both sides of the actual window and a Library card.
