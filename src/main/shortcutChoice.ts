@@ -1,5 +1,5 @@
 import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
-import { defaultPriorityFor } from '../shared/commands'
+import { defaultPriorityFor, switcherModifier } from '../shared/commands'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { send, type WindowContext } from './windows'
@@ -25,7 +25,15 @@ export function pageShortcuts(
   info: () => GuestInfo | undefined,
 ) {
   let token = 0
-  const pending = new Map<number, { timer: NodeJS.Timeout; finish: (handled: boolean) => void }>()
+  const pending = new Map<
+    number,
+    { timer: NodeJS.Timeout; finish: (handled: boolean) => void; modifier?: string; released?: boolean }
+  >()
+  // A fast tap can end while the site is still deciding whether to
+  // consume the key. Remember only a pending switcher's own modifier.
+  function release(key: string) {
+    for (const entry of pending.values()) if (entry.modifier === key) entry.released = true
+  }
   guest.ipc.on('arc:page-key-result', (event, id: number, handled: boolean) => {
     if (event.senderFrame === guest.mainFrame && typeof handled === 'boolean')
       pending.get(id)?.finish(handled)
@@ -45,7 +53,7 @@ export function pageShortcuts(
 
   // Interrupting the web event here would prevent the website from ever
   // claiming its shortcut. Ignore the menu accelerator until we know.
-  return (event: Electron.Event, input: Electron.Input, stroke: string, cmd: string) => {
+  function dispatch(event: Electron.Event, input: Electron.Input, stroke: string, cmd: string) {
     const options = info()
     const escape = cmd === 'escape'
     const force = escape ? options?.confirmingPeek : options?.retry === stroke
@@ -74,9 +82,13 @@ export function pageShortcuts(
         pending.delete(id)
         if (guest.isDestroyed() || !ctx.window.isFocused() || !info()?.active) return
         if (handled && priority === 'web') return
-        send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled })
+        send(ctx, 'pageKey', { guestId: guest.id, cmd, stroke, handled, released: test.released })
       }
-      pending.set(id, { timer: setTimeout(() => finish(true), 500), finish })
+      const modifier =
+        cmd === 'switcher' || cmd === 'reverseSwitcher'
+          ? switcherModifier(stroke, process.platform === 'darwin')
+          : undefined
+      pending.set(id, { timer: setTimeout(() => finish(true), 500), finish, modifier })
       guest.send('arc:page-key', { token: id, code: input.code, editing })
       return
     }
@@ -86,4 +98,5 @@ export function pageShortcuts(
       else send(ctx, 'command', cmd)
     }
   }
+  return { dispatch, release }
 }

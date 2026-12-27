@@ -192,7 +192,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     if (!event.defaultPrevented) linkPoint(input)
   })
   handleWindowDrag(ctx, guest)
-  const dispatch = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
+  const { dispatch, release } = pageShortcuts(ctx, guest, () => guestPreferences.get(guest.id))
   // An embedded Chromium surface can still receive an event for the last
   // compositor frame just as a popover opens. Never send that click through.
   guest.on('before-mouse-event', (event, input) => {
@@ -209,8 +209,10 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
       return
     }
     if (input.type === 'keyUp') {
-      if (['Control', 'Meta', 'Shift', 'Alt'].includes(input.key))
+      if (['Control', 'Meta', 'Shift', 'Alt'].includes(input.key)) {
+        release(input.key)
         send(ctx, 'shortcutRelease', input.key)
+      }
       return
     }
     if (input.type !== 'keyDown' || input.isComposing) return

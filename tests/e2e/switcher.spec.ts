@@ -607,3 +607,77 @@ test('the assigned Duplicate shortcut copies all selected tabs in one undoable e
   await p.keyboard.press(mod + '+z')
   await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(original)
 })
+
+async function customSwitcher(
+  d: Desktop,
+  key: string,
+  priority: 'browser' | 'web' | 'both' = 'browser',
+) {
+  const data = createWorkspace('blank')
+  data.settings.shortcuts.switcher = key
+  data.settings.priorities.switcher = priority
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'today' as const }
+  openTab(data, d.url, pos, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+}
+test('Escape cancels a reassigned Recent Tabs shortcut while its new modifier stays down', async ({
+  desktop: d,
+}) => {
+  await customSwitcher(d, 'Mod+D')
+  const p = d.page
+  const panel = p.getByRole('listbox', { name: 'Recent Tabs' })
+  await p.keyboard.down(mod)
+  await d.guestKey('D', [primary])
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('.picked')).toHaveAccessibleName('Hotel de Russie')
+  await p.keyboard.press('Escape')
+  await expect(panel).toHaveCount(0)
+  await p.keyboard.up(mod)
+  await d.ready('Italian Gardens')
+  await p.keyboard.down(mod)
+  await d.guestKey('D', [primary])
+  await expect(panel).toBeVisible()
+  await p.keyboard.up(mod)
+  await d.ready('Hotel de Russie')
+})
+test('a bare function key bound to Recent Tabs switches on press without a phantom modifier', async ({
+  desktop: d,
+}) => {
+  await customSwitcher(d, 'F7')
+  await d.guestKey('F7')
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.switcher')).toHaveCount(0)
+  await d.page.keyboard.down('F7')
+  await d.ready('Italian Gardens')
+  await expect(d.page.locator('.switcher')).toHaveCount(0)
+  await d.page.keyboard.up('F7')
+})
+
+test('a quick Recent Tabs tap survives a delayed website shortcut decision', async ({ desktop: d }) => {
+  await customSwitcher(d, 'Mod+D', 'web')
+  // Send all four physical transitions in the same main process turn.
+  // The key-up therefore precedes the renderer’s default-prevention reply.
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.app.evaluate(
+    async ({ webContents }, { id, primary, mod }) => {
+      await new Promise<void>((done) => setImmediate(done))
+      const page = webContents.fromId(id)!
+      page.focus()
+      page.sendInputEvent({ type: 'keyDown', keyCode: mod, modifiers: [primary] })
+      page.sendInputEvent({ type: 'keyDown', keyCode: 'D', modifiers: [primary] })
+      page.sendInputEvent({ type: 'keyUp', keyCode: 'D', modifiers: [primary] })
+      page.sendInputEvent({ type: 'keyUp', keyCode: mod })
+    },
+    { id, primary, mod } as const,
+  )
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.switcher')).toHaveCount(0)
+})

@@ -324,6 +324,17 @@ export function modifierParts(parts: string[], mac: boolean) {
       .map((part) => symbols[part])
   return parts.map((part) => (part === 'Mod' ? 'Ctrl' : part))
 }
+// Hold the primary modifier through a Recent Tabs gesture. Chromium can
+// discard a paired key-up after we intercept the function key itself.
+// A bare binding has no independent modifier, so it switches on press.
+export function switcherModifier(binding: string, mac: boolean) {
+  if (binding.includes('Ctrl+')) return 'Control'
+  if (binding.includes('Mod+')) return mac ? 'Meta' : 'Control'
+  if (binding.includes('Alt+')) return 'Alt'
+  if (binding.includes('Shift+')) return 'Shift'
+  return undefined
+}
+
 export function shortcutParts(keys: string, mac: boolean) {
   if (!keys) return []
   const parts = keys.split('+')

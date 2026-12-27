@@ -359,7 +359,7 @@ async function start() {
       return
     execute(id)
   })
-  on('pageKey', ({ guestId, cmd, stroke, handled }) => {
+  on('pageKey', ({ guestId, cmd, stroke, handled, released }) => {
     const s = get()
     const { page } = current(s)
     if (modal() || !page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording)
@@ -370,6 +370,7 @@ async function start() {
           d.toast = undefined
         })
       execute(cmd)
+      if (released) finishSwitcher()
       return
     }
     if (cmd === 'escape') {
