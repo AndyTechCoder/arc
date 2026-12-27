@@ -1,9 +1,8 @@
 import type { CSSProperties } from 'react'
 import type { EaselFace, EaselObject } from '../../shared/types'
-import { textMetrics, textStyles } from '../../shared/easel'
+import { sampleCaption, textMetrics, textStyles } from '../../shared/easel'
 import { captureEdge, wrapRows } from './easelDrawing'
 
-export const sampleCaption = 'Start typing to enter text'
 export const captionWidth = 287
 const rotation: EaselFace[] = ['clean', 'fancy', 'hip']
 let measurement: CanvasRenderingContext2D | undefined

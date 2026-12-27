@@ -116,6 +116,103 @@ test('New Easel starts in Today, selects its centered title and fixes the toolba
   expect((await current(d)).palette).toBe('chill')
 })
 
+test('Double-clicking blank paper starts selected Easel text at the pointer without saving the sample', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, tool, frame } = await easel(d)
+  await title.press('Enter')
+  const paper = await rect(canvas)
+  const position = { x: 228, y: 242 }
+  const input = p.getByLabel('Easel text')
+  await canvas.click({ position })
+  await expect(frame).toHaveCount(0)
+  for (const modifier of ['Shift', mod] as const) {
+    await canvas.dblclick({ position, modifiers: [modifier] })
+    await expect(input).toHaveCount(0)
+  }
+  await canvas.dblclick({ position })
+  await expect(input).toBeFocused({ timeout: 3500 })
+  await expect(input).toHaveValue('Start typing to enter text')
+  await expect(tool('Pointer')).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    await input.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 26])
+  const field = await rect(frame)
+  expect(field.x - paper.x).toBeCloseTo(position.x, 0)
+  expect(field.y + field.height / 2 - paper.y).toBeCloseTo(position.y, 0)
+  expect((await current(d)).objects).toHaveLength(0)
+  await d.snap(info.outputPath('easel-type-selected.png'))
+  await p.keyboard.type('Our weekend')
+  await input.press('Enter')
+  await p.keyboard.type('in London')
+  await input.press('Tab')
+  await expect
+    .poll(async () => (await current(d)).objects.map((o) => o.text))
+    .toEqual(['Our weekend\nin London'])
+  const inside = { x: position.x + 27, y: position.y }
+  await canvas.dblclick({ position: inside, modifiers: ['Shift'] })
+  await expect(input).toHaveCount(0)
+  await expect(frame).toHaveClass(/text/)
+  await canvas.dblclick({ position: inside })
+  await expect(input).toHaveValue('Our weekend\nin London')
+  await input.press('Escape')
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await current(d)).objects).toHaveLength(0)
+  await tool('Text').click()
+  await canvas.click({ position })
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue('Start typing to enter text')
+  expect(await rect(frame)).toEqual(field)
+  await input.press('Escape')
+  await expect(frame).toHaveCount(0)
+  await p.keyboard.press(mod + '+Shift+z')
+  await expect
+    .poll(async () => (await current(d)).objects.map((o) => o.text))
+    .toEqual(['Our weekend\nin London'])
+})
+
+test('Easel type controls follow the text baseline area and live appearance in screen points', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, frame } = await easel(d)
+  await title.press('Enter')
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'light'
+  })
+  await canvas.dblclick({ position: { x: 172, y: 210 } })
+  const panel = p.getByRole('group', { name: 'Text style' })
+  await expect(panel).toBeVisible({ timeout: 3500 })
+  const face = panel.getByLabel('Typeface')
+  const larger = panel.getByLabel('Increase text size')
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await expect(face).toHaveCSS('font-family', /Georgia|Garamond/)
+  await panel.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((a) => a.finished))
+  })
+  const box = await rect(frame),
+    palette = await rect(panel)
+  expect(palette).toMatchObject({ width: 36, height: 80 })
+  expect(box.x - palette.x - palette.width).toBeCloseTo(14, 0)
+  expect(palette.y + 40).toBeCloseTo(box.y + box.height / 2, 0)
+  await d.snap(info.outputPath('easel-style-light.png'))
+  await larger.click()
+  await expect(p.getByLabel('Easel text')).toBeFocused()
+  await p.keyboard.type('Westminster')
+  await expect.poll(async () => (await current(d)).objects[0]?.text).toBe('Westminster')
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(panel).toHaveCSS('background-color', 'rgb(0, 0, 0)')
+  await expect(face).toHaveCSS('color', /rgb\(2\d\d, 2\d\d, 2\d\d\)/)
+  await d.snap(info.outputPath('easel-style-dark.png'))
+  await p.getByLabel('Easel text').fill('Westminster\nHackney\nIslington\nHampstead\nChelsea')
+  await expect.poll(async () => (await rect(frame)).height).toBeGreaterThan(80)
+  expect((await rect(panel)).y).toBeCloseTo((await rect(frame)).y, 0)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(async () => (await rect(frame)).width).toBeCloseTo(box.width * 1.25, 0)
+  expect(await rect(panel)).toMatchObject({ width: 36, height: 80 })
+})
+
 test('Easel text reflows horizontally, changes typeface and undoes typing in one step', async ({
   desktop: d,
 }, info) => {
@@ -181,7 +278,7 @@ test('Easel hover hugs the writing until the full box is picked and its edges re
   await expect(canvas).toHaveCSS('cursor', 'grab')
   await expect(hint).toHaveCSS('pointer-events', 'none')
   await expect(hint).toHaveCSS('border-radius', '5px')
-  await expect(hint).toHaveCSS('box-shadow', /rgb\(36, 124, 245\).*2px/)
+  await expect(hint).toHaveCSS('box-shadow', /rgb\(108, 186, 217\).*2px/)
   const outline = await rect(hint)
   expect(outline.x).toBeCloseTo(before.x, 0)
   expect(outline.y).toBeCloseTo(before.y, 0)

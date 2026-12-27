@@ -2140,3 +2140,9 @@ The first seven indices stay in place. The switch recognizes `arc.canary` and `a
 ### 0.45.0 · First click on the welcome screen
 
 Before the arrow appears, a click on the welcome canvas settles the title. The delayed arrow previously intercepted a click 120 pt below its resting position while it was still completely transparent. Its pointer target now appears with the arrow. Keyboard focus can reveal it immediately. The launch test pauses at 1.2 seconds to exercise that exact point. Import tests use Escape to finish the entrance before clicking Continue.
+
+### 0.45.0 · Text on an Easel
+
+In the [Arc 1.178.2 pointer check](https://github.com/crabrowser/cra/issues/2244), double-clicking bare paper with Pointer starts a text field ready to type. Its left edge and vertical center meet the pointer. The Text tool uses the same placement. The selected words “Start typing to enter text” live only in the open editor. Leaving the example untouched preserves the document, its previews and any pending redo. Shift and Command keep the interaction on selection.
+
+The [reference image at 2×](https://github.com/crabrowser/cra/issues/2243) shows a 36 × 80 pt type control 14 pt from the field with a small pointer, gray signs and a serif Aa. The white and black surfaces and the selection color come from FloatingElementBackground and EaselSelectionColor in Arc’s Easel assets. The control keeps its size when zoomed and follows the first line of a tall selection. [Browser checks](../tests/e2e/easel.spec.ts) change the system appearance with the field open, replace the example, edit a second time and check undo and redo.

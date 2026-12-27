@@ -344,13 +344,13 @@ export function SelectionFrame({
             disabled={step >= textStyles.length - 1}
             onClick={() => next(1)}
           >
-            <Plus size={14} strokeWidth={2.5} />
+            <Plus size={floating ? 14 : 17} strokeWidth={floating ? 2.5 : 2.9} />
           </IconButton>
           <IconButton label="Typeface" onClick={() => void chooseFace()}>
             Aa
           </IconButton>
           <IconButton label="Decrease text size" disabled={!step} onClick={() => next(-1)}>
-            <Minus size={14} strokeWidth={2.5} />
+            <Minus size={floating ? 14 : 17} strokeWidth={floating ? 2.5 : 2.9} />
           </IconButton>
         </div>
       )}

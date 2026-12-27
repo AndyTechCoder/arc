@@ -17,10 +17,18 @@
   src: url('@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2') format('woff2');
 }
 .easel-editor {
-  --selection: #247cf5;
+  --selection: #6cbad9;
+  --type-paper: white;
+  --type-ink: #272727;
+  --type-sign: #c4c4c4;
   --bar-shadow: 0 1px 2px #0c111522, 0 4px 14px #17112918;
   background: var(--page-color);
   isolation: isolate;
+}
+.easel-editor.easel-night {
+  --type-paper: black;
+  --type-ink: #d8d8d8;
+  --type-sign: #3b3b3b;
 }
 .easel-scroll {
   position: absolute;
@@ -236,23 +244,83 @@
   transform: scale(1.14);
 }
 .easel-font {
-  width: 32px;
-  padding: 3px 0;
+  width: 36px;
+  height: 80px;
   align-items: center;
   flex-direction: column;
-  border-radius: 17px;
-  background: black;
+  padding: 4px 0;
+  border-radius: 8px;
+  background: var(--type-paper, black);
+  box-shadow: 0 3px 13px #13112214;
+}
+.easel-font::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 35px;
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: var(--type-paper, black);
+  pointer-events: none;
 }
 .easel-font .icon-btn {
-  color: white;
+  height: 24px;
   width: 26px;
-  height: 26px;
-  font-size: 13px;
-  font-weight: 660;
-  border-radius: 13px;
+  border-radius: 6px;
 }
-.easel-font .icon-btn:hover {
-  background: #ffffff27;
+.easel-editor .easel-font .icon-btn {
+  width: 28px;
+  color: var(--type-sign);
+  opacity: 1;
+}
+.easel-editor .easel-font .icon-btn:nth-child(2) {
+  font:
+    600 15px Georgia,
+    'EB Garamond',
+    serif;
+  color: var(--type-ink);
+}
+.easel-editor .easel-font .icon-btn:not(:disabled):hover {
+  background: color-mix(in srgb, var(--type-ink) 8%, transparent);
+  color: var(--type-ink);
+}
+/* The writing uses the document's line height. Selection has its own
+   breathing room and rings just outside the rounded stroke at any zoom. */
+.easel-editor .easel-frame.text {
+  --field-edge: 6px;
+  box-shadow: none;
+}
+.easel-editor .easel-frame.text::before {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--field-edge)) 0;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1.25px var(--selection),
+    inset 0 0 0 1.25px var(--selection);
+}
+.easel-editor .easel-frame.text .corner::before {
+  width: 4px;
+  height: 4px;
+}
+.easel-editor .easel-frame.text :is(.corner, .h-edge) {
+  translate: var(--ring-x, 0) var(--ring-y);
+}
+.easel-editor .easel-frame.text .v-edge {
+  height: calc(100% + 2 * var(--field-edge));
+}
+.easel-editor .easel-frame.text [data-handle^='n'] {
+  --ring-y: calc(-2px - var(--field-edge));
+}
+.easel-editor .easel-frame.text [data-handle^='s'] {
+  --ring-y: calc(2px + var(--field-edge));
+}
+.easel-editor .easel-frame.text [data-handle$='w'] {
+  --ring-x: -2px;
+}
+.easel-editor .easel-frame.text [data-handle$='e'] {
+  --ring-x: 2px;
 }
 .easel-tool-catcher {
   position: absolute;
