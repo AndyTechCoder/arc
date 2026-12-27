@@ -2568,3 +2568,9 @@ Arc has a separate [custom title](https://github.com/crabrowser/cra/blob/main/do
 [Arc’s Mac controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) support manual Picture in Picture on a playing local file in Little Arc. A [Finder test](../tests/e2e/localFiles.spec.ts) plays a short WebM movie at 1.5×, opens Picture in Picture from the menu and checks the same video element on return. The threshold for ignoring short loops still applies when switching away automatically.
 
 The [controls test](../tests/e2e/pictureControls.spec.ts) interrupts an ordinary click, a move and a corner resize. A cancellation without coordinates must never teleport the player to the screen origin. The next gesture begins at the new location.
+
+### 0.53.0 · Site Control press feedback
+
+In the [close-up recording](https://github.com/crabrowser/cra/issues/1815), the center of the lock moves from x 27.96 to 27.64 on hover and 28.27 on press. Its distance from the middle of the 82 pt button is about 26 pt. A one-point change in total width accounts for that movement. The highlight on Secure rises from about 89 to 104 and the one on More from 46 to 64 over approximately 100 ms. That corresponds to adding 9% white to the existing fill. Only the fill transitions.
+
+The dark secondary labels in the full recording peak at 157–160 over backgrounds near 72–77. Use 47% white over the blurred panel and keep inactive controls at 28%. The [Site Control test](../tests/e2e/siteDetails.spec.ts) checks the setting and Boost labels, target widths and computed press color.

@@ -385,12 +385,46 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure native video entry and test the device DNS receipt and Finder player
+      - name: Verify Mac video opacity and compare the Secure button and Favorite typography
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
+          ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test pictureControls.spec.ts media.spec.ts localFiles.spec.ts arcSwitch.spec.ts siteDetails.spec.ts -g 'AppKit video controls|interrupted player|Finder movie|Secure DNS review|Site Control fits' --repeat-each=2 --retries=0 --output=test-detail
+          node <<'SAMPLE'
+          const fs = require('fs')
+          const file = 'tests/e2e/appPreview.spec.ts'
+          const src = fs.readFileSync(file, 'utf8')
+          const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
+          const probe = `    if (!info.repeatEachIndex) {
+            for(let trial=0;trial<5;trial++){
+            await card.evaluate((card,trial)=>{
+              const sheet=document.createElement('div')
+              sheet.id='mail-measurements'
+              sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
+              for(const weight of (trial===1?[400,430,450,475,500,525]:[500,540,560,575,590,600]))for(const shift of [-.045,-.03,-.015,0,.015,.03]){
+                const space = (trial===1 ? -.152-((weight-500)*.00115) : -.152-((weight-500)*.00115))+shift
+                const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
+                cell.querySelector('.mail-leaf')?.remove()
+                cell.style.fontWeight=String(weight)
+                cell.style.setProperty('-webkit-font-smoothing',trial===1?'auto':'antialiased')
+                if(trial===2)cell.style.textRendering='geometricPrecision'
+                if(trial===3)cell.style.wordSpacing='0.5px'
+                if(trial===4)cell.style.wordSpacing='0.25px'
+                cell.style.letterSpacing=(space-(trial===3?.08:trial===4?.04:0))+'px'
+                cell.style.pointerEvents='none'
+                sheet.append(cell)
+              }
+              document.body.append(sheet)
+            },trial)
+            await p.screenshot({path:info.outputPath('mail-type-'+trial+'.png'),clip:{x:0,y:0,width:720,height:384}})
+            await p.evaluate(()=>document.getElementById('mail-measurements')?.remove())
+            }
+          }`
+          if(!src.includes(mark))throw Error('Missing capture point')
+          fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
+          SAMPLE
+          node_modules/.bin/playwright test appPreview.spec.ts media.spec.ts siteDetails.spec.ts localFiles.spec.ts pictureControls.spec.ts -g 'mail requires consent|AppKit video controls|Finder movie|Site Control fits|interrupted player' --repeat-each=2 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

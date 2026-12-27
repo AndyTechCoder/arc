@@ -516,7 +516,7 @@
 }
 .site-setting small {
   display: block;
-  color: var(--site-sub);
+  color: rgb(var(--rgb) / 0.47);
   font-size: 13px;
   font-weight: 475;
   letter-spacing: -0.02em;
@@ -545,30 +545,36 @@
   background: var(--site-tile);
   padding: 0 10px;
   min-width: 82px;
-  transition: none;
+  /* The lock and More change width by a point in one frame. Only
+     their pressed fill fades as the pointer goes down and back up. */
+  --step: calc(1 / 82);
+  transition: background-color 100ms cubic-bezier(0.25, 0.36, 0.53, 1);
 }
 .site-card footer .site-lock {
   width: 82px;
   padding: 0;
 }
 .site-card footer .site-insecure {
+  --step: calc(1 / 92);
   width: 92px;
   padding: 0;
   color: #cc4011;
 }
 .site-card footer button[aria-label='Reset Zoom'] {
+  --step: calc(1 / 48);
   padding: 0 5px;
   min-width: 48px;
   font-size: 13px;
 }
 .site-card footer button:hover {
-  transform: scale(1.02);
+  transform: scale(calc(1 + var(--step)));
 }
 .site-card footer button:active {
-  transform: scale(0.98);
-  background: rgb(var(--rgb) / 0.14);
+  transform: scale(calc(1 - var(--step)));
+  background-color: color-mix(in srgb, var(--site-tile) 91%, rgb(var(--rgb)));
 }
 .site-card footer .icon-btn {
+  --step: calc(1 / 32);
   min-width: 32px;
   width: 32px;
   padding: 0;

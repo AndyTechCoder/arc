@@ -6,6 +6,40 @@
 
 // Chromium owns the video widget. This module deals exclusively with
 // AppKit windows belonging to this process, without reading their pixels.
+// Chromium updates the native window's opacity throughout a 500 ms
+// animation. Arc presents the first video frame at full strength. Observe
+// only the newly identified video widget, and leave an alpha of zero alone:
+// the compositor can still be waiting for its first frame, or closing.
+@interface ArcVideoEntry : NSObject
+@property(nonatomic, weak) NSWindow *window;
+@end
+static char videoAlphaContext;
+@implementation ArcVideoEntry
+- (void)observeValueForKeyPath:(NSString *)path ofObject:(id)object
+                        change:(NSDictionary *)change context:(void *)context {
+  if (context != &videoAlphaContext) {
+    [super observeValueForKeyPath:path ofObject:object change:change context:context];
+    return;
+  }
+  NSWindow *window = self.window;
+  if (window == object && window.isVisible && window.alphaValue > 0 && window.alphaValue < 1)
+    window.alphaValue = 1;
+}
+@end
+
+static void presentVideo(NSWindow *window) {
+  ArcVideoEntry *entry = [ArcVideoEntry new];
+  entry.window = window;
+  [window addObserver:entry forKeyPath:@"alphaValue"
+             options:NSKeyValueObservingOptionInitial context:&videoAlphaContext];
+  // Retain the observation, never the window. Leave future changes (including
+  // a close or a new PiP session) to the window's owner.
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+    [entry.window removeObserver:entry forKeyPath:@"alphaValue" context:&videoAlphaContext];
+  });
+}
+
+
 static __weak NSWindow *video;
 static __weak NSWindow *controls;
 static id closeObserver;
@@ -129,6 +163,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
   NSWindow *parent = number && video.windowNumber == number ? video : candidate(number);
   NSScreen *primary = NSScreen.screens.firstObject;
   if (!parent || !parent.isVisible || !primary) return empty;
+  if (op == 0 && !number) presentVideo(parent);
   const CGFloat top = NSMaxY(primary.frame);
   if (op == 1) {
     if (argc != 3 || !number) return empty;

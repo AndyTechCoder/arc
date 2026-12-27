@@ -919,7 +919,7 @@ if (process.platform === 'darwin') {
           const placed = frames.filter(([, , w]) => w === 320)
           const positions = placed.map(([x]) => Math.round(x))
           const alphas = placed.map(([, , , alpha]) => alpha).filter((alpha) => alpha > 0)
-          console.log('Mini Player visible alpha values', [...new Set(alphas)])
+          expect([...new Set(alphas)]).toEqual([1])
           console.log('Mini Player horizontal travel', [...new Set(positions)])
           expect(positions.at(-1)).toBe(target)
           if (reduced) expect(positions.every((x) => Math.abs(x - target) < 2)).toBe(true)
@@ -1074,7 +1074,7 @@ if (process.platform === 'darwin') {
       const opacity = await holder.evaluate(
         (win) => Reflect.get(win, 'videoOpacity') as Promise<number[]>,
       )
-      console.log('Automatic video visible alpha values', opacity)
+      expect(opacity).toEqual([1])
     } finally {
       await holder.dispose()
     }
