@@ -304,3 +304,32 @@ test('whole words beside punctuation match across scripts without promoting piec
     assert.notEqual(resultKey(run(data, q)[0]), url, q)
   for (const q of ['(?!', 'café+', '[ré]', '[.*?']) assert.doesNotThrow(() => run(data, q))
 })
+
+test('international titles and names work on indexed tabs without substituting a Unicode URL', () => {
+  const data = createWorkspace()
+  const place = { spaceId: data.spaces[0].id, zone: 'today' as const }
+  const shop = 'https://xn--bcher-kva.example/'
+  const concert = 'https://piano.example/'
+  const recital = openTab(data, concert, place, 'Re\u0301cital')
+  recital.name = 'Καλοκαίρι'
+  openTab(data, shop, place, 'Books')
+  openTab(data, 'https://shop.example/xn--bcher-kva.example', place, 'Order history')
+  const history = [{ url: shop, title: 'Books', visits: 20, lastVisit: Date.now() }]
+  for (const [term, url] of [
+    ['BÜCh', shop],
+    ['BÜCh books', shop],
+    ['piano récital', concert],
+    ['récital', concert],
+    ['Καλοκαι\u0301ρι', concert],
+  ]) {
+    const found = run(data, term, history).filter((row) => row.kind === 'tab' || row.kind === 'history')
+    assert.deepEqual(found.map(resultKey), [url])
+    assert.equal(found[0].kind, 'tab')
+  }
+  const visited = run(createWorkspace(), 'bu\u0308ch', history).find((row) => row.kind === 'history')
+  assert.ok(visited)
+  assert.equal(resultKey(visited), shop)
+  assert.equal(visited?.title, 'Books')
+  assert.equal(visited?.subtitle, 'xn--bcher-kva.example')
+  assert.ok(run(createWorkspace(), 'books bücher', history).some((row) => row.kind === 'history'))
+})

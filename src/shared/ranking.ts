@@ -8,6 +8,7 @@ import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
+import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
@@ -85,7 +86,7 @@ export function resultPreview(row: Result) {
   return row.title
 }
 export function matchScore(needle: string, haystack: string) {
-  return scoreText(needle.toLowerCase(), haystack.toLowerCase())
+  return scoreText(searchText(needle), searchText(haystack))
 }
 function scoreText(q: string, hay: string, words?: string[]) {
   if (!q) return 1
@@ -436,6 +437,15 @@ function phraseRank(score: number) {
   return score > 72 ? 72 + (score - 72) / 24 : score
 }
 
+// A visit can match a word in its title and another in its address.
+// Keep those results below an uninterrupted phrase in either field.
+function acrossFields(tokens: string[], title: string, url: string, alias?: string) {
+  return tokens.length > 1 &&
+    tokens.every((token) => title.includes(token) || url.includes(token) || alias?.includes(token))
+    ? 40
+    : 0
+}
+
 function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[], word?: RegExp) {
   let title = Math.max(
     scoreText(q, fields.label, tokens),
@@ -447,7 +457,13 @@ function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: s
     (word.test(fields.label) || (fields.title && word.test(fields.title)))
   )
     title = title === 72 ? 86 : 85
-  return Math.max(title, scoreText(q, fields.display, tokens), scoreText(q, fields.url, tokens) * 0.76)
+  return Math.max(
+    title,
+    scoreText(q, fields.display, tokens),
+    scoreText(q, fields.url, tokens) * 0.76,
+    fields.alias && nonASCII.test(q) ? scoreText(q, fields.alias, tokens) : 0,
+    acrossFields(tokens, fields.title || fields.label, fields.url, fields.alias),
+  )
 }
 
 interface Candidate {
@@ -472,7 +488,7 @@ function bestTabs(
   if (args.windowMode === 'little') return []
   const active = tabById(data, currentId)
   const split = mode === 'split' || mode === 'vertical'
-  const q = query.toLowerCase(),
+  const q = searchText(query),
     tokens = q.split(/\s+/)
   const word = titleWord(q)
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
@@ -794,16 +810,25 @@ export function matches(args: Query): Result[] {
   }
   const phrase = !split && !!typed && !address && /\s/.test(q)
   options.push(...bestTabs(args, q, typed, used, needed, phrase))
+  const historyQuery = searchText(q)
+  const international = nonASCII.test(historyQuery)
+  const historyTokens = historyQuery.split(/\s+/)
   for (const [i, row] of history.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
-    const score = q
-      ? Math.max(
-          matchScore(q, displayURL(row.url)),
-          matchScore(q, row.title),
-          matchScore(q, row.url) * 0.8,
-        )
-      : 42 - i
+    let score = 42 - i
+    if (q) {
+      const title = searchText(row.title)
+      const url = searchText(row.url)
+      const alias = international ? internationalHost(row.url) : ''
+      score = Math.max(
+        scoreText(historyQuery, searchText(displayURL(row.url)), historyTokens),
+        scoreText(historyQuery, title, historyTokens),
+        scoreText(historyQuery, url, historyTokens) * 0.8,
+        alias ? scoreText(historyQuery, alias, historyTokens) : 0,
+        acrossFields(historyTokens, title, url, alias),
+      )
+    }
     if (score)
       add((phrase ? phraseRank(score) : score) - 3 + Math.min(7, row.visits), {
         kind: 'history',

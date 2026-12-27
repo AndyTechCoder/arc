@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { historyRank as rank } from './historyWords'
+import { nonASCII, searchText } from '../shared/searchTerms'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
 import type { Requests } from '../shared/bridge'
@@ -14,7 +16,6 @@ export type SearchReply = { id: number } & (
   { api?: false; entries: HistoryEntry[] } | { api: true; entries: APIResult }
 )
 
-const rank = 'visits * 0.2 + lastVisit / 86400000.0'
 const text = "lower(coalesce(title,'') || ' ' || url)"
 
 // Keep the folded text and ranking expression in the same index. SQLite
@@ -47,16 +48,24 @@ export function historySearch(
       )
       .all(profileId, keywordOrigin + '/', keywordOrigin + '0', profileId) as unknown as HistoryEntry[]
   const words = query.trim() ? query.trim().split(/\s+/).slice(0, 8) : []
-  const conditions = words.map(() => `AND instr(${text},lower(?))>0`).join(' ')
+  const terms = words.map(searchText)
+  const unicode = terms.some((word) => nonASCII.test(word))
+  const conditions = terms.map(() => ' AND instr(' + (unicode ? 'w.terms' : text) + ',?)>0').join('')
+  // CROSS JOIN keeps the folded keys on the outside of the loop. SQLite
+  // only reads the matching titles and icons and can stop at the limit.
+  const sql = unicode
+    ? `SELECT h.url,h.title,h.favicon,h.lastVisit,h.visits FROM historyWords w CROSS JOIN history h
+        ON h.profile=w.profile AND h.url=w.url
+      WHERE w.profile=? ${conditions}
+      ORDER BY ${ranked ? 'w.score' : 'h.lastVisit'} DESC LIMIT ? OFFSET ?`
+    : `SELECT url,title,favicon,lastVisit,visits FROM history
+      WHERE profile=? ${conditions}
+      ORDER BY ${ranked ? rank : 'lastVisit'} DESC LIMIT ? OFFSET ?`
   return db
-    .prepare(
-      `SELECT url,title,favicon,lastVisit,visits FROM history
-    WHERE profile=? ${conditions}
-    ORDER BY ${ranked ? rank : 'lastVisit'} DESC LIMIT ? OFFSET ?`,
-    )
+    .prepare(sql)
     .all(
       profileId,
-      ...words,
+      ...terms,
       Math.max(0, Math.min(500, limit)),
       Math.max(0, offset),
     ) as unknown as HistoryEntry[]

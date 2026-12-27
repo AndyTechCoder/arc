@@ -91,4 +91,27 @@ test('the large-history worker keeps the latest request for each window and drop
   await expect(b.locator('.result-history').first()).toBeVisible()
   await field.fill('fresco')
   await expect(visit).toHaveCount(0)
+
+  const international = [
+    { url: 'https://museum.example/', title: 'БЕЛАЯ РЕКА', term: 'река' },
+    { url: 'https://theatre.example/', title: 'Re\u0301cital', term: 'récital' },
+    { url: 'https://xn--bcher-kva.example/', title: 'Bookshop', term: 'büch' },
+  ]
+  await p.evaluate(
+    async ({ profileId, pages }) => {
+      for (const { url, title } of pages)
+        await window.arc.request('visit', { profileId, page: { url, title }, count: true })
+    },
+    { profileId, pages: international },
+  )
+  const history = b.getByRole('option').filter({ has: b.locator('.result-history') })
+  for (const { title, term } of international) {
+    await field.fill(term)
+    await expect(history).toHaveCount(1)
+    await expect(history).toContainText(title)
+    await expect(field).toHaveValue(term)
+  }
+  await expect(history).toContainText('xn--bcher-kva.example')
+  await field.fill('bücher private')
+  await expect(b.locator('.result-history')).toHaveCount(0)
 })

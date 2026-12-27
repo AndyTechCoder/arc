@@ -5,6 +5,7 @@ import type { HistoryPageQuery, HistoryPageResults, VisitRange } from '../shared
 import { localDay } from '../shared/membership'
 import { webURL } from '../shared/urls'
 import { visitedPage } from './extensionHistoryQuery'
+import { rebuildWords } from './historyWords'
 import { VisitDays } from './visitDays'
 
 type HistoryChange =
@@ -187,12 +188,16 @@ export class VisitLog {
   }
 
   private checkCalendar() {
-    // Rebuild only during the initial migration or if a time zone change
-    // means a different set of visits now fall on the same calendar day.
-    const zone = JSON.stringify(Intl.DateTimeFormat().resolvedOptions().timeZone)
-    if (this.db.prepare("SELECT value FROM prefs WHERE key='visitZone'").get()?.value !== zone) {
+    // Older builds stored just the time zone. They will rebuild their
+    // own day keys on downgrade. Reindex on the way back, too.
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const zone = JSON.stringify([1, timeZone])
+    const stored = this.db.prepare("SELECT value FROM prefs WHERE key='visitZone'").get()?.value
+    if (stored !== zone) {
       this.transaction(() => {
-        this.days.rebuild()
+        if (typeof stored !== 'string' || !stored.startsWith('[1,')) rebuildWords(this.db)
+        if (stored === JSON.stringify(timeZone)) this.days.rekey()
+        else this.days.rebuild()
         this.db.prepare("INSERT OR REPLACE INTO prefs VALUES('visitZone',?)").run(zone)
       })
     }

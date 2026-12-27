@@ -1,5 +1,7 @@
 import type { DatabaseSync, StatementSync } from 'node:sqlite'
 import { hostOf, webURL } from '../shared/urls'
+import { historyTerms, prepareWords } from './historyWords'
+import { nonASCII, searchText } from '../shared/searchTerms'
 import { localDay } from '../shared/membership'
 import {
   historyFilter,
@@ -15,6 +17,7 @@ import {
 export class VisitDays {
   private add?: StatementSync
   constructor(private db: DatabaseSync) {
+    prepareWords(db)
     db.function('history_day', (time) => localDay(new Date(Number(time))))
     db.function('history_host', { deterministic: true }, (url) => hostOf(String(url)))
     db.function('history_domain', { deterministic: true }, (url, domain) => {
@@ -42,7 +45,7 @@ export class VisitDays {
   // Always called in the same write transaction as the underlying log.
   update(profile: string, url: string, title: string, count: boolean, time: number) {
     if (!count) {
-      const terms = (title + ' ' + url).toLowerCase()
+      const terms = historyTerms(title, url)
       this.db
         .prepare(
           `
@@ -65,7 +68,7 @@ export class VisitDays {
     count: number,
     day: string,
   ) {
-    const terms = (title + ' ' + url).toLowerCase()
+    const terms = historyTerms(title, url)
     this.add ??= this.db.prepare(
       `
       INSERT INTO visitDays VALUES(?,?,?,?,?,?,?,?)
@@ -75,6 +78,17 @@ export class VisitDays {
     `,
     )
     this.add.run(profile, url, day, first, last, count, hostOf(url), terms)
+  }
+
+  // Preserve the established day boundaries and weights when upgrading
+  // a library that already uses the current time zone.
+  rekey() {
+    this.db.exec(`
+      UPDATE visitDays AS d SET terms=history_terms((
+        SELECT title FROM visitLog WHERE profile=d.profile AND url=d.url AND visited=d.lastVisit
+      ),d.url)
+      WHERE length(CAST(terms AS BLOB))<>length(terms) OR instr(terms,'xn--')
+    `)
   }
 
   rebuild(profile?: string, urls?: Set<string>) {
@@ -90,7 +104,7 @@ export class VisitDays {
           max(visited) AS lastVisit,sum(weight) AS visits
         FROM visitLog ${scope} GROUP BY profile,url,day
       )
-      SELECT d.*,history_host(d.url),history_lower(v.title || ' ' || d.url)
+      SELECT d.*,history_host(d.url),history_terms(v.title,d.url)
         FROM days d JOIN visitLog v ON v.profile=d.profile AND v.url=d.url AND v.visited=d.lastVisit
     `,
       )
@@ -99,14 +113,16 @@ export class VisitDays {
 
   list({ profileId, query = '', site, limit = 100, offset = 0 }: HistoryPageQuery): HistoryPageResults {
     const { domain, text } = historyFilter(query)
-    const terms = text.toLowerCase().split(' ').filter(Boolean).slice(0, 12)
+    const terms = searchText(text).split(' ').filter(Boolean).slice(0, 12)
     const search = terms.map(() => ' AND instr(terms,?)>0').join('')
     let filter = ' WHERE profile=?' + search + (site ? ' AND host=?' : '')
     const args = [profileId, ...terms, ...(site ? [site.toLowerCase()] : [])]
     if (domain) {
       // The display host removes "www.". Check the original URL when
       // the prefix matters, including hosts with a trailing DNS dot.
-      const suffix = domain.replace(/\.$/, '')
+      let suffix = domain.replace(/\.$/, '')
+      if (nonASCII.test(suffix) && !/[\\/@:?#%]/.test(suffix))
+        suffix = webURL('https://' + suffix)?.hostname || suffix
       if (suffix.startsWith('www.') || suffix.startsWith('.')) {
         filter += ' AND instr(host,?)>0 AND history_domain(url,?)'
         args.push(suffix.replace(/^\.?/, '').replace(/^www\./, ''), suffix)

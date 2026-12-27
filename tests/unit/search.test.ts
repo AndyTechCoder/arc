@@ -11,6 +11,7 @@ import {
   upgradeSearches,
 } from '../../src/shared/search'
 import { matches, suggestionAddress, resultPreview } from '../../src/shared/ranking'
+import { internationalHost } from '../../src/shared/searchTerms'
 import { LibraryDB } from '../../src/main/storage'
 import { navigateTo } from '../../src/shared/urls'
 
@@ -794,4 +795,20 @@ test('local site alternatives follow the search row and yield to open tabs, visi
     .filter((r) => r.kind === 'address')
     .map(resultPreview)
   assert.deepEqual(shorter, ['twitch.tv'])
+})
+
+test('only round-tripping domain labels supply search aliases and never inline completions', () => {
+  assert.equal(internationalHost('https://www.xn--bcher-kva.example/chapter'), 'bücher.example')
+  assert.equal(internationalHost('https://bücher.xn--bcher-kva.example'), 'bücher.bücher.example')
+  for (const url of [
+    'https://xn--bcher-kva.example@other.test/',
+    'https://user@xn--bcher-kva.example/',
+    'https://example.test/xn--bcher-kva.example',
+    'https://xn--.example/',
+    'https://xn--a.example/',
+    'ftp://xn--bcher-kva.example/',
+    'https://' + 'a'.repeat(64) + '.xn--bcher-kva.example/',
+  ])
+    assert.equal(internationalHost(url), '', url)
+  assert.equal(completeAddress('büch', 'https://xn--bcher-kva.example/'), '')
 })
