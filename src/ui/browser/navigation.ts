@@ -229,7 +229,10 @@ export function openBar(
       s.editing = undefined
       s.library = undefined
       s.find = undefined
-      s.multi = []
+      // The Command Bar can operate on the selected rows just like Tabs.
+      // A destination picker instead belongs to an individual page.
+      if (destination || compose || mode === 'move' || mode === 'split' || mode === 'vertical')
+        s.multi = []
       hidePanel(s)
       if (placement === 'developer' && developerEdit) s.developerDraft = text
       s.panel = { kind: 'bar', mode, text, destination, before, placement, compose, developerEdit }

@@ -2062,3 +2062,7 @@ In the [Arc 1.174.1 comparison](https://github.com/crabrowser/cra/issues/691) th
 ### 0.44.0 · Selecting a completed address
 
 [The two Arc keyboard sequences](https://github.com/crabrowser/cra/issues/1846) start with `twitch` and a highlighted `.tv`. Both ⌘A and ⇧⌘← followed by Delete clear the entire field. In the reconstruction the selection runs from the end of the suggested address back to the typing position. Extending to the start therefore keeps the suggested part in the range. Undo and Redo preserve that direction. Pressing Delete directly removes just the highlighted part.
+
+### 0.44.0 · Selected rows in the Command Bar
+
+[New Folder from Selection](https://github.com/crabrowser/cra/issues/2516) applies to both the Tabs menu and the Command Bar. The two surfaces share the availability and names for Pin, Copy URL, Markdown, Quote and New Folder. Copy counts distinct pages in the selected rows, including pages inside a folder or a split. Pin counts rows and is unavailable for folders. Changing Spaces leaves the search open in the same Profile and clears the selection. Duplicate Selection is an inferred title.

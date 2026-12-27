@@ -74,7 +74,7 @@ Type `host:example.com receipt` in History to find receipts on a domain and its 
 
 To clear a Profile’s recent history, open `arc://settings/clearBrowserData` and choose a period from **Last 15 min** to **All time**. Use **Show more** to select download history or reset site settings. Clearing download history leaves the files on your computer. Cookies, cache and site settings each apply to all time and start unchecked.
 
-Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. Click an empty part of the sidebar to clear the selection.
+Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. You can also press ⌘T and type `/ New Folder` to collect the selection, or `/ Copy URLs` to copy its links. Click an empty part of the sidebar to clear the selection.
 
 Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.
 

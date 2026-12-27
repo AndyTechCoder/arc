@@ -82,3 +82,33 @@ test('unavailable commands stay out of Little Arc, empty Spaces, Peek and privat
   assert.ok(!has('Manage Passwords', 'managePasswords', 'incognito'))
   assert.ok(has('Manage Passwords', 'managePasswords'))
 })
+
+test('selection commands count links once and work without an active page', () => {
+  const data = createWorkspace()
+  const space = data.spaces[1]
+  function title(selection: PageMenu['selection'], input: string, id: string) {
+    return matches({
+      data,
+      space,
+      mode: 'actions',
+      input,
+      actionsOnly: true,
+      history: [],
+      suggestions: [],
+      recent: [],
+      windowMode: 'browser',
+      menu: { ...empty, selection },
+    }).find((row) => row.kind === 'command' && row.action.id === id)?.title
+  }
+  const folder = { rows: 1, pages: 0 }
+  assert.equal(title(folder, 'copy url', 'copy'), undefined)
+  assert.equal(title(folder, 'new folder', 'newFolder'), 'New Folder from Selection…')
+  assert.equal(title(folder, 'duplicate', 'duplicate'), 'Duplicate Selection')
+  assert.equal(title({ rows: 1, pages: 2 }, 'copy url', 'copy'), 'Copy URLs')
+  const rows = { rows: 2, pages: 3 }
+  assert.equal(title(rows, 'copy url', 'markdown'), 'Copy URLs as Markdown')
+  assert.equal(title(rows, 'copy url', 'quote'), undefined)
+  assert.equal(title(rows, 'pin', 'pin'), undefined)
+  assert.equal(title({ ...rows, pin: 'unpin' }, 'unpin', 'pin'), 'Unpin Tabs')
+  assert.equal(title({ ...rows, pin: 'pin' }, 'pin', 'pin'), 'Pin Tabs')
+})

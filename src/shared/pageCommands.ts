@@ -2,6 +2,25 @@ import type { WindowState } from './bridge'
 
 export type PageMenu = NonNullable<WindowState['menu']>
 
+// A selected folder may represent several pages, or none. Use the row
+// count for Pin, but the distinct page count for clipboard actions.
+export function selectionCommands(menu: PageMenu | undefined, hasPage: boolean) {
+  const selection = menu?.selection
+  const unpin = selection ? selection.pin === 'unpin' : menu?.pinned
+  const count = selection?.pages ?? Number(hasPage)
+  const copy = count > 1 ? 'Copy URLs' : 'Copy URL'
+  return {
+    pin: {
+      enabled: !menu?.peek && (selection ? !!selection.pin : hasPage),
+      title: (unpin ? 'Unpin' : 'Pin') + (selection && selection.rows > 1 ? ' Tabs' : ' Tab'),
+    },
+    copy: { enabled: count > 0, title: copy },
+    markdown: { enabled: count > 0, title: copy + ' as Markdown' },
+    quote: { enabled: count === 1, title: 'Copy URL as Quote' },
+    newFolder: { enabled: true, title: selection ? 'New Folder from Selection…' : 'New Folder…' },
+  }
+}
+
 export function sidebarCommand(hidden: boolean, mediaSidebar?: boolean) {
   return (mediaSidebar ?? !hidden) ? 'Hide Sidebar' : 'Show Sidebar'
 }

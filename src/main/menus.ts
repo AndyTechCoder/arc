@@ -23,7 +23,12 @@ import { extensionKeys, namedExtensionCommands } from '../shared/extensionAction
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
 import { extensionMenu } from './extensions'
-import { allowsPageCommand, pageCommands, sidebarCommand } from '../shared/pageCommands'
+import {
+  allowsPageCommand,
+  pageCommands,
+  selectionCommands,
+  sidebarCommand,
+} from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { languageName, maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
@@ -122,24 +127,17 @@ export function syncViewMenu(ctx: WindowContext) {
   command('importEasels', browser)
   command('switchArc', browser)
   command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
-  const selection = active?.selection
-  const unpin = selection ? selection.pin === 'unpin' : active?.pinned
-  command(
-    'pin',
-    browser && !peek && (selection ? !!selection.pin : page),
-    (unpin ? 'Unpin' : 'Pin') + (selection && selection.rows > 1 ? ' Tabs' : ' Tab'),
-  )
-  const count = selection?.pages ?? Number(page)
-  const copy = count > 1 ? 'Copy URLs' : 'Copy URL'
-  command('copy', count > 0, copy)
-  command('markdown', count > 0, copy + ' as Markdown')
-  command('quote', count === 1)
+  const actions = selectionCommands(active, page)
+  command('pin', browser && actions.pin.enabled, actions.pin.title)
+  command('copy', actions.copy.enabled, actions.copy.title)
+  command('markdown', actions.markdown.enabled, actions.markdown.title)
+  command('quote', actions.quote.enabled)
   const targetId = little ? ctx.littleTarget : browser && peek ? active?.peekTarget : undefined
   const target = targetId && ctx.store.data.spaces.find((s) => s.id === targetId)
   command('moveHere', !!(little || peek), 'Open in ' + (target || space).name, !!(little || peek))
   showSpaceImage(menu.getMenuItemById('moveHere'), little || peek ? (target || space).icon : undefined)
   command('reveal', main && page)
-  command('newFolder', browser, selection ? 'New Folder from Selection…' : 'New Folder…')
+  command('newFolder', browser, actions.newFolder.title)
   command('clearToday', main && space.today.length > 0)
   command(
     'resetSpace',
