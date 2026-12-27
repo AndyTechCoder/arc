@@ -2054,3 +2054,11 @@ An extension’s [header rules](https://developer.chrome.com/docs/extensions/ref
 ### 0.43.0 · Public extension resources
 
 For a matching subresource, `extensionPath` uses the extension’s [public resource declarations](https://developer.chrome.com/docs/extensions/reference/manifest/web-accessible-resources) and Electron’s [per-load identifier](https://www.electronjs.org/docs/latest/api/structures/extension). The test observes the request redirect before Chromium canonicalizes the final response URL, verifies the replacement text and script, checks the original server sees no requests, then disables and re-enables the package. In a local load of the six lists above all 635 package paths were recognized. Navigations and frames remain excluded, including 22 rules that target only subframes.
+
+### 0.44.0 · Floating address editor
+
+In the [Arc 1.174.1 comparison](https://github.com/crabrowser/cra/issues/691) the sidebar stays visible while the address editor is open. Moving onto the page leaves both in place. Clicking empty sidebar space closes only the editor. Clicking the page closes both, even if the pointer stops there.
+
+### 0.44.0 · Selecting a completed address
+
+[The two Arc keyboard sequences](https://github.com/crabrowser/cra/issues/1846) start with `twitch` and a highlighted `.tv`. Both ⌘A and ⇧⌘← followed by Delete clear the entire field. In the reconstruction the selection runs from the end of the suggested address back to the typing position. Extending to the start therefore keeps the suggested part in the range. Undo and Redo preserve that direction. Pressing Delete directly removes just the highlighted part.

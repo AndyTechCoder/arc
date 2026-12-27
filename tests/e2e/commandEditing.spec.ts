@@ -185,6 +185,35 @@ test('address completion preserves native editor undo and redo', async ({ deskto
   await expect(field).toHaveValue('twit')
 })
 
+test('selecting the whole completion clears the Command Bar in one Delete', async ({ desktop: d }) => {
+  await d.skip()
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const selection = () => field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])
+  const toStart = process.platform === 'darwin' ? 'Meta+Shift+ArrowLeft' : 'Shift+Home'
+  for (const shortcut of [mod + '+a', toStart]) {
+    await field.pressSequentially('twitch')
+    await expect(field).toHaveValue('twitch.tv')
+    expect(await selection()).toEqual([6, 9])
+    if (shortcut === toStart) {
+      await field.press(mod + '+z')
+      await expect(field).toHaveValue('')
+      await field.press(mod + '+Shift+z')
+      await expect(field).toHaveValue('twitch.tv')
+    }
+    await field.press(shortcut)
+    expect(await selection(), shortcut).toEqual([0, 9])
+    await field.press('Backspace')
+    await expect(field).toHaveValue('')
+    await field.press(mod + '+z')
+    await expect(field).toHaveValue('twitch.tv')
+    expect(await selection()).toEqual([0, 9])
+    await field.press('Backspace')
+    await expect(field).toHaveValue('')
+  }
+})
+
 test('fifteen matches cycle behind a five-row window and preview URLs without searching for the preview', async ({
   desktop: d,
 }, info) => {

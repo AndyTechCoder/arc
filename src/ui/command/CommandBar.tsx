@@ -285,11 +285,13 @@ export function CommandBar({ bar }: { bar: Bar }) {
     } else if (selectAll.current) {
       field.select()
       selectAll.current = false
-    } else if (preview !== undefined) {
-      const tail = text.length > 0 && preview.toLowerCase().startsWith(text.toLowerCase())
-      field.setSelectionRange(tail ? text.length : preview.length, preview.length)
-    } else if (suffix) field.setSelectionRange(text.length, text.length + suffix.length)
-  }, [text, suffix, scope, preview])
+    } else if (preview !== undefined || suffix) {
+      // Anchor the highlight at the end of the suggestion. Extending to the
+      // start of the line should include both the typed text and the tail.
+      const tail = text.length > 0 && value.toLowerCase().startsWith(text.toLowerCase())
+      field.setSelectionRange(tail ? text.length : value.length, value.length, 'backward')
+    }
+  }, [text, suffix, scope, preview, value])
   const point = useInsertionPoint(input, value, scope)
   useLayoutEffect(() => {
     if (previousScope.current === scope) return
@@ -476,7 +478,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
               : top.url,
         )
       }
-    } else if ((e.key === 'ArrowLeft' || e.key === 'Home') && suffix) {
+    } else if ((e.key === 'ArrowLeft' || (e.key === 'Home' && !e.shiftKey)) && suffix) {
       allowCompletion(false)
     } else if (e.key === 'Backspace' && (isMac() ? e.metaKey : e.ctrlKey) && e.altKey && !e.shiftKey) {
       e.preventDefault()
