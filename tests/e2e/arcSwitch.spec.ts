@@ -1114,6 +1114,16 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await d.skip()
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
+  const search = (host: string) => ({
+    chrome_settings_overrides: {
+      search_provider: {
+        name: 'Evening Search',
+        keyword: host,
+        search_url: 'https://' + host + '/?q={searchTerms}',
+        is_default: true,
+      },
+    },
+  })
   const packages = ['Dawn', 'Morning', 'Evening'].map((name, index) => {
     const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
     const id = publisherID(pair.publicKey.export({ type: 'spki', format: 'der' }))
@@ -1124,6 +1134,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       action: {},
       permissions: ['storage'],
       ...(name === 'Morning' && { optional_permissions: ['nativeMessaging'] }),
+      ...(index !== 0 && search('fresh.example')),
       background: { service_worker: 'worker.js' },
     }
     const bytes = signedExtension(
@@ -1135,7 +1146,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       from_webstore: true,
       state: 1,
       disable_reasons: index === 1 ? [1] : [],
-      manifest,
+      manifest: { ...manifest, ...(index !== 0 && search('former.example')) },
     }
     return { id, source, body: bytes.toString('base64') }
   })
@@ -1198,6 +1209,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   const dawn = report.getByRole('checkbox', { name: /Dawn/ })
   const morning = report.getByRole('checkbox', { name: /Morning/ })
   await expect(morning).toContainText('Requests native messaging')
+  await expect(morning).toContainText('Offered search in Arc')
+  await expect(report.getByRole('button', { name: /for search$/ })).toHaveCount(0)
   await button(d, 'Clear selection').click()
   await expect(button(d, 'Review 0…')).toBeDisabled()
   await expect(dawn).not.toBeChecked()
@@ -1240,6 +1253,24 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await report.getByLabel('Installed and off').scrollIntoViewIfNeeded()
   await expect(report.locator('.switch-extension-row').first()).toHaveText(/Dawn/)
   await d.snap(info.outputPath('switch-kept-off.png'))
+  expect((await calls()).prompts[2]).toContain('Installing it keeps your current search engine')
+  const searchForStudio = async () =>
+    (await d.snapshot()).profiles.find((p) => p.id === studio.id)?.extensionSearch
+  expect(await searchForStudio()).toBeUndefined()
+  await expect(report.getByRole('button', { name: 'Use Morning for search' })).toHaveCount(0)
+  await expect(report).not.toContainText('former.example')
+  await expect(report).toContainText('https://fresh.example')
+  await report.getByRole('button', { name: 'Use Evening for search' }).click()
+  const restore = () => report.getByRole('button', { name: 'Stop using Evening for search' })
+  await expect(restore()).toBeVisible()
+  expect((await calls()).prompts[3]).toContain('https://fresh.example')
+  expect((await calls()).prompts[3]).toContain('Studio')
+  expect(await searchForStudio()).toMatchObject({ id: on, template: 'https://fresh.example/?q=%s' })
+  expect(
+    (await d.snapshot()).profiles.filter((p) => p.id !== studio.id).every((p) => !p.extensionSearch),
+  ).toBe(true)
+  expect((await calls()).requests).toEqual([missing, off, off, on])
+  await d.snap(info.outputPath('switch-extension-search.png'))
   await button(d, 'Done').click()
   await d.restart()
   const restarted = await watchWorkers(d, studio.id)
@@ -1256,6 +1287,9 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
   await expect(report.getByText('Choose Review to retry', { exact: false })).toHaveCount(0)
+  await restore().click()
+  await expect.poll(searchForStudio).toBeUndefined()
+  await expect(report.getByRole('button', { name: 'Use Evening for search' })).toBeEnabled()
   await button(d, 'Done').click()
   await d.page.evaluate((args) => window.arc.request('extensions', { op: 'enable', ...args }), {
     profileId: studio.id,

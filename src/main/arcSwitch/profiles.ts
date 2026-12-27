@@ -4,6 +4,7 @@ import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { profileKey } from '../../shared/transfer'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
+import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
 import { type SwitchExtension } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
@@ -179,6 +180,9 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       pinned: order.has(id),
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
+      // Record only the presence of the offer. An approval always comes
+      // from the freshly installed package, never from this manifest.
+      ...(searchOverride(manifest) && { offeredSearch: true }),
       ...(requestsNativeMessaging(manifest) && { nativeMessaging: true }),
     })
     if (result.length >= 256) {

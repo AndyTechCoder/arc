@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, ChevronRight, ExternalLink, Puzzle } from 'lucide-react'
 import type { SwitchDestination } from '../../shared/arcSwitch'
+import type { ExtensionInfo } from '../../shared/bridge'
+import { searchOrigin } from '../../shared/urls'
 import { knownBlocker } from '../../shared/contentBlocking'
 import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import { openURL } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
-import { dismiss, get, request } from '../store'
+import { dismiss, get, request, useUI } from '../store'
+type Installed = Pick<ExtensionInfo, 'disabled' | 'searchOverride'>
 
 type Props = {
   ticket: string
@@ -18,7 +21,8 @@ type Props = {
 
 export function ReviewExtensions({ ticket, profile, busy, working, warn, inform }: Props) {
   const { id, extensions } = profile
-  const [installed, mark] = useState<Record<string, 'off' | 'on'>>({})
+  const [installed, mark] = useState<Record<string, Installed>>({})
+  const controlling = useUI((s) => s.data.profiles.find((p) => p.id === id)?.extensionSearch?.id)
   const [checking, check] = useState('')
   const [expanded, expand] = useState('')
   // Keep the selection local to this receipt. Two Profiles can have the
@@ -44,7 +48,8 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
         mark((list) => {
           const next = { ...list }
           for (const k of Object.keys(next)) if (k.startsWith(id + '/')) delete next[k]
-          for (const e of items) next[id + '/' + e.id] = e.disabled ? 'off' : 'on'
+          for (const e of items)
+            next[id + '/' + e.id] = { disabled: e.disabled, searchOverride: e.searchOverride }
           return next
         })
       } catch {
@@ -125,7 +130,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
           warn(result.message)
         }
         if (result.stage !== 'installed') break
-        mark((list) => ({ ...list, [key(ext)]: result.disabled ? 'off' : 'on' }))
+        mark((list) => ({ ...list, [key(ext)]: { ...list[key(ext)], disabled: result.disabled } }))
         fail((previous) => {
           const next = new Set(previous)
           next.delete(key(ext))
@@ -143,6 +148,24 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
     } finally {
       working(false)
       check('')
+    }
+  }
+
+  async function changeSearch(ext: string) {
+    if (busy) return
+    warn('')
+    inform('')
+    working(true)
+    try {
+      await request('extensions', {
+        profileId: id,
+        id: ext,
+        op: controlling === ext ? 'revokeSearch' : 'grantSearch',
+      })
+    } catch {
+      warn('The search engine or extension changed. Review it in Manage Extensions.')
+    } finally {
+      working(false)
     }
   }
 
@@ -230,6 +253,8 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
       {extensions.map((e) => {
         const item = key(e.id)
         const state = installed[item]
+        const offer = !state?.disabled && state?.searchOverride
+        const current = controlling === e.id
         const selectable = multiple && !state && e.store
         const title = (
           <span>
@@ -238,6 +263,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
               {[
                 e.pinned && 'Pinned',
                 e.openPanel && 'Opens side panel',
+                !offer && e.offeredSearch && 'Offered search in Arc',
                 !e.enabled && 'Was disabled',
                 e.nativeMessaging && 'Requests native messaging',
                 e.store ? e.version : 'Install manually',
@@ -245,6 +271,11 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
                 .filter(Boolean)
                 .join(' · ')}
             </small>
+            {offer && (
+              <small>
+                {current ? 'Default search' : 'Search'} · <bdi>{searchOrigin(offer.template)}</bdi>
+              </small>
+            )}
             {!state && failed.has(item) && (
               <small className="switch-retry">Couldn’t install. Choose Review to retry.</small>
             )}
@@ -262,6 +293,18 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
             ) : (
               title
             )}
+            {offer && (
+              <button
+                className="switch-link"
+                aria-label={
+                  current ? 'Stop using ' + e.name + ' for search' : 'Use ' + e.name + ' for search'
+                }
+                disabled={busy}
+                onClick={() => changeSearch(e.id)}
+              >
+                {current ? 'Restore previous' : 'Use for search…'}
+              </button>
+            )}
             {e.store && (
               <button
                 title="Open in Chrome Web Store"
@@ -273,7 +316,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
               </button>
             )}
             {state ? (
-              state === 'off' ? (
+              state.disabled ? (
                 <small aria-label="Installed and off">Off</small>
               ) : (
                 <BadgeCheck aria-label="Installed" size={18} />

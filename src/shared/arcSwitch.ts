@@ -170,6 +170,7 @@ export interface SwitchExtension {
   enabled: boolean
   store: boolean
   openPanel?: boolean
+  offeredSearch?: boolean
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
