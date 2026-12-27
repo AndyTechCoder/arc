@@ -1,5 +1,9 @@
 import { test, expect, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
+import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { createWorkspace } from '../../src/shared/workspace'
+import { readArcTheme } from '../../src/shared/arcFormat'
 
 async function openTheme(d: Desktop) {
   const p = d.page
@@ -245,4 +249,75 @@ test('palette paging slides one strip of nine swatches at the recorded pace and 
   expect(await first.boundingBox()).toEqual(origin)
   await p.keyboard.press('Escape')
   expect((await d.snapshot()).spaces[0].theme).toEqual(theme)
+})
+
+test('a three-color Space brings the overlay down both sides while preserving the upper corners', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  const color = (red: number, green: number, blue: number, alpha = 1) => ({
+    red,
+    green,
+    blue,
+    alpha,
+    colorSpace: 'extendedSRGB',
+  })
+  data.spaces[0].theme = readArcTheme({
+    blendedGradient: {
+      baseColors: [color(1, 0, 0), color(0, 1, 0)],
+      overlayColors: [color(0, 0, 0, 0), color(0, 1, 1)],
+      modifiers: { intensityFactor: 1, noiseFactor: 0 },
+      translucencyStyle: 'light',
+    },
+  })!
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await expect(d.page.locator('.launch-light')).toHaveCount(0)
+  async function sample(name: string, preview = false) {
+    const file = info.outputPath(name + '.png')
+    await d.snap(file)
+    const box = preview
+      ? (await d.page.locator('.manager-card').first().boundingBox())!
+      : { x: 0, y: 0, width: 1024, height: 640 }
+    const edges = await d.app.evaluate(
+      ({ nativeImage }, { file, box }) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / 1024
+        function rgb(x: number, y: number) {
+          const strip = image.crop({
+            x: Math.round((box.x + x) * scale),
+            y: Math.round((box.y + box.height * y) * scale),
+            width: 2,
+            height: 2,
+          })
+          return Array.from<number>(strip.toBitmap().subarray(0, 3)).reverse()
+        }
+        return [4, box.width - 6].map((x) => [rgb(x, 0.09), rgb(x, 0.5), rgb(x, 0.91)])
+      },
+      { file, box },
+    )
+    const report = JSON.stringify({ box, edges })
+    // The base blend has almost no blue. The third color therefore adds
+    // the same blue at either edge, regardless of the aspect ratio.
+    for (const [top, middle, bottom] of edges) {
+      expect(bottom[2] - top[2], report).toBeGreaterThan(95)
+      const progress = (middle[2] - top[2]) / (bottom[2] - top[2])
+      expect(progress, report).toBeCloseTo(0.64, 1)
+    }
+    return edges
+  }
+  const [left, right] = await sample('space-three-colors')
+  expect(left[0][0] - left[0][1]).toBeGreaterThan(85)
+  expect(right[0][1] - right[0][0]).toBeGreaterThan(55)
+  expect(right[0][1] - left[0][1]).toBeGreaterThan(80)
+  expect(right[2][1] - left[2][1]).toBeLessThan(25)
+  expect(left[2][0] - right[2][0]).toBeGreaterThan(50)
+
+  await d.page.getByRole('button', { name: 'Library', exact: true }).click()
+  await d.page.getByRole('button', { name: 'Spaces', exact: true }).click()
+  await expect(d.page.locator('.manager-card')).toHaveCount(2)
+  await sample('space-three-colors-card', true)
 })

@@ -69,9 +69,46 @@ test('page two brand pairs retain their extended RGB rounding and overlay', () =
   const theme = { ...emptyTheme, colors: arrange('#6cbad9', 3), vibrant: true }
   const picked = themeValues(theme, true)
   assert.equal(picked.lightInk, false)
-  assert.match(picked.style['--gradient'], /45deg.*transparent.*135deg.*76%/)
+  for (const layer of ['--gradient', '--floating-gradient', '--window-fill'] as const) {
+    const image = decodeURIComponent(picked.style[layer])
+    assert.match(image, /x2="calc\(38vw \+ 38vh\)" y2="calc\(38vw \+ 38vh\)"/)
+    assert.match(image, /color-mix\(in oklab/)
+    assert.match(image, /x1="0" x2="0" y1="0" y2="1"/)
+    assert.match(image, /color-interpolation-filters="linearRGB"/)
+    assert.match(image, /stop-opacity="\.8"/)
+  }
   assert.ok(picked.style['--window-opacity'] < 1)
   assert.equal(themeValues(theme, true, { focused: false }).style['--window-opacity'], 1)
+})
+
+test('Space materials share the three dots but keep their own opacity, direction and appearance', () => {
+  const theme = {
+    ...emptyTheme,
+    colors: ['#442211', '#00ffff', '#008855'],
+    wheel: 'opposite' as const,
+    angle: 315,
+    intensity: 1,
+  }
+  const styles = themeValues(theme, true).style
+  const fill = styles['--gradient']
+  const live = styles['--window-fill']
+  assert.notEqual(fill, live)
+  assert.notEqual(styles['--floating-gradient'], fill)
+  assert.match(
+    decodeURIComponent(fill),
+    /x1="100%" y1="100%" x2="calc\(62vw - 38vh\)" y2="calc\(-38vw \+ 62vh\)"/,
+  )
+  const tint = (image: string) => Number(/slope="([^"]+)"/.exec(decodeURIComponent(image))![1])
+  assert.equal(tint(fill), solidAlpha(1))
+  assert.ok(Math.abs(tint(live) * styles['--window-opacity'] - solidAlpha(1)) < 1e-8)
+  const lighter = { ...theme, intensity: 0.1 }
+  assert.equal(tint(themeValues(lighter, true).style['--gradient']), solidAlpha(0.1))
+  assert.equal(themeValues(theme, true).style['--gradient'], fill)
+  assert.match(themeValues(THEMES.Lilac, true).style['--gradient'], /^linear-gradient\(150deg/)
+  assert.match(
+    themeValues({ ...theme, colors: theme.colors.slice(0, 2) }, true).style['--gradient'],
+    /^linear-gradient\(315deg/,
+  )
 })
 
 test('notifications use unblended colors from the active half including the two default color pairs', () => {

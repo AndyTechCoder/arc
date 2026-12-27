@@ -12,6 +12,7 @@ import {
   toneColor,
 } from './gamut'
 import { primaryPalette } from './colors'
+import { threeColorGradient } from './themeGradient'
 
 function preset(colors: string[], accent: string, angle = 145, grain = 0.15, intensity = 0.85): Theme {
   return { colors, accent, angle, grain, intensity, appearance: 'auto' }
@@ -174,22 +175,9 @@ function materialChannels(
   return c.map((channel) => (alpha * channel + (1 - alpha) * grey) / opacity) as RGB
 }
 
-function gradient(colors: string[], angle: number, overlay: boolean) {
+function gradient(colors: string[], angle: number) {
   const axis = angle + 'deg in oklab,'
   if (colors.length === 1) return 'linear-gradient(' + axis + colors[0] + ',' + colors[0] + ')'
-  if (overlay && colors.length === 3)
-    return (
-      'linear-gradient(' +
-      (angle - 90) +
-      'deg in oklab,transparent,' +
-      colors[2] +
-      ' 76%),linear-gradient(' +
-      axis +
-      colors[0] +
-      ',' +
-      colors[1] +
-      ' 76%)'
-    )
   return 'linear-gradient(' + axis + colors.join(',') + ' 76%)'
 }
 const defaultLight = ['#c8caff', '#ffe5e5']
@@ -261,12 +249,6 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   // Composite before clipping to display gamut. The window uses the same
   // stops as previews with the desktop contribution supplied by the OS.
   const painted = preset ? colors : samples.map((c, i) => (precision[i] ? cssRGB(c) : colors[i]))
-  const native = preset
-    ? colors
-    : keys.map((c, i) => {
-        const stop = materialChannels(c, alpha, base, 0, opacity)
-        return precision[i] ? cssRGB(stop) : hexColor(stop)
-      })
   // On Light, the white material gets denser over pastel gradients.
   const lightness =
     colors.reduce((sum, value) => {
@@ -276,15 +258,27 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const veil = Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
   const inkBase = colors[0]
   const lightInk = preset ? darkKey(inkBase) : (theme.contentAppearance ?? inferred(raw)) === 'dark'
+  function fill(surface: Material, backdrop: number, opacity = 1, stops?: string[]) {
+    if (preset) return gradient(colors, theme.angle)
+    if (keys.length === 3) {
+      const ground = materialChannels([0, 0, 0], alpha, surface, backdrop, opacity)[0]
+      return threeColorGradient(keys, theme.angle, alpha / opacity, ground)
+    }
+    const ink =
+      stops ??
+      keys.map((c, i) => {
+        const color = materialChannels(c, alpha, surface, backdrop, opacity)
+        return precision[i] ? cssRGB(color) : hexColor(color)
+      })
+    return gradient(ink, theme.angle)
+  }
+  const paper = fill(base, 127.5, 1, painted)
   // Over the page the floating panel has its own dark base. Do not mix
   // the document's pixels into it or reuse the docked desktop material.
-  const floating =
+  const floatingPaper =
     dark && !preset && !empty && (raw.length === 1 || lightInk)
-      ? keys.map((c, i) => {
-          const color = materialChannels(c, alpha, flat(env.focused === false ? 30 : 37), 0)
-          return precision[i] ? cssRGB(color) : hexColor(color)
-        })
-      : painted
+      ? fill(flat(env.focused === false ? 30 : 37), 0)
+      : paper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
   // Developer Mode always uses the dark palette. Composite over black
@@ -307,9 +301,9 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     dark,
     lightInk,
     style: {
-      '--gradient': gradient(painted, theme.angle, !preset),
-      '--floating-gradient': gradient(floating, theme.angle, !preset),
-      '--window-fill': gradient(native, theme.angle, !preset),
+      '--gradient': paper,
+      '--floating-gradient': floatingPaper,
+      '--window-fill': preset ? paper : fill(base, 0, opacity),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,
       '--base': painted[0],
