@@ -526,19 +526,6 @@ export function ThemeSurface({
                 </defs>
                 <rect width="340" height="340" fill="url(#pad-dots)" />
               </svg>
-              {points.length > 1 && (
-                <svg width="340" height="340" viewBox="0 0 340 340">
-                  <polyline
-                    points={points.map(({ x, y }) => x + ',' + y).join(' ')}
-                    fill="none"
-                    stroke="currentColor"
-                    opacity=".35"
-                    strokeWidth="1.6"
-                    strokeDasharray="2 4"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              )}
               {!count && <p>Tap to pick a color for this space</p>}
               {points.map(({ x, y }, i) => (
                 <button
