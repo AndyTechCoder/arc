@@ -177,7 +177,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   spaceId: ID
   selected: Record<ID, ID | null>
   mru: ID[]
-  unopenedCopies: ID[]
+  // Background opens and duplicates that haven't had focus in this window yet.
+  pendingTabs: ID[]
   tabActivity: TabActivity[]
   previousTabs: { spaceId: ID; id?: ID }[]
   awake: Record<ID, GuestState>
@@ -498,10 +499,6 @@ function reconcile(s: BrowserState) {
       !data.spaces.some((sp) => sp.id === s.instant?.spaceId && sp.profileId === s.instant.profileId))
   )
     s.instant = undefined
-  if (s.unopenedCopies.length) {
-    const pending = s.unopenedCopies.filter((id) => tabById(data, id)?.sleeping)
-    if (pending.length !== s.unopenedCopies.length) s.unopenedCopies = pending
-  }
   if (s.multi.length) {
     const members = new Set([...profile.favorites, ...descendants(data, space.pinned), ...space.today])
     if (s.multi.some((id) => !members.has(id))) s.multi = s.multi.filter((id) => members.has(id))
@@ -522,6 +519,10 @@ function reconcile(s: BrowserState) {
   if (selectedId && (!tabInSpace(data, space, selectedId) || tabById(data, selectedId)?.sleeping))
     s.selected[space.id] = space.activeId
   const { tab } = selection(s, data)
+  if (s.pendingTabs.length) {
+    const pending = s.pendingTabs.filter((id) => id !== tab?.id && tabById(data, id))
+    if (pending.length !== s.pendingTabs.length) s.pendingTabs = pending
+  }
   if (
     s.concealedPin &&
     (s.concealedPin !== tab?.id ||
@@ -585,11 +586,11 @@ function reconcile(s: BrowserState) {
       hidePanel(s)
   }
   if (panel?.kind === 'switcher') {
-    const remaining = panel.ids.filter((id) => switcherTab(data.items[id], s.unopenedCopies))
+    const remaining = panel.ids.filter((id) => switcherTab(data.items[id], s.pendingTabs))
     if (remaining.length !== panel.ids.length) {
       // Preserve the original order while Control is held. Closing the
       // foreground tab can also change the workspace's most recent tab.
-      for (const id of recentTabs(data, selection(s, data).tab?.id, s.mru, s.unopenedCopies)) {
+      for (const id of recentTabs(data, tab?.id, s)) {
         if (remaining.length === 5) break
         if (!remaining.includes(id)) remaining.push(id)
       }
@@ -879,7 +880,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       )
       s.awake = {}
       s.mru = []
-      s.unopenedCopies = []
+      s.pendingTabs = []
       s.tabActivity = []
       s.previousTabs = []
       s.multi = []
@@ -944,7 +945,7 @@ export function init(boot: Bootstrap) {
       : (boot.initialLibrary ?? 'archive'),
     previousTabs: [],
     tabActivity: [],
-    unopenedCopies: [],
+    pendingTabs: [],
     mru: [
       ...(id ? [id] : []),
       ...Object.values(data.items)

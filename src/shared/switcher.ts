@@ -15,23 +15,28 @@ export function switcherHighlight(theme: Theme, dark: boolean, format: 'css' | '
     : displayColor(hover, tones.extended?.[appearance ? 'darkHover' : 'lightHover'])
 }
 
-// A freshly duplicated pin is a recent tab before it is a live page.
-// Keep this exception in the copying window, never in the saved sidebar.
-export function switcherTab(tab: SidebarItem | undefined, copies: readonly ID[]): tab is Tab {
-  return tab?.kind === 'tab' && (!tab.sleeping || copies.includes(tab.id))
+// A duplicated pin can be a candidate before its first page has loaded.
+export function switcherTab(tab: SidebarItem | undefined, pending: readonly ID[]): tab is Tab {
+  return tab?.kind === 'tab' && (!tab.sleeping || pending.includes(tab.id))
 }
 
 export function recentTabs(
   data: Workspace,
   active: ID | undefined,
-  mru: ID[],
-  copies: readonly ID[] = [],
+  session: {
+    mru: readonly ID[]
+    previousTabs: readonly { id?: ID }[]
+    pendingTabs: readonly ID[]
+  },
 ) {
-  // The visible tab always occupies slot zero. A tab opened in the
-  // background is otherwise as recent as one visited in the foreground.
+  // Disk recency ranks Command Bar matches but doesn't make a tab live.
+  // Include background opens immediately, keep visits across Spaces and
+  // preserve cards when the browser discards an idle page to free memory.
+  const { previousTabs, pendingTabs, mru } = session
+  const candidates = new Set([active, ...previousTabs.map((t) => t.id), ...pendingTabs])
   const tie = new Map(mru.map((id, i) => [id, i]))
-  return Object.values(data.items)
-    .filter((t) => switcherTab(t, copies))
+  return Array.from(candidates, (id) => (id ? data.items[id] : undefined))
+    .filter((t) => switcherTab(t, pendingTabs))
     .sort(
       (a, b) =>
         Number(b.id === active) - Number(a.id === active) ||
