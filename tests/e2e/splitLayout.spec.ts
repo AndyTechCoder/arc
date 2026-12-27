@@ -43,6 +43,17 @@ test('an empty pane anchors the ordinary command bar and cancels without navigat
   expect(await pending.boundingBox()).toMatchObject({ x: 626, y: 10, width: 388, height: 620 })
   await expect.poll(async () => (await p.locator('.command-position').boundingBox())?.x).toBe(178)
   await expect(p.locator('.side-row.current')).toHaveText(/New Tab/)
+  const placeholder = pending.locator('.pending-address')
+  await expect(placeholder).toHaveText('Search or Enter URL…')
+  const bounds = (await placeholder.boundingBox())!
+  expect(bounds.x + bounds.width / 2).toBeCloseTo(810, 0)
+  expect(bounds.y + bounds.height / 2).toBeCloseTo(26, 0)
+  await expect(pending.locator('.nav-controls button:visible')).toHaveCount(2)
+  await expect(pending.locator('.nav-controls button:visible:disabled')).toHaveCount(2)
+  await expect(pending.locator('.close-split')).toBeVisible()
+  await expect(p.locator('.page-frame.split.active')).toHaveCount(0)
+  await expect(pending).not.toHaveCSS('box-shadow', 'none')
+  await expect(p.locator('.command .result').first()).toContainText('Switch to Tab')
   await d.snap(info.outputPath('split-pending.png'))
   await p.keyboard.press('Escape')
   await expect(pending).toHaveCount(0)
@@ -53,6 +64,8 @@ test('an empty pane anchors the ordinary command bar and cancels without navigat
   await command(d, 'splitLeft')
   await expect(pending).toBeVisible()
   expect(await pending.boundingBox()).toMatchObject({ x: 228, y: 10, width: 388, height: 620 })
+  const left = (await placeholder.boundingBox())!
+  expect(left.x + left.width / 2).toBeCloseTo(412, 0)
   await d.enter(d.url + 'next')
   await d.ready('Italian Gardens')
   expect((await p.locator('.page-frame.active').boundingBox())?.x).toBe(228)
@@ -366,4 +379,33 @@ test('Developer Mode in Split View replaces only the matching site toolbar and e
   await expect(panes.locator('.dev-toolbar')).toHaveCount(0)
   await expect(panes.locator('.normal-toolbar')).toHaveCount(2)
   expect((await d.snapshot()).profiles[0].developerHosts?.['127.0.0.1']).toBe(false)
+})
+
+test('clicking the dimmed close control while choosing a third pane cancels only the picker', async ({
+  desktop: d,
+}) => {
+  await normal(d)
+  const p = d.page
+  const picker = p.locator('.page-frame.pending')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const pages = p.locator('.page-frame.split.visible')
+  await expect(pages).toHaveCount(2)
+  const left = pages.first()
+  const original = '.page-frame.split.visible webview'
+  expect(await d.guest('document.title', original)).toBe('Hotel de Russie')
+  await d.guest('document.querySelector("input").value="original draft"', original)
+  await command(d, 'splitRight')
+  await expect(picker).toBeVisible()
+  const close = left.locator('.close-split')
+  await expect(close).toBeDisabled()
+  await expect(picker.locator('.close-split')).toBeEnabled()
+  const rect = (await close.boundingBox())!
+  await p.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2)
+  await expect(picker).toHaveCount(0)
+  await expect.poll(() => cards(d)).toEqual([388, 388])
+  await expect(close).toBeEnabled()
+  expect(await d.guest('document.title')).toBe('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value', original)).toBe('original draft')
 })

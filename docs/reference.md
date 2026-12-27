@@ -2492,3 +2492,9 @@ The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, r
 [Arc for Mac release notes](https://resources.arc.net/hc/en-us/articles/20498293324823) describe a Library issue after Tidy Downloads renamed files. Arc 1.178.2 names a `StorableDownloadMetadata.json` store and describes a `downloadIDToFilenameMap` with a URL and date. The [reader](../src/main/arcSwitch/downloadHints.ts) supports the case where that key matches a completed Chromium download’s GUID. This mapping is tested against [synthetic data](../tests/unit/arcDownloads.test.ts). Other identifiers and layouts provide no hint.
 
 [Reconnect Downloads](../src/main/arcSwitch/downloadFiles.ts) compares only the current folder entries matching one of the two names and the byte count. A change of name requires an exact checksum and matching extension. An ambiguous pair goes to neither file. [The browser tests](../tests/e2e/arcSwitch.spec.ts) cover review, search by both names, disconnect, manual location without a hint and a restart.
+
+### 0.52.0 · The empty pane in Split View
+
+The top image in the [empty pane comparison](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-empty-pane.png) shows a 32 pt toolbar with a short address prompt. Its ink sits about 10 pt left of the pane center. At y = 130 in the 1,275 px capture, the gap between the white page and the empty pane has dark edges on both sides, with the brighter Space color at the midpoint. The empty card casts a shadow. It acquires the [focus ring](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-two-panes.png) once a page opens.
+
+The ordinary tab suggestions in that capture say **Switch to Tab**. Choosing a tab still adds it to the split. [The Split View checks](../tests/e2e/splitLayout.spec.ts) verify prompt alignment at both edges, the disabled close control on the original pane, and cancellation with a draft open in a two-page split.

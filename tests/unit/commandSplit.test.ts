@@ -77,6 +77,14 @@ test('Add to Split excludes the active split and rows that cannot fit', () => {
   assert.equal(candidates().length, 0)
   const target = openTab(data, 'https://pine.example/', pos, 'Pine')
   assert.equal(candidates()[0].trailing, 'Add to Split')
+  const single = openTab(data, 'https://grass.example/', pos, 'Grass')
+  work.activeId = target.id
+  for (const mode of ['split', 'vertical'] as const) {
+    for (const input of ['', 'grass']) {
+      const row = results(input, work, mode).find((r) => r.kind === 'tab' && r.id === single.id)
+      assert.equal(row?.trailing, 'Switch to Tab')
+    }
+  }
   for (const name of ['cedar', 'hazel']) {
     const next = openTab(data, 'https://' + name + '.example/', pos, name)
     assert.ok(combine(data, tab.id, next.id, 'horizontal', false, work.id, join()))

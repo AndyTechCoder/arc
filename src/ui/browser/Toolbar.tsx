@@ -35,6 +35,7 @@ import {
   isMac,
   get,
   pageById,
+  pendingSplit,
   dismiss,
   present,
   request,
@@ -802,6 +803,7 @@ export function PageToolbar({
       label="Close Split View Pane"
       action="removePane"
       className="close-split"
+      disabled={!!pendingSplit(s)}
       onClick={() => execute('removePane')}
     >
       <X size={16} />
