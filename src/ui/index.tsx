@@ -826,9 +826,16 @@ async function start() {
     'pointerdown',
     (e) => {
       const target = e.target as Element
-      if (modal() || get().panel?.kind !== 'bar' || target.closest('.command')) return
-      if (e.button === 0 && target.closest('.space-dot') && followsSpace(get())) return
-      dismiss()
+      const state = get()
+      if (modal() || state.panel?.kind !== 'bar' || target.closest('.command')) return
+      if (e.button === 0 && target.closest('.space-dot') && followsSpace(state)) return
+      // The compact editor holds the rail while the pointer is over the
+      // page. No further movement is required to dismiss both on a click.
+      const closeRail = state.edge && state.panel.placement === 'compact' && !target.closest('.sidebar')
+      update((s) => {
+        hidePanel(s)
+        if (closeRail) s.edge = false
+      })
     },
     true,
   )

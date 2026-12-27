@@ -717,7 +717,9 @@ body.grabbing * {
   inset: 0;
   z-index: 22;
 }
-.bar-open .sidebar {
+/* The floating rail must win hit testing over the page's click shield
+   while the compact editor is open. Keep it below the results. */
+.app.bar-open .sidebar {
   z-index: 55;
 }
 .switcher-layer {
