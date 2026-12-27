@@ -8,6 +8,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { Resvg } from '@resvg/resvg-js'
 import { reportWorker, watchWorkers } from './reportWorker'
 import { signedExtension } from '../../src/main/crx'
+import { readNoteFiles } from '../../src/main/arcSwitch/noteExport'
 import { publisherID } from '../../src/main/verifyExtension'
 import {
   arcMarkdown,
@@ -2891,6 +2892,22 @@ for (const batch of [true, false]) {
         expect((await d.snapshot()).docs[id]).toMatchObject({
           images: [{ location: source.length + 2, alt: 'Sunset' }],
         })
+        const output = join(d.profile, 'Recovered Notes.zip')
+        await d.app.evaluate(({ dialog }, filePath) => {
+          dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+        }, output)
+        await applicationAction(d, 'exportNotes')
+        await expect(d.page.getByRole('status')).toHaveText('Notes exported')
+        const { notes } = await readNoteFiles([output])
+        const recovered = notes.find((n) => n.name === 'Travel notes.html')
+        expect(recovered).toMatchObject({
+          title: 'Travel notes',
+          body: 'My ' + source,
+          images: [{ location: source.length + 2, alt: 'Sunset' }],
+        })
+        expect(recovered?.formats?.find((f) => f.type === 'link')?.url).toBe('https://guide.test/shore')
+        const stored = (await d.snapshot()).docs[id]
+        expect(recovered?.images).toEqual(stored.type === 'note' && stored.images)
       }
     },
   )
