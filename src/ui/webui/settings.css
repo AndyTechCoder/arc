@@ -1054,3 +1054,219 @@
 .ws-reset .ws-actions {
   flex-wrap: wrap;
 }
+
+/* Chromium's cookie controls reserve a 36px slot for both the radio and
+   the left edge of an indented explanation. Arrows are separate controls. */
+.web-settings[data-route='cookies'] .ws-toprow {
+  margin-bottom: 16px;
+  padding-right: 20px;
+  flex-wrap: nowrap;
+}
+.web-settings[data-route='cookies'] .ws-toprow h2 {
+  letter-spacing: normal;
+  color: var(--ws-second);
+}
+.web-settings[data-route='cookies'][data-dark='false'] .ws-toprow h2 {
+  color: #5a5a5a;
+}
+.web-settings[data-route='cookies'][data-dark='false'] .ws-subpage {
+  color: #1f1f1f;
+}
+.app:not(.mac) .web-settings[data-route='cookies'] :is(.ws-explanation, .ws-cookie-points) {
+  letter-spacing: -0.005px;
+}
+.ws-cookie-filter {
+  color: var(--ws-muted);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 179px;
+  font-size: 12px;
+}
+.ws-cookie-filter input {
+  font: inherit;
+  appearance: none;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+  height: 18px;
+  position: relative;
+  top: -1px;
+  width: 0;
+  flex: 1;
+  max-width: 160px;
+  line-height: 16px;
+  border-bottom: 1px solid var(--ws-second);
+  text-align: left;
+  color: var(--ws-fg);
+  outline: none;
+}
+.ws-cookie-filter input::placeholder {
+  color: var(--ws-second);
+}
+.ws-cookie-filter input:focus {
+  border-color: var(--ws-accent);
+  box-shadow: 0 1px var(--ws-accent);
+}
+.ws-cookie-options {
+  padding: 0 20px;
+}
+.ws-cookie-option + .ws-cookie-option::before {
+  content: '';
+  display: block;
+  margin-left: 36px;
+  border-top: 1px solid var(--ws-line);
+}
+.ws-cookie-control {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+}
+.ws-cookie-control label {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 16px;
+  align-items: center;
+  padding: 8px 16px 8px 0;
+  min-height: 48px;
+  cursor: pointer;
+}
+.ws-cookie-control label:has(:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.web-settings .ws-cookie-control input[type='radio'] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--ws-toggle);
+  border-radius: 50%;
+  padding: 2px;
+  background-clip: content-box;
+  transition:
+    box-shadow 150ms ease,
+    border-color 150ms ease;
+}
+.web-settings .ws-cookie-control input:checked {
+  border-color: var(--ws-accent);
+  background-color: var(--ws-accent);
+}
+.web-settings .ws-cookie-control input:focus-visible,
+.ws-cookie-control label:hover input:not(:disabled) {
+  box-shadow: 0 0 0 8px var(--ws-hover);
+}
+.ws-cookie-chevron {
+  width: 45px;
+  height: 48px;
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding-left: 26px;
+  overflow: visible;
+}
+.ws-cookie-chevron::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  height: 32px;
+  border-left: 1px solid var(--ws-line);
+}
+.ws-cookie-chevron::after {
+  content: '';
+  position: absolute;
+  right: -8px;
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  transition: background 150ms;
+}
+.ws-cookie-chevron:hover::after {
+  background: var(--ws-hover);
+}
+.ws-cookie-chevron svg {
+  transition: transform 150ms;
+}
+.ws-cookie-chevron[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ws-cookie-points {
+  margin-left: 36px;
+  color: var(--ws-second);
+  height: auto;
+  interpolate-size: allow-keywords;
+  overflow: hidden;
+  transition: height 300ms ease-out;
+}
+.ws-cookie-points[aria-hidden='true'] {
+  height: 0;
+}
+.ws-cookie-points > div {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  min-height: 48px;
+  padding-block: 4px;
+}
+.ws-cookie-points > div:first-child {
+  min-height: 64px;
+}
+.ws-cookie-points > div:last-child {
+  margin-bottom: 12px;
+}
+.ws-cookie-points svg {
+  width: 20px;
+  padding: 0 1px;
+  flex: none;
+  color: var(--ws-muted);
+}
+.ws-cookie-status:not(:empty) {
+  background: var(--ws-select);
+  border-radius: 8px;
+  margin: 8px 20px;
+}
+.web-settings h3.ws-cookie-advanced {
+  font-size: 13px;
+  margin: 16px 20px 8px;
+  color: var(--ws-second);
+}
+.ws-cookie-advanced + .ws-row {
+  min-height: 64px;
+  gap: 21px;
+  margin-bottom: 12px;
+}
+@container web-settings (width < 490px) {
+  .web-settings[data-route='cookies'] .ws-toprow {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-right: 12px;
+  }
+  .ws-cookie-filter {
+    width: 100%;
+    margin-left: 38px;
+  }
+  .ws-cookie-filter input {
+    max-width: none;
+  }
+  .ws-cookie-options {
+    padding: 0 14px;
+  }
+  .ws-cookie-advanced + .ws-row {
+    flex-wrap: nowrap;
+    gap: 12px;
+  }
+  .ws-cookie-points {
+    margin-left: 20px;
+  }
+  .ws-cookie-points > div {
+    gap: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-cookie-points,
+  .ws-cookie-chevron svg {
+    transition: none;
+  }
+}

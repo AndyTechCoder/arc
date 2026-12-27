@@ -97,7 +97,7 @@ export const switchCategories = [
   [
     'extensions',
     'Extensions',
-    'Save an install list with the original order and pins. Review access before installation.',
+    'Save an install list with the original order, pins and notification mutes. Review access before installation.',
   ],
   [
     'extensionKeys',
@@ -117,7 +117,10 @@ export interface SwitchSpace {
   splits: number
   today: number
 }
+export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
+
 export interface SwitchProfile {
+  cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
   downloadFolder?: string
@@ -181,6 +184,7 @@ export interface SwitchChoice {
   captureTarget?: ID | null
   defaultSearchProfiles?: ID[]
   reviewDNS?: boolean
+  reviewCookieProfiles?: ID[]
   optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
   pinBookmarks?: boolean
@@ -202,10 +206,12 @@ export interface SwitchExtension {
   enabled: boolean
   store: boolean
   openPanel?: boolean
+  notificationsOff?: boolean
   offeredSearch?: boolean
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
   downloadFolder?: string

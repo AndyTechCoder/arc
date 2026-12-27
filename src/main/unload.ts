@@ -283,7 +283,20 @@ export function guardWindow(context: WindowContext) {
   })
 }
 
-export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => void) {
+// Tag only the before-quit event caused by this click. A cancelled sheet,
+// download or dirty document must not turn a later Quit into a relaunch.
+let requestingRelaunch = false
+export function relaunchBrowser() {
+  if (quitting || checking || requestingRelaunch) return
+  requestingRelaunch = true
+  try {
+    app.quit()
+  } finally {
+    requestingRelaunch = false
+  }
+}
+
+export function guardQuit(warn: (relaunch: boolean) => boolean | Promise<boolean>, save: () => void) {
   let asking = false
   app.on('before-quit', (event) => {
     if (event.defaultPrevented) return
@@ -291,7 +304,8 @@ export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => vo
       save()
       return
     }
-    if (checking || asking || deferDuringFocus(() => app.quit())) {
+    const relaunch = requestingRelaunch
+    if (checking || asking || deferDuringFocus(relaunch ? relaunchBrowser : () => app.quit())) {
       event.preventDefault()
       return
     }
@@ -299,9 +313,18 @@ export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => vo
     // after page vetoes catches a new transfer started in another window.
     const checkDownloads = downloadCloseCheck()
     asking = true
-    const response = checkDownloads() ?? warn()
-    if (response === true && !candidates(() => true).length) {
+    const accept = () => {
       quitting = true
+      // Schedule at the final shutdown event, after normal close checks.
+      // Replaying the original arguments could open an old email or file.
+      if (relaunch)
+        app.once('will-quit', () => {
+          app.relaunch({ args: app.isPackaged ? [] : [app.getAppPath()] })
+        })
+    }
+    const response = checkDownloads() ?? warn(relaunch)
+    if (response === true && !candidates(() => true).length) {
+      accept()
       save()
       return
     }
@@ -316,7 +339,7 @@ export function guardQuit(warn: () => boolean | Promise<boolean>, save: () => vo
       .then((allow) => allow && confirm(candidates(() => true)))
       .then((allow) => {
         if (!allow || checkDownloads() === false) return
-        quitting = true
+        accept()
         app.quit()
       })
       .catch((error) => console.error('Could not confirm quit', error))

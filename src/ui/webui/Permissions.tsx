@@ -391,9 +391,10 @@ export function SitePermissionRows({ profile: p, origin }: { profile: Profile; o
 
 // List actual cookie domains alongside saved permission origins. Never infer
 // how much site storage exists from the number of cookies.
-function AllSites({ profile: p }: SectionProps) {
+export function AllSites({ profile: p, search }: SectionProps & { search?: string }) {
   const [counts, setCounts] = useState<{ domain: string; count: number }[]>([])
-  const [query, filter] = useState('')
+  const [localQuery, filter] = useState('')
+  const query = search ?? localQuery
   const [active, select] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirm, ask] = useState(false)
@@ -437,14 +438,16 @@ function AllSites({ profile: p }: SectionProps) {
   }
   return (
     <>
-      <div className="ws-site-search">
-        <input
-          aria-label="Search sites"
-          placeholder="Search sites"
-          value={query}
-          onChange={(e) => filter(e.target.value)}
-        />
-      </div>
+      {search === undefined && (
+        <div className="ws-site-search">
+          <input
+            aria-label="Search sites"
+            placeholder="Search sites"
+            value={query}
+            onChange={(e) => filter(e.target.value)}
+          />
+        </div>
+      )}
       <span className="ws-explanation">
         Sites with cookies or saved settings in {p.name}. Cookie counts are grouped by domain.
       </span>

@@ -6,7 +6,7 @@ import { profileKey } from '../../shared/transfer'
 import { requestsNativeMessaging } from '../../shared/extensionCompatibility'
 import { searchOverride } from '../extensionAccess'
 import { extensionStroke, validExtensionStroke } from '../../shared/extensionActions'
-import { type SwitchExtension } from '../../shared/arcSwitch'
+import type { SwitchExtension, SwitchCookieReview } from '../../shared/arcSwitch'
 import type { Profile, SearchEngine, SitePreferences } from '../../shared/types'
 import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
@@ -145,6 +145,11 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   const order = new Map(
     pins.filter((x) => typeof x === 'string' && storeID.test(x)).map((id, i) => [id, i]),
   )
+  // Chromium's NotifierStateTracker keeps this list separately from
+  // extension settings. A mute can only apply to an ID we actually list.
+  const muted = new Set(
+    [prefs, secure].flatMap((data) => list(dict(data.message_center).disabled_extension_ids)),
+  )
   const result: SwitchExtension[] = []
   for (const [id, value] of Object.entries(settings)) {
     const row = dict(value)
@@ -180,6 +185,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       pinned: order.has(id),
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
+      ...(muted.has(id) && { notificationsOff: true }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.
       ...(searchOverride(manifest) && { offeredSearch: true }),
@@ -345,6 +351,23 @@ function downloadFolderName(raw: unknown) {
   if (!relative || (home && /^downloads$/i.test(relative))) return
   const parts = path.split('/').slice(1)
   return parts.every((part) => directoryName(part) && !/\.app$/i.test(part)) ? parts.at(-1) : undefined
+}
+
+// Only remember the kind of restrictions. A source folder cannot
+// enable a process-wide preference or supply origins for the receipt.
+function reviewCookies(profile: Dict): SwitchCookieReview | undefined {
+  const blocked = profile.cookie_controls_mode === 1
+  const setting = dict(profile.default_content_setting_values).cookies
+  const sites = dict(dict(dict(profile.content_settings).exceptions).cookies)
+  const rules =
+    setting === 2 ||
+    setting === 4 ||
+    Object.values(sites).some((value) => {
+      const choice = dict(value).setting
+      return choice === 1 || choice === 2 || choice === 4
+    })
+  if (blocked) return rules ? 'both' : 'third-party'
+  return rules ? 'rules' : undefined
 }
 
 export function profilePreferences(
@@ -576,6 +599,7 @@ export function profilePreferences(
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    cookieReview: reviewCookies(profile),
     downloadFolder,
     defaultSearch: engine ? undefined : customSearch(provider),
   }

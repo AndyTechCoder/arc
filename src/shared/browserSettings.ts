@@ -8,6 +8,7 @@ export const settingsPages = {
   payments: 'Payment methods',
   addresses: 'Addresses and more',
   privacy: 'Privacy and security',
+  cookies: 'Third-party cookies',
   security: 'Security',
   content: 'Site settings',
   handlers: 'Protocol handlers',

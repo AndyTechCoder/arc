@@ -30,6 +30,7 @@ import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
+import { cookieControls } from './thirdPartyCookies'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
 import { fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
@@ -49,7 +50,7 @@ import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
 import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
-import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
+import { activeEdits, confirmPages, confirmSidebarRestore, relaunchBrowser } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { themePanel } from './themePanel'
 import { boostPanel, floatingBoost } from './boostPanel'
@@ -374,6 +375,11 @@ export function serveIPC(
         case 'close':
           win.close()
           break
+        case 'applyCookieControls': {
+          const state = cookieControls(ctx)
+          if (win.isFocused() && !state.managed && state.blocked !== state.active) relaunchBrowser()
+          break
+        }
         case 'quit':
           app.quit()
           break
@@ -576,6 +582,7 @@ export function serveIPC(
       return clipboard.readText()
     },
     openTypedLink,
+    cookieControls,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     siteSearchHistory: async (ctx, { profileId, id, template }) => {

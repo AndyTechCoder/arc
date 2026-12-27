@@ -13,6 +13,7 @@ import {
   Gauge,
   Globe2,
   Languages,
+  ListFilter,
   Palette,
   PanelsTopLeft,
   Power,
@@ -41,6 +42,7 @@ import { Fonts } from './Fonts'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
+import { AllSites } from './Permissions'
 import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
@@ -69,6 +71,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   payments: 'autofill credit debit cards fill payments',
   addresses: 'autofill fill saved contact phone number email street shipping zip code',
   privacy: 'cookie banners ad blockers tracker do not track dnt',
+  cookies: 'third party cookies privacy block allow cross site',
   security:
     'secure dns service provider always use secure connections https encryption insecure public private warnings incognito ads trackers protection boosts cloudflare google',
   content: 'site permissions devices',
@@ -104,7 +107,8 @@ function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'fonts') return 'appearance'
   if (route === 'searchEngines') return 'search'
-  if (route === 'content' || route === 'security' || route === 'clearBrowserData') return 'privacy'
+  if (route === 'content' || route === 'cookies' || route === 'security' || route === 'clearBrowserData')
+    return 'privacy'
   if (route === 'handlers' || route.startsWith('content/')) return 'content'
   return
 }
@@ -154,6 +158,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   const { dark, root, input, reload, narrow, search, reset, query, drawer, expanded } = frame
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
+  const [sites, filterSites] = useState('')
   const origin = siteSettingsOrigin(page.url)
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
@@ -171,6 +176,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   }
   useLayoutEffect(() => {
     if (!query) frame.collapseSearch()
+    filterSites('')
     content.current?.scrollTo(0, 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
     if (up !== undefined)
@@ -179,7 +185,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
   }, [route, page.id, origin, reload])
   useLayoutEffect(() => {
     content.current?.scrollTo(0, 0)
-  }, [query])
+  }, [query, sites])
   const menu = (
     <nav aria-label="Settings sections" className="ws-nav">
       {sections.map(([key, Icon]) => (
@@ -264,9 +270,36 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                         <CircleHelp size={18} />
                       </button>
                     )}
+                    {route === 'cookies' && (
+                      <label className="ws-cookie-filter">
+                        <ListFilter size={14} aria-hidden="true" />
+                        <input
+                          type="search"
+                          placeholder="Filter sites on page"
+                          aria-label="Filter sites on page"
+                          value={sites}
+                          onChange={(e) => filterSites(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Escape' && sites) {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              filterSites('')
+                            }
+                          }}
+                        />
+                      </label>
+                    )}
                   </div>
                   {origin ? (
                     <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
+                  ) : route === 'cookies' && sites.trim() ? (
+                    <AllSites
+                      key={profile.id + reload}
+                      profile={profile}
+                      route={route}
+                      go={go}
+                      search={sites}
+                    />
                   ) : (
                     <Section
                       pageId={page.id}

@@ -38,7 +38,7 @@ import {
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
-import { applicationAction, pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
@@ -370,12 +370,14 @@ test('only an explicitly approved publisher-matched store package is installed, 
           name: '__MSG_label__',
           version: '2.0.1',
           action: {},
-          permissions: ['storage'],
+          options_page: 'options.html#restore',
+          permissions: ['storage', 'notifications'],
           content_scripts: [{ matches: ['https://example.test/*'], js: ['marker.js'] }],
         }),
       ),
       '_locales/en/messages.json': strToU8(JSON.stringify({ label: { message: 'Verified Notebook' } })),
       'marker.js': strToU8('document.body.dataset.notebook="2"'),
+      'options.html': strToU8('<title>Notebook settings</title><h1>Import backup</h1>'),
     }),
     key.privateKey,
   ).toString('base64')
@@ -451,13 +453,60 @@ test('only an explicitly approved publisher-matched store package is installed, 
   })
   await button(d, 'Review…').click()
   await expect(report.getByRole('status')).toContainText('Verified Notebook is installed')
-  await d.snap(info.outputPath('switch-extensions.png'))
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs.length).toBe(2)
+  const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
+  await expect(options).toBeEnabled()
+  const installed = report
+    .locator('.switch-extension-row')
+    .filter({ has: d.page.getByLabel('Installed', { exact: true }) })
+  await expect(installed.locator('strong')).toHaveText('Verified Notebook')
+  await expect(installed).toContainText('In Arc · Design Clipper')
+  await expect(installed).toContainText('2.0.1')
+  await expect(options).toBeInViewport({ ratio: 0.95 })
+  await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
+  await d.snap(info.outputPath('switch-extensions.png'))
+  const settings = () =>
+    d.app.windows().filter((w) => w.url() === 'chrome-extension://' + id + '/options.html#restore')
+  expect(settings()).toHaveLength(0)
+  await expect(report).toContainText('Notifications off in Arc')
+  await d.app.evaluate(({ Notification }) => {
+    Notification.isSupported = () => true
+  })
+  await options.click()
+  await expect.poll(() => settings().length).toBe(1)
+  await expect
+    .poll(() =>
+      settings()[0].evaluate(
+        () => new Promise((resolve) => chrome.notifications.getPermissionLevel(resolve)),
+      ),
+    )
+    .toBe('denied')
+  await expect(settings()[0].getByRole('heading', { name: 'Import backup' })).toBeVisible()
+  expect(
+    await d.app.evaluate(
+      ({ BrowserWindow, session }, { id, profile }) => {
+        const win = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().startsWith('chrome-extension://' + id + '/options.html'),
+        )
+        return win?.webContents.session === session.fromPartition('persist:arc-' + profile)
+      },
+      { id, profile: studio.id },
+    ),
+  ).toBe(true)
+  await settings()[0].close()
+  await expect(report).toBeVisible()
+  await expect(options).toBeEnabled()
   await button(d, 'Done').click()
   await d.restart()
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
+  expect(
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'list', manager: true }),
+      studio.id,
+    ),
+  ).toMatchObject([{ id, notificationAccess: false }])
   expect(
     await d.page.evaluate(
       (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
@@ -1372,11 +1421,16 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       action: {},
       permissions: ['storage'],
       ...(name === 'Morning' && { optional_permissions: ['nativeMessaging'] }),
+      ...(index !== 0 && { options_ui: { page: 'settings.html' } }),
       ...(index !== 0 && search('fresh.example')),
       background: { service_worker: 'worker.js' },
     }
     const bytes = signedExtension(
-      zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'worker.js': reportWorker }),
+      zipSync({
+        'manifest.json': strToU8(JSON.stringify(manifest)),
+        'worker.js': reportWorker,
+        'settings.html': strToU8('<h1>Choose settings</h1>'),
+      }),
       pair.privateKey,
     )
     const source = {
@@ -1478,6 +1532,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   expect(await list(true)).toHaveLength(0)
   await button(d, 'Review 2…').click()
   await expect(report.getByRole('status')).toContainText('2 of 2 extensions installed')
+  await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   expect((await calls()).requests).toEqual([missing, off, off, on])
   expect((await calls()).loads).not.toContain(off)
@@ -1495,6 +1550,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   const searchForStudio = async () =>
     (await d.snapshot()).profiles.find((p) => p.id === studio.id)?.extensionSearch
   expect(await searchForStudio()).toBeUndefined()
+  await expect(report.getByRole('button', { name: 'Options for Morning' })).toHaveCount(0)
+  await expect(report.getByRole('button', { name: 'Options for Evening' })).toBeEnabled()
   await expect(report.getByRole('button', { name: 'Use Morning for search' })).toHaveCount(0)
   await expect(report).not.toContainText('former.example')
   await expect(report).toContainText('https://fresh.example')
@@ -1525,6 +1582,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
   await expect(report.getByText('Choose Review to retry', { exact: false })).toHaveCount(0)
+  await expect(report.getByRole('button', { name: 'Options for Evening' })).toBeEnabled()
+  await expect(report.getByRole('button', { name: 'Options for Morning' })).toHaveCount(0)
   await restore().click()
   await expect.poll(searchForStudio).toBeUndefined()
   await expect(report.getByRole('button', { name: 'Use Evening for search' })).toBeEnabled()
@@ -1653,6 +1712,9 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
     }
   }
   await checkWindow(true)
+  // AppKit can finish closing the panel before the browser is key.
+  // Switch from Arc is only available from a regular browser window.
+  await focusNativeWindow(d, d.page)
   const root = join(d.profile, 'Little Arc size')
   writeArcFolder(root)
   const plist = join(root, 'company.thebrowser.Browser.plist')

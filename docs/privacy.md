@@ -212,6 +212,16 @@ In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" r
 
 This is a voluntary signal. Sites can still track you. The switch leaves the separate ad and tracker filters unchanged. Electron controls the JavaScript value of `navigator.doNotTrack`, so a site that checks only that value may miss the request.
 
+## Third-party cookies
+
+Open **More Settings → Privacy and security → Third-party cookies**. Choose **Block third-party cookies** and click **Relaunch**. You can also quit and reopen the app later. Closing a window may leave Arc Rebuilt running. The status shows which setting is in effect until restart. A relaunch uses the normal checks for unfinished transfers and unsaved edits. If you cancel, the new choice stays pending. Select the previous setting to undo it. This choice is local to this computer and affects all Profiles, including Little Arc and Incognito.
+
+Blocking limits ordinary cross-site cookies. It can affect sign-ins and embedded documents. A site can still use its own cookies when you visit it directly. Partitioned cookies can work separately for each embedding site. Changing this setting leaves existing data in place. To delete it, open **See all site data and permissions**.
+
+Use the arrows to compare both choices without changing the setting. **Filter sites on page** searches the current Profile’s saved permissions and cookie domains. Arc Rebuilt can’t exempt individual sites from the block.
+
+Only regular browser windows can change this setting. The app saves the choice separately from the Sidebar. Importing a workspace, syncing Spaces or opening a settings link cannot change it.
+
 ## DNS and internal settings
 
 When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.
@@ -544,7 +554,7 @@ This works in regular and Blank Windows. An exact Site Search has priority. Dupl
 
 Extensions can see live browser tabs in their own Profile across Spaces and windows. The tab and window APIs share page titles, addresses and icons with extensions that have the `tabs` permission or permission for the site. With `activeTab`, using an extension’s toolbar action, keyboard command, page menu item or search keyword can give it access to the page details for that tab. Switching tabs leaves this access in place. Navigating to a different origin, closing the tab or disabling the extension ends it. A split has one tab ID per running pane. The list excludes sleeping sidebar links, files and private windows. Extensions can see which live tabs are selected and change the selection. Highlighting one pane selects its split. A selection can include Favorites and rows from one Space at a time. A request to close a pane or window goes through the browser's unsaved-changes checks. Extension-created windows are standalone windows with the normal address controls, even for popup requests. An extension can close a standalone window in its own Profile. It cannot close a shared browser window through `windows.remove`.
 
-An extension with `notifications` can display desktop reminders. Open **Manage Extensions → Details → Allow notifications** to turn them off for that extension in the current Profile. Muting closes its active reminders. The choice survives a restart. Another Profile can keep its own reminders. Disable or remove an extension to stop it running.
+An extension with `notifications` can display desktop reminders. Open **Manage Extensions → Details → Allow notifications** to turn them off for that extension in the current Profile. Muting closes its active reminders. The choice survives a restart. If you select **Extensions** when switching from Arc, any notification mutes recorded for those extensions apply in the new Profile before installation. Another Profile can keep its own reminders. Disable or remove an extension to stop it running.
 
 An alert can contain text supplied by an extension. Check the extension name before acting. macOS controls whether the browser can show notifications and where their contents appear. The extension can receive clicks, action selections and close events for its own alerts. The browser keeps the active list in memory. An extension can keep its own records. Only bounded PNG icons from the package or embedded in the request are read. The browser does not download notification images.
 

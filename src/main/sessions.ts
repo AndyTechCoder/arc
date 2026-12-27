@@ -14,6 +14,7 @@ import { extensionNotifications } from './extensionNotifications'
 import { extensionHistory } from './extensionHistory'
 import { panelController } from './extensionPanels'
 import { showOptions } from './extensionOptions'
+import { optionsURL } from './extensionDocuments'
 import { extensionWindow } from './extensionWindow'
 import { app, dialog, session, shell, type Session, type WebContents } from 'electron'
 import { extensionLoaded, extensionRemoved } from './extensionLifecycle'
@@ -462,6 +463,15 @@ export async function extensions(
       'extensions-' + profileId,
       all.filter((ext) => !storeExtension(ses, ext.path)).map((ext) => ext.path),
     )
+  if (op === 'setupOptions') {
+    // A switch receipt can be reviewing a different Profile from the
+    // selected Space. Keep the receipt in place and the settings document
+    // in the destination's session, even for an options_page tab.
+    const ext = id && api.getExtension(id)
+    const page = ext && optionsURL(ses, ext.id)
+    if (!ext || !page || !storeExtension(ses, ext.path)) throw Error('Extension options unavailable.')
+    await extensionWindow(ctx, ses, { id: ext.id, name: ext.name, options: page.href }, args)
+  }
   if (op === 'open' || op === 'options') {
     const ext = all.find((e) => e.id === id)
     if (ext && op === 'options') await showOptions(ses, ext.id, ctx)
