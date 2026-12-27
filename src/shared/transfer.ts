@@ -17,7 +17,7 @@ import { groupColor } from './groupColors'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
 import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
-import { displayURL, webURL } from './urls'
+import { displayURL, sourceURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
   addTab,
@@ -130,7 +130,9 @@ class Reader {
       this.reserveDocument()
       return { type: 'tab', pages: [local] }
     }
-    const url = value.length <= 32_768 && webURL(value)
+    const url =
+      value.length <= 32_768 &&
+      (webURL(value) ?? (this.plan.source === 'Arc sidebar' && sourceURL(value)))
     if (!url) {
       this.plan.skipped++
       return

@@ -25,11 +25,21 @@ export const ENGINES: Record<SearchEngine, string> = {
   Brave: 'https://search.brave.com/search?q=%s',
 }
 
+// A source view is a browser document, never a site origin. Keep the
+// outer scheme when saving a tab, including across restart. Do not let it
+// widen the web-only boundary for shares, extensions, files or permissions.
+export function sourceURL(input: string) {
+  if (!/^view-source:https?:\/\/[^/]/i.test(input) || /[\p{Cc}\p{Bidi_Control}\\]/u.test(input))
+    return null
+  const page = webURL(input.slice('view-source:'.length))
+  return page ? new URL('view-source:' + page.href) : null
+}
+
 export function documentURL(input: string) {
   // An ordinary window.open() can start synchronously with a blank
   // document, then receive content or a destination from its opener.
   if (input === 'about:blank' || extensionDocumentId(input)) return new URL(input)
-  return webURL(input) ?? (localFile(input) ? URL.parse(input) : null)
+  return webURL(input) ?? sourceURL(input) ?? (localFile(input) ? URL.parse(input) : null)
 }
 
 export { webURL }
@@ -110,7 +120,7 @@ export function asAddress(input: string): string | null {
   const page = webUIEntry(value.replace(/^chrome:\/\//i, 'arc://'))
   if (page) return page.url
   if (internalURL(value)) return value.toLowerCase().replace(/\/$/, '')
-  const absolute = webURL(value)
+  const absolute = webURL(value) ?? sourceURL(value)
   if (absolute) return absolute.href
   if (reservedScheme.test(value)) return null
   const [rawHost] = value.split(/[/?#]/, 1)

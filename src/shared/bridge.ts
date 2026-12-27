@@ -49,6 +49,7 @@ export interface WindowState {
   paneCount?: number
   menu?: {
     web: boolean
+    source?: boolean
     file?: boolean
     extension?: boolean
     easel?: boolean
@@ -141,6 +142,7 @@ export type GuestOp =
   | 'selection'
   | 'jumpSelection'
   | 'source'
+  | 'loadSource'
   | 'restore'
   | 'fullCapture'
   | 'captureVisible'

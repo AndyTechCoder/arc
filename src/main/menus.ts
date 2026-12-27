@@ -1,6 +1,6 @@
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
-import { openLittleTab, openMenuLink } from './childLinks'
+import { openLittleTab, openMenuLink, openSourceTab } from './childLinks'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
@@ -816,7 +816,13 @@ export function pageMenu(
   const extensions = extensionMenu(guest, p)
   for (const entry of extensions) menu.append(entry)
   if (extensions.length) menu.append(new MenuItem(divider))
-  if (plainPage) menu.append(new MenuItem(command('View Page Source', 'source')))
+  if (plainPage && webURL(url))
+    menu.append(
+      new MenuItem({
+        label: 'View Page Source',
+        click: () => openSourceTab(ctx, guest, url),
+      }),
+    )
   menu.append(new MenuItem({ label: 'Inspect', click: operate('inspect') }))
   menu.popup({ window: ctx.window })
 }

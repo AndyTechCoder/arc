@@ -117,3 +117,25 @@ test('host permission filters snapshots and events per extension without changin
   expect(await urls(limited)).toEqual([own, d.url])
   expect(await urls(all)).toEqual([own, d.url])
 })
+
+test('Viewing source revokes activeTab even at the same address', async ({ desktop: d }) => {
+  const panel = await notebook(d, false, undefined, ['activeTab', 'contextMenus'])
+  const id = await panel.evaluate(async () => {
+    chrome.contextMenus.create({ id: 'read', title: 'Read this tab', contexts: ['link'] })
+    return (await chrome.tabs.query({ active: true }))[0].id!
+  })
+  const current = () => panel.evaluate((id) => chrome.tabs.get(id), id)
+  await focusNativeWindow(d, d.page)
+  await pick(d, () => d.guestClick('#link', [], undefined, 'right'), ['Read this tab'])
+  await expect.poll(current).toMatchObject({ url: d.url })
+  await d.page.locator('.address-body').click()
+  await d.enter('view-source:' + d.url)
+  await expect
+    .poll(() => d.guest<string>('document.body.innerText').catch(() => ''))
+    .toContain('<title>Hotel de Russie</title>')
+  expect(await current()).not.toHaveProperty('url')
+  await d.page.locator('.address-body').click()
+  await d.enter(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  expect(await current()).not.toHaveProperty('url')
+})

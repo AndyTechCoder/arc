@@ -288,6 +288,8 @@ Click the chevron beside Reload and choose **Refresh (Ignore Cache)**. The doubl
 
 In Developer Mode, JSON responses open as a collapsible tree. **Raw** shows the original text. ⌘-click a disclosure triangle to expand or collapse siblings. Use **More Settings → System → JSON Formatter in Developer Mode** to choose a theme or turn it off for this Profile. While the viewer is active, the DevTools console has a `json` value for the response.
 
+Press ⌥⌘U or choose **View Page Source** from the page menu to see the HTML in a new Today tab. You can also enter `view-source:https://example.org/` directly. Closing the source tab returns you to the original page with your edits intact.
+
 Open **Developer Tools** with ⌥⌘I. Choose a dock side in the tools’ own menu or move them into a floating window. The Console, Network and Inspect buttons also appear on the Developer Mode toolbar.
 
 ## Move a workspace

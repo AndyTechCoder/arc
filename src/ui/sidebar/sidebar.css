@@ -1324,9 +1324,10 @@
    heading and tab label need different tracking at this density. */
 @media (resolution < 1.5dppx) {
   .mac .space-name {
-    font-weight: 600;
-    letter-spacing: -0.017em;
-    padding-inline: 5.25px 5.75px;
+    font-weight: 610;
+    letter-spacing: -0.0112em;
+    -webkit-text-stroke-width: 0;
+    padding-inline: 5px 6px;
   }
   .mac .side-row.tab:not(.developer) {
     font-weight: 380;
@@ -1338,8 +1339,11 @@
     text-indent: -0.25px;
   }
   .mac .side-row.new-tab {
-    font-weight: 415;
-    letter-spacing: -0.005em;
+    font-weight: 422;
+    letter-spacing: -0.004em;
+  }
+  .mac .new-tab-label {
+    text-indent: -0.125px;
   }
 }
 .space-heading.collapsed.showing-pin .space-name {

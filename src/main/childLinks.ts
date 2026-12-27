@@ -46,6 +46,31 @@ export function openLittleTab(ctx: WindowContext, url: string) {
   return true
 }
 
+// Use Chromium's own source document. Keep it in the requesting
+// Profile and the regular tab strip, including from Little Arc.
+export function openSourceTab(ctx: WindowContext, guest: WebContents, expected?: string) {
+  if (guest.isDestroyed()) return
+  const address = guest.getURL()
+  if (expected !== undefined && expected !== address) return
+  const page = webURL(address)
+  if (!page) return
+  const url = 'view-source:' + page.href
+  if (ctx.options.mode !== 'little') {
+    send(ctx, 'link', { where: 'foreground', id: guest.id, url })
+    return
+  }
+  const destination = littleTabTarget(ctx)
+  if (!destination) return
+  const { space, target } = destination
+  if (!target) {
+    ctx.openPageWindow?.({ mode: 'browser', profileId: space.profileId, spaceId: space.id, url })
+    return
+  }
+  send(target, 'link', { where: 'foreground', spaceId: space.id, url })
+  target.window.show()
+  target.window.focus()
+}
+
 // Only a real native menu action can authorize this exact request without
 // a left-button gesture. Do not grant the page a general popup allowance.
 export function openMenuLink(

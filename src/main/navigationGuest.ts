@@ -1,3 +1,4 @@
+import { committedSource, loadDocument, replayableEntries } from './sourceDocument'
 import { whenMoved } from './windows'
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
@@ -54,7 +55,7 @@ export function startNavigation(
     const current = guest.getURL()
     if (!webURL(current)) return
     const index = history.getActiveIndex()
-    const entries = history.getAllEntries()
+    const entries = replayableEntries(guest, index, history.getAllEntries())
     if (entries[index]?.url !== current) return
     const offsets = positions.update(entries, index, position)
     try {
@@ -65,7 +66,10 @@ export function startNavigation(
     }
     return current
   }
-  guest.on('did-navigate', () => record())
+  guest.on('did-navigate', () => {
+    committedSource(guest)
+    record()
+  })
   guest.on('did-navigate-in-page', (_, _url, main) => {
     if (main) record()
   })
@@ -91,7 +95,7 @@ export function startNavigation(
   if (source && (handoff || source.entries.length > 1)) {
     void history.restore({ entries: source.entries, index: source.index }).catch(() => {
       if (!guest.isDestroyed() && !guest.getURL() && !guest.isLoading())
-        void guest.loadURL(url).catch(() => {})
+        void loadDocument(guest, url).catch(() => {})
     })
-  } else void guest.loadURL(url).catch(() => {})
+  } else void loadDocument(guest, url).catch(() => {})
 }
