@@ -57,7 +57,10 @@ export const spaceSymbols = [
   'thumbsUp',
   'train',
 ] as const
-export type SymbolName = (typeof spaceSymbols)[number]
+// Arc stores these additional SidebarIconType cases on disk, even
+// though the desktop Space picker ends at train.
+export const sidebarSymbols = [...spaceSymbols, 'rss', 'github', 'linear', 'figma', 'search'] as const
+export type SymbolName = (typeof sidebarSymbols)[number]
 export const folderSymbols: SymbolName[] = [
   'star',
   'bookmark',
@@ -143,17 +146,24 @@ const fallback = [
   '🧾',
   '👍',
   '🚆',
-]
+  'RSS',
+  'GitHub',
+  'Linear',
+  'Figma',
+  '🔍',
+] as const satisfies { length: typeof sidebarSymbols.length }
 export function symbolName(icon?: string): SymbolName | undefined {
   if (!icon?.startsWith('symbol:')) return
   const key = icon.slice(7) as SymbolName
-  return spaceSymbols.includes(key) ? key : undefined
+  return sidebarSymbols.includes(key) ? key : undefined
 }
 export function textIcon(icon?: string) {
   const symbol = symbolName(icon)
-  return symbol ? fallback[spaceSymbols.indexOf(symbol)] : (icon ?? '')
+  return symbol ? fallback[sidebarSymbols.indexOf(symbol)] : (icon ?? '')
 }
 const names: Partial<Record<SymbolName, string>> = {
+  rss: 'RSS',
+  github: 'GitHub',
   flash: 'Lightning',
   medical: 'Asterisk',
   notifications: 'Bell',

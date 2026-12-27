@@ -3652,6 +3652,8 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
   const file = join(root, 'StorableSidebar.json')
   const original = JSON.parse(await readFile(file, 'utf8'))
   const items = original.sidebar.containers[1].items
+  original.sidebar.containers[1].spaces[5].customInfo.iconType = { icon: { _0: 'linear' } }
+  original.sidebar.containers[1].spaces[1].customInfo.iconType = { icon: 'figma' }
   const diary = 'https://journal.example:8443'
   const drawing = 'https://sketch.example'
   const studio = 'https://office.example'
@@ -3739,6 +3741,10 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
   const after = await d.snapshot()
   const first = after.spaces[0]
   expect(first.profileId).toBe(home.id)
+  expect(first.icon).toBe('symbol:linear')
+  expect(after.spaces[1].icon).toBe('symbol:figma')
+  await expect(d.page.locator('.space-heading [data-symbol="linear"]')).toBeVisible()
+  await expect(d.page.locator('.dock-glyph [data-symbol="figma"]')).toBeVisible()
   expect(first.today.slice(2)).toEqual(data.spaces[0].today)
   expect(first.activeId).toBe(first.today[0])
   expect(after.items[first.today[1]]).toMatchObject({ kind: 'tab', pages: [{ url: drawing + '/' }] })

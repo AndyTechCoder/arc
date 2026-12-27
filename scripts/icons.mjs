@@ -259,9 +259,9 @@ function record(code, bytes) {
 // All artwork comes from the renderer's finite set of known symbols.
 async function menuSymbols() {
   const { glyphImage } = await tsImport('../src/ui/common/SymbolMark.tsx', import.meta.url)
-  const { spaceSymbols } = await tsImport('../src/shared/symbols.ts', import.meta.url)
+  const { sidebarSymbols } = await tsImport('../src/shared/symbols.ts', import.meta.url)
   const images = {}
-  for (const name of spaceSymbols) {
+  for (const name of sidebarSymbols) {
     const svg = decodeURIComponent(glyphImage(name).split(',')[1])
     images[name] = new Resvg(svg, { fitTo: { mode: 'width', value: 32 } })
       .render()

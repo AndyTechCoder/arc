@@ -305,7 +305,7 @@ test('the Tabs menu follows a Space symbol and Command-W leaves the page behind 
   await expect.poll(read).toMatchObject({ visible: false, size: null })
   await main.evaluate(async () => {
     const { revision } = await window.arc.request('bootstrap', undefined)
-    window.arc.commit(revision, [{ op: 'replace', path: ['spaces', 1, 'icon'], value: 'symbol:heart' }])
+    window.arc.commit(revision, [{ op: 'replace', path: ['spaces', 1, 'icon'], value: 'symbol:linear' }])
   })
   await main.evaluate(() => window.arc.request('command', { id: 'nextSpace' }))
   await expect(main.locator('.space-name')).toHaveText('Work')

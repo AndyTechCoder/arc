@@ -55,6 +55,10 @@ import {
   receipt,
   thumbsUp,
   train,
+  logoRss,
+  logoGithub,
+  logoFigma,
+  search,
 } from 'ionicons/icons'
 import { symbolName, type SymbolName } from '../../shared/symbols'
 
@@ -116,6 +120,14 @@ const svgIcons: Record<SymbolName, string> = {
   receipt,
   thumbsUp,
   train,
+  rss: logoRss,
+  github: logoGithub,
+  figma: logoFigma,
+  search,
+  linear: `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+    <clipPath id="disc"><circle cx="12" cy="12" r="11"/></clipPath>
+    <path clip-path="url(#disc)" d="M0 0H24V24Z M0 2.2L21.8 24H18.8L0 5.2Z M0 7.4L16.6 24H13.6L0 10.4Z M0 12.6L11.4 24H0Z"/>
+  </svg>`,
 }
 const masks = new Map<SymbolName, string>()
 export function glyphImage(name: SymbolName) {
