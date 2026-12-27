@@ -90,10 +90,13 @@
   display: flex;
   width: 266px;
   align-items: center;
-  padding-left: 20px;
+  padding-left: 21px;
   gap: 22px;
   height: 56px;
   user-select: none;
+}
+.ws-mark {
+  flex: none;
 }
 .web-settings h1 {
   font-size: 22.1px;

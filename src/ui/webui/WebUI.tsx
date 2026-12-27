@@ -3,7 +3,6 @@ import { ArrowLeft, Menu, Search, X } from 'lucide-react'
 import type { Page } from '../../shared/types'
 import { watchHistorySwipe } from '../../shared/historySwipe'
 import { swipeHistory, windowHistoryPhases } from '../browser/historySwipe'
-import { AppMark } from '../common/Icons'
 import { get, pageAddress, useUI } from '../store'
 import { maxInternalSearch, webSearch } from '../../shared/webUI'
 import { openWebUI } from '../browser/navigation'
@@ -124,6 +123,31 @@ export function useWebUI(
     focusSearch,
   }
 }
+// The monochrome toolbar mark has different optical side bearings in
+// light and dark. Both variants occupy the same 24 pt image box.
+function ToolbarMark({ dark }: { dark: boolean }) {
+  return (
+    <svg
+      className="ws-mark"
+      aria-hidden="true"
+      width="24"
+      height="24"
+      viewBox={dark ? '0 0 24 24' : '-0.77 0 25 24'}
+      fill="none"
+      stroke={dark ? 'white' : 'black'}
+      strokeWidth="1.426"
+      strokeLinejoin="round"
+    >
+      <path
+        d="M6.33 11.46 9.38 5.135 A2.20 2.20 0 0 1 13.34 5.135 L19.46 17.68 A2.12 2.12 0 0 1 15.66 19.63 L11.38 10.69 9.84 13.82
+      M16.48 11.47 Q17.64 10.17 18.02 8.32 A2.12 2.12 0 0 1 22.22 9.18 Q21.40 12.91 18.35 15.43
+      M12.92 13.78 C9.92 14.51 6.45 12.70 5.54 10.52 A2.1 2.1 0 0 0 1.62 12.24 C3.64 16.39 9.45 19.34 14.73 17.49
+      M4.42 15.55 3.24 17.71 A2.1 2.1 0 0 0 7.07 19.57 L8.08 17.61"
+      />
+    </svg>
+  )
+}
+
 type Frame = { title: string; frame: ReturnType<typeof useWebUI> }
 export function WebHeader({
   title,
@@ -158,7 +182,7 @@ export function WebHeader({
               )}
             </button>
           ) : (
-            <AppMark size={25} />
+            <ToolbarMark dark={frame.dark} />
           )}
           <h1>{title}</h1>
         </div>
@@ -216,7 +240,7 @@ export function WebDrawer({ title, frame, children }: Frame & { children: ReactN
       <button className="ws-backdrop" aria-label="Dismiss menu" onClick={() => frame.show(false)} />
       <div className="ws-drawer">
         <div className="ws-brand">
-          <AppMark size={24} />
+          <ToolbarMark dark={frame.dark} />
           <h1>{title}</h1>
         </div>
         {children}
