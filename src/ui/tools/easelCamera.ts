@@ -5,13 +5,14 @@ export function useEaselCamera(items: Frame[]) {
   const surface = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, resize] = useState({ width: easelWidth, height: 600 })
-  const [level, changeLevel] = useState(1)
+  const [zoomed, changeLevel] = useState({ level: 1, x: 0, y: 0 })
+  const { level } = zoomed
   const [scroll, move] = useState({ x: 0, y: 0 })
   const scale = (level * size.width) / easelWidth
-  const padding = Math.max(0, (size.width - easelWidth * scale) / 2)
+  const gutter = (factor: number) => Math.max(0, (size.width * (1 - factor)) / 2)
+  const padding = gutter(level)
   const offset = { x: padding - scroll.x, y: -scroll.y }
   const view = { ...size, scale, offset }
-  const afterZoom = useRef<Point | null>(null)
   const bottom = items.reduce((v, o) => Math.max(v, o.y + o.height + 180), easelHeight)
   const right = items.reduce((v, o) => Math.max(v, o.x + o.width), easelWidth)
   const paper = {
@@ -40,29 +41,38 @@ export function useEaselCamera(items: Frame[]) {
   }
   const center = () => world({ x: size.width * 0.5, y: size.height * 0.5 })
   function zoom(amount: number, anchor: Point = { x: size.width * 0.5, y: size.height * 0.5 }) {
-    const next = amount ? Math.min(4, Math.max(0.2, level * amount)) : 1
-    if (next === level) return
-    const point = world(anchor)
-    const factor = (next * size.width) / easelWidth
-    afterZoom.current = {
-      x: point.x * factor + Math.max(0, (size.width - easelWidth * factor) / 2) - anchor.x,
-      y: point.y * factor - anchor.y,
-    }
-    changeLevel(next)
+    const el = surface.current
+    if (!el) return
+    const visible = { x: el.scrollLeft, y: el.scrollTop }
+    changeLevel((before) => {
+      const next = amount ? Math.min(4, Math.max(0.2, before.level * amount)) : 1
+      if (next === before.level) return before
+      // The first sample sees any native scroll that hasn't reached React.
+      // Later samples in this frame build on the last projected viewport.
+      const start = before === zoomed ? visible : before
+      const ratio = next / before.level
+      const x = (start.x + anchor.x - gutter(before.level)) * ratio + gutter(next) - anchor.x
+      const y = (start.y + anchor.y) * ratio - anchor.y
+      const factor = (next * size.width) / easelWidth
+      return {
+        level: next,
+        x: Math.max(0, Math.min(x, right * factor + gutter(next) - size.width)),
+        y: Math.max(0, Math.min(y, bottom * factor - size.height)),
+      }
+    })
   }
   useLayoutEffect(() => {
-    if (!afterZoom.current) return
-    const { x, y } = afterZoom.current
-    afterZoom.current = null
-    surface.current?.scrollTo(x, y)
+    surface.current?.scrollTo(zoomed.x, zoomed.y)
     updateScroll()
-  }, [level])
+  }, [zoomed])
   useLayoutEffect(() => {
     const scrollPane = surface.current!
     function wheel(e: WheelEvent) {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      zoom(Math.exp(-e.deltaY * 0.003), screenPoint(e))
+      // Zoom out like ⌘−, preserving the center of the current view.
+      // Only a pinch into the page follows the pointer.
+      if (e.deltaY) zoom(Math.exp(-e.deltaY * 0.003), e.deltaY < 0 ? screenPoint(e) : undefined)
     }
     scrollPane.addEventListener('wheel', wheel, { passive: false })
     return () => scrollPane.removeEventListener('wheel', wheel)

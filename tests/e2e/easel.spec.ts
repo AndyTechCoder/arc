@@ -621,3 +621,62 @@ test('drawing controls stay beside a tall Easel selection and leave every tool a
   await expect(palette).toHaveCount(0)
   await expect(tool('Ellipse')).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('Easel pinch-out holds the viewport center while pinch-in follows the pointer, even in a burst', async ({
+  desktop: d,
+}, info) => {
+  const { p, canvas, title, toolbar } = await easel(d)
+  await title.press('Enter')
+  const view = await rect(canvas),
+    start = await rect(toolbar)
+  const paper = p.locator('.easel-scroll')
+  const position = () => paper.evaluate((el) => [el.scrollLeft, el.scrollTop])
+  const factor = async () => (await rect(title)).width / (view.width * 0.894)
+  // Chromium delivers pinch samples as cancellable wheel events. Send a
+  // group in one frame as well as individual samples from the same point.
+  const pinch = async (...amounts: number[]) => {
+    const taken = await canvas.evaluate((el, amounts) => {
+      const area = el.getBoundingClientRect()
+      return amounts.map(
+        (amount) =>
+          !el.dispatchEvent(
+            new WheelEvent('wheel', {
+              cancelable: true,
+              bubbles: true,
+              ctrlKey: true,
+              clientX: area.x + 44,
+              clientY: area.y + 109,
+              deltaY: -Math.log(amount) / 0.003,
+            }),
+          ),
+      )
+    }, amounts)
+    expect(taken.every(Boolean)).toBe(true)
+  }
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(factor).toBeCloseTo(1.25, 3)
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(factor).toBeCloseTo(1.5625, 3)
+  await pinch(0.8)
+  await expect.poll(factor).toBeCloseTo(1.25, 3)
+  const center = await position()
+  expect(Math.abs(center[0] - view.width * 0.125)).toBeLessThan(2)
+  expect(Math.abs(center[1] - view.height * 0.125)).toBeLessThan(2)
+  await d.snap(info.outputPath('easel-pinch-centered.png'))
+  await pinch(1.44)
+  await expect.poll(factor).toBeCloseTo(1.8, 3)
+  const closer = await position()
+  expect(Math.abs(closer[0] + 44 - (center[0] + 44) * 1.44)).toBeLessThan(1)
+  expect(Math.abs(closer[1] + 109 - (center[1] + 109) * 1.44)).toBeLessThan(1)
+  await paper.evaluate((el) => el.scrollTo(190, 860))
+  await pinch(0.9, 0.9, 0.9)
+  await expect.poll(factor, { timeout: 3000 }).toBeCloseTo(1.8 * 0.729, 3)
+  const away = await position()
+  expect(Math.abs(away[0] + view.width / 2 - (190 + view.width / 2) * 0.729)).toBeLessThan(2)
+  expect(Math.abs(away[1] + view.height / 2 - (860 + view.height / 2) * 0.729)).toBeLessThan(2)
+  await pinch(0.5)
+  await expect.poll(factor).toBeCloseTo(1.8 * 0.729 * 0.5, 3)
+  const label = await rect(title)
+  expect(Math.abs(label.x + label.width / 2 - (view.x + view.width / 2))).toBeLessThan(1)
+  expect(await rect(toolbar)).toEqual(start)
+})
