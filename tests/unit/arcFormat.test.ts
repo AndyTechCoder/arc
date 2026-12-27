@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spaceSymbols, symbolName, symbolTitle, textIcon } from '../../src/shared/symbols'
+import { sidebarCopy } from '../../src/shared/recovery'
+import { macSymbolName, spaceSymbols, symbolName, symbolTitle, textIcon } from '../../src/shared/symbols'
 import { iconFor, readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
 import { switcherHighlight } from '../../src/shared/switcher'
 import { siteThemeCSS } from '../../src/shared/siteTheme'
@@ -29,6 +30,47 @@ test('Switch understands the remaining five SidebarIconType cases outside the pi
     assert.equal(read({ icon }), '')
     assert.equal(read({ icon, emoji_v2: '🍏' }), '🍏')
   }
+})
+
+test('a named Mac symbol survives a Switch and a sidebar backup even on another OS', () => {
+  const name = 'arrow.triangle.2.circlepath.circle.fill'
+  const icon = 'symbol:sf:' + name
+  const read = (symbol: unknown) => iconFor({ customInfo: { iconType: { symbol } } })
+  assert.equal(read(name), icon)
+  assert.equal(read({ _0: name }), icon)
+  assert.equal(macSymbolName(icon), name)
+  assert.equal(textIcon(icon), '●')
+  const plan = parseImport(
+    JSON.stringify({
+      spaces: ['home', { title: 'Archive', customInfo: { iconType: { symbol: { _0: name } } } }],
+      items: [],
+    }),
+  )
+  const data = createWorkspace()
+  importPlan(data, plan, data.profiles[0].id, [0])
+  assert.equal(data.spaces.at(-1)?.icon, icon)
+  assert.equal(parseImport(JSON.stringify(sidebarCopy(data))).spaces.at(-1)?.icon, icon)
+  validateWorkspace(data)
+  for (const name of [
+    'x'.repeat(97),
+    '.foo',
+    'foo.',
+    'foo..bar',
+    'inbox\n',
+    'x\0y',
+    'url(foo)',
+    '<svg>',
+    '../heart',
+    'https://x.test',
+    'file:///path',
+    '',
+  ]) {
+    assert.equal(read(name), '')
+    assert.equal(macSymbolName('symbol:sf:' + name), undefined)
+  }
+  assert.equal(macSymbolName(null), undefined)
+  assert.equal(macSymbolName({}), undefined)
+  assert.equal(macSymbolName('symbol:heart'), undefined)
 })
 
 const rgb = (red: number, green: number, blue: number, alpha = 1) => ({

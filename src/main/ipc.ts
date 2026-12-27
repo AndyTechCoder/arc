@@ -52,7 +52,7 @@ import { activeEdits, confirmPages, confirmSidebarRestore } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { themePanel } from './themePanel'
 import { boostPanel, floatingBoost } from './boostPanel'
-import { systemMasks } from './systemSymbols'
+import { sidebarImage, systemMasks } from './systemSymbols'
 import { setGrip } from './windowDrag'
 import { pointer, trackEdge } from './edge'
 import { translationPack, translationStorage } from './translation'
@@ -268,6 +268,7 @@ export function serveIPC(
     },
     browserInfo,
     fontFamilies,
+    sidebarSymbol: (_ctx, icon) => sidebarImage(icon)?.toDataURL(),
     activeSiteChoices,
     bootstrap: (ctx) => {
       const libraryPage =

@@ -78,7 +78,13 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   former.browser.clear_data = { time_period: 6, download_history: true }
   await writeFile(preferences, JSON.stringify(former))
   const { historyIcon, saved } = addWebsiteIcons(root)
-  const original = await readFile(join(root, 'StorableSidebar.json'))
+  const sidebar = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(await readFile(sidebar, 'utf8'))
+  const container = source.sidebar.containers[1]
+  container.spaces[3].customInfo = { iconType: { symbol: { _0: 'book.closed.fill' } } }
+  container.items.folder.customInfo = { iconType: { symbol: 'briefcase.fill' } }
+  await writeFile(sidebar, JSON.stringify(source))
+  const original = await readFile(sidebar)
   await folderPicker(d, root)
   await d.beginSetup()
   await d.snap(info.outputPath('switch-setup.png'))
@@ -171,8 +177,22 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(home).toMatchObject({ kind: 'tab', pages: [{ favicon: saved, home: { favicon: saved } }] })
   expect(studio.kind === 'tab' && studio.pages[0].favicon).toBeUndefined()
   expect(await readFile(join(root, 'StorableSidebar.json'))).toEqual(original)
+  const reading = () => d.page.locator('.dock-glyph [data-mac-symbol="book.closed.fill"]')
+  const checkIcon = async () => {
+    await expect(reading()).toBeVisible()
+    if (process.platform === 'darwin')
+      await expect(reading()).toHaveCSS('mask-image', /data:image\/png;base64,/)
+    await expect(reading()).toHaveText('')
+  }
+  expect(data.spaces[2].icon).toBe('symbol:sf:book.closed.fill')
+  expect(data.items[data.spaces[0].pinned[0]]).toMatchObject({
+    kind: 'folder',
+    icon: 'symbol:sf:briefcase.fill',
+  })
+  await checkIcon()
   await d.snap(info.outputPath('switch-result.png'))
   await d.restart()
+  await checkIcon()
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
   expect(await search(data.profiles[0].id)).toMatchObject([
     { url: garden, visits: 2, favicon: historyIcon },

@@ -21,7 +21,13 @@ import {
 } from 'lucide-react'
 import { catalog, emojiGroups, sameEmoji, searchEmoji, type EmojiEntry, type IconEntry } from './emoji'
 import { useEmojiTones } from './EmojiTones'
-import { folderSymbols, spaceSymbols, symbolName, symbolTitle } from '../../shared/symbols'
+import {
+  folderSymbols,
+  macSymbolName,
+  spaceSymbols,
+  symbolName,
+  symbolTitle,
+} from '../../shared/symbols'
 import { SymbolMark } from '../common/SymbolMark'
 import { dismiss, hidePanel, organize, useUI, type Anchor } from '../store'
 
@@ -90,7 +96,7 @@ export function IconPicker({
   onPick,
   close = dismiss,
 }: Props) {
-  const [symbols, change] = useState(folder || !!symbolName(value))
+  const [symbols, change] = useState(folder || !!symbolName(value) || !!macSymbolName(value))
   const [query, search] = useState('')
   const [hot, select] = useState(-1)
   const [row, move] = useState(0)

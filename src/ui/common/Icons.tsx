@@ -1,8 +1,8 @@
 import { logoGithub } from 'ionicons/icons'
 import { useId, type SVGProps } from 'react'
 import { FileText, Globe, NotebookPen, SquarePlay } from 'lucide-react'
-import { SymbolMark, glyphImage } from './SymbolMark'
-import { symbolName } from '../../shared/symbols'
+import { MacMark, SymbolMark, glyphImage } from './SymbolMark'
+import { macSymbolName, symbolName } from '../../shared/symbols'
 import { hostOf } from '../../shared/urls'
 
 type Shape = SVGProps<SVGSVGElement> & { size?: number }
@@ -191,6 +191,7 @@ export function FolderIcon({
 }: FolderProps) {
   const fill = useId()
   const symbol = symbolName(icon)
+  const mac = macSymbolName(icon)
   // The rear tab and the front lip share an 18pt drawing grid. Both
   // layers rotate about the same lower edge when the folder opens.
   const back =
@@ -221,7 +222,7 @@ export function FolderIcon({
         </defs>
         <rect {...front} fill="var(--folder-front)" />
         <rect className="folder-shade" {...front} fill={'url(#' + fill + 'f)'} stroke="none" />
-        {peeked && !symbol && !github && (
+        {peeked && !symbol && !mac && !github && (
           <g className="folder-dots" fill="currentColor" stroke="none">
             <circle cx="4.5" cy="11" r="1" />
             <circle cx="9" cy="11" r="1" />
@@ -229,9 +230,13 @@ export function FolderIcon({
           </g>
         )}
       </svg>
-      {(symbol || github) && (
+      {(symbol || mac || github) && (
         <span className="folder-front folder-symbol">
-          <span style={{ maskImage: 'url("' + (symbol ? glyphImage(symbol) : githubMask) + '")' }} />
+          {mac ? (
+            <MacMark key={mac} name={mac} />
+          ) : (
+            <span style={{ maskImage: 'url("' + (symbol ? glyphImage(symbol) : githubMask) + '")' }} />
+          )}
         </span>
       )}
     </span>

@@ -60,7 +60,8 @@ import {
   logoFigma,
   search,
 } from 'ionicons/icons'
-import { symbolName, type SymbolName } from '../../shared/symbols'
+import { useEffect, useState } from 'react'
+import { macSymbolName, symbolName, type SymbolName } from '../../shared/symbols'
 
 // Only the icons referenced here are included in the renderer bundle.
 const svgIcons: Record<SymbolName, string> = {
@@ -137,8 +138,46 @@ export function glyphImage(name: SymbolName) {
   }
   return masks.get(name)!
 }
+const systemMasks = new Map<string, { image?: string; pending?: Promise<string | undefined> }>()
+
+// Mount only for a named Mac symbol. Never put imported strings into a mask URL.
+// Multiple surfaces can ask for one icon in the same commit, including the dock,
+// sidebar header and a moving Space tile.
+export function MacMark({ name, size }: { name: string; size?: number }) {
+  const [mask, setMask] = useState(() => systemMasks.get(name)?.image)
+  useEffect(() => {
+    let entry = systemMasks.get(name)
+    if (!entry) {
+      if (systemMasks.size >= 128) systemMasks.delete(systemMasks.keys().next().value!)
+      const record = {
+        pending: window.arc.request('sidebarSymbol', 'symbol:sf:' + name).catch(() => undefined),
+      }
+      entry = record
+      systemMasks.set(name, entry)
+      void record.pending.then((image) => {
+        if (systemMasks.get(name) === record) systemMasks.set(name, { image })
+      })
+    }
+    let live = true
+    if (entry.pending) void entry.pending.then((image) => live && setMask(image))
+    else setMask(entry.image)
+    return () => {
+      live = false
+    }
+  }, [name])
+  return (
+    <span
+      className="symbol-mark"
+      data-mac-symbol={name}
+      aria-hidden
+      style={{ width: size, height: size, maskImage: 'url("' + (mask || glyphImage('ellipse')) + '")' }}
+    />
+  )
+}
 export function SymbolMark({ icon, size = 16 }: { icon?: string; size?: number }) {
   const name = symbolName(icon)
+  const mac = macSymbolName(icon)
+  if (mac) return <MacMark key={mac} name={mac} size={size} />
   if (!name) return <>{icon}</>
   return (
     <span

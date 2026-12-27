@@ -157,7 +157,16 @@ export function symbolName(icon?: string): SymbolName | undefined {
   const key = icon.slice(7) as SymbolName
   return sidebarSymbols.includes(key) ? key : undefined
 }
+// SidebarCustomIcon.symbol is a name, independent of the picker enum.
+// Use only the system symbol lookup, never a path, URL, selector or image
+// supplied by a sidebar. Keep the original value across different OS versions.
+export function macSymbolName(icon: unknown) {
+  if (typeof icon !== 'string' || icon.length > 106 || !icon.startsWith('symbol:sf:')) return
+  const name = icon.slice(10)
+  return /^[a-z0-9]+(?:\.[a-z0-9]+)*$/.test(name) ? name : undefined
+}
 export function textIcon(icon?: string) {
+  if (macSymbolName(icon)) return '●'
   const symbol = symbolName(icon)
   return symbol ? fallback[sidebarSymbols.indexOf(symbol)] : (icon ?? '')
 }

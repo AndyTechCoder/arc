@@ -12,6 +12,7 @@ import {
   windowContext,
   type Dict,
 } from './arcFormat'
+import { macSymbolName } from './symbols'
 import { groupColor } from './groupColors'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
@@ -656,7 +657,10 @@ function readLocalSidebar(data: Dict) {
   const seen = new Set<string>()
   const usedNames = new Set<string>()
   const profiles = new Map<string, { name: string; favorites: ImportItem[] }>()
-  const icon = (value: unknown) => string(value).trim().slice(0, 32) || undefined
+  const icon = (value: unknown) => {
+    const key = string(value).trim()
+    return macSymbolName(key) ? key : key.slice(0, 32) || undefined
+  }
   function children(raw: unknown, depth = 0): ImportItem[] {
     if (depth > MAX_DEPTH) throw Error('This sidebar contains too many nested folders.')
     const output: ImportItem[] = []

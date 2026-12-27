@@ -1,5 +1,5 @@
 import { spaceTexture } from './themes'
-import { symbolName } from './symbols'
+import { macSymbolName, symbolName } from './symbols'
 import type { RGB, Theme, ThemeFill, ThemeTone } from './types'
 import {
   fromLinearP3,
@@ -310,8 +310,10 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
 
 export function iconFor(record: Dict) {
   const icon = dict(dict(record.customInfo).iconType)
-  const rawName = string(unwrap(icon.icon)) || string(unwrap(icon.symbol))
-  if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
+  const symbol = string(unwrap(icon.symbol))
+  for (const rawName of [string(unwrap(icon.icon)), symbol]) {
+    if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName
+  }
   const newer = string(unwrap(icon.emoji_v2)) || string(unwrap(icon.emoji))
   if (newer) return newer.slice(0, 32)
   if (
@@ -321,5 +323,6 @@ export function iconFor(record: Dict) {
     icon.emoji <= 0x10ffff
   )
     return String.fromCodePoint(icon.emoji)
-  return ''
+  const named = 'symbol:sf:' + symbol
+  return macSymbolName(named) ? named : ''
 }

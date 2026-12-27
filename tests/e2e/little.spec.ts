@@ -316,6 +316,34 @@ test('the Tabs menu follows a Space symbol and Command-W leaves the page behind 
     size: { width: 16, height: 16 },
     template: process.platform === 'darwin',
   })
+  const mark = () =>
+    d.app.evaluate(({ Menu }) => {
+      const image = Menu.getApplicationMenu()!.getMenuItemById('moveHere')?.icon
+      return typeof image === 'object' && image ? image.toDataURL() : undefined
+    })
+  const linear = await mark()
+  expect(linear).toBeTruthy()
+  await activate(main)
+  // Commits are broadcast to peers. Use the other window to exercise
+  // both a live renderer change and the menu rebuilt on activation.
+  await little.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      { op: 'replace', path: ['spaces', 1, 'icon'], value: 'symbol:sf:airplane.departure' },
+    ])
+  })
+  const named = main.locator('.space-icon [data-mac-symbol="airplane.departure"]')
+  await expect(named).toBeVisible()
+  if (process.platform === 'darwin')
+    await expect(named).toHaveCSS('mask-image', /data:image\/png;base64,/)
+  await activate(little)
+  await expect.poll(read).toEqual({
+    label: 'Open in Work',
+    visible: true,
+    size: { width: 16, height: 16 },
+    template: process.platform === 'darwin',
+  })
+  expect(await mark()).not.toEqual(linear)
   await d.guest('window.kept="hello"')
   await little.getByLabel('Choose Space').click()
   await expect(little.getByLabel('Search Spaces')).toBeFocused()

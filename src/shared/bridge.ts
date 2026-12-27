@@ -395,6 +395,7 @@ export interface Requests {
   bootstrap: [undefined, Bootstrap]
   browserInfo: [undefined, BrowserInfo]
   fontFamilies: [undefined, string[]]
+  sidebarSymbol: [string, string | undefined]
   activeSiteChoices: [{ profileId: ID }, string[]]
   listening: [undefined, void]
   openSettingsManager: [ID, boolean]
