@@ -10,6 +10,7 @@ import {
   createWorkspace,
   newProfile,
   pageFor,
+  tabById,
   tabFor,
   validateWorkspace,
   restore,
@@ -488,5 +489,22 @@ test('two pins with the same address and timestamp remain distinct across repeat
     list.children.map((id) => data.items[id].name),
     ['duplicate', 'Later'],
   )
+  validateWorkspace(data)
+})
+
+test('Source reopens with its original scheme and rejects nested or local targets', () => {
+  const source = 'view-source:' + url
+  const plan = read(
+    tab(source, 802000000),
+    tab('view-source:' + source, 802000001),
+    tab('view-source:file:///tmp/a', 802000002),
+  )
+  assert.equal(plan.skipped, 2)
+  const data = createWorkspace()
+  data.archive = mergeArchive(data, plan, [data.lastSpaceId]).archive
+  assert.equal(data.archive.length, 1)
+  const id = restore(data, data.archive[0].id)!
+  assert.equal(data.items[id].kind, 'tab')
+  assert.equal(tabById(data, id)?.pages[0].url, source)
   validateWorkspace(data)
 })

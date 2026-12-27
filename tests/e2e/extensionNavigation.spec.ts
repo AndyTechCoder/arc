@@ -421,3 +421,29 @@ test('replacing one extension document discards its listeners and keeps a second
   await expect.poll(() => visits(panel)).toMatchObject([{ url: d.url + '#platforms' }])
   await expect.poll(() => visits(second)).toHaveLength(3)
 })
+
+test('webNavigation keeps the underlying URL of a source viewer out of web frame queries', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['webNavigation'])
+  const previous = await activeTab(panel)
+  await observe(panel)
+  await d.open('view-source:' + d.url + 'next')
+  await expect
+    .poll(() => d.guest<string>('document.body.innerText').catch(() => ''))
+    .toContain('<title>Italian Gardens</title>')
+  await expect.poll(() => activeTab(panel)).not.toBe(previous)
+  const id = await activeTab(panel)
+  const observations = {
+    frames: await frames(panel, id),
+    byId: await panel.evaluate((tabId) => chrome.webNavigation.getFrame({ tabId, frameId: 0 }), id),
+    events: (await visits(panel)).filter((e) => e.tabId === id),
+  }
+  expect(observations).toEqual({ frames: [], byId: null, events: [] })
+  await d.page.locator('.address-body').click()
+  await d.enter(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await expect
+    .poll(async () => (await frames(panel, id)).map((f) => f.url))
+    .toEqual([d.url + 'elsewhere'])
+})

@@ -21,7 +21,7 @@ import { bookmark, MAX_PANES } from '../../shared/workspace'
 import { extensionDocumentId, extensionDocumentKey, packageId } from '../../shared/extensionOptions'
 import { extensionPage } from '../../shared/extensionPanel'
 import { filePartition, localFile } from '../../shared/localFile'
-import { displayURL, documentURL, hostOf, webURL } from '../../shared/urls'
+import { displayURL, documentURL, hostOf, sourceURL, webURL } from '../../shared/urls'
 import { visualBoost } from './boost'
 import { activeBoost, tintFor } from '../../shared/boost'
 import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
@@ -215,6 +215,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   view.addEventListener('did-navigate', (e) => {
     iconRevision++
     if (connected()) {
+      // Chromium reports the underlying request in did-navigate. Its
+      // visible address identifies a source document, including on Back,
+      // redirects and reload. Keep the request out of the web visit path.
+      const committed = sourceURL(view.getURL())?.href ?? e.url
       waitForPaint()
       disposeTranslation(id)
       if (get().peekClose?.id === id || get().toast?.retry?.pageId === id)
@@ -226,7 +230,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         update((s) => {
           // Only a committed new address closes Find. A reload keeps the
           // field mounted but invalidates the old document's result IDs.
-          if (pageById(s, id)?.url !== sidebarAddress(id, e.url)) s.find = undefined
+          if (pageById(s, id)?.url !== sidebarAddress(id, committed)) s.find = undefined
           else if (s.find?.query) {
             s.find.requestId = undefined
             s.find.current = 0
@@ -247,7 +251,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
         delete r.playerDismissed
         r.audible = false
       })
-      updateLocation(view, id, e.url)
+      updateLocation(view, id, committed)
     }
   })
   view.addEventListener('did-navigate-in-page', (e) => {
@@ -270,7 +274,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     logVisit(id, false)
   })
   view.addEventListener('page-favicon-updated', async (event) => {
-    if (!connected() || localFile(view.getURL())) return
+    if (!connected() || localFile(view.getURL()) || sourceURL(view.getURL())) return
     const revision = ++iconRevision
     const active = () => connected() && iconRevision === revision && !get().awake[id]?.error
     const icon = await pageIcon(view.getWebContentsId(), event.favicons, active)
@@ -285,6 +289,8 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
   view.addEventListener('did-fail-load', (e) => {
     if (!e.isMainFrame || e.errorCode === -3 || !connected()) return
+    const source = sourceURL(view.getURL())
+    const failed = source?.href ?? e.validatedURL
     update((s) => {
       const runtime = s.awake[id]
       const page = pageById(s, id)
@@ -299,10 +305,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       delete runtime.pendingVisit
       delete runtime.waitingForFrame
       delete runtime.openingTab
-      runtime.error = { code: e.errorCode, reason: e.errorDescription, url: e.validatedURL }
-      if (webURL(e.validatedURL) && page.url !== e.validatedURL) {
-        page.url = e.validatedURL
-        page.title = displayURL(e.validatedURL)
+      runtime.error = { code: e.errorCode, reason: e.errorDescription, url: failed }
+      if ((source || webURL(failed)) && page.url !== failed) {
+        page.url = failed
+        page.title = displayURL(failed)
         page.favicon = undefined
       }
     })

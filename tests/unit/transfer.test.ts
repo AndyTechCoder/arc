@@ -372,3 +372,37 @@ test('window-only and private containers cannot become the fallback regular side
   for (const flag of ['isPrivate', 'isIncognito'])
     assert.throws(() => parseImport(JSON.stringify({ ...local, [flag]: true })), /No web links/)
 })
+
+test('An Arc source tab remains source through a switch and a second sidebar import', () => {
+  const url = 'view-source:https://example.org/view?raw=yes#part'
+  const data = {
+    sidebar: {
+      containers: [
+        { global: {} },
+        {
+          spaces: ['s', { id: 's', title: 'Reading', newContainerIDs: [{ unpinned: {} }, 't'] }],
+          items: [
+            { id: 't', childrenIds: ['source', 'bad'], data: { itemContainer: {} } },
+            { id: 'source', data: { tab: { savedURL: url } } },
+            { id: 'bad', data: { tab: { savedURL: 'view-source:javascript:void(0)' } } },
+          ],
+        },
+      ],
+    },
+  }
+  const plan = parseImport(JSON.stringify(data))
+  const w = createWorkspace()
+  const { imported } = importPlan(w, plan, w.profiles[0].id, [0])
+  assert.equal(imported, 1)
+  validateWorkspace(w)
+  const today = tabById(w, w.spaces[2].today[0])!
+  assert.equal(today.pages[0].url, url)
+  const again = parseImport(JSON.stringify(w))
+  assert.ok(JSON.stringify(again).includes(url))
+  const html = parseImport(
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A HREF="' +
+      url +
+      '">Source</A><DT><A HREF="https://site.test/">Website</A></DL>',
+  )
+  assert.equal(counts(html.spaces[0]).links, 1)
+})

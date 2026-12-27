@@ -4,6 +4,7 @@ import { readPlayback, resumePlayback, type PlaybackPoint } from './playbackHand
 import type { Requests } from '../shared/bridge'
 import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
+import { replayableEntries } from './sourceDocument'
 import { tabZoom } from './extensionZoom'
 import { autoDiscardable } from './extensionRetention'
 import { findPage, locate, spaceById } from '../shared/workspace'
@@ -58,7 +59,7 @@ function transfer(source: Source, prior: Seat): Handoff | undefined {
   if (guest.getURL() !== source.url) return
   const history = guest.navigationHistory
   const index = history.getActiveIndex()
-  const entries = history.getAllEntries()
+  const entries = replayableEntries(guest, index, history.getAllEntries())
   if (entries[index]?.url !== source.url || entries.some((e) => !webURL(e.url))) return
   // Pass the same tab's opaque Chromium session entries directly between
   // WebContents in the main process. Do not decode them or put them in

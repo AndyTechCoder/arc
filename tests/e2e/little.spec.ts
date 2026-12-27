@@ -457,3 +457,25 @@ test('leaving Incognito for Little Arc confirms the transfer of just the selecte
   expect(await d.guest('document.querySelector("input").value')).toBe('unsent')
   d.page = main
 })
+
+test('View Source in Little Arc opens a regular tab in its own Space and leaves Little Arc open', async ({
+  desktop: d,
+}) => {
+  const main = await launch(d)
+  const little = d.page
+  await d.guest('document.querySelector("input").value = "little"')
+  await d.guestKey('U', [primary, 'alt'])
+  d.page = main
+  await expect(main.locator('.address-body')).toContainText('view-source:')
+  const { spaces, items } = await d.snapshot()
+  expect(items[spaces[0].activeId!]).toMatchObject({
+    kind: 'tab',
+    pages: [{ url: 'view-source:' + d.url + 'next?item=one' }],
+  })
+  await expect
+    .poll(() => d.guest<string>('document.body.innerText').catch(() => ''))
+    .toContain('<title>A postcard from Rome</title>')
+  d.page = little
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('document.querySelector("input").value')).toBe('little')
+})

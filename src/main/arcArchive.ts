@@ -1,6 +1,6 @@
 import { dict, list, string, unwrap, iconFor, splitLayout, type Dict } from '../shared/arcFormat'
 import { originalSpace } from '../shared/arcRoutes'
-import { webURL } from '../shared/urls'
+import { sourceURL, webURL } from '../shared/urls'
 import {
   switchDocument,
   switchLocalPage,
@@ -279,7 +279,10 @@ export function readArchivedTabs(
       continue
     }
     const address = string(tab.savedURL ?? tab.url).trim()
-    const url = address.length <= 32_768 && !/[\p{Cc}\p{Bidi_Control}]/u.test(address) && webURL(address)
+    const url =
+      address.length <= 32_768 &&
+      !/[\p{Cc}\p{Bidi_Control}]/u.test(address) &&
+      (webURL(address) ?? sourceURL(address))
     const target = url
       ? { url: url.href, title: label(tab.savedTitle ?? tab.title) }
       : !guided

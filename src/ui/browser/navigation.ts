@@ -60,6 +60,7 @@ import {
   littleArchivePage,
   linkDestination,
   secureWebOrigin,
+  sourceURL,
   webURL,
 } from '../../shared/urls'
 import {
@@ -387,7 +388,14 @@ export async function guestAction(
 
 function loadInGuest(id: ID, url: string) {
   const view = liveViews.get(id)
-  if (!view || !webURL(url)) return
+  if (!view) return
+  if (sourceURL(url)) {
+    void request('guest', { id: view.getWebContentsId(), op: 'loadSource', expectedURL: url }).catch(
+      notifyError,
+    )
+    return
+  }
+  if (!webURL(url)) return
   void view.loadURL(url).catch((error: Error) => {
     if (!error.message.includes('ERR_ABORTED')) console.warn(error.message)
   })
@@ -418,7 +426,7 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
     hidePanel(s)
     // The current document can veto the new location. Let did-navigate
     // commit a live web destination and its per-host preferences together.
-    if (!reload && (!live || !webURL(url) || changeSession)) {
+    if (!reload && (!live || !(webURL(url) || sourceURL(url)) || changeSession)) {
       if (s.find?.pageId === id) s.find = undefined
       if (changeSession) delete s.awake[id]
       page.url = url
@@ -571,7 +579,8 @@ export function openURL(
   const nextHost = webURL(url)?.hostname
   const replacePinned =
     page?.home &&
-    ((nextHost && nextHost !== webURL(page.url)?.hostname) || (localFile(url) && url !== page.url))
+    ((nextHost && nextHost !== webURL(page.url)?.hostname) ||
+      ((localFile(url) || sourceURL(url)) && url !== page.url))
   if (options.replace && !options.background && page && !replacePinned) {
     replacePage(page.id, url, options.title, options.transition)
     return
@@ -941,6 +950,7 @@ async function splitLink(url: string, sourceId?: ID, child?: Page) {
 export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { where: 'check' })) {
   if (
     !webURL(msg.url) &&
+    !(msg.where === 'foreground' && !msg.childPageId && sourceURL(msg.url)) &&
     !(msg.childPageId && msg.url === 'about:blank') &&
     !(msg.id === undefined && msg.where === 'foreground' && localFile(msg.url))
   )

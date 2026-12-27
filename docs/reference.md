@@ -2624,3 +2624,15 @@ The [loopback checks](../tests/e2e/passkey.spec.ts) create two synthetic account
 [Electron’s icon event](https://github.com/electron/electron/blob/v45.8.2/shell/browser/api/electron_api_web_contents.cc#L3007-L3024) contains a sorted set of addresses and discards the original sizes and link order. The earlier decoder skipped SVG candidates and failed to display a page’s only vector icon. The browser now prefers an inline icon, then an SVG, other raster formats and finally ICO. A new list or navigation supersedes outstanding work. The PNG is at most 48 pixels across, enough for a 24 pt image at 2×. Smaller raster sources keep their resolution.
 
 The [local server checks](../tests/e2e/favicon.spec.ts) compare pixel values, confirm the absence of credentials and embedded image requests, and match the actual sidebar image to History. They also cover invalid XML, an oversized response, replacing the icon with an inline drawing and a delayed response arriving after that replacement.
+
+### 0.54.0 · View Source
+
+[Arc’s View Source behavior](https://github.com/crabrowser/cra/issues/348) and its ⌥⌘U menu item point to a foreground tab with a restorable `view-source:` address. The shortcut and page menu create a Today tab in the current Profile. The original form stays live. A Little Arc window sends the tab to its regular Space. The Command Bar also accepts an explicit HTTP or HTTPS source address. The sidebar, Archive and switch readers retain that scheme.
+
+Electron 45 exposes the underlying network address in its frame and navigation events. The visible address on the WebContents distinguishes source from a running page. A [browser test](../tests/e2e/viewSource.spec.ts) exercises redirects, Back, Forward, reload, restart, the native menu and the shortcut. Separate tests check the temporary activeTab grant and webNavigation report.
+
+An active source tab reopens directly. Chromium keeps live Back and Forward working, but Electron’s `navigationHistory.restore()` failed with `ERR_FAILED` when we supplied a source entry. The network address alone would execute the page. A saved mixed stack therefore omits inactive entries with a possible source address. This can also omit an ordinary visit to the identical URL in that tab.
+
+### 0.54.0 · Mail preview text and leaf
+
+At 2×, [the empty Gmail Favorite](https://github.com/crabrowser/cra/blob/main/docs/screenshots/arc-gmail-preview-empty.png) wraps onto a separate line for the leaf. The Mac check now places the first and last text pixels at x=35 and x=443 relative to the card, with the original 21-pixel ink height. The leaf uses a 16.25-point strike and sits one backing pixel left and two down. Color saturation is adjusted independently of the text.

@@ -13,22 +13,14 @@ import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import { limitedBody } from '../shared/linkMetadata'
-import {
-  app,
-  BrowserWindow,
-  nativeTheme,
-  screen,
-  webContents,
-  type WebContents,
-  type Input,
-} from 'electron'
+import { app, nativeTheme, screen, webContents, type WebContents, type Input } from 'electron'
 import { join } from 'node:path'
 import { popupFrame } from '../shared/popupFrame'
 import { createdNavigationTarget } from './extensionNavigation'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
-import { littleTabTarget, watchChildLinks } from './childLinks'
+import { littleTabTarget, openSourceTab, watchChildLinks } from './childLinks'
 import { quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { extensionPage } from '../shared/extensionPanel'
@@ -37,7 +29,8 @@ import {
   launchExtensionDocument,
   extensionDocumentURL,
 } from './extensionDocuments'
-import { documentURL, secureWebOrigin, webURL } from '../shared/urls'
+import { loadDocument } from './sourceDocument'
+import { documentURL, secureWebOrigin, sourceURL, webURL } from '../shared/urls'
 import { extensionBlock, updateGuestSound } from './extensionLimits'
 import { checkSiteGrants, popupRule } from '../shared/permissions'
 import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
@@ -999,25 +992,16 @@ export async function operateGuest(
     case 'selectAll':
       guest.selectAll()
       break
-    case 'source': {
-      const url = webURL(guest.getURL())
-      if (!url) break
-      const source = new BrowserWindow({
-        title: 'View Source',
-        width: 920,
-        height: 680,
-        autoHideMenuBar: true,
-        webPreferences: {
-          sandbox: true,
-          contextIsolation: true,
-          nodeIntegration: false,
-          session: guest.session,
-        },
-      })
-      source.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-      await source.loadURL('view-source:' + url.href)
+    case 'loadSource': {
+      const launch = launches.get(guest)
+      const source = expectedURL && sourceURL(expectedURL)
+      if (source && launch && !localFile(launch.url) && !hasExtensionDocument(guest))
+        void loadDocument(guest, source.href).catch(() => {})
       break
     }
+    case 'source':
+      openSourceTab(ctx, guest)
+      break
     case 'save': {
       const profile = launches.get(guest)?.profileId
       if (profile) await savePage(ctx, guest, profile)

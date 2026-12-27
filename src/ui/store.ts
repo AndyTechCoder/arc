@@ -42,7 +42,7 @@ import { developerMode } from '../shared/developerMode'
 import { selectedPages, selectionPins } from '../shared/sidebarSelection'
 import type { PageMenu } from '../shared/pageCommands'
 import { webUIEntry, webDocumentURL } from '../shared/webUI'
-import { documentURL, routedSpace, webURL } from '../shared/urls'
+import { documentURL, routedSpace, sourceURL, webURL } from '../shared/urls'
 import { localFile } from '../shared/localFile'
 import { extensionDocumentKey } from '../shared/extensionOptions'
 
@@ -371,6 +371,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
     copyFromBar: canCopyFromBar(s) || undefined,
     mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),
+    source: !!page && !!sourceURL(page.url),
     file: !!page && !!localFile(page.url),
     extension: !!page && !!extensionDocumentKey(page.url),
     easel: !!page?.url.startsWith('arc://easel/'),

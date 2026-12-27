@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { webFrameMain, type Session, type WebContents, type WebFrameMain } from 'electron'
-import { webURL } from '../shared/webURL'
+import { sourceURL, webURL } from '../shared/urls'
+import { possibleSource } from './sourceDocument'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
 
 type DocumentState = {
@@ -71,7 +72,9 @@ export function bindExtensionNavigation(ses: Session) {
     !!tab && !tab.isDestroyed() && tab.session === ses && store.tabs.has(tab)
   const find = (id: number) => (Number.isInteger(id) ? store.getTabById(id) : undefined)
   const frames = (tab: WebContents | undefined) =>
-    tracked(tab) && live(tab.mainFrame) ? tab.mainFrame.framesInSubtree.filter(live) : []
+    tracked(tab) && !sourceURL(tab.getURL()) && live(tab.mainFrame)
+      ? tab.mainFrame.framesInSubtree.filter(live)
+      : []
   const all = (tab: WebContents | undefined) => frames(tab).filter(inspectable).map(describe)
 
   handleBrowserRequest(ses, 'webNavigation.getAllFrames', (_original, event, input) => {
@@ -139,6 +142,10 @@ export function bindExtensionNavigation(ses: Session) {
     for (const id of new Set(listeners.map((listener) => listener.extensionId)))
       if (permitted(id)) router.sendEvent(id, name, details)
   }
+  // A source request and a normal request can have the same network
+  // URL. Wait for the visible address before delivering a possible
+  // source event. Preserve event order when the document is a website.
+  const deferred = new WeakMap<WebContents, object>()
   const broadcast = router.broadcastEvent.bind(router)
   router.broadcastEvent = (name, ...args) => {
     if (!name.startsWith('webNavigation.')) return broadcast(name, ...args)
@@ -155,11 +162,22 @@ export function bindExtensionNavigation(ses: Session) {
     const url = detail.url
     if (name === 'webNavigation.onBeforeNavigate') {
       redirects.get(tab)?.delete(base.frameId)
-      if (webURL(url) && (!frame.parent || inspectable(frame.parent)))
-        send(name, { ...base, processId: -1, url })
+      if (!frame.parent) deferred.delete(tab)
+      if (webURL(url) && (!frame.parent || inspectable(frame.parent))) {
+        const before = { ...base, processId: -1, url }
+        if (!frame.parent && possibleSource(tab, url)) deferred.set(tab, before)
+        else send(name, before)
+      }
       return
     }
     const committed = name === 'webNavigation.onCommitted'
+    const source = sourceURL(tab.getURL())
+    if (committed && !frame.parent) {
+      const before = deferred.get(tab)
+      deferred.delete(tab)
+      if (before && !source) send('webNavigation.onBeforeNavigate', before)
+    }
+    if (source) return
     const page = committed ? newDocument(frame, url) : pageFor(frame)
     if (page.error) return
     const inPage = name === 'webNavigation.onHistoryStateUpdated'
@@ -197,9 +215,16 @@ export function bindExtensionNavigation(ses: Session) {
     tab.on('did-redirect-navigation', ({ frame, isSameDocument }) => {
       if (!isSameDocument && live(frame)) pending.add(numberOf(frame))
     })
-    tab.on('did-stop-loading', () => pending.clear())
+    tab.on('did-stop-loading', () => {
+      deferred.delete(tab)
+      pending.clear()
+    })
     tab.on('did-fail-load', (_event, code, description, url, main, pid, routing) => {
       if (!tracked(tab) || !webURL(url)) return
+      if (main && (possibleSource(tab, url) || sourceURL(tab.getURL()))) {
+        deferred.delete(tab)
+        return
+      }
       const frame = main ? tab.mainFrame : webFrameMain.fromId(pid, routing)
       if (!live(frame) || (frame.parent && !inspectable(frame.parent))) return
       // A cancellation (e.g. clicking a second link) leaves the old

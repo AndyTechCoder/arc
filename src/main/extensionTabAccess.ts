@@ -9,8 +9,10 @@ const strings = (list: unknown): string[] =>
   Array.isArray(list) ? list.filter((value) => typeof value === 'string') : []
 
 function revokeOnNavigation(guest: WebContents, entries: Map<string, string>) {
-  guest.on('did-navigate', (_event, target) => {
-    const current = URL.parse(target)?.origin
+  guest.on('did-navigate', () => {
+    // A source viewer has no site grant, even when it requested the
+    // same page that was active when the extension was invoked.
+    const current = URL.parse(guest.getURL())?.origin
     for (const [owner, origin] of entries) if (current !== origin) entries.delete(owner)
   })
 }
