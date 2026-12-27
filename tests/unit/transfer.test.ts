@@ -298,3 +298,47 @@ test('Arc tab referrers can point forward in the file but never into the existin
   assert.equal(tabById(model, child)?.unread, undefined)
   validateWorkspace(model)
 })
+
+test('Arc’s global container wins over a larger Little Arc collection in either order', () => {
+  const sidebar = { spaces: { home: { title: 'Desk' } }, items: [] }
+  const little = {
+    spaces: ['small', { containerIDs: ['unpinned', 'today'] }],
+    items: [
+      'today',
+      { childrenIds: ['a'] },
+      'a',
+      { data: { tab: { savedURL: 'https://other.example/' } } },
+    ],
+  }
+  const global = { global: {} },
+    window = { littleBrowser: {} }
+  for (const containers of [
+    [window, little, global, sidebar],
+    [global, sidebar, window, little],
+    ['littleBrowser', little, 'global', sidebar],
+    { littleBrowser: little, global: sidebar },
+  ]) {
+    const plan = parseImport(JSON.stringify({ sidebar: { containers } }))
+    assert.deepEqual(
+      plan.spaces.map((s) => s.name),
+      ['Desk'],
+    )
+    assert.equal(counts(plan.spaces[0]).links, 0)
+  }
+})
+
+test('incomplete global and legacy sidebar containers fall back to a readable collection', () => {
+  const actual = { spaces: { home: { title: 'Desk' } }, items: [] }
+  const damaged = { spaces: ['lost', null, 'extra', false], items: { a: {}, b: {} } }
+  for (const containers of [
+    [{ global: {} }, damaged, { other: {} }, actual],
+    { global: { spaces: {}, items: { a: {}, b: {}, c: {} } }, other: actual },
+    [damaged, actual],
+  ]) {
+    const plan = parseImport(JSON.stringify({ containers }))
+    assert.deepEqual(
+      plan.spaces.map((s) => s.name),
+      ['Desk'],
+    )
+  }
+})

@@ -204,8 +204,18 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
   const file = join(d.profile, 'StorableSidebar.json')
   const color = { red: 0.33, green: 0.75, blue: 0.9, alpha: 1, colorSpace: 'extendedSRGB' }
   const link = (url: string) => ({ data: { tab: { savedURL: url } } })
+  // A larger Little Arc container should not replace the real Spaces.
+  const tabs = Array.from({ length: 16 }, (_, i) => 'little-' + i)
   const sidebar = {
     containers: [
+      { littleBrowser: {} },
+      {
+        spaces: ['small', { title: 'Little Arc', containerIDs: ['unpinned', 'today'] }],
+        items: {
+          today: { childrenIds: tabs },
+          ...Object.fromEntries(tabs.map((id) => [id, link(d.url + id)])),
+        },
+      },
       { global: {} },
       {
         spaces: [
@@ -258,6 +268,7 @@ test('selected Arc Space imports shared Favorites, its saved colors and a focuse
   const preview = p.getByRole('dialog', { name: 'Import Preview' })
   await preview.getByRole('checkbox', { name: 'Source' }).click()
   await expect(preview.getByRole('checkbox', { name: 'Research' })).toBeChecked()
+  await expect(preview.getByRole('checkbox', { name: 'Little Arc' })).toHaveCount(0)
   await expect(preview.locator('[data-symbol="book"]')).toBeVisible()
   await d.snap(info.outputPath('import-spaces.png'))
   await preview.getByRole('button', { name: 'Import', exact: true }).click()

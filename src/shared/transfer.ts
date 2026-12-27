@@ -403,16 +403,34 @@ function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
   return ''
 }
 
-// The first container may be a one-Space Little Arc placeholder. Prefer
-// the global sidebar and fall back to the most populated actual collection.
+// Swift encodes non-string dictionary keys as alternating keys and values.
+// A Little Arc window can hold more tabs than the actual sidebar. Respect
+// an explicit global key, even for one unnamed Space with no open tabs.
+// Older exports also contain unpaired records, so keep a readable fallback.
 export function fullSidebar(sidebar: Dict): Dict {
-  const candidates = values(sidebar.containers).map(dict)
-  const populated = candidates.filter((c) => c.items && c.spaces)
-  if (!populated.length) return sidebar
-  const size = (value: unknown) =>
-    Array.isArray(value) ? value.length : Object.keys(dict(value)).length
-  const weight = (c: Dict) => size(c.items) + size(c.spaces)
-  return populated.reduce((best, c) => (weight(c) > weight(best) ? c : best))
+  const { containers } = sidebar
+  if (!containers || typeof containers !== 'object') return sidebar
+  let best = sidebar,
+    weight = -1
+  for (const [index, raw] of Object.entries(containers)) {
+    const candidate = dict(raw)
+    const { items, spaces } = candidate
+    if (!items || typeof items !== 'object' || !spaces) continue
+    const count = records(spaces).length
+    if (!count) continue
+    const key = Array.isArray(containers)
+      ? Number(index) % 2
+        ? containers[Number(index) - 1]
+        : undefined
+      : index
+    if (key === 'global' || Object.hasOwn(dict(key), 'global')) return candidate
+    const size = count + (Array.isArray(items) ? items.length : Object.keys(items).length)
+    if (size > weight) {
+      best = candidate
+      weight = size
+    }
+  }
+  return best
 }
 
 function liveFolderData(entry: Dict) {

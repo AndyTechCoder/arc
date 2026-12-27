@@ -2560,3 +2560,30 @@ test('only Profile preferences restore a temporary Picture in Picture pause', (t
       assert.equal(p.sites[scheme + 'example.test']?.pictureInPicture, false)
     }
 })
+
+test('folder preview reads the global Spaces, Profiles and Favorites even when Little Arc has more tabs', (t) => {
+  const { root, read, plan } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(readFileSync(file, 'utf8'))
+  const tabs = Array.from({ length: 50 }, (_, i) => 'little-' + i)
+  const little = {
+    spaces: ['small', { title: 'Little Arc', containerIDs: ['unpinned', 'today'] }],
+    items: {
+      today: { childrenIds: tabs },
+      ...Object.fromEntries(
+        tabs.map((id) => [id, { data: { tab: { savedURL: 'https://little.example/' + id } } }]),
+      ),
+    },
+  }
+  source.sidebar.containers.unshift({ littleBrowser: {} }, little)
+  const bytes = JSON.stringify(source)
+  writeFileSync(file, bytes)
+  const profiles = (value: typeof plan) =>
+    value.preview.profiles.map(({ directory, spaces, favorites }) => ({
+      directory,
+      names: spaces.map((s) => s.name),
+      favorites,
+    }))
+  assert.deepEqual(profiles(read()), profiles(plan))
+  assert.equal(readFileSync(file, 'utf8'), bytes)
+})

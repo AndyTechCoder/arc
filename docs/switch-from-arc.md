@@ -51,6 +51,8 @@ Expand **Arc preferences to apply** to see whether Arc recorded a **Last Library
 
 You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. If the browser quits during cleanup, the next launch finishes it. The final save is a single step and cannot be cancelled.
 
+When a saved sidebar includes both a Little Arc window and the main sidebar, the preview uses the main sidebar’s Spaces and Favorites even if Little Arc had more open tabs. Check the names and counts before copying.
+
 ### If Arc no longer opens
 
 Keep the original folder intact. Version 0.6.0 and later recognize dated sidebar copies such as `StorableSidebar.2026-12-18-11-40-17-221.json` in the top level of the selected folder. The date comes from the file name. If the current sidebar is unreadable, the preview tries up to five recent copies within a combined 96 MB and then looks for `Arc Data Export.md`. A named backup supplies the Spaces and tabs. Other data comes from the selected Arc folder.
