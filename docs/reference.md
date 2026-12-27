@@ -2605,6 +2605,8 @@ At narrow widths the image moves to a 256-point drawer, with a 24-point inset, a
 
 Arc Rebuilt skips recording 404s. Other committed HTTP errors remain in History. Each error counts toward a separate total for that Profile, address and millisecond. Deleting the only successful visit removes the suggestion. A server redirect records its committed destination. A change to a fragment or pushState on an error document retains its status. The [live test](../tests/e2e/historySearch.spec.ts) exercises these cases using an HTTP server on loopback. A [configured search engine address](https://github.com/crabrowser/cra/issues/2927) remains available for literal editing after deleting its last character.
 
+Chromium [skips repeated visits at one address](https://github.com/chromium/chromium/blob/156.0.8078.159/content/browser/renderer_host/navigation_request.cc#L9540-L9551) when a page changes state without user input. Nine replaceState calls and a pushState at the same address once turned a single visit into eleven here. Both page hosts now refresh Back and Forward without recording each edit. Moving to a fragment and returning adds one visit in each direction. Electron does not expose Chromium’s gesture flag for these commits. Arc Rebuilt uses a pending browser navigation as its exception for a same-address update.
+
 Both History import and the guided switch use the same [read-only query](../src/main/historySource.ts). Where present in the expected schema, Chromium’s per-visit response code distinguishes 404s even if the same address once worked. We cannot recover a status missing from older databases or from a visit already stored by a previous build.
 
 ### 0.54.0 · Choosing a passkey

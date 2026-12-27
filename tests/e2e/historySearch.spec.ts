@@ -236,3 +236,43 @@ test('HTTP error documents stay out of autocomplete until a successful visit to 
     server.closeAllConnections()
   }
 })
+
+test('rewriting the state of a single page keeps one visit until the address changes', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end(`<!doctype html><title>Sketching</title><p>Sketchbook</p>
+      <script>
+        for (let i = 0; i < 9; i++) history.replaceState({i}, '', location.href)
+        history.pushState({i: 9}, '', location.href)
+        history.pushState({i: 10}, '', '#ink')
+        history.replaceState({i: 11}, '', '#ink')
+        document.title = 'Ink drawing'
+      </script>`)
+  })
+  await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+  const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/sketchbook'
+  const counts = () =>
+    d.page.evaluate(
+      async (profileId) =>
+        Object.fromEntries(
+          (await window.arc.request('history', { profileId, query: 'sketchbook' })).map(
+            ({ url, visits }) => [url, visits],
+          ),
+        ),
+      profileId,
+    )
+  try {
+    await d.open(url)
+    await d.ready('Ink drawing')
+    await expect.poll(counts, { timeout: 5000 }).toEqual({ [url]: 1, [url + '#ink']: 1 })
+    await d.guest('history.back()')
+    await expect.poll(counts).toEqual({ [url]: 2, [url + '#ink']: 1 })
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
