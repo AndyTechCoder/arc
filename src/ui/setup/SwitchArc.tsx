@@ -20,6 +20,7 @@ import {
 import {
   countSwitch,
   boostDestination,
+  captureDestination,
   availableCounts,
   assignedSpaces,
   switchCategories,
@@ -328,6 +329,28 @@ function Options({
             </Fragment>
           ))}
         </section>
+      )}
+      {!!preview.counts.media && choice.categories.includes('media') && (
+        <>
+          <p className="switch-fine">
+            Arc saved these Captures without a Profile. Choose where to keep them in the Library.
+          </p>
+          <label className="switch-select">
+            <span>{quantity(preview.counts.media, 'Capture')}</span>
+            <select
+              aria-label="Profile for Captures"
+              value={captureDestination(preview, choice) ?? ''}
+              onChange={(e) => update({ ...choice, captureTarget: e.target.value || null })}
+            >
+              <option value="">Leave out</option>
+              {selected.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.directory}
+                </option>
+              ))}
+            </select>
+          </label>
+        </>
       )}
       {!!preview.counts.boosts && choice.categories.includes('boosts') && (
         <>
@@ -1346,6 +1369,10 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    captureTarget:
+                      choice.captureTarget && !profiles.includes(choice.captureTarget)
+                        ? null
+                        : choice.captureTarget,
                     boostTarget:
                       choice.boostTarget && profiles.includes(choice.boostTarget)
                         ? choice.boostTarget

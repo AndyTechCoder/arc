@@ -45,6 +45,8 @@ For the original artwork, save your card as a PNG in Arc. In this browser, choos
 
 Expand **Arc preferences to apply** to see whether Arc recorded a **Last Library page** or already showed its Auto-Archive introduction. Leave **Arc preferences** checked to keep these choices on this Mac. Even if the Library opens on Media, you still choose which folders to show. The switch leaves system permissions alone.
 
+**Captures** copies available PNG images into the Library with their titles, dates, web links and supported crop details. For images without a Profile, choose a destination in **Profile for Captures** or select **Leave out**. Unchecking the Default Profile does not move its images to another Profile. In **Library → Media**, dismiss the introduction with × to view these captures without enabling access to computer folders.
+
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.
 
 **Recent tab switches** appears when Arc’s current sidebar and Command Bar data identify the same tabs in a Profile. It keeps recent tabs in order and helps the Command Bar pick between similar matches. A Split counts as one tab. Today tabs get a full auto-archive interval from the time of the switch. **Command Bar choices** independently brings over saved choices of web addresses. Neither option opens a page on its own. Control-Tab shows tabs you open in this window, including background tabs.

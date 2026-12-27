@@ -307,7 +307,22 @@ export function writeArcFolder(root: string, extra = 0) {
     ],
   })
   write('StorableCaptures.json', {
-    items: [{ imagePath: 'one.png', title: 'First draft', dateCreated: sec, url }],
+    items: [
+      {
+        imagePath: 'file:///Old%20Mac/Captures/one.png',
+        title: 'First draft',
+        dateCreated: sec,
+        sourceURL: url,
+        captureLayoutInfo: {
+          webContentSize: [1280, 720],
+          webContentOffset: [0, 441],
+          frameRelativeToViewport: [
+            [20, 80],
+            [144, 144],
+          ],
+        },
+      },
+    ],
   })
   write('Captures/one.png', pixel)
   write('StorableDeveloperModeState.json', {

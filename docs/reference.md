@@ -2270,3 +2270,9 @@ The [playback and call observations](https://github.com/crabrowser/cra/blob/main
 [Dia’s import guide](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) describes continued GitHub updates. In Arc 1.178.2 the saved AutomaticLiveFolderData has a filter with a GitHub case and a separate set of hidden item identifiers. The filter holds repository records with an owner, name and provider. A hidden item can identify a URL or a placeholder.
 
 The switch recognizes GitHub repository names and canonical pull request links. Placeholders, other hosts, provider settings, user information and URL parameters stay out of these filters. Reconnect a folder with a manually pinned page. Hiding or restoring a review should keep that page intact and leave the public query unchanged.
+
+### 0.47.0 · Capture ownership and crop details
+
+The 1.178.2 Capture record includes imagePath, sourceURL, title, dateCreated, captureType and captureLayoutInfo. The last field records the web content size, scroll offset and capture frame relative to the viewport. The record has no Profile field. Keep explicit ownership from older formats. Only images without an owner follow the destination selected on the review screen.
+
+Check both named coordinates and Swift’s paired coordinates. A frame outside the viewport should leave a still image. Decode the PNG at switch time, use an independent filename and compare decoded pixels after restart. A file URL points to a filename in the selected Captures folder. Its original path can refer to an entirely different Mac.

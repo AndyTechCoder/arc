@@ -469,6 +469,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     files.problem('Some Command Bar entries did not match a Profile and were left out.')
   const shared: SwitchCounts = {
     ...(sharedBoosts.length && { boosts: sharedBoosts.length }),
+    media: captures.filter((item) => !item.data.profileId).length,
     archive: 0,
     routes: routes?.entries.length ?? 0,
     layout: layout.count ? 1 : 0,

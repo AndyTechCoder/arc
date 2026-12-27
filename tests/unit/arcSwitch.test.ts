@@ -32,6 +32,7 @@ import {
   multipleLayouts,
   contentLayouts,
   writeArcFolder,
+  pixel,
   url,
   arcAddon,
 } from '../arcSwitch'
@@ -298,7 +299,8 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(p.counts.downloads, 1)
   assert.equal(p.counts.boosts, 1)
   assert.equal(p.counts.commands, 1)
-  assert.equal(p.counts.media, 1)
+  assert.equal(p.counts.media, 0)
+  assert.equal(plan.preview.counts.media, 1)
   assert.equal(q.counts.extensions, 2)
   assert.deepEqual(
     plan.preview.archiveGroups.map((g) => [g.label, g.count]),
@@ -2588,4 +2590,105 @@ test('folder preview reads the global Spaces, Profiles and Favorites even when L
     }))
   assert.deepEqual(profiles(read()), profiles(plan))
   assert.equal(readFileSync(file, 'utf8'), bytes)
+})
+
+test('unassigned Captures use a reviewed destination, never another selected Profile by accident', (t) => {
+  const { plan, choice, hash, before } = fixture(t)
+  const [home, studio] = choice.profiles
+  const arrange = (patch: Partial<SwitchChoice>) =>
+    prepareSwitch(plan, { ...choice, categories: ['media'], archiveTargets: undefined, ...patch })
+  const shared = arrange({})
+  assert.equal(shared.data.media[0].profileId, home)
+  assert.equal(shared.data.media[0].url, url)
+  assert.deepEqual(shared.data.media[0].layout, {
+    viewport: { width: 1280, height: 720 },
+    scroll: { x: 0, y: 441 },
+    rect: { x: 20, y: 80, width: 144, height: 144 },
+  })
+  assert.equal(shared.report.counts.media, 1)
+  assert.equal(shared.report.profiles[0].counts.media, 1)
+  assert.equal(arrange({ profiles: [studio] }).data.media.length, 0)
+  assert.equal(arrange({ captureTarget: null }).data.media.length, 0)
+  const custom = arrange({ captureTarget: studio, profiles: [studio] })
+  assert.equal(custom.data.media[0].profileId, studio)
+  assert.equal(custom.report.profiles[0].counts.media, 1)
+  assert.equal(custom.report.counts.media, 1)
+  assert.equal(plan.captures[0].data.profileId, undefined)
+  assert.throws(() => arrange({ profiles: [studio], captureTarget: home }), /selected Profile/)
+  assert.throws(() => arrange({ captureTarget: 'unknown' }), /selected Profile/)
+  assert.deepEqual(before, hash())
+})
+
+test('Capture assignments respect explicit owners and never follow a path or fetch a source URL', (t) => {
+  const { root, read, hash } = fixture(t)
+  for (const name of ['two words', 'three', 'four', 'five', 'six'])
+    writeFileSync(join(root, 'Captures', name + '.png'), pixel)
+  const layout = {
+    webContentSize: { width: 900, height: 600 },
+    webContentOffset: { x: 3, y: 9 },
+    frameRelativeToViewport: { origin: { x: 1, y: 5 }, size: { width: 6, height: 6 } },
+  }
+  writeFileSync(
+    join(root, 'StorableCaptures.json'),
+    JSON.stringify({
+      items: [
+        {
+          imagePath: 'file:///Volumes/Missing/two%20words.png',
+          title: 'Plain URL',
+          profileID: 'Default',
+          url,
+          captureLayoutInfo: layout,
+        },
+        {
+          imagePath: 'three.png',
+          profileID: 'Profile 2',
+          title: 'Wrong frame',
+          pageURL: url,
+          captureLayoutInfo: {
+            ...layout,
+            frameRelativeToViewport: [
+              [1, 0],
+              [900, 63],
+            ],
+          },
+        },
+        { imagePath: 'four.png', profileID: 'Profile 88', sourceURL: url, title: 'Unknown Profile' },
+        {
+          imagePath: 'five.png',
+          sourceURL: 'https://test:private@journal.example/',
+          captureLayoutInfo: layout,
+          title: 'No URL',
+        },
+        { imagePath: 'file:///outside/..%2Fsix.png', sourceURL: url, title: 'Invalid path' },
+      ],
+    }),
+  )
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.profiles
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['media'],
+    reopen: false,
+    captureTarget: studio.id,
+  }
+  const { data, report } = prepareSwitch(plan, choice)
+  assert.equal(report.profiles[0].counts.media, 1)
+  assert.equal(report.profiles[1].counts.media, 4)
+  assert.equal(report.counts.media, 5)
+  assert.equal(data.media.find((i) => i.name === 'Plain URL')?.layout?.scroll.y, 9)
+  assert.equal(data.media.find((i) => i.name === 'Plain URL')?.profileId, home.id)
+  assert.equal(data.media.find((i) => i.name === 'Wrong frame')?.layout, undefined)
+  assert.equal(data.media.find((i) => i.name === 'Wrong frame')?.url, url)
+  assert.equal(data.media.find((i) => i.name === 'No URL')?.url, '')
+  assert.equal(data.media.find((i) => i.name === 'No URL')?.layout, undefined)
+  assert.doesNotMatch(JSON.stringify(data.media), /Unknown Profile|Invalid path|private|Volumes|outside/)
+  assert.deepEqual(
+    prepareSwitch(plan, { ...choice, profiles: [studio.id], captureTarget: null }).data.media.map(
+      (i) => i.name,
+    ),
+    ['Wrong frame'],
+  )
+  assert.deepEqual(before, hash())
 })

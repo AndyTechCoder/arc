@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { validLayout, type CaptureLayout } from '../../shared/capture'
 import { list, dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { hostOf, webURL } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
@@ -173,7 +174,10 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
   return { boosts, sharedBoosts }
 }
 
-export type Capture = { data: MediaItem; bytes: Uint8Array }
+export type Capture = {
+  data: Omit<MediaItem, 'profileId'> & { profileId?: string }
+  bytes: Uint8Array
+}
 export function localPNG(bytes: Uint8Array) {
   if (bytes.length < 33 || bytes.length > 20 * MB) return false
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -187,6 +191,46 @@ export function localPNG(bytes: Uint8Array) {
     w <= 16384 &&
     h <= 32768
   )
+}
+
+// Codable geometry can be a pair, or an object with named fields.
+// Keep only a complete, bounded viewport. The bitmap itself is always
+// usable even when the original page cannot be reconstructed.
+function readCaptureLayout(value: unknown): CaptureLayout | undefined {
+  const info = dict(unwrap(value))
+  function pair(raw: unknown, size = false) {
+    const source = unwrap(raw)
+    const item = dict(source)
+    const [x, y] = Array.isArray(source) ? source : size ? [item.width, item.height] : [item.x, item.y]
+    return typeof x === 'number' && typeof y === 'number' ? [x, y] : undefined
+  }
+  const view = pair(info.webContentSize, true)
+  const scroll = pair(info.webContentOffset)
+  const raw = unwrap(info.frameRelativeToViewport)
+  const frame = dict(raw)
+  const origin = pair(list(raw)[0] ?? frame.origin ?? raw)
+  const size = pair(list(raw)[1] ?? frame.size ?? raw, true)
+  if (!view || !scroll || !origin || !size) return
+  const layout = {
+    viewport: { width: view[0], height: view[1] },
+    scroll: { x: scroll[0], y: scroll[1] },
+    rect: { x: origin[0], y: origin[1], width: size[0], height: size[1] },
+  }
+  return validLayout(layout) ? layout : undefined
+}
+
+// URLs in backups can still name the old Mac. Use only a single
+// filename from that URL, always under the chosen Captures directory.
+function captureFilename(item: Dict) {
+  const raw = string(unwrap(item.imagePath ?? item.fileName ?? item.path))
+  if (!raw) return string(unwrap(item.id)) + '.png'
+  if (!/^file:/i.test(raw)) return basename(raw)
+  const name = basename(URL.parse(raw)?.pathname ?? '')
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
+  }
 }
 
 export function readCaptures(files: SourceFolder, profiles: Map<string, string>) {
@@ -203,11 +247,14 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
       size >= 128 * MB
     )
       return
-    const profileId = match(profiles, record)
-    if (!profileId) return
+    const owner = record.profile ?? record.profileID ?? record.directoryBasename
+    const profileId = owner == null ? undefined : match(profiles, record)
+    if (owner != null && !profileId) return
     const bytes = files.optional('Capture', () => files.bytes(['Captures', name], 20 * MB))
     if (!bytes || !localPNG(bytes) || size + bytes.length > 128 * MB) return
-    const url = webURL(string(record.url ?? record.pageURL))?.href
+    const source = string(unwrap(record.sourceURL ?? record.url ?? record.pageURL))
+    const url = source.length <= 4096 ? webURL(source)?.href : undefined
+    const layout = url && readCaptureLayout(record.captureLayoutInfo)
     size += bytes.length
     taken.add(name)
     output.push({
@@ -216,6 +263,7 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
         id: uid(),
         name: label(record.title ?? record.name, 200) || label(name.slice(0, -4), 200) || 'Arc Capture',
         url: url && url.length <= 4096 ? url : '',
+        ...(layout && { layout }),
         created: arcMillis(record.dateCreated ?? record.createdAt ?? record.capturedAt) || Date.now(),
         profileId,
       },
@@ -224,14 +272,12 @@ export function readCaptures(files: SourceFolder, profiles: Map<string, string>)
   const claimed = new Set<string>()
   for (const source of rows.slice(0, 10000)) {
     const item = dict(unwrap(source.capture ?? source))
-    const file = basename(
-      string(item.imagePath ?? item.fileName ?? item.path) || string(item.id) + '.png',
-    )
+    const file = captureFilename(item)
     claimed.add(file)
     attach(file, item)
   }
-  // Some backups keep only the local capture folder. Files lacking a
-  // Profile go to the default Profile, never to an unrelated work Profile.
+  // Some backups keep only the local capture folder. Include unclaimed
+  // images in the group that needs a destination in the review.
   const names = files.optional('Capture folder', () => files.filenames(['Captures'])) ?? []
   for (const name of names) if (!claimed.has(name) && /\.png$/i.test(name)) attach(name, {})
   const count = new Set([...claimed, ...names.filter((n) => /\.png$/i.test(n))]).size - taken.size

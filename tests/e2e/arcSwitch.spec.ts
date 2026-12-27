@@ -2329,3 +2329,82 @@ test('Switch narrows multiple imported ad blockers without changing other packag
     ),
   ).toEqual([])
 })
+
+test('unassigned Captures follow the reviewed Profile through switch and restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const source = await readFile(join(root, 'Captures', 'one.png'))
+  const metadata = await readFile(join(root, 'StorableCaptures.json'))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const selector = dialog.getByLabel('Profile for Captures')
+  const selected = selector.locator('option:checked')
+  await expect(selected).toHaveText('Home · Default')
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Home/ }).uncheck()
+  await button(d, 'Continue').click()
+  await expect(selected).toHaveText('Leave out')
+  await selector.selectOption({ label: 'Studio · Profile 2' })
+  await button(d, 'Back').click()
+  await dialog.getByRole('checkbox', { name: /Home/ }).check()
+  await button(d, 'Continue').click()
+  await expect(selected).toHaveText('Studio · Profile 2')
+  await selector.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-captures.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const data = await d.snapshot()
+  const target = data.profiles.find((pr) => pr.name === 'Studio')!
+  expect(data.media).toHaveLength(1)
+  expect(data.media[0]).toMatchObject({
+    profileId: target.id,
+    name: 'First draft',
+    url: 'https://journal.example/',
+    layout: { scroll: { x: 0, y: 441 } },
+  })
+  // The switch decodes and writes a new PNG. Compare its visible pixels
+  // and ensure the source bytes are untouched.
+  const input = join(root, 'Captures', 'one.png')
+  const output = join(d.profile, 'Captures', data.media[0].id + '.png')
+  expect(await readFile(input)).toEqual(source)
+  expect(
+    await d.app.evaluate(
+      ({ nativeImage }, { input, output }) => {
+        const original = nativeImage.createFromPath(input)
+        const saved = nativeImage.createFromPath(output)
+        return !original.isEmpty() && saved.toBitmap().equals(original.toBitmap())
+      },
+      { input, output },
+    ),
+  ).toBe(true)
+  expect(await readFile(join(root, 'StorableCaptures.json'))).toEqual(metadata)
+  const library = p.getByRole('button', { name: 'Library', exact: true })
+  const captures = p.locator('.capture-tile[data-source="captures"]')
+  const show = async (name: string) => {
+    await p.getByRole('button', { name: 'Switch to ' + name, exact: true }).click()
+    await library.click()
+    await p.locator('.library-rail').getByRole('button', { name: 'Media', exact: true }).click()
+  }
+  await show('Fieldwork')
+  await expect(p.getByRole('button', { name: 'Show Media', exact: true })).toBeVisible()
+  await expect(captures).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await show('Client work')
+  await expect(captures).toHaveCount(1)
+  await expect(captures).toHaveAccessibleName('First draft')
+  await p.getByRole('button', { name: 'Dismiss Media introduction' }).click()
+  await expect(captures).toBeInViewport()
+  await expect
+    .poll(() => captures.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0)
+})
