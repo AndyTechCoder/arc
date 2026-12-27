@@ -657,6 +657,7 @@ export function openURL(
       if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
       addedId = added.id
       if (options.background) {
+        s.pendingTabs = [added.id, ...s.pendingTabs].slice(0, 80)
         if (!s.layout.sidebarHidden && s.spaceId === target.id && dest.zone !== 'favorites')
           s.sidebarReveal = { spaceId: target.id, id: added.id }
         wake(s, created, target.profileId)
@@ -1243,7 +1244,7 @@ function closeConfirmed(
         if (next) selectTab(s.data, next, spaceId)
       }
       s.mru = s.mru.filter((id) => !affected.has(id))
-      if (s.unopenedCopies.length) s.unopenedCopies = s.unopenedCopies.filter((id) => !affected.has(id))
+      if (s.pendingTabs.length) s.pendingTabs = s.pendingTabs.filter((id) => !affected.has(id))
     },
   )
   if (clearing && ids.some((id) => get().data.items[id])) return false

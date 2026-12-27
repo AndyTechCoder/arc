@@ -232,8 +232,8 @@ export function duplicateItems(ids: ID[]) {
       )
       if (copy) copies.set(id, copy)
     }
-    const pinned = [...copies.values()].filter((id) => tabById(s.data, id)?.sleeping)
-    if (pinned.length) s.unopenedCopies = [...pinned, ...s.unopenedCopies].slice(0, 5)
+    const tabs = [...copies.values()].filter((id) => tabById(s.data, id))
+    if (tabs.length) s.pendingTabs = [...tabs, ...s.pendingTabs].slice(0, 80)
     // Duplicating a sidebar item must not change which page owns focus.
     hidePanel(s)
   })
@@ -415,11 +415,12 @@ export function escape() {
 }
 
 export function switcher(direction: number) {
-  const { panel, data, mru, options, unopenedCopies } = get()
+  const state = get()
+  const { panel, data, options } = state
   if (options.mode === 'little' || options.mode === 'settings') return
   const { tab } = current()
   const previous = panel?.kind === 'switcher' ? panel : undefined
-  const ids = previous?.ids ?? recentTabs(data, tab?.id, mru, unopenedCopies)
+  const ids = previous?.ids ?? recentTabs(data, tab?.id, state)
   if (!ids.length || (!previous && ids.length === 1 && tab)) return
   const index = switcherIndex(ids.length, direction, previous?.keyIndex ?? (tab ? 0 : undefined))
   const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts)

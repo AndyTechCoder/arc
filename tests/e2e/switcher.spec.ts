@@ -126,6 +126,66 @@ test('a split has one thumbnail and two icons, and closing a switcher card keeps
   expect((await d.snapshot()).archive[0].tab.pages[0].title).toBe('Around Rome')
 })
 
+test('a fresh launch keeps the sidebar and limits Control-Tab to this session', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const space = (await d.snapshot()).spaces[0]
+  const [gardens, hotel] = space.today
+  await d.restart()
+  await d.ready('Italian Gardens')
+  const p = d.page
+  expect((await d.snapshot()).spaces[0].today).toEqual(space.today)
+  const shown = p.getByRole('listbox', { name: 'Recent Tabs' })
+  await p.keyboard.down('Control')
+  await d.guestKey('Tab', ['control'])
+  // Hold through the switcher's opening delay.
+  await p.waitForTimeout(330)
+  await expect(shown).toHaveCount(0)
+  await p.keyboard.up('Control')
+  await expect(p.locator('.side-row.current')).toHaveAttribute('data-item', gardens)
+  await p
+    .locator('.side-row[data-item="' + hotel + '"]')
+    .first()
+    .click()
+  await d.ready('Hotel de Russie')
+  await pressControlTab(d)
+  await expect(shown.getByRole('option')).toHaveText(['Hotel de Russie', 'Italian Gardens'])
+  await p.keyboard.up('Control')
+  await d.ready('Italian Gardens')
+  await pressControlTab(d)
+  await expect(shown.locator('.picked')).toHaveAccessibleName('Hotel de Russie')
+  await p.keyboard.up('Control')
+  await d.ready('Hotel de Russie')
+})
+
+test('a background link is the next Control-Tab card before its first visit', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const space = (await d.snapshot()).spaces[0]
+  await d.guestClick('#link', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(2)
+  const [opener, child] = (await d.snapshot()).spaces[0].today
+  expect(opener).toBe(space.activeId)
+  await pressControlTab(d)
+  const panel = d.page.locator('.switcher')
+  await expect(panel.locator('.picked')).toHaveAttribute('id', 'recent-1')
+  await d.page.keyboard.up('Control')
+  await d.ready('Italian Gardens')
+  expect((await d.snapshot()).spaces[0].activeId).toBe(child)
+  await pressControlTab(d)
+  await expect(panel.locator('.picked')).toHaveAccessibleName('Hotel de Russie')
+  await d.page.keyboard.up('Control')
+  await d.ready('Hotel de Russie')
+})
+
 test('a quick Control-Tab switches without flashing the panel', async ({ desktop: d }) => {
   await d.skip()
   const p = d.page
@@ -211,6 +271,16 @@ test('two Recent Tabs use the neutral Space palette and preserve the screenshot 
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
+  await p
+    .locator('.side-row[data-item="' + first.id + '"]')
+    .first()
+    .click()
+  await d.ready('Italian Gardens')
+  await p
+    .locator('.side-row[data-item="' + active.id + '"]')
+    .first()
+    .click()
+  await d.ready('Hotel de Russie')
   await p.mouse.move(22, 540)
   // The viewport is taller than the card. Only the bottom band should be
   // cropped. Centering the image vertically would cut off both bands.
@@ -358,6 +428,12 @@ test('closing a highlighted card slides only later contents and admits the sixth
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
   const p = d.page
+  await d.ready('Hotel de Russie')
+  for (const id of data.spaces[0].today.slice().reverse()) {
+    const row = p.locator('.side-row[data-item="' + id + '"]').first()
+    await row.click()
+    await expect(row).toHaveClass(/current/)
+  }
   await d.ready('Hotel de Russie')
   await p.mouse.move(28, 544)
   await pressControlTab(d)

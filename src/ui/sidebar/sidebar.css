@@ -242,6 +242,47 @@
   font-weight: 590;
   letter-spacing: -0.012em;
 }
+/* The host and Search hint share a baseline. Slide just the label, so
+   the Edit URL hit area and the Copy / Site controls never move. */
+.sidebar .address button.address-body {
+  position: relative;
+}
+.sidebar .address.empty button.address-body {
+  padding-left: 13px;
+}
+.sidebar .address button.address-body > span {
+  translate: 0;
+  transition: translate 120ms ease-out;
+}
+.sidebar .address.empty button.address-body > span {
+  translate: 21px;
+  max-width: calc(100% - 21px);
+}
+.sidebar .address button.address-body > svg {
+  position: absolute;
+  left: 10.5px;
+  top: 11px;
+  color: rgb(var(--rgb) / 0.38);
+  pointer-events: none;
+  translate: -24.5px;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    translate 67ms ease-out,
+    opacity 67ms ease-in,
+    visibility 0s 67ms;
+}
+.sidebar .address.empty button.address-body > svg {
+  translate: 0;
+  visibility: visible;
+  opacity: 1;
+  transition:
+    translate 108ms ease-out,
+    opacity 90ms ease-out;
+}
+.sidebar .address-warning + button.address-body > :is(svg, span) {
+  transition: none;
+}
 .sidebar-search input {
   font: inherit;
   letter-spacing: inherit;
