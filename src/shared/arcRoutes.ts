@@ -1,6 +1,7 @@
 import { dict, list, string, type Dict } from './arcFormat'
 import type { ID, Route, Space, Workspace } from './types'
 import { uid } from './workspace'
+import { activityDirectory } from './arcProfile'
 
 // StorableLinkRouting.json stores Space UUIDs, not Space names. This is
 // provenance only. Never accept one of those values as a local destination.
@@ -10,7 +11,11 @@ export function originalSpace(value: unknown) {
   return undefined
 }
 
-type Destination = 'little' | 'current' | { space: string; inLittleArc?: true }
+type Destination =
+  | 'little'
+  | 'current'
+  | { space: string; inLittleArc?: true }
+  | { directory: string; inLittleArc?: true }
 type RouteEntry = {
   target: Destination
 } & ({ match: 'default' } | { match: 'contains' | 'equals'; pattern: string })
@@ -29,6 +34,18 @@ function empty(value: unknown) {
   return value && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length
 }
 
+// ADKModels.Profile is also used in the sidebar. A direct route must
+// name exactly one case. Ignore the machine ID without storing it.
+function profileDirectory(value: unknown) {
+  if (only(value, 'default') && dict(value).default === true) return 'Default'
+  if (!only(value, 'custom')) return
+  const custom = dict(value).custom
+  const id = dict(only(custom, '_0') ? dict(custom)._0 : custom)
+  if (Object.keys(id).some((key) => key !== 'directoryBasename' && key !== 'machineID')) return
+  if (Object.hasOwn(id, 'machineID') && typeof id.machineID !== 'string') return
+  return activityDirectory(value)
+}
+
 function destination(value: unknown): Destination | undefined {
   const kind = only(value, 'space') ? 'space' : only(value, 'littleArc') ? 'littleArc' : undefined
   if (!kind) return
@@ -37,8 +54,12 @@ function destination(value: unknown): Destination | undefined {
   const location = dict(dict(payload)._0)
   if (only(location, 'mostRecent') && empty(location.mostRecent))
     return kind === 'littleArc' ? 'little' : 'current'
-  // Both cases can point at a Space. For littleArc the inner Space
-  // chooses a Profile. A direct Profile payload remains a different case.
+  if (only(location, 'profile') && only(location.profile, '_0')) {
+    const directory = profileDirectory(dict(location.profile)._0)
+    if (directory) return kind === 'littleArc' ? { directory, inLittleArc: true } : { directory }
+    return
+  }
+  // With littleArc the inner Space supplies its Profile.
   if (!only(location, 'space') || !only(location.space, '_0')) return
   const space = originalSpace(dict(location.space)._0)
   if (space) return kind === 'littleArc' ? { space, inLittleArc: true } : { space }
@@ -82,31 +103,59 @@ export function readArcRoutes(data: Dict): RoutePlan {
   return { source: 'Arc routes', entries, skipped }
 }
 
-// Only the import and Settings pickers use this string. The stored route
-// keeps a normal Space ID for deletion, merging, sync and sidebar recovery.
-export function routeChoice(target: ID, inLittleArc?: boolean) {
+// Only pickers use these strings. The stored rule keeps a local ID
+// so a Space move cannot accidentally redirect a direct Profile rule.
+export function routeChoice(target: ID, inLittleArc?: boolean, profileId?: ID) {
+  if (profileId) return (target === 'little' ? 'little-profile:' : 'profile:') + profileId
   return inLittleArc ? 'little:' + target : target
 }
 
-export function routeTarget(choice: string): Pick<Route, 'target' | 'inLittleArc'> {
+export function routeTarget(choice: string): Pick<Route, 'target' | 'inLittleArc' | 'profileId'> {
+  if (choice.startsWith('little-profile:')) return { target: 'little', profileId: choice.slice(15) }
+  if (choice.startsWith('profile:')) return { target: 'current', profileId: choice.slice(8) }
   return choice.startsWith('little:')
     ? { target: choice.slice(7), inLittleArc: true }
     : { target: choice }
 }
 
+export function profileRouteOptions(profiles: Workspace['profiles'], spaces: Space[], little: boolean) {
+  const owners = new Set(spaces.map((s) => s.profileId))
+  const names = new Map<string, number>()
+  for (const { name } of profiles) names.set(name, (names.get(name) ?? 0) + 1)
+  return profiles.map(({ id, name }, index) => ({
+    value: routeChoice(little ? 'little' : 'current', false, id),
+    label:
+      (little ? 'Little Arc · ' : 'Profile · ') +
+      name +
+      (names.get(name)! > 1 ? ' (' + (index + 1) + ')' : ''),
+    disabled: !little && !owners.has(id),
+  }))
+}
+
 export function defaultRoute(settings: Workspace['settings']) {
+  if (settings.defaultRouteProfile)
+    return routeChoice(settings.littleArc ? 'little' : 'current', false, settings.defaultRouteProfile)
   if (!settings.littleArc) return settings.defaultSpace ?? 'current'
   return settings.defaultLittleSpace ? routeChoice(settings.defaultLittleSpace, true) : 'little'
 }
 
 export function setDefaultRoute(settings: Workspace['settings'], choice: string) {
-  const { target, inLittleArc } = routeTarget(choice)
+  const { target, inLittleArc, profileId } = routeTarget(choice)
+  settings.defaultRouteProfile = profileId
   settings.littleArc = !!inLittleArc || target === 'little'
   settings.defaultSpace = settings.littleArc || target === 'current' ? undefined : target
   settings.defaultLittleSpace = inLittleArc ? target : undefined
 }
 
-export function suggestRoutes(plan: RoutePlan, spaces: Space[]) {
+export function suggestRoutes(
+  plan: RoutePlan,
+  spaces: Space[],
+  imported: { id: ID; directory: string }[] = [],
+) {
+  // A standalone file has no trusted link to local Profiles. Only the
+  // switch can supply the fresh identities from the same source folder.
+  const profiles = new Map<string, ID>()
+  for (const { id, directory } of imported) profiles.set(directory, profiles.has(directory) ? '' : id)
   const matches = new Map<string, ID>()
   for (const space of spaces) {
     const original = space.arcSpaceId
@@ -114,6 +163,11 @@ export function suggestRoutes(plan: RoutePlan, spaces: Space[]) {
   }
   return plan.entries.map(({ target }) => {
     if (typeof target === 'string') return target
+    if ('directory' in target) {
+      const profile = profiles.get(target.directory)
+      if (!profile || (!target.inLittleArc && !spaces.some((s) => s.profileId === profile))) return ''
+      return routeChoice(target.inLittleArc ? 'little' : 'current', false, profile)
+    }
     const id = matches.get(target.space)
     return id ? routeChoice(id, target.inLittleArc) : ''
   })
@@ -124,8 +178,10 @@ export function suggestRoutes(plan: RoutePlan, spaces: Space[]) {
 // all other local rules in their existing relative order.
 export function importRoutes(data: Workspace, plan: RoutePlan, choices: string[]) {
   const spaceIds = new Set(data.spaces.map((s) => s.id))
-  const key = ({ match, pattern, target, inLittleArc }: Omit<Route, 'id'>) =>
-    JSON.stringify([match, pattern, target, !!inLittleArc])
+  const profileIds = new Set(data.profiles.map((p) => p.id))
+  const owners = new Set(data.spaces.map((s) => s.profileId))
+  const key = ({ match, pattern, target, inLittleArc, profileId }: Omit<Route, 'id'>) =>
+    JSON.stringify([match, pattern, target, !!inLittleArc, profileId])
   const saved = new Map(data.settings.routes.map((r) => [key(r), r]))
   const first = new Map<string, Route>()
   let fallback: string | undefined
@@ -133,7 +189,13 @@ export function importRoutes(data: Workspace, plan: RoutePlan, choices: string[]
     const target = choices[i]
     if (!target) continue
     const destination = routeTarget(target)
-    if (target !== 'little' && target !== 'current' && !spaceIds.has(destination.target))
+    if (destination.profileId !== undefined) {
+      if (
+        !profileIds.has(destination.profileId) ||
+        (destination.target === 'current' && !owners.has(destination.profileId))
+      )
+        throw Error('A chosen Profile is no longer available. Review the destinations.')
+    } else if (target !== 'little' && target !== 'current' && !spaceIds.has(destination.target))
       throw Error('A chosen Space is no longer available. Review the destinations.')
     if (item.match === 'default') {
       fallback = target

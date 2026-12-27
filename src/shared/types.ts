@@ -284,6 +284,8 @@ export interface Route {
   target: ID | 'little' | 'current'
   // When set, target names the Space whose Profile Little Arc should use.
   inLittleArc?: true
+  // Direct Arc Profile destinations use 'current' or 'little', independently of Space ownership.
+  profileId?: ID
 }
 
 export interface Preferences {
@@ -326,6 +328,7 @@ export interface Preferences {
   priorities: Record<string, 'web' | 'both' | 'browser'>
   defaultSpace?: ID
   defaultLittleSpace?: ID
+  defaultRouteProfile?: ID
   littleArchiveHours: number
   captureHintSeen: boolean
   portrait: { mode: 'site' | 'color' | 'theme' | 'wallpaper'; value: number; watermark: boolean }

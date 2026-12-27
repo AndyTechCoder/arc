@@ -194,7 +194,8 @@ function external(url: string) {
   }
   if (mail) return receiveEmail(mainBrowser(), mail)
   const data = workspace.data
-  const destination = linkDestination(data, url, true)
+  const recent = recentBrowser()?.state.spaceId ?? data.lastSpaceId
+  const destination = linkDestination(data, url, true, recent)
   if (!destination) {
     send(
       mainBrowser(),
@@ -205,7 +206,6 @@ function external(url: string) {
   }
   const route = destination.target
   if (route === 'little') {
-    const recent = recentBrowser()?.state.spaceId ?? data.lastSpaceId
     const saved = destination.profileId ?? library.profileForLink(url)
     const preferred = data.profiles.find((p) => p.id === saved)
     const space = littleSpace(data, recent, preferred?.id)

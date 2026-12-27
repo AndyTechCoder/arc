@@ -1,5 +1,11 @@
 import { archivePeriod } from '../../shared/workspace'
-import { defaultRoute, routeChoice, routeTarget, setDefaultRoute } from '../../shared/arcRoutes'
+import {
+  defaultRoute,
+  profileRouteOptions,
+  routeChoice,
+  routeTarget,
+  setDefaultRoute,
+} from '../../shared/arcRoutes'
 import { littleShortcut, shortcutText } from '../../shared/commands'
 import { textIcon } from '../../shared/symbols'
 import { useState, useLayoutEffect, useRef } from 'react'
@@ -27,6 +33,8 @@ function Destination({
   choose: (v: string) => void
 }) {
   const spaces = useUI((s) => s.data.spaces)
+  const profiles = useUI((s) => s.data.profiles)
+  const binding = routeTarget(value)
   return (
     <Choice label={label} value={value} onChange={choose}>
       <optgroup label="Open in Space">
@@ -38,7 +46,16 @@ function Destination({
         ))}
       </optgroup>
       <option value="little">Little Arc</option>
-      {routeTarget(value).inLittleArc && (
+      {binding.profileId && (
+        <optgroup label={binding.target === 'little' ? 'Little Arc with Profile' : 'Open in Profile'}>
+          {profileRouteOptions(profiles, spaces, binding.target === 'little').map((option) => (
+            <option value={option.value} key={option.value} disabled={option.disabled}>
+              {option.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {binding.inLittleArc && (
         <optgroup label="Little Arc using the Profile in">
           {spaces.map((space) => (
             <option value={routeChoice(space.id, true)} key={space.id}>
@@ -164,8 +181,10 @@ function AirTrafficControl() {
               </span>
               <Destination
                 label="Open in"
-                value={routeChoice(rule.target, rule.inLittleArc)}
-                choose={(v) => change(rule.id, { inLittleArc: undefined, ...routeTarget(v) })}
+                value={routeChoice(rule.target, rule.inLittleArc, rule.profileId)}
+                choose={(v) =>
+                  change(rule.id, { inLittleArc: undefined, profileId: undefined, ...routeTarget(v) })
+                }
               />
             </div>
           </div>

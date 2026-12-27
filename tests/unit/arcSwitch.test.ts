@@ -16,7 +16,7 @@ import {
   existsSync,
 } from 'node:fs'
 import { linkDestination, navigateTo } from '../../src/shared/urls'
-import { named, otherId, rule } from '../arcRoutes'
+import { named, otherId, rule, profileDestination } from '../arcRoutes'
 import { fileAddress } from '../../src/shared/localFile'
 import {
   attachEasels,
@@ -28,6 +28,8 @@ import { readCollection } from '../../src/shared/easelArchive'
 import { decodePreferences, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
   arcMarkdown,
+  business,
+  original,
   addLocalFileLinks,
   addCalendarFixture,
   addWebsiteIcons,
@@ -633,6 +635,51 @@ test('the switch resolves Little Arc’s scoped default and rules only through s
   const only = run([0])
   assert.equal(only.count, 0)
   assert.equal(only.data.settings.defaultLittleSpace, undefined)
+  assert.equal(linkDestination(only.data, 'https://studio.test'), undefined)
+})
+
+test('the switch resolves direct route Profiles only within its own selection', (t) => {
+  const { root, read, choice } = fixture(t)
+  writeFileSync(
+    join(root, 'StorableLinkRouting.json'),
+    JSON.stringify({
+      version: 1,
+      rules: [
+        rule('studio.test', profileDestination(business)),
+        rule('preview.test', profileDestination(business, true)),
+        rule('personal.test', profileDestination(original)),
+      ],
+      defaultDestination: profileDestination(business, true),
+    }),
+  )
+  const plan = read()
+  const run = (selected: number[]) => {
+    const bundle = prepareSwitch(plan, {
+      ...choice,
+      ticket: plan.preview.ticket,
+      profiles: selected.map((i) => plan.profiles[i].id),
+      archiveTargets: undefined,
+    })
+    const before = createWorkspace()
+    before.profiles[0].name = 'Profile 2'
+    before.onboarded = true
+    const data = combine(before, bundle)
+    return { data, report: bundle.report }
+  }
+  const { data, report } = run([0, 1])
+  const profileId = plan.profiles[1].id
+  assert.equal(report.counts.routes, 4)
+  assert.deepEqual(linkDestination(data, 'https://studio.test'), {
+    target: data.spaces.find((s) => s.profileId === profileId)!.id,
+  })
+  assert.deepEqual(linkDestination(data, 'https://preview.test'), { target: 'little', profileId })
+  assert.deepEqual(linkDestination(data, 'https://other.test', true), { target: 'little', profileId })
+  assert.equal(data.settings.routes[2].profileId, plan.profiles[0].id)
+  const only = run([0])
+  assert.equal(only.report.counts.routes, 1)
+  assert.ok(only.report.skipped.includes('3 routes had no selected destination.'))
+  assert.equal(only.data.settings.defaultRouteProfile, undefined)
+  assert.equal(linkDestination(only.data, 'https://preview.test'), undefined)
   assert.equal(linkDestination(only.data, 'https://studio.test'), undefined)
 })
 

@@ -22,3 +22,7 @@ export const routing = (url = 'https://review.example.org/') => ({
   ],
   defaultDestination: named(projectId),
 })
+export function profileDestination(profile: unknown, little = false) {
+  const entry = { _0: { profile: { _0: profile } } }
+  return little ? { littleArc: entry } : { space: entry }
+}
