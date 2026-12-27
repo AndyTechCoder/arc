@@ -3498,3 +3498,47 @@ test('Switch restores display, activity and MIDI blocks only for the matching Pr
   }
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
+
+test('the switched Command Bar respects a removed Site Search after restart and keeps the other Profile intact', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Web Data')
+  const before = await readFile(path)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const visit = async (space: string) => {
+    const current = p.locator('.space-name').first()
+    if ((await current.textContent()) !== space)
+      await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(current).toHaveText(space)
+    await p.keyboard.press(mod + '+t')
+    const bar = p.getByRole('dialog', { name: 'Command Bar' })
+    await expect(bar).toBeVisible()
+    return bar
+  }
+  const bar = await visit('Client work')
+  const input = bar.locator('input')
+  await input.fill('work')
+  await expect(bar.locator('.site-hint')).toContainText('Studio archive')
+  await input.fill('youtube')
+  await expect(bar.locator('.site-hint')).toHaveCount(0)
+  await input.press('Tab')
+  await expect(bar.locator('.scope')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await expect(bar).toHaveCount(0)
+  const personal = await visit('Reading')
+  await personal.locator('input').fill('youtube')
+  await expect(personal.locator('.site-hint')).toContainText('YouTube')
+  expect(await readFile(path)).toEqual(before)
+})

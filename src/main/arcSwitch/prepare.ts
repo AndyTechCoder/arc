@@ -208,6 +208,9 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     profile.id = p.id
     if (use('profile')) {
       Object.assign(profile, p.profile.changes)
+      // Arc seeds these shortcuts once. Absence from a saved list is a
+      // user decision, including the case where every site was removed.
+      if (p.tables.hasSearchList) profile.searches = []
       for (const site of p.tables.searches) {
         const entry = validateSearch(profile, {
           ...site,

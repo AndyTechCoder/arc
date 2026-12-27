@@ -175,57 +175,61 @@ export function readDownloads(path: string, profileId: string, now = Date.now(),
   )
 }
 
-export function siteSearches(path: string) {
-  return (
-    fromTables(
-      path,
-      { keywords: ['short_name', 'keyword', 'url', 'prepopulate_id'] },
-      (db, available) => {
-        // Chromium only matches explicitly activated user keywords. Old
-        // databases predate activation and have no is_active column.
-        const active = available('keywords', 'is_active')
-          ? 'CASE WHEN is_active=1 THEN 1 ELSE 0 END'
-          : '1'
-        const onlyGet = available('keywords', 'search_url_post_params')
-          ? " AND (search_url_post_params IS NULL OR search_url_post_params='')"
-          : ''
-        const entries: SiteSearch[] = []
-        const seen = new Set<string>()
-        for (const row of db
-          .prepare(
-            'SELECT ' +
-              active +
-              ' AS active,substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0' +
-              onlyGet +
-              ' LIMIT 2049',
-          )
-          .iterate()) {
-          const name = label(row.title, 80)
-          const keyword = label(row.word, 81).toLowerCase()
-          const template = shortcutTemplate(row.template, keyword)
-          if (
-            !name ||
-            !keyword ||
-            keyword.length > 80 ||
-            /\s/.test(keyword) ||
-            seen.has(keyword) ||
-            !template
-          )
-            continue
-          seen.add(keyword)
-          entries.push({
-            name,
-            keyword,
-            template,
-            id: uid(),
-            ...(row.active === 1 ? {} : { inactive: true }),
-          })
+// A missing table and a valid table with no shortcuts mean different things.
+// Only the latter should replace this Profile's default Site Search list.
+function siteSearchList(path: string, truncated?: () => void) {
+  return fromTables(
+    path,
+    { keywords: ['short_name', 'keyword', 'url', 'prepopulate_id'] },
+    (db, available) => {
+      // Chromium only matches explicitly activated user keywords. Old
+      // databases predate activation and have no is_active column.
+      const active = available('keywords', 'is_active') ? 'CASE WHEN is_active=1 THEN 1 ELSE 0 END' : '1'
+      const onlyGet = available('keywords', 'search_url_post_params')
+        ? " AND (search_url_post_params IS NULL OR search_url_post_params='')"
+        : ''
+      const entries: SiteSearch[] = []
+      const seen = new Map<string, number>()
+      let count = 0
+      for (const row of db
+        .prepare(
+          'SELECT ' +
+            active +
+            ' AS active,substr(short_name,1,80) AS title,substr(keyword,1,81) AS word,substr(url,1,4097) AS template FROM main.keywords NOT INDEXED WHERE prepopulate_id=0' +
+            onlyGet +
+            ' LIMIT 2049',
+        )
+        .iterate()) {
+        if (++count > 2048) {
+          truncated?.()
+          break
         }
-        return entries
-      },
-      { keywords: ['is_active', 'search_url_post_params'] },
-    ) ?? []
+        const name = label(row.title, 80)
+        const keyword = label(row.word, 81).toLowerCase()
+        const template = shortcutTemplate(row.template, keyword)
+        if (!name || !keyword || keyword.length > 80 || /\s/.test(keyword) || !template) continue
+        // An inactive auto-discovered row must not shadow the user's
+        // active shortcut, even when it occurs earlier in Web Data.
+        const index = seen.get(keyword)
+        if (index !== undefined && (!entries[index].inactive || row.active !== 1)) continue
+        const at = index ?? entries.length
+        seen.set(keyword, at)
+        entries[at] = {
+          name,
+          keyword,
+          template,
+          id: uid(),
+          ...(row.active === 1 ? {} : { inactive: true }),
+        }
+      }
+      return entries
+    },
+    { keywords: ['is_active', 'search_url_post_params'] },
   )
+}
+
+export function siteSearches(path: string) {
+  return siteSearchList(path) ?? []
 }
 
 export function savedIcons(
@@ -348,6 +352,11 @@ export function profileTables(
       return p ? load(p) : undefined
     })
   }
+  const searches = read('Site Search', 'Web Data', (p) =>
+    siteSearchList(p, () =>
+      files.problem(dir + ' · Site Search exceeded the 2,048 row limit. Some shortcuts were left out.'),
+    ),
+  )
   return {
     downloads: read('Download history', 'History', (p) => readDownloads(p, id, Date.now(), hints)) ?? [],
     icons:
@@ -356,6 +365,7 @@ export function profileTables(
           files.problem(dir + ' · Some website icons exceeded the local import limits.'),
         ),
       ) ?? new Map<string, string>(),
-    searches: read('Site Search', 'Web Data', siteSearches) ?? [],
+    hasSearchList: searches !== undefined,
+    searches: searches ?? [],
   }
 }

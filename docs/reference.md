@@ -2542,3 +2542,9 @@ The [Chrome windows API](https://developer.chrome.com/docs/extensions/reference/
 [Window edits](../src/main/extensionWindowFrame.ts) validate focus, attention and geometry together, preserve negative origins on secondary displays and keep the title bar on a connected screen. Changes wait for the desktop to restore a minimized, maximized or full-screen window. They require a window in the active Profile. While the window has a pending site sheet or a full-screen player, the extension receives an error.
 
 [Extension tests](../tests/e2e/extensionWindows.spec.ts) compare the reported frame with the OS window after a resize and a separate move, follow focus out to settings and back and verify the Profile boundary. The [desktop tests](../tests/e2e/windows.spec.ts) keep a draft through presentation and restore. On hosted Macs a separate control window checks whether the Dock can complete minimization.
+
+### 0.53.0 · Deleted Site Searches
+
+The [Mac keyboard measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L142) and [the removed YouTube example](https://github.com/crabrowser/cra/issues/2563) describe a one-time set of 19 active shortcuts in Chromium’s `keywords` table. A user can remove any or all of them. A fresh Profile still has the starter set. With Profile preferences selected, a valid Site Search table now supplies the full list, including inactive entries. An active entry wins over a duplicate inactive keyword. A missing file, unavailable table or unsupported schema keeps the default set. Import examines up to 2,048 candidate rows and reports truncation.
+
+The [switch tests](../tests/e2e/arcSwitch.spec.ts) restart the browser, compare the Command Bar in two Profiles and check the original database byte for byte. Choosing a custom default search provider still requires explicit review.

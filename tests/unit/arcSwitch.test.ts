@@ -3582,3 +3582,64 @@ test('Little Arc icons and page history follow both category choices and the exa
     assert.equal(home.summary.littleNavigation, undefined)
   }
 })
+
+test('Switch preserves removed, inactive and explicitly empty Site Search lists per Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'User Data/Profile 2/Web Data')
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('ALTER TABLE keywords ADD COLUMN is_active INTEGER DEFAULT 1')
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,0,?)')
+    add.run('Inactive', 'git', 'https://inactive.example/?q={searchTerms}', 0)
+    add.run('Projects', 'git', 'https://git.example/?q={searchTerms}', 1)
+    add.run('Auto', 'git', 'https://auto.example/?q={searchTerms}', 2)
+    add.run('Reddit', 'reddit.com', 'https://reddit.com/search/?q={searchTerms}', 2)
+  } finally {
+    db.close()
+  }
+  function imported(skip = false) {
+    const before = hash()
+    const plan = read()
+    const { data } = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.preview.profiles.map((p) => p.id),
+      categories: skip ? [] : ['profile'],
+      reopen: false,
+    })
+    assert.deepEqual(hash(), before)
+    return data.profiles
+  }
+  const [home, studio] = imported()
+  const youtube = (p: typeof home) => p.searches.some((s) => s.keyword === 'youtube.com')
+  assert.equal(youtube(home), true)
+  assert.deepEqual(
+    studio.searches.map((s) => [s.keyword, s.name, !!s.inactive]),
+    [
+      ['work', 'Studio archive', false],
+      ['git', 'Projects', false],
+      ['reddit.com', 'Reddit', true],
+    ],
+  )
+  assert.equal(youtube(imported(true)[1]), true)
+  const clear = new DatabaseSync(path)
+  try {
+    clear.exec('DELETE FROM keywords')
+  } finally {
+    clear.close()
+  }
+  assert.deepEqual(imported()[1].searches, [])
+  const missing = new DatabaseSync(path)
+  try {
+    missing.exec('DROP TABLE keywords')
+  } finally {
+    missing.close()
+  }
+  assert.equal(youtube(imported()[1]), true)
+  const invalid = new DatabaseSync(path)
+  try {
+    invalid.exec('CREATE TABLE keywords(unusable)')
+  } finally {
+    invalid.close()
+  }
+  assert.equal(youtube(imported()[1]), true)
+})
