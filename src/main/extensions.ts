@@ -3,6 +3,7 @@ import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
 import { bindExtensionNotifications } from './extensionNotifications'
+import { bindExtensionManagement } from './extensionManagement'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindExtensionBookmarks } from './extensionBookmarks'
@@ -101,6 +102,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   bindExtensionListeners(ses)
+  bindExtensionManagement(ses, () => disabledExtensions(ctx, profileId))
   bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()
   bindTabAccess(ses)
