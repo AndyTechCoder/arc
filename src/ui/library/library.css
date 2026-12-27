@@ -833,8 +833,6 @@
 .manager-card {
   display: flex;
   flex-direction: column;
-  background: var(--gradient);
-  color: var(--ink);
   width: 240px;
   flex: none;
   position: relative;

@@ -153,8 +153,20 @@ a {
   --tile-fill: rgb(var(--rgb)/0.045);
   --tile-hover: rgb(var(--rgb)/0.09);
 }
+.space-preview {
+  isolation: isolate;
+  background: var(--gradient);
+  color: var(--ink);
+}
+:where(.space-preview) {
+  position: relative;
+}
+.space-preview::before {
+  border-radius: inherit;
+}
 .app::before,
-.app::after {
+.app::after,
+.space-preview::before {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -165,11 +177,12 @@ a {
   background: var(--old-gradient, var(--gradient));
   opacity: 0;
 }
-.app::after {
+.app::after,
+.space-preview::before {
   background: var(--space-texture, var(--grain-image));
   filter: var(--space-texture-filter, none);
   opacity: var(--grain);
-  mix-blend-mode: multiply;
+  mix-blend-mode: var(--space-texture-blend, multiply);
 }
 .app.mac {
   background: linear-gradient(transparent, transparent);
@@ -202,9 +215,6 @@ a {
      window material. Focused Favorites have a slightly quieter fill. */
   --tile-fill: rgb(255 255 255 / 0.1);
   --active-fill: var(--tile-fill);
-}
-.app.light-ink::after {
-  mix-blend-mode: screen;
 }
 .truncate {
   overflow: hidden;

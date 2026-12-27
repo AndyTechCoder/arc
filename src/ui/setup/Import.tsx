@@ -23,8 +23,8 @@ import {
   type Panel,
 } from '../store'
 import { CheckBox, Modal } from '../common/Controls'
-import { SymbolMark } from '../common/SymbolMark'
-import { themeValues, themeList } from '../../shared/themes'
+import { SpaceSwatch } from '../spaces/SpaceSwatch'
+import { themeList } from '../../shared/themes'
 import type { ImportSpace } from '../../shared/transfer'
 import { ArchiveImport } from './ArchiveImport'
 import { ChoiceImport } from './ChoiceImport'
@@ -138,19 +138,11 @@ function preview(body: string, regular: boolean): Plan | RoutePlan | Error {
 }
 
 function SpaceLabel({ source, index }: { source: ImportSpace; index: number }) {
-  const s = useUI()
-  const appearance = s.data.settings.appearance
-  const paint = source.theme ?? themeList[(s.data.spaces.length + index) % themeList.length]
-  const theme = themeValues(paint, appearance === 'auto' ? s.dark : appearance === 'dark')
+  const count = useUI((s) => s.data.spaces.length)
+  const paint = source.theme ?? themeList[(count + index) % themeList.length]
   return (
     <>
-      <span
-        className="import-space"
-        style={{ background: theme.style['--gradient'], color: theme.style['--ink'] }}
-        aria-hidden="true"
-      >
-        {source.icon ? <SymbolMark icon={source.icon} size={14} /> : source.name[0]}
-      </span>
+      <SpaceSwatch className="import-space" space={source} theme={paint} />
       <span className="import-name">
         <span className="truncate">{source.name}</span>
         {source.profile && <small className="truncate">{source.profile}</small>}

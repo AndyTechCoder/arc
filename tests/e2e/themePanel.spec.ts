@@ -64,6 +64,17 @@ test('the Library brush opens beyond the owner, edits only its own card and keep
     await expect.poll(style).toBe(themeBefore)
     await panel.keyboard.press(mod + '+Shift+z')
     await expect.poll(style).toBe(preview)
+    const surfaces = () =>
+      p
+        .locator('.manager-card')
+        .evaluateAll((cards) =>
+          cards.map((el) => getComputedStyle(el, '::before').backgroundImage.includes('texture-sand')),
+        )
+    expect(await surfaces()).toEqual([false, false])
+    await editor.getByRole('button', { name: 'Cycle noise texture' }).click()
+    await expect.poll(surfaces).toEqual([false, true])
+    await panel.keyboard.press(mod + '+z')
+    await expect.poll(surfaces).toEqual([false, false])
     await panel.keyboard.press('Escape')
     await expect.poll(() => panel.isClosed()).toBe(true)
     await expect

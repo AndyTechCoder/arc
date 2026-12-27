@@ -326,6 +326,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--space-texture': textureStyle(theme.overlay),
       '--space-texture-filter': lightInk && textured ? 'invert(1)' : 'none',
+      '--space-texture-blend': lightInk ? 'screen' : 'multiply',
       '--grain': theme.grain * (textured ? 1 : 0.35),
       '--tone-deep': toneColor(tones, 'shadedDark'),
       '--tone-dim': toneColor(tones, 'shaded'),
