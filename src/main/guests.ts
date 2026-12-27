@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import { popupFrame } from '../shared/popupFrame'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
-import type { Events, Requests } from '../shared/bridge'
+import type { Events, Requests, LinkMessage } from '../shared/bridge'
 import { quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { extensionPage } from '../shared/extensionPanel'
@@ -266,13 +266,41 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
 }
 
 function handleNewWindow(ctx: WindowContext, guest: WebContents) {
+  let anchor: { url: string; rect: NonNullable<LinkMessage['rect']>; expires: number } | undefined
+  const forget = () => {
+    anchor = undefined
+  }
+  whenMainNavigation(guest, forget)
   whenMoved(guest, (next) => {
+    forget()
     ctx = next
+  })
+  // This is just an animation origin. Neither the URL nor the request
+  // is taken from the hint. A canceled click can leave no child behind.
+  guest.ipc.on('arc:peek-link', (event, url, rect) => {
+    if (
+      event.senderFrame !== guest.mainFrame ||
+      typeof url !== 'string' ||
+      url.length > 65536 ||
+      !rect ||
+      ![rect.x, rect.y, rect.width, rect.height].every(
+        (n) => Number.isFinite(n) && n >= 0 && n <= 100000,
+      )
+    )
+      return
+    anchor = {
+      url,
+      rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      expires: performance.now() + 800,
+    }
   })
   watchPopups(ctx, guest)
   const picture = watchDocumentPicture(guest, () => !!guestPreferences.get(guest.id)?.visible)
   guest.setWindowOpenHandler((details) => {
     const { url, disposition, features, postBody } = details
+    const rect =
+      anchor && anchor.url === url && anchor.expires >= performance.now() ? anchor.rect : undefined
+    forget()
     const activated = takePopupGesture(guest)
     const source = launches.get(guest)
     if (url !== 'about:blank' && !webURL(url)) {
@@ -300,7 +328,14 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       if (site && source) recordPopup(ctx, guest, site, details)
       return { action: 'deny' }
     }
-    if (nativeEnabled(ctx) && source && !popup && !peek && ctx.options.mode !== 'little') {
+    const childPeek = peek && pref.visible && url !== 'about:blank' && !postBody
+    if (
+      nativeEnabled(ctx) &&
+      source &&
+      !popup &&
+      (!peek || childPeek) &&
+      ctx.options.mode !== 'little'
+    ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
       return {
@@ -313,13 +348,19 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
           const child = (options as { webContents: WebContents }).webContents
           const launch = { profileId, pageId: uid(), url }
           const native = adoptNativeChild(ctx, child, prefs)
-          stageChild(ctx, launch, native)
+          stageChild(
+            ctx,
+            launch,
+            native,
+            childPeek && disposition !== 'background-tab' ? source : undefined,
+          )
           launches.set(child, launch)
           send(ctx, 'link', {
             id: guest.id,
             url,
             childPageId: launch.pageId,
-            where: disposition === 'background-tab' ? 'background' : 'foreground',
+            where: disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground',
+            ...(childPeek && rect && { rect }),
           })
           bindPage(ctx, child, launch, true)()
           return child

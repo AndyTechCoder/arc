@@ -1,4 +1,4 @@
-import { sendGuestMessage } from './guestMessage'
+import { nativeGuest, sendGuestMessage } from './guestMessage'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
 // filesystem paths, or application callbacks in the page's main world.
 import { watchLinkDrops } from './dropLink'
@@ -276,9 +276,28 @@ function handleLink(event: MouseEvent) {
           ? 'foreground'
           : null)
   if (!where) return
+  const rect = visibleLink(link.getBoundingClientRect(), documentViewport())
+  // Let Chromium follow the real target, including referrerpolicy,
+  // rel=noopener and any page-side cancellation or redirect.
+  if (
+    nativeGuest &&
+    where === 'peek' &&
+    config.pinned &&
+    config.visible &&
+    !config.little &&
+    window === top &&
+    link.target.toLowerCase() === '_blank' &&
+    !event.button &&
+    !event.shiftKey &&
+    !event.altKey &&
+    !event.metaKey &&
+    !event.ctrlKey
+  ) {
+    if (rect) ipcRenderer.send('arc:peek-link', link.href, rect)
+    return
+  }
   event.preventDefault()
   event.stopImmediatePropagation()
-  const rect = visibleLink(link.getBoundingClientRect(), documentViewport())
   post('link', { url: link.href, where, rect })
 }
 window.addEventListener('click', handleLink, true)

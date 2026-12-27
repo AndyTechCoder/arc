@@ -607,8 +607,8 @@ async function start() {
   })
   on('downloadNavigation', ({ pageId, guestId }) => finishDownloadNavigation(pageId, guestId))
   on('childClosed', (id) => {
-    const item = matchGuest(id)
-    if (item) closeChildPage(item.page.id)
+    const pageId = guestPageId(id)
+    if (pageId) closeChildPage(pageId)
   })
   on('closeGuest', (id) => {
     const item = matchGuest(id)

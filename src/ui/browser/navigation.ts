@@ -703,13 +703,19 @@ export function openURL(
   if (!options.background) focusContent()
 }
 
-export function peek(url: string, title?: string, sourceId?: ID, rect?: LinkMessage['rect']) {
+export function peek(
+  url: string,
+  title?: string,
+  sourceId?: ID,
+  rect?: LinkMessage['rect'],
+  child?: Page,
+) {
   if (!documentURL(url) && !internalURL(url)) return
   update((s) => {
     hidePanel(s)
     s.library = undefined
     const entry = webUIEntry(url)
-    s.peek = pageFor(webDocumentURL(url), title || entry?.title)
+    s.peek = child ?? pageFor(webDocumentURL(url), title || entry?.title)
     if (entry && entry.url !== s.peek.url)
       s.webUIHistory[s.peek.id] = {
         ...visitWebUI(undefined, entry, entry),
@@ -989,7 +995,11 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     }
     case 'peek':
       if (state.options.mode === 'little') openURL(msg.url)
-      else peek(msg.url, undefined, sourceId, msg.rect)
+      else if (child && (!sourceId || !pos || pos.tab.id !== current(state).tab?.id)) {
+        // A tab may have become inactive before the IPC event arrived.
+        // Never attach a native child over a different Profile's page.
+        if (pos && original) openURL(msg.url, { background: true, destination, referrerId, page: child })
+      } else peek(msg.url, undefined, sourceId, msg.rect, child)
       break
     case 'little':
     case 'window':
@@ -1351,7 +1361,22 @@ export function finishDownloadNavigation(pageId: ID, guestId: number) {
 // Chromium has already accepted window.close(). A script can only
 // close its own page, even when it now shares a Split View with a draft.
 export function closeChildPage(pageId: ID) {
-  const { data, spaceId } = get()
+  const { data, spaceId, peek, parked } = get()
+  if (peek?.id === pageId) {
+    void closePeek()
+    return
+  }
+  const owner = Object.keys(parked).find((id) => parked[id]?.id === pageId)
+  if (owner) {
+    organize('Close Peek', (s) => {
+      const child = s.parked[owner]
+      const pos = locate(s.data, owner, spaceId)
+      if (!child || child.id !== pageId || !pos) return
+      archiveTab(s.data, tabFor(child), { spaceId: pos.spaceId, zone: 'today' }, 'peek')
+      delete s.parked[owner]
+    })
+    return
+  }
   const tab = findPage(data, pageId)?.tab
   const pos = tab && locate(data, tab.id, spaceId)
   if (!tab || !pos) return

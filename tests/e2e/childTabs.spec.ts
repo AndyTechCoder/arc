@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 
 test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Adopting a live child requires native pages')
 
@@ -271,4 +271,89 @@ test('a private child sees only its Incognito session and never enters the regul
   d.page = main
   expect((await d.snapshot()).spaces[0].today).toEqual([parent])
   expect(await d.guest("localStorage.getItem('account')")).toBe('regular')
+})
+
+async function pinned(d: Desktop) {
+  const id = await begin(d)
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.includes(id)).toBe(true)
+  return id
+}
+
+test('a pinned blank target keeps Chromium referrer policy and lets the site cancel or retarget Peek', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await d.guest(`const a=document.querySelector('#new')
+ a.onclick=e=>{e.preventDefault(); window.canceled=true}
+ void 0`)
+  await d.guestClick('#new')
+  await expect.poll(() => d.guest('window.canceled')).toBe(true)
+  await expect(card).toHaveCount(0)
+  await d.guest(`document.querySelector('#new').onclick=e=>{e.currentTarget.href='/next'}
+ void 0`)
+  await d.guestClick('#new')
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.querySelector('#new').onclick=null
+ document.querySelector('#new').rel='noreferrer'
+ void 0`)
+  await d.guestClick('#new')
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+})
+
+test('a pinned site can message and close its own named Peek without closing the parent', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await openFromButton(d, "window.report=window.open('/next','review')")
+  await d.ready('Italian Gardens')
+  await expect(card).toBeVisible()
+  expect(await d.guest('opener && opener.report===window')).toBe(true)
+  expect(await d.guest('document.referrer')).toBe(d.url)
+  await d.guest(`opener.postMessage('Review complete',location.origin)
+ setTimeout(()=>window.close(),30)
+ void 0`)
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('replies')).toEqual(['Review complete'])
+  expect(await d.guest('document.querySelector("input").value')).toBe('Please save this draft')
+  const state = await d.snapshot()
+  expect(state.spaces[0].activeId).toBe(id)
+  expect(state.archive[0].reason).toBe('peek')
+})
+
+test('closing a parked child Peek leaves the active page and its draft alone', async ({
+  desktop: d,
+}) => {
+  const id = await pinned(d)
+  await openFromButton(d, "window.report=window.open('/next','review')")
+  await d.ready('Italian Gardens')
+  const child = await d.page
+    .locator('.page-frame.visible.peek webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.guestClick('#new')
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.side-row .peek-badge')).toHaveCount(1)
+  const next = (await d.snapshot()).spaces[0].activeId
+  await d.guest('document.querySelector("input").value="Other draft"')
+  await d.app.evaluate(
+    ({ webContents }, child) =>
+      webContents.fromId(child)!.executeJavaScript('setTimeout(()=>window.close(),20); void 0'),
+    child,
+  )
+  await expect(d.page.locator('.side-row .peek-badge')).toHaveCount(0)
+  const state = await d.snapshot()
+  expect(state.spaces[0].activeId).toBe(next)
+  expect(state.spaces[0].pinned).toContain(id)
+  expect(state.archive[0].reason).toBe('peek')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Other draft')
 })
