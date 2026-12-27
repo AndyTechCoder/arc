@@ -71,14 +71,12 @@ export function watchMenuLinks(config: () => { visible: boolean; canSplit: boole
     const source = clicked
     clicked = undefined
     const { visible, canSplit } = config()
-    if (!visible || (where !== 'background' && where !== 'split')) return
-    if (
-      source?.href === url &&
-      source.page === location.href &&
-      (where !== 'split' || canSplit) &&
-      followLink(url, where, undefined, source, key)
-    )
-      return
+    if (!visible || !['background', 'split', 'window', 'little'].includes(where)) return
+    const policy =
+      source?.href === url && source.page === location.href
+        ? source
+        : { rel: 'noreferrer', referrerPolicy: 'no-referrer' }
+    if ((where !== 'split' || canSplit) && followLink(url, where, undefined, policy, key)) return
     sendGuestMessage('link', { url, where })
   })
 }

@@ -26,7 +26,7 @@ import { popupFrame } from '../shared/popupFrame'
 import { menuHistoryLimit } from '../shared/backForward'
 import { bindingFor, keyStroke } from '../shared/commands'
 import type { Events, Requests } from '../shared/bridge'
-import { watchChildLinks } from './childLinks'
+import { littleTabTarget, watchChildLinks } from './childLinks'
 import { quoteSelection } from '../shared/quotes'
 import { extensionDocumentId } from '../shared/extensionOptions'
 import { extensionPage } from '../shared/extensionPanel'
@@ -316,18 +316,22 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
     // A window link gets its own trusted shell. Only reuse the Chromium
     // request when that shell can own the same non-private session.
-    const separate = where === 'little' || where === 'window'
+    const background = where === 'background' && hint?.menu ? littleTabTarget(ctx) : undefined
+    const separate = where === 'little' || where === 'window' || (!!background && !background.target)
     const space =
-      separate && source ? littleSpace(ctx.shared.data, ctx.state.spaceId, source.profileId) : undefined
+      background?.space ??
+      (separate && source
+        ? littleSpace(ctx.shared.data, ctx.littleTarget ?? ctx.state.spaceId, source.profileId)
+        : undefined)
     const open = ctx.openPageWindow
     if (
-      separate &&
+      (separate || background) &&
       (!nativeEnabled(ctx) ||
         !open ||
         !space ||
         !profile ||
         !source ||
-        (where === 'window' && space.profileId !== source.profileId) ||
+        (where !== 'little' && space.profileId !== source.profileId) ||
         profileSession(ctx, source.profileId) !== guest.session ||
         popup)
     ) {
@@ -341,7 +345,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       source &&
       (!popup || (childPeek && where === 'peek')) &&
       (!peek || childPeek) &&
-      (ctx.options.mode !== 'little' || separate)
+      (ctx.options.mode !== 'little' || separate || background)
     ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
@@ -355,14 +359,15 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
           const child = (options as { webContents: WebContents }).webContents
           const launch = { profileId, pageId: uid(), url }
           const target =
-            separate && space && open
+            background?.target ??
+            (separate && space && open
               ? open({
                   mode: where === 'little' ? 'little' : 'browser',
                   profileId,
                   url,
                   spaceId: space.id,
                 })
-              : ctx
+              : ctx)
           if (separate) {
             target.initialChildId = launch.pageId
             if (target.state.little) target.state.little.id = launch.pageId
@@ -371,8 +376,8 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
           stageChild(target, launch, native, where === 'peek' ? source : undefined)
           launches.set(child, launch)
           if (!separate)
-            send(ctx, 'link', {
-              id: guest.id,
+            send(target, 'link', {
+              ...(background ? { spaceId: background.space.id } : { id: guest.id }),
               url,
               childPageId: launch.pageId,
               where,

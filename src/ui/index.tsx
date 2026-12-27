@@ -42,6 +42,7 @@ import {
   notifyError,
   acceptPatch,
   current,
+  liveViews,
   followsSpace,
   pageMenuState,
   canCopyFromBar,
@@ -801,6 +802,31 @@ async function start() {
       s.systemDark = value.systemDark
       s.legacyScrollers = value.legacyScrollers
       s.accent = value.accent
+    }),
+  )
+  on('extensionDismissed', (guestId) =>
+    requestAnimationFrame(() => {
+      const s = get()
+      const { page, status } = current(s)
+      if (
+        !page ||
+        status?.guestId !== guestId ||
+        !s.focused ||
+        modal() ||
+        s.panel ||
+        s.find ||
+        s.editing ||
+        s.sidebarRing ||
+        s.library ||
+        s.drag ||
+        s.intro ||
+        s.peekClose ||
+        document.activeElement?.matches(
+          'input, textarea, [contenteditable=true], [contenteditable=plaintext-only]',
+        )
+      )
+        return
+      liveViews.get(page.id)?.focus()
     }),
   )
   on('focus', (value) =>

@@ -370,6 +370,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     store,
     shared: isPrivate ? store : workspace,
     openPageWindow: isPrivate || settings ? undefined : open,
+    recentTabWindow: little ? (spaceId) => recentBrowser(spaceId) ?? recentBrowser() : undefined,
     options,
     inactive: reopen?.inactive,
     sharedTab: reopen?.sharedTab,

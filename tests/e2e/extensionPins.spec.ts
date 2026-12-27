@@ -621,3 +621,102 @@ test('Site Control anchors extension and Pin hints to opposite corners and keeps
   await p.keyboard.press('Tab')
   await expect(pin).toHaveCSS('opacity', '0')
 })
+
+test('closing a pinned extension popup returns typing to the same field inside Peek', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0')
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const address = p.locator('.sidebar .address')
+  await address.hover()
+  await address.locator('.site-trigger').click()
+  const card = p.locator('.site-card')
+  await card.getByRole('button', { name: 'Atlas 1', exact: true }).hover()
+  await card.getByRole('button', { name: 'Pin Atlas 1' }).click()
+  await p.keyboard.press('Escape')
+  await d.guest("document.querySelector('input').value='Parent'")
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const page = p.locator('.page-frame.visible.peek webview')
+  const id = await page.evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  const focused = () => d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.id)
+  await d.guestClick('input')
+  await d.guest(
+    "window.testField=document.querySelector('input');testField.value='abcdef';testField.setSelectionRange(2,4);void 0",
+  )
+  await expect.poll(focused).toBe(id)
+  for (const [index, way] of ['escape', 'self', 'outside'].entries()) {
+    const pending = d.app.waitForEvent('window', { timeout: 6500 })
+    await address.hover()
+    await address.locator('.extension-pin').click()
+    const popup = await pending
+    await expect(popup.locator('h1')).toHaveText('Map 1')
+    await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true)
+    if (way === 'escape')
+      await d.app.evaluate(async ({ webContents }) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const wc = webContents.getFocusedWebContents()!
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+        if (!wc.isDestroyed()) wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+      })
+    else if (way === 'self')
+      await popup.evaluate(() => {
+        setTimeout(() => window.close(), 20)
+      })
+    else await d.guestClick('h1')
+    await expect.poll(() => popup.isClosed(), { message: way }).toBe(true)
+    await expect.poll(focused, { message: way, timeout: 3400 }).toBe(id)
+    expect(
+      await d.guest(
+        '[document.hasFocus(),document.activeElement===testField,testField.selectionStart,testField.selectionEnd]',
+      ),
+    ).toEqual([true, true, index ? index + 2 : 2, index ? index + 2 : 4])
+    await d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()!.insertText('Z'))
+    await expect.poll(() => d.guest('testField.value')).toBe('ab' + 'Z'.repeat(index + 1) + 'ef')
+  }
+  expect(
+    await d.guest("document.querySelector('input').value", '.page-frame.visible:not(.peek) webview'),
+  ).toBe('Parent')
+})
+
+test('an extension shortcut over Peek leaves the Command Bar in charge if it opens during the popup', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0')
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const profile = (await d.snapshot()).profiles[0]
+  const [atlas] = await p.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
+    profile.id,
+  )
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await d.guestClick('input')
+  await d.guest("document.querySelector('input').value='Keep this draft'")
+  const pending = d.app.waitForEvent('window', { timeout: 7000 })
+  await applicationAction(d, 'extension:' + atlas.id)
+  const popup = await pending
+  await expect(popup.locator('h1')).toHaveText('Map 1')
+  await expect.poll(() => popup.evaluate(() => document.hasFocus())).toBe(true)
+  await p.evaluate(() => window.arc.request('command', { id: 'newTab' }))
+  const field = p.locator('.command input')
+  await expect(field).toBeVisible()
+  if (!popup.isClosed())
+    await popup.evaluate(() => {
+      setTimeout(() => window.close(), 20)
+    })
+  await expect.poll(() => popup.isClosed()).toBe(true)
+  await expect.poll(() => p.evaluate(() => document.hasFocus())).toBe(true)
+  await expect(field).toBeFocused()
+  await d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()!.insertText('stay here'))
+  await expect(field).toHaveValue('stay here')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep this draft')
+})
