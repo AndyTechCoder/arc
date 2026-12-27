@@ -41,6 +41,7 @@ type StagedBookmarks = { items: ImportItem[]; icons?: ReadonlyMap<string, string
 export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
+  hiddenPaths?: string[]
   choices: Map<ID, CommandChoice[]>
   activity: TabActivity[]
   downloads: Download[]
@@ -474,6 +475,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   return {
     data,
     report,
+    hiddenPaths: use('preferences') && plan.device.hiddenMediaPaths ? plan.hiddenPaths : undefined,
     choices,
     activity: latestActivity(activity),
     downloads,

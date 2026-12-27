@@ -2,6 +2,7 @@ import type { SwitchDeviceChoices } from '../../shared/arcSwitch'
 import { dict, pairs, string, unwrap } from '../../shared/arcFormat'
 import { libraryPages, type LibraryPage } from '../../shared/libraryPages'
 import { mediaSources, sourceNames, type MediaSource } from '../../shared/libraryMedia'
+import { importedPathKey } from '../hiddenMedia'
 import { MB, type SourceFolder } from './files'
 
 const homePages = new Map<string, LibraryPage>([
@@ -74,5 +75,33 @@ export function readDeviceChoices(files: SourceFolder, archiveNoticeSeen: boolea
     choices.archiveNoticeSeen = true
     labels.push('Auto-Archive introduction · Already shown')
   }
-  return { choices, labels }
+  const paths = new Set<string>()
+  const ignored = files.json(['IgnoredPaths.json'], 8 * MB)
+  let skipped = false
+  for (const name of ['ignoredFilePaths', 'ignoredDirectoryPaths'] as const) {
+    const list = ignored[name]
+    if (list === undefined) continue
+    if (!Array.isArray(list)) {
+      skipped = true
+      continue
+    }
+    for (const entry of list) {
+      if (paths.size >= 50000) {
+        skipped = true
+        break
+      }
+      const key = importedPathKey(entry, name === 'ignoredDirectoryPaths')
+      if (key) paths.add(key)
+      else skipped = true
+    }
+  }
+  if (skipped)
+    files.problem(
+      'Some hidden Library paths could not be matched. Check your sources before showing Media.',
+    )
+  if (paths.size) {
+    choices.hiddenMediaPaths = paths.size
+    labels.push('Hidden files and folders · ' + paths.size)
+  }
+  return { choices, labels, hiddenPaths: [...paths] }
 }

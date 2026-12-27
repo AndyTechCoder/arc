@@ -36,7 +36,7 @@ import {
 import { setTimeout as wait } from 'node:timers/promises'
 import { broadcast, fromGuest, send, windows, type WindowContext } from './windows'
 import { trayDragImage } from './trayDrag'
-import { listedScreenshots } from './libraryMedia'
+import { listedScreenshots, mediaCatalog } from './libraryMedia'
 import { canOpenRecent, folderIdentity, RecentFolder } from './recentFolder'
 import {
   flightGeometry,
@@ -776,10 +776,15 @@ export async function recentFolder(ctx: WindowContext, request: FolderRequest): 
     return state
   }
   if (!prefs.enabled) return empty
+  const media = mediaCatalog(ctx)
   if (op === 'watch') {
     if (!active || active.profileId !== profileId || active.folder.root !== recentRoot()) {
       closeTray(ctx)
-      const folder = new RecentFolder(recentRoot(), () => send(ctx, 'recentFolderChanged', profileId))
+      const folder = new RecentFolder(
+        recentRoot(),
+        () => send(ctx, 'recentFolderChanged', profileId),
+        () => media.ignoredPaths,
+      )
       trays.set(ctx, { profileId, folder })
       if (!registered.has(ctx)) {
         registered.add(ctx)

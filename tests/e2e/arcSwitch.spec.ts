@@ -23,6 +23,7 @@ import {
   addTabVisits,
   addRecentSwitches,
   addCalendarFixture,
+  pixel,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
@@ -1886,6 +1887,16 @@ test('Switch restores the last Library page without granting media access, then 
 }) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
+  const photos = join(d.profile, 'Documents')
+  await mkdir(photos, { recursive: true })
+  const hidden = join(photos, 'First proof.png')
+  await writeFile(hidden, pixel)
+  await writeFile(join(photos, 'Chosen proof.png'), pixel)
+  const excluded = JSON.stringify({
+    ignoredFilePaths: [hidden],
+    ignoredDirectoryPaths: [join(d.profile, 'Screenshots')],
+  })
+  await writeFile(join(root, 'IgnoredPaths.json'), excluded)
   await writeFile(
     join(root, 'StorableLibrary.json'),
     JSON.stringify({
@@ -1918,6 +1929,8 @@ test('Switch restores the last Library page without granting media access, then 
   await expect(dialog.getByRole('checkbox', { name: /Arc preferences/ })).toBeChecked()
   await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
   await expect(dialog.getByText('Last Library page · Media', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Hidden files and folders · 2', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('First proof.png', { exact: false })).toHaveCount(0)
   await expect(
     dialog.getByText('Hide in Library · Desktop, Arc Captures', { exact: true }),
   ).toBeVisible()
@@ -1936,6 +1949,7 @@ test('Switch restores the last Library page without granting media access, then 
     enabled: false,
     sources: ['documents', 'screenshots', 'downloads'],
     files: [],
+    hidden: 2,
   })
   await pick(d, tile('Media'), ['Arc Captures'])
   await expect.poll(async () => (await sources()).sources).toContain('captures')
@@ -1950,7 +1964,17 @@ test('Switch restores the last Library page without granting media access, then 
     enabled: false,
     sources: ['documents', 'screenshots', 'captures', 'downloads'],
     files: [],
+    hidden: 2,
   })
+  expect(await readFile(join(d.profile, 'Media.json'), 'utf8')).not.toContain('First proof')
+  await d.page.locator('.show-media').click()
+  const photosShown = d.page.locator('.capture-tile[data-source="documents"]')
+  await expect(photosShown).toHaveCount(1)
+  await expect(photosShown).toHaveAttribute('title', 'Chosen proof.png')
+  await pick(d, tile('Media'), ['Show Hidden Media'])
+  await expect(photosShown).toHaveCount(2)
+  expect(await readFile(hidden)).toEqual(pixel)
+  expect(await readFile(join(root, 'IgnoredPaths.json'), 'utf8')).toBe(excluded)
 })
 
 test('Switch previews Portrait Capture controls and restores them in the capture popover after restart', async ({

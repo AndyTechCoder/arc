@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join, basename } from 'node:path'
 import { mkdtemp, mkdir, readFile, writeFile, rm, link, symlink, rename } from 'node:fs/promises'
+import { importedPathKey, hiddenPathKey } from '../../src/main/hiddenMedia'
 import { MediaIndex, mediaRange, matchesFormat } from '../../src/main/mediaIndex'
 import {
   recentScreenshots,
@@ -36,6 +37,67 @@ async function fixture(t: TestContext) {
   })
   return { home, desktop, screenshots, index, create, scans: () => scans }
 }
+test('imported exclusions match NFC path strings or local URLs without allowing a broad or remote rule', () => {
+  assert.equal(
+    importedPathKey('file:///Users/one/Desktop/a%20file.png', false),
+    hiddenPathKey('/Users/one/Desktop/a file.png'),
+  )
+  assert.equal(importedPathKey('/Users/one/Cafe\u0301/', true), hiddenPathKey('/Users/one/Café', true))
+  assert.notEqual(hiddenPathKey('/Users/one/Desktop', true), hiddenPathKey('/Users/one/Desktop'))
+  for (const bad of [
+    null,
+    1,
+    {},
+    '',
+    'known.png',
+    '/',
+    '//',
+    '/Users/one/../two',
+    '/tmp/\0',
+    'file://other/shared',
+    'file:///Users/a#foo',
+    'file:///Users/one%2Ftwo',
+    'https://example.com/a',
+    '/'.repeat(8193),
+  ]) {
+    assert.equal(importedPathKey(bad, true), undefined)
+  }
+})
+test('hidden paths avoid scans while sharing is off and keep hiding the original location across replacements', async (t) => {
+  const { desktop, screenshots, index, create, scans, home } = await fixture(t)
+  const file = join(desktop, 'A private photo.png')
+  const visible = join(desktop, 'Visible.png')
+  await writeFile(file, png)
+  await writeFile(visible, png)
+  await writeFile(join(screenshots, 'Marked screenshot.png'), png)
+  const excludes = [hiddenPathKey(file), hiddenPathKey(screenshots, true)]
+  index.exclude([], excludes)
+  index.exclude([], excludes)
+  assert.equal((await index.read()).hidden, 2)
+  assert.equal(scans(), 0)
+  assert.equal((await readFile(join(home, 'Media.json'), 'utf8')).includes('private photo'), false)
+  index.close()
+  const restored = create()
+  try {
+    restored.enable(true)
+    assert.deepEqual(
+      (await restored.read()).files.map((f) => f.name),
+      ['Visible.png'],
+    )
+    await rename(file, join(desktop, 'Moved.png'))
+    await writeFile(file, png)
+    assert.deepEqual((await restored.read(true)).files.map((f) => f.name).sort(), [
+      'Moved.png',
+      'Visible.png',
+    ])
+    restored.clearHidden()
+    const after = await restored.read()
+    assert.equal(after.hidden, 0)
+    assert.equal(after.files.length, 4)
+  } finally {
+    restored.close()
+  }
+})
 test('switch exclusions can only narrow existing sources and never scan a folder on their own', async (t) => {
   const { index, scans, create } = await fixture(t)
   index.toggle('documents')

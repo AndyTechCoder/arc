@@ -2294,3 +2294,9 @@ Save a wide selection to Library with folder access off. Hover over the badge an
 In Arc 1.178.2 the saved Home preferences hold separate fields for badging preferences, selected page, permissions and Media onboarding. The badging dictionary maps five sources to Boolean values. Switch recognizes the source names documents, desktop, screenshot, capture and download, including Swift’s alternating key/value format. Only an unambiguous off value changes a source here.
 
 Check **Arc preferences to apply** before committing. Cancel, repeat the switch, then restore one source manually. The source must stay selected on the next launch. The [switch tests](../tests/unit/arcSwitch.test.ts) simulate a lost receipt and an interrupted Media write. Neither should grant access or lose the explicitly hidden sources.
+
+### 0.48.0 · Hidden files and folders
+
+The 1.178.2 file query client stores two sets of strings in `IgnoredPaths.json`, one for files and one for directories. Switch recognizes absolute Mac paths and local file URLs. It keeps at most 50,000 unique exclusions per switch and warns if it cannot use a record. The staging journal holds path hashes until the Library can apply them. The preview and report expose the count only.
+
+On the same Mac, hide an image and a folder in Arc before switching. Verify the image is absent from Media and the optional hover list. Replacing a file at that location should keep it hidden. Moving it gives it a new location. **Show Hidden Media** clears both imported exclusions and the files hidden by identity in this app. The original files remain in place.

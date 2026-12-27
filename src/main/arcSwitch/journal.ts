@@ -13,7 +13,7 @@ const pending = 'arc-switch-staging'
 import { rememberSwitch } from './receipts'
 export { readReport } from './receipts'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-type Pending = { profiles: string[]; assets: string[]; report?: SwitchReport }
+type Pending = { profiles: string[]; assets: string[]; report?: SwitchReport; hiddenPaths?: string[] }
 
 function clearUnused(home: string, workspace: Workspace, library: LibraryDB, marker: Pending) {
   const profileIDs = new Set(workspace.profiles.map((p) => p.id))
@@ -34,7 +34,7 @@ export function recoverSwitch(home: string, store: WorkspaceStore, library: Libr
   if (!marker) return
   const owners = new Set(store.data.profiles.map((p) => p.id))
   if (marker.report && marker.profiles.every((id) => owners.has(id)))
-    rememberSwitch(library, marker.report)
+    rememberSwitch(library, marker.report, marker.hiddenPaths)
   else clearUnused(home, store.data, library, marker)
   library.put(pending, null)
 }
@@ -152,6 +152,7 @@ export class SwitchTransaction {
     }
     try {
       this.marker.report = report
+      this.marker.hiddenPaths = bundle.hiddenPaths
       library.put(pending, this.marker)
       store.publishSwitch(next, revision)
     } catch (error) {
@@ -160,7 +161,7 @@ export class SwitchTransaction {
     }
     this.active = false
     try {
-      rememberSwitch(library, report)
+      rememberSwitch(library, report, bundle.hiddenPaths)
       library.put(pending, null)
     } catch {
       // The durable marker still contains the report.

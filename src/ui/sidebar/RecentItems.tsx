@@ -27,10 +27,12 @@ export function useRecentItems(profileId: string, active: boolean, screenshots: 
     const stop = window.arc.on('recentFolderChanged', (id) => {
       if (id === profileId) load()
     })
+    const stopMedia = window.arc.on('libraryMediaChanged', load)
     load()
     return () => {
       ++latest
       stop()
+      stopMedia()
       void request('recentFolder', { op: 'leave', profileId })
     }
   }, [enabled, profileId, screenshots])

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants, readFileSync, watch, type Stats, type FSWatcher } from 'node:fs'
 import { lstat, open, readdir } from 'node:fs/promises'
 import { basename, extname, isAbsolute, join, parse, resolve } from 'node:path'
+import { hiddenPathKey, hiddenDirectory, validHiddenPaths } from './hiddenMedia'
 import { atomicWrite } from './atomic'
 import {
   imageFormats,
@@ -12,7 +13,7 @@ import {
   type MediaSource,
 } from '../shared/libraryMedia'
 
-type Preferences = { enabled: boolean; sources: MediaSource[]; hidden: string[] }
+type Preferences = { enabled: boolean; sources: MediaSource[]; hidden: string[]; ignored?: string[] }
 const formats = new Map([
   ...imageFormats,
   ['mp4', 'video/mp4'],
@@ -38,6 +39,7 @@ function loadPreferences(path: string): Preferences {
       return {
         enabled: data.enabled === true,
         sources: sourceNames.filter((s) => data.sources.includes(s)),
+        ignored: validHiddenPaths(data.ignored),
         hidden: data.hidden
           .filter((s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s))
           .slice(-10000),
@@ -85,6 +87,7 @@ export function matchesFormat(bytes: Buffer, mime: string) {
 
 export class MediaIndex {
   private prefs: Preferences
+  private ignored: ReadonlySet<string>
   private readonly preferences: string
   private files = new Map<string, Entry>()
   private blocked: ComputerSource[] = []
@@ -101,6 +104,7 @@ export class MediaIndex {
   ) {
     this.preferences = join(home, 'Media.json')
     this.prefs = loadPreferences(this.preferences)
+    this.ignored = new Set(this.prefs.ignored)
   }
 
   private invalidate() {
@@ -138,14 +142,20 @@ export class MediaIndex {
     atomicWrite(this.preferences, JSON.stringify({ version: 1, ...prefs }))
     this.close()
     this.prefs = prefs
+    this.ignored = new Set(prefs.ignored)
     this.changed()
   }
   enable(enabled: boolean) {
     this.commit({ ...this.prefs, enabled })
   }
-  exclude(exclusions: MediaSource[]) {
+  exclude(exclusions: MediaSource[], paths: string[] = []) {
     const sources = this.prefs.sources.filter((s) => !exclusions.includes(s))
-    if (sources.length !== this.prefs.sources.length) this.commit({ ...this.prefs, sources })
+    const ignored = [...new Set([...this.ignored, ...validHiddenPaths(paths)])]
+    if (sources.length !== this.prefs.sources.length || ignored.length !== this.ignored.size)
+      this.commit({ ...this.prefs, sources, ignored })
+  }
+  get ignoredPaths() {
+    return this.ignored
   }
   toggle(source: MediaSource) {
     if (!sourceNames.includes(source)) throw Error('Unknown media source.')
@@ -153,7 +163,7 @@ export class MediaIndex {
     this.commit({ ...this.prefs, sources })
   }
   clearHidden() {
-    this.commit({ ...this.prefs, hidden: [] })
+    this.commit({ ...this.prefs, hidden: [], ignored: [] })
   }
   hide(id: string) {
     const entry = this.files.get(id)
@@ -172,6 +182,7 @@ export class MediaIndex {
       if (!enabled.has(source) && !enabled.has('screenshots')) continue
       const path = locations[source]
       if (!path || !isAbsolute(path) || parse(path).root === resolve(path)) continue
+      if (hiddenDirectory(this.ignored, path)) continue
       folders.set(path, [...(folders.get(path) ?? []), source])
     }
     const existing = new Map([...this.files.values()].map((file) => [file.path, file]))
@@ -196,6 +207,7 @@ export class MediaIndex {
           await Promise.all(
             names.slice(from, from + 16).map(async ({ name }) => {
               const file = join(path, name)
+              if (this.ignored.size && this.ignored.has(hiddenPathKey(file))) return
               const info = await lstat(file).catch(() => undefined)
               if (!info || !safeFile(info) || this.generation !== token) return
               const key = version(info)
@@ -255,7 +267,7 @@ export class MediaIndex {
       enabled: this.prefs.enabled,
       sources: this.prefs.sources.slice(),
       blocked: this.blocked.slice(),
-      hidden: this.prefs.hidden.length,
+      hidden: this.prefs.hidden.length + this.ignored.size,
       files: [...this.files.values()].map((file) => ({ ...file.item })),
     }
   }

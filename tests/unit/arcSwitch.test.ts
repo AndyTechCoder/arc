@@ -2214,6 +2214,18 @@ test('Switch restores Library and dismissed Archive education only after publica
     join(root, 'company.thebrowser.Browser.plist'),
     '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/></dict></plist>',
   )
+  writeFileSync(
+    join(root, 'IgnoredPaths.json'),
+    JSON.stringify({
+      ignoredFilePaths: [
+        '/Users/Name/Downloads/private.png',
+        'file:///Users/Name/Downloads/private.png',
+        'named.png',
+        'file://other/private.png',
+      ],
+      ignoredDirectoryPaths: ['/Users/Name/Desktop/Hidden/'],
+    }),
+  )
   const before = hash()
   lib.put('library-page', 'boosts')
   const bundle = (on = true) => {
@@ -2221,7 +2233,10 @@ test('Switch restores Library and dismissed Archive education only after publica
     assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
     assert.ok(plan.preview.settings.includes('Hide in Library · Desktop, Arc Captures'))
     assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
+    assert.ok(plan.preview.settings.includes('Hidden files and folders · 2'))
+    assert.ok(plan.preview.problems.some((message) => message.includes('hidden Library paths')))
     assert.equal(JSON.stringify(plan.preview).includes('/no-access'), false)
+    assert.equal(JSON.stringify(plan.preview).includes('private.png'), false)
     return prepareSwitch(plan, {
       ticket: plan.preview.ticket,
       profiles: plan.profiles.map((p) => p.id),
@@ -2230,12 +2245,20 @@ test('Switch restores Library and dismissed Archive education only after publica
     })
   }
   assert.equal(bundle(false).report.device, undefined)
+  assert.equal(bundle(false).hiddenPaths, undefined)
   const staged = bundle()
   assert.deepEqual(staged.report.device, {
     libraryPage: 'documents',
     archiveNoticeSeen: true,
     disabledMediaSources: ['desktop', 'captures'],
+    hiddenMediaPaths: 2,
   })
+  assert.equal(staged.hiddenPaths?.length, 2)
+  assert.ok(
+    staged.hiddenPaths?.every(
+      (p) => /^[df][a-f0-9]{64}$/.test(p) && !JSON.stringify(staged.report).includes(p),
+    ),
+  )
   const cancelled = new SwitchTransaction(home, store, lib, staged)
   await cancelled.cancel()
   assert.equal(lib.get('library-page', null), 'boosts')
@@ -2264,7 +2287,8 @@ test('Switch restores Library and dismissed Archive education only after publica
     /interrupted/,
   )
   let applied: string[] = []
-  applyMediaExclusions(lib, (sources) => {
+  applyMediaExclusions(lib, (sources, paths) => {
+    assert.deepEqual(paths, staged.hiddenPaths)
     applied = sources
   })
   assert.deepEqual(applied, ['desktop', 'captures'])

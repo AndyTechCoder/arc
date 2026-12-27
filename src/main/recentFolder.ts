@@ -2,9 +2,11 @@ import { createHash, randomUUID } from 'node:crypto'
 import { watch, type FSWatcher, type Stats } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { isAbsolute, join, parse, resolve } from 'node:path'
+import { hiddenDirectory, hiddenPathKey } from './hiddenMedia'
 import type { FolderItem } from '../shared/downloads'
 
 const day = 24 * 60 * 60 * 1000
+const none: ReadonlySet<string> = new Set()
 type Entry = { file: FolderItem; path: string; signature: string; identity: string; executable: boolean }
 
 export function folderIdentity(stat: Stats) {
@@ -40,6 +42,7 @@ export class RecentFolder {
   constructor(
     readonly root: string,
     private changed: () => void,
+    private ignored: () => ReadonlySet<string> = () => none,
   ) {}
   close() {
     this.generation++
@@ -80,6 +83,11 @@ export class RecentFolder {
     return folderIdentity(root)
   }
   async list(known: Set<string>, hidden: Set<string>, now = Date.now()) {
+    const paths = this.ignored()
+    if (hiddenDirectory(paths, this.root)) {
+      this.close()
+      return []
+    }
     const version = ++this.generation
     const root = await this.directory()
     if (version !== this.generation) return []
@@ -89,7 +97,8 @@ export class RecentFolder {
         (entry.isDirectory() || entry.isFile()) &&
         !entry.name.startsWith('.') &&
         !/\.crdownload$/i.test(entry.name) &&
-        !known.has(join(this.root, entry.name)),
+        !known.has(join(this.root, entry.name)) &&
+        (!paths.size || !paths.has(hiddenPathKey(join(this.root, entry.name), entry.isDirectory()))),
     )
     const prior = new Map([...this.entries.values()].map((entry) => [entry.path, entry]))
     const found: Entry[] = []
@@ -116,7 +125,7 @@ export class RecentFolder {
       )
     }
     if (root !== (await this.directory())) throw Error('Downloads folder changed.')
-    if (version !== this.generation) return []
+    if (version !== this.generation || this.ignored() !== paths) return []
     found.sort((a, b) => b.file.modified - a.file.modified || a.file.name.localeCompare(b.file.name))
     this.rootIdentity = root
     this.entries = new Map(found.slice(0, 6).map((entry) => [entry.file.id, entry]))
@@ -124,12 +133,19 @@ export class RecentFolder {
   }
   async item(id: string) {
     const entry = this.entries.get(id)
-    if (entry && this.rootIdentity === (await this.directory())) {
+    const paths = this.ignored()
+    if (
+      entry &&
+      !hiddenDirectory(paths, this.root) &&
+      (!paths.size || !paths.has(hiddenPathKey(entry.path, entry.file.directory))) &&
+      this.rootIdentity === (await this.directory())
+    ) {
       const stat = await lstat(entry.path).catch(() => undefined)
       if (
         stat &&
         eligible(stat) &&
         signature(stat) === entry.signature &&
+        this.ignored() === paths &&
         this.entries.get(id) === entry
       )
         return entry

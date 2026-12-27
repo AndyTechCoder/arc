@@ -551,6 +551,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     routes,
     settings,
     device: device.choices,
+    hiddenPaths: device.hiddenPaths,
     previews: prefs.previews,
     layout,
     times,
