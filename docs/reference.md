@@ -2086,3 +2086,7 @@ The [Arc shortcut report](https://github.com/crabrowser/cra/issues/1785) and Chr
 ### 0.44.0 · Copying a keyboard preview
 
 In the [Arc arrow-key recording](https://github.com/crabrowser/cra/issues/805) the field shows a short address with the matching prefix intact. A [later observation](https://github.com/crabrowser/cra/issues/1074) reports a full HTTPS address. The reconstruction retains the short display on arrow keys. Selecting the entire preview and copying gives the complete link. A partial selection copies the highlighted characters.
+
+### 0.44.0 · Space dock hover
+
+[The 120 Hz Arc measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-hover-fades-arc-11770-15-dec-2026) describe a 150 ms fade for both the icon and the fill of a normal Space button. In a partially faded button, putting the fill inside the same opacity group as the icon left the fill 11 percentage points behind after 45 ms. The two layers now fade independently. The 22 pt opening in a crowded dock and the progress of a trackpad swipe have separate timing.

@@ -11,7 +11,7 @@ import { createPortal } from 'react-dom'
 import { spaceDock } from '../../shared/sidebar'
 import type { ID, Space } from '../../shared/types'
 import { focusSpace } from '../browser/navigation'
-import { SymbolMark } from '../common/SymbolMark'
+import { DockMark } from '../common/SymbolMark'
 import { openSpaceMenu } from '../spaces/menu'
 import { moveSpaceAt } from '../spaces/Spaces'
 import { get, present, useUI } from '../store'
@@ -31,10 +31,6 @@ interface Press {
   y: number
   dragging: boolean
   target: number
-}
-
-function Glyph({ space }: { space: Space }) {
-  return space.icon ? <SymbolMark icon={space.icon} size={14} /> : <i />
 }
 
 function SpaceRail({ journey }: { journey?: PageJourney }) {
@@ -268,15 +264,11 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
           >
             {dock.squeezed ? (
               <>
-                {space.icon && (
-                  <span className="dock-glyph" aria-hidden>
-                    <SymbolMark icon={space.icon} size={14} />
-                  </span>
-                )}
+                {space.icon && <DockMark icon={space.icon} />}
                 <i aria-hidden />
               </>
             ) : (
-              <Glyph space={space} />
+              <DockMark icon={space.icon} />
             )}
           </button>
         ))}
@@ -293,7 +285,7 @@ function SpaceRail({ journey }: { journey?: PageJourney }) {
               top: drag.top + drag.y - drag.originY,
             }}
           >
-            <Glyph space={grabbed} />
+            <DockMark icon={grabbed.icon} />
           </div>,
           document.querySelector('.app')!,
         )}

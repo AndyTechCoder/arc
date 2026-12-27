@@ -137,3 +137,14 @@ export function SymbolMark({ icon, size = 16 }: { icon?: string; size?: number }
     />
   )
 }
+
+// In the Space dock an emoji needs its own layer too. The button fill
+// and its mark each fade once, even when the mark is a text glyph.
+export function DockMark({ icon, size = 14 }: { icon?: string; size?: number }) {
+  if (!icon) return <i aria-hidden />
+  return (
+    <span className="dock-glyph" aria-hidden>
+      <SymbolMark icon={icon} size={size} />
+    </span>
+  )
+}

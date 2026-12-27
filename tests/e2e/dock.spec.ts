@@ -366,3 +366,53 @@ test('the Library tooltip changes to Exit Library under a stationary pointer', a
   await expect(p.locator('.library-sliding')).toHaveCount(0)
   await expect(tip).toHaveCount(0)
 })
+
+test('a Space’s hover fill and inactive icon fade together on a normal-width dock', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.mouse.move(640, 380)
+  const dot = p.getByRole('button', { name: 'Switch to Work', exact: true })
+  await dot.evaluate((el) => {
+    el.addEventListener(
+      'transitionrun',
+      () => {
+        for (const effect of el.getAnimations({ subtree: true })) {
+          effect.pause()
+          effect.currentTime = 45
+        }
+        el.setAttribute('data-held', 'true')
+      },
+      { once: true },
+    )
+  })
+  await dot.hover()
+  await expect(dot).toHaveAttribute('data-held', 'true')
+  const phases = await dot.evaluate((el) => {
+    const effects = el.getAnimations({ subtree: true })
+    function sample(ms: number) {
+      for (const effect of effects) effect.currentTime = ms
+      const style = getComputedStyle(el)
+      const group = +style.opacity
+      const glyph = el.firstElementChild
+      const ink = group * (glyph ? +getComputedStyle(glyph).opacity : 1)
+      const fill = group * Number(style.backgroundColor.match(/, ([.\d]+)\)$/)?.[1])
+      return { ink, fill }
+    }
+    const from = sample(0)
+    const mid = sample(45)
+    const to = sample(150)
+    return {
+      durations: effects.map((a) => a.effect!.getTiming().duration),
+      fill: (mid.fill - from.fill) / (to.fill - from.fill),
+      ink: (mid.ink - from.ink) / (to.ink - from.ink),
+    }
+  })
+  expect(new Set(phases.durations)).toEqual(new Set([150]))
+  expect(phases.ink).toBeGreaterThan(0.35)
+  expect(phases.ink).toBeLessThan(0.65)
+  // At 5% opacity the fill has only 13 distinct 8-bit alpha steps.
+  expect(Math.abs(phases.fill - phases.ink)).toBeLessThan(0.06)
+})
