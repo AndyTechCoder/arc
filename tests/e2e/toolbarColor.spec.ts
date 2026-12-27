@@ -274,10 +274,19 @@ test('a transparent document body finishes its CSS fade before a slow image load
     // can block until the pending resource finishes.
     await expect(d.page.locator('.side-row.current')).toContainText('Dawn')
     await expect(d.page.locator('.page-frame.active .page-canvas')).toHaveCount(0)
-    await expect.poll(() => canvasPixel(d)).toEqual([24, 48, 89])
+    // The Mac window server can read this blue back as (25,48,89).
+    // Compare its exact displayed value before and after the image loads,
+    // and separately check the exact sRGB value in the document.
+    await expect.poll(async () => (await canvasPixel(d))[2]).toBe(89)
+    const shown = await canvasPixel(d)
     await d.snap(info.outputPath('page-fade-in.png'))
     await release()
     await d.ready('Dawn')
+    expect(await canvasPixel(d)).toEqual(shown)
+    expect(await d.guest('getComputedStyle(document.querySelector("main")).backgroundColor')).toBe(
+      'rgb(24, 48, 89)',
+    )
+    expect(await d.guest('getComputedStyle(document.body).opacity')).toBe('1')
     const fade = await d.guest<{ initial: string; state: string; elapsed: number }>('window.fade')
     expect(fade).toMatchObject({ initial: '0', state: 'interactive' })
     expect(fade.elapsed).toBeLessThan(2500)
