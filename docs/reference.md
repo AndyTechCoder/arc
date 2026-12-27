@@ -2480,3 +2480,33 @@ The window data type in Arc 1.178.2 includes a `windowContentsState` field. [The
 The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current files using the explicit window key, Profile, focused Space and child under the unpinned section. A mapped focus must resolve in that window. Empty, private, ambiguous and modal records supply no page. The opt-in Archive destination is a local recovery choice. The complete pair is modeled in [synthetic fixtures](../tests/arcSwitch.ts). [The browser test](../tests/e2e/arcSwitch.spec.ts) counts requests to a local site and tries the other Profile first.
 
 [Binding recovery](../src/main/arcSwitch/tabBindings.ts) checks the source window, temporary sidebar item and Profile against the session mapping before using numbered visits. An exact address match is necessary at the current history index. The test puts the same address in a regular tab and another window. Only the matching page receives the list. Selecting Website icons can also recover an icon from the item cache or that Profile’s Favicons file.
+
+### 0.52.0 · Cursive and fantasy families
+
+[Chromium’s font preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) also cover cursive and fantasy. [Electron’s page preferences](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_preferences.cc) apply family overrides to Blink’s common script. The switch reads just the `Zyyy` entry for each family and leaves the five controls in Appearance unchanged.
+
+The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, relaunches and compares the width of text rendered with each CSS generic family against its named font. The sample includes two other script keys with the choices reversed.
+
+### 0.52.0 · Renamed downloads
+
+[Arc for Mac release notes](https://resources.arc.net/hc/en-us/articles/20498293324823) describe a Library issue after Tidy Downloads renamed files. Arc 1.178.2 names a `StorableDownloadMetadata.json` store and describes a `downloadIDToFilenameMap` with a URL and date. The [reader](../src/main/arcSwitch/downloadHints.ts) supports the case where that key matches a completed Chromium download’s GUID. This mapping is tested against [synthetic data](../tests/unit/arcDownloads.test.ts). Other identifiers and layouts provide no hint.
+
+[Reconnect Downloads](../src/main/arcSwitch/downloadFiles.ts) compares only the current folder entries matching one of the two names and the byte count. A change of name requires an exact checksum and matching extension. An ambiguous pair goes to neither file. [The browser tests](../tests/e2e/arcSwitch.spec.ts) cover review, search by both names, disconnect, manual location without a hint and a restart.
+
+### 0.52.0 · The empty pane in Split View
+
+The top image in the [empty pane comparison](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-empty-pane.png) shows a 32 pt toolbar with a short address prompt. Its ink sits about 10 pt left of the pane center. At y = 130 in the 1,275 px capture, the gap between the white page and the empty pane has dark edges on both sides, with the brighter Space color at the midpoint. The empty card casts a shadow. It acquires the [focus ring](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-two-panes.png) once a page opens.
+
+The ordinary tab suggestions in that capture say **Switch to Tab**. Choosing a tab still adds it to the split. [The Split View checks](../tests/e2e/splitLayout.spec.ts) verify prompt alignment at both edges, the disabled close control on the original pane, and cancellation with a draft open in a two-page split.
+
+### 0.52.0 · Favorite preview motion
+
+The [five samples from Arc 1.172.1](https://github.com/crabrowser/cra/blob/main/docs/arc-parity.md#previews-measured-arc-11721-victors-signed-in-arc-8-nov-2026) give opacity 0.21, 0.47, 0.76, 0.95 and 1 at 60 Hz. Mail and Calendar use that curve over five frame intervals. Scale follows the same progress from 80% to 100%. The [test](../tests/e2e/appPreview.spec.ts) samples the actual animation on a mock inbox, including the stationary top-left corner.
+
+The browser bundle used the same keyframe names in two pairs of stylesheets. Separate names restore the short scale-up on Recent Pages and the seven-point entrance of ordinary dialog sheets. The [motion checks](../tests/e2e/entrance.ts) replay the animation in the document after the stylesheets have loaded together.
+
+### 0.52.0 · Extension font settings
+
+[Chromium’s API schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json) includes seven font families, three size settings, a system font list and four change events. The [extension host](../src/main/extensionFonts.ts) supports the common script `Zyyy`, which is what Electron can pass to new views. Script-specific requests fail explicitly. The values come from the same validated preferences used in the switch. Newer grants take precedence per field. A separate Profile grant is required even for reads.
+
+[The extension checks](../tests/e2e/extensionFonts.spec.ts) exercise a local Manifest V3 worker and its options page with promises and callbacks. They test new and loaded pages, a second Profile, relaunch, clearing one override after changing a user setting, disabling, revoking, updating, removal and a package without the permission.

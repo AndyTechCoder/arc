@@ -1,4 +1,5 @@
 import { webFontPreferences } from '../shared/pageFonts'
+import { extensionFonts } from './extensionFonts'
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
 import { noteDownloadGesture } from './downloads'
@@ -639,7 +640,7 @@ export function allowGuests(ctx: WindowContext) {
     // exact guest with its page ID. Even loading about:blank consumes the
     // one opportunity to call Chromium's navigationHistory.restore().
     params.src = ''
-    Object.assign(prefs, pagePreferences(ctx, !!file, launch.profileId))
+    Object.assign(prefs, pagePreferences(ctx, !!file, launch.profileId, session))
   })
   shell.on('did-attach-webview', (_, guest) => {
     const launch = launches.get(guest)
@@ -647,8 +648,14 @@ export function allowGuests(ctx: WindowContext) {
     bindPage(ctx, guest, launch)()
   })
 }
-function pagePreferences(ctx: WindowContext, file: boolean, profileId: string): Electron.WebPreferences {
-  const fonts = ctx.store.data.profiles.find((p) => p.id === profileId)?.pageFonts
+function pagePreferences(
+  ctx: WindowContext,
+  file: boolean,
+  profileId: string,
+  session: Electron.Session,
+): Electron.WebPreferences {
+  const base = ctx.store.data.profiles.find((p) => p.id === profileId)?.pageFonts
+  const fonts = extensionFonts(session)?.apply(base) ?? base
   return {
     ...webFontPreferences(fonts, mac),
     nodeIntegration: false,
@@ -682,7 +689,7 @@ function nativePreferences(
   session: Electron.Session,
   profileId: string,
 ) {
-  const prefs = pagePreferences(ctx, file, profileId)
+  const prefs = pagePreferences(ctx, file, profileId, session)
   prefs.session = session
   prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
   return prefs

@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
 import { shortcutTemplate } from './engines'
+import { downloadHint, type DownloadHints } from './downloadHints'
 import type { Download, SiteSearch } from '../../shared/types'
 import { type SourceFolder, MB, label, SwitchError } from './files'
 
@@ -79,7 +80,7 @@ export function fromTables<T>(
   }
 }
 
-export function readDownloads(path: string, profileId: string, now = Date.now()) {
+export function readDownloads(path: string, profileId: string, now = Date.now(), hints?: DownloadHints) {
   return (
     fromTables(
       path,
@@ -115,6 +116,7 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
         const hash = available('downloads', 'hash') ? 'substr(hash,1,33)' : 'NULL'
         const end = available('downloads', 'end_time') ? 'end_time/1000 - 11644473600000' : 'NULL'
         const received = available('downloads', 'received_bytes') ? 'received_bytes' : 'NULL'
+        const guid = hints?.size && available('downloads', 'guid') ? 'substr(guid,1,37)' : 'NULL'
         const items: Download[] = []
         for (const row of db
           .prepare(
@@ -124,7 +126,9 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
               end +
               ' AS completed,' +
               received +
-              ' AS received FROM main.downloads NOT INDEXED WHERE state=1 LIMIT 100001',
+              ' AS received,' +
+              guid +
+              ' AS guid FROM main.downloads NOT INDEXED WHERE state=1 LIMIT 100001',
           )
           .iterate()) {
           if (++files > 100_000) throw new SwitchError(excess)
@@ -147,6 +151,7 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
             row.completed <= now
               ? row.completed
               : undefined
+          const renameHint = sha256 && size ? downloadHint(hints, row.guid, name, row.stamp) : undefined
           items.push({
             id: uid(),
             profileId,
@@ -158,12 +163,14 @@ export function readDownloads(path: string, profileId: string, now = Date.now())
             size,
             state: 'completed',
             imported: true,
-            ...((sha256 || completed) && { arcDownload: { sha256, completed } }),
+            ...((sha256 || completed) && {
+              arcDownload: { sha256, completed, ...(renameHint && { renameHint }) },
+            }),
           })
         }
         return items.sort((a, b) => b.started - a.started)
       },
-      { downloads: ['hash', 'end_time', 'received_bytes'] },
+      { downloads: ['hash', 'end_time', 'received_bytes', 'guid'] },
     ) ?? []
   )
 }
@@ -333,6 +340,7 @@ export function profileTables(
   id: string,
   pages: Set<string>,
   visited?: (url: string) => boolean,
+  hints?: DownloadHints,
 ) {
   function read<T>(label: string, base: string, load: (p: string) => T) {
     return files.optional(dir + ' · ' + label, () => {
@@ -341,7 +349,7 @@ export function profileTables(
     })
   }
   return {
-    downloads: read('Download history', 'History', (p) => readDownloads(p, id)) ?? [],
+    downloads: read('Download history', 'History', (p) => readDownloads(p, id, Date.now(), hints)) ?? [],
     icons:
       read('Website icons', 'Favicons', (p) =>
         savedIcons(p, pages, visited, () =>

@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import type { Download } from '../../shared/types'
 import { archiveIdentity, archiveVersion } from '../archiveResources'
 import { fileStamp } from '../downloadRename'
+import { downloadKey, sameDownloadType } from './downloadNames'
 
 export interface DownloadMatch {
   record: Download
@@ -14,19 +15,12 @@ export interface DownloadMatch {
   changed: bigint
 }
 
-function key(name: string) {
-  // A file name participates only in equality. The candidate path always
-  // comes from the user's file picker or an actual directory entry.
-  if (!name || /^[.\s]|[/\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|\s$/.test(name)) return
-  return name.normalize('NFC')
-}
-
 export function linkable(record: Download) {
   return !!(
     record.imported &&
     record.state === 'completed' &&
     !record.path &&
-    key(record.name) &&
+    downloadKey(record.name) &&
     record.bytes > 0 &&
     Number.isSafeInteger(record.bytes)
   )
@@ -113,7 +107,14 @@ async function matchFile(
 }
 
 export async function selectedDownload(path: string, record: Download, valid: () => boolean) {
-  if (!linkable(record) || key(basename(path)) !== key(record.name) || !valid()) return
+  if (!linkable(record) || !valid()) return
+  const name = downloadKey(basename(path))
+  if (!name) return
+  if (
+    name !== downloadKey(record.name) &&
+    !(record.arcDownload?.sha256 && sameDownloadType(record.name, name))
+  )
+    return
   return matchFile(path, [record], true, valid)
 }
 
@@ -138,21 +139,28 @@ export async function folderDownloads(
     if (!linkable(row)) continue
     count++
     if (!row.arcDownload?.sha256 && !row.arcDownload?.completed) continue
-    const id = key(row.name)!
-    const group = byName.get(id)
-    if (group) group.push(row)
-    else byName.set(id, [row])
+    const id = downloadKey(row.name)!
+    const other =
+      row.arcDownload.sha256 && row.arcDownload.renameHint && downloadKey(row.arcDownload.renameHint)
+    const keys = other && other !== id && sameDownloadType(id, other) ? [id, other] : [id]
+    for (const key of keys) {
+      const group = byName.get(key)
+      if (group) group.push(row)
+      else byName.set(key, [row])
+    }
   }
   const paths = new Map<string, string | undefined>()
   const directory = await opendir(root)
   for await (const item of directory) {
     if (!valid()) return
-    const id = key(item.name)
+    const id = downloadKey(item.name)
     if (!id || !byName.has(id) || !item.isFile()) continue
     // Canonically equivalent names can coexist on a case-sensitive disk.
     paths.set(id, paths.has(id) ? undefined : join(root, item.name))
   }
-  const matches: DownloadMatch[] = []
+  // Both the original and the renamed file may exist. Offer neither if
+  // both match. Locate Download can resolve that ambiguity individually.
+  const matches = new Map<string, DownloadMatch | undefined>()
   let index = 0
   for (const [id, path] of paths) {
     index++
@@ -162,27 +170,36 @@ export async function folderDownloads(
     const report = (percent?: number) => progress?.(index, paths.size, percent)
     report()
     const match = await matchFile(path, byName.get(id)!, false, valid, report).catch(() => undefined)
-    if (match) matches.push(match)
+    if (match) {
+      const id = match.record.id
+      matches.set(id, matches.has(id) ? undefined : match)
+    }
   }
   if (!valid() || !(await current())) return
-  return { count, matches, root, current }
+  return { count, matches: [...matches.values()].filter((m) => m !== undefined), root, current }
 }
 
 export function reconnect(match: DownloadMatch): Download {
   const { imported, ...record } = match.record
+  const chosen = downloadKey(basename(match.path))
+  const renamed = chosen && chosen !== downloadKey(record.name)
+  if (!chosen || (renamed && (match.proof !== 'content' || !sameDownloadType(record.name, chosen))))
+    throw Error('The selected download does not match.')
   return {
     ...record,
+    name: renamed ? chosen : record.name,
     path: match.path,
     fileVersion: match.version,
-    arcDownload: { ...record.arcDownload, linked: true },
+    arcDownload: { ...record.arcDownload, ...(renamed && { originalName: record.name }), linked: true },
   }
 }
 
 export function disconnect(row: Download): Download {
   const { fileVersion, arcDownload, ...record } = row
-  const { linked, ...details } = arcDownload ?? {}
+  const { linked, originalName, ...details } = arcDownload ?? {}
   return {
     ...record,
+    name: originalName ?? record.name,
     imported: true,
     path: '',
     ...(Object.keys(details).length && { arcDownload: details }),

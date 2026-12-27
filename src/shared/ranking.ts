@@ -560,13 +560,14 @@ function bestTabs(
           spaceId: target.id,
           icon: asRow ? tab.icon : undefined,
           subtitle: multiple && !here ? target.name : undefined,
-          trailing: split
-            ? 'Add to Split'
-            : multiple
-              ? 'Switch to Split View'
-              : here
-                ? 'Switch to Tab'
-                : target.name,
+          trailing:
+            split && multiple
+              ? 'Add to Split'
+              : multiple
+                ? 'Switch to Split View'
+                : here
+                  ? 'Switch to Tab'
+                  : target.name,
         },
       }
       if (keep) also.push(entry)

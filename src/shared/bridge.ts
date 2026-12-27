@@ -180,6 +180,8 @@ export interface ExtensionInfo {
   historyAccess?: boolean
   topSitesAccess?: boolean
   sessionsAccess?: boolean
+  fontSettingsAccess?: boolean
+  fontSettingCount?: number
   siteRulesAccess?: boolean
   siteRuleCount?: number
   bookmarksAccess?: boolean
@@ -596,6 +598,8 @@ export interface Requests {
         | 'replaceSearch'
         | 'grantHistory'
         | 'revokeHistory'
+        | 'grantFontSettings'
+        | 'revokeFontSettings'
         | 'grantSiteRules'
         | 'revokeSiteRules'
         | 'grantBookmarks'

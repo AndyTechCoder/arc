@@ -1108,6 +1108,26 @@ test('Switch reconnects local downloads by content, keeps unverified matches opt
   await pick(d, row, ['Locate Download…'])
   await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
   expect(await readFile(plain, 'utf8')).toBe('text')
+
+  await pick(d, row, ['Disconnect File'])
+  await expect(row.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
+  const later = join(folder, 'Rome trip.pdf')
+  await rename(pdf, later)
+  await folderPicker(d, later)
+  await pick(d, row, ['Locate Download…'])
+  const moved = p.locator('.download-row').filter({ hasText: 'Rome trip.pdf' })
+  await expect(moved.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  const search = p.getByLabel('Search Downloads')
+  await search.fill('Guide.pdf')
+  await expect(moved).toBeVisible()
+  expect((await downloads())[1]).toEqual(['Rome trip.pdf', await realpath(later)])
+  await search.fill('Rome trip')
+  await expect(moved).toBeVisible()
+  await pick(d, moved, ['Disconnect File'])
+  await expect(moved).toHaveCount(0)
+  await search.fill('Guide.pdf')
+  await expect(row).toBeVisible()
+  expect(await readFile(later)).toEqual(original)
 })
 
 test('a separate sidebar backup restores missing Spaces against the selected User Data folder', async ({
@@ -3302,4 +3322,126 @@ test('Back and Forward return with the matched Little Arc page after relaunch', 
   await d.ready('Hotel de Russie')
   await d.guestKey(']', [primary])
   await d.ready('Around Rome')
+})
+
+test('Profile fonts imported outside the five Fonts controls reach CSS cursive and fantasy in a new tab', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Profile fonts')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  const mac = process.platform === 'darwin'
+  const cursive = mac ? 'Menlo' : 'DejaVu Sans Mono'
+  const fantasy = mac ? 'Georgia' : 'DejaVu Serif'
+  Object.assign(source.webkit.webprefs.fonts, {
+    cursive: { Zyyy: cursive, Hans: fantasy },
+    fantasy: { Zyyy: fantasy, Hant: cursive },
+  })
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Profile preferences/ })
+    .check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.profiles.find((p) => p.name === 'Home')?.pageFonts).toBeUndefined()
+  expect(data.profiles.find((p) => p.name === 'Studio')?.pageFonts?.families).toMatchObject({
+    cursive,
+    fantasy,
+  })
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const widths = await d.guest<number[]>(`(()=>{
+    const sample = document.createElement('span')
+    sample.textContent='Wellington III iii WWW 300'
+    sample.style.cssText='display:inline-block;font-size:30px;white-space:nowrap'
+    document.body.append(sample)
+    return ['cursive','fantasy','"${cursive}"','"${fantasy}"'].map(family=>{
+      sample.style.fontFamily=family
+      return sample.getBoundingClientRect().width
+    })
+  })()`)
+  expect(widths[2]).not.toBe(widths[3])
+  expect(widths.slice(0, 2)).toEqual(widths.slice(2))
+  expect(await readFile(path, 'utf8')).toBe(raw)
+})
+
+test('Tidy Downloads offers only verified renames and keeps both names searchable after relaunch', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(d.profile, 'Downloads')
+  await mkdir(folder, { recursive: true })
+  const path = join(folder, 'Travel notes.pdf')
+  const original = Buffer.alloc(1300, 42)
+  await writeFile(path, original)
+  const guid = 'BFE06CBF-FAE4-46CD-9449-E63A97122D1A'
+  const source = join(root, 'StorableDownloadMetadata.json')
+  const raw = JSON.stringify({
+    version: 1,
+    downloadIDToFilenameMap: {
+      [guid]: {
+        url: 'file:///Users/Previous%20Mac/Documents/Travel%20notes.pdf',
+        date: base / 1000 + 60 - 978307200,
+      },
+    },
+  })
+  await writeFile(source, raw)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('ALTER TABLE downloads ADD COLUMN hash BLOB; ALTER TABLE downloads ADD COLUMN guid TEXT')
+    db.prepare('UPDATE downloads SET hash=?,guid=? WHERE id=1').run(
+      createHash('sha256').update(original).digest(),
+      guid.toLowerCase(),
+    )
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await folderPicker(d, folder)
+  await receipt.getByRole('button', { name: /^Reconnect Downloads/ }).click()
+  const check = receipt.getByRole('checkbox', { name: /Travel notes.pdf.*Guide.pdf/ })
+  await expect(check).not.toBeChecked()
+  await expect(receipt.getByRole('region', { name: 'Renamed downloads' })).toBeVisible()
+  await expect(receipt).not.toContainText('Previous Mac')
+  await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  await d.snap(info.outputPath('switch-renamed-download.png'))
+  await check.click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(receipt.getByText(/1 download reconnected/)).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  await p.getByLabel('Library', { exact: true }).click()
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  const row = p.locator('.download-row').filter({ hasText: 'Travel notes.pdf' })
+  const search = p.getByLabel('Search Downloads')
+  await search.fill('Guide.pdf')
+  await expect(row.locator('.row-info')).toHaveAttribute('draggable', 'true')
+  await search.fill('Travel notes')
+  await expect(row).toBeVisible()
+  await pick(d, row, ['Disconnect File'])
+  await expect(row).toHaveCount(0)
+  await search.fill('Guide.pdf')
+  await expect(p.locator('.download-row').filter({ hasText: 'Guide.pdf' })).toBeVisible()
+  expect(await readFile(source, 'utf8')).toBe(raw)
+  expect(await readFile(path)).toEqual(original)
 })

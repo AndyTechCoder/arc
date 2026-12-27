@@ -385,13 +385,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Test restored Little Arc pages and controls on a Retina display
+      - name: Check Mac native font overrides renamed downloads and preview motion
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test settings.spec.ts cast.spec.ts little.spec.ts arcSwitch.spec.ts archiveActions.spec.ts -g 'Air Traffic Control keeps|a real tab casts|Switch previews the Little|remembers the latest resize|open Little Arc pages|Back and Forward return|an Archive Restore into' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test appPreview.spec.ts previews.spec.ts profileMove.spec.ts arcSwitch.spec.ts extensionFonts.spec.ts splitLayout.spec.ts -g 'mail requires consent|Recent Pages looks|moving a tab between Profiles|Tidy Downloads offers|Switch reconnects|Profile fonts imported|fontSettings needs|font overrides survive|clearing one font|clicking the dimmed|an empty pane' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

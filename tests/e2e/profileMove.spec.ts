@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises'
+import { sampleEntrance } from './entrance'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, newSpace } from '../../src/shared/workspace'
 import { test, expect, type Desktop } from './browser'
@@ -27,6 +28,7 @@ test('moving a tab between Profiles warns before discarding a draft and only rem
 }, info) => {
   await profiles(d)
   const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
   const prompt = p.getByRole('dialog', { name: 'Move tab to Space 1?' })
   const skip = prompt.getByRole('checkbox', { name: 'Don’t ask again' })
   const move = () => pick(d, p.locator('.today .side-row.current'), ['Move to', 'Space 1'])
@@ -40,6 +42,10 @@ test('moving a tab between Profiles warns before discarding a draft and only rem
     'Space 1 is using a different Profile, so you might get logged out or lose your progress in this tab.',
   )
   await expect(skip).not.toBeChecked()
+  const reveal = await sampleEntrance(prompt, [0, 0.5])
+  expect(reveal.duration).toBeCloseTo(185, 1)
+  expect(reveal.frames[0]).toMatchObject({ opacity: 0, scale: 1, y: -7 })
+  expect(reveal.frames[1].scale).toBe(1)
   await skip.check()
   await expect(prompt).toHaveCSS('opacity', '1')
   expect(await prompt.boundingBox()).toMatchObject({ width: 450, height: 324 })
@@ -216,6 +222,7 @@ test('moving an internal page keeps the section but leaves its searches and Back
   const back = p.getByRole('button', { name: 'Back', exact: true }).first()
   await expect(back).toBeEnabled()
   await pick(d, p.locator('.today .side-row.current'), ['Move to', 'Space 1'])
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
   const prompt = p.getByRole('dialog', { name: 'Move tab to Space 1?' })
   await prompt.getByRole('button', { name: 'Move it' }).click()
   await expect(prompt).toHaveCount(0)

@@ -308,6 +308,28 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.fontSettingsAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow font settings"
+            value={item.fontSettingsAccess}
+            disabled={props.busy || (!!item.disabled && !item.fontSettingsAccess)}
+            toggle={() =>
+              run(item.fontSettingsAccess ? 'revokeFontSettings' : 'grantFontSettings', item.id)
+            }
+          >
+            Allow font settings
+          </ExtensionSwitch>
+          <p>
+            List installed fonts and change the default fonts and sizes for new tabs in this Profile.
+            Turning this off removes this extension’s choices.
+            {!!item.fontSettingCount &&
+              ' ' +
+                item.fontSettingCount +
+                (item.fontSettingCount === 1 ? ' saved setting.' : ' saved settings.')}
+          </p>
+        </div>
+      )}
       {item.siteRulesAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

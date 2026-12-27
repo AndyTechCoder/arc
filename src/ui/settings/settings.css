@@ -527,9 +527,9 @@
   animation-duration: 0.24s;
 }
 .settings .dialog {
-  animation: sheet-in 0.24s var(--ease);
+  animation: preferences-enter 0.24s var(--ease);
 }
-@keyframes sheet-in {
+@keyframes preferences-enter {
   from {
     opacity: 0;
     transform: scale(0.965) translateY(-22px);

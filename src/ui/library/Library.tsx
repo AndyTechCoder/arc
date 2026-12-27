@@ -230,7 +230,7 @@ function DownloadList({ query, choices }: Filter) {
       (item) => (!choices.length || choices.includes(item.profileId)) && downloadMatches(item, query),
     )
     const seen = new Set(recent.map((d) => d.id))
-    return [...recent, ...older.filter((d) => !seen.has(d.id))]
+    return [...recent, ...older.filter((d) => !seen.has(d.id) && downloadMatches(d, query))]
   }, [s.downloads, choices, query, older])
   const images = useMemo(() => items.filter(imageDownload), [items])
   const { selected, select, preview, origin } = useMediaPreview(

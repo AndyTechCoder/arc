@@ -5,7 +5,7 @@ export interface DownloadReview {
   ticket: ID
   profileId: ID
   folder: string
-  files: { id: ID; name: string; bytes: number; verified: boolean }[]
+  files: { id: ID; name: string; originalName?: string; bytes: number; verified: boolean }[]
 }
 export interface DownloadCheck {
   profileId: ID

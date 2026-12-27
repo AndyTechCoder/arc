@@ -519,14 +519,16 @@ export function profilePreferences(
     fonts[field] = size
     count++
   }
-  // These are the five common script (Zyyy) choices shown in Arc's Fonts
-  // pane. Language-specific overrides must not change all other scripts.
+  // Blink also has cursive and fantasy outside the Fonts pane. Only a
+  // common-script (Zyyy) preference can safely become a global family.
   for (const [field, key] of [
     ['standard', 'standard'],
     ['serif', 'serif'],
     ['sansSerif', 'sansserif'],
     ['monospace', 'fixed'],
     ['math', 'math'],
+    ['cursive', 'cursive'],
+    ['fantasy', 'fantasy'],
   ] as const) {
     const name = familyName(dict(dict(web.fonts)[key]).Zyyy)
     if (!name) continue

@@ -298,7 +298,9 @@
 }
 .tab-preview.app-preview {
   border-radius: 11px;
-  animation: app-reveal 84ms ease-in-out both;
+  /* Five samples of the Favorite card at 60 Hz. Both opacity and scale
+     follow this curve in reverse when leaving the card. */
+  animation: app-reveal 83.3333ms linear(0, 0.21, 0.47, 0.76, 0.95, 1) both;
   background: rgb(23 23 23 / 95%);
 }
 .tab-preview.app-preview[data-favorite] {

@@ -6,6 +6,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import type { DownloadCursor } from '../shared/downloads'
 import { downloadsDirectory } from './downloads'
+import { downloadKey } from './arcSwitch/downloadNames'
 import { askApplication } from './browserQuestions'
 import { broadcast, send, type WindowContext } from './windows'
 import {
@@ -76,7 +77,13 @@ export async function locateArcFile(ctx: WindowContext, row: Download) {
   if (!linkable(row) || !valid()) return
   const picker = await dialog.showOpenDialog(ctx.window, {
     title: 'Locate Download',
-    message: 'Choose “' + row.name + '” on this computer.',
+    message:
+      'Choose “' +
+      row.name +
+      '” on this computer.' +
+      (row.arcDownload?.sha256
+        ? ' If you renamed it, choose the same file with its original extension.'
+        : ''),
     properties: ['openFile', 'noResolveAliases'],
     buttonLabel: 'Choose File',
   })
@@ -85,7 +92,10 @@ export async function locateArcFile(ctx: WindowContext, row: Download) {
   if (!valid()) return
   if (!match)
     throw Error(
-      'Choose the unchanged original file with the same name and size. Links and executable files cannot be reconnected.',
+      (row.arcDownload?.sha256
+        ? 'Choose the unchanged original file with the same extension.'
+        : 'Choose the unchanged original file with the same name and size.') +
+        ' Links and executable files cannot be reconnected.',
     )
   if (match.proof === 'choice') {
     const { response } = await askApplication(ctx.window, {
@@ -175,12 +185,17 @@ export async function reconnectDownloads(
     if (!plan || !valid()) return null
     if (!plan.matches.length) return { stage: 'done', linked: 0, remaining: plan.count }
     const ticket = randomUUID()
-    const files = plan.matches.map(({ record, proof }) => ({
-      id: record.id,
-      name: record.name,
-      bytes: record.bytes,
-      verified: proof === 'content',
-    }))
+    const files = plan.matches.map(({ record, proof, path }) => {
+      const name = downloadKey(basename(path))!
+      const renamed = name !== downloadKey(record.name)
+      return {
+        id: record.id,
+        name: renamed ? name : record.name,
+        ...(renamed && { originalName: record.name }),
+        bytes: record.bytes,
+        verified: proof === 'content',
+      }
+    })
     job.plan = { ...plan, ticket, destination }
     return { stage: 'review', ticket, profileId, folder: basename(folder) || folder, files }
   } catch {

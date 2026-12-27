@@ -8,6 +8,7 @@ import { bindExtensionBookmarks } from './extensionBookmarks'
 import { bindExtensionOmnibox } from './extensionOmnibox'
 import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
+import { bindExtensionFonts } from './extensionFonts'
 import { bindExtensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
@@ -106,6 +107,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
+  bindExtensionFonts(ses, ctx, profileId)
   bindExtensionLifecycle(ses, ctx, profileId)
   bindExtensionOmnibox(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)

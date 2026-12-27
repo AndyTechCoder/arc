@@ -343,7 +343,7 @@ export function Panes() {
       )}
       {offer && target && (
         <section
-          className="page-frame split active pending"
+          className="page-frame split pending"
           aria-label="New Split View Pane"
           style={geometry(target, offer.index)}
         >
@@ -351,8 +351,11 @@ export function Panes() {
             <div className="toolbar-left">
               <NavControls />
             </div>
+            <span className="pending-address truncate" aria-hidden="true">
+              Search or Enter URL…
+            </span>
             <div className="toolbar-right">
-              <IconButton label="Cancel Split View" onClick={dismiss}>
+              <IconButton className="close-split" label="Cancel Split View" onClick={dismiss}>
                 <X size={16} />
               </IconButton>
             </div>

@@ -27,6 +27,13 @@ function install(api: {
     set: (value: unknown) => Promise<void>
     suggest: (token: string, values: unknown[]) => Promise<void>
   }
+  fonts: {
+    get: (name: string, details?: unknown) => Promise<unknown>
+    set: (name: string, details: unknown) => Promise<void>
+    clear: (name: string, details?: unknown) => Promise<void>
+    list: () => Promise<unknown>
+    changes: Record<string, Signal>
+  }
   sites: {
     categories: string[]
     get: (type: string, value: unknown) => Promise<unknown>
@@ -237,6 +244,47 @@ function install(api: {
         }),
       ),
     })
+  }
+  if (chrome.fontSettings && chrome.runtime.getManifest().permissions?.includes('fontSettings')) {
+    const fonts = api.fonts
+    Object.assign(chrome.fontSettings, {
+      GenericFamily: {
+        STANDARD: 'standard',
+        SANSSERIF: 'sansserif',
+        SERIF: 'serif',
+        FIXED: 'fixed',
+        CURSIVE: 'cursive',
+        FANTASY: 'fantasy',
+        MATH: 'math',
+      },
+      ScriptCode: { ZYYY: 'Zyyy' },
+      LevelOfControl: {
+        NOT_CONTROLLABLE: 'not_controllable',
+        CONTROLLED_BY_OTHER_EXTENSIONS: 'controlled_by_other_extensions',
+        CONTROLLABLE_BY_THIS_EXTENSION: 'controllable_by_this_extension',
+        CONTROLLED_BY_THIS_EXTENSION: 'controlled_by_this_extension',
+      },
+      getFontList: (callback?: (result: unknown) => void) => invoke(fonts.list(), callback),
+    })
+    for (const name of ['Font', 'DefaultFontSize', 'DefaultFixedFontSize', 'MinimumFontSize']) {
+      type Result = (value: unknown) => void
+      Object.assign(chrome.fontSettings, {
+        ['get' + name]: (details?: unknown, callback?: Result) =>
+          typeof details === 'function'
+            ? invoke(fonts.get(name), details as Result)
+            : invoke(fonts.get(name, details), callback),
+        ['set' + name]: (details: unknown, callback?: () => void) =>
+          invoke(fonts.set(name, details), callback ? () => callback() : undefined),
+        ['clear' + name]: (details?: unknown, callback?: () => void) => {
+          const done = typeof details === 'function' ? details : callback
+          return invoke(
+            fonts.clear(name, typeof details === 'function' ? undefined : details),
+            done ? () => done() : undefined,
+          )
+        },
+        ['on' + name + 'Changed']: event(fonts.changes[name]),
+      })
+    }
   }
   if (chrome.contentSettings && chrome.runtime.getManifest().permissions?.includes('contentSettings')) {
     const sites = api.sites
@@ -701,6 +749,21 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.setDefaultSuggestion', value),
       suggest: (ticket: string, values: unknown[]) =>
         ipcRenderer.invoke('crx-msg', extensionId, 'omnibox.sendSuggestions', ticket, values),
+    },
+    fonts: {
+      get: (name: string, details?: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'fontSettings.get', name, details),
+      set: (name: string, details: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'fontSettings.set', name, details),
+      clear: (name: string, details?: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'fontSettings.clear', name, details),
+      list: () => ipcRenderer.invoke('crx-msg', extensionId, 'fontSettings.getFontList'),
+      changes: {
+        Font: signal('fontSettings.onFontChanged'),
+        DefaultFontSize: signal('fontSettings.onDefaultFontSizeChanged'),
+        DefaultFixedFontSize: signal('fontSettings.onDefaultFixedFontSizeChanged'),
+        MinimumFontSize: signal('fontSettings.onMinimumFontSizeChanged'),
+      },
     },
     sites: {
       categories: Object.keys(contentTypes),

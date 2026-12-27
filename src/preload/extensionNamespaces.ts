@@ -14,6 +14,8 @@ function reserve() {
   if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
   if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
+  if (!api.fontSettings && manifest.permissions?.includes('fontSettings'))
+    Object.assign(api, { fontSettings: {} })
   if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
     Object.assign(api, { contentSettings: {} })
   if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))

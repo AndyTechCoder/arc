@@ -9,6 +9,9 @@ import {
 } from '../../shared/pageFonts'
 import { notifyError, request, useUI } from '../store'
 import { editProfile, Jump, Row, type SectionProps } from './Rows'
+import { useExtensions } from '../browser/Utility'
+import { openURL } from '../browser/navigation'
+import { extensionsURL } from '../../shared/webUI'
 
 function setSize(id: string, value: number) {
   editProfile(id, (p) => {
@@ -140,6 +143,10 @@ function Sample({ name, size, math }: { name: string; size: number; math?: boole
 export function Fonts({ profile }: SectionProps) {
   const mac = useUI((s) => s.platform === 'darwin')
   const [installed, setInstalled] = useState<string[]>([])
+  const { items } = useExtensions(profile.id, true, true)
+  const overrides = items.filter(
+    (item) => !item.disabled && item.fontSettingsAccess && item.fontSettingCount,
+  )
   const [size, setPreviewSize] = useState<number>()
   const [minimum, setMinimum] = useState<number>()
   useEffect(() => {
@@ -189,8 +196,18 @@ export function Fonts({ profile }: SectionProps) {
         </div>
       </Row>
       <div className="ws-explanation">
-        New tabs use these settings. Reopen an existing tab to apply changes.
+        {overrides.length
+          ? 'These are your saved defaults. An extension can override them in new tabs.'
+          : 'New tabs use these settings. Reopen an existing tab to apply changes.'}
       </div>
+      {overrides.map((item) => (
+        <Jump
+          key={item.id}
+          label={'Manage font settings for ' + item.name}
+          detail="Turn off font access in extension details to remove its changes."
+          action={() => openURL(extensionsURL(item.id))}
+        />
+      ))}
       {fontSlots.map(([key, label]) => (
         <div className="ws-font" key={key}>
           <h2>{label}</h2>
