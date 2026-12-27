@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Mac pasteboard and center button in the browser window
+      - name: Repeat Command hover and explicit center clicks on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test linkPreview.spec.ts pasteAndGo.spec.ts -g 'middle click on a page|Paste and Go|Paste URL as New Tab' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test linkPreview.spec.ts pasteAndGo.spec.ts dock.spec.ts -g 'a middle click|Paste and Go on Mac|the dark Create menu' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -407,7 +407,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     runs-on: *mac-runner
     timeout-minutes: 110
     env: *mac-desktop
