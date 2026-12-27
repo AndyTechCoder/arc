@@ -1467,6 +1467,57 @@ test('a custom download folder is suggested only in the matching Profile and onl
   assert.deepEqual(hash(), before)
 })
 
+test('Switch restores fixed HTTPS shortcuts only in their own Profile and keeps them out of default search', (t) => {
+  const { root, read, hash } = fixture(t)
+  const folder = join(root, 'User Data/Profile 2')
+  const template = 'https://garden.example/gallery/rome?view=grid'
+  const db = new DatabaseSync(join(folder, 'Web Data'))
+  try {
+    db.exec('ALTER TABLE keywords ADD COLUMN is_active INTEGER DEFAULT 1')
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,0,?)')
+    add.run('Garden', 'flowers', template, 1)
+    add.run('Fountains', 'fountain', 'https://garden.example/fountains', 2)
+    add.run('Local', 'local', 'file:///local', 1)
+    add.run('Insecure', 'plain', 'http://garden.example/home', 1)
+    add.run('Shadow', 'garden.example', 'https://other.example/', 1)
+    add.run('Macro', 'unknown', 'https://garden.example/{unknown}', 1)
+  } finally {
+    db.close()
+  }
+  const file = join(folder, 'Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.default_search_provider_data.template_url_data = {
+    short_name: 'Garden',
+    keyword: 'flowers',
+    url: template,
+  }
+  writeFileSync(file, JSON.stringify(prefs))
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.preview.profiles
+  assert.equal(studio.searchOrigin, undefined)
+  assert.ok(!JSON.stringify(plan.preview).includes('/gallery/rome'))
+  const basic: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const switched = prepareSwitch(plan, basic)
+  const [one, two] = switched.data.profiles
+  assert.ok(!one.searches.some((s) => s.keyword === 'flowers'))
+  assert.equal(two.defaultSearchId, undefined)
+  assert.equal(two.searches.find((s) => s.keyword === 'flowers')?.template, template)
+  assert.equal(two.searches.find((s) => s.keyword === 'fountain')?.inactive, true)
+  assert.ok(
+    !two.searches.some((s) => ['local', 'plain', 'garden.example', 'unknown'].includes(s.keyword)),
+  )
+  assert.ok(!navigateTo('search words', two)?.includes('garden.example'))
+  const skipped = prepareSwitch(plan, { ...basic, categories: [] })
+  assert.ok(!skipped.data.profiles[1].searches.some((s) => s.keyword === 'flowers'))
+  assert.deepEqual(hash(), before)
+})
+
 test('a custom search recipient requires an explicit choice bound to one inspected Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const file = join(root, 'User Data/Profile 2/Preferences')

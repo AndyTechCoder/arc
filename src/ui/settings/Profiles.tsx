@@ -111,7 +111,7 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
         </form>
       ) : (
         <>
-          <p>Type a shortcut in the Command Bar and press Tab to search that site.</p>
+          <p>Type a shortcut and press Tab to search. For a fixed address, press Return.</p>
           {!!p.searches.length && (
             <Card className="search-settings-list">
               {p.searches.map((site) => (

@@ -1,7 +1,7 @@
 import type { Dict } from '../../shared/arcFormat'
-import { siteSearches } from '../../shared/search'
+import { fixedKeyword, siteSearches } from '../../shared/search'
 import type { SiteSearch } from '../../shared/types'
-import { searchOrigin } from '../../shared/urls'
+import { fixedAddress, searchOrigin } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { label } from './files'
 
@@ -14,6 +14,16 @@ export function searchTemplate(raw: unknown) {
   const origin = searchOrigin(template)
   if (!origin?.startsWith('https://')) return
   return { origin, template }
+}
+
+// Only an explicit keyword can open a fixed destination. The Profile's
+// default provider still needs a term slot and a stable HTTPS origin.
+export function shortcutTemplate(raw: unknown, keyword: string) {
+  if (typeof raw !== 'string') return
+  const search = searchTemplate(raw)
+  if (search) return search.template
+  const fixed = fixedAddress(raw)
+  return fixed?.startsWith('https://') && fixedKeyword(keyword) ? fixed : undefined
 }
 
 export function customSearch(provider: Dict) {

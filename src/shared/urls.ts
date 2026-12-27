@@ -115,6 +115,18 @@ export function asAddress(input: string): string | null {
   return parsed.href
 }
 
+// A keyword without a term slot opens one ordinary web address. It
+// cannot be chosen as a search engine or receive text after the keyword.
+export function fixedAddress(template: string) {
+  if (
+    template.length > 4096 ||
+    template.includes('%s') ||
+    /[{}\p{Cc}\p{Bidi_Control}\\]/u.test(template)
+  )
+    return
+  return webURL(template)?.href
+}
+
 // A default must keep the recipient fixed as the user types. A keyword
 // with %s in the hostname may still be used by invoking it explicitly.
 export function searchOrigin(template: string) {

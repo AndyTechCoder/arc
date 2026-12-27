@@ -10,7 +10,7 @@ import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, completeAddress, popularAddress } from './search'
+import { chatSite, completeAddress, fixedShortcut, popularAddress } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import {
   searchProvider,
@@ -794,6 +794,23 @@ export function matches(args: Query): Result[] {
     }
   }
   const result = distinctPages(ranked(), memory?.choice)
+  const shortcut = fixedShortcut(profile.searches, q)
+  if (shortcut) {
+    // An exact keyword outranks a remembered result. Avoid showing a
+    // second row for the very same URL in history or the open tabs.
+    const duplicate = result.findIndex((r) =>
+      r.kind === 'tab'
+        ? r.page.url === shortcut.url
+        : (r.kind === 'history' || r.kind === 'address') && r.url === shortcut.url,
+    )
+    if (duplicate >= 0) result.splice(duplicate, 1)
+    result.unshift({
+      kind: 'address',
+      ...shortcut,
+      subtitle: suggestionAddress(shortcut.url, true),
+      trailing: 'Go to URL',
+    })
+  }
   // A Space prefix can outrank a page title. Preserve explicit picks,
   // inline addresses, and actions the user named directly.
   const first = result[0]

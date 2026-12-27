@@ -228,7 +228,8 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
       <Row
         label={
           'To search a specific site, type its shortcut in the Command Bar, then press ' +
-          (p.siteSearchSpace ? 'Space or Tab.' : 'Tab.')
+          (p.siteSearchSpace ? 'Space or Tab.' : 'Tab.') +
+          ' Press Return for a shortcut without %s.'
         }
       >
         <button

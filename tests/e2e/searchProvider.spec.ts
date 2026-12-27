@@ -47,6 +47,63 @@ test('a Site Search path opens several segments and completes that same path fro
   await expect.poll(() => d.guest('location.href')).toBe(d.url + 'gardens/rome/garden?style=cards')
 })
 
+test('a fixed keyword opens its address on Return and never takes Tab or extra words', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const destination = d.url + 'next'
+  const { web, button } = await create(d, destination)
+  await pick(d, button, ['Deactivate'], false, 'left')
+  const activate = web.getByRole('button', { name: 'Activate Garden tours (tour)' })
+  await expect(activate).toBeVisible()
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('tour')
+  await expect(p.locator('.result.selected .result-search')).toHaveCount(1)
+  await field.press('Escape')
+  await activate.click()
+  await expect(activate).toHaveCount(0)
+  await d.restart()
+  const page = d.page
+  await d.open('arc://settings/search')
+  const suggest = page.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await suggest.isChecked())) await suggest.click()
+  const profile = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    session
+      .fromPartition('persist:arc-' + id)
+      .protocol.handle('https', () => Response.json(['tour', ['provider suggestion']]))
+  }, profile.id)
+  const suggestions = (query: string) =>
+    page.evaluate(
+      ({ profileId, engine, query }) => window.arc.request('suggestion', { profileId, engine, query }),
+      { profileId: profile.id, engine: profile.engine, query },
+    )
+  expect(await suggestions('tour')).toEqual([])
+  expect(await suggestions('tour of rome')).toEqual(['provider suggestion'])
+  await page.keyboard.press(mod + '+t')
+  const bar = page.locator('.command input')
+  const rows = page.locator('.command .result')
+  await bar.pressSequentially('tour')
+  await expect(rows.first()).toHaveClass(/selected/)
+  await expect(rows.first().locator('strong')).toHaveText('Garden tours')
+  await expect(rows.nth(1).locator('.result-search')).toHaveCount(1)
+  await expect(page.locator('.site-hint')).toHaveCount(0)
+  await d.snap(info.outputPath('site-fixed.png'))
+  await bar.press('Tab')
+  await expect(page.locator('.command .scope')).toHaveCount(0)
+  await expect(rows.nth(1)).toHaveClass(/selected/)
+  await bar.fill('tour of rome')
+  await expect(page.locator('.result.selected .result-search')).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'Garden tours' })).toHaveCount(0)
+  await bar.fill('TOUR')
+  await bar.press('Enter')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('location.href')).toBe(destination)
+  expect((await d.snapshot()).profiles[0].defaultSearchId).toBeUndefined()
+})
+
 test('custom search defaults survive relaunch in both settings windows and stop built-in suggestions', async ({
   desktop: d,
 }, info) => {

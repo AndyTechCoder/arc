@@ -66,6 +66,8 @@ In the Command Bar, type **Pin to** while a tab is open to see every folder. Add
 
 Use ↑ and ↓ to preview up to fifteen regular search matches. Press ⇧⌘C on a web result to copy its full address without leaving the Command Bar. On a plain search, the shortcut still copies the current page. To delete a visited page from History, hover over that suggestion and click ×, or select it and press ⌥⌘⌫. When a pinned tab has moved away from its home address, type **Replace Pin with Current Page** to keep the new address without reloading the page.
 
+To make a shortcut, open `arc://settings/searchEngines` and click **Add**. Use `https://github.com/%s` with the shortcut `gh`, then type `gh`, press Tab and enter `AndyTechCoder/arc`. For a direct shortcut, save `https://github.com/AndyTechCoder/arc` with the shortcut `repo`. Type `repo` and press Return. Adding words after `repo` runs an ordinary search.
+
 Inside Site Search, the Command Bar completes a previous search from this Profile and selects just the suggested ending. Keep typing to replace it, press Backspace to remove it or press ⇧Return to search for exactly what you typed. The arrow keys let you choose a different match.
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
