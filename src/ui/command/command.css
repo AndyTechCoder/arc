@@ -11,7 +11,8 @@
   color-scheme: light;
 }
 .command-layer.bar-dark {
-  --bar: rgb(25 25 25 / 0.9);
+  /* Approx. 26 over a black page and 46 over white. */
+  --bar: rgb(28 28 28 / 0.92);
   --ui: #f5f5f9;
   --muted: #aaa9b4;
   --panel-rgb: 255 255 255;
@@ -358,7 +359,7 @@
   background: var(--scope-color, var(--focus));
   animation: site-haze-out 1.2s ease-out;
 }
-.scoped-site::before {
+.site-haze + .command::before {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -367,6 +368,12 @@
   background: var(--scope-color, var(--focus));
   opacity: 0;
   animation: site-color 1s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-haze,
+  .site-haze + .command::before {
+    animation-name: none;
+  }
 }
 /* The external haze is already visible under the translucent bar at the
    start. Compensate as it diffuses to hold the interior tint for 170 ms. */

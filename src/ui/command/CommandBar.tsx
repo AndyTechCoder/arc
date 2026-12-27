@@ -519,7 +519,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
       }
     >
       <div className="command-position" style={placement}>
-        {(site || keyword) && <div className="site-haze" />}
+        {scope && state.data.settings.animations && <div className="site-haze" />}
         <div
           ref={panel}
           className={
