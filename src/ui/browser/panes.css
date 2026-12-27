@@ -571,13 +571,18 @@ webview {
   line-height: 16px;
   caret-color: #f34e9c;
 }
+.mac .find input {
+  font-size: 13.25px;
+  font-weight: 560;
+  letter-spacing: -0.255px;
+}
 .app:not(.mac) .find input {
   padding-top: 1px;
   font-weight: 550;
   letter-spacing: -0.15px;
 }
 @media (min-resolution: 2dppx) {
-  .app:not(.mac) .find > svg {
+  .find > svg {
     margin-right: 6.5px;
   }
 }
@@ -662,7 +667,7 @@ webview {
   padding: 0 9px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 600;
+  font-weight: 510;
   letter-spacing: 0;
   background: var(--link-fill, #121212);
   color: rgb(255 255 255 / 70%);
