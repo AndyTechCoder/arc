@@ -1,6 +1,6 @@
 import { recentSearches, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
-import { allowsPageCommand, sidebarCommand, type PageMenu } from './pageCommands'
+import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption } from './tabTitles'
@@ -348,6 +348,20 @@ function actionTitle(args: Query, action: Command) {
   if (mode === 'incognito' && incognitoDisabled.has(id)) return
   if (mode === 'blank' && id === 'moveTo') return
   if (little && littleDisabled.has(id)) return
+  if (args.menu?.selection) {
+    if (
+      id === 'close' ||
+      id === 'pin' ||
+      id === 'copy' ||
+      id === 'markdown' ||
+      id === 'quote' ||
+      id === 'newFolder'
+    ) {
+      const row = selectionCommands(args.menu, !!tab)[id]
+      return row.enabled ? row.title : undefined
+    }
+    if (id === 'duplicate' && !peek) return 'Duplicate Selection'
+  }
   if ((!tab || peek) && tabOnly.has(id)) return
   if (!tab && !(little && args.promotionTarget) && pageRequired.has(id)) return
   if (splitRequired.has(id) && (peek || !tab || tab.pages.length < 2)) return

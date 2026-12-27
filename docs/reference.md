@@ -2062,3 +2062,15 @@ In the [Arc 1.174.1 comparison](https://github.com/crabrowser/cra/issues/691) th
 ### 0.44.0 · Selecting a completed address
 
 [The two Arc keyboard sequences](https://github.com/crabrowser/cra/issues/1846) start with `twitch` and a highlighted `.tv`. Both ⌘A and ⇧⌘← followed by Delete clear the entire field. In the reconstruction the selection runs from the end of the suggested address back to the typing position. Extending to the start therefore keeps the suggested part in the range. Undo and Redo preserve that direction. Pressing Delete directly removes just the highlighted part.
+
+### 0.44.0 · Selected rows in the Command Bar
+
+[New Folder from Selection](https://github.com/crabrowser/cra/issues/2516) applies to both the Tabs menu and the Command Bar. The two surfaces share the availability and names for Pin, Copy URL, Markdown, Quote and New Folder. Copy counts distinct pages in the selected rows, including pages inside a folder or a split. Pin counts rows and is unavailable for folders. Changing Spaces leaves the search open in the same Profile and clears the selection. Duplicate Selection is an inferred title.
+
+### 0.44.0 · Closing a mixed selection
+
+The same Close action now applies to each tab in its own section. For example, with a pin and a Today tab selected, ⌘W unloads the pin and archives the Today tab. Both changes use one undo step. The explicit Archive Items and Delete actions can still remove items. The plural Close Tabs label and mixed behavior are inferred from the single-row commands.
+
+### 0.44.0 · Copy URL from the Command Bar
+
+At 3.47 s in [the Arc recording](https://github.com/crabrowser/cra/issues/1758), the field shows `you` with `tube.com` selected and the Copied Current URL notice is visible. Pasting into a fresh field yields `https://youtube.com/`. The reconstruction uses the highlighted web destination with the usual tracking cleanup. Only the availability of the action travels to the Mac menu. A search, action or unedited list of recents keeps the prior copy target. Closing the editor discards the temporary address.

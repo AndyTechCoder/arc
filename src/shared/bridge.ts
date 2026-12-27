@@ -55,6 +55,7 @@ export interface WindowState {
     webUI?: boolean
     zoomDisabled?: boolean
     switching?: boolean
+    copyFromBar?: boolean
     // Omitted unless a page element owns the screen. In this case the
     // menu reflects the temporary overlay, independently of docking.
     mediaSidebar?: boolean

@@ -650,6 +650,11 @@ export function execute(binding: string) {
     return
   }
   const switching = id.startsWith('space:') || id === 'nextSpace' || id === 'previousSpace'
+  if (id === 'copy' && panel?.kind === 'bar' && panel.copyURL) {
+    const url = cleanURL(panel.copyURL)
+    void copyText(url, 'Copied Current URL', url)
+    return
+  }
   // A shortcut that only copies the current address leaves the field,
   // selection and undo stack intact. Enter on a Command Bar result
   // already dismissed the panel before dispatching its action.

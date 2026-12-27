@@ -79,6 +79,7 @@ export type Panel =
       before?: boolean
       placement?: 'compact' | 'developer'
       developerEdit?: DeveloperEdit
+      copyURL?: string
     }
   | { kind: 'plus' }
   | {
@@ -345,6 +346,10 @@ export function current(s = state) {
   return selection(s, s.data)
 }
 
+export function canCopyFromBar(s: BrowserState) {
+  return s.panel?.kind === 'bar' && !!s.panel.copyURL
+}
+
 export function pageMenuState(s: BrowserState): PageMenu {
   const { tab, page, status, profile } = current(s)
   const siteProfile = s.data.profiles.find((p) => p.id === status?.profileId) ?? profile
@@ -362,6 +367,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
     webUI: !!page && !!webUIEntry(page.url),
     zoomDisabled: status?.tabZoom?.mode === 'disabled' || undefined,
     switching: s.panel?.kind === 'switcher',
+    copyFromBar: canCopyFromBar(s) || undefined,
     mediaSidebar: s.mediaFullscreen ? !!s.edge : undefined,
     web: !!page && !!webURL(page.url),
     file: !!page && !!localFile(page.url),

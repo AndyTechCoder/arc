@@ -229,7 +229,10 @@ export function openBar(
       s.editing = undefined
       s.library = undefined
       s.find = undefined
-      s.multi = []
+      // The Command Bar can operate on the selected rows just like Tabs.
+      // A destination picker instead belongs to an individual page.
+      if (destination || compose || mode === 'move' || mode === 'split' || mode === 'vertical')
+        s.multi = []
       hidePanel(s)
       if (placement === 'developer' && developerEdit) s.developerDraft = text
       s.panel = { kind: 'bar', mode, text, destination, before, placement, compose, developerEdit }
@@ -1382,20 +1385,14 @@ export function closeCurrent() {
   }
   const { tab, profile } = current()
   if (state.multi.length) {
-    // Close a folder's pages without deleting the folder. Only an
-    // explicit Delete should remove the hierarchy.
-    const mixed = state.multi.some((id) => state.data.items[id]?.kind === 'folder')
-    if (mixed) {
-      const tabs = selectionContents(state.data, state.multi).filter((id) => tabById(state.data, id))
-      if (tabs.length) void closeTabs(tabs)
-      else
-        update((s) => {
-          s.multi = []
-        })
-    } else {
-      const includesToday = state.multi.some((id) => current().space.today.includes(id))
-      closeTabs(state.multi, includesToday)
-    }
+    // Apply Close to each tab in its own zone. A Today row must never
+    // turn the same keystroke into Remove Pin for its neighbors.
+    const tabs = selectionContents(state.data, state.multi).filter((id) => tabById(state.data, id))
+    if (tabs.length) void closeTabs(tabs)
+    else
+      update((s) => {
+        s.multi = []
+      })
   } else if (
     tab &&
     profile.favorites.includes(tab.id) &&

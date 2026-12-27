@@ -13,7 +13,8 @@ import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { chatSite, completeAddress, matchSite } from '../../shared/search'
-import { current, dismiss, isMac, pageAddress, request, useUI, update } from '../store'
+import { webURL } from '../../shared/webURL'
+import { current, dismiss, get, isMac, pageAddress, request, useUI, update } from '../store'
 import { DeveloperInfo } from '../common/ConnectionIcon'
 import { Favicon, FolderIcon } from '../common/Icons'
 import { Keys } from '../common/Controls'
@@ -178,6 +179,21 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const match = picked ? results.findIndex((row) => identity(row) === picked) : -1
   const selected = match >= 0 ? match : Math.min(index, Math.max(0, results.length - 1))
   const top = results[selected]
+  // Copy the same web destination Return would open, including a root's
+  // scheme and trailing slash. The field itself can hold just a prefix.
+  const address =
+    top?.kind === 'tab'
+      ? top.page.url
+      : top?.kind === 'history' || top?.kind === 'address'
+        ? top.url
+        : undefined
+  const copyURL = address && (text.trim() || picked) ? webURL(address)?.href : undefined
+  useLayoutEffect(() => {
+    if (get().panel !== bar || bar.copyURL === copyURL) return
+    update((s) => {
+      if (s.panel?.kind === 'bar') s.panel.copyURL = copyURL
+    })
+  }, [bar, copyURL])
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
   const shortcut =
     !scope && !moving && !preview ? matchSite(profile.searches, text, permitted) : undefined
@@ -212,14 +228,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     completion && preview === undefined && site && selected === 0
       ? siteSuffix
       : completion && preview === undefined && !scope && selected === 0
-        ? completeAddress(
-            text,
-            top?.kind === 'tab'
-              ? top.page.url
-              : top?.kind === 'history' || top?.kind === 'address'
-                ? top.url
-                : undefined,
-          )
+        ? completeAddress(text, address)
         : ''
   const value = preview ?? text + suffix
   // A partial keyword still offers Tab. Only let Space take a whole

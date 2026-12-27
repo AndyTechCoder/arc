@@ -350,6 +350,79 @@ test('offline host suggestions send no requests before Return and leave the type
   expect((await requests())[0]).toBe('https://bandcamp.com/')
 })
 
+test('Copy URL follows the chosen address and leaves the completion and undo history intact', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  const clipboard = () => p.evaluate(() => window.arc.request('clipboard', {}))
+  const copy = () => field.press(mod + '+Shift+c')
+  await field.pressSequentially('you')
+  await expect(field).toHaveValue('youtube.com')
+  await copy()
+  await expect.poll(clipboard).toBe('https://youtube.com/')
+  await expect(p.locator('.toast.copied')).toHaveText('Copied Current URL')
+  await expect(field).toBeFocused()
+  expect(await field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([
+    3, 11,
+  ])
+  await d.snap(info.outputPath('command-copy-url.png'))
+  await field.press(mod + '+z')
+  await expect(field).toHaveValue('')
+  await field.fill('https://example.com/rome?utm_source=abc&q=trip#hotel')
+  await copy()
+  await expect.poll(clipboard).toBe('https://example.com/rome?q=trip#hotel')
+  await field.fill('you')
+  await expect(field).toHaveValue('youtube.com')
+  await field.press('ArrowDown')
+  await expect(p.locator('.result.selected .result-search')).toHaveCount(1)
+  await copy()
+  await expect.poll(clipboard).toBe(d.url + 'next')
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
+  await d.ready('Italian Gardens')
+})
+
+test('Copy URL in an empty Space is available only for a web result in the current editor', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const canCopy = () =>
+    d.app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('copy')!.enabled)
+  const field = p.locator('.command input')
+  await p.keyboard.press(mod + '+Alt+ArrowRight')
+  await expect(p.locator('.space-name').first()).toHaveText('Work')
+  await expect.poll(canCopy).toBe(false)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const url = 'https://garden.example/plants?view=grid&ref_src=app'
+  await p.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('visit', {
+        profileId,
+        page: { url, title: 'Botanical records' },
+        count: true,
+      }),
+    { profileId, url },
+  )
+  await p.keyboard.press(mod + '+t')
+  await field.pressSequentially('botanical')
+  await expect(p.locator('.result.selected')).toContainText('Botanical records')
+  await expect.poll(canCopy).toBe(true)
+  await field.press(mod + '+Shift+c')
+  await expect
+    .poll(() => p.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe('https://garden.example/plants?view=grid')
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
+  await expect.poll(canCopy).toBe(false)
+  expect((await d.snapshot()).spaces[1].today).toEqual([])
+})
+
 test('Copy URL keeps the Command Bar draft selected and History gives the keys to the new tab', async ({
   desktop: d,
 }) => {

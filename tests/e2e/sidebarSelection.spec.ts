@@ -231,6 +231,89 @@ test('Tabs menu groups selected folders and counts each contained link once', as
   await expect.poll(async () => (await d.snapshot()).spaces[0].pinned).toEqual(before)
 })
 
+test('the Command Bar carries the sidebar selection into folder and copy actions', async ({
+  desktop: d,
+}) => {
+  const { p, row, selected, hotel, trip, sites } = await itinerary(d)
+  const field = p.locator('.command input')
+  const actions = p.locator('.command .result')
+  await row(trip).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, trip])
+  await p.keyboard.press(mod + '+t')
+  await field.fill('/ Copy URL')
+  await expect.poll(selected).toEqual([hotel, trip])
+  await expect(actions.filter({ hasText: 'Copy URL as Quote' })).toHaveCount(0)
+  await p.locator('.command').getByText('Copy URLs', { exact: true }).click()
+  await expect(field).toHaveCount(0)
+  await expect
+    .poll(() => p.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe([d.url, d.url + 'next', d.url + 'postcard'].join('\n'))
+
+  await p.keyboard.press(mod + '+t')
+  await field.fill('/ Pin Tabs')
+  await expect(actions.filter({ hasText: /^Unpin Tabs|^Pin Tabs/ })).toHaveCount(0)
+  await field.fill('/ New Folder')
+  await p.locator('.command').getByText('New Folder from Selection…', { exact: true }).click()
+  const name = p.getByRole('dialog', { name: 'New Folder…' }).getByLabel('Folder name')
+  await expect(name).toBeFocused()
+  await name.fill('Weekend')
+  await name.press('Enter')
+  await expect(name).toHaveCount(0)
+  await expect.poll(selected).toEqual([])
+  const data = await d.snapshot()
+  expect(data.items[data.spaces[0].pinned.at(-1)!]).toMatchObject({
+    name: 'Weekend',
+    children: [hotel, trip],
+  })
+  expect(data.items[trip]).toMatchObject({ children: sites })
+})
+
+test('closing a mix of pinned and Today rows archives only the Today tabs', async ({ desktop: d }) => {
+  const { p, row, selected, hotel, today } = await itinerary(d)
+  const before = (await d.snapshot()).spaces[0]
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, today])
+  await expect.poll(() => command(d, 'close')).toEqual(['Close Tabs', true])
+  await p.keyboard.press(mod + '+w')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([])
+  const closed = await d.snapshot()
+  expect(closed.spaces[0].pinned).toEqual(before.pinned)
+  expect(closed.items[hotel]).toMatchObject({ sleeping: true })
+  expect(closed.archive.map((item) => item.tab.id)).toEqual([today])
+  await expect.poll(selected).toEqual([])
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(before.today)
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before.pinned)
+})
+
+test('switching Spaces resets the selected items and action names under the same query', async ({
+  desktop: d,
+}) => {
+  const { p, row, selected, hotel, today } = await itinerary(d)
+  const field = p.locator('.command input')
+  const result = p.locator('.command .result.selected strong')
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, today])
+  await p.keyboard.press(mod + '+t')
+  await field.fill('/ Pin Tabs')
+  await expect(result).toHaveText('Pin Tabs')
+  await field.fill('/ New Folder')
+  await expect(result).toHaveText('New Folder from Selection…')
+  await field.press(mod + '+Alt+ArrowRight')
+  await expect(p.locator('.space-name').first()).toHaveText('Work')
+  await expect.poll(selected).toEqual([])
+  await expect(result).toHaveText('New Folder…')
+  await field.press('Enter')
+  const name = p.getByRole('dialog', { name: 'New Folder…' }).getByLabel('Folder name')
+  await name.fill('Office')
+  await name.press('Enter')
+  await expect(name).toHaveCount(0)
+  const data = await d.snapshot()
+  expect(data.spaces[0].pinned[0]).toBe(hotel)
+  expect(data.spaces[0].today).toEqual([today])
+  expect(data.items[data.spaces[1].pinned[0]]).toMatchObject({ name: 'Office', children: [] })
+})
+
 test('the New Folder shortcut and Command Bar wait for a name and leave the lone active tab in place', async ({
   desktop: d,
 }, info) => {

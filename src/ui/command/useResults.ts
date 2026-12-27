@@ -220,6 +220,7 @@ export function useResults(
     text,
     query,
     state.mru,
+    state.multi,
     weights,
     state.layout,
     state.fullscreen,
