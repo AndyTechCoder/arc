@@ -15,6 +15,7 @@ import {
   request,
   type BrowserState,
 } from '../store'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { Favicon } from '../common/Icons'
 import { IconButton } from '../common/Controls'
 import { focusTab } from '../browser/navigation'
@@ -53,13 +54,13 @@ function Track({ back = false }: { back?: boolean }) {
   return (
     <svg
       width="13"
-      height="12"
-      viewBox="0 0 13 12"
+      height="11"
+      viewBox="0 0 13 11"
       fill="currentColor"
       aria-hidden
       style={{ scale: back ? '-1 1' : undefined }}
     >
-      <path d="M.48 1.61Q.48-.25 2.04.67L9.03 4.81Q10.84 5.86 9.08 7L2 11.27Q.48 12.16.48 10.34ZM10.53 1Q10.53.24 11.34.24H12.01Q12.8.24 12.8 1V11Q12.8 11.76 12 11.76H11.34Q10.53 11.76 10.53 11Z" />
+      <path d="M0 1.04Q0-.52 1.49.29L9.5 4.99V1Q9.5 0 10.5 0H12Q13 0 13 1V10Q13 11 12 11H10.5Q9.5 11 9.5 10V6.01L1.49 10.71Q0 11.52 0 9.96Z" />
     </svg>
   )
 }
@@ -68,8 +69,8 @@ function Transport({ playing }: { playing: boolean }) {
     <svg width="11" height="13" viewBox="0 0 11 13" fill="currentColor" aria-hidden>
       {playing ? (
         <>
-          <rect x="1.25" y="0.65" width="3.16" height="11.7" rx=".76" />
-          <rect x="6.59" y=".65" width="3.16" height="11.7" rx=".76" />
+          <rect x="1.25" y="0.75" width="3.5" height="11.5" rx=".95" />
+          <rect x="6.25" y="0.75" width="3.5" height="11.5" rx=".95" />
         </>
       ) : (
         <path d="M.93 1.49Q.93-.45 2.61.52L10.06 5.3Q11.68 6.47 10.06 7.62L2.61 12.44Q.93 13.42.93 11.52Z" />
@@ -182,6 +183,16 @@ function PlaybackButtons({
       </div>
     )
   }
+  const muted = page.muted || m.muted
+  const volume = muted
+    ? 'playerMuted'
+    : m.volume === 0
+      ? 'playerSilent'
+      : m.volume < 0.5
+        ? 'playerLow'
+        : m.volume < 0.75
+          ? 'playerMedium'
+          : 'playerHigh'
   return (
     <>
       <IconButton
@@ -190,13 +201,17 @@ function PlaybackButtons({
         data-tip={m.previous ? 'Previous Track' : undefined}
         onClick={() => control(id, 'previoustrack')}
       >
-        <Track back />
+        <SystemSymbol name="playerPrevious">
+          <Track back />
+        </SystemSymbol>
       </IconButton>
       <IconButton
         label={m.playing ? 'Pause' : 'Play'}
         onClick={() => control(id, m.playing ? 'pause' : 'play')}
       >
-        <Transport playing={m.playing} />
+        <SystemSymbol name={m.playing ? 'playerPause' : 'playerPlay'}>
+          <Transport playing={m.playing} />
+        </SystemSymbol>
       </IconButton>
       <IconButton
         label="Next Track"
@@ -204,10 +219,14 @@ function PlaybackButtons({
         data-tip={m.next ? 'Next Track' : undefined}
         onClick={() => control(id, 'nexttrack')}
       >
-        <Track />
+        <SystemSymbol name="playerNext">
+          <Track />
+        </SystemSymbol>
       </IconButton>
       <IconButton label="Adjust Tab Volume" aria-expanded={drawer} onClick={toggle}>
-        <Speaker muted={page.muted || m.muted} volume={m.volume} />
+        <SystemSymbol name={volume}>
+          <Speaker muted={muted} volume={m.volume} />
+        </SystemSymbol>
       </IconButton>
     </>
   )
@@ -375,38 +394,42 @@ export function NowPlaying({ players }: { players: Player[] }) {
                     }).catch(notifyError)
                   }}
                 >
-                  <svg
-                    width="16"
-                    height="14"
-                    viewBox="0 0 16 14"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.15"
-                    aria-hidden
-                  >
-                    <path d="M6.5 9.6H2.05A1.5 1.5 0 0 1 .55 8.1V2.2A1.5 1.5 0 0 1 2.05.7h8.5a1.5 1.5 0 0 1 1.5 1.5v3.5" />
-                    <rect x="6.5" y="5.7" width="8.95" height="6.8" rx="1.4" />
-                  </svg>
+                  <SystemSymbol name="playerPip">
+                    <svg
+                      width="16"
+                      height="14"
+                      viewBox="0 0 16 14"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.15"
+                      aria-hidden
+                    >
+                      <path d="M6.5 9.6H2.05A1.5 1.5 0 0 1 .55 8.1V2.2A1.5 1.5 0 0 1 2.05.7h8.5a1.5 1.5 0 0 1 1.5 1.5v3.5" />
+                      <rect x="6.5" y="5.7" width="8.95" height="6.8" rx="1.4" />
+                    </svg>
+                  </SystemSymbol>
                 </IconButton>
               )}
               <IconButton label="Close Mini Player" onClick={close}>
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.52"
-                  strokeLinecap="round"
-                  aria-hidden
-                >
-                  <path d="m1.28 1.28 9.44 9.44m0-9.44-9.44 9.44" />
-                </svg>
+                <SystemSymbol name="playerClose">
+                  <svg
+                    width="12"
+                    height="12"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.52"
+                    strokeLinecap="round"
+                    aria-hidden
+                  >
+                    <path d="m1.28 1.28 9.44 9.44m0-9.44-9.44 9.44" />
+                  </svg>
+                </SystemSymbol>
               </IconButton>
             </div>
-            <div className="playback-buttons">
+            <div className={media.call ? 'playback-buttons' : 'playback-buttons transport'}>
               <IconButton label="Back to Tab" onClick={show}>
-                <Favicon {...page} />
+                <Favicon {...page} placeholder={!media.call} />
               </IconButton>
               <PlaybackButtons
                 page={page}

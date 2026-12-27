@@ -8,6 +8,9 @@ import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
+import { writeFile } from 'node:fs/promises'
+import { createWorkspace } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 
 const background = (d: Desktop) => d.page.locator('.page-frame.sleep webview')
 const start = (d: Desktop) =>
@@ -147,6 +150,86 @@ test('a paused track stays on the shelf until I visit it and leave it paused', a
   await start(d)
   await expect(background(d)).toHaveCount(1)
   await expect(card).toHaveCount(0)
+})
+
+test('the folded audio transport keeps its five control centres at the measured 298 point sidebar width', async ({
+  desktop: d,
+}, info) => {
+  const workspace = createWorkspace()
+  workspace.onboarded = true
+  workspace.settings.sidebarWidth = 298
+  workspace.settings.appearance = 'dark'
+  workspace.spaces[0].theme = { ...emptyTheme, appearance: 'dark' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(workspace))
+  await d.launch()
+  const p = d.page
+  const grip = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const width = Number(await grip.getAttribute('aria-valuenow'))
+  if (width !== 298) {
+    const rect = (await grip.boundingBox())!
+    const x = rect.x + rect.width / 2
+    await p.mouse.move(x, 185)
+    await p.mouse.down()
+    await p.mouse.move(x + 298 - width, 185, { steps: 4 })
+    await p.mouse.up()
+    await expect(grip).toHaveAttribute('aria-valuenow', '298')
+  }
+  await play(d)
+  await start(d)
+  await p.mouse.move(660, 300)
+  const card = p.locator('.mini-player')
+  await expect.poll(async () => (await card.boundingBox())?.height).toBe(33)
+  await d.snap(info.outputPath('player-298.png'))
+  const bounds = (await card.boundingBox())!
+  expect([bounds.x, bounds.width, bounds.height]).toEqual([8, 282, 33])
+  const controls = card.locator('.playback-buttons > button')
+  const centres = () =>
+    controls.evaluateAll((els) =>
+      els.map((el) => {
+        const { x, width } = el.getBoundingClientRect()
+        return x + width / 2
+      }),
+    )
+  const positions = await centres()
+  if (process.platform === 'darwin')
+    expect(
+      await controls
+        .locator('[data-system-symbol]')
+        .evaluateAll((icons) => icons.map((icon) => icon.getAttribute('data-system-symbol'))),
+    ).toEqual(['playerPrevious', 'playerPause', 'playerNext', 'playerHigh'])
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const session = await p.context().newCDPSession(p)
+    try {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: 1024,
+        height: 640,
+        deviceScaleFactor: 2,
+        mobile: false,
+      })
+      await p.waitForFunction(() => devicePixelRatio === 2)
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 543, width: 298, height: 97, scale: 1 },
+      })
+      await writeFile(info.outputPath('player-298-2x.png'), Buffer.from(data, 'base64'))
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  }
+  expect(positions).toEqual([30, 91.5, 149.25, 207, 268.5])
+  await card.hover()
+  await card.getByLabel('Pause', { exact: true }).click()
+  await expect(card.getByLabel('Play', { exact: true })).toBeVisible()
+  expect(await centres()).toEqual(positions)
+  await expect(controls.last()).toHaveCSS('width', '24px')
+  await card.getByLabel('Adjust Tab Volume').click()
+  await expect(card.getByLabel('Tab Volume', { exact: true })).toBeVisible()
+  expect(await centres()).toEqual(positions)
+  await d.snap(info.outputPath('player-paused-298.png'))
 })
 
 test('the Mini Player title follows the top edge and folds behind its fixed transport', async ({

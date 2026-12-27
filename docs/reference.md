@@ -2248,3 +2248,9 @@ The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articl
 ### 0.47.0 · Translation in the toolbar
 
 [Arc’s translation measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax) put the 16 × 15 pt character bubble in a 32 × 24 pt control. Its centre sits 36 pt before Site Control Center. On a translated page the symbol is filled. The prompt uses a 17 × 10 pt typography mark. The 236 × 102 pt body starts 13 pt below the button and the tip extends 10.5 pt toward its centre. Check the right edge of a window where the card must shift to the left without moving its pointer off the button.
+
+### 0.47.0 · Mini Player transport
+
+In the [298 pt Arc sidebar at 2×](https://github.com/crabrowser/cra/pull/2764), the favicon placeholder is a 16 pt square. Previous, Pause, Next and volume have visible centres at x = 182, 297.5, 414 and 536 physical pixels from the left edge of the window. Their half-contrast bounds measure 26 × 22, 17 × 23, 26 × 22 and 38 × 27 px. The 1.178.2 media asset catalog defines PlaybackControlForeground as black at 50% or white at 66%. The card’s background depends on the Space.
+
+Reserve 16, 13, 8.5, 13 and 16 pt for the five buttons and divide the remaining space evenly, keeping each hit area 24 pt across. Compare the folded card, the Play button after pausing and the row above the open volume slider. A call has its own layout for the tab, microphone and camera.
