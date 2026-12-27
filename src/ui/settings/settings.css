@@ -1112,10 +1112,22 @@
     font-weight: 565;
     -webkit-text-stroke-width: 0;
   }
-  .app.settings.mac .traffic-sheet .pref-popup select,
+  .app.settings.mac .traffic-sheet .route-row .pref-popup select,
   .app.settings.mac .route-header .pref-button {
     padding-top: 1px;
   }
+  .app.settings.mac .traffic-sheet .route-default select {
+    padding-top: 0.5px;
+  }
+  .app.settings.mac .traffic-sheet .pref-popup svg {
+    stroke-width: 2.6px;
+  }
+  .app.settings.mac .route-header [data-system-symbol='settingsRouteClose'],
+  .app.settings.mac .route-row i + span {
+    position: relative;
+    right: 0.5px;
+  }
+  .app.settings.mac .route-row i + span,
   .app.settings.mac .route-default > span {
     position: relative;
     top: 0.5px;

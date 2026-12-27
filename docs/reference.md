@@ -2454,3 +2454,29 @@ The [IDNA mapping](https://www.unicode.org/reports/tr46/) recognizes ideographic
 Arc 1.178.2 identifies four `BaseModels.SidebarContainerType` cases. The global sidebar is separate from three cases that carry a window ID, `incognito`, `littleBrowser` and `standalone`. Its standard window state also identifies a global, standalone or incognito sidebar context. This describes the format. It does not imply that Arc normally saves private windows to disk.
 
 Both import paths exclude these window-specific records from regular sidebar recovery. [The file tests](../tests/unit/transfer.test.ts) exercise Swift dictionary keys, damaged pairings, conflicting tags and older unpaired data. [The guided switch](../tests/e2e/arcSwitch.spec.ts) gets a synthetic current file with a damaged global record and a readable Incognito record. It recovers the regular sidebar from a dated file and checks that the original bytes survived the switch and restart.
+
+### 0.51.0 · Little Arc window size
+
+Arc 1.178.2 names the preference `LittleBrowserWindow_size`. The [Little Arc observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md) describe it as the last window size. The switch accepts a complete numeric pair, named width and height, or an AppKit size string. These encodings are compatibility choices tested with synthetic XML, binary and JSON data. Other encodings and full frames are ignored.
+
+This value stays in the local Library. [The transaction test](../tests/unit/arcSwitch.test.ts) checks cancellation, an interrupted receipt and a delayed resize that predates the switch. [The window test](../tests/e2e/arcSwitch.spec.ts) changes an existing size, checks the preview and opens a new Little Arc page before and after relaunch. Measurements use points on the current display.
+
+### 0.51.0 · Air Traffic Control
+
+The [window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#air-traffic-control-arc-1170-26-oct-2026-live-via-ax--window-captures) give the sheet size, control widths, item order and 76 pt row pitch. The [left half of the 2× comparison](https://github.com/crabrowser/cra/blob/main/docs/screenshots/compare-air-traffic-control.png) places the first URL field at (230, 108.5) and the destination below it at (207.5, 136.5). The 122 × 28 pt New Route button starts at (306, 32.5). The top separator is at y 83.5, above the list padding. The sampled dark fill is #161c2f. Arc’s PopoverBackground asset supplies the light fill. The menu in the reference obscures some of the first row.
+
+A [Mac rendering check](https://github.com/AndyTechCoder/arc/actions/runs/52116131969) used a regular 13 pt SF face for the controls with a 0.1 pt stroke in dark mode. The title’s ink measured 116.5 × 11.5 pt in each application. The comparison also informed half-point adjustments for the close symbol and secondary labels. These measurements cover the sampled OS and display scale.
+
+The [settings test](../tests/e2e/settings.spec.ts) checks the frames, keyboard loop and route visibility after the list grows. The destination control uses a native select with a separator before Little Arc. Imported rules with a direct Profile or a scoped Little Arc destination retain an extra group for reviewing that choice.
+
+### 0.51.0 · Matching the active split pane
+
+The window data type in Arc 1.178.2 includes a `windowContentsState` field. [The layout reader](../src/main/arcSwitch/layout.ts) recognizes this spelling as well as `contents`. It resolves the focused content through the same window’s sidebar item map. The tests cover a missing pane, a repeated mapping and a private record. The field name alone does not establish which spelling every release writes.
+
+### 0.52.0 · Recovering open Little Arc pages
+
+[An Arc 1.174.2 sidebar example](https://github.com/crabrowser/cra/issues/749) includes a temporary Space with a single unpinned section and no children. [Window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#little-arc-24-oct-night--cras-little-windows) show the associated Profile, entry point and session. In Arc 1.178.2 the Little Browser container tag carries a window identifier. This is separate from the closed Little Arc entries described in [Arc’s release notes](https://resources.arc.net/hc/en-us/articles/20498293324823).
+
+The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current files using the explicit window key, Profile, focused Space and child under the unpinned section. A mapped focus must resolve in that window. Empty, private, ambiguous and modal records supply no page. The opt-in Archive destination is a local recovery choice. The complete pair is modeled in [synthetic fixtures](../tests/arcSwitch.ts). [The browser test](../tests/e2e/arcSwitch.spec.ts) counts requests to a local site and tries the other Profile first.
+
+[Binding recovery](../src/main/arcSwitch/tabBindings.ts) checks the source window, temporary sidebar item and Profile against the session mapping before using numbered visits. An exact address match is necessary at the current history index. The test puts the same address in a regular tab and another window. Only the matching page receives the list. Selecting Website icons can also recover an icon from the item cache or that Profile’s Favicons file.

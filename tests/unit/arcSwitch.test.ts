@@ -31,6 +31,9 @@ import {
   business,
   original,
   addLocalFileLinks,
+  addLittlePages,
+  addLittleVisits,
+  littleSnapshot,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -54,6 +57,7 @@ import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
 import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arcSwitch/journal'
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
+import { deferLittleSize, preferredLittleSize } from '../../src/main/littleSize'
 import {
   createWorkspace,
   hiddenSpaceHeader,
@@ -1144,6 +1148,13 @@ test('window content maps, split focus and unique per-window bindings survive wi
   front.contents.splitViewState.windowContentIDs = ['first']
   writeFileSync(path, JSON.stringify(raw))
   assert.equal(read().layout.active, '')
+  front.windowContentsState = front.contents
+  delete front.contents
+  assert.equal(readLayout(raw).active, '')
+  front.windowContentsState.splitViewState.windowContentIDs.push('last')
+  assert.equal(readLayout(raw).active, 'left')
+  front.windowContentsState.incognito = {}
+  assert.equal(readLayout(raw).id, 'back')
 })
 
 test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
@@ -2454,7 +2465,8 @@ test('Switch restores Library and dismissed Archive education only after publica
   )
   writeFileSync(
     join(root, 'company.thebrowser.Browser.plist'),
-    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/></dict></plist>',
+    '<plist version="1.0"><dict><key>eligibleToSeeAutoArchiveEducationBanner</key><false/>' +
+      '<key>LittleBrowserWindow_size</key><string>{732, 510}</string></dict></plist>',
   )
   writeFileSync(
     join(root, 'IgnoredPaths.json'),
@@ -2470,9 +2482,12 @@ test('Switch restores Library and dismissed Archive education only after publica
   )
   const before = hash()
   lib.put('library-page', 'boosts')
+  const old = { width: 691, height: 493 }
+  const staleResize = deferLittleSize(lib, old)
   const bundle = (on = true) => {
     const plan = read()
     assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
+    assert.ok(plan.preview.settings.includes('Little Arc window · 732 × 510 pt'))
     assert.ok(plan.preview.settings.includes('Hide in Library · Desktop, Arc Captures'))
     assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
     assert.ok(plan.preview.settings.includes('Hidden files and folders · 2'))
@@ -2491,6 +2506,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   const staged = bundle()
   assert.deepEqual(staged.report.device, {
     libraryPage: 'documents',
+    littleWindowSize: { width: 732, height: 510 },
     archiveNoticeSeen: true,
     disabledMediaSources: ['desktop', 'captures'],
     hiddenMediaPaths: 2,
@@ -2505,6 +2521,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   await cancelled.cancel()
   assert.equal(lib.get('library-page', null), 'boosts')
   applyMediaExclusions(lib, () => assert.fail('cancelled switch'))
+  assert.deepEqual(preferredLittleSize(lib), old)
   assert.equal(lib.get('auto-archive-education', null), null)
   const tx = new SwitchTransaction(home, store, lib, bundle())
   const put = lib.put.bind(lib)
@@ -2521,6 +2538,8 @@ test('Switch restores Library and dismissed Archive education only after publica
   assert.equal(readReport(lib, reopened.data)?.id, done.id)
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), true)
+  staleResize()
+  assert.deepEqual(preferredLittleSize(lib), { width: 732, height: 510 })
   assert.throws(
     () =>
       applyMediaExclusions(lib, () => {
@@ -3424,4 +3443,142 @@ test('only global regular windows supply selected tabs, dates and layout on swit
   assert.equal(layout.id, 'main')
   assert.equal(layout.count, 1)
   assert.equal(readLayout({ windows: windows.slice(0, 4) }).count, 0)
+})
+
+test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  addLittlePages(root, [
+    littleSnapshot('one', url + 'one'),
+    littleSnapshot('two', url + 'two', business),
+    littleSnapshot('unsafe', 'file:///tmp/Draft'),
+    littleSnapshot('userpass', 'https://user:test@journal.example/title'),
+  ])
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.layout.windows.length, 1)
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.littlePages),
+    [1, 1],
+  )
+  assert.equal(plan.preview.defaults.includes('littlePages'), false)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Little (one|two)|Draft|userpass/)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: [],
+    reopen: false,
+  }
+  const off = prepareSwitch(plan, choice)
+  assert.deepEqual(off.data.archive, [])
+  assert.deepEqual(
+    off.data.spaces.map((s) => s.name),
+    ['Fieldwork', 'Client work', 'Reading'],
+  )
+  const picked = prepareSwitch(plan, {
+    ...choice,
+    profiles: [choice.profiles[1]],
+    categories: ['littlePages'],
+  })
+  assert.equal(picked.report.counts.littlePages, 1)
+  assert.equal(picked.report.counts.archive, undefined)
+  assert.equal(picked.data.archive.length, 1)
+  const [entry] = picked.data.archive
+  assert.equal(entry.tab.pages[0].url, url + 'two')
+  assert.equal(entry.tab.pages[0].muted, true)
+  assert.equal(entry.reason, 'little')
+  assert.equal(entry.profileId, choice.profiles[1])
+  assert.equal(entry.from.spaceId, picked.data.spaces[0].id)
+  assert.equal(entry.when, base + 73000)
+  assert.equal(picked.data.spaces[0].activeId, null)
+  const both = prepareSwitch(plan, { ...choice, categories: ['littlePages', 'archive'] })
+  assert.equal(both.report.counts.littlePages, 2)
+  assert.equal(both.data.archive.filter((entry) => entry.reason === 'little').length, 2)
+  assert.ok(both.report.counts.archive)
+  assert.deepEqual(
+    both.data.archive.map((e) => e.when),
+    both.data.archive.map((e) => e.when).sort((a, b) => b - a),
+  )
+  new SwitchTransaction(home, store, lib, picked).finish()
+  const live = new WorkspaceStore(home)
+  assert.deepEqual(live.data.archive, JSON.parse(JSON.stringify(picked.data.archive)))
+  assert.deepEqual(hash(), before)
+  assert.equal(
+    readSource({
+      root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      backupSidebar: join(root, 'StorableSidebar.json'),
+    }).preview.profiles.some((p) => p.counts.littlePages),
+    false,
+  )
+})
+
+test('Little Arc icons and page history follow both category choices and the exact temporary window binding', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const { binding, write } = addLittleVisits(root)
+  const folder = join(root, 'SidebarItemsFaviconCache')
+  mkdirSync(folder)
+  const icon = createHash('md5').update('Travel-tab').digest('hex')
+  writeFileSync(join(folder, icon), pixel)
+  const before = hash()
+  const plan = read()
+  const [owner] = plan.profiles
+  assert.equal(owner.summary.littleNavigation, 1)
+  assert.equal(owner.summary.littleIcons, 1)
+  const copy = (...categories: SwitchChoice['categories']) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [owner.id],
+      categories,
+      reopen: false,
+    })
+  const off = copy('history', 'navigation', 'icons')
+  assert.equal(off.report.counts.icons, undefined)
+  assert.equal(off.report.counts.navigation, undefined)
+  assert.equal(off.navigation.length, 0)
+  assert.equal(off.data.archive.length, 0)
+  const links = copy('littlePages', 'navigation')
+  assert.equal(links.report.counts.navigation, undefined)
+  assert.equal(links.data.archive[0].tab.pages[0].favicon, undefined)
+  const on = copy('history', 'navigation', 'icons', 'littlePages')
+  assert.equal(on.report.counts.icons, 1)
+  assert.equal(on.report.counts.navigation, 1)
+  const page = on.data.archive[0].tab.pages[0]
+  assert.equal(page.favicon, 'data:image/png;base64,' + pixel.toString('base64'))
+  assert.equal(on.navigation.length, 1)
+  assert.equal(on.navigation[0].page, page.id)
+  const tx = new SwitchTransaction(home, store, lib, on)
+  tx.stage(owner.id, [...owner.history!.rows()])
+  tx.finish()
+  const stored = lib.navigation(owner.id, page.id, page.url)
+  assert.deepEqual(
+    stored?.entries.map((item) => item.url),
+    [url + 'step', url + 'plan', url + 'final'],
+  )
+  assert.equal(stored?.index, 1)
+  assert.equal(lib.navigation(plan.profiles[1].id, page.id, page.url), undefined)
+  assert.deepEqual(hash(), before)
+  for (const rows of [
+    [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
+    [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
+    [
+      { ...binding, browser: { ...binding.browser, contextID: { profile: original, incognito: true } } },
+      31,
+    ],
+    [{ ...binding, itemId: 'parent' }, 31],
+    [binding, 31, binding, 31],
+    [
+      binding,
+      31,
+      { itemId: 'parent', browser: { windowID: 'main', contextID: { profile: original } } },
+      31,
+    ],
+  ]) {
+    write(rows)
+    const home = read().profiles[0]
+    assert.equal(home.summary.counts.navigation, 0)
+    assert.equal(home.summary.littleNavigation, undefined)
+  }
 })

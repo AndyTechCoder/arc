@@ -43,6 +43,8 @@ If **Membership card** appears, review its shape, color and title. Check it to u
 
 For the original artwork, save your card as a PNG in Arc. In this browser, choose **Settings → Account → Edit Name… → Import PNG…**, select your file and check the preview. Click **Save** to use the image. Choose a portrait PNG up to 16 MB and 2160 × 3240 pixels. The image keeps the name, date and design shown in the file even when you change your display name. It takes precedence over the design selected in Switch. To use that editable design, choose **Use Editable Card** and then **Save**. Your source file stays where it is.
 
+If **Arc preferences to apply** shows a Little Arc window size, check the width and height in points. Keep **Arc preferences** selected to use that size for the next page you open in Little Arc. Each page fits the current display. The empty search card stays compact. You can resize a page later to change the preference.
+
 Expand **Arc preferences to apply** to see the last Library page, the sources under **Hide in Library**, and whether Arc already showed the Auto-Archive introduction. Leave **Arc preferences** checked to keep these choices on this Mac. Sources you turned off in Arc will be hidden here across Profiles. The switch keeps existing exclusions, leaves folder access unchanged and ignores system permission records. Right-click Library to change sources after the switch.
 
 **Hidden files and folders** shows the number of exclusions recognized in `IgnoredPaths.json`. These follow their original absolute locations. A file on another Mac, or in a folder with a different name, may appear again. Check your sources before turning on **Show Media** or **Show Recent Items from Downloads on Hover**. To remove the exclusions, right-click Library and choose **Show Hidden Media**.
@@ -60,6 +62,10 @@ Choose **Command Bar choices** for web addresses and **Command Bar actions** for
 You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. If the browser quits during cleanup, the next launch finishes it. The final save is a single step and cannot be cancelled.
 
 The preview takes Spaces and Favorites from the main sidebar. It excludes containers marked Incognito, standalone or Little Arc from the regular sidebar, even if the main copy is damaged. In that case, look for a dated backup in **Sidebar version**. Check the names and counts before copying.
+
+**Little Arc windows** appears separately when the current sidebar and window records agree on a saved web page and its Profile. Check it to keep those pages without opening any sites. This choice works even with **Archived tabs** off. After switching, choose a Space in the imported Profile, open **Library → Archived Tabs** and choose **Filter → Little Arc**. Right-click a title and choose **Restore in Little Arc**.
+
+This recovers the saved page, including its mute setting. Select **Website icons** to include available local favicons. With **Browsing history** selected, choose **Back and Forward** to include matching navigation, if available. It skips browser popups, Peek, private windows and uncertain matches. It does not resume a running document, a form or an authenticated session. Older backups and Markdown exports have no matching current window records.
 
 ### If Arc no longer opens
 

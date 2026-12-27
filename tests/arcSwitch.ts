@@ -1002,3 +1002,92 @@ export function addSavedPulls(root: string) {
   writeFileSync(cache, JSON.stringify(state))
   return { cache, state, items }
 }
+
+// The IDs of a temporary sidebar outside the regular Spaces must agree
+// with both the focused Space and a page in the window's own contents.
+export function littleSnapshot(id: string, address: string, profile: object = original) {
+  const item = id + '-tab'
+  const section = id + '-today'
+  const space = id + '-space'
+  const key = { littleBrowser: { _0: { rawValue: id } } }
+  const container = {
+    spaces: [
+      space,
+      {
+        id: space,
+        profile,
+        containerIDs: ['unpinned', section],
+        newContainerIDs: [{ unpinned: { _0: { shared: {} } } }, section],
+      },
+    ],
+    items: [
+      section,
+      {
+        id: section,
+        childrenIds: [item],
+        data: { itemContainer: { containerType: { spaceItems: { _0: space } } } },
+      },
+      item,
+      {
+        id: item,
+        parentID: section,
+        data: {
+          tab: {
+            _0: {
+              savedURL: address,
+              savedTitle: 'Little ' + id,
+              timeLastActiveAt: sec + 73,
+              savedMuteStatus: 'muted',
+            },
+          },
+        },
+      },
+    ],
+  }
+  const window = {
+    id: { rawValue: id },
+    focusedSpaceID: space,
+    style: {
+      little: { _0: { profile, session: { startTime: sec, entryPoint: { externalLink: {} } } } },
+    },
+    contents: {
+      splitViewState: { windowContentIDs: ['one'], focusedContentID: 'one' },
+      windowContentSidebarItemMap: { keysToValues: ['one', item] },
+    },
+  }
+  return { key, container, window }
+}
+
+export function addLittlePages(root: string, snapshots: ReturnType<typeof littleSnapshot>[]) {
+  const sidebarPath = join(root, 'StorableSidebar.json')
+  const windowsPath = join(root, 'StorableWindows.json')
+  const sidebar = JSON.parse(readFileSync(sidebarPath, 'utf8'))
+  const windows = JSON.parse(readFileSync(windowsPath, 'utf8'))
+  for (const { key, container, window } of snapshots) {
+    sidebar.sidebar.containers.unshift(key, container)
+    windows.windows.push(window)
+  }
+  writeFileSync(sidebarPath, JSON.stringify(sidebar))
+  writeFileSync(windowsPath, JSON.stringify(windows))
+}
+
+export function addLittleVisits(
+  root: string,
+  current = url + 'plan',
+  before = url + 'step',
+  after = url + 'final',
+) {
+  addTabVisits(root, current, before, after)
+  // The regular tab has the same URL. Only the Little Arc binding owns
+  // tab 31 and may receive the navigation list.
+  addLittlePages(root, [littleSnapshot('Travel', current)])
+  const path = join(root, 'StorableSessionRestorationData.json')
+  const binding = {
+    itemId: 'Travel-tab',
+    browser: { windowID: { rawValue: 'Travel' }, contextID: { profile: original } },
+  }
+  const write = (entries: unknown[]) =>
+    writeFileSync(path, JSON.stringify({ mapping: { keysToValues: entries } }))
+  write([binding, 31])
+  return { binding, write }
+}

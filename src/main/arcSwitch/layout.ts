@@ -58,13 +58,15 @@ function dataRows(source: unknown) {
 // In the contents format focusedContentID belongs to a window, not the
 // sidebar. Translate through that same window's map. Older snapshots have
 // a sidebar reference directly in focusedContentID instead.
-function activeItem(row: Dict) {
+export function activeItem(row: Dict) {
   const direct = name(
     row.focusedItemID ?? row.focusedSidebarItemID ?? row.activeItemID ?? row.focusedTabID,
   )
   if (direct) return direct
   const saved = dict(unwrap(row.windowContents))
-  const contents = dict(unwrap(row.contents ?? saved.webContent ?? row.windowContents))
+  const contents = dict(
+    unwrap(row.contents ?? row.windowContentsState ?? saved.webContent ?? row.windowContents),
+  )
   const state = dict(unwrap(contents.splitViewState ?? row.splitViewState))
   const focus = name(state.focusedContentID ?? contents.focusedContentID ?? row.focusedContentID)
   if (!focus) return ''
@@ -89,9 +91,15 @@ function regularWindow(row: Dict) {
   const style = dict(unwrap(row.style))
   const context = dict(unwrap(style.standard)).sidebarContext
   if (
-    [row.style, context, row.sidebarContext, row.containerType, row.windowContents, row.contents].some(
-      windowContext,
-    )
+    [
+      row.style,
+      context,
+      row.sidebarContext,
+      row.containerType,
+      row.windowContents,
+      row.windowContentsState,
+      row.contents,
+    ].some(windowContext)
   )
     return false
   return !!(row.focusedSpaceID || row.lastFocusedSpaceID || row.sidebarWidth || row.expandedItems)

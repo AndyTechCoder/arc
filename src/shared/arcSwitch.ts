@@ -32,6 +32,11 @@ export const switchCategories = [
     'Restore linked visits for matching tabs. Page contents and forms stay behind.',
   ],
   ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
+  [
+    'littlePages',
+    'Little Arc windows',
+    'Save the last page of each matched window in its Profile’s archive. Reopen pages individually from the Library.',
+  ],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   [
     'actionUsage',
@@ -126,6 +131,8 @@ export interface SwitchProfile {
   counts: SwitchCounts
   history?: { first: number; last: number }
   archiveIcons?: number
+  littleIcons?: number
+  littleNavigation?: number
   archiveNotes?: number
   optionalIcons?: { bookmarks: number; history: number; both: number }
   previous?: string
@@ -217,6 +224,7 @@ export interface SwitchWindow {
   layout: Partial<import('./bridge').WindowLayout>
 }
 export interface SwitchDeviceChoices {
+  littleWindowSize?: { width: number; height: number }
   hiddenMediaPaths?: number
   disabledMediaSources?: import('./libraryMedia').MediaSource[]
   libraryPage?: import('./libraryPages').LibraryPage
@@ -290,7 +298,11 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
   const { counts, optionalIcons } = profile
   const history = categories.includes('history')
   const selectable = { ...counts }
-  if (!history && counts.navigation) selectable.navigation = 0
+  const little = categories.includes('littlePages')
+  if (counts.navigation)
+    selectable.navigation = !history
+      ? 0
+      : counts.navigation - (little ? 0 : (profile.littleNavigation ?? 0))
   if (!categories.includes('archive') && profile.archiveNotes)
     selectable.notes = Math.max(0, (counts.notes ?? 0) - profile.archiveNotes)
   if (!counts.icons || !optionalIcons) return selectable
@@ -298,6 +310,7 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
   const icons =
     counts.icons -
     (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
+    (little ? 0 : (profile.littleIcons ?? 0)) -
     (bookmarks ? 0 : optionalIcons.bookmarks) -
     (history ? 0 : optionalIcons.history) -
     (bookmarks || history ? 0 : optionalIcons.both)

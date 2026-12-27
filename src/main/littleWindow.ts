@@ -1,18 +1,14 @@
-import { screen, systemPreferences, type Point, type Size } from 'electron'
+import { screen, systemPreferences, type Point } from 'electron'
 import { expandedLittleFrame, littleFrame, littleOrigin, littleSearchFrame } from '../shared/littleFrame'
 import { appKit } from './appKit'
 import { browserFullScreen } from './fullscreen'
+import { deferLittleSize, preferredLittleSize } from './littleSize'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
-const key = 'littleWindowSize'
-let lastSize: Size | undefined
-function preferredSize(db: LibraryDB) {
-  return lastSize ?? db.get<Size | null>(key, null)
-}
 export function littleBounds(db: LibraryDB, cursor: Point, empty = false) {
   const area = screen.getDisplayNearestPoint(cursor).workArea
-  return empty ? littleSearchFrame(area) : littleFrame(area, preferredSize(db))
+  return empty ? littleSearchFrame(area) : littleFrame(area, preferredLittleSize(db))
 }
 
 export function observeLittle(ctx: WindowContext) {
@@ -29,7 +25,7 @@ export function observeLittle(ctx: WindowContext) {
       ctx.windowChanged = undefined
       const origin = win.getBounds()
       const area = screen.getDisplayMatching(origin).workArea
-      const destination = expandedLittleFrame(area, origin, preferredSize(ctx.library))
+      const destination = expandedLittleFrame(area, origin, preferredLittleSize(ctx.library))
       const animate =
         process.platform === 'darwin' &&
         ctx.store.data.settings.animations &&
@@ -50,12 +46,12 @@ export function observeLittle(ctx: WindowContext) {
       if (animate) win.once('resized', settled)
     }
   }
-  let target: Size | undefined
+  let flush: (() => void) | undefined
   let saveTimer: NodeJS.Timeout | undefined
   const save = () => {
     clearTimeout(saveTimer)
-    if (target && target === lastSize) ctx.library.put(key, target)
-    target = undefined
+    flush?.()
+    flush = undefined
   }
   // A window that wasn't resized must not overwrite the last deliberate
   // change when several Little Arc windows close together.
@@ -72,7 +68,7 @@ export function observeLittle(ctx: WindowContext) {
     )
       return
     const { width, height } = win.getNormalBounds()
-    lastSize = target = { width, height }
+    flush = deferLittleSize(ctx.library, { width, height })
     clearTimeout(saveTimer)
     saveTimer = setTimeout(save, 180)
     saveTimer.unref()

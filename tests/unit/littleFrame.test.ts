@@ -1,5 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { decodePreferences } from '../../src/main/arcSwitch/preferences'
+import { readLittleSize } from '../../src/main/littleSize'
 import {
   expandedLittleFrame,
   littleFrame,
@@ -54,4 +56,43 @@ test('an empty card is 20 pt from the usable top-right corner and opens down and
     width: 417,
     height: 320,
   })
+})
+
+test('Little Arc recognizes a complete preferred size in XML, JSON data and binary preferences', () => {
+  const size = { width: 681, height: 445 }
+  const binary =
+    'YnBsaXN0MDDRAQJfEBhMaXR0bGVCcm93c2VyV2luZG93X3NpemWiAwQjQIVIAAAAAAAjQHvIAAAAAAAICyYpMgAAAAAAAAEBAAAAAAAAAAUAAAAAAAAAAAAAAAAAAAA7'
+  assert.deepEqual(decodePreferences(Buffer.from(binary, 'base64')).littleWindowSize, size)
+  const xml = (s: string) =>
+    decodePreferences(
+      Buffer.from(
+        '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key>' + s + '</dict></plist>',
+      ),
+    ).littleWindowSize
+  for (const encoded of [
+    '<string>{681.3, 444.5}</string>',
+    '<array><integer>681</integer><real>445.2</real></array>',
+    '<dict><key>height</key><integer>445</integer><key>width</key><integer>681</integer></dict>',
+    '<data>' + Buffer.from('[681,445]').toString('base64') + '</data>',
+  ])
+    assert.deepEqual(xml(encoded), size)
+  for (const candidate of [
+    null,
+    0,
+    '681x445',
+    '{681, 445} extra',
+    '{{0, 0}, {681, 445}}',
+    [681, 445, 0],
+    [681],
+    [681, -20],
+    [NaN, 445],
+    [680, Infinity],
+    [17000, 450],
+    [407, 400],
+    [900, 279],
+    { width: '681', height: 445 },
+    { ...size, x: 0 },
+    { ...size, screenId: 2 },
+  ])
+    assert.equal(readLittleSize(candidate), undefined)
 })

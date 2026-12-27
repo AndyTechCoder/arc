@@ -22,6 +22,9 @@ import {
   numberUnnamedSpaces,
   defaults,
   tabById,
+  pageFor,
+  tabFor,
+  uid,
   MAX_ARCHIVE,
   MAX_FAVORITES,
 } from '../../shared/workspace'
@@ -467,6 +470,32 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         }
       }
     }
+  }
+  if (use('littlePages')) {
+    // Little Arc's temporary Space is local to the panel. Keep its page
+    // asleep in the same Profile, separate from ordinary closed tabs.
+    for (const p of selected) {
+      const first = destinations.get(p.id)!.spaceId
+      const spaceId =
+        data.spaces.find((s) => s.id === report.spaceId && s.profileId === p.id)?.id ?? first
+      for (const saved of p.littlePages) {
+        const page = pageFor(saved.url, saved.title, use('icons') ? saved.favicon : undefined)
+        if (saved.muted) page.muted = true
+        const stack = use('history') && use('navigation') && p.navigation?.get(saved.item)
+        if (stack && stack.entries[stack.index]?.url === page.url)
+          navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
+        const when = saved.when || now
+        data.archive.push({
+          id: uid(),
+          profileId: p.id,
+          when,
+          from: { spaceId, zone: 'today' },
+          reason: 'little',
+          tab: tabFor(page, when),
+        })
+      }
+    }
+    data.archive.sort((a, b) => b.when - a.when)
   }
   if (use('boosts')) {
     data.boosts = plan.boosts.filter((b) => destinations.has(b.profileId))

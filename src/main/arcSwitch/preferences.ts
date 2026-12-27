@@ -5,6 +5,7 @@ import { archivePeriod } from '../../shared/workspace'
 import { pictureDescription, readArcPicture, type ArcPicturePosition } from '../../shared/arcPicture'
 import type { Preferences, Profile } from '../../shared/types'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { readLittleSize } from '../littleSize'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
 import { readRegular, type SourceFolder } from './files'
@@ -62,6 +63,7 @@ const keys = new Set<string>([
   'twitterBadgeEnabled',
   'autoPipDisabledForHosts',
   'autoPipDisabledDeadlines',
+  'LittleBrowserWindow_size',
   'LastVideoPIPPosition',
   'LastDocumentPIPPosition',
   'LastPiPPosition',
@@ -347,6 +349,7 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
     hours,
     globalHours,
     provider,
+    littleWindowSize: readLittleSize(extra.get('LittleBrowserWindow_size')),
     archiveNoticeSeen: extra.get('eligibleToSeeAutoArchiveEducationBanner') === false,
     pip,
     picturePauses: picturePauses(extra.get('autoPipDisabledDeadlines'), pip, now),

@@ -34,7 +34,16 @@ function readChoice<T>(choices: Map<string, T>, raw: unknown) {
   return undefined
 }
 
-export function readDeviceChoices(files: SourceFolder, archiveNoticeSeen: boolean) {
+export function readDeviceChoices(
+  files: SourceFolder,
+  {
+    archiveNoticeSeen,
+    littleWindowSize,
+  }: {
+    archiveNoticeSeen: boolean
+    littleWindowSize?: SwitchDeviceChoices['littleWindowSize']
+  },
+) {
   const choices: SwitchDeviceChoices = {}
   const labels: string[] = []
   // A checked source in another app never grants access here. Keep only
@@ -70,6 +79,10 @@ export function readDeviceChoices(files: SourceFolder, archiveNoticeSeen: boolea
   if (exclusions.length) {
     choices.disabledMediaSources = exclusions
     labels.push('Hide in Library · ' + exclusions.map((s) => mediaSources[s]).join(', '))
+  }
+  if (littleWindowSize) {
+    choices.littleWindowSize = littleWindowSize
+    labels.push(`Little Arc window · ${littleWindowSize.width} × ${littleWindowSize.height} pt`)
   }
   if (archiveNoticeSeen) {
     choices.archiveNoticeSeen = true

@@ -57,6 +57,7 @@ import {
   hostOf,
   internalURL,
   restoreInLittle,
+  littleArchivePage,
   linkDestination,
   secureWebOrigin,
   webURL,
@@ -1469,7 +1470,7 @@ function showRestoredFolder(s: BrowserState, id: ID, spaceId: ID, expand = false
   if (expand) s.layout.folders[id] = true
 }
 
-export async function restoreEntry(entryId?: ID) {
+export async function restoreEntry(entryId?: ID, requested?: 'little') {
   const state = get()
   const profile = current().profile.id
   const entry = entryId
@@ -1539,7 +1540,12 @@ export async function restoreEntry(entryId?: ID) {
   const route = linkDestination(state.data, address, false, state.spaceId)?.target
   // Little Arc can host a single document. Keep a split together in its
   // Space so restoring one URL never silently discards adjacent panes.
-  if (entryId && entry.tab.pages.length === 1 && restoreInLittle(state.data, address, profile)) {
+  if (requested === 'little' && !littleArchivePage(entry)) return toast('Unable to restore this tab.')
+  if (
+    entryId &&
+    entry.tab.pages.length === 1 &&
+    (requested === 'little' || restoreInLittle(state.data, address, profile))
+  ) {
     try {
       const window = await request('restoreLittle', entryId)
       if (window === null) return toast('Unable to restore this tab.')
