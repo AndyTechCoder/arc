@@ -2328,3 +2328,9 @@ The 100 and 200 pixel Grain tiles in the 1.178.2 window theme catalog have alpha
 The editor's dial is a separate 56 pt monochrome pattern with a lighter top and half opacity. In [the blue and orange example](https://github.com/crabrowser/cra/issues/1330) the middle 36 pt of the dial averages RGB (58, 54, 52) on a (42, 37, 33) panel at roughly 60% grain. The disc uses its own shading and noise. The exact lighting and the blend over each desktop remain estimates.
 
 The Switch from Arc preview, sidebar file import, Profile badge, New Space and Library now share the window’s texture and blending direction. [Switch](../tests/e2e/arcSwitch.spec.ts), [import](../tests/e2e/library.spec.ts) and [Library](../tests/e2e/themePanel.spec.ts) tests check individual swatches, live edits and undo on neighboring cards.
+
+### 0.48.0 · Color picker dots
+
+The dotted sheet covers 340 pt. The editor’s source grid measures 400 × 401 at 1× and 799 × 801 at 2×. [Light and Dark](https://github.com/crabrowser/cra/issues/1214) show 80 periods per axis. The first centers are about 1.8 pt from the left and 1.3 pt down. The slight difference in pitch between axes accumulates to less than one point by the last row.
+
+Across a 102 × 136 pixel patch in the 2× Light example, each dot darkens the pad by an average of 2.00 levels over its full cell. The [dark green example](https://github.com/crabrowser/cra/issues/1293) adds 2.30 levels over a base of 42. This implies 28% black and 36% white at 3% coverage. The [mask](../scripts/space-textures.mjs) samples a mathematical circle at each density. [The editor test](../tests/e2e/theme.spec.ts) switches modes and checks the dot opacity alongside the button positions.

@@ -74,12 +74,38 @@ function grain(size) {
   return PNG.sync.write({ width: size, height: size, data: rgba })
 }
 
+// Render a fractional circle once at each density, then repeat the
+// coverage across the pad. Keeping the slightly different axis lengths
+// avoids accumulated rounding over the eighty rows of dots.
+function pickerGrid(scale) {
+  const pitch = 5 * scale
+  const width = pitch * 80 - (scale - 1)
+  const height = pitch * 80 + 1
+  const radius = scale === 2 ? 1.006 : 0.51
+  const tile = Buffer.alloc(pitch * pitch)
+  const data = Buffer.alloc(width * height * 4)
+  for (let i = 0; i < tile.length; i++) {
+    const x = (i % pitch) - 2.12 * scale
+    const y = Math.floor(i / pitch) - 1.5 * scale
+    let covered = 0
+    for (let sy = 0.5; sy < 24; sy++)
+      for (let sx = 0.5; sx < 24; sx++)
+        if ((x + sx / 24) ** 2 + (y + sy / 24) ** 2 <= radius ** 2) covered++
+    tile[i] = Math.round((255 * covered) / (24 * 24))
+  }
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      data[(y * width + x) * 4 + 3] = tile[(y % pitch) * pitch + (x % pitch)]
+  return PNG.sync.write({ width, height, data }, { colorType: 4 })
+}
+
 // Original periodic textures. Generate both pixel densities at build time
 // so the compositor doesn't rescale a very fine weave while scrolling.
 function texture(fabric, scale) {
   const size = 100 * scale
   if (fabric === 'grain') return grain(size)
   if (fabric === 'dial') return grainDial(scale)
+  if (fabric === 'pad') return pickerGrid(scale)
   const pixels = new Float64Array(size * size)
   const sand = fabric === 'sand'
   let seed = sand ? 62936 : fabric === 'denim' ? 47141 : 1973
@@ -185,7 +211,7 @@ export const spaceTextures = {
   name: 'space-textures',
   setup(builder) {
     builder.onResolve(
-      { filter: /^\.\/texture-(dial|grain|sand|denim|tweed)(@2x)?\.png$/ },
+      { filter: /^\.\/texture-(pad|dial|grain|sand|denim|tweed)(@2x)?\.png$/ },
       ({ path }) => ({
         path: path.slice(2),
         namespace: 'space-texture',

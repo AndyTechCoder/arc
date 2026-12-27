@@ -521,22 +521,7 @@ export function ThemeSurface({
                 dragging.current = undefined
               }}
             >
-              <svg className="pad-grid" width="340" height="340" aria-hidden="true">
-                <defs>
-                  <pattern id="pad-dots" width={17} height={17} patternUnits="userSpaceOnUse">
-                    {Array.from({ length: 16 }, (_, i) => (
-                      <circle
-                        key={i}
-                        cx={2.125 + (i % 4) * 4.25}
-                        cy={2.125 + Math.floor(i / 4) * 4.25}
-                        r=".62"
-                        fill="currentColor"
-                      />
-                    ))}
-                  </pattern>
-                </defs>
-                <rect width="340" height="340" fill="url(#pad-dots)" />
-              </svg>
+              <span className="pad-grid" aria-hidden />
               {!count && <p>Tap to pick a color for this space</p>}
               {points.map(({ x, y }, i) => (
                 <button
