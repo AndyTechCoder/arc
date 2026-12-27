@@ -18,6 +18,7 @@ import {
   actionFor,
   keyStroke,
   keyFor,
+  switcherModifier,
   commandForBinding,
   creationURL,
   documentURLs,
@@ -423,23 +424,19 @@ export function switcher(direction: number) {
   const ids = previous?.ids ?? recentTabs(data, tab?.id, state)
   if (!ids.length || (!previous && ids.length === 1 && tab)) return
   const index = switcherIndex(ids.length, direction, previous?.keyIndex ?? (tab ? 0 : undefined))
-  const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts)
-  const modifier = key.includes('Ctrl+')
-    ? 'Control'
-    : key.includes('Mod+')
-      ? isMac()
-        ? 'Meta'
-        : 'Control'
-      : key.includes('Alt+')
-        ? 'Alt'
-        : 'Shift'
+  const key = keyFor(direction > 0 ? 'switcher' : 'reverseSwitcher', data.settings.shortcuts, isMac())
+  const modifier = previous?.modifier ?? switcherModifier(key, isMac())
+  if (!modifier) {
+    focusTab(ids[index])
+    return
+  }
   present({
     kind: 'switcher',
     ids,
     index,
     keyIndex: index,
     started: previous?.started ?? performance.now(),
-    modifier: previous?.modifier ?? modifier,
+    modifier,
   })
 }
 

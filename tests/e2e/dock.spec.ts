@@ -489,10 +489,62 @@ test('the dark Create menu keeps Arc’s blue paper and selected row on a light 
   // Sample between the label and the shortcut, outside both glyph bounds.
   const paper = await windowPixel(d, rect.x + 137, rect.y + 79)
   const selected = await windowPixel(d, rect.x + 119, rect.y + 262)
-  const report = JSON.stringify({ paper, selected })
+  // Compare through the same display profile. Hosted Macs map very
+  // dark red and green channels near black when capturing the window.
+  // Read the original menu first and keep both swatches out of the saved shots.
+  await menu.evaluate(async (el) => {
+    for (const [name, color, top] of [
+      ['paper', 'rgb(5,7,39)', 79],
+      ['selected', 'rgb(46,51,145)', 262],
+    ] as const) {
+      const probe = document.createElement('span')
+      probe.dataset.swatch = name
+      Object.assign(probe.style, {
+        position: 'absolute',
+        top: top - 5 + 'px',
+        left: '124px',
+        width: '10px',
+        height: '10px',
+        background: color,
+      })
+      el.appendChild(probe)
+    }
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    )
+  })
+  const paperRef = await windowPixel(d, rect.x + 129, rect.y + 79)
+  const selectedRef = await windowPixel(d, rect.x + 129, rect.y + 262)
+  const report = JSON.stringify({ paper, selected, paperRef, selectedRef })
+  expect(selectedRef[2] - paperRef[2], report).toBeGreaterThan(95)
   for (const [actual, reference] of [
-    [paper, [5, 7, 39]],
-    [selected, [46, 51, 145]],
+    [paper, paperRef],
+    [selected, selectedRef],
   ])
     actual.forEach((value, i) => expect(Math.abs(value - reference[i]), report).toBeLessThanOrEqual(3))
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    await menu.evaluate((el) => el.querySelectorAll('[data-swatch]').forEach((node) => node.remove()))
+    const session = await p.context().newCDPSession(p)
+    try {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: 1024,
+        height: 640,
+        deviceScaleFactor: 2,
+        mobile: false,
+      })
+      await p.waitForFunction(() => devicePixelRatio === 2)
+      const { data } = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 280, width: 230, height: 340, scale: 1 },
+      })
+      const png = Buffer.from(data, 'base64')
+      await writeFile(info.outputPath('create-menu-2x.png'), png)
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([460, 680])
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  }
 })

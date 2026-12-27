@@ -13,6 +13,7 @@ import {
   keyStroke,
   shortcutText,
   shortcutActions,
+  switcherModifier,
 } from '../../src/shared/commands'
 import { matchingShortcut, normalizeStroke, validShortcut } from '../../src/shared/commands'
 
@@ -164,4 +165,20 @@ test('alternate bindings have their own defaults and independent conflicts', () 
   assert.equal(actionFor('Mod+Ctrl+Right', {}, true), 'cycleForward')
   assert.equal(actionFor('Mod+H', {}, true), 'hideArc')
   assert.equal(actionFor('Mod+H', {}, false), 'history')
+})
+
+test('Recent Tabs uses the primary modifier and treats bare function keys as single presses', () => {
+  for (const [binding, mac, release] of [
+    ['Ctrl+Shift+Tab', true, 'Control'],
+    ['Mod+D', true, 'Meta'],
+    ['Mod+D', false, 'Control'],
+    ['Mod+Ctrl+Alt+Shift+C', true, 'Control'],
+    ['Alt+Shift+F12', true, 'Alt'],
+    ['Shift+F7', false, 'Shift'],
+    ['F7', false, undefined],
+    ['F24', true, undefined],
+  ] as const) {
+    assert.ok(validShortcut(binding))
+    assert.equal(switcherModifier(binding, mac), release)
+  }
 })

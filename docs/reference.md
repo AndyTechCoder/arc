@@ -2174,3 +2174,15 @@ While the sidebar moves, the same control group as the floating sidebar travels 
 In the [Mac screenshot of the plus menu](https://github.com/crabrowser/cra/issues/2279) the sidebar is 164 pt wide. The 210 × 290 pt menu starts 6 pt inside the window. Its straight 12 × 6 pt pointer is centered over the plus with a 10 pt gap to the button. The wider reference has a curved 26 × 12 pt pointer close to the right corner. The changeover at 194 pt inside the menu is inferred from those two positions. A 24 pt symbol box centers each drawing 28 pt from the left. New Folder includes an inner line, New Boost uses a sparkling brush and New Split pairs a plus with the ⌃⇧= hint.
 
 The dark blue menu measures (5, 7, 39) on the paper and (46, 51, 145) on the selected row in sRGB. The [dock tests](../tests/e2e/dock.spec.ts) check both samples with a light Space in a dark app. Menus follow the [app appearance](https://github.com/crabrowser/cra/issues/822) and use the Space’s saved background, subtitle and hover colors for that appearance. With no saved colors they use the same proportions as Arc’s page palette, retaining extended channels through the mix.
+
+### 0.46.0 · Split and shortcut checks
+
+A [comparison with Arc 1.177](https://github.com/crabrowser/cra/issues/2387) describes Developer Mode replacing the normal toolbar in just the pane showing that site. The [Split View check](../tests/e2e/splitLayout.spec.ts) pairs two hosts. It checks the full URL, the absence of a second Reload button, where completions open, the lifetime of an unfinished edit and a change to both panes after they visit the same host.
+
+The [five-key example](https://github.com/crabrowser/cra/issues/2348) binds Copy URL to ⌃⌥⇧⌘C. The [recorder check](../tests/e2e/settings.spec.ts) holds each modifier in turn, verifies the final C fits and searches for the binding by name. The [Create menu check](../tests/e2e/dock.spec.ts) also compares the menu and two sRGB references through the same screen profile. It saves the unmodified menu before rendering the comparison swatches.
+
+### 0.46.0 · Recent Tabs on other keys
+
+The [⌘D and Escape sequence](https://github.com/crabrowser/cra/issues/2366) should leave the starting tab selected while Command remains down. A later press can still switch when Command comes up. With Prefer Websites, the response from a document may arrive after the modifier is up. Pending Recent Tabs actions remember that release until the website answers. A handled key stays with the website.
+
+For a bare function key, the behavior is an implementation choice. The browser can intercept the press and never receive the paired key-up. The [Recent Tabs checks](../tests/e2e/switcher.spec.ts) therefore expect F7 by itself to switch on press. Modified bindings still show the chooser while held.
