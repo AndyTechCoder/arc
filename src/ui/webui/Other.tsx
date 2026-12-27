@@ -283,6 +283,15 @@ export function Other(props: SectionProps) {
               })
             }
           />
+          <Switch
+            label="Show a quick highlight on the focused object"
+            value={!!p.focusHighlight}
+            change={(enabled) =>
+              editProfile(p.id, (q) => {
+                q.focusHighlight = enabled
+              })
+            }
+          />
           <Setting label="Animate transitions" name="animations" />
           <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
           <Setting label="Play Arc sound effects" name="sounds" />

@@ -228,6 +228,7 @@ export interface Profile {
   spellcheck?: boolean
   caretBrowsing?: boolean
   skipCaretPrompt?: boolean
+  focusHighlight?: boolean
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean

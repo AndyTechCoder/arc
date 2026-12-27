@@ -423,6 +423,10 @@ export function profilePreferences(
     count++
   }
   const a11y = dict(dict(prefs.settings).a11y)
+  if (typeof a11y.focus_highlight === 'boolean') {
+    changes.focusHighlight = a11y.focus_highlight
+    count++
+  }
   const caret = dict(a11y.caretbrowsing)
   if (typeof caret.enabled === 'boolean') {
     changes.caretBrowsing = caret.enabled

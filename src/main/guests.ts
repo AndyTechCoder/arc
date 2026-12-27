@@ -65,6 +65,7 @@ import { startNavigation, forgetNavigationEntry } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
 import { guestPreferences, launches, type Launch } from './guestInfo'
+import { appKit } from './appKit'
 import { toggleCaretBrowsing } from './caretBrowsing'
 import { watchResponsiveness } from './responsiveness'
 import { watchSecureConnection, returningFromWarning } from './secureConnection'
@@ -715,6 +716,7 @@ function nativePreferences(
   const prefs = pagePreferences(ctx, file, profileId, session)
   prefs.session = session
   prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
+  if (appKit?.pageFocus) prefs.additionalArguments.push('--arc-native-highlight')
   return prefs
 }
 

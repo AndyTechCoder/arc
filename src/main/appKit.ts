@@ -11,6 +11,7 @@ export function browserLightPosition() {
 }
 
 type WindowAddon = {
+  pageFocus?: (view: Buffer, guestId: number, ...rectangles: number[]) => boolean
   browserMessage: {
     (
       view: Buffer,

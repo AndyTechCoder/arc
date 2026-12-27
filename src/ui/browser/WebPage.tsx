@@ -705,6 +705,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     void view
       .send('configure', {
         jsonDisplay,
+        focusHighlight: !!profile?.focusHighlight && visible && active,
         hoverCards,
         captureGesture: settings.captureGesture,
         optionLittle: settings.optionLittle,
@@ -773,6 +774,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     settings.pictureOnAppSwitch,
     autoPip,
     profile?.caretBrowsing,
+    profile?.focusHighlight,
     windowVideo,
     pinned,
     canSplit,

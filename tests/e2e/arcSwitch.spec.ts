@@ -135,6 +135,8 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].caretBrowsing).toBe(true)
   expect(data.profiles[1].skipCaretPrompt).toBe(true)
   expect(data.profiles[0].caretBrowsing).toBeUndefined()
+  expect(data.profiles[1].focusHighlight).toBe(true)
+  expect(data.profiles[0].focusHighlight).toBeUndefined()
   expect(data.profiles[0].spellcheck).toBeUndefined()
   expect(data.profiles[1].httpsFirst).toBe('balanced')
   expect(data.profiles[1].httpsPrivate).toBe(true)

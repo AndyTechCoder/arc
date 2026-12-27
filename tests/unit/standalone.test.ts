@@ -36,6 +36,7 @@ test('a private window copies the opening profile’s choices but no grants or s
   second.askDownload = true
   second.downloadPDFs = true
   second.caretBrowsing = true
+  second.focusHighlight = true
   second.skipCaretPrompt = true
   second.doNotTrack = true
   root.profiles.push(second)
@@ -45,6 +46,7 @@ test('a private window copies the opening profile’s choices but no grants or s
   assert.equal(inc.profiles[0].askDownload, true)
   assert.equal(inc.profiles[0].downloadPDFs, true)
   assert.equal(inc.profiles[0].caretBrowsing, true)
+  assert.equal(inc.profiles[0].focusHighlight, true)
   assert.equal(inc.profiles[0].skipCaretPrompt, true)
   inc.profiles[0].caretBrowsing = false
   assert.equal(second.caretBrowsing, true)
