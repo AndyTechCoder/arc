@@ -545,8 +545,8 @@ webview {
   box-shadow:
     0 3px 12px rgb(0 0 0 / 22%),
     0 1px 3px rgb(0 0 0 / 8%);
-  background: #141c31;
-  color: #ffffffeb;
+  background: #131c32;
+  color: #e3e4eb;
   --rgb: 255 255 255;
   z-index: 18;
   animation: arrive 0.16s var(--spring);
@@ -556,7 +556,7 @@ webview {
   left: 10px;
 }
 .find > svg {
-  color: #ffffff8c;
+  color: #9599a3;
   margin-right: 7px;
   flex-shrink: 0;
 }
@@ -569,11 +569,30 @@ webview {
   font-size: 13px;
   font-weight: 500;
   line-height: 16px;
-  caret-color: #ff4d9e;
+  caret-color: #f34e9c;
 }
 .find input::placeholder {
-  color: #ffffff8c;
+  color: #9499a3;
   opacity: 1;
+}
+/* The empty field has a centered two-point insertion mark. Keep
+   Blink's native caret for editable text, composition and selection. */
+@media (forced-colors: none) {
+  .app:not(.inactive) .find input:placeholder-shown:focus {
+    caret-color: transparent;
+  }
+  .app:not(.inactive) .find:has(input:placeholder-shown:focus)::after {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 31px;
+    width: 2px;
+    height: 16px;
+    border-radius: 1px;
+    background: #f34e9c;
+    pointer-events: none;
+    animation: command-blink 1.06s linear infinite;
+  }
 }
 .find span {
   flex-shrink: 0;
@@ -596,6 +615,9 @@ webview {
   }
   .find .icon-btn {
     width: 19px;
+  }
+  .app:not(.inactive) .find:has(input:placeholder-shown:focus)::after {
+    left: 8px;
   }
 }
 .status-anchor {

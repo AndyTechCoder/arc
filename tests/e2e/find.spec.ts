@@ -16,6 +16,11 @@ test('Find positions itself over the page and navigation wraps in both direction
   await expect(input).toBeFocused()
   await expect(input).toHaveAttribute('placeholder', 'Find in page…')
   await d.snap(info.outputPath('find-empty.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const { sampleFindLabels } = await import('./findLabels')
+    await sampleFindLabels(d.page,info)
+  }
+  await expect(input).toBeFocused()
   const where = await d.page.locator('.find').boundingBox()
   const page = await d.page.locator('.page-frame.active webview').boundingBox()
   expect(where).toMatchObject({
