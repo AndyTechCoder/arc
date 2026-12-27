@@ -102,8 +102,13 @@ test('a real tab casts pictures and sound to a local test receiver and releases 
     await pick(d, d.page.getByRole('button', { name: 'Sources' }), ['Cast tab'], false, 'left')
     await d.snap(info.outputPath('cast-device.png'))
     await target.click()
-    const stop = d.page.getByRole('button', { name: 'Stop casting' })
-    await expect(stop).toBeVisible()
+    // Connecting must be visible and cancellable even on a cold capture
+    // device. An accepted video keyframe, not the handshake, enables Stop.
+    const sharing = d.page.getByRole('complementary', { name: 'Screen sharing' })
+    await expect(sharing.getByRole('button', { name: /^(Cancel|Stop casting)$/ })).toBeVisible()
+    await expect.poll(() => tv.traces, { message: 'Negotiating with receiver' }).toContain('OFFER')
+    const stop = sharing.getByRole('button', { name: 'Stop casting' })
+    await expect(stop, 'First accepted keyframe').toBeVisible({ timeout: 15_000 })
     // A cold audio device can open well after the first video packet.
     // Check device readiness and sustained delivery separately.
     await expect.poll(() => tv.frames.video.length).toBeGreaterThan(2)
