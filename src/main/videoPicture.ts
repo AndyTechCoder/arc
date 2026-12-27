@@ -132,7 +132,7 @@ class FloatingVideo {
     if (frame && Math.abs(this.aspect - prior) > 0.001) {
       // The first decoded frame may change the aspect. Do not let an old
       // animation put the video back at its provisional size.
-      const entering = this.entering
+      const entering = !this.attached || this.entering
       this.stopMotion()
       const next = entering
         ? this.restore()
@@ -204,15 +204,19 @@ class FloatingVideo {
     this.flight = undefined
     this.entering = false
   }
-  private enterFromPlayer() {
+  private enter() {
     const entry = origins.get(this.guest)
     origins.delete(this.guest)
-    if (!entry || entry.until < performance.now() || fromGuest(this.guest)?.window.id !== entry.owner)
-      return
     const target = this.restore()
     if (!target) return
-    const start = videoLaunch(this.screen(), target, entry.point)
-    if (!start) return
+    const start =
+      entry && entry.until >= performance.now() && fromGuest(this.guest)?.window.id === entry.owner
+        ? videoLaunch(this.screen(), target, entry.point)
+        : undefined
+    // Automatic entry and Reduce Motion go straight to the saved corner.
+    // The transparent controls need their own renderer, which can take
+    // several frames to start. Chromium's native video is already visible.
+    if (!start) return this.place(target, true)
     // Move the existing video at its final size. Attaching the controls
     // halfway through must not restart the flight or save its early frames.
     this.entering = true
@@ -237,13 +241,14 @@ class FloatingVideo {
     if (!this.id) {
       this.id = id
       this.frame = { x, y, width, height }
-      this.enterFromPlayer()
+      this.enter()
       if (active === this) this.create()
-    } else if (this.attached && this.frame && !this.start && !this.gesture && !this.flight) {
+    } else if (this.frame && !this.start && !this.gesture && !this.flight) {
       const visible = { x, y, width, height }
       if (!same(this.frame, visible)) {
-        // Chromium can resize the overlay again on the first decoded frame.
-        this.place(this.frame)
+        // Chromium can resize the overlay again on the first decoded frame,
+        // including while the controller is still loading.
+        this.place(this.frame, !this.attached)
       }
     }
   }

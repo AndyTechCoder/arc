@@ -248,9 +248,8 @@ static napi_value headerHover(napi_env env, napi_callback_info info) {
 }
 
 static napi_value editorClick(napi_env env, napi_callback_info info) {
-  napi_value args[4], result;
-  size_t argc = 4;
-  int32_t route = 0;
+  napi_value args[3], result;
+  size_t argc = 3;
   bool middle = false;
   double x, y;
   NSWindow *window = NSApp.keyWindow;
@@ -262,10 +261,8 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
     napi_get_boolean(env, false, &result);
     return result;
   }
-  if(argc > 3) napi_get_value_int32(env,args[3],&route);
   NSView *view = window.contentView;
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
-  NSView *hit = [view hitTest:[view.superview convertPoint:point fromView:nil]];
   for (int i=0; i<2; i++) {
     NSEvent *event;
     if (middle) {
@@ -307,16 +304,13 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
         location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
         windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
     }
-    if (route == 0) [NSApp sendEvent:event];
-    if (route == 1) [window sendEvent:event];
-    if (route == 2 && hit) {
-      if (i) [hit otherMouseUp:event];
-      else [hit otherMouseDown:event];
-    }
-    if (middle) napi_create_string_utf8(env, [[NSString stringWithFormat:@"window %ld/%ld at %@ for %@ hit %@",
-       (long)event.windowNumber,(long)window.windowNumber,NSStringFromPoint(event.locationInWindow),NSStringFromPoint(point),NSStringFromClass(hit.class)] UTF8String], NAPI_AUTO_LENGTH, &result);
+    // A locally created Quartz event has a zero window number. NSApp
+    // drops it even when event.window is set. Deliver it directly to the
+    // already verified NSWindow so Cocoa does its own hit testing.
+    if (middle) [window sendEvent:event];
+    else [NSApp sendEvent:event];
   }
-  if (!middle) napi_get_boolean(env, true, &result);
+  napi_get_boolean(env, true, &result);
   return result;
 }
 // Electron's synthetic input route creates a WebKeyboardEvent without

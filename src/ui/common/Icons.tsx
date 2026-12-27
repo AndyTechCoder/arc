@@ -277,7 +277,7 @@ export const CreateSplitIcon = (props: Shape) => (
   </Symbol>
 )
 export const CreateTabIcon = (props: Shape) => (
-  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.94">
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.9">
     <rect x="3.42" y="5" width="16.22" height="14" rx="1.75" />
     <path d="M11.53 9v6M8.53 12h6" />
   </Symbol>

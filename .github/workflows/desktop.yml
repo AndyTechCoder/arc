@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Trace center click delivery and first video bounds with Mac Handoff and folder checks
+      - name: Repeat first video bounds and travel with Handoff recording indicators and center clicks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test media.spec.ts webHandoff.spec.ts linkPreview.spec.ts profileMove.spec.ts previews.spec.ts -g 'a middle click|web Handoff|start at the imported width|folder preview times|moving a tab between Profiles|moving between Spaces in one Profile' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test media.spec.ts switcher.spec.ts webHandoff.spec.ts linkPreview.spec.ts dock.spec.ts -g 'a middle click|web Handoff uses|start at the imported width|from the Mini Player to its saved position|Recent Tabs follows the recording pane|the dark Create menu' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

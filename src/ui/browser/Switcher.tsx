@@ -5,6 +5,7 @@ import { layoutWeights } from '../../shared/splitLayout'
 import { switcherSize, switcherHighlight } from '../../shared/switcher'
 import { current, request, update, useUI, type Panel } from '../store'
 import { Favicon } from '../common/Icons'
+import { RecordingDot, recordingIn, recordingLabel } from '../common/RecordingDot'
 import { closePanel, closeSwitcherCard } from './actions'
 import { focusTab } from './navigation'
 
@@ -35,7 +36,22 @@ function PreviewIcon({ page, icon }: { page: Page; icon?: string }) {
     return <Favicon {...page} icon={icon} size={16} />
   return <i className="preview-icon" aria-hidden />
 }
-function Contents({ tab, images }: { tab: Tab; images: Record<ID, string> }) {
+function recordingDescription(recording: boolean[]) {
+  const panes = recording.flatMap((live, i) => (live ? [i + 1] : []))
+  if (!panes.length) return
+  if (recording.length === 1) return recordingLabel
+  return recordingLabel + (panes.length === 1 ? ' in pane ' : ' in panes ') + panes.join(', ')
+}
+
+function Contents({
+  tab,
+  images,
+  recording,
+}: {
+  tab: Tab
+  images: Record<ID, string>
+  recording: boolean[]
+}) {
   const split = tab.pages.length > 1
   const first = tab.pages[0]
   const layout = useUI((s) => s.layout)
@@ -69,12 +85,20 @@ function Contents({ tab, images }: { tab: Tab; images: Record<ID, string> }) {
           className="preview-icons"
           style={{ gridTemplateColumns: vertical ? 'repeat(' + tab.pages.length + ',1fr)' : shares }}
         >
-          {tab.pages.map((p) => (
-            <PreviewIcon page={p} key={p.id} />
-          ))}
+          {tab.pages.map((p, i) =>
+            recording[i] ? (
+              <span className="preview-recording" key={p.id}>
+                <PreviewIcon page={p} />
+                <RecordingDot />
+              </span>
+            ) : (
+              <PreviewIcon page={p} key={p.id} />
+            ),
+          )}
         </div>
       ) : (
         <div className="preview-title">
+          {recording[0] && <RecordingDot />}
           <PreviewIcon page={first} icon={tab.icon} />
           <span className="truncate">{titleOf(tab)}</span>
         </div>
@@ -177,6 +201,7 @@ export function Switcher({ panel }: { panel: Selection }) {
           {panel.ids.map((id, i) => {
             const tab = tabById(state.data, id)
             if (!tab) return null
+            const recording = tab.pages.map(recordingIn(state, tab))
             return (
               <button
                 key={id}
@@ -185,6 +210,7 @@ export function Switcher({ panel }: { panel: Selection }) {
                 style={i === panel.index ? { backgroundColor: highlight } : undefined}
                 aria-selected={i === panel.index}
                 aria-label={titleOf(tab)}
+                aria-description={recordingDescription(recording)}
                 role="option"
                 tabIndex={-1}
                 onMouseMove={() => pick(i)}
@@ -196,7 +222,7 @@ export function Switcher({ panel }: { panel: Selection }) {
                   }
                 }}
               >
-                <Contents tab={tab} images={images} />
+                <Contents tab={tab} images={images} recording={recording} />
               </button>
             )
           })}

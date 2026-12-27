@@ -260,6 +260,12 @@ Open **More Settings → Privacy and security → Site settings → Protocol han
 
 You can also select Arc Rebuilt as the default email reader in Mail’s General settings on a Mac. When another app opens an email link this way, check the website and Profile in the confirmation. **Open** shares the entire link with the mail website in the most recent regular browser window. Changing that website or switching Profiles while the confirmation is open cancels the request. When there’s no website selected, **Open in Mail** opens Apple Mail directly. The browser never sends the email.
 
+### Web Handoff
+
+When macOS delivers a browsing activity from another device, the browser uses the web address supplied by the system. It ignores the sending app’s additional data. Only HTTP and HTTPS links without embedded credentials can open this way. Air Traffic Control decides which Space or Little Arc window receives the page. That Profile can send its own cookies and save a visit as usual.
+
+The receiving code does not publish browsing activity to other devices. Apple controls which activities reach the app. A development build can receive fewer activities than a signed default browser.
+
 ### Links to other apps
 
 A click can open email, phone, text message, FaceTime, Spotify, Apple Music or iTunes Store links. **Open** passes the complete address to the default app once. The address can include recipients, a draft and other private details. The other app may handle the request immediately. **Cancel** or Escape keeps the link in the browser.
@@ -271,6 +277,8 @@ To revoke a choice, open **Site Control Center**, click the connection status, a
 ## Playback and calls
 
 The mini player uses audio and video elements and the website’s Media Session handlers. On web pages, the app observes handler registration and whether a site’s successful camera or microphone request still has live tracks. This includes same-origin frames after they load. The app does not initiate those requests. No stream, recording or device identifier goes to the sidebar. It receives player text, playback status and which controls the page supports. Click the site icon to go back to the tab. Closing the player for a call hides the controls without hanging up or turning off the camera or microphone. Manage access in Site Control Center.
+
+The sidebar and Recent Tabs use the same live indicator. A muted track can still be active. A red dot clears when the last observed input stops. Check the system indicators too, since the browser can miss capture in a cross-origin frame or another process.
 
 For video Picture in Picture on a Mac, the app attaches a sandboxed local controls window to Chromium’s video window. It receives the source host, timing and playback state. It has no site session or live video feed. Dragging or resizing can save the screen identifier and position in the local library for reuse across regular tabs. Video playback remains in the original document. If the app cannot identify a unique floating video window, Chromium keeps its own controls.
 

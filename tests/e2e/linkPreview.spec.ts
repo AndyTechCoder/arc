@@ -303,7 +303,7 @@ test('an Option-click from Peek respects an unsaved draft before opening beside 
   await d.snap(info.outputPath('link-from-peek.png'))
 })
 
-for (const route of [0,1,2,3]) test('a middle click on a page link route ' + route, async ({
+test('a middle click on a page link opens one background tab without leaving the document', async ({
   desktop: d,
 }) => {
   await d.skip()
@@ -311,27 +311,27 @@ for (const route of [0,1,2,3]) test('a middle click on a page link route ' + rou
   await d.ready('Hotel de Russie')
   const space = (await d.snapshot()).spaces[0]
   await d.guest("document.querySelector('input').value = 'Keep the room'; true")
-  const path = buildFixture(d)
-  await focusNativeWindow(d, d.page)
-  const page = (await d.page.locator(selected + ' webview').boundingBox())!
-  const link = await d.guest<{ x: number; y: number; width:number; height:number }>(
-    'document.querySelector("#link").getBoundingClientRect().toJSON()',
-  )
-  const x = Math.round(page.x + link.x + 14)
-  const y = Math.round(page.y + link.y + link.height / 2)
-  await d.guest("window.events=[]; for(const t of ['mousedown','mouseup','click','auxclick'])addEventListener(t,e=>events.push([t,e.clientX,e.clientY,e.button,e.target.id]),true);true")
-  const before = await d.app.evaluate(async ({webContents}, { path, x, y, route }) => {
-    const req = process.getBuiltinModule('node:module')!.createRequire(path)
-    const fixture=req(path)
-    const trace:unknown[]=[]
-    for(const wc of webContents.getAllWebContents())wc.on('before-mouse-event',(e,m)=>{if(m.type.startsWith('mouseD')||m.type.startsWith('mouseU'))trace.push([wc.id,e.defaultPrevented,m.type,m.button,m.x,m.y])})
-    Object.assign(globalThis,{trace})
-    await new Promise<void>(r=>setImmediate(r))
-    return route!==3?fixture.editorClick(x, y, true, route):'Chromium input'
-  },{path,x,y,route})
-  if(route===3)await d.guestClick('#link', [], undefined, 'middle')
-  await d.page.waitForTimeout(500)
-  console.log('CLICK TRACE',route, JSON.stringify({before,page,link,x,y,main: await d.app.evaluate(()=>Reflect.get(globalThis,'trace')), guest:await d.guest('window.events || location.pathname').catch(()=>undefined)}))
+  if (process.platform === 'darwin') {
+    // Exercise Cocoa's otherMouseDown and otherMouseUp route through the
+    // browser window and on to its embedded Chromium view.
+    const path = buildFixture(d)
+    await focusNativeWindow(d, d.page)
+    const page = (await d.page.locator(selected + ' webview').boundingBox())!
+    const link = await d.guest<{ x: number; y: number; height: number }>(
+      'document.querySelector("#link").getBoundingClientRect().toJSON()',
+    )
+    expect(
+      await d.app.evaluate(
+        async (_electron, { path, x, y }) => {
+          const req = process.getBuiltinModule('node:module')!.createRequire(path)
+          const fixture = req(path)
+          await new Promise<void>((done) => setImmediate(done))
+          return fixture.editorClick(x, y, true)
+        },
+        { path, x: Math.round(page.x + link.x + 14), y: Math.round(page.y + link.y + link.height / 2) },
+      ),
+    ).toBe(true)
+  } else await d.guestClick('#link', [], undefined, 'middle')
   await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(space.today.length + 1)
   const after = (await d.snapshot()).spaces[0]
   const added = after.today.filter((id) => !space.today.includes(id))

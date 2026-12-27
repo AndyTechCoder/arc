@@ -681,3 +681,60 @@ test('a quick Recent Tabs tap survives a delayed website shortcut decision', asy
   await d.ready('Hotel de Russie')
   await expect(d.page.locator('.switcher')).toHaveCount(0)
 })
+
+test('Recent Tabs follows the recording pane while the switcher stays open', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const panel = p.getByRole('listbox', { name: 'Recent Tabs' })
+  const privacy = 'Using camera or microphone'
+  const dot = panel.locator('.recording-dot')
+  const card = panel.getByRole('option').filter({ has: p.locator('.recording-dot') })
+  expect(
+    await d.app.evaluate(({ app }) => app.commandLine.hasSwitch('use-fake-device-for-media-stream')),
+  ).toBe(true)
+  await d.guest('navigator.mediaDevices.getUserMedia({video:true}).then(s=>window.activeStream=s);true')
+  await p
+    .locator('.permission')
+    .getByText('Allow', { exact: true })
+    .click({ modifiers: ['Alt'] })
+  await expect(p.locator('.side-row .recording-dot')).toBeVisible()
+
+  await pressControlTab(d)
+  await expect(dot).toHaveCount(1)
+  await expect(card).toHaveAccessibleName('Hotel de Russie')
+  await expect(card).toHaveAccessibleDescription(privacy)
+  await expect(dot).toHaveCSS('animation-duration', '0.75s')
+  await expect(dot).toHaveCSS('width', '7px')
+  await expect(panel.getByRole('option', { name: 'Around Rome' })).toHaveAccessibleDescription('')
+  await d.snap(info.outputPath('switcher-camera.png'))
+  await p.keyboard.press('Escape')
+  await p.keyboard.up('Control')
+  await expect(panel).toBeHidden()
+
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.pane-chip .recording-dot')).toHaveCount(1)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await pressControlTab(d)
+  await expect(dot).toHaveCount(1)
+  await expect(card.locator('.preview-icons > *').first().locator('.recording-dot')).toBeVisible()
+  await expect(card).toHaveAccessibleDescription('Using camera or microphone in pane 1')
+  await expect(dot).toHaveCSS('animation-iteration-count', '1')
+  await d.snap(info.outputPath('switcher-camera-split.png'))
+  await d.guest(
+    'activeStream.getTracks().forEach(t => t.stop());true',
+    '.page-frame.visible:not(.active) webview',
+  )
+  await expect(dot).toHaveCount(0)
+  await expect(panel.locator('.preview-icons')).toBeVisible()
+  await expect(panel.locator('[aria-description]')).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await p.keyboard.up('Control')
+  await d.ready('Italian Gardens')
+})
