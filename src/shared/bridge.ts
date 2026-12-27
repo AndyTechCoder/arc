@@ -607,6 +607,7 @@ export interface Requests {
         | 'remove'
         | 'open'
         | 'options'
+        | 'setupOptions'
         | 'enable'
         | 'disable'
         | 'reload'

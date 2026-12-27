@@ -370,12 +370,14 @@ test('only an explicitly approved publisher-matched store package is installed, 
           name: '__MSG_label__',
           version: '2.0.1',
           action: {},
+          options_page: 'options.html#restore',
           permissions: ['storage'],
           content_scripts: [{ matches: ['https://example.test/*'], js: ['marker.js'] }],
         }),
       ),
       '_locales/en/messages.json': strToU8(JSON.stringify({ label: { message: 'Verified Notebook' } })),
       'marker.js': strToU8('document.body.dataset.notebook="2"'),
+      'options.html': strToU8('<title>Notebook settings</title><h1>Import backup</h1>'),
     }),
     key.privateKey,
   ).toString('base64')
@@ -455,6 +457,28 @@ test('only an explicitly approved publisher-matched store package is installed, 
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs.length).toBe(2)
+  const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
+  await expect(options).toBeEnabled()
+  const settings = () =>
+    d.app.windows().filter((w) => w.url() === 'chrome-extension://' + id + '/options.html#restore')
+  expect(settings()).toHaveLength(0)
+  await options.click()
+  await expect.poll(() => settings().length).toBe(1)
+  await expect(settings()[0].getByRole('heading', { name: 'Import backup' })).toBeVisible()
+  expect(
+    await d.app.evaluate(
+      ({ BrowserWindow, session }, { id, profile }) => {
+        const win = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().startsWith('chrome-extension://' + id + '/options.html'),
+        )
+        return win?.webContents.session === session.fromPartition('persist:arc-' + profile)
+      },
+      { id, profile: studio.id },
+    ),
+  ).toBe(true)
+  await settings()[0].close()
+  await expect(report).toBeVisible()
+  await expect(options).toBeEnabled()
   await button(d, 'Done').click()
   await d.restart()
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
@@ -1372,11 +1396,16 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       action: {},
       permissions: ['storage'],
       ...(name === 'Morning' && { optional_permissions: ['nativeMessaging'] }),
+      ...(index !== 0 && { options_ui: { page: 'settings.html' } }),
       ...(index !== 0 && search('fresh.example')),
       background: { service_worker: 'worker.js' },
     }
     const bytes = signedExtension(
-      zipSync({ 'manifest.json': strToU8(JSON.stringify(manifest)), 'worker.js': reportWorker }),
+      zipSync({
+        'manifest.json': strToU8(JSON.stringify(manifest)),
+        'worker.js': reportWorker,
+        'settings.html': strToU8('<h1>Choose settings</h1>'),
+      }),
       pair.privateKey,
     )
     const source = {
@@ -1495,6 +1524,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   const searchForStudio = async () =>
     (await d.snapshot()).profiles.find((p) => p.id === studio.id)?.extensionSearch
   expect(await searchForStudio()).toBeUndefined()
+  await expect(report.getByRole('button', { name: 'Options for Morning' })).toHaveCount(0)
+  await expect(report.getByRole('button', { name: 'Options for Evening' })).toBeEnabled()
   await expect(report.getByRole('button', { name: 'Use Morning for search' })).toHaveCount(0)
   await expect(report).not.toContainText('former.example')
   await expect(report).toContainText('https://fresh.example')
@@ -1525,6 +1556,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
   await expect(report.getByText('Choose Review to retry', { exact: false })).toHaveCount(0)
+  await expect(report.getByRole('button', { name: 'Options for Evening' })).toBeEnabled()
+  await expect(report.getByRole('button', { name: 'Options for Morning' })).toHaveCount(0)
   await restore().click()
   await expect.poll(searchForStudio).toBeUndefined()
   await expect(report.getByRole('button', { name: 'Use Evening for search' })).toBeEnabled()

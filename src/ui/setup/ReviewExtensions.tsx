@@ -3,12 +3,13 @@ import { BadgeCheck, ChevronRight, ExternalLink, Puzzle } from 'lucide-react'
 import type { SwitchDestination } from '../../shared/arcSwitch'
 import type { ExtensionInfo } from '../../shared/bridge'
 import { searchOrigin } from '../../shared/urls'
+import { panelURL } from '../../shared/extensionPanel'
 import { knownBlocker } from '../../shared/contentBlocking'
 import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import { openURL } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
 import { dismiss, get, request, useUI } from '../store'
-type Installed = Pick<ExtensionInfo, 'disabled' | 'searchOverride'>
+type Installed = Pick<ExtensionInfo, 'disabled' | 'searchOverride'> & { optionsFor?: string }
 
 type Props = {
   ticket: string
@@ -49,7 +50,11 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
           const next = { ...list }
           for (const k of Object.keys(next)) if (k.startsWith(id + '/')) delete next[k]
           for (const e of items)
-            next[id + '/' + e.id] = { disabled: e.disabled, searchOverride: e.searchOverride }
+            next[id + '/' + e.id] = {
+              disabled: e.disabled,
+              searchOverride: e.searchOverride,
+              optionsFor: !e.disabled && !e.unpacked && panelURL(e.id, e.options) ? e.name : undefined,
+            }
           return next
         })
       } catch {
@@ -151,6 +156,19 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
     }
   }
 
+  async function showOptions(ext: string) {
+    if (busy) return
+    warn('')
+    working(true)
+    try {
+      await request('extensions', { op: 'setupOptions', profileId: id, id: ext })
+    } catch {
+      warn('Couldn’t open this extension’s options. Check it in Manage Extensions.')
+    } finally {
+      working(false)
+    }
+  }
+
   async function changeSearch(ext: string) {
     if (busy) return
     warn('')
@@ -193,6 +211,8 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
       <p className="switch-extension-info">
         Review requests a signed package from Google using the extension ID. Each needs your approval.
         Extensions that were off stay off. Data and sign-ins stay in Arc.
+        {extensions.some((e) => e.store && installed[key(e.id)]?.optionsFor) &&
+          ' Use Options to restore a backup if the extension supports it.'}
       </p>
       {extensions.some((e) => e.nativeMessaging) && (
         <p className="switch-extension-info">{nativeMessagingNotice}</p>
@@ -254,6 +274,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
         const item = key(e.id)
         const state = installed[item]
         const offer = !state?.disabled && state?.searchOverride
+        const options = e.store && !state?.disabled && state?.optionsFor
         const current = controlling === e.id
         const selectable = multiple && !state && e.store
         const title = (
@@ -303,6 +324,17 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
                 onClick={() => changeSearch(e.id)}
               >
                 {current ? 'Restore previous' : 'Use for search…'}
+              </button>
+            )}
+            {options && (
+              <button
+                className="switch-link"
+                aria-label={'Options for ' + options}
+                title={'Options for ' + options}
+                disabled={busy}
+                onClick={() => showOptions(e.id)}
+              >
+                Options…
               </button>
             )}
             {e.store && (
