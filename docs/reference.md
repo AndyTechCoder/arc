@@ -1123,7 +1123,7 @@ The **Arc preferences** review lists recognized positions. After the switch a fl
 
 ### Space textures and the theme editor
 
-Arc 1.178.2 names the dial button **Cycle noise texture** and the three materials Grain, Denim and Tweed. The [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) mention haptics in the theme picker. The 100- and 200-pixel fabric samples in the window theme resources provide scale, contrast and spacing measurements. The two Denim samples average 214.6 on a 0–255 scale with standard deviations of 8.56 and 12.58. The Tweed samples average 180 with standard deviations of 9.16 and 11.74. The generated tiles use original periodic weaves with these tonal ranges. Individual fibers will differ. A single grain setting controls the blend, and the light and dark halves can retain different textures during import.
+Arc 1.178.2 names the dial button **Cycle noise texture**. The first implementation offered Grain, Denim and Tweed. Support for Sand arrived in 0.48.0. The [2022 release notes](https://resources.arc.net/hc/en-us/articles/20498417809815-Arc-for-macOS-2022-Release-Notes) mention haptics in the theme picker. The 100- and 200-pixel fabric samples in the window theme resources provide scale, contrast and spacing measurements. The two Denim samples average 214.6 on a 0–255 scale with standard deviations of 8.56 and 12.58. The Tweed samples average 180 with standard deviations of 9.16 and 11.74. The generated tiles use original periodic weaves with these tonal ranges. Individual fibers will differ. A single grain setting controls the blend, and the light and dark halves can retain different textures during import.
 
 In the [recording of the theme editor](https://github.com/VictorKildahl/cra/issues/942), the intensity track is 224 × 15 pt. At rest the crests begin near x = 70, 108, 146 and 184 in the 400 × 602 crop. The waveform spans 209 pt inside the rounded ends. The thumb scales to 1.1 on hover. The [control measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#theme-editor-the-slider-and-the-dial-arc-11731-18-nov-2026) indicate two haptic intervals. Assigning tenths to intensity and fifths to grain is an estimate. A physical Mac trackpad is needed to compare the feel. The implementation uses AppKit's generic feedback and coalesces rapid crossings.
 
@@ -2306,3 +2306,11 @@ On the same Mac, hide an image and a folder in Arc before switching. Verify the 
 The five targets sit at 30, 91, 149, 207 and 268 pt in a 298 pt sidebar. The 16 pt placeholder has a 6 pt continuous corner. At 2× its area at full opacity is equivalent to 238 pt², compared with 237 in [the reference](https://github.com/crabrowser/cra/pull/2764).
 
 Run the folded transport test on a large virtual desktop with `ARC_TEST_RETINA=1` and `ARC_TYPE_SAMPLES=1`. Compare the full window capture to the later cropped sample. On Linux, switching a running browser to 2× via the DevTools protocol alone retained some rounding to the original 1× grid.
+
+### 0.48.0 · Sand texture
+
+Arc 1.178.2 lists four WindowTheme overlays and includes a SandKnob in the Space editor. The [theme study](https://github.com/cyang2020/brk/blob/3af312e171ddf6f19fa4ae9ca349aa44626945a5/docs/arc-anatomy/visual-and-copy.md) also distinguishes the two sets of assets. The dial follows the case order Grain, Sand, Denim, Tweed. That order is inferred.
+
+The 100 and 200 pixel Sand samples for the Metal renderer have mean brightness 167.24 and 167.25 on a 0–255 scale. Their standard deviations are 41.33 and 52.81. Neighboring pixels correlate at about 0.20 and 0.55 respectively. The [generated tiles](../scripts/space-textures.mjs) use a periodic noise field with the same contrast and grain scale. Individual speckles differ.
+
+The [texture test](../tests/e2e/themeTexture.spec.ts) changes the live window and knob together, checks Undo and Redo and reopens the editor after a restart. Separate overlays survive in the light and dark halves of a saved theme.

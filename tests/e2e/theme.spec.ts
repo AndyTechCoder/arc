@@ -222,7 +222,7 @@ test('an imported default has an empty pad in either appearance and Undo recover
   await page.getByLabel('Preset 3').click()
   await expect(wave).toHaveAttribute('aria-valuenow', '80')
   await expect(grain).toHaveAttribute('aria-valuenow', '100')
-  await expect(texture).toHaveAttribute('data-texture', 'denim')
+  await expect(texture).toHaveAttribute('data-texture', 'sand')
   await page.getByLabel('Remove color').click()
   await page.keyboard.press('Escape')
   await expect(page.locator('.theme-editor')).toHaveCount(0)

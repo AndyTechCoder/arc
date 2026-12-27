@@ -135,12 +135,12 @@ test('a dark reduced-motion palette follows appearance, commits on click-away an
   await editor.getByRole('button', { name: 'Cycle noise texture' }).click()
   await expect(editor.getByRole('button', { name: 'Cycle noise texture' })).toHaveAttribute(
     'data-texture',
-    'denim',
+    'sand',
   )
   expect((await d.snapshot()).spaces[0].theme).toEqual(before)
   await p.mouse.click(48, 164)
   await expect.poll(() => panel.isClosed()).toBe(true)
-  await expect.poll(async () => (await d.snapshot()).spaces[0].theme.overlay).toBe('denim')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].theme.overlay).toBe('sand')
   await expect(p.locator('.dismiss-layer.theme-layer')).toHaveCount(0)
   await p.keyboard.press(mod + '+z')
   await expect.poll(async () => (await d.snapshot()).spaces[0].theme).toEqual(before)

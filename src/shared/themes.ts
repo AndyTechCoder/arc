@@ -39,16 +39,19 @@ export const THEMES = {
 export const themeList = Object.values(THEMES)
 
 export function spaceTexture(value: unknown) {
-  if (value === 'denim' || value === 'tweed' || value === 'grain') return value
+  if (value === 'denim' || value === 'tweed' || value === 'grain' || value === 'sand') return value
   return undefined
 }
 
 export function nextTexture(value: ThemeFill['overlay']) {
-  return value === 'denim' ? 'tweed' : value === 'tweed' ? 'grain' : 'denim'
+  const textures = ['grain', 'sand', 'denim', 'tweed'] as const
+  return textures[(textures.indexOf(value ?? 'grain') + 1) % textures.length]
 }
 
 export function textureStyle(value: ThemeFill['overlay']) {
   switch (value) {
+    case 'sand':
+      return 'var(--sand-image)'
     case 'denim':
       return 'var(--denim-image)'
     case 'tweed':
@@ -223,6 +226,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const keys = raw.map((hex, i) => precision[i] ?? components(hex))
   // A black swatch from the editor still uses light glass. Only the
   // content appearance controls which side of the ink palette it uses.
+  const textured = theme.overlay !== undefined && theme.overlay !== 'grain'
   const mode = theme.material ?? (theme.wheel || theme.vibrant ? 'light' : inferred(raw))
   const preset = !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
@@ -312,9 +316,8 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--key': displayColor(raw[0], precision[0]),
       '--link-fill': empty ? '#121212' : 'hsl(from var(--key) h s 6.5%)',
       '--space-texture': textureStyle(theme.overlay),
-      '--space-texture-filter':
-        lightInk && (theme.overlay === 'denim' || theme.overlay === 'tweed') ? 'invert(1)' : 'none',
-      '--grain': theme.grain * (theme.overlay === 'denim' || theme.overlay === 'tweed' ? 1 : 0.35),
+      '--space-texture-filter': lightInk && textured ? 'invert(1)' : 'none',
+      '--grain': theme.grain * (textured ? 1 : 0.35),
       '--tone-deep': toneColor(tones, 'shadedDark'),
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),

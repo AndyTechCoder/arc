@@ -4,7 +4,7 @@ import { readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
 import { cloneTheme, nextTexture, THEMES, themeValues } from '../../src/shared/themes'
 import { crossesMark, dialValue, ThemeEdits, wheelAdjustment } from '../../src/ui/spaces/themeControls'
 
-test('the grain knob cycles three textures, including a distinct overlay for each saved appearance', () => {
+test('the grain knob cycles four textures, including a distinct overlay for each saved appearance', () => {
   const solid = (overlay: string) => ({
     blendedSingleColor: {
       _0: {
@@ -23,8 +23,17 @@ test('the grain knob cycles three textures, including a distinct overlay for eac
   assert.equal(themeValues(local, true).style['--space-texture'], 'var(--tweed-image)')
   assert.equal(nextTexture(local.overlay), 'tweed')
   assert.equal(nextTexture(local.darkFill?.overlay), 'grain')
-  assert.equal(nextTexture(undefined), 'denim')
-  assert.equal(nextTexture('grain'), 'denim')
+  assert.equal(nextTexture(undefined), 'sand')
+  assert.equal(nextTexture('grain'), 'sand')
+  assert.equal(nextTexture('sand'), 'denim')
+  const speckle = readArcTheme({
+    background: { appearanceBased: { light: solid('grain'), dark: solid('sand') } },
+  })!
+  const restored = readLocalTheme(JSON.parse(JSON.stringify(cloneTheme(speckle))))!
+  assert.equal(restored.darkFill?.overlay, 'sand')
+  assert.equal(themeValues(restored, true).style['--space-texture'], 'var(--sand-image)')
+  assert.equal(themeValues(restored, true).style['--grain'], 0.65)
+  assert.equal(themeValues(restored, false).style['--space-texture'], 'var(--grain-image)')
   assert.equal(readLocalTheme({ ...theme, overlay: 'url(external)' })?.overlay, undefined)
   const mixed = readArcTheme({
     background: { appearanceBased: { light: solid('denim'), dark: solid('unknown') } },

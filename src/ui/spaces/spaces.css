@@ -980,6 +980,9 @@
   border-radius: inherit;
   filter: grayscale(1) contrast(3);
 }
+.grain-preview[data-texture='sand'] div {
+  filter: brightness(0.76) contrast(1.3);
+}
 .grain-preview[data-texture='denim'] div {
   filter: brightness(0.6) contrast(4);
 }

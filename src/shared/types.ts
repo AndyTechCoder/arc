@@ -15,7 +15,7 @@ export type ThemeFill = {
   angle: number
   intensity: number
   grain: number
-  overlay?: 'grain' | 'denim' | 'tweed'
+  overlay?: 'grain' | 'sand' | 'denim' | 'tweed'
   material?: 'light' | 'dark'
   contentAppearance?: 'light' | 'dark'
   vibrant?: boolean
