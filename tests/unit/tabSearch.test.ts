@@ -333,3 +333,37 @@ test('international titles and names work on indexed tabs without substituting a
   assert.equal(visited?.subtitle, 'xn--bcher-kva.example')
   assert.ok(run(createWorkspace(), 'books bücher', history).some((row) => row.kind === 'history'))
 })
+
+test('typed visits help among similar suggestions without overriding a new visit, a pin or an explicit pick', () => {
+  const data = createWorkspace()
+  const now = Date.now()
+  const link = { url: 'https://link.test/', title: 'Botany reference', visits: 4, lastVisit: now }
+  const typed = {
+    url: 'https://typed.test/',
+    title: 'Botany notes',
+    visits: 3,
+    typedCount: 2,
+    lastVisit: now - 60_000,
+  }
+  const [a, b] = [link.url, typed.url]
+  const history: HistoryEntry[] = [link, typed]
+  const results = (rows = history, choice?: string) =>
+    run(data, 'botany', rows, choice)
+      .filter((row) => row.kind === 'history')
+      .map(resultKey)
+  assert.deepEqual(results(), [b, a])
+  assert.deepEqual(results([typed, link]), [b, a])
+  assert.deepEqual(results([link, { ...typed, typedCount: 0 }]), [a, b])
+  assert.deepEqual(results([link, { ...typed, lastVisit: now - 90 * 86400000 }]), [a, b])
+  assert.deepEqual(results(history, a), [a, b])
+  assert.deepEqual(results([link, { ...typed, title: 'Books on botany' }]), [a, b])
+  const same = { ...typed, typedCount: 0, visits: link.visits, lastVisit: now }
+  assert.deepEqual(results([link, same]), [a, b])
+  assert.deepEqual(results([same, link]), [b, a])
+  openTab(data, 'https://botany.test/', { spaceId: data.spaces[0].id, zone: 'pinned' }, 'Botany')
+  assert.equal(run(data, 'botany', history)[0].kind, 'tab')
+  assert.deepEqual(
+    history.map((h) => h.url),
+    [a, b],
+  )
+})

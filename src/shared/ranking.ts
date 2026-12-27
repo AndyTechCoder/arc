@@ -8,6 +8,7 @@ import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
+import { historyPriorities } from './historyPriority'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
@@ -813,7 +814,10 @@ export function matches(args: Query): Result[] {
   const historyQuery = searchText(q)
   const international = nonASCII.test(historyQuery)
   const historyTokens = historyQuery.split(/\s+/)
-  for (const [i, row] of history.entries()) {
+  const visits = q
+    ? historyPriorities(history)
+    : history.map((row) => ({ row, bonus: Math.min(7, row.visits) }))
+  for (const [i, { row, bonus }] of visits.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
     let score = 42 - i
@@ -830,7 +834,7 @@ export function matches(args: Query): Result[] {
       )
     }
     if (score)
-      add((phrase ? phraseRank(score) : score) - 3 + Math.min(7, row.visits), {
+      add((phrase ? phraseRank(score) : score) - 3 + bonus, {
         kind: 'history',
         title: row.title || displayURL(row.url),
         subtitle: suggestionAddress(row.url, true),

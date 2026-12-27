@@ -170,6 +170,9 @@ test('a bulk update coalesces one day without losing out-of-order visits, retrie
     db.history('a', 'gardens').map((r) => [r.title, r.visits, r.lastVisit]),
     [['Newest', 5, last + 4]],
   )
+  const typed = () => db.history('a', 'gardens', 10, 0, true)[0].typedCount
+  assert.equal(typed(), 1)
+  assert.equal(db.history('a', 'gardens')[0].typedCount, undefined)
   const page = db.visits.list({ profileId: 'a', query: 'gardens' })
   assert.deepEqual(
     page.entries.map((r) => [r.title, r.firstVisit, r.lastVisit, r.visits]),
@@ -180,6 +183,7 @@ test('a bulk update coalesces one day without losing out-of-order visits, retrie
   )
   db.visits.forget('a', [{ url, firstVisit: last + 3, lastVisit: last + 4 }])
   assert.equal(db.history('a', 'gardens')[0].title, 'Missed meeting')
+  assert.equal(typed(), 0)
   assert.throws(() =>
     db.visits.merge('a', [
       { url, title: 'Bad batch', time: last + 5 },
@@ -189,4 +193,5 @@ test('a bulk update coalesces one day without losing out-of-order visits, retrie
   assert.equal(db.history('a', 'gardens')[0].visits, 4)
   assert.equal(db.visits.merge('a', rows), 1)
   assert.equal(db.history('a', 'gardens')[0].title, 'Newest')
+  assert.equal(typed(), 1)
 })

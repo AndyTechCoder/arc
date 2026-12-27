@@ -51,14 +51,21 @@ export function historySearch(
   const terms = words.map(searchText)
   const unicode = terms.some((word) => nonASCII.test(word))
   const conditions = terms.map(() => ' AND instr(' + (unicode ? 'w.terms' : text) + ',?)>0').join('')
+  // Count actual typed transitions only on matching URLs. The partial
+  // index excludes reloads, redirects and ordinary links.
+  const owner = unicode ? 'h' : 'history'
+  const typed = ranked
+    ? `,(SELECT count(*) FROM visitTypes t
+        WHERE t.profile=${owner}.profile AND t.url=${owner}.url AND t.kind=1) typedCount`
+    : ''
   // CROSS JOIN keeps the folded keys on the outside of the loop. SQLite
   // only reads the matching titles and icons and can stop at the limit.
   const sql = unicode
-    ? `SELECT h.url,h.title,h.favicon,h.lastVisit,h.visits FROM historyWords w CROSS JOIN history h
+    ? `SELECT h.url,h.title,h.favicon,h.lastVisit,h.visits${typed} FROM historyWords w CROSS JOIN history h
         ON h.profile=w.profile AND h.url=w.url
       WHERE w.profile=? ${conditions}
       ORDER BY ${ranked ? 'w.score' : 'h.lastVisit'} DESC LIMIT ? OFFSET ?`
-    : `SELECT url,title,favicon,lastVisit,visits FROM history
+    : `SELECT url,title,favicon,lastVisit,visits${typed} FROM history
       WHERE profile=? ${conditions}
       ORDER BY ${ranked ? rank : 'lastVisit'} DESC LIMIT ? OFFSET ?`
   return db

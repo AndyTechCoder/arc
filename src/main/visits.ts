@@ -44,6 +44,7 @@ export class VisitLog {
       ) WITHOUT ROWID;
       CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
         WHERE kind IN (9,10);
+      CREATE INDEX IF NOT EXISTS typed_visits ON visitTypes(profile,url) WHERE kind=1;
     `)
     this.days = new VisitDays(db)
     this.checkCalendar()

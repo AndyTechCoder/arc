@@ -515,6 +515,8 @@ export interface Workspace {
 export interface HistoryEntry extends Bookmark {
   lastVisit: number
   visits: number
+  // Only requested for the Command Bar. Unclassified visits are links.
+  typedCount?: number
 }
 
 export interface Download {
