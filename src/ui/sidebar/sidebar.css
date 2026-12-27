@@ -2297,6 +2297,22 @@
   flex-direction: column;
   flex: 1 0 auto;
 }
+/* The shell already composites the Space material. A second grain
+   layer would darken only the departing side of the list. */
+:host(.space-departure) > .app::before,
+:host(.space-departure) > .app::after {
+  content: none;
+}
+.space-exit-window {
+  position: absolute;
+  overflow: clip;
+  pointer-events: none;
+  user-select: none;
+}
+.space-departure {
+  position: absolute;
+  inset: 0;
+}
 .space-list[data-arriving] .side-row :is(.row-close, .row-action):not(.visible, :focus-visible) {
   pointer-events: none;
   visibility: hidden;

@@ -61,6 +61,7 @@ import {
 import { LineEdit, Keys } from '../common/Controls'
 import { SidebarSearch, ringId } from './SidebarSearch'
 import { TabViewport } from './TabViewport'
+import { SpaceMotion } from './SpaceMotion'
 import { FolderContents } from './FolderContents'
 import { Dock } from './Dock'
 import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../common/Icons'
@@ -1116,9 +1117,7 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
   const positions = useRef(new Map<ID, number>()).current
   const blank = s.options.mode === 'blank'
   const index = s.data.spaces.findIndex((sp) => sp.id === s.spaceId)
-  const prevIndex = useRef(index)
   const drafting = s.panel?.kind === 'newSpace'
-  const fromDraft = useRef(false)
   const scroll = useRef<HTMLDivElement>(null)
   const next = journey?.kind === 'space' ? s.data.spaces.find((sp) => sp.id === journey.id) : undefined
   const changeProfile = next && next.profileId !== space.profileId
@@ -1128,42 +1127,6 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
       next.theme,
       s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
     )
-  useLayoutEffect(() => {
-    const delta = fromDraft.current ? 0 : index - prevIndex.current
-    prevIndex.current = index
-    fromDraft.current = drafting
-    if (
-      !delta ||
-      !s.data.settings.animations ||
-      scroll.current?.closest('[data-finished-swipe]') ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return
-    const traveling = scroll.current?.querySelector('.space-page > .space-list')
-    if (!traveling) return
-    // A row's right edge can be the only part in view at the start
-    // of the slide. Don't bring a hover-only archive button under a
-    // pointer aimed at the tab itself while its hit area is moving.
-    traveling.setAttribute('data-arriving', '')
-    const arrival = traveling.animate(
-      [
-        {
-          transform:
-            'translateX(' + Math.sign(delta) * Math.min(innerWidth / 2, s.layout.sidebarWidth) + 'px)',
-        },
-        { transform: 'translateX(0)' },
-      ],
-      { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
-    )
-    arrival.id = 'space-arrival'
-    const settled = () => traveling.removeAttribute('data-arriving')
-    arrival.onfinish = settled
-    return () => {
-      arrival.onfinish = null
-      arrival.cancel()
-      settled()
-    }
-  }, [space.id, drafting])
   return (
     <div
       ref={scroll}
@@ -1189,6 +1152,18 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
           })
       }}
     >
+      <SpaceMotion
+        deck={scroll}
+        space={space}
+        index={index}
+        motion={
+          s.data.settings.animations &&
+          !drafting &&
+          !journey &&
+          !s.drag &&
+          (!s.layout.sidebarHidden || s.edge)
+        }
+      />
       {extensions}
       {!blank && !changeProfile && <Favorites />}
       <div className="page-track">

@@ -2090,3 +2090,7 @@ In the [Arc arrow-key recording](https://github.com/crabrowser/cra/issues/805) t
 ### 0.44.0 · Space dock hover
 
 [The 120 Hz Arc measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-hover-fades-arc-11770-15-dec-2026) describe a 150 ms fade for both the icon and the fill of a normal Space button. In a partially faded button, putting the fill inside the same opacity group as the icon left the fill 11 percentage points behind after 45 ms. The two layers now fade independently. The 22 pt opening in a crowded dock and the progress of a trackpad swipe have separate timing.
+
+### 0.44.0 · Outgoing Space
+
+In [the Arc recording of an open Command Bar](https://github.com/crabrowser/cra/issues/721), frames 22–37 show the old and new lists one sidebar width apart. Different Profiles take their Favorites with them. A trackpad swipe already presented both lists here. For a discrete Space change, the sidebar now holds the outgoing list as a temporary inert copy while the new list takes input. A switch within one Profile leaves the shared Favorites in place even across several Spaces. The test pauses both lists and compares the first frame to the original at rest.
