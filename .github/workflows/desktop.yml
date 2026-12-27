@@ -57,7 +57,7 @@ jobs:
         id: linux-build
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test find.spec.ts nativePages.spec.ts --grep 'Find|Selection to Find' --retries=0
+        run: xvfb-run -a -s '-screen 0 3200x2000x24' node_modules/.bin/playwright test find.spec.ts nativePages.spec.ts --grep 'Find|Selection to Find' --retries=0
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
       - name: Review formatting on the touched sources
