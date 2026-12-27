@@ -46,6 +46,7 @@ function Destination({
           </option>
         ))}
       </optgroup>
+      <hr />
       <option value="little">Little Arc</option>
       {binding.profileId && (
         <optgroup label={binding.target === 'little' ? 'Little Arc with Profile' : 'Open in Profile'}>
@@ -139,7 +140,7 @@ function AirTrafficControl() {
                     <Link size={17} />
                   </SystemSymbol>
                 </i>
-                URL
+                <span>URL</span>
               </span>
               <Choice
                 label="Match type"
@@ -188,7 +189,7 @@ function AirTrafficControl() {
                     <CornerDownRight size={16} />
                   </SystemSymbol>
                 </i>
-                Open in
+                <span>Open in</span>
               </span>
               <Destination
                 label="Open in"
