@@ -57,7 +57,10 @@ test('Switch to Tab shows three dots on the first folded ancestor and remembers 
   const p = d.page
   await monitor()
   await p.keyboard.press(mod + '+t')
-  await p.locator('.command input').fill('Hotel de Russ')
+  const input = p.locator('.command input')
+  await input.fill('Hotel de Russ')
+  await expect(p.locator('.command .result').nth(1)).toContainText('Switch to Tab')
+  await input.press('ArrowDown')
   await expect(p.locator('.result.selected')).toContainText('Switch to Tab')
   await p.keyboard.press('Enter')
   await d.ready('Hotel de Russie')
