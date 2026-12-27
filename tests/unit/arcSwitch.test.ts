@@ -3360,3 +3360,68 @@ test('reconnected public results update only Arc live cards, preserving original
   assert.equal(one.pull, undefined)
   validateWorkspace(data)
 })
+
+test('a damaged global sidebar can recover from a dated file without exposing window-only tabs', (t) => {
+  const f = fixture(t)
+  const file = join(f.root, 'StorableSidebar.json')
+  const good = readFileSync(file, 'utf8')
+  const dated = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  writeFileSync(join(f.root, dated), good)
+  const only = {
+    spaces: ['s', { title: 'Window only', containerIDs: ['unpinned', 'today'] }],
+    items: {
+      today: { childrenIds: ['tab'] },
+      tab: { data: { tab: { savedURL: 'https://scope.example/' } } },
+    },
+  }
+  writeFileSync(
+    file,
+    JSON.stringify({
+      sidebar: {
+        containers: [
+          { global: {} },
+          { spaces: [], items: [] },
+          { incognito: { _0: 'local' } },
+          only,
+          { littleBrowser: { _0: 'little' } },
+          only,
+          { standalone: { _0: 'b' } },
+          only,
+        ],
+      },
+    }),
+  )
+  const before = f.hash()
+  const plan = f.read()
+  assert.equal(plan.preview.sidebarFile, dated)
+  assert.equal(plan.preview.sidebarSource, 'dated')
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Window only|scope\.example/)
+  assert.throws(
+    () =>
+      readSource({
+        root: f.root,
+        standard: '',
+        preferences: '',
+        ticket: uid(),
+        setup: true,
+        backupSidebar: file,
+      }),
+    /no readable Arc sidebar/,
+  )
+  assert.deepEqual(f.hash(), before)
+})
+
+test('only global regular windows supply selected tabs, dates and layout on switch', () => {
+  const row = { focusedSpaceID: 'desk', sidebarWidth: 260 }
+  const windows = [
+    { id: 'private', ...row, style: { standard: { _0: { sidebarContext: { incognito: {} } } } } },
+    { id: 'standalone', ...row, style: { standard: { _0: { sidebarContext: { standalone: {} } } } } },
+    { id: 'mini', ...row, style: { little: { _0: {} } } },
+    { id: 'legacy', ...row, style: 'littleBrowser' },
+    { id: 'main', ...row, style: { standard: { _0: { sidebarContext: { global: {} } } } } },
+  ]
+  const layout = readLayout({ windows, focusedWindowID: 'private' })
+  assert.equal(layout.id, 'main')
+  assert.equal(layout.count, 1)
+  assert.equal(readLayout({ windows: windows.slice(0, 4) }).count, 0)
+})

@@ -342,3 +342,33 @@ test('incomplete global and legacy sidebar containers fall back to a readable co
     )
   }
 })
+
+test('window-only and private containers cannot become the fallback regular sidebar', () => {
+  const local = {
+    spaces: ['small', { title: 'Window only', containerIDs: ['unpinned', 'today'] }],
+    items: {
+      today: { childrenIds: ['tab'] },
+      tab: { data: { tab: { savedURL: 'https://scope.example/' } } },
+    },
+  }
+  const main = { spaces: { home: { title: 'Main' } }, items: [] }
+  const plan = (containers: unknown) => parseImport(JSON.stringify({ sidebar: { containers } }))
+  for (const key of ['incognito', 'private', 'littleBrowser', 'standalone', 'standaloneSidebar']) {
+    const tag = { [key]: { _0: { rawValue: 'window' } } }
+    assert.throws(() => plan([tag, local]), /No web links/)
+    assert.throws(() => plan({ [key]: local }), /No web links/)
+    assert.throws(() => plan([{ global: {}, ...tag }, local]), /No web links/)
+    assert.throws(() => plan([key, local, { global: {} }, { items: {}, spaces: [] }]), /No web links/)
+    assert.deepEqual(
+      plan([tag, local, { other: {} }, main]).spaces.map((s) => s.name),
+      ['Main'],
+    )
+    assert.deepEqual(
+      plan([main, tag, local]).spaces.map((s) => s.name),
+      ['Main'],
+    )
+    assert.throws(() => plan([{ ...local, containerType: tag }]), /No web links/)
+  }
+  for (const flag of ['isPrivate', 'isIncognito'])
+    assert.throws(() => parseImport(JSON.stringify({ ...local, [flag]: true })), /No web links/)
+})

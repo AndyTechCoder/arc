@@ -59,7 +59,7 @@ Choose **Command Bar choices** for web addresses and **Command Bar actions** for
 
 You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. If the browser quits during cleanup, the next launch finishes it. The final save is a single step and cannot be cancelled.
 
-When a saved sidebar includes both a Little Arc window and the main sidebar, the preview uses the main sidebar’s Spaces and Favorites even if Little Arc had more open tabs. Check the names and counts before copying.
+The preview takes Spaces and Favorites from the main sidebar. It excludes containers marked Incognito, standalone or Little Arc from the regular sidebar, even if the main copy is damaged. In that case, look for a dated backup in **Sidebar version**. Check the names and counts before copying.
 
 ### If Arc no longer opens
 

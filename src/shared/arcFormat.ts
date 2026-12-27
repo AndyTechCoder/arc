@@ -22,6 +22,24 @@ export const dict = (value: unknown): Dict =>
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 export const string = (value: unknown) => (typeof value === 'string' ? value : '')
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
+// Window-specific containers are not the regular sidebar. Swift encodes
+// these tags either as strings or as enum keys with an associated value.
+const windowKinds = new Set([
+  'incognito',
+  'private',
+  'little',
+  'littlearc',
+  'littlebrowser',
+  'standalone',
+  'standalonesidebar',
+  'peek',
+])
+export function windowContext(value: unknown) {
+  const local = (key: string) => windowKinds.has(key.toLowerCase())
+  const marked = (item: unknown) => local(string(item)) || Object.keys(dict(item)).some(local)
+  return marked(value) || marked(dict(value)._0)
+}
+
 export function pairs(value: unknown): [unknown, unknown][] {
   if (!Array.isArray(value)) return Object.entries(dict(value))
   const entries: [unknown, unknown][] = []

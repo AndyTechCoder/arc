@@ -2448,3 +2448,9 @@ The [Air Traffic Control observations](https://github.com/crabrowser/cra/blob/ma
 For a rule containing non-ASCII text, the router checks the readable spelling, including valid UTF-8 bytes in the URL. It leaves encoded punctuation such as `%2F` and `%3F` intact. The original address reaches the selected Profile unchanged. [The restart test](../tests/e2e/routeImport.spec.ts) checks both the resulting fragment and the isolation of two Profiles on the same origin. This international comparison is a local compatibility choice.
 
 The [IDNA mapping](https://www.unicode.org/reports/tr46/) recognizes ideographic and full-width separators. Addresses such as `例え。テスト` and `टेस्ट.भारत` now go to Chromium’s URL parser before any remote suggestion lookup. The Command Bar and the main process both check the address and file rules.
+
+### 0.51.0 · Recovering a regular sidebar
+
+Arc 1.178.2 identifies four `BaseModels.SidebarContainerType` cases. The global sidebar is separate from three cases that carry a window ID, `incognito`, `littleBrowser` and `standalone`. Its standard window state also identifies a global, standalone or incognito sidebar context. This describes the format. It does not imply that Arc normally saves private windows to disk.
+
+Both import paths exclude these window-specific records from regular sidebar recovery. [The file tests](../tests/unit/transfer.test.ts) exercise Swift dictionary keys, damaged pairings, conflicting tags and older unpaired data. [The guided switch](../tests/e2e/arcSwitch.spec.ts) gets a synthetic current file with a damaged global record and a readable Incognito record. It recovers the regular sidebar from a dated file and checks that the original bytes survived the switch and restart.

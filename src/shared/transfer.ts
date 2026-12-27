@@ -9,6 +9,7 @@ import {
   splitLayout,
   readArcTheme,
   readLocalTheme,
+  windowContext,
   type Dict,
 } from './arcFormat'
 import { groupColor } from './groupColors'
@@ -388,27 +389,36 @@ function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
   return ''
 }
 
+function windowSidebar(row: Dict) {
+  return (
+    row.isPrivate === true ||
+    row.isIncognito === true ||
+    windowContext(row.sidebarContext) ||
+    windowContext(row.containerType)
+  )
+}
+
 // Swift encodes non-string dictionary keys as alternating keys and values.
-// A Little Arc window can hold more tabs than the actual sidebar. Respect
-// an explicit global key, even for one unnamed Space with no open tabs.
+// Only a paired global key can take precedence over a larger collection.
 // Older exports also contain unpaired records, so keep a readable fallback.
 export function fullSidebar(sidebar: Dict): Dict {
+  if (windowSidebar(sidebar)) return {}
   const { containers } = sidebar
   if (!containers || typeof containers !== 'object') return sidebar
   let best = sidebar,
     weight = -1
   for (const [index, raw] of Object.entries(containers)) {
     const candidate = dict(raw)
+    const key = Array.isArray(containers) ? containers[Number(index) - 1] : index
+    // Do this before ranking legacy/unpaired rows. A damaged or missing
+    // global record must never turn a private window into regular Spaces.
+    if (windowContext(key) || windowSidebar(candidate)) continue
     const { items, spaces } = candidate
     if (!items || typeof items !== 'object' || !spaces) continue
     const count = records(spaces).length
     if (!count) continue
-    const key = Array.isArray(containers)
-      ? Number(index) % 2
-        ? containers[Number(index) - 1]
-        : undefined
-      : index
-    if (key === 'global' || Object.hasOwn(dict(key), 'global')) return candidate
+    const paired = !Array.isArray(containers) || Number(index) % 2 === 1
+    if (paired && (key === 'global' || Object.hasOwn(dict(key), 'global'))) return candidate
     const size = count + (Array.isArray(items) ? items.length : Object.keys(items).length)
     if (size > weight) {
       best = candidate
