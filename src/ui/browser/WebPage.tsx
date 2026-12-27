@@ -373,7 +373,9 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
     void view.send('watch-link-frame', url ? generation : 0).catch(() => {})
     update((s) => {
       if (url) s.status = { pageId: id, url }
-      else if (s.status?.pageId === id) s.status.leaving = true
+      // During the fade the address is already fitted. Freeze the click
+      // instructions with it, even if a modifier is released off the link.
+      else if (s.status?.pageId === id) s.status.leaving ??= { keys: s.linkKeys }
     })
     if (!url)
       hideTarget = window.setTimeout(() => {
@@ -703,6 +705,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     void view
       .send('configure', {
         jsonDisplay,
+        focusHighlight: !!profile?.focusHighlight && visible && active,
         hoverCards,
         captureGesture: settings.captureGesture,
         optionLittle: settings.optionLittle,
@@ -723,6 +726,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       peek: settings.peek,
       shiftPeek: settings.shiftPeek,
       autoPip,
+      caretBrowsing: profile?.caretBrowsing === true,
       windowVideo,
       visible,
       active,
@@ -769,6 +773,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     settings.shiftPeek,
     settings.pictureOnAppSwitch,
     autoPip,
+    profile?.caretBrowsing,
+    profile?.focusHighlight,
     windowVideo,
     pinned,
     canSplit,

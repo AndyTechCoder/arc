@@ -282,6 +282,10 @@ On a foreign-language page, choose **Translation Available** under the URL, then
 
 To translate a passage, select text on a web page and right-click **Translate Selection to…**. Switch between the language tabs, copy the result or choose **Translate Full Page**. Under **Translate Options**, correct the source language or choose another target. The choices apply to this passage.
 
+Open **More Settings → Accessibility** to turn on **Navigate pages with a text cursor**. On a webpage, F7 (fn-F7 on some keyboards) also switches this on or off. Move the cursor with the arrow keys and hold Shift to select text. An assigned F7 shortcut takes priority. To make focus easier to follow, turn on **Show a quick highlight on the focused object**. Try Tab and Shift-Tab on a form. On a Mac, **Caption preferences** and **Swipe between pages** take you to System Settings.
+
+Turn off **Copied to clipboard confirmations** in Accessibility to silence page menu confirmations for links, images and video frames across all Profiles. A failed clipboard write still shows an error.
+
 In **More Settings → Languages**, choose the destination and add languages to **Automatically translate these languages** or **Never offer to translate these languages**. Each Profile has its own choices. New pages translate when you bring them forward. Choose **Use Original** to keep that document in its original language until the next load. Imported automatic pairs start off. Click **Enable** beside each pair you want to use.
 
 Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that exact hostname through HTTP and HTTPS and across ports within the current Profile. Localhost, its subdomains and 127.0.0.1 start in Developer Mode. Site permissions stay separate for each origin.

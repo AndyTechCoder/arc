@@ -1,3 +1,4 @@
+import { confirmCopy } from './pageClipboard'
 import {
   nativeImage,
   clipboard,
@@ -241,7 +242,10 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) return
         const a = Math.round(x * zoom),
           b = Math.round(y * zoom)
-        if (op === 'copyFrame') return frame.copyVideoFrameAt(a, b)
+        if (op === 'copyFrame') {
+          frame.copyVideoFrameAt(a, b)
+          return confirmCopy(ctx, guest, 'Video frame copied')
+        }
         return guest.inspectElement(a, b)
       }
       if (!['capture', 'copyImage', 'saveFrame', 'saveImage'].includes(op)) return
@@ -262,13 +266,15 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
             width: Math.round(box.width * size.width),
             height: Math.round(box.height * size.height),
           })
-      if (op === 'copyImage')
+      if (op === 'copyImage') {
+        if (raster.isEmpty()) throw Error('Image is no longer available.')
         await clipboard.write([
           new ClipboardItem({
             'image/png': new Blob([new Uint8Array(raster.toPNG())], { type: 'image/png' }),
           }),
         ])
-      else
+        if (valid()) confirmCopy(ctx, guest, 'Image copied')
+      } else
         await saveFile(ctx, {
           name: op === 'saveFrame' ? 'Video Frame.png' : 'Image.png',
           data: raster.toPNG(),

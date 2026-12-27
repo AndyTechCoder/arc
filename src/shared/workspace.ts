@@ -135,6 +135,7 @@ export function defaults(): Preferences {
     priorities: {},
     devLocalhost: true,
     spellcheck: true,
+    clipboardConfirmations: true,
     sleepMinutes: 30,
     energySaver: true,
     saveWhenUnplugged: false,

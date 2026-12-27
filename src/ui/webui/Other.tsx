@@ -126,6 +126,7 @@ export function Other(props: SectionProps) {
   const prefs = useUI((s) => s.data.settings)
   const version = useUI((s) => s.version)
   const chromium = useUI((s) => s.chromium)
+  const mac = useUI((s) => s.platform === 'darwin')
   const saving = useUI(savingPower)
   switch (route) {
     case '':
@@ -272,12 +273,67 @@ export function Other(props: SectionProps) {
       )
     case 'accessibility':
       return (
-        <Group title="Accessibility">
-          <Setting label="Animate transitions" name="animations" />
-          <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
-          <Setting label="Play Arc sound effects" name="sounds" />
-          <Jump label="Customize keyboard shortcuts" action={() => settings('Shortcuts')} />
-        </Group>
+        <>
+          <Group title="Accessibility">
+            {mac && (
+              <Jump
+                label="Caption preferences"
+                detail="Customize caption size and style in System Settings. Some apps and sites also use this setting."
+                action={() => void request('systemAccessibility', 'captions').catch(notifyError)}
+              >
+                <ExternalLink size={17} />
+              </Jump>
+            )}
+            <Switch
+              label="Show a quick highlight on the focused object"
+              value={!!p.focusHighlight}
+              change={(enabled) =>
+                editProfile(p.id, (q) => {
+                  q.focusHighlight = enabled
+                })
+              }
+            />
+            <Switch
+              label="Navigate pages with a text cursor"
+              detail="To turn caret browsing on or off, use the shortcut F7"
+              value={!!p.caretBrowsing}
+              change={(enabled) =>
+                editProfile(p.id, (q) => {
+                  q.caretBrowsing = enabled
+                })
+              }
+            />
+            {mac && (
+              <Jump
+                label="Swipe between pages"
+                detail="Select the More Gestures tab, then turn on Swipe between pages to navigate back and forward"
+                action={() => void request('systemAccessibility', 'trackpad').catch(notifyError)}
+              >
+                <ExternalLink size={17} />
+              </Jump>
+            )}
+            <Setting
+              label="Copied to clipboard confirmations"
+              detail="Shows a confirmation when you copy links, images, or videos"
+              name="clipboardConfirmations"
+            />
+            <Jump
+              label="Add accessibility features"
+              detail="Open Chrome Web Store"
+              action={() =>
+                openURL('https://chromewebstore.google.com/collection/3p_accessibility_extensions')
+              }
+            >
+              <ExternalLink size={17} />
+            </Jump>
+          </Group>
+          <Group title="Arc">
+            <Setting label="Animate transitions" name="animations" />
+            <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
+            <Setting label="Play Arc sound effects" name="sounds" />
+            <Jump label="Customize keyboard shortcuts" action={() => settings('Shortcuts')} />
+          </Group>
+        </>
       )
     case 'system':
       return (

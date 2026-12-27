@@ -3,7 +3,12 @@ import { buildFixture } from './macFixture'
 import { focusNativeWindow } from './nativeMenu'
 
 const selected = '.page-frame.visible.active'
-async function pointer(d: Desktop, selector: string, frame = selected) {
+async function pointer(
+  d: Desktop,
+  selector: string,
+  frame = selected,
+  modifiers: Electron.MouseInputEvent['modifiers'] = [],
+) {
   const where = await d.page
     .locator(frame + ' webview')
     .first()
@@ -18,10 +23,13 @@ async function pointer(d: Desktop, selector: string, frame = selected) {
         y: Math.round(r.top + r.height / 2),
       }
     }, selector)
-  await d.app.evaluate(({ webContents }, { id, x, y }) => {
-    const wc = webContents.fromId(id)!
-    wc.sendInputEvent({ type: 'mouseMove', x, y })
-  }, where)
+  await d.app.evaluate(
+    ({ webContents }, { id, x, y, modifiers }) => {
+      const wc = webContents.fromId(id)!
+      wc.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
+    },
+    { ...where, modifiers },
+  )
   return where.id
 }
 
@@ -54,8 +62,8 @@ test('hover shows the compact path, changes the click instructions without movin
   const card = await d.page.locator(selected).boundingBox()
   const pos = await pill.boundingBox()
   expect(pos?.height).toBe(24)
-  expect(pos!.x - card!.x).toBe(8)
-  expect(card!.y + card!.height - pos!.y - pos!.height).toBe(8)
+  expect(pos!.x - card!.x).toBe(10)
+  expect(card!.y + card!.height - pos!.y - pos!.height).toBe(10)
   await d.snap(info.outputPath('link-hover.png'))
   const command = primary === 'control' ? 'Control' : 'Meta'
   await hold(d, id, 'Shift', ['shift'])
@@ -71,8 +79,76 @@ test('hover shows the compact path, changes the click instructions without movin
   await expect(pill).toHaveText('Open ' + addr + ' in Split View')
   await hold(d, id, 'Alt', [], true)
   await expect(pill).toHaveText('adblock-tester.com/ad-blockers')
+  if (process.env.ARC_TYPE_SAMPLES === '1') {
+    const { sampleLinkLabels } = await import('./findLabels')
+    await sampleLinkLabels(d.page, info)
+  }
   await pointer(d, 'h1')
   await expect(pill).toHaveCount(0)
+})
+
+test('a fading link keeps its complete label while a modifier changes', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const address = 'https://example.org/preview/'
+  await d.guest('document.querySelector("#link").href=' + JSON.stringify(address))
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 3000)
+  const id = await pointer(d, '#link')
+  const pill = p.locator('.status-pill')
+  await expect(pill).toHaveText('example.org/preview')
+  await pointer(d, 'h1')
+  await expect(pill).toHaveClass(/leaving/)
+  const modifier = await p.evaluateHandle(() => ({
+    changed: new Promise<void>((resolve) => {
+      const stop = window.arc.on('linkKeys', ({ shift }) => {
+        if (shift) {
+          stop()
+          resolve()
+        }
+      })
+    }),
+  }))
+  await hold(d, id, 'Shift', ['shift'])
+  await modifier.evaluate(({ changed }) => changed)
+  await modifier.dispose()
+  await p.clock.runFor(64)
+  await expect(pill).toHaveText('example.org/preview')
+  await pointer(d, '#link', selected, ['shift'])
+  await expect(pill).toHaveText('Open ' + address + ' in Peek')
+  await pointer(d, 'h1', selected, ['shift'])
+  await expect(pill).toHaveClass(/leaving/)
+  await hold(d, id, 'Shift', [], true)
+  await p.clock.runFor(249)
+  await expect(pill).toHaveText('Open ' + address + ' in Peek')
+  await p.clock.fastForward(1)
+  await expect(pill).toHaveCount(0)
+  await p.clock.resume()
+})
+
+test('a pointer entering with modifiers updates the hint before any key press in the window', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const url = 'https://example.org/places/'
+  await d.guest('document.querySelector("#link").href=' + JSON.stringify(url))
+  const pill = d.page.locator('.status-pill')
+  await pointer(d, '#link', selected, [primary, 'shift'])
+  await expect(pill).toHaveText('Open ' + url + ' in a new tab and focus it')
+  await pointer(d, 'h1')
+  await pointer(d, '#link', selected, ['alt'])
+  await expect(pill).toHaveText('Open ' + url + ' in Split View')
+  await d.guest("window.dispatchEvent(new PointerEvent('pointermove',{shiftKey:true}))")
+  await d.snap(info.outputPath('link-entry.png'))
+  await expect(pill).toHaveText('Open ' + url + ' in Split View')
+  await pointer(d, 'h1')
+  await pointer(d, '#link')
+  await expect(pill).toHaveText('example.org/places')
 })
 
 test('the preview stays inside the hovered split or Peek without activating the other pane', async ({
@@ -233,7 +309,7 @@ test('long links keep both ends, expand in one step after a dwell and stay withi
   await expect(pill).toHaveText(/^docs\.example\.org\/.+….+final-page\.html$/)
   expect(await width()).toBeLessThanOrEqual(400)
   await p.clock.fastForward(940)
-  const limit = (await p.locator(selected).boundingBox())!.width - 16
+  const limit = (await p.locator(selected).boundingBox())!.width - 20
   expect(await width()).toBeGreaterThan(limit - 16)
   expect(await width()).toBeLessThanOrEqual(limit)
   await expect(pill).toHaveText(/^docs\.example\.org\/.+….+final-page\.html$/)
@@ -261,10 +337,10 @@ test('the preview avoids the pointer even while moving within one link at the bo
       const rect = (await pill.boundingBox())!
       return Math.round(page.x + page.width - rect.x - rect.width)
     })
-    .toBe(8)
+    .toBe(10)
   await d.snap(info.outputPath('link-avoid.png'))
   await pointer(d, '#end')
-  await expect.poll(async () => (await pill.boundingBox())!.x).toBe(page.x + 8)
+  await expect.poll(async () => (await pill.boundingBox())!.x).toBe(page.x + 10)
   await pointer(d, '#link')
   await expect(d.page.locator('.status-anchor')).toHaveAttribute('data-side', 'trailing')
   await hold(d, id, 'Shift', ['shift'])
@@ -277,7 +353,7 @@ test('the preview avoids the pointer even while moving within one link at the bo
   await pointer(d, '#link')
   await expect(d.page.locator('.status-anchor')).toHaveAttribute('data-side', 'above')
   const box = (await pill.boundingBox())!
-  expect(page.y + page.height - box.y - box.height).toBe(40)
+  expect(page.y + page.height - box.y - box.height).toBe(42)
   await d.snap(info.outputPath('link-raised.png'))
 })
 

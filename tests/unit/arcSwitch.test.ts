@@ -510,6 +510,15 @@ test('the preview is read-only and the fresh switch keeps shared Favorites, nest
   assert.equal(saved.profiles[1].spellcheck, false)
   assert.equal(saved.profiles[0].spellcheck, undefined)
   assert.equal(plain.data.profiles[1].spellcheck, undefined)
+  assert.equal(saved.profiles[1].caretBrowsing, true)
+  assert.equal(saved.profiles[1].skipCaretPrompt, true)
+  assert.equal(saved.profiles[0].caretBrowsing, undefined)
+  assert.equal(saved.profiles[0].skipCaretPrompt, undefined)
+  assert.equal(plain.data.profiles[1].caretBrowsing, undefined)
+  assert.equal(plain.data.profiles[1].skipCaretPrompt, undefined)
+  assert.equal(saved.profiles[1].focusHighlight, true)
+  assert.equal(saved.profiles[0].focusHighlight, undefined)
+  assert.equal(plain.data.profiles[1].focusHighlight, undefined)
   assert.deepEqual(saved.profiles[1].translation, {
     target: 'de',
     never: ['de', 'it'],
@@ -1332,6 +1341,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
     writeFileSync(file, JSON.stringify(contents))
   }
   write('User Data/Local State', (v) => {
+    v.settings = { toast: { alert_level: 1 } }
     v.performance_tuning = {
       battery_saver_mode: { state: 2 },
       high_efficiency_mode: { state: 2, time_before_discard_in_minutes: 120 },
@@ -1357,6 +1367,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
     'Outlook Mail · Off',
   ])
   assert.ok(src.preview.settings.includes('Memory Saver · 120 minutes'))
+  assert.ok(src.preview.settings.includes('Copied to clipboard confirmations · Off'))
   const selected: SwitchChoice = {
     ticket: src.preview.ticket,
     profiles: src.profiles.map((v) => v.id),
@@ -1370,6 +1381,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(imported.settings.saveWhenUnplugged, true)
   assert.equal(imported.settings.appearance, 'dark')
   assert.equal(imported.settings.sleepMinutes, 120)
+  assert.equal(imported.settings.clipboardConfirmations, false)
   assert.equal(imported.profiles[0].siteSearchSpace, undefined)
   assert.equal(imported.profiles[1].siteSearchSpace, true)
   const other = prepareSwitch(src, { ...selected, categories: ['previews'] })
@@ -1380,6 +1392,7 @@ test('native appearance, performance, search triggers and separately reviewed ap
   assert.equal(other.report.counts.previews, 3)
   assert.equal(other.report.counts.preferences, undefined)
   assert.equal(opted.settings.sleepMinutes, 30)
+  assert.equal(opted.settings.clipboardConfirmations, true)
   assert.equal(opted.profiles[1].siteSearchSpace, undefined)
 })
 

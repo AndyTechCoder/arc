@@ -226,6 +226,9 @@ export interface Profile {
   activeSites?: string[]
   webLanguages?: string[]
   spellcheck?: boolean
+  caretBrowsing?: boolean
+  skipCaretPrompt?: boolean
+  focusHighlight?: boolean
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean
@@ -362,6 +365,7 @@ export interface Preferences {
   restoreTabs: boolean
   devLocalhost: boolean
   spellcheck: boolean
+  clipboardConfirmations: boolean
   sleepMinutes: number
   energySaver: boolean
   saveWhenUnplugged: boolean

@@ -539,6 +539,7 @@ export interface Requests {
       language?: { document: string; code: string }
       retry?: string
       autoPip: boolean
+      caretBrowsing: boolean
       windowVideo?: 'playing' | 'floating'
       visible: boolean
       active: boolean
@@ -659,6 +660,7 @@ export interface Requests {
   captureKeys: [boolean, void]
   globalLittle: [boolean, boolean]
   defaultBrowser: [undefined, boolean]
+  systemAccessibility: ['captions' | 'trackpad', void]
   deleteProfile: [ID, boolean]
   instantLinks: [
     { ticket: ID; spaceId: ID; profileId: ID; query: string },

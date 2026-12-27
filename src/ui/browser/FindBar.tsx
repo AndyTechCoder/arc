@@ -122,9 +122,18 @@ export function FindBar({ id }: { id: ID }) {
   const { matches, query, pending } = find
   return (
     <div className={'find' + (find.left ? ' left' : '')} role="search" aria-label="Find in page">
-      <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.47" strokeLinecap="round">
-        <circle cx="6.87" cy="7.04" r="5" />
-        <path d="M10.38 10.49 13.06 13.08" />
+      <svg
+        aria-hidden
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.42"
+        strokeLinecap="round"
+      >
+        <circle cx="6.87" cy="7.04" r="4.98" />
+        <path d="M10.38 10.49 13.12 13.25" />
       </svg>
       <input
         ref={input}
@@ -165,8 +174,17 @@ export function FindBar({ id }: { id: ID }) {
         </>
       )}
       <IconButton label="Close Find" onClick={stopFind}>
-        <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-          <path d="m4.05 4.3 7.9 7.9m0-7.9-7.9 7.9" />
+        <svg
+          aria-hidden
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.62"
+          strokeLinecap="round"
+        >
+          <path d="M4.06 4.285 11.94 12.165M11.94 4.285 4.06 12.165" />
         </svg>
       </IconButton>
     </div>

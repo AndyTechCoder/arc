@@ -68,6 +68,7 @@ test('the native editing and selected-text menus act on the intended element', a
     'document.activeElement.blur();document.getSelection().selectAllChildren(document.querySelector("h1"))',
   )
   await choose(d, 'h1', 'Copy link to highlight')
+  await expect(d.page.locator('.toast')).toHaveText('Link copied to highlight')
   await expect
     .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
     .toBe(d.url + '#:~:text=Hotel%20de%20Russie')
@@ -88,6 +89,7 @@ test('Capture Image lifts a 160 by 100 image, keeping its rendered resolution an
     await image.decode()
   })()`)
   await choose(d, '#image', 'Copy Image')
+  await expect(d.page.locator('.toast')).toHaveText('Image copied')
   await expect
     .poll(() =>
       d.app.evaluate(async ({ clipboard }) => (await clipboard.read())[0]?.types.includes('image/png')),
@@ -411,4 +413,48 @@ test('Little Arc can send a new tab after the last regular window has closed', a
     expect(await d.guest('document.referrer')).toBe(d.url + 'postcard')
   d.page = little
   await d.ready('A postcard from Rome')
+})
+
+test('clipboard confirmations follow the browser setting and never announce a failed copy as successful', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  const log = await d.app.evaluateHandle(({ clipboard }) => {
+    const written: string[] = []
+    clipboard.writeText = async (text) => {
+      if (text.endsWith('/unavailable')) throw Error('Clipboard busy')
+      written.push(text)
+    }
+    return written
+  })
+  const writes = () => log.evaluate((items) => items)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const toast = p.locator('.toast')
+  await d.guest("document.querySelector('#link').href='https://example.org/export/'")
+  await choose(d, '#link', 'Copy Link Address')
+  await expect(toast).toHaveText('Link copied')
+  expect(await writes()).toEqual(['https://example.org/export/'])
+  await d.snap(info.outputPath('copied-link.png'))
+  await d.open('arc://settings/accessibility')
+  const confirmations = p.getByRole('switch', { name: 'Copied to clipboard confirmations' })
+  await expect(confirmations).toBeChecked()
+  await confirmations.click()
+  await expect(confirmations).not.toBeChecked()
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await expect(toast).toHaveCount(0)
+  await d.guest("document.querySelector('#link').href='https://example.org/notes/'")
+  await choose(d, '#link', 'Copy Link Address')
+  await expect.poll(writes).toEqual(['https://example.org/export/', 'https://example.org/notes/'])
+  await d.snap(info.outputPath('silent-copy.png'))
+  await expect(toast).toHaveCount(0)
+  await d.guest("document.querySelector('#link').href='https://example.org/unavailable'")
+  await choose(d, '#link', 'Copy Link Address')
+  await expect(toast).toHaveText('Couldn’t copy to the clipboard.')
+  expect(await writes()).toHaveLength(2)
+  await log.dispose()
 })

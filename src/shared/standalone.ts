@@ -37,6 +37,9 @@ export function separateWorkspace(
     if (parent.defaultSearchId !== undefined) profile.defaultSearchId = parent.defaultSearchId
     profile.defaultZoom = parent.defaultZoom
     profile.spellcheck = parent.spellcheck
+    profile.caretBrowsing = parent.caretBrowsing
+    profile.skipCaretPrompt = parent.skipCaretPrompt
+    profile.focusHighlight = parent.focusHighlight
     if (parent.pageFonts) profile.pageFonts = structuredClone(parent.pageFonts)
     if (parent.webLanguages?.length) profile.webLanguages = parent.webLanguages.slice(0, 1)
     if (parent.translation) {
@@ -76,6 +79,7 @@ export function separateWorkspace(
       optionLittle: s.optionLittle,
       pictureInPicture: s.pictureInPicture,
       spellcheck: s.spellcheck,
+      clipboardConfirmations: s.clipboardConfirmations,
       sharedQuotes: s.sharedQuotes,
       translateTarget: s.translateTarget,
       translateNeverHosts: [...s.translateNeverHosts],

@@ -124,7 +124,10 @@ export function LinkPreview({ id, peek, little }: { id: string; peek: boolean; l
   const status = useUI((s) =>
     s.status?.pageId === id && !s.drag && !s.panel && !s.library ? s.status : undefined,
   )
-  const keys = useUI((s) => (s.status?.pageId === id ? s.linkKeys : undefined))
+  const keys = useUI((s) => {
+    if (s.status?.pageId !== id) return
+    return s.status.leaving ? s.status.leaving.keys : s.linkKeys
+  })
   const guestId = useUI((s) => s.awake[id]?.guestId)
   const settings = useUI((s) => s.data.settings)
   if (!status) return null
@@ -136,5 +139,5 @@ export function LinkPreview({ id, peek, little }: { id: string; peek: boolean; l
     peekPage: peek,
     little,
   })
-  return <Capsule guestId={guestId} url={status.url} leaving={status.leaving} {...label} />
+  return <Capsule guestId={guestId} url={status.url} leaving={!!status.leaving} {...label} />
 }

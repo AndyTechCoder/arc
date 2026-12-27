@@ -571,6 +571,21 @@ webview {
   line-height: 16px;
   caret-color: #f34e9c;
 }
+.mac .find input {
+  font-size: 13.25px;
+  font-weight: 560;
+  letter-spacing: -0.255px;
+}
+.app:not(.mac) .find input {
+  padding-top: 1px;
+  font-weight: 550;
+  letter-spacing: -0.15px;
+}
+@media (min-resolution: 2dppx) {
+  .find > svg {
+    margin-right: 6.5px;
+  }
+}
 .find input::placeholder {
   color: #9499a3;
   opacity: 1;
@@ -624,8 +639,11 @@ webview {
   pointer-events: none;
   position: absolute;
   z-index: 12;
-  inset: auto 8px 8px;
+  inset: auto 10px 10px;
   height: 24px;
+}
+.page-frame.peek .status-anchor {
+  inset: auto 8px 8px;
 }
 .app:has(> .floating-download) .status-anchor {
   left: 42px;
@@ -646,10 +664,11 @@ webview {
   max-width: min(400px, 100%);
   display: flex;
   align-items: center;
-  padding: 0 10px;
+  padding: 0 9px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 510;
+  letter-spacing: 0;
   background: var(--link-fill, #121212);
   color: rgb(255 255 255 / 70%);
   border-radius: 12px;
@@ -657,7 +676,12 @@ webview {
   box-shadow:
     inset 0 0 0 1px rgb(255 255 255 / 20%),
     0 1px 8px #0001;
-  transition: opacity 200ms cubic-bezier(0.25, 0.1, 0.25, 1);
+  transition: opacity 250ms ease;
+}
+.app:not(.mac) .status-pill {
+  font-weight: 650;
+  letter-spacing: -0.1px;
+  padding-top: 1px;
 }
 .status-pill[data-expanded] {
   max-width: 100%;
@@ -674,7 +698,6 @@ webview {
 }
 .status-pill.leaving {
   opacity: 0;
-  transition-delay: 50ms;
 }
 @starting-style {
   .status-pill {
