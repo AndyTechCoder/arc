@@ -35,9 +35,6 @@
   margin: 4px 16px 4px auto;
   flex: none;
 }
-.web-bookmarks .ws-drawer .ws-brand {
-  flex: 0 0 56px;
-}
 .bm-tree {
   flex: 0 0 var(--wh-rail);
   min-height: 0;

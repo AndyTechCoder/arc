@@ -107,27 +107,8 @@
 .web-extensions .ex-store .ws-link {
   cursor: pointer;
 }
-.web-extensions .ws-drawer {
-  width: min(256px, 94%);
-  background: var(--ws-bg);
-  box-shadow: none;
-}
-.web-extensions .ws-drawer .ws-brand {
-  padding-left: 24px;
-  gap: 15px;
-  border-bottom: 1px solid var(--ws-line);
-  box-sizing: content-box;
-  width: auto;
-}
-.web-extensions .ws-drawer h1 {
-  font-size: 15.6px;
-  font-weight: 400;
-}
 .web-extensions .ws-drawer button {
   width: calc(100% - 9px);
-}
-.web-extensions .ws-backdrop {
-  background: #0008;
 }
 .ex-dev {
   display: flex;

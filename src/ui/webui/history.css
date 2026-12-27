@@ -55,27 +55,8 @@
   gap: 20px;
   white-space: nowrap;
 }
-.web-history .ws-drawer {
-  width: min(256px, 94%);
-  background: var(--ws-bg);
-  box-shadow: none;
-}
-.web-history .ws-drawer .ws-brand {
-  padding-left: 20px;
-  gap: 20px;
-  border-bottom: 1px solid var(--wh-line);
-  box-sizing: content-box;
-  width: auto;
-}
 .ws-drawer .wh-nav button {
   width: calc(100% - 9px);
-}
-.web-history .ws-drawer h1 {
-  font-size: 15.6px;
-  font-weight: 400;
-}
-.web-history .ws-backdrop {
-  background: #0008;
 }
 .wh-tabs {
   display: flex;

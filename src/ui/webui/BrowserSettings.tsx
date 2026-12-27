@@ -237,7 +237,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
     >
       <HistoryShield />
       <WebHeader title="Settings" frame={frame} raised={scrolled || (!search && up !== undefined)} />
-      <div className="ws-body">
+      <div className="ws-body" inert={drawer} tabIndex={-1}>
         {!narrow && menu}
         <main ref={content} onScroll={(e) => scroll(e.currentTarget.scrollTop > 0)}>
           <SettingsSurface value={root}>

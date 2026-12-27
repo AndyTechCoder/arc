@@ -159,7 +159,7 @@ export function WebHeader({
   const label = 'Search ' + title.toLowerCase()
   const exitButton = title === 'Settings' && narrow && expanded
   return (
-    <header className="ws-header" data-raised={raised}>
+    <header className="ws-header" data-raised={raised} inert={drawer}>
       {(!narrow || !expanded) && (
         <div className="ws-brand">
           {narrow ? (
@@ -234,14 +234,101 @@ export function WebHeader({
 }
 
 export function WebDrawer({ title, frame, children }: Frame & { children: ReactNode }) {
-  if (!frame.narrow || !frame.drawer) return null
+  const { drawer: open, narrow, root, show } = frame
+  const surface = useRef<HTMLDivElement>(null)
+  const [present, keep] = useState(false)
+  const canceled = useRef(false)
+
+  // A native modal would also block the Sidebar and other split panes.
+  // Limit keyboard navigation and the backdrop to the current page.
+  useLayoutEffect(() => {
+    const panel = surface.current
+    if (!narrow || !panel) {
+      keep(false)
+      return
+    }
+    if (open) {
+      canceled.current = false
+      keep(true)
+      panel.querySelector('h1')?.focus({ preventScroll: true })
+      return
+    }
+    let live = true
+    // Reversing the transition is possible while the drawer is sliding.
+    // With animations disabled getAnimations() is empty, so this still
+    // removes the closed drawer without waiting for a transitionend.
+    const slide = panel.getAnimations()
+    void Promise.allSettled(slide.map((a) => a.finished)).then(() => {
+      if (!live) return
+      keep(false)
+      const page = root.current
+      if (!canceled.current || !page?.closest('.page-frame.visible')) return
+      // With reduced motion the focused button can still own focus
+      // until Chromium processes the change to inert at the next paint.
+      const owner = document.activeElement
+      if (owner !== document.body && !panel.contains(owner) && owner !== panel.previousElementSibling)
+        return
+      const target =
+        page.querySelector<HTMLElement>('.ws-body[tabindex]') ??
+        page.querySelector<HTMLElement>('.ws-header .ws-brand button')
+      target?.focus({ preventScroll: true })
+    })
+    return () => {
+      live = false
+    }
+  }, [open, narrow, root])
+  if (!narrow || (!open && !present)) return null
+  function dismiss() {
+    canceled.current = true
+    show(false)
+  }
   return (
     <>
-      <button className="ws-backdrop" aria-label="Dismiss menu" onClick={() => frame.show(false)} />
-      <div className="ws-drawer">
-        <div className="ws-brand">
+      <button
+        tabIndex={-1}
+        className="ws-backdrop"
+        aria-label="Dismiss menu"
+        inert={!open}
+        onClick={dismiss}
+      />
+      <div
+        className="ws-drawer"
+        role="dialog"
+        aria-label={title + ' menu'}
+        aria-modal="true"
+        ref={surface}
+        inert={!open}
+        onKeyDown={(e) => {
+          if (e.defaultPrevented || e.nativeEvent.isComposing) return
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            e.preventDefault()
+            dismiss()
+          } else if (e.key === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+            const items = [
+              ...e.currentTarget.querySelectorAll<HTMLElement>('button,input,a[href],[tabindex]'),
+            ].filter(
+              (n) =>
+                n.tabIndex >= 0 &&
+                !n.matches(':disabled') &&
+                !n.closest('[inert]') &&
+                n.getClientRects().length,
+            )
+            const index = items.indexOf(document.activeElement as HTMLElement)
+            if (
+              !items.length ||
+              index === -1 ||
+              (e.shiftKey ? index === 0 : index === items.length - 1)
+            ) {
+              e.preventDefault()
+              items.at(e.shiftKey ? -1 : 0)?.focus()
+            }
+          }
+        }}
+      >
+        <div className="ws-drawer-title">
           <ToolbarMark dark={frame.dark} />
-          <h1>{title}</h1>
+          <h1 tabIndex={-1}>{title}</h1>
         </div>
         {children}
       </div>
