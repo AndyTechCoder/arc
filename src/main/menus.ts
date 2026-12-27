@@ -126,8 +126,9 @@ export function syncViewMenu(ctx: WindowContext) {
   command('newProfile', browser)
   command('importEasels', browser)
   command('switchArc', browser)
-  command('close', page || mode === 'settings', 'Close Tab', page || mode === 'settings')
   const actions = selectionCommands(active, page)
+  const close = actions.close.enabled || mode === 'settings'
+  command('close', close, actions.close.title, close)
   command('pin', browser && actions.pin.enabled, actions.pin.title)
   command('copy', actions.copy.enabled, actions.copy.title)
   command('markdown', actions.markdown.enabled, actions.markdown.title)

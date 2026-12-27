@@ -108,6 +108,8 @@ test('selection commands count links once and work without an active page', () =
   const rows = { rows: 2, pages: 3 }
   assert.equal(title(rows, 'copy url', 'markdown'), 'Copy URLs as Markdown')
   assert.equal(title(rows, 'copy url', 'quote'), undefined)
+  assert.equal(title(rows, 'close tabs', 'close'), 'Close Tabs')
+  assert.equal(title(folder, 'close', 'close'), undefined)
   assert.equal(title(rows, 'pin', 'pin'), undefined)
   assert.equal(title({ ...rows, pin: 'unpin' }, 'unpin', 'pin'), 'Unpin Tabs')
   assert.equal(title({ ...rows, pin: 'pin' }, 'pin', 'pin'), 'Pin Tabs')

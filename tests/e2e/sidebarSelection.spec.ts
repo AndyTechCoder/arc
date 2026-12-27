@@ -268,6 +268,24 @@ test('the Command Bar carries the sidebar selection into folder and copy actions
   expect(data.items[trip]).toMatchObject({ children: sites })
 })
 
+test('closing a mix of pinned and Today rows archives only the Today tabs', async ({ desktop: d }) => {
+  const { p, row, selected, hotel, today } = await itinerary(d)
+  const before = (await d.snapshot()).spaces[0]
+  await row(today).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, today])
+  await expect.poll(() => command(d, 'close')).toEqual(['Close Tabs', true])
+  await p.keyboard.press(mod + '+w')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([])
+  const closed = await d.snapshot()
+  expect(closed.spaces[0].pinned).toEqual(before.pinned)
+  expect(closed.items[hotel]).toMatchObject({ sleeping: true })
+  expect(closed.archive.map((item) => item.tab.id)).toEqual([today])
+  await expect.poll(selected).toEqual([])
+  await p.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(before.today)
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(before.pinned)
+})
+
 test('switching Spaces resets the selected items and action names under the same query', async ({
   desktop: d,
 }) => {

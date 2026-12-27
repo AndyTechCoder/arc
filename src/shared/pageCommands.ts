@@ -10,6 +10,10 @@ export function selectionCommands(menu: PageMenu | undefined, hasPage: boolean) 
   const count = selection?.pages ?? Number(hasPage)
   const copy = count > 1 ? 'Copy URLs' : 'Copy URL'
   return {
+    close: {
+      enabled: menu?.peek || count > 0,
+      title: !menu?.peek && count > 1 ? 'Close Tabs' : 'Close Tab',
+    },
     pin: {
       enabled: !menu?.peek && (selection ? !!selection.pin : hasPage),
       title: (unpin ? 'Unpin' : 'Pin') + (selection && selection.rows > 1 ? ' Tabs' : ' Tab'),

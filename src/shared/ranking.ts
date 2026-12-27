@@ -349,7 +349,14 @@ function actionTitle(args: Query, action: Command) {
   if (mode === 'blank' && id === 'moveTo') return
   if (little && littleDisabled.has(id)) return
   if (args.menu?.selection) {
-    if (id === 'pin' || id === 'copy' || id === 'markdown' || id === 'quote' || id === 'newFolder') {
+    if (
+      id === 'close' ||
+      id === 'pin' ||
+      id === 'copy' ||
+      id === 'markdown' ||
+      id === 'quote' ||
+      id === 'newFolder'
+    ) {
       const row = selectionCommands(args.menu, !!tab)[id]
       return row.enabled ? row.title : undefined
     }
