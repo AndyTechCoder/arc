@@ -38,7 +38,7 @@ import {
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
-import { applicationAction, pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
@@ -453,12 +453,20 @@ test('only an explicitly approved publisher-matched store package is installed, 
   })
   await button(d, 'Review…').click()
   await expect(report.getByRole('status')).toContainText('Verified Notebook is installed')
-  await d.snap(info.outputPath('switch-extensions.png'))
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs.length).toBe(2)
   const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
   await expect(options).toBeEnabled()
+  const installed = report
+    .locator('.switch-extension-row')
+    .filter({ has: d.page.getByLabel('Installed', { exact: true }) })
+  await expect(installed.locator('strong')).toHaveText('Verified Notebook')
+  await expect(installed).toContainText('In Arc · Design Clipper')
+  await expect(installed).toContainText('2.0.1')
+  await expect(options).toBeInViewport({ ratio: 0.95 })
+  await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
+  await d.snap(info.outputPath('switch-extensions.png'))
   const settings = () =>
     d.app.windows().filter((w) => w.url() === 'chrome-extension://' + id + '/options.html#restore')
   expect(settings()).toHaveLength(0)
@@ -1524,6 +1532,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   expect(await list(true)).toHaveLength(0)
   await button(d, 'Review 2…').click()
   await expect(report.getByRole('status')).toContainText('2 of 2 extensions installed')
+  await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
   await expect(report.getByLabel('Installed and off')).toBeVisible()
   expect((await calls()).requests).toEqual([missing, off, off, on])
   expect((await calls()).loads).not.toContain(off)
@@ -1703,6 +1712,9 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
     }
   }
   await checkWindow(true)
+  // AppKit can finish closing the panel before the browser is key.
+  // Switch from Arc is only available from a regular browser window.
+  await focusNativeWindow(d, d.page)
   const root = join(d.profile, 'Little Arc size')
   writeArcFolder(root)
   const plist = join(root, 'company.thebrowser.Browser.plist')

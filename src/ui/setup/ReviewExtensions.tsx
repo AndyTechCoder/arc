@@ -9,7 +9,11 @@ import { nativeMessagingNotice } from '../../shared/extensionCompatibility'
 import { openURL } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
 import { dismiss, get, request, useUI } from '../store'
-type Installed = Pick<ExtensionInfo, 'disabled' | 'searchOverride'> & { optionsFor?: string }
+
+type Installed = Pick<ExtensionInfo, 'name' | 'disabled' | 'searchOverride'> & {
+  version?: string
+  hasOptions?: boolean
+}
 
 type Props = {
   ticket: string
@@ -17,13 +21,20 @@ type Props = {
   busy: boolean
   working: (value: boolean) => void
   warn: (value: string) => void
-  inform: (value: string) => void
+  notice: { text: string; extension: string }
+  inform: (value: string, extension?: string) => void
 }
 
-export function ReviewExtensions({ ticket, profile, busy, working, warn, inform }: Props) {
+export function ReviewExtensions({ ticket, profile, busy, working, warn, notice, inform }: Props) {
   const { id, extensions } = profile
   const [installed, mark] = useState<Record<string, Installed>>({})
   const controlling = useUI((s) => s.data.profiles.find((p) => p.id === id)?.extensionSearch?.id)
+  const changedRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // Keep the new settings link and the next extension in reach. Jumping
+    // to the top of the receipt after each confirmation loses the list.
+    if (notice.extension) changedRow.current?.scrollIntoView({ block: 'nearest' })
+  }, [notice])
   const [checking, check] = useState('')
   const [expanded, expand] = useState('')
   // Keep the selection local to this receipt. Two Profiles can have the
@@ -51,9 +62,11 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
           for (const k of Object.keys(next)) if (k.startsWith(id + '/')) delete next[k]
           for (const e of items)
             next[id + '/' + e.id] = {
+              name: e.name,
+              version: e.version,
               disabled: e.disabled,
               searchOverride: e.searchOverride,
-              optionsFor: !e.disabled && !e.unpacked && panelURL(e.id, e.options) ? e.name : undefined,
+              hasOptions: !e.disabled && !e.unpacked && !!panelURL(e.id, e.options),
             }
           return next
         })
@@ -135,7 +148,10 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
           warn(result.message)
         }
         if (result.stage !== 'installed') break
-        mark((list) => ({ ...list, [key(ext)]: { ...list[key(ext)], disabled: result.disabled } }))
+        mark((list) => ({
+          ...list,
+          [key(ext)]: { ...list[key(ext)], name: result.name, disabled: result.disabled },
+        }))
         fail((previous) => {
           const next = new Set(previous)
           next.delete(key(ext))
@@ -146,6 +162,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
           ids.length > 1
             ? n + ' of ' + ids.length + ' extensions installed.'
             : result.name + (result.disabled ? ' is installed and off.' : ' is installed.'),
+          ext,
         )
       }
     } catch {
@@ -211,7 +228,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
       <p className="switch-extension-info">
         Review requests a signed package from Google using the extension ID. Each needs your approval.
         Extensions that were off stay off. Data and sign-ins stay in Arc.
-        {extensions.some((e) => e.store && installed[key(e.id)]?.optionsFor) &&
+        {extensions.some((e) => e.store && installed[key(e.id)]?.hasOptions) &&
           ' Use Options to restore a backup if the extension supports it.'}
       </p>
       {extensions.some((e) => e.nativeMessaging) && (
@@ -274,12 +291,20 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
         const item = key(e.id)
         const state = installed[item]
         const offer = !state?.disabled && state?.searchOverride
-        const options = e.store && !state?.disabled && state?.optionsFor
+        const name = state?.name ?? e.name
+        const options = e.store && !state?.disabled && state?.hasOptions
         const current = controlling === e.id
         const selectable = multiple && !state && e.store
         const title = (
           <span>
-            <strong className="truncate">{e.name}</strong>
+            <strong className="truncate" title={name}>
+              {name}
+            </strong>
+            {name !== e.name && (
+              <small className="truncate" title={e.name}>
+                In Arc · <bdi>{e.name}</bdi>
+              </small>
+            )}
             <small>
               {[
                 e.pinned && 'Pinned',
@@ -288,7 +313,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
                 !offer && e.offeredSearch && 'Offered search in Arc',
                 !e.enabled && 'Was disabled',
                 e.nativeMessaging && 'Requests native messaging',
-                e.store ? e.version : 'Install manually',
+                state ? state.version : e.store ? e.version : 'Install manually',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -298,13 +323,18 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
                 {current ? 'Default search' : 'Search'} · <bdi>{searchOrigin(offer.template)}</bdi>
               </small>
             )}
+            {state && notice.extension === e.id && <small role="status">{notice.text}</small>}
             {!state && failed.has(item) && (
               <small className="switch-retry">Couldn’t install. Choose Review to retry.</small>
             )}
           </span>
         )
         return (
-          <div key={item} className="switch-extension-row">
+          <div
+            key={item}
+            className="switch-extension-row"
+            ref={notice.extension === e.id ? changedRow : undefined}
+          >
             {selectable ? (
               <CheckBox
                 label={title}
@@ -319,7 +349,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
               <button
                 className="switch-link"
                 aria-label={
-                  current ? 'Stop using ' + e.name + ' for search' : 'Use ' + e.name + ' for search'
+                  current ? 'Stop using ' + name + ' for search' : 'Use ' + name + ' for search'
                 }
                 disabled={busy}
                 onClick={() => changeSearch(e.id)}
@@ -330,8 +360,8 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
             {options && (
               <button
                 className="switch-link"
-                aria-label={'Options for ' + options}
-                title={'Options for ' + options}
+                aria-label={'Options for ' + name}
+                title={'Options for ' + name}
                 disabled={busy}
                 onClick={() => showOptions(e.id)}
               >
@@ -341,7 +371,7 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, inform 
             {e.store && (
               <button
                 title="Open in Chrome Web Store"
-                aria-label={'Store page for ' + e.name}
+                aria-label={'Store page for ' + name}
                 disabled={busy}
                 onClick={() => storePage(e.id)}
               >

@@ -632,10 +632,11 @@ function Receipt({
   )
   const [busy, working] = useState(false)
   const [error, warn] = useState('')
-  const [notice, inform] = useState(summary)
+  const [notice, updateNotice] = useState({ text: summary, extension: '' })
+  const inform = (text: string, extension = '') => updateNotice({ text, extension })
   const status = useRef<HTMLParagraphElement>(null)
   useEffect(() => {
-    if (notice) status.current?.scrollIntoView({ block: 'nearest' })
+    if (notice.text && !notice.extension) status.current?.scrollIntoView({ block: 'nearest' })
   }, [notice])
   const alive = useRef(true)
   useEffect(() => {
@@ -805,9 +806,9 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
-      {notice && (
+      {notice.text && !notice.extension && (
         <p role="status" ref={status}>
-          {notice}
+          {notice.text}
         </p>
       )}
       <details className="switch-notes">
@@ -974,6 +975,7 @@ function Receipt({
           busy={busy}
           working={working}
           warn={warn}
+          notice={notice}
           inform={inform}
         />
       </section>

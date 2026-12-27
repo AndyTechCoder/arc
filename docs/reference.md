@@ -2649,6 +2649,12 @@ The [extension checks](../tests/e2e/extensionNotifications.spec.ts) run a Manife
 
 The checks do not measure real Notification Center presentation. System settings can suppress delivery even when the extension’s own permission is granted.
 
+### 0.55.0 · Extension settings after switching
+
+Chromium’s [NotifierStateTracker](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/notifications/notifier_state_tracker.cc#L41-L57) registers [a list of muted extension IDs](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/pref_names.h). The switch intersects those IDs with the selected Profile’s extension list before its new session starts. The rollback test checks that cancelling the switch clears the imported mutes along with the panel preferences.
+
+The [switch tests](../tests/e2e/arcSwitch.spec.ts) sign a synthetic package with a different name and version from its record in the Arc fixture. The installed extension reports denied notification access even when the host can display reminders. The receipt shows both names and the installed version. Its Options button opens the installed manifest’s page in the destination Profile’s session, leaving the receipt available. A disabled package keeps its settings page closed. The tests use local fixtures and never send a desktop alert.
+
 ### 0.55.0 · Third-party cookies
 
 Chromium’s [Settings router](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/settings/route.ts#L33) and [cookie controls](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/settings/privacy_page/cookies_page.html) use a pair of choices under Privacy and security. The [network service](https://github.com/chromium/chromium/blob/156.0.8078.159/services/network/cookie_settings.cc#L376-L377) consults [the forced blocking feature and storage partitioning](https://github.com/chromium/chromium/blob/156.0.8078.159/net/cookies/cookie_util.cc#L1171-L1176). [Electron 45](https://github.com/electron/electron/blob/v45.8.2/shell/browser/electron_browser_main_parts.cc#L391-L396) takes startup feature switches into account after loading the application. This affects every Profile for the life of the process.
