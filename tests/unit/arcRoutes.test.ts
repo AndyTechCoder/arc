@@ -249,3 +249,26 @@ test('malformed direct destinations cannot claim a Profile by path, ID or confli
   assert.equal(plan.skipped, bad.length + 1)
   assert.equal(plan.entries.length, 0)
 })
+
+test('international route text matches the same host and paths Chromium serializes for incoming links', () => {
+  const pattern = 'https://www.BÜCHER.example/Été'
+  const native = 'https://xn--bcher-kva.example/%C3%A9t%C3%A9'
+  const rules = [
+    { id: 'fr', pattern, match: 'equals' as const, target: 'summer' },
+    { id: 'jp', pattern: '図書館', match: 'contains' as const, target: 'library' },
+    { id: 'de', pattern: 'bücher.example', match: 'host' as const, target: 'books' },
+    { id: 'us', pattern: 'xn--bcher-kva.example', match: 'contains' as const, target: 'other' },
+  ]
+  assert.equal(routeFor(native + '?q=図書館', rules), 'summer')
+  assert.equal(routeFor('http://www.bücher.example/E\u0301te\u0301/#notes', rules), 'summer')
+  assert.equal(routeFor(native + '/%E5%9B%B3%E6%9B%B8%E9%A4%A8', rules), 'library')
+  assert.equal(routeFor('https://elsewhere.test/#図書館', rules), 'library')
+  assert.equal(routeFor('https://red.bücher.example/a', rules), 'books')
+  assert.equal(routeFor('https://elsewhere.test/bücher.example', rules), undefined)
+  assert.equal(routeFor(native + '%2F', rules), 'books')
+  assert.equal(routeFor(native + '%3Fother', rules), 'books')
+  assert.equal(routeFor(native + '%c0%af', rules), 'books')
+  assert.equal(routeFor(native + '@another.test', rules), 'books')
+  assert.equal(routeFor('https://bücher.example@other.test/', rules), undefined)
+  assert.equal(routeFor(native, rules.slice().reverse()), 'other')
+})

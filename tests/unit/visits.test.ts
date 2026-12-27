@@ -269,3 +269,125 @@ test('History host searches limit title and address terms to a domain and its su
     db.close()
   }
 })
+
+test('History and the Command Bar agree on canonical accents, case and international hosts', () => {
+  const db = new LibraryDB()
+  const pages = [
+    { url: 'https://concert.example/', title: 'Re\u0301cital CAFÉ' },
+    { url: 'https://river.example/', title: 'БЕЛАЯ РЕКА' },
+    { url: 'https://sun.example/', title: 'ΗΛΙΟΣ' },
+    { url: 'https://xn--bcher-kva.example/', title: 'Bookshop' },
+    { url: 'https://shop.example/xn--bcher-kva.example', title: 'Unrelated' },
+  ]
+  try {
+    for (const [i, page] of pages.entries()) {
+      db.visit(profileId, page, true, now + i)
+      db.visit('other', { ...page, url: page.url + 'secret' }, true, now + i)
+    }
+    assert.equal(db.visits.list({ profileId, query: 'host:BÜCHER.example Book' }).total, 1)
+    assert.equal(db.visits.list({ profileId, query: 'host:bücher.example@shop.example' }).total, 0)
+    const checks: [string, number][] = [
+      ['CAFE\u0301 récital', 0],
+      ['récital', 0],
+      ['café', 0],
+      ['cafe', -1],
+      ['река', 1],
+      ['БЕЛАЯ ре', 1],
+      ['ηλιος', 2],
+      ['ηλιοσ', 2],
+      ['BÜCHER', 3],
+      ['bücher.example book', 3],
+      ['bücher secret', -1],
+    ]
+    for (const [term, index] of checks) {
+      const expected = index < 0 ? [] : [pages[index]]
+      for (const results of [
+        db.history(profileId, term),
+        db.history(profileId, term, 10, 0, true),
+        db.visits.list({ profileId, query: term }).entries,
+      ])
+        assert.deepEqual(
+          results.map(({ title, url }) => ({ title, url })),
+          expected,
+          term,
+        )
+    }
+  } finally {
+    db.close()
+  }
+})
+
+test('folded keys follow imported titles, ranking, daily undo boundaries and Profile deletion', () => {
+  const db = new LibraryDB()
+  const find = (term: string) => db.history(profileId, term, 10, 0, true).map((row) => row.url)
+  try {
+    const next = 'https://other.example/'
+    const imported = [
+      { url, title: 'CAFÉ', time: then },
+      { url, title: 'CAFÉ', time: then + 1 },
+      { url: next, title: 'Deux cafés', time: now },
+    ]
+    assert.equal(db.visits.merge(profileId, imported), 3)
+    assert.equal(db.visits.merge(profileId, imported), 0)
+    assert.deepEqual(find('café'), [url, next])
+    db.visit(profileId, { url, title: 'Another day' }, true, now)
+    assert.deepEqual(find('café'), [next])
+    assert.equal(db.visits.list({ profileId, query: 'café' }).total, 2)
+    db.visit(profileId, { url, title: 'RÉCITAL' }, false, now + 1)
+    assert.deepEqual(find('récital'), [url])
+    db.visits.forget(profileId, [{ url, firstVisit: now, lastVisit: now }])
+    assert.deepEqual(find('récital'), [])
+    assert.deepEqual(find('café'), [url, next])
+    db.clearProfile(profileId)
+    assert.deepEqual(find('café'), [])
+    db.visit(profileId, page, true, now)
+    assert.deepEqual(find('café'), [])
+  } finally {
+    db.close()
+  }
+})
+
+test('reopening a library used by an earlier release replaces obsolete search keys and keeps counts', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'history-upgrade-'))
+  const path = join(dir, 'Library.sqlite')
+  try {
+    const app = new LibraryDB(dir)
+    app.visit(profileId, { url, title: 'БЕЛАЯ РЕКА' }, true, then)
+    app.visit(profileId, { url, title: 'БЕЛАЯ РЕКА' }, true, then + 1)
+    app.close()
+    // Older builds have no registered Unicode functions when writing.
+    const old = new DatabaseSync(path)
+    const updated = 'Re\u0301cital'
+    try {
+      old.prepare('UPDATE history SET title=?').run(updated)
+      old.prepare('UPDATE visitLog SET title=?').run(updated)
+      old.prepare('UPDATE visitDays SET terms=?').run((updated + ' ' + url).toLowerCase())
+      old
+        .prepare("UPDATE prefs SET value=? WHERE key='visitZone'")
+        .run(JSON.stringify(Intl.DateTimeFormat().resolvedOptions().timeZone))
+    } finally {
+      old.close()
+    }
+    const current = new LibraryDB(dir)
+    try {
+      assert.equal(current.history(profileId, 'река').length, 0)
+      assert.equal(current.history(profileId, 'récital')[0].visits, 2)
+      const day = current.visits.list({ profileId, query: 'RÉCITAL' }).entries[0]
+      assert.equal(day.title, updated)
+      assert.equal(day.firstVisit, then)
+      assert.equal(day.visits, 2)
+      current.clearProfile(profileId)
+    } finally {
+      current.close()
+    }
+    const audit = new DatabaseSync(path, { readOnly: true })
+    try {
+      assert.deepEqual(audit.prepare('SELECT * FROM historyWords').all(), [])
+      assert.deepEqual(audit.prepare('PRAGMA foreign_key_check').all(), [])
+    } finally {
+      audit.close()
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})

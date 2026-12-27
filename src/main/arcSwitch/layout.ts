@@ -1,4 +1,13 @@
-import { dict, list, pairs, records, string, unwrap, type Dict } from '../../shared/arcFormat'
+import {
+  dict,
+  list,
+  pairs,
+  records,
+  string,
+  unwrap,
+  windowContext,
+  type Dict,
+} from '../../shared/arcFormat'
 import {
   shortcutIndex,
   keyFor,
@@ -77,13 +86,14 @@ function activeItem(row: Dict) {
 
 function regularWindow(row: Dict) {
   if (row.isIncognito === true || row.isPrivate === true) return false
-  const kinds = new Set(['little', 'littleArc', 'standaloneSidebar', 'incognito', 'private', 'peek'])
   const style = dict(unwrap(row.style))
   const context = dict(unwrap(style.standard)).sidebarContext
-  for (const shape of [row.style, context, row.windowContents, row.contents]) {
-    const value = unwrap(shape)
-    if (kinds.has(string(value)) || Object.keys(dict(value)).some((key) => kinds.has(key))) return false
-  }
+  if (
+    [row.style, context, row.sidebarContext, row.containerType, row.windowContents, row.contents].some(
+      windowContext,
+    )
+  )
+    return false
   return !!(row.focusedSpaceID || row.lastFocusedSpaceID || row.sidebarWidth || row.expandedItems)
 }
 

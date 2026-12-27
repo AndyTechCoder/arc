@@ -1515,7 +1515,24 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
   await writeFile(join(root, recent), original)
   await writeFile(join(root, broken), '{')
   await writeFile(join(root, older), target)
-  await writeFile(current, '{}')
+  // A readable window-only record must not win over a regular backup.
+  const damaged = JSON.stringify({
+    sidebar: {
+      containers: [
+        { global: {} },
+        { items: [], spaces: [] },
+        { incognito: { _0: 'temp' } },
+        {
+          spaces: ['s', { title: 'Window only', containerIDs: ['unpinned', 'today'] }],
+          items: {
+            today: { childrenIds: ['tab'] },
+            tab: { data: { tab: { savedURL: 'https://scope.example/' } } },
+          },
+        },
+      ],
+    },
+  })
+  await writeFile(current, damaged)
   await folderPicker(d, root)
   const before = await d.snapshot()
   await applicationAction(d, 'switchArc')
@@ -1553,7 +1570,8 @@ test('reviewing saved sidebars changes only the preview and recovers from a dama
     space.profileId,
   )
   expect(history).toMatchObject([{ url: garden, visits: 2 }])
-  expect(await readFile(current, 'utf8')).toBe('{}')
+  expect(await readFile(current, 'utf8')).toBe(damaged)
+  expect(JSON.stringify(data)).not.toMatch(/Window only|scope\.example/)
   expect(await readFile(join(root, older), 'utf8')).toBe(target)
   expect(await readFile(join(root, recent), 'utf8')).toBe(original)
   expect(await readFile(join(root, broken), 'utf8')).toBe('{')

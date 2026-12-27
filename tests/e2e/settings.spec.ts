@@ -1124,6 +1124,11 @@ test('Air Traffic Control keeps keyboard focus and the whole new route in view b
   expect(await box(target.first())).toEqual([207.5, 136.5, 165, 24])
   expect(await box(fallback)).toEqual([164.5, 434, 165, 24])
   await expect(add).toBeFocused()
+  if (process.platform === 'darwin') {
+    for (const name of ['Link', 'Open', 'Close']) {
+      await expect(sheet.locator(`[data-system-symbol="settingsRoute${name}"]`).first()).toBeVisible()
+    }
+  }
   await page.keyboard.press('Shift+Tab')
   await expect(fallback).toBeFocused()
   await page.keyboard.press('Tab')

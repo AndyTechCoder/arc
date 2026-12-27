@@ -304,3 +304,66 @@ test('whole words beside punctuation match across scripts without promoting piec
     assert.notEqual(resultKey(run(data, q)[0]), url, q)
   for (const q of ['(?!', 'café+', '[ré]', '[.*?']) assert.doesNotThrow(() => run(data, q))
 })
+
+test('international titles and names work on indexed tabs without substituting a Unicode URL', () => {
+  const data = createWorkspace()
+  const place = { spaceId: data.spaces[0].id, zone: 'today' as const }
+  const shop = 'https://xn--bcher-kva.example/'
+  const concert = 'https://piano.example/'
+  const recital = openTab(data, concert, place, 'Re\u0301cital')
+  recital.name = 'Καλοκαίρι'
+  openTab(data, shop, place, 'Books')
+  openTab(data, 'https://shop.example/xn--bcher-kva.example', place, 'Order history')
+  const history = [{ url: shop, title: 'Books', visits: 20, lastVisit: Date.now() }]
+  for (const [term, url] of [
+    ['BÜCh', shop],
+    ['BÜCh books', shop],
+    ['piano récital', concert],
+    ['récital', concert],
+    ['Καλοκαι\u0301ρι', concert],
+  ]) {
+    const found = run(data, term, history).filter((row) => row.kind === 'tab' || row.kind === 'history')
+    assert.deepEqual(found.map(resultKey), [url])
+    assert.equal(found[0].kind, 'tab')
+  }
+  const visited = run(createWorkspace(), 'bu\u0308ch', history).find((row) => row.kind === 'history')
+  assert.ok(visited)
+  assert.equal(resultKey(visited), shop)
+  assert.equal(visited?.title, 'Books')
+  assert.equal(visited?.subtitle, 'xn--bcher-kva.example')
+  assert.ok(run(createWorkspace(), 'books bücher', history).some((row) => row.kind === 'history'))
+})
+
+test('typed visits help among similar suggestions without overriding a new visit, a pin or an explicit pick', () => {
+  const data = createWorkspace()
+  const now = Date.now()
+  const link = { url: 'https://link.test/', title: 'Botany reference', visits: 4, lastVisit: now }
+  const typed = {
+    url: 'https://typed.test/',
+    title: 'Botany notes',
+    visits: 3,
+    typedCount: 2,
+    lastVisit: now - 60_000,
+  }
+  const [a, b] = [link.url, typed.url]
+  const history: HistoryEntry[] = [link, typed]
+  const results = (rows = history, choice?: string) =>
+    run(data, 'botany', rows, choice)
+      .filter((row) => row.kind === 'history')
+      .map(resultKey)
+  assert.deepEqual(results(), [b, a])
+  assert.deepEqual(results([typed, link]), [b, a])
+  assert.deepEqual(results([link, { ...typed, typedCount: 0 }]), [a, b])
+  assert.deepEqual(results([link, { ...typed, lastVisit: now - 90 * 86400000 }]), [a, b])
+  assert.deepEqual(results(history, a), [a, b])
+  assert.deepEqual(results([link, { ...typed, title: 'Books on botany' }]), [a, b])
+  const same = { ...typed, typedCount: 0, visits: link.visits, lastVisit: now }
+  assert.deepEqual(results([link, same]), [a, b])
+  assert.deepEqual(results([same, link]), [b, a])
+  openTab(data, 'https://botany.test/', { spaceId: data.spaces[0].id, zone: 'pinned' }, 'Botany')
+  assert.equal(run(data, 'botany', history)[0].kind, 'tab')
+  assert.deepEqual(
+    history.map((h) => h.url),
+    [a, b],
+  )
+})

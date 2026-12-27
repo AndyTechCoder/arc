@@ -31,7 +31,7 @@ import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
-import { fixedShortcut, offersSuggestions } from '../shared/search'
+import { fixedShortcut, offersSuggestions, suggestionText } from '../shared/search'
 import { activeSiteChoices, refreshActiveSites } from './backgroundCPU'
 import { fontFamilies } from './pageFonts'
 import { browserInfo } from './browserInfo'
@@ -801,8 +801,7 @@ export function serveIPC(
         !offersSuggestions(profile) ||
         !(profile.suggest ?? ctx.store.data.settings.suggest) ||
         ctx.options.mode === 'incognito' ||
-        !query ||
-        query.length > 140 ||
+        !suggestionText(query) ||
         fixedShortcut(profile.searches, query.trim())
       )
         return []

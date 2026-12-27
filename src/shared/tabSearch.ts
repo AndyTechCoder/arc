@@ -1,5 +1,6 @@
 import { type FolderTarget, prepareFolder } from './folderSearch'
 import type { ID, Page, Space, Tab, Workspace } from './types'
+import { internationalHost, searchText } from './searchTerms'
 import { pageCaption } from './tabTitles'
 import { activePage, profileFor } from './workspace'
 
@@ -10,6 +11,7 @@ interface Fields {
   label: string
   title?: string
   display: string
+  alias?: string
   url: string
 }
 interface Row {
@@ -26,7 +28,7 @@ function rowsFor(tab: Tab) {
   const cached = cachedRows.get(tab)
   if (cached) return cached
   const selected = tab.pages.length === 1 ? tab.pages[0] : activePage(tab)
-  const name = tab.name?.toLowerCase()
+  const name = tab.name && searchText(tab.name)
   const rows: Row[] = tab.pages.map((page) => ({
     tab,
     page,
@@ -42,10 +44,11 @@ export function searchFields(row: Row) {
   if (row.fields) return row.fields
   const { label, title, display, url } = pageCaption(row.page)
   return (row.fields = {
-    label: label.toLowerCase(),
-    title: label === title ? undefined : title.toLowerCase(),
-    display: display.toLowerCase(),
-    url: url.toLowerCase(),
+    label: searchText(label),
+    title: label === title ? undefined : searchText(title),
+    display: searchText(display),
+    alias: internationalHost(url) || undefined,
+    url: searchText(url),
   })
 }
 

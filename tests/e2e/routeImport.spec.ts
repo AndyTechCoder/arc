@@ -177,7 +177,7 @@ test('direct Profile routes require a choice for a standalone file and retain it
   await choose(d, 'StorableLinkRouting.json', {
     version: 1,
     rules: [
-      rule(d.url + 'next', profileDestination(profile)),
+      rule(d.url + 'next#Été', profileDestination(profile)),
       rule(d.url + 'elsewhere', profileDestination(profile, true)),
     ],
     defaultDestination: profileDestination({ default: true }, true),
@@ -219,9 +219,11 @@ test('direct Profile routes require a choice for a standalone file and retain it
     await main.bringToFront()
   }
   await visit(true, null)
-  await d.open(d.url + 'next')
+  // Incoming Chromium spelling, including percent-encoded accented text.
+  await d.open(d.url + 'next#%C3%A9t%C3%A9')
   await d.ready('Italian Gardens')
   await expect(main.locator('.space-name')).toHaveText('Work')
+  expect(await d.guest('location.hash')).toBe('#%C3%A9t%C3%A9')
   expect(await d.guest("localStorage.getItem('test-scope')")).toBeNull()
   await d.guest("localStorage.setItem('test-scope','studio')")
   await main.evaluate(() => window.arc.request('command', { id: 'previousSpace' }))

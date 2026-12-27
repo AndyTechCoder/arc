@@ -1,3 +1,5 @@
+import { pinQuery } from './folderSearch'
+import { fileHint } from './localFile'
 import type { Profile, SiteSearch, SearchEngine } from './types'
 import { ENGINES, asAddress, fixedAddress, hostOf, webURL, searchOrigin } from './urls'
 
@@ -240,6 +242,20 @@ export function setSearchActive(profile: Profile, id: string, active: boolean) {
 
 export function removeSearch(profile: Profile, id: string) {
   if (profile.defaultSearchId !== id) profile.searches = profile.searches.filter((s) => s.id !== id)
+}
+
+// Check at both ends of the bridge. Browser-local input must not reach
+// a remote suggestion provider even when the Profile has opted in.
+export function suggestionText(value: string) {
+  if (typeof value !== 'string' || value.length > 140) return false
+  const query = value.trim()
+  return (
+    query.length >= 2 &&
+    !pinQuery(query) &&
+    !fileHint(query) &&
+    !/^(?:[a-z][\w+.-]*:|\/)|[@\\\p{Cc}]/iu.test(query) &&
+    !asAddress(query)
+  )
 }
 
 export function offersSuggestions(profile: Profile) {

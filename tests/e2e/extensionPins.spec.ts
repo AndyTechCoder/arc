@@ -845,3 +845,53 @@ test('a late extension popup cannot take focus after the user continues typing o
     server.closeAllConnections()
   }
 })
+
+test('three letters keep a matching extension beside the inline address in a crowded Command Bar', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  const p = d.page
+  const profile = (await d.snapshot()).profiles[0].id
+  await p.evaluate(async (profileId) => {
+    for (let i = 0; i < 9; i++)
+      for (let j = 0; j < 6; j++)
+        await window.arc.request('visit', {
+          profileId,
+          count: true,
+          page: { title: 'Atlas documentation ' + i, url: 'https://atlas.example/docs/' + i },
+        })
+  }, profile)
+  await p.locator('.new-tab').first().click()
+  const field = p.locator('.command input')
+  const rows = p.locator('.command .result')
+  await field.pressSequentially('at')
+  await expect(field).toHaveValue(/^atlas\.example\/docs\//)
+  await expect(rows.first()).toContainText('Atlas documentation')
+  await expect(rows.nth(2)).toContainText('Atlas documentation')
+  await field.press('l')
+  await expect(field).toHaveValue(/^atlas\.example\/docs\//)
+  await expect(rows.first()).toHaveClass(/selected/)
+  await expect(rows.nth(1)).toHaveText('atl')
+  const action = rows.nth(2)
+  await expect(action).toContainText('Extension: Atlas 1')
+  await expect(action).toBeInViewport({ ratio: 1 })
+  await expect(rows.nth(3)).toContainText('Atlas documentation')
+  await expect(rows.locator('.result-extension')).toHaveCount(1)
+  expect(await field.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(3)
+  await d.snap(info.outputPath('extension-with-history.png'))
+  await field.press('ArrowDown')
+  await field.press('ArrowDown')
+  await expect(action).toHaveClass(/selected/)
+  const opening = d.app.waitForEvent('window', { timeout: 7500 })
+  await field.press('Enter')
+  const popup = await opening
+  await expect(popup.locator('h1')).toHaveText('Map 1')
+  await popup.close()
+  await expect(field).toHaveCount(0)
+  await p.locator('.new-tab').first().click()
+  await field.pressSequentially('atl')
+  await expect(rows.first()).toContainText('Extension: Atlas 1')
+  await expect(rows.first()).toHaveClass(/selected/)
+  await expect(rows.nth(1)).toHaveText('atl')
+})

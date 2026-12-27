@@ -8,9 +8,12 @@ import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
+import { historyPriorities } from './historyPriority'
+import { internationalHost, nonASCII, searchText } from './searchTerms'
+import { localSites } from './topDomains'
 import { commandsById, commandBarActions, type Command } from './commands'
 import { calculate } from './calculator'
-import { chatSite, completeAddress, fixedShortcut, popularAddress } from './search'
+import { chatSite, completeAddress, fixedShortcut } from './search'
 import type { HistoryEntry, ID, Mode, Page, SiteSearch, Space, Workspace } from './types'
 import {
   searchProvider,
@@ -84,7 +87,7 @@ export function resultPreview(row: Result) {
   return row.title
 }
 export function matchScore(needle: string, haystack: string) {
-  return scoreText(needle.toLowerCase(), haystack.toLowerCase())
+  return scoreText(searchText(needle), searchText(haystack))
 }
 function scoreText(q: string, hay: string, words?: string[]) {
   if (!q) return 1
@@ -435,6 +438,15 @@ function phraseRank(score: number) {
   return score > 72 ? 72 + (score - 72) / 24 : score
 }
 
+// A visit can match a word in its title and another in its address.
+// Keep those results below an uninterrupted phrase in either field.
+function acrossFields(tokens: string[], title: string, url: string, alias?: string) {
+  return tokens.length > 1 &&
+    tokens.every((token) => title.includes(token) || url.includes(token) || alias?.includes(token))
+    ? 40
+    : 0
+}
+
 function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[], word?: RegExp) {
   let title = Math.max(
     scoreText(q, fields.label, tokens),
@@ -446,7 +458,13 @@ function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: s
     (word.test(fields.label) || (fields.title && word.test(fields.title)))
   )
     title = title === 72 ? 86 : 85
-  return Math.max(title, scoreText(q, fields.display, tokens), scoreText(q, fields.url, tokens) * 0.76)
+  return Math.max(
+    title,
+    scoreText(q, fields.display, tokens),
+    scoreText(q, fields.url, tokens) * 0.76,
+    fields.alias && nonASCII.test(q) ? scoreText(q, fields.alias, tokens) : 0,
+    acrossFields(tokens, fields.title || fields.label, fields.url, fields.alias),
+  )
 }
 
 interface Candidate {
@@ -471,7 +489,7 @@ function bestTabs(
   if (args.windowMode === 'little') return []
   const active = tabById(data, currentId)
   const split = mode === 'split' || mode === 'vertical'
-  const q = query.toLowerCase(),
+  const q = searchText(query),
     tokens = q.split(/\s+/)
   const word = titleWord(q)
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
@@ -735,6 +753,7 @@ export function matches(args: Query): Result[] {
       // Typing “history” offers View History above the literal search.
       if (q && title.toLowerCase() === 'view ' + q.toLowerCase()) score = 112
       if (q && action.id === 'clearSiteCache') score += 1
+      if (phrase === 'new' && action.id === 'split') score = 94
       // Service names alone are usually navigation requests. Typing
       // "New…" or entering Actions makes document creation intentional.
       if (action.id.startsWith('create:') && !actionsOnly && !/^new\b/i.test(q))
@@ -783,27 +802,39 @@ export function matches(args: Query): Result[] {
   }
   const address = asAddress(q)
   const used = new Set<string>()
-  const domain = args.complete === false ? undefined : popularAddress(q)
+  const sites = args.complete === false ? [] : localSites(q)
   const needed = new Set(history.map((row) => row.url))
   if (typed) needed.add(typed)
-  if (domain) {
-    needed.add(domain.url)
-    needed.add('https://www.' + domain.host + '/')
+  for (const { host, url } of sites) {
+    needed.add(url)
+    needed.add('https://www.' + host + '/')
   }
   const phrase = !split && !!typed && !address && /\s/.test(q)
   options.push(...bestTabs(args, q, typed, used, needed, phrase))
-  for (const [i, row] of history.entries()) {
+  const historyQuery = searchText(q)
+  const international = nonASCII.test(historyQuery)
+  const historyTokens = historyQuery.split(/\s+/)
+  const visits = q
+    ? historyPriorities(history)
+    : history.map((row) => ({ row, bonus: Math.min(7, row.visits) }))
+  for (const [i, { row, bonus }] of visits.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
-    const score = q
-      ? Math.max(
-          matchScore(q, displayURL(row.url)),
-          matchScore(q, row.title),
-          matchScore(q, row.url) * 0.8,
-        )
-      : 42 - i
+    let score = 42 - i
+    if (q) {
+      const title = searchText(row.title)
+      const url = searchText(row.url)
+      const alias = international ? internationalHost(row.url) : ''
+      score = Math.max(
+        scoreText(historyQuery, searchText(displayURL(row.url)), historyTokens),
+        scoreText(historyQuery, title, historyTokens),
+        scoreText(historyQuery, url, historyTokens) * 0.8,
+        alias ? scoreText(historyQuery, alias, historyTokens) : 0,
+        acrossFields(historyTokens, title, url, alias),
+      )
+    }
     if (score)
-      add((phrase ? phraseRank(score) : score) - 3 + Math.min(7, row.visits), {
+      add((phrase ? phraseRank(score) : score) - 3 + bonus, {
         kind: 'history',
         title: row.title || displayURL(row.url),
         subtitle: suggestionAddress(row.url, true),
@@ -815,8 +846,16 @@ export function matches(args: Query): Result[] {
   if (answer) add(180, { kind: 'answer', value: answer, title: answer, subtitle: q, trailing: 'Copy' })
   // Root visits and live tabs win over a generic host. Keep the original
   // URL intact, even when the root was visited on the www subdomain.
-  if (domain && !used.has(domain.url) && !used.has('https://www.' + domain.host + '/'))
-    add(87, { kind: 'address', url: domain.url, title: domain.host, trailing: 'Go to URL' })
+  for (const [i, site] of sites.entries()) {
+    if (used.has(site.url) || used.has('https://www.' + site.host + '/')) continue
+    add(i ? 81 - i : 87, {
+      kind: 'address',
+      url: site.url,
+      title: site.title ?? site.host,
+      subtitle: site.title ? site.host : undefined,
+      trailing: 'Go to URL',
+    })
+  }
   if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {
@@ -864,6 +903,27 @@ export function matches(args: Query): Result[] {
         (r) => r.kind === 'space' && r.trailing?.toLowerCase().startsWith(q.toLowerCase()),
       )
       if (focus > 0) result.unshift(...result.splice(focus, 1))
+    }
+  }
+  // A run of previously visited pages can fill all the visible rows.
+  // Reserve one for a named command. Keep live tabs, explicit picks and
+  // inline addresses selected, with the typed search directly below.
+  const lead = result[0]
+  if (!split && q.length >= 3 && !address && (lead?.kind === 'history' || lead?.kind === 'tab')) {
+    const prefix = q.toLowerCase()
+    const index = result.findIndex((r) =>
+      r.kind === 'extension'
+        ? r.item.name.toLowerCase().startsWith(prefix)
+        : r.kind === 'command' &&
+          (r.title.toLowerCase().startsWith(prefix) || (prefix === 'new' && r.action.id === 'split')),
+    )
+    if (index > 0) {
+      const keep =
+        lead.kind === 'tab' ||
+        memory?.choice === resultKey(lead) ||
+        lead.title.toLowerCase() === prefix ||
+        (args.complete !== false && completeAddress(q, lead.url))
+      result.splice(keep ? 1 : 0, 0, ...result.splice(index, 1))
     }
   }
   // Developer Mode offers Search for a literal URL. Add it after ranking,
