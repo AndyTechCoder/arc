@@ -76,6 +76,7 @@ function byId(view: HTMLElement, id: ID) {
 export function TabViewport({ space, active, adding, positions, children }: Props) {
   const spaceId = space.id
   const motion = useUI((s) => s.data.settings.animations)
+  const legacy = useUI((s) => s.legacyScrollers)
   const view = useRef<HTMLDivElement>(null)
   const stack = useRef<HTMLDivElement>(null)
   const [jump, setJump] = useState<{ direction: 'up' | 'down'; title: string }>()
@@ -121,7 +122,15 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
     const observer = new ResizeObserver(measure)
     observer.observe(box)
     observer.observe(content)
-    box.addEventListener('scroll', measure)
+    let fade: number | undefined
+    function scroll() {
+      measure()
+      if (side.hasAttribute('data-legacy-scrollers')) return
+      box.classList.add('show-scroller')
+      clearTimeout(fade)
+      fade = window.setTimeout(() => box.classList.remove('show-scroller'), 650)
+    }
+    box.addEventListener('scroll', scroll)
     box.addEventListener('wheel', interrupt, { passive: true })
     box.addEventListener('pointerdown', interrupt)
     measure()
@@ -129,7 +138,8 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
       cancel(box)
       observer.disconnect()
       labels.disconnect()
-      box.removeEventListener('scroll', measure)
+      clearTimeout(fade)
+      box.removeEventListener('scroll', scroll)
       box.removeEventListener('wheel', interrupt)
       box.removeEventListener('pointerdown', interrupt)
     }
@@ -178,7 +188,7 @@ export function TabViewport({ space, active, adding, positions, children }: Prop
   })
 
   return (
-    <div className="tab-viewport">
+    <div className="tab-viewport" data-legacy-scrollers={legacy || undefined}>
       <div className="space-scroll" ref={view}>
         <div className="tab-stack" ref={stack}>
           {children}

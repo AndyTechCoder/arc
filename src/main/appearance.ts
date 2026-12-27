@@ -1,4 +1,5 @@
 import { nativeTheme, systemPreferences } from 'electron'
+import { appKit } from './appKit'
 import type { Events } from '../shared/bridge'
 
 // Arc can use dark content on a light desktop. Electron's themeSource
@@ -7,14 +8,18 @@ import type { Events } from '../shared/bridge'
 export function appearance(): Events['appearance'] {
   const dark = nativeTheme.shouldUseDarkColors
   let systemDark = dark
+  let legacyScrollers = false
   let accent: string | undefined
   if (process.platform === 'darwin') {
+    legacyScrollers =
+      appKit?.legacyScrollers?.() ??
+      systemPreferences.getUserDefault('AppleShowScrollBars', 'string') === 'Always'
     if (nativeTheme.themeSource !== 'system')
       systemDark = systemPreferences.getUserDefault('AppleInterfaceStyle', 'string') === 'Dark'
     const color = systemPreferences.getAccentColor().replace(/^#/, '')
     if (/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color)) accent = '#' + color.slice(0, 6)
   }
-  return { dark, systemDark, accent }
+  return { dark, systemDark, accent, legacyScrollers }
 }
 
 export function observeAppearance(changed: (value: Events['appearance']) => void) {
@@ -22,5 +27,6 @@ export function observeAppearance(changed: (value: Events['appearance']) => void
   nativeTheme.on('updated', refresh)
   if (process.platform !== 'darwin') return
   systemPreferences.subscribeLocalNotification('NSSystemColorsDidChangeNotification', refresh)
+  systemPreferences.subscribeLocalNotification('NSPreferredScrollerStyleDidChangeNotification', refresh)
   systemPreferences.subscribeNotification('AppleInterfaceThemeChangedNotification', refresh)
 }

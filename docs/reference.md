@@ -2254,3 +2254,9 @@ The [September 15, 2021 release notes](https://resources.arc.net/hc/en-us/articl
 In the [298 pt Arc sidebar at 2×](https://github.com/crabrowser/cra/pull/2764), the favicon placeholder is a 16 pt square. Previous, Pause, Next and volume have visible centres at x = 182, 297.5, 414 and 536 physical pixels from the left edge of the window. Their half-contrast bounds measure 26 × 22, 17 × 23, 26 × 22 and 38 × 27 px. The 1.178.2 media asset catalog defines PlaybackControlForeground as black at 50% or white at 66%. The card’s background depends on the Space.
 
 Reserve 16, 13, 8.5, 13 and 16 pt for the five buttons and divide the remaining space evenly, keeping each hit area 24 pt across. Compare the folded card, the Play button after pausing and the row above the open volume slider. A call has its own layout for the tab, microphone and camera.
+
+### 0.47.0 · Tab list scrollbars
+
+[Arc on Mac](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) leaves 3 pt between the tab list’s scrollbar and the page. A 4 pt knob appears during scrolling. With **System Settings → Appearance → Show scroll bars → Always**, the knob is 5 pt wide, the first 4 pt above it are clear and each row gives up 8 pt. Neither mode paints a track.
+
+Drag the knob partway down a long list, change the setting and verify that the same rows remain in view. Collapse a large folder and check that all the space returns to the rows when they fit. In Automatic, AppKit chooses the style for the current input device.

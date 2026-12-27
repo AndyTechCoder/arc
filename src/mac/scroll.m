@@ -320,9 +320,19 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// AppKit also accounts for the current input device when the preference
+// is Automatic. Reading AppleShowScrollBars alone misses that distinction.
+static napi_value legacyScrollers(napi_env env, napi_callback_info info) {
+  napi_value value;
+  napi_get_boolean(env, NSScroller.preferredScrollerStyle == NSScrollerStyleLegacy, &value);
+  return value;
+}
+
 bool registerScrollPhases(napi_env env, napi_value exports) {
   napi_value handler;
-  return napi_create_function(env, "scrollPhases", NAPI_AUTO_LENGTH, startPhases, NULL, &handler) == napi_ok &&
+  return napi_create_function(env, "legacyScrollers", NAPI_AUTO_LENGTH, legacyScrollers, NULL, &handler) == napi_ok &&
+      napi_set_named_property(env, exports, "legacyScrollers", handler) == napi_ok &&
+      napi_create_function(env, "scrollPhases", NAPI_AUTO_LENGTH, startPhases, NULL, &handler) == napi_ok &&
       napi_set_named_property(env, exports, "scrollPhases", handler) == napi_ok &&
       napi_create_function(env, "sidebarArea", NAPI_AUTO_LENGTH, sidebarArea, NULL, &handler) == napi_ok &&
       napi_set_named_property(env, exports, "sidebarArea", handler) == napi_ok;

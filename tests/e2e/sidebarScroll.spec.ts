@@ -8,7 +8,7 @@ import { buildFixture } from './macFixture'
 
 // Use the same two Favorites, three folders, two tabs and window size
 // as the pinning film. The actual page and its title come from loopback.
-async function journal(d: Desktop, more = 0, insideFolder = 0) {
+async function journal(d: Desktop, more = 0, insideFolder = 0, scrollers?: 'Always' | 'WhenScrolling') {
   const data = createWorkspace()
   const space = data.spaces[0]
   const spaceId = space.id
@@ -57,7 +57,7 @@ async function journal(d: Desktop, more = 0, insideFolder = 0) {
   openTab(data, d.url + 'hotels', { ...today, index: more + 1 }, 'Top 10 Hotels in Rome')
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-  await d.launch()
+  await d.launch('.', undefined, scrollers)
   const p = d.page
   await d.ready('A postcard from Rome')
   await d.guest('document.title = "Top 10 Hotels in Rome"')
@@ -112,6 +112,89 @@ test('the sidebar keeps the measured address, tile and tab frames before and aft
   expect(await web.boundingBox()).toEqual({ x: 228, y: 10, width: 786, height: 620 })
 })
 
+test('the tab scrollbar follows the Mac setting, leaves the rows in place as it fades and can be dragged', async ({
+  desktop: d,
+}, info) => {
+  const p = await journal(d, 18, 0, 'Always')
+  const box = p.locator('.space-scroll')
+  const viewport = p.locator('.tab-viewport')
+  const owner = await d.app.browserWindow(p)
+  const setLegacy = (legacyScrollers: boolean) =>
+    owner.evaluate((w, legacyScrollers) => {
+      w.webContents.send('arc:notice:appearance', { dark: false, systemDark: false, legacyScrollers })
+    }, legacyScrollers)
+  const row = p.locator('.side-row.folder').first()
+  const gutter = () => box.evaluate((el) => el.getBoundingClientRect().width - el.clientWidth)
+  const width = () => row.evaluate((el) => el.getBoundingClientRect().width)
+  const opacity = () =>
+    box.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--tab-scroll-opacity')))
+  const offset = () => box.evaluate((el) => el.scrollTop)
+  if (process.platform !== 'darwin') await setLegacy(true)
+  await expect(viewport).toHaveAttribute('data-legacy-scrollers', 'true')
+  await expect(box).toHaveClass(/overflowing/)
+  await expect.poll(width).toBe(204)
+  expect(await gutter()).toBe(10)
+  expect(await opacity()).toBe(0.5)
+  await box.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  const always = info.outputPath('sidebar-scroll-always.png')
+  await d.snap(always)
+  const rect = (await box.boundingBox())!
+  const x = rect.x + rect.width - 5
+  const y = rect.y + 35
+  await p.mouse.move(x, y)
+  await p.mouse.down()
+  await p.mouse.move(x, y + 110, { steps: 6 })
+  await p.mouse.up()
+  await expect.poll(offset).toBeGreaterThan(180)
+  expect((await p.locator('.sidebar').boundingBox())!.width).toBe(228)
+  await p.mouse.move(700, 300)
+  const before = await offset()
+  await expect(viewport).toHaveClass(/above/)
+  await expect(viewport).toHaveClass(/below/)
+  await setLegacy(false)
+  await expect(viewport).not.toHaveAttribute('data-legacy-scrollers', 'true')
+  await expect.poll(width).toBe(212)
+  expect(await gutter()).toBe(8)
+  expect(await offset()).toBe(before)
+  await expect(viewport).toHaveClass(/above/)
+  await expect(viewport).toHaveClass(/below/)
+  await box.evaluate((el) => {
+    el.scrollTop = 0
+  })
+  await expect.poll(opacity, { intervals: [20] }).toBe(0.49)
+  await d.snap(info.outputPath('sidebar-scroll-overlay.png'))
+  await expect.poll(opacity).toBe(0)
+  expect(await width()).toBe(212)
+  const hidden = info.outputPath('sidebar-scroll-hidden.png')
+  await d.snap(hidden)
+  if (nativeCaptureAvailable) {
+    // At the same scroll offset, only the legacy knob should change
+    // these pixels. Leave the last three points clear of the content.
+    const columns = await d.app.evaluate(
+      ({ nativeImage }, { always, hidden }) => {
+        const first = nativeImage.createFromPath(always)
+        const width = first.getSize().width
+        const scale = width / 1024
+        const before = first.toBitmap()
+        const after = nativeImage.createFromPath(hidden).toBitmap()
+        const changes: number[] = []
+        for (let x = 218; x < 228; x++) {
+          const i = (Math.floor(210 * scale) * width + Math.floor((x + 0.5) * scale)) * 4
+          if (Math.abs(before[i + 1] - after[i + 1]) > 50) changes.push(x)
+        }
+        return changes
+      },
+      { always, hidden },
+    )
+    expect(columns).toEqual([220, 221, 222, 223, 224])
+  }
+  await setLegacy(true)
+  await expect.poll(width).toBe(204)
+  await owner.dispose()
+})
+
 test('closing a long folder clears both scroll hairlines and the extra space below the last row', async ({
   desktop: d,
 }) => {
@@ -130,6 +213,8 @@ test('closing a long folder clears both scroll hairlines and the extra space bel
       .poll(() => box.evaluate((el) => [el.scrollTop, el.scrollHeight - el.clientHeight]))
       .toEqual([0, 0])
     await expect(viewport).not.toHaveClass(/above|below/)
+    expect(await box.evaluate((el) => el.getBoundingClientRect().width - el.clientWidth)).toBe(0)
+    expect((await folder.boundingBox())!.width).toBe(212)
   }
   await fits()
   for (const scrolled of [false, true]) {

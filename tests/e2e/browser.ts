@@ -43,12 +43,13 @@ export class Desktop {
     private readonly firstLaunchDefaults = false,
     private readonly boostWindow = false,
   ) {}
-  async launch(entry = '.', notificationBus?: string) {
+  async launch(entry = '.', notificationBus?: string, scrollers?: 'Always' | 'WhenScrolling') {
     this.app = await electron.launch({
       // Playwright otherwise silently disables Chromium's sandbox on every Linux launch.
       chromiumSandbox: true,
       args: [
         ...fixtureArgs(entry),
+        ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
         ...(this.mapSecureFixture ? ['--host-resolver-rules=MAP timetable.test 127.0.0.1'] : []),
       ],
       // Let Electron change live sites’ color scheme with the Appearance menu.
