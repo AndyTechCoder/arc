@@ -260,24 +260,24 @@ export const PlusIcon = (props: Shape) => (
 )
 export const AddSpaceIcon = (props: Shape) => (
   <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.86">
-    <path d="M8 18.4 6.9 18.6A2.2 2.2 0 0 1 4.4 16.8L2.95 6A2.1 2.1 0 0 1 4.8 3.5L12.5 2.1a2.1 2.1 0 0 1 2.5 1.8l.35 2.45" />
-    <rect x="8" y="6.4" width="12.1" height="15.1" rx="2.1" />
-    <path d="M14.1 11.1v5.8M11.2 14h5.8" />
+    <path d="M8.2 18.28 7.6 18.4a2.04 2.04 0 0 1-2.44-1.74L3.23 5.85a2.12 2.12 0 0 1 1.8-2.49l7.44-1.41a2.08 2.08 0 0 1 2.46 1.79l.46 2.74" />
+    <rect x="8.2" y="6.45" width="11.79" height="15.31" rx="1.87" />
+    <path d="M14.1 11.33v5.57M11.13 14.14h5.94" />
   </Symbol>
 )
 export const CreateFolderIcon = (props: Shape) => (
   <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.76">
-    <path d="M4.85 5.2h2.7c1.49 0 1.63 1.59 3.27 1.59H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H4.85a2 2 0 0 1-2-2V7.2a2 2 0 0 1 2-2Z" />
+    <path d="M4.85 5.1h2.7c1.49 0 1.63 1.69 3.27 1.69H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H4.85a2 2 0 0 1-2-2V7.1a2 2 0 0 1 2-2Z" />
     <path d="M5.5 9.55h12.95" strokeWidth="1.26" />
   </Symbol>
 )
 export const CreateSplitIcon = (props: Shape) => (
-  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.96">
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.75">
     <path d="M19.75 6c-.31-.81-1.02-1-2.03-1H5.66c-1.6 0-2.24.57-2.24 2.19v9.62c0 1.62.64 2.19 2.24 2.19h12.06c1.01 0 1.72-.19 2.03-1M11.56 5v14M18 9v6M15 12h6" />
   </Symbol>
 )
 export const CreateTabIcon = (props: Shape) => (
-  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.97">
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.84">
     <rect x="3.42" y="5" width="16.34" height="14" rx="1.85" />
     <path d="M11.6 9v6M8.6 12h6" />
   </Symbol>
@@ -287,17 +287,31 @@ export const EaselIcon = (props: Shape) => (
     <path d="M1.7 11.7C6.6 6.3 12.65.8 14.1 2.8c1.8 2.44-9.8 11.25-7.03 12.95 1.87 1.2 8.38-7.05 9.72-5.48 1.41 1.63-4.48 6.27-2.5 6.92.71.23 2.59-1.1 3.95-2.16" />
   </Symbol>
 )
-export const BoostBrushIcon = ({ sparkle, ...props }: Shape & { sparkle?: boolean }) => (
+export const CreateEaselIcon = (props: Shape) => (
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.68">
+    <path d="M2.81 14.61C7.19 10.36 13.95 2.84 15.87 4.68c2.6 2.53-10.51 12.12-7.11 14.19 2.63 1.59 9.02-7.66 10.72-5.73 1.31 1.49-3.54 6.29-1.58 6.98.94.32 2.14-.95 3.02-1.79" />
+  </Symbol>
+)
+export const CreateBoostIcon = (props: Shape) => (
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.72">
+    <path
+      fill="currentColor"
+      stroke="none"
+      d="M5.28 1.83c.72 0 .58 1.87 1.23 2.44.57.51 2.34.47 2.34 1.13s-1.77.51-2.34 1.14c-.65.73-.51 2.37-1.23 2.37s-.48-1.71-1.08-2.37C3.68 5.94 1.76 6 1.76 5.4s1.92-.62 2.44-1.13c.6-.61.36-2.44 1.08-2.44Z"
+    />
+    <path d="m10.72 9.02 2.22-5.73a1.03 1.03 0 0 1 1.69-.38l6.58 6.78a1.43 1.43 0 0 1 0 2.07l-4.1 3.93" />
+    <path
+      d="M18.31 7.14c-.09 1.71-.93 3-2.49 4.39 1.45-.25 3.01-1.01 4.14-2.52Z"
+      fill="currentColor"
+      stroke="none"
+    />
+    <path d="M9.09 9.04a1.3 1.3 0 0 1 1.84 0l6.22 6.41a1.28 1.28 0 0 1 0 1.82l-.91.87a1.18 1.18 0 0 1-1.66 0l-2.2-2.2c-1.14 1.21-2.39 3.6-3.57 4.76a2.52 2.52 0 1 1-3.63-3.51c1.23-1.29 3.63-2.47 4.85-3.6L8.1 11.6a1.18 1.18 0 0 1 0-1.67Z" />
+    <circle cx="7.23" cy="18.62" r=".86" fill="currentColor" stroke="none" />
+  </Symbol>
+)
+export const BoostBrushIcon = (props: Shape) => (
   <Symbol {...props} strokeWidth="1.45">
-    {sparkle ? (
-      <path
-        fill="currentColor"
-        stroke="none"
-        d="M3.6.7c.73 0 .49 1.82 1.2 2.28.65.43 1.98.25 1.98.91s-1.48.55-2 .99C4.1 5.47 4.2 7 3.6 7s-.5-1.53-1.18-2.12c-.52-.44-2-.33-2-.99s1.33-.48 1.98-.91C3.11 2.52 2.87.7 3.6.7Z"
-      />
-    ) : (
-      <path d="M3.6 1.4v4.4M1.4 3.6h4.4" />
-    )}
+    <path d="M3.6 1.4v4.4M1.4 3.6h4.4" />
     <path d="M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
     <path d="m6.15 6.57-1.77 1.78a.9.9 0 0 0 0 1.27l1.86 1.86-3.99 3.05a2.31 2.31 0 1 0 3.2 3.2l3.08-4 1.86 1.88a.9.9 0 0 0 1.27 0l1.77-1.78M15.89 7.15l-2.26 2.26" />
   </Symbol>

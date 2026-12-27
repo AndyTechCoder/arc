@@ -11,11 +11,11 @@ import { webURL } from '../../shared/urls'
 import { execute } from '../browser/actions'
 import {
   AddSpaceIcon,
-  BoostBrushIcon,
+  CreateBoostIcon,
   CreateTabIcon,
   CreateFolderIcon,
   CreateSplitIcon,
-  EaselIcon,
+  CreateEaselIcon,
 } from '../common/Icons'
 import { current, dismiss, get, isMac, useUI } from '../store'
 
@@ -23,8 +23,8 @@ const rows = [
   ['newSpace', 'New Space', <AddSpaceIcon size={24} />],
   ['newFolder', 'New Folder', <CreateFolderIcon size={24} />],
   null,
-  ['newEasel', 'New Easel', <EaselIcon size={24} viewBox="-0.6 -0.6 21.2 21.2" strokeWidth="1.56" />],
-  ['boost', 'New Boost', <BoostBrushIcon size={24} sparkle />],
+  ['newEasel', 'New Easel', <CreateEaselIcon size={24} />],
+  ['boost', 'New Boost', <CreateBoostIcon size={24} />],
   null,
   ['split', 'New Split', <CreateSplitIcon size={24} />],
   ['newTab', 'New Tab', <CreateTabIcon size={24} />],
