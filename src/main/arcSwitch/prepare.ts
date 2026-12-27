@@ -247,6 +247,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const destination: SwitchDestination = {
       id: p.id,
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
+      downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
       name: p.name,
       directory: p.directory,
       spaceId: '',

@@ -5,6 +5,7 @@ import type { DownloadChoice, DownloadResult } from '../shared/arcSwitch'
 import { setImmediate } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import type { DownloadCursor } from '../shared/downloads'
+import { downloadsDirectory } from './downloads'
 import { askApplication } from './browserQuestions'
 import { broadcast, send, type WindowContext } from './windows'
 import {
@@ -19,7 +20,10 @@ import {
 
 interface Job {
   profileId: string
-  plan?: { ticket: string; count: number; matches: DownloadMatch[] }
+  plan?: NonNullable<Awaited<ReturnType<typeof folderDownloads>>> & {
+    ticket: string
+    destination: string
+  }
 }
 const scans = new WeakMap<WindowContext, Job>()
 
@@ -123,7 +127,21 @@ export async function reconnectDownloads(
       const selected = plan.matches.filter((m) => ids.has(m.record.id))
       if (ids.size !== selected.length) return null
       const linked = await apply(ctx, selected, valid)
-      return valid() ? { stage: 'done', linked, remaining: plan.count - linked } : null
+      // Only a successful review can grant the separate, optional folder
+      // choice. A changed folder or a newer Settings choice wins the race.
+      let defaultSet = false
+      if (
+        input.setDefault === true &&
+        linked &&
+        valid() &&
+        (await plan.current().catch(() => false)) &&
+        valid() &&
+        downloadsDirectory(ctx, profileId) === plan.destination
+      ) {
+        ctx.library.put('directory-' + profileId, plan.root)
+        defaultSet = true
+      }
+      return valid() ? { stage: 'done', linked, remaining: plan.count - linked, defaultSet } : null
     } finally {
       if (scans.get(ctx) === previous) scans.delete(ctx)
     }
@@ -135,6 +153,7 @@ export async function reconnectDownloads(
   scans.set(ctx, job)
   const valid = () => scans.get(ctx) === job && permitted(ctx, profileId)
   try {
+    const destination = downloadsDirectory(ctx, profileId)
     const picker = await dialog.showOpenDialog(ctx.window, {
       title: 'Reconnect Downloads',
       message:
@@ -162,7 +181,7 @@ export async function reconnectDownloads(
       bytes: record.bytes,
       verified: proof === 'content',
     }))
-    job.plan = { ...plan, ticket }
+    job.plan = { ...plan, ticket, destination }
     return { stage: 'review', ticket, profileId, folder: basename(folder) || folder, files }
   } catch {
     if (!valid()) return null

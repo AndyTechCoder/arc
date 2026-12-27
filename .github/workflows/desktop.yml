@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Archive access and tab reopening for Mac extension workers and pages
+      - name: Check the Mac download destination and closing video controls with Gmail previews
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test extensionSessions.spec.ts extensionHistory.spec.ts extensionTabs.spec.ts -g 'a session manager|without tab or site access|without sessions permission|a session handle follows|closed tab grants|MV3 worker receives visit|background extension tab' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts appPreview.spec.ts media.spec.ts -g 'reconnects local downloads|mail requires consent|the AppKit video controls start at|the AppKit video controls stay attached|the AppKit video controls restore the saved' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

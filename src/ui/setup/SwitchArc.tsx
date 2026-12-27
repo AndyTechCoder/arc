@@ -348,6 +348,16 @@ function Options({
           </label>
         </>
       )}
+      {choice.categories.includes('profile') &&
+        selected.map(
+          (p) =>
+            p.downloadFolder && (
+              <p key={p.id} className="switch-fine">
+                <bdi>{p.name}</bdi> used “<bdi>{p.downloadFolder}</bdi>” for downloads. Choose the folder
+                on this Mac after switching.
+              </p>
+            ),
+        )}
       {choice.categories.includes('profile') && selected.some((p) => p.searchOrigin) && (
         <section className="switch-card switch-list">
           {selected.map(
@@ -594,6 +604,36 @@ function Receipt({
     },
     [],
   )
+  const [location, setLocation] = useState<{ id: string; folder: string }>()
+  function showLocation(id: string, path: string) {
+    setLocation({ id, folder: path.split('/').at(-1) || '/' })
+  }
+  useEffect(() => {
+    if (!p.downloadFolder) return
+    let current = true
+    void request('downloadPath', id)
+      .then((path) => {
+        if (current) showLocation(id, path)
+      })
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [p.downloadFolder, id])
+  async function chooseLocation() {
+    if (busy) return
+    working(true)
+    inform('')
+    warn('')
+    try {
+      const path = await request('chooseDownloadPath', { profileId: id })
+      if (alive.current) showLocation(id, path)
+    } catch {
+      if (alive.current) warn('Couldn’t choose a download folder for this Profile.')
+    } finally {
+      if (alive.current) working(false)
+    }
+  }
   async function findDownloads() {
     if (matching) {
       await request('reconnectDownloads', { profileId: id, op: 'cancel' }).catch(() => {})
@@ -789,6 +829,24 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        {p.downloadFolder && (
+          <button disabled={busy} onClick={chooseLocation}>
+            <Folder size={17} />
+            <span>
+              Choose Download Folder…
+              <small>
+                Arc used “<bdi>{p.downloadFolder}</bdi>”.
+                {location?.id === id && (
+                  <>
+                    {' '}
+                    This Profile uses “<bdi>{location.folder}</bdi>”.
+                  </>
+                )}
+              </small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+        )}
         {!!p.counts.downloads && (
           <button disabled={busy && !matching} onClick={findDownloads}>
             <FolderOpen size={17} />
@@ -882,6 +940,7 @@ export function SwitchArc() {
         profileId: files.profileId,
         ticket: files.ticket,
         ids: [...files.selected],
+        setDefault: files.setDefault,
       })
       if (result?.stage !== 'done') return finishFiles('Check the folder again to reconnect downloads.')
       const skipped = files.selected.size - result.linked
@@ -890,6 +949,11 @@ export function SwitchArc() {
         status +
           (skipped
             ? ' ' + quantity(skipped, 'file or record', 'files or records') + ' changed during review.'
+            : '') +
+          (files.setDefault
+            ? result.defaultSet
+              ? ' This folder is now the default for this Profile.'
+              : ' The download folder was left unchanged.'
             : '') +
           (result.remaining ? ' For other files, choose Locate Download… in Library → Downloads.' : ''),
       )

@@ -165,7 +165,7 @@ export async function folderDownloads(
     if (match) matches.push(match)
   }
   if (!valid() || !(await current())) return
-  return { count, matches }
+  return { count, matches, root, current }
 }
 
 export function reconnect(match: DownloadMatch): Download {

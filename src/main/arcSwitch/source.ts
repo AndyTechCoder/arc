@@ -409,6 +409,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const summary: SwitchProfile = {
       id,
       searchOrigin: profile.defaultSearch?.origin,
+      downloadFolder: profile.downloadFolder,
       directory,
       name,
       favorites,

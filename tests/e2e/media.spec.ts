@@ -3,6 +3,7 @@ import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
 import { windowPixel } from './windowCapture'
+import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
@@ -857,7 +858,7 @@ if (process.platform === 'darwin') {
       } finally {
         await holder.dispose()
       }
-      await overlay.getByRole('button', { name: 'Minimize' }).click()
+      await exitVia(overlay, 'Minimize')
       await expect.poll(() => inPicture(d)).toBe(false)
       // Just opening the video on a fallback screen is not a user move.
       expect(db.prepare('SELECT value FROM prefs WHERE key=?').get(key)?.value).toBe(
@@ -906,7 +907,7 @@ if (process.platform === 'darwin') {
     } finally {
       await holder.dispose()
     }
-    await overlay.getByRole('button', { name: 'Minimize' }).click()
+    await exitVia(overlay, 'Minimize')
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
@@ -1012,9 +1013,8 @@ if (process.platform === 'darwin') {
     await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
     await controls.getByRole('button', { name: 'Play', exact: true }).click()
     await expect(toggle).toBeVisible()
-    await controls.getByRole('button', { name: 'Minimize' }).click()
+    await exitVia(controls, 'Minimize')
     await expect.poll(() => inPicture(d)).toBe(false)
-    await expect.poll(() => controls.isClosed()).toBe(true)
     expect(
       await background(d).evaluate((v: Electron.WebviewTag) =>
         v.executeJavaScript('document.querySelector("video").paused'),
@@ -1025,9 +1025,8 @@ if (process.platform === 'darwin') {
     await card.getByLabel('Open Picture in Picture').click()
     const again = await open()
     await expect.poll(() => again.evaluate(() => innerWidth)).toBe(width)
-    await again.getByRole('button', { name: 'Back to Tab' }).click()
+    await exitVia(again, 'Back to Tab')
     await d.ready('Hotel de Russie')
-    await expect.poll(() => again.isClosed()).toBe(true)
     expect(await d.guest('document.querySelector("video").paused')).toBe(false)
   })
 }

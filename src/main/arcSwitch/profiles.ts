@@ -330,6 +330,19 @@ function translationPreferences(prefs: Dict, selected?: LanguageChoices) {
   if (Object.keys(rules).length) return rules
   return undefined
 }
+
+// A backup may refer to another Mac, a network mount or a privileged
+// location. Keep just a display hint. The native picker supplies the path.
+function downloadFolderName(raw: unknown) {
+  if (typeof raw !== 'string' || raw.length > 4096) return
+  const path = raw.replace(/\/+$/, '')
+  const home = path.match(/^(?:\/Users\/[^/]+|~)\/(.+)$/)
+  const relative = home?.[1] ?? path.match(/^\/Volumes\/[^/]+\/(.+)$/)?.[1]
+  if (!relative || (home && /^downloads$/i.test(relative))) return
+  const parts = path.split('/').slice(1)
+  return parts.every((part) => directoryName(part) && !/\.app$/i.test(part)) ? parts.at(-1) : undefined
+}
+
 export function profilePreferences(
   prefs: Dict,
   secure: Dict,
@@ -364,6 +377,8 @@ export function profilePreferences(
     changes.httpsPrivate = true
     count++
   }
+  const downloadFolder = downloadFolderName(dict(prefs.download).default_directory)
+  if (downloadFolder) count++
   if (typeof dict(prefs.download).prompt_for_download === 'boolean') {
     changes.askDownload = !!dict(prefs.download).prompt_for_download
     count++
@@ -555,6 +570,7 @@ export function profilePreferences(
     changes,
     count: count + limits.size + siteCount + patternCount,
     skippedRestrictions,
+    downloadFolder,
     defaultSearch: engine ? undefined : customSearch(provider),
   }
 }

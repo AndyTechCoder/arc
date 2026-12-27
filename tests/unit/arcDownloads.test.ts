@@ -18,6 +18,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Download } from '../../src/shared/types'
 import { downloadItems } from '../../src/shared/downloadMenu'
+import { profilePreferences } from '../../src/main/arcSwitch/profiles'
 import { readDownloads } from '../../src/main/arcSwitch/chromium'
 import {
   disconnect,
@@ -59,6 +60,43 @@ function files(t: TestContext) {
   }
   return { row, root, folder, put }
 }
+
+test('Switch gives a custom download folder a display name without granting a location', () => {
+  const hint = (value: unknown) =>
+    profilePreferences({ download: { default_directory: value } }, {}).downloadFolder
+  assert.equal(hint('/Users/old/Documents/Prints 📄/'), 'Prints 📄')
+  assert.equal(hint('/Volumes/shared/Team/Downloads'), 'Downloads')
+  assert.equal(hint('~/Desktop'), 'Desktop')
+  for (const raw of [
+    null,
+    {},
+    false,
+    '/Users/person',
+    '/Users/me/Downloads/',
+    '~/Downloads',
+    'reports',
+    '//server/folder',
+    '/Volumes/backup',
+    '/Users/user/../Thanks',
+    '~/File.app/Contents',
+    '~/bad\u202e.txt',
+    '~/.ssh',
+    'file:///Users/me/Folder',
+    '~/bad\nname',
+    '~/' + 'x'.repeat(256),
+  ])
+    assert.equal(hint(raw), undefined, String(raw))
+})
+
+test('a replaced folder cannot become the destination at the end of a review', async (t) => {
+  const { folder, root } = files(t)
+  const plan = await folderDownloads(folder, [], ok)
+  assert.equal(plan?.root, folder)
+  assert.equal(await plan?.current(), true)
+  renameSync(folder, join(root, 'other'))
+  mkdirSync(folder)
+  assert.equal(await plan?.current(), false)
+})
 
 test('Switch reads only the stored digest and completion metadata, never a path that authorizes a file', async (t) => {
   const { root, folder, put } = files(t)

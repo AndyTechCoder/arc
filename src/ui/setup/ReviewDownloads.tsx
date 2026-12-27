@@ -5,6 +5,7 @@ import { sizeText } from '../sidebar/Shelf'
 
 export interface ReviewedFiles extends DownloadReview {
   selected: Set<string>
+  setDefault?: boolean
 }
 
 export function reviewFiles(plan: DownloadReview): ReviewedFiles {
@@ -58,6 +59,18 @@ export function ReviewDownloads({
         </strong>
         . Files stay where they are. Nothing is opened or uploaded.
       </p>
+      <div className="switch-card switch-list">
+        <CheckBox
+          label={
+            <span>
+              Use this folder for new downloads in <bdi>{name}</bdi>
+            </span>
+          }
+          checked={!!plan.setDefault}
+          disabled={saving}
+          onChange={(setDefault) => update({ ...plan, setDefault })}
+        />
+      </div>
       {files.length > 8 && (
         <div className="switch-filter">
           <input

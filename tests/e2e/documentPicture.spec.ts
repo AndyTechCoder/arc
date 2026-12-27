@@ -1,21 +1,11 @@
 import { openSiteCard, secureSite, serveSites } from './siteOrigin'
 import { test, expect, type Desktop } from './browser'
+import { exitVia } from './pictureExit'
 import { pick } from './nativeMenu'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 
 const panel = (d: Desktop) => d.app.windows().find((p) => p.url().includes('/document-picture.html?'))
-
-async function exitVia(header: NonNullable<ReturnType<typeof panel>>, name: string) {
-  // A native destroy may beat the click acknowledgement over CDP.
-  await header
-    .getByLabel(name)
-    .click()
-    .catch((error) => {
-      if (!String(error).includes('Target page, context or browser has been closed')) throw error
-    })
-  await expect.poll(() => header.isClosed()).toBe(true)
-}
 
 async function begin(d: Desktop, secure = false) {
   await d.skip()
