@@ -378,14 +378,16 @@ test('modifier-opened links carry the source document policy and preserve Peek, 
 }) => {
   const id = await begin(d)
   const card = d.page.locator('.page-frame.visible.peek')
-  await d.guest("document.querySelector('#link').onclick=()=>window.duplicates=true;void 0")
+  await d.guest(
+    "window.clicks=[];document.querySelector('#link').onclick=e=>window.clicks.push([e.isTrusted,e.shiftKey]);void 0",
+  )
   await d.guestClick('#link', ['shift'])
   await expect(card).toBeVisible()
   await d.ready('Italian Gardens')
   expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
   await d.guestKey('Escape')
   await d.ready('Hotel de Russie')
-  expect(await d.guest('!!window.duplicates')).toBe(false)
+  expect(await d.guest('window.clicks')).toEqual([[true, true]])
   expect((await d.snapshot()).spaces[0].activeId).toBe(id)
   await d.guest("document.querySelector('#link').rel='NoReferrer';void 0")
   await d.guestClick('#link', [primary, 'shift'])
@@ -654,4 +656,41 @@ test('an explicit popup block still applies to a click in a pinned site', async 
   expect(await d.guest('blocked')).toBe(true)
   await expect(p.locator('.page-frame.visible.peek')).toHaveCount(0)
   expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+})
+
+test('native modified clicks respect site cancellation and a retargeted destination', async ({
+  desktop: d,
+}) => {
+  const id = await begin(d)
+  const before = (await d.snapshot()).spaces[0].today
+  const p = d.page
+  await d.guest(`const blocked=document.getElementById('link')
+ window.seen=[]
+ for(const name of ['click','auxclick'])blocked.addEventListener(name,e=>{
+   window.seen.push([e.isTrusted,e.type,e.shiftKey])
+   if(!window.permit)e.preventDefault()
+   else {blocked.href='/elsewhere'; blocked.referrerPolicy='no-referrer'}
+ })
+ void 0`)
+  await d.guestClick('#link', [primary])
+  await d.guestClick('#link', ['shift'])
+  await d.guestClick('#link', [], undefined, 'middle')
+  await expect
+    .poll(() => d.guest('seen'))
+    .toEqual([
+      [true, 'click', false],
+      [true, 'click', true],
+      [true, 'auxclick', false],
+    ])
+  await expect(p.locator('.page-frame.visible.peek')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].today).toEqual(before)
+  await d.guest('window.permit=true')
+  await d.guestClick('#link', ['shift'])
+  await expect(p.locator('.page-frame.visible.peek')).toBeVisible({ timeout: 4200 })
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  expect(await d.guest('seen.length')).toBe(4)
 })

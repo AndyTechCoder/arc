@@ -274,6 +274,24 @@ function handleLink(event: MouseEvent) {
           : null)
   if (!where) return
   const rect = visibleLink(linkBounds(link.node, event.clientX, event.clientY).box, documentViewport())
+  // With the platform's native new-tab and new-window modifiers, let
+  // Chromium dispatch the page click once and perform its default action.
+  // An onclick handler may cancel it, retarget it or change the policy.
+  if (
+    nativeGuest &&
+    config.visible &&
+    !config.little &&
+    window === top &&
+    /^https?:$/.test(location.protocol) &&
+    !event.altKey &&
+    (event.button === 1 ||
+      event.shiftKey ||
+      (process.platform === 'darwin' ? event.metaKey : event.ctrlKey)) &&
+    (where === 'background' || where === 'foreground' || where === 'peek')
+  ) {
+    ipcRenderer.send('arc:child-link', link.href, rect, where)
+    return
+  }
   // Let Chromium follow the real target, including referrerpolicy,
   // rel=noopener and any page-side cancellation or redirect.
   if (
