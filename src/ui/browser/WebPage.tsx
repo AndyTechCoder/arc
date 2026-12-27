@@ -1,4 +1,5 @@
 import { HistoryShield } from './HistoryShield'
+import { pageIcon } from './favicon'
 import { useAutomaticPicture } from './useAutomaticPicture'
 import { maxEnabled } from '../../shared/max'
 import { sitePermission } from '../../shared/permissions'
@@ -141,7 +142,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
 }
 
 function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
-  let faviconURL = ''
+  let iconRevision = 0
   const connected = () => liveViews.get(id) === view && view.isConnected
   // did-start-loading also fires when a subframe starts long after the
   // document is usable. Only full main-frame navigations own the Stop button.
@@ -212,7 +213,7 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   // An aborted load may never emit did-finish-load.
   view.addEventListener('did-stop-loading', complete)
   view.addEventListener('did-navigate', (e) => {
-    faviconURL = ''
+    iconRevision++
     if (connected()) {
       waitForPaint()
       disposeTranslation(id)
@@ -270,11 +271,10 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
   })
   view.addEventListener('page-favicon-updated', async (event) => {
     if (!connected() || localFile(view.getURL())) return
-    const url = event.favicons.find((f) => !f.endsWith('.svg')) || event.favicons[0]
-    if (!url || faviconURL === url) return
-    faviconURL = url
-    const icon = await request('favicon', { id: view.getWebContentsId(), url }).catch(() => null)
-    if (!icon || !connected() || faviconURL !== url) return
+    const revision = ++iconRevision
+    const active = () => connected() && iconRevision === revision && !get().awake[id]?.error
+    const icon = await pageIcon(view.getWebContentsId(), event.favicons, active)
+    if (!icon || !active()) return
     update((s) => {
       const page = pageById(s, id)
       if (!page) return

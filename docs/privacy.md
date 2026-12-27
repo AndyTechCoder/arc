@@ -34,6 +34,10 @@ Matching results open automatically in the selected Profile, including backgroun
 
 Opening a web link in Peek, a new tab or Split View can send a referrer to the destination. Chromium applies the page’s policy and the link’s own referrer settings. The browser does not add a referring address to a page opened in a different Profile or Incognito from a link menu. Modifier clicks create a separate page with no script opener. When a website opens its own named page, Chromium controls the relationship between the two pages, including whether the original can receive messages or close the child. These rules also apply when the child appears in Peek.
 
+## Website icons
+
+When an open page names an icon, Arc Rebuilt can request it through that page’s Profile. The request omits cookies, authorization and the referring address. The icon address itself can contain a unique identifier. A site may see up to three requests for one set of icons if earlier candidates fail. Inline image data does not require a separate request. Chromium renders the image in a sandbox. The local sidebar and History can keep a small PNG. Sidebar Sync omits the image. Opening History does not contact the site for an icon.
+
 ## Link previews
 
 5-Second Previews starts off. When enabled in a regular browser window, resting the pointer on an eligible link contacts the destination even if you never click. The site can see your IP address and the requested path, including query parameters. No Profile cookies, referrer or form contents are included. The request follows up to three HTTPS redirects and may also retrieve a same-origin page image and icon. It skips local, private, nonstandard-port and proxy-only destinations. Incognito, Little Arc and Blank Window omit the feature.
