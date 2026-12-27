@@ -176,9 +176,19 @@ export function resizeVideo(
   const top = edge.includes('n')
   const horizontal = left || edge.includes('e')
   const vertical = top || edge.includes('s')
-  const dw = horizontal ? delta.x * (left ? -1 : 1) : 0
-  const dh = vertical ? delta.y * (top ? -1 : 1) * aspect : 0
-  const distance = Math.abs(dw) > Math.abs(dh) ? dw : dh
+  // Positive travel grows the window on either axis. When the two
+  // directions disagree, cancel equal distances in screen points
+  // *before* converting any remaining vertical travel to width. Comparing
+  // scaled magnitudes instead produces a jump as the pointer crosses
+  // the diagonal, especially on wide or portrait videos.
+  const dx = horizontal ? delta.x * (left ? -1 : 1) : 0
+  const dy = vertical ? delta.y * (top ? -1 : 1) : 0
+  const distance =
+    dx * dy < 0
+      ? (dx + dy) * (Math.abs(dx) >= Math.abs(dy) ? 1 : aspect)
+      : Math.abs(dx) >= Math.abs(dy * aspect)
+        ? dx
+        : dy * aspect
   const { width, height } = fitVideo(display, aspect, box.width + distance)
   return onScreen(
     {

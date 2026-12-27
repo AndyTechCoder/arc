@@ -180,7 +180,18 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
     if (!NSEqualRects(parent.frame,frame)) {
       if (parent.minSize.width > p[2] || parent.minSize.height > p[3])
         parent.minSize = NSMakeSize(MIN(p[2],224),MIN(p[3],126));
-      [parent setFrame:frame display:YES];
+      // Keep the native video surface and its child controls in the same
+      // transaction. A synchronous display of the new video frame here
+      // would still have the old size for the rounded overlay.
+      NSWindow *child = parent == video ? controls : nil;
+      [CATransaction begin];
+      [CATransaction setDisableActions:YES];
+      [parent setFrame:frame display:NO];
+      if (child && child.parentWindow == parent && !NSEqualRects(child.frame,parent.frame))
+        [child setFrame:parent.frame display:NO];
+      [parent displayIfNeeded];
+      [child displayIfNeeded];
+      [CATransaction commit];
     }
   }
   if (parent == video && controls && !NSEqualRects(parent.frame,controls.frame))
