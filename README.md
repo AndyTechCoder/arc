@@ -102,6 +102,8 @@ A download manager with the **downloads** permission can request a file from an 
 
 In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. For a Chrome Web Store extension, open **Details → Check for updates** or turn on **Automatic updates** for that extension in this Profile. Use **Review update** if a new version requests more access. Turn on **Developer mode** to load an unpacked folder, pack an extension or check all enabled extensions at once. Extensions that request `history`, `topSites` or `contentSettings` also need your approval under **Details**. You can share just the ten most visited pages in this Profile. See [extension access and compatibility](docs/privacy.md#extensions) before loading code or sharing a package.
 
+In Little Arc, right-click a link and choose **Open Link in New Tab** to keep reading while the link opens in the matching Space. If no regular window is open, Arc Rebuilt opens one.
+
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 
 Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window.

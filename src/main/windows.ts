@@ -20,6 +20,7 @@ export interface WindowContext {
   littleTarget?: string
   restoredLittle?: { pageId: string; source: number }
   initialChildId?: string
+  recentTabWindow?: (spaceId: string) => WindowContext | undefined
   openPageWindow?: (options: {
     mode: 'little' | 'browser'
     url: string

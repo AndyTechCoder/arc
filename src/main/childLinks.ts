@@ -1,9 +1,10 @@
 import type { ContextMenuParams, WebContents } from 'electron'
 import type { LinkMessage } from '../shared/bridge'
 import { webURL } from '../shared/urls'
+import { littleSpace } from '../shared/workspace'
 import { guestPreferences } from './guestInfo'
 import { nativeEnabled } from './nativePage'
-import { whenMainNavigation, whenMoved, type WindowContext } from './windows'
+import { send, whenMainNavigation, whenMoved, type WindowContext } from './windows'
 
 type Placement = 'peek' | 'foreground' | 'background' | 'split' | 'window' | 'little'
 interface Intent {
@@ -21,6 +22,30 @@ interface Selection {
 }
 const selections = new WeakMap<WebContents, Selection>()
 
+// Little Arc has no sidebar. A menu command for a new tab belongs to
+// its regular destination Space, while the independent window stays put.
+export function littleTabTarget(ctx: WindowContext) {
+  if (ctx.options.mode !== 'little') return
+  const space = littleSpace(
+    ctx.shared.data,
+    ctx.littleTarget ?? ctx.state.spaceId,
+    ctx.options.profileId,
+  )
+  if (space.profileId !== ctx.options.profileId) return
+  return { space, target: ctx.recentTabWindow?.(space.id) }
+}
+
+export function openLittleTab(ctx: WindowContext, url: string) {
+  const destination = littleTabTarget(ctx)
+  if (!destination || !webURL(url)) return false
+  const { space, target } = destination
+  if (target) send(target, 'link', { where: 'background', spaceId: space.id, url })
+  else if (ctx.openPageWindow)
+    ctx.openPageWindow({ mode: 'browser', profileId: space.profileId, spaceId: space.id, url })
+  else return false
+  return true
+}
+
 // Only a real native menu action can authorize this exact request without
 // a left-button gesture. Do not grant the page a general popup allowance.
 export function openMenuLink(
@@ -31,9 +56,9 @@ export function openMenuLink(
 ) {
   if (
     !nativeEnabled(ctx) ||
-    ctx.options.mode === 'little' ||
     guest.isDestroyed() ||
-    (where !== 'background' && where !== 'split') ||
+    (where !== 'background' && where !== 'split' && where !== 'little' && where !== 'window') ||
+    (ctx.options.mode === 'little' && where === 'split') ||
     !guestPreferences.get(guest.id)?.visible ||
     p.frame !== guest.mainFrame ||
     p.frame.detached ||

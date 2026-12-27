@@ -1,7 +1,8 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { expect, test, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { expect, mod, test, type Desktop } from './browser'
+import { addStudioProfile } from './studio'
+import { pick, focusNativeWindow } from './nativeMenu'
 
 async function choose(d: Desktop, target: string, ...path: string[]) {
   await pick(d, () => d.guestClick(target, [], undefined, 'right'), path)
@@ -290,4 +291,124 @@ test('native page menu follows the selected anchor policy in tabs and Split View
   await d.ready('Around Rome')
   expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
   await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
+})
+
+test('Little Arc sends a menu link to a background tab without replacing its own document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard?selection=cafe#private')
+  await d.ready('A postcard from Rome')
+  const main = d.page
+  const windows = d.app.windows()
+  await d.guest("document.querySelector('#link').referrerPolicy='origin'")
+  await choose(d, '#link', 'Open Link in Little Arc')
+  const shell = () => d.app.windows().find((w) => !windows.includes(w) && w.url() === main.url())
+  await expect.poll(() => !!shell()).toBe(true)
+  const little = (d.page = shell()!)
+  await expect(little.locator('.little-toolbar')).toBeVisible()
+  await d.ready('Italian Gardens')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+  await d.guest(
+    "document.querySelector('input').value='Leave me here';document.querySelector('#new').referrerPolicy='origin'",
+  )
+  await choose(d, '#new', 'Open Link in New Tab')
+  const child = main.locator('.today .tab').filter({ hasText: 'Around Rome' })
+  await expect(child).toHaveCount(1)
+  const backgroundId = await child.getAttribute('data-item')
+  expect(backgroundId).toBeTruthy()
+  await expect(main.locator('.today .tab.current')).toContainText('A postcard from Rome')
+  expect(await d.guest('[document.title,document.querySelector("input").value]')).toEqual([
+    'Italian Gardens',
+    'Leave me here',
+  ])
+  await d.guest("document.querySelector('#new').rel='noreferrer'")
+  const before = d.app.windows()
+  await choose(d, '#new', 'Open Link in New Window')
+  const regular = () => d.app.windows().find((w) => !before.includes(w) && w.url() === main.url())
+  await expect.poll(() => !!regular()).toBe(true)
+  d.page = regular()!
+  await expect(d.page.locator('.sidebar')).toBeVisible()
+  await d.ready('Around Rome')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  d.page = main
+  await focusNativeWindow(d, main)
+  await main.locator('[data-item="' + backgroundId + '"]').click()
+  await d.ready('Around Rome')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('[document.referrer,window.opener===null]')).toEqual([d.url, true])
+})
+
+test('a background tab from Little Arc stays in its own Profile while the regular window is in another Space', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const main = d.page
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.guest(
+    "localStorage.setItem('test','personal');document.querySelector('input').value='Leave this here'",
+  )
+  const before = await d.snapshot()
+  const profileId = before.spaces[1].profileId
+  const created = d.app.waitForEvent('window')
+  await main.evaluate(
+    ({ url, profileId }) => window.arc.request('openWindow', { mode: 'little', url, profileId }),
+    { url: d.url, profileId },
+  )
+  d.page = await created
+  await d.ready('Hotel de Russie')
+  await expect(d.page.locator('.little-profile')).toHaveText('Studio')
+  expect(await d.guest("localStorage.getItem('test')")).toBeNull()
+  await d.guest("localStorage.setItem('test','studio')")
+  await choose(d, '#link', 'Open Link in New Tab')
+  await expect
+    .poll(async () => (await d.snapshot()).spaces[1].today.length)
+    .toBe(before.spaces[1].today.length + 1)
+  await d.ready('Hotel de Russie')
+  d.page = main
+  await focusNativeWindow(d, main)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest("[document.querySelector('input').value,localStorage.getItem('test')]")).toEqual([
+    'Leave this here',
+    'personal',
+  ])
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+  await main.keyboard.press(mod + '+Alt+ArrowRight')
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  await main.locator('.today .tab').filter({ hasText: 'Italian Gardens' }).click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest("localStorage.getItem('test')")).toBe('studio')
+  if (process.env.ARC_NATIVE_PAGES !== '0') expect(await d.guest('document.referrer')).toBe(d.url)
+})
+
+test('Little Arc can send a new tab after the last regular window has closed', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const created = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    (url) => window.arc.request('openWindow', { mode: 'little', url }),
+    d.url + 'postcard',
+  )
+  d.page = await created
+  await d.ready('A postcard from Rome')
+  const closed = main.waitForEvent('close')
+  await main.evaluate(() => window.arc.request('window', 'close')).catch(() => {})
+  await closed
+  const little = d.page
+  const before = d.app.windows()
+  await choose(d, '#link', 'Open Link in New Tab')
+  const shell = () => d.app.windows().find((w) => !before.includes(w) && w.url() === little.url())
+  await expect.poll(() => !!shell()).toBe(true)
+  d.page = shell()!
+  await expect(d.page.locator('.sidebar')).toBeVisible()
+  await d.ready('Italian Gardens')
+  if (process.env.ARC_NATIVE_PAGES !== '0')
+    expect(await d.guest('document.referrer')).toBe(d.url + 'postcard')
+  d.page = little
+  await d.ready('A postcard from Rome')
 })
