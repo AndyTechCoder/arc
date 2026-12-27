@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useExtensions } from '../browser/Utility'
+import { usePasteURLHint } from '../browser/pasteURL'
+import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
 import { pinQuery } from '../../shared/folderSearch'
@@ -89,6 +91,17 @@ export function useResults(
     [state.tabActivity, profile.id],
   )
   const moving = bar.mode === 'move'
+  const pasteChange = usePasteURLHint(
+    state.platform === 'darwin' &&
+      state.focused &&
+      state.options.mode === 'browser' &&
+      bar.mode === 'new' &&
+      !bar.destination &&
+      !site &&
+      !actions &&
+      !keyword &&
+      !text,
+  )
   const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
   const unavailable = !!site && !currentSite(profile, site)
   const siteVisits = useSiteVisits(
@@ -164,7 +177,7 @@ export function useResults(
       state.platform === 'darwin',
       profile.extensionShortcuts,
     )
-    return matches({
+    const rows = matches({
       comparisons,
       data: state.data,
       maxDisabledByPolicy: state.maxDisabledByPolicy,
@@ -203,7 +216,20 @@ export function useResults(
       currentId: tab?.id,
       complete,
     })
+    // Keep the first result and its Return behavior stable while AppKit
+    // detects a URL. Never auto-select an unseen clipboard destination.
+    if (pasteChange !== null && rows.length) {
+      rows.splice(1, 0, {
+        kind: 'command',
+        action: commandsById.get('paste')!,
+        title: 'Paste and Go',
+        pasteChange,
+      })
+      return rows.slice(0, 5)
+    }
+    return rows
   }, [
+    pasteChange,
     comparisons,
     local,
     remote,

@@ -19,6 +19,8 @@ export function buildFixture(d: Desktop) {
     'dynamic_lookup',
     '-framework',
     'AppKit',
+    '-framework',
+    'CoreGraphics',
     'tests/mac/appleEvents.m',
     '-o',
     fixture,

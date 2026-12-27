@@ -74,7 +74,7 @@ import { produceWithPatches, type Patch } from 'immer'
 import { resetBrowserSettings, resetSitePermissions } from '../shared/browsingData'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
-import { webURL, searchOrigin } from '../shared/urls'
+import { asAddress, webURL, searchOrigin } from '../shared/urls'
 import { cardPrint } from '../shared/cardDesign'
 import { siteVisits } from '../shared/siteHistory'
 import { grantFiles, chooseDocument, documentLocation, revealDocument } from './localDocuments'
@@ -150,6 +150,13 @@ type Handlers = {
     ctx: WindowContext,
     args: Requests[K][0],
   ) => Requests[K][1] | Promise<Requests[K][1]>
+}
+
+// A hint carries only an AppKit change count. No automatic clipboard
+// reads for previews, search suggestions or history.
+const pasteOffers = new WeakMap<WindowContext, number>()
+function pasteWindow(ctx: WindowContext) {
+  return ctx.options.mode === 'browser' && !ctx.window.isDestroyed() && ctx.window.isFocused()
 }
 
 function backups(ctx: WindowContext) {
@@ -556,6 +563,22 @@ export function serveIPC(
     pasteAnnotation,
     copyEaselItem,
     pasteEaselItem,
+    pasteURLHint: async (ctx) => {
+      if (!appKit || !pasteWindow(ctx)) return null
+      const change = await appKit.pasteURLHint()
+      if (change === null || !pasteWindow(ctx) || !appKit.pasteURLCurrent(change)) return null
+      pasteOffers.set(ctx, change)
+      return change
+    },
+    pasteURL: async (ctx, { change }) => {
+      if (!appKit || !Number.isSafeInteger(change) || pasteOffers.get(ctx) !== change) return null
+      pasteOffers.delete(ctx)
+      if (!pasteWindow(ctx) || !appKit.pasteURLCurrent(change)) return null
+      const text = await clipboard.readText()
+      if (!pasteWindow(ctx) || !appKit.pasteURLCurrent(change)) return null
+      const url = asAddress(text)
+      return url && webURL(url) ? url : null
+    },
     clipboard: async (_, { text }) => {
       if (text !== undefined) {
         await clipboard.writeText(text)

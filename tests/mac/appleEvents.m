@@ -263,14 +263,34 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
   NSView *view = window.contentView;
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
   for (int i=0; i<2; i++) {
-    NSEventType type = middle ? (i ? NSEventTypeOtherMouseUp : NSEventTypeOtherMouseDown)
-                              : (i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown);
-    NSEvent *event = [NSEvent mouseEventWithType:type
-      location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
-      windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
-    if (middle && event.buttonNumber != 2) {
-      napi_get_boolean(env, false, &result);
-      return result;
+    NSEvent *event;
+    if (middle) {
+      // AppKit's mouseEventWithType constructor has no button argument.
+      // Set the center button explicitly in a local Quartz event. Do not
+      // post to the desktop or send input outside this fixture.
+      NSPoint screen = [window convertPointToScreen:point];
+      CGPoint location = CGPointMake(screen.x, NSMaxY(NSScreen.screens.firstObject.frame) - screen.y);
+      CGEventRef mouse = CGEventCreateMouseEvent(NULL,
+          i ? kCGEventOtherMouseUp : kCGEventOtherMouseDown, location, kCGMouseButtonCenter);
+      if (!mouse) {
+        napi_get_boolean(env, false, &result);
+        return result;
+      }
+      CGEventSetIntegerValueField(mouse, kCGMouseEventClickState, 1);
+      CGEventSetIntegerValueField(mouse, kCGMouseEventWindowUnderMousePointer, window.windowNumber);
+      CGEventSetIntegerValueField(mouse, kCGMouseEventWindowUnderMousePointerThatCanHandleThisEvent, window.windowNumber);
+      CGEventSetFlags(mouse, 0);
+      event = [NSEvent eventWithCGEvent:mouse];
+      CFRelease(mouse);
+      if (!event || event.buttonNumber != 2 || event.window != window) {
+        napi_create_string_utf8(env, [[NSString stringWithFormat:@"button %ld window %ld (expected %ld)",
+          (long)event.buttonNumber, (long)event.windowNumber, (long)window.windowNumber] UTF8String], NAPI_AUTO_LENGTH, &result);
+        return result;
+      }
+    } else {
+      event = [NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+        location:point modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:window.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
     }
     [NSApp sendEvent:event];
   }

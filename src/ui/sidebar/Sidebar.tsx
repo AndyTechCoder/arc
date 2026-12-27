@@ -10,6 +10,7 @@ import { MusicNotes } from './MusicNotes'
 import { FavoriteIcon } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
+import { pasteAndGo, usePasteURLHint } from '../browser/pasteURL'
 import { GroupHeading, TodayDivider } from './Today'
 import { PinTitle } from './PinTitle'
 import { pageLabel } from '../../shared/tabTitles'
@@ -32,7 +33,7 @@ import {
   createContext,
   useContext,
 } from 'react'
-import { ChevronDown, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
+import { ChevronDown, ClipboardPaste, Ellipsis, Minus, Search, Volume2, Star, X } from 'lucide-react'
 import type { ID, Page, SidebarItem, Space, Tab } from '../../shared/types'
 import {
   activePage,
@@ -1025,6 +1026,65 @@ function BlankHeader() {
   )
 }
 
+function NewTabRow({ spaceId, adding }: { spaceId: ID; adding: boolean }) {
+  const s = useUI()
+  const [hovering, hover] = useState(false)
+  const [command, hold] = useState(false)
+  const enabled =
+    s.platform === 'darwin' &&
+    s.options.mode === 'browser' &&
+    s.spaceId === spaceId &&
+    s.focused &&
+    !s.panel
+  useEffect(() => {
+    if (!hovering || !enabled) return
+    // Focus may still belong to the page underneath the stationary
+    // pointer. Track its modifier changes as well as the sidebar's.
+    const off = window.arc.on('linkKeys', (keys) => hold(!!keys.commandOnly))
+    const key = (e: globalThis.KeyboardEvent) =>
+      hold(e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey)
+    const release = () => hold(false)
+    window.addEventListener('keydown', key, true)
+    window.addEventListener('keyup', key, true)
+    window.addEventListener('blur', release)
+    return () => {
+      off()
+      window.removeEventListener('keydown', key, true)
+      window.removeEventListener('keyup', key, true)
+      window.removeEventListener('blur', release)
+      release()
+    }
+  }, [enabled, hovering])
+  const change = usePasteURLHint(enabled && hovering && command)
+  const paste = change !== null
+  return (
+    <button
+      className={'side-row new-tab' + (adding ? ' current' : '')}
+      id={ringId(spaceId, null)}
+      aria-pressed={adding}
+      onMouseEnter={(e) => {
+        if (!enabled) return
+        hover(true)
+        hold(e.metaKey && !e.shiftKey && !e.ctrlKey && !e.altKey)
+      }}
+      onMouseLeave={() => hover(false)}
+      onMouseDown={(e) => press(e)}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        if (paste && e.metaKey && !e.altKey && !e.shiftKey && !e.ctrlKey) void pasteAndGo(change)
+        else openBar()
+      }}
+      aria-label={paste ? 'Paste and Go' : 'New Tab'}
+    >
+      <span className="row-icon">
+        {paste ? <ClipboardPaste size={16} aria-hidden /> : <PlusIcon size={20} />}
+      </span>
+      <span className="new-tab-label">{paste ? 'Paste and Go' : 'New Tab'}</span>
+      <Keys action={paste ? 'paste' : 'newTab'} />
+    </button>
+  )
+}
+
 function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, number> }) {
   const s = useUI()
   const { tab } = current({ ...s, spaceId: space.id })
@@ -1087,21 +1147,7 @@ function SpaceRows({ space, positions }: { space: Space; positions: Map<ID, numb
         <div
           className={'today' + (s.drag?.target?.zone === 'today' && !s.drag.over ? ' drop-zone' : '')}
         >
-          <button
-            className={'side-row new-tab' + (adding ? ' current' : '')}
-            id={ringId(space.id, null)}
-            aria-pressed={adding}
-            onMouseDown={(e) => press(e)}
-            onDoubleClick={(e) => e.stopPropagation()}
-            onClick={() => openBar()}
-            aria-label="New Tab"
-          >
-            <span className="row-icon">
-              <PlusIcon size={20} />
-            </span>
-            <span className="new-tab-label">New Tab</span>
-            <Keys action="newTab" />
-          </button>
+          <NewTabRow spaceId={space.id} adding={adding} />
           {s.instant?.spaceId === space.id && (
             <InstantRow job={s.instant} current={s.instant.active && !adding} />
           )}

@@ -78,6 +78,8 @@ To clear a Profile’s recent history, open `arc://settings/clearBrowserData` an
 
 Command-click a folder to select it alongside the current tab. Shift-click to extend that selection within Pinned or Today. Drag the highlighted rows together or right-click one to copy, share, move or group them. You can also press ⌘T and type `/ New Folder` to collect the selection, or `/ Copy URLs` to copy its links. Click an empty part of the sidebar to clear the selection.
 
+On Mac, copy a web address and hold ⌘ over **New Tab**. Choose **Paste and Go** there or in the empty Command Bar. Plain text detection needs macOS 15.4 or newer. You can also use ⌥⌘V to paste a URL as a new tab or edit ordinary text before searching. [How clipboard detection works](docs/privacy.md#paste-and-go)
+
 Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.
 
 After **Delete Folder**, press ⌘Z to bring back the folder and all its tabs together. To bring them back one at a time, press ⇧⌘T in the same window. The first press restores the empty folders in place. Each later press restores one tab or split. You can also restore individual tabs in **Library → Archived Tabs**.

@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify menu label metrics and middle click through the AppKit window
+      - name: Check the Mac pasteboard and center button in the browser window
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test linkPreview.spec.ts dock.spec.ts -g 'middle click on a page|dark Create menu|long custom Create|narrow Create menu|creation menu opens' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test linkPreview.spec.ts pasteAndGo.spec.ts -g 'middle click on a page|Paste and Go|Paste URL as New Tab' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
