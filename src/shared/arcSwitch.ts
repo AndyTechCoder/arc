@@ -14,8 +14,10 @@ export interface DownloadCheck {
   percent?: number
 }
 export type DownloadChoice =
-  { op: 'choose' | 'cancel'; profileId: ID } | { op: 'link'; profileId: ID; ticket: ID; ids: ID[] }
-export type DownloadResult = DownloadReview | { stage: 'done'; linked: number; remaining: number } | null
+  | { op: 'choose' | 'cancel'; profileId: ID }
+  | { op: 'link'; profileId: ID; ticket: ID; ids: ID[]; setDefault?: boolean }
+export type DownloadResult =
+  DownloadReview | { stage: 'done'; linked: number; remaining: number; defaultSet?: boolean } | null
 
 export const switchCategories = [
   [
@@ -41,7 +43,7 @@ export const switchCategories = [
   [
     'profile',
     'Profile preferences',
-    'Search, languages, fonts, zoom, site restrictions and archive intervals.',
+    'Search, downloads, languages, fonts, zoom, site restrictions and archive intervals.',
   ],
   ['layout', 'Window and Sidebar', 'Sidebar width, visibility, expanded folders and the last Space.'],
   [
@@ -99,6 +101,7 @@ export interface SwitchSpace {
 export interface SwitchProfile {
   id: ID
   searchOrigin?: string
+  downloadFolder?: string
   name: string
   directory: string
   favorites: number
@@ -172,6 +175,7 @@ export interface SwitchExtension {
 export interface SwitchDestination {
   id: ID
   searchOrigin?: string
+  downloadFolder?: string
   name: string
   directory: string
   spaceId: ID

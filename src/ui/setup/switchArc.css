@@ -341,6 +341,7 @@
   min-width: 0;
 }
 .switch-list bdi,
+.switch-follow bdi,
 .switch-fine bdi {
   overflow-wrap: anywhere;
 }

@@ -1437,6 +1437,36 @@ test('short and disabled Arc archive intervals preserve their units on the switc
   assert.equal(read('debugTwentySeconds').settings.littleArchiveHours, undefined)
 })
 
+test('a custom download folder is suggested only in the matching Profile and only for selected preferences', (t) => {
+  const { root, read, hash } = fixture(t)
+  const file = join(root, 'User Data/Profile 2/Preferences')
+  const prefs = JSON.parse(readFileSync(file, 'utf8'))
+  prefs.download.default_directory = '/Users/Private Source Name/Archive PDFs'
+  writeFileSync(file, JSON.stringify(prefs))
+  const before = hash()
+  const plan = read()
+  const [home, studio] = plan.preview.profiles
+  assert.equal(studio.downloadFolder, 'Archive PDFs')
+  assert.equal(home.downloadFolder, undefined)
+  assert.ok(!JSON.stringify(plan.preview).includes('Private Source Name'))
+  const basic: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const choice = prepareSwitch(plan, basic)
+  assert.equal(choice.report.profiles[1].downloadFolder, 'Archive PDFs')
+  assert.equal(choice.data.profiles[1].askDownload, true)
+  assert.ok(!JSON.stringify(choice).includes('Private Source Name'))
+  assert.ok(!JSON.stringify(choice.data).includes('Archive PDFs'))
+  assert.equal(
+    prepareSwitch(plan, { ...basic, categories: ['downloads'] }).report.profiles[1].downloadFolder,
+    undefined,
+  )
+  assert.deepEqual(hash(), before)
+})
+
 test('a custom search recipient requires an explicit choice bound to one inspected Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const file = join(root, 'User Data/Profile 2/Preferences')
