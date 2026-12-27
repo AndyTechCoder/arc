@@ -361,12 +361,14 @@ export function ThemeSurface({
   const dragging = useRef<
     { index: number; dx: number; dy: number; base: string; precise?: RGB } | undefined
   >(undefined)
-  const colors = empty ? [] : value.colors
+  // Imported light and dark fills can have different dots and wheels.
+  // Keep the pair untouched until a color is actually edited.
+  const colors = empty ? [] : fill.colors
   const count = colors.length
   const chosen = colors[0] || '#6cbad9'
-  const wheel = value.wheel ?? 'analogous'
-  const primaryRGB = count ? value.extended?.[0] : undefined
-  const points = colors.map((c, i) => padPoint(c, value.extended?.[i]))
+  const wheel = fill.wheel ?? 'analogous'
+  const primaryRGB = count ? fill.extended?.[0] : undefined
+  const points = colors.map((c, i) => padPoint(c, fill.extended?.[i]))
   const left = detached ? 14 : clamp(x + 14, 8, innerWidth - 363)
   const top = detached ? 14 : clamp(y - 249, 14, Math.max(8, innerHeight - 522))
   const mark = clamp(y - top, 18, 477)
@@ -543,7 +545,7 @@ export function ThemeSurface({
                   key={i}
                   data-handle={i}
                   className="pad-knob"
-                  style={{ left: x, top: y, background: displayColor(colors[i], value.extended?.[i]) }}
+                  style={{ left: x, top: y, background: displayColor(colors[i], fill.extended?.[i]) }}
                   aria-label={'Adjust color ' + (i + 1)}
                   onKeyDown={(e) => {
                     if (!e.key.startsWith('Arrow')) return

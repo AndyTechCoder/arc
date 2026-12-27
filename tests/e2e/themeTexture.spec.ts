@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace } from '../../src/shared/workspace'
 import { readArcTheme } from '../../src/shared/arcFormat'
+import { arrangeFill, padPoint } from '../../src/shared/colors'
 
 async function openTheme(d: Desktop) {
   const p = d.page
@@ -320,4 +321,77 @@ test('a three-color Space brings the overlay down both sides while preserving th
   await d.page.getByRole('button', { name: 'Spaces', exact: true }).click()
   await expect(d.page.locator('.manager-card')).toHaveCount(2)
   await sample('space-three-colors-card', true)
+})
+
+test('the theme pad uses the dots and wheel of the imported appearance and a click leaves both fills alone', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  const color = ([red, green, blue]: number[]) => ({
+    red,
+    green,
+    blue,
+    alpha: 1,
+    colorSpace: 'extendedSRGB',
+  })
+  const raw = arrangeFill('#6cbad9', 3, 'opposite', [0.4235, 0.7294, 0.851])
+  const theme = readArcTheme({
+    background: {
+      appearanceBased: {
+        light: { blendedSingleColor: { color: color([0.9, 0.45, 0.6]) } },
+        dark: {
+          blendedGradient: {
+            baseColors: raw.extended!.slice(0, 2).map(color),
+            overlayColors: [{ ...color([0, 0, 0]), alpha: 0 }, color(raw.extended![2])],
+            wheel: { complimentary: {} },
+            modifiers: { intensityFactor: 0.93, noiseFactor: 0.12 },
+          },
+        },
+      },
+    },
+  })!
+  data.spaces[0].theme = theme
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const original = (await d.snapshot()).spaces[0].theme
+  const p = d.page
+  const mode = (name: string) => p.getByRole('button', { name, exact: true }).click()
+  const knobs = p.locator('.pad-knob')
+  const locations = () =>
+    knobs.evaluateAll((all) =>
+      all.map((el) => {
+        const { left, top } = (el as HTMLElement).style
+        return [parseFloat(left), parseFloat(top)].map(Math.round)
+      }),
+    )
+  const positions = (fill: typeof raw) =>
+    fill.colors.map((c, i) => {
+      const { x, y } = padPoint(c, fill.extended?.[i])
+      return [x, y].map(Math.round)
+    })
+  await openTheme(d)
+  await expect(knobs).toHaveCount(1)
+  await mode('Dark')
+  await expect(knobs).toHaveCount(3)
+  expect(await locations()).toEqual(positions(raw))
+  await d.snap(info.outputPath('space-dark-pad.png'))
+  const last = knobs.nth(2)
+  await last.click()
+  expect(await locations()).toEqual(positions(raw))
+  await mode('Remove color')
+  await expect(knobs).toHaveCount(2)
+  expect(await locations()).toEqual(
+    positions(arrangeFill(raw.colors[0], 2, 'opposite', raw.extended![0])),
+  )
+  await p.keyboard.press('ControlOrMeta+z')
+  await expect(knobs).toHaveCount(3)
+  expect(await locations()).toEqual(positions(raw))
+  await mode('Light')
+  await expect(knobs).toHaveCount(1)
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme).toEqual(original)
 })
