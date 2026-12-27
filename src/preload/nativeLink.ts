@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { linkIn } from './pageLink'
 import type { LinkMessage } from '../shared/bridge'
 import { nativeGuest, sendGuestMessage } from './guestMessage'
 
@@ -43,10 +44,8 @@ export function watchMenuLinks(config: () => { visible: boolean; canSplit: boole
     (event) => {
       if (!event.isTrusted) return
       clicked = undefined
-      const node = event
-        .composedPath()
-        .find((element) => element instanceof HTMLAnchorElement || element instanceof HTMLAreaElement)
-      if (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement)
+      const node = linkIn(event, true)
+      if (node)
         clicked = {
           href: node.href,
           rel: node.rel,

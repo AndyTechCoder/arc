@@ -36,12 +36,10 @@ export function HoverCard({ view }: { view: Electron.WebviewTag }) {
   const leave = useRef(0)
   function dismiss(immediate = false) {
     clearTimeout(leave.current)
-    leave.current = window.setTimeout(
-      () => {
-        if (immediate || (!menuOpen.current && !onCard.current)) close(true)
-      },
-      immediate ? 0 : 62,
-    )
+    if (immediate) return close(true)
+    leave.current = window.setTimeout(() => {
+      if (!menuOpen.current && !onCard.current) close(true)
+    }, 62)
   }
   useEffect(() => {
     const receive = (e: Electron.IpcMessageEvent) => {
@@ -49,10 +47,11 @@ export function HoverCard({ view }: { view: Electron.WebviewTag }) {
         dismiss(e.args[0] === true)
         return
       }
-      if (e.channel !== 'summary-link' || menuOpen.current) return
+      if (e.channel !== 'summary-link') return
       const item = e.args[0] as HoverLink
       const state = get()
       if (
+        menuOpen.current ||
         !webURL(item.url) ||
         ![item.left, item.top, item.bottom].every((n) => n >= 0 && n <= 1) ||
         state.panel ||
@@ -62,8 +61,10 @@ export function HoverCard({ view }: { view: Electron.WebviewTag }) {
         state.sheet ||
         !state.focused ||
         !view.closest('.page-frame.visible')
-      )
+      ) {
+        if (view.isConnected) void view.send('summary-hidden', item.watch).catch(() => {})
         return
+      }
       clearTimeout(leave.current)
       onCard.current = false
       close(false)
@@ -114,6 +115,7 @@ export function HoverCard({ view }: { view: Electron.WebviewTag }) {
     return () => {
       obsolete = true
       clearTimeout(timer)
+      if (view.isConnected) void view.send('summary-hidden', link.watch).catch(() => {})
       void request('stopPreview', link.id).catch(() => {})
     }
   }, [link, closing, view])

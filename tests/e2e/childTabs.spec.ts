@@ -480,3 +480,22 @@ test('Shift-click in a child frame opens one Peek and uses the frame as referrer
     server.close()
   }
 })
+
+test('SVG and image map links keep their destinations and policies across direct Peek and Split View', async ({
+  desktop: d,
+}) => {
+  await begin(d)
+  const images =
+    '<section style="position:fixed;left:40px;top:30px;z-index:3"><svg width="163" height="62"><a id="chart" href="/next" rel="noreferrer"><rect id="region" width="160" height="60" fill="navy"/></a></svg><img id="photo" width="132" height="60" usemap="#map" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="><map name="map"><area shape="rect" coords="0,0,132,60" href="/elsewhere"></map></section>'
+  await d.guest(`document.body.insertAdjacentHTML('afterbegin',${JSON.stringify(images)});void 0`)
+  await d.guestClick('#region', ['shift'])
+  await expect(d.page.locator('.page-frame.visible.peek')).toBeVisible()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.referrer,window.opener===null]')).toEqual(['', true])
+  await d.guestKey('Escape')
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#photo', ['alt'])
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(2)
+  expect(await d.guest('document.referrer')).toBe(d.url)
+})
