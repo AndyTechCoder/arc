@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import type { Preferences } from '../../shared/types'
 import { patchWorkspace, useUI } from '../store'
@@ -89,24 +89,60 @@ export function Sheet({
   width?: number
 }) {
   const latest = useRef(close)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  // Capture before the sheet's auto-focus fields are mounted.
+  const opener = useRef(document.activeElement)
   latest.current = close
-  useEffect(() => {
-    const target = document.activeElement
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return
+  useLayoutEffect(() => {
+    const sheet = titleRef.current?.parentElement
+    const root = sheet?.closest('.settings-window')
+    if (!sheet || !root) return
+    const target = opener.current
+    const behind: HTMLElement[] = []
+    for (let child = sheet.parentElement; child && child !== root; child = child.parentElement) {
+      const parent: HTMLElement | null = child.parentElement
+      if (!parent) break
+      for (const node of parent.children) {
+        if (node instanceof HTMLElement && node !== child && !node.inert) {
+          node.inert = true
+          behind.push(node)
+        }
+      }
+    }
+    const items = () =>
+      [
+        ...sheet.querySelectorAll<HTMLElement>('button, input, select, textarea, a[href], [tabindex]'),
+      ].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length)
+    if (!sheet.contains(document.activeElement)) items()[0]?.focus({ preventScroll: true })
+    const keys = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return
+      if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const choices = items()
+        const previous = event.shiftKey
+        if (
+          !sheet.contains(document.activeElement) ||
+          document.activeElement === choices.at(previous ? 0 : -1)
+        ) {
+          event.preventDefault()
+          choices.at(previous ? -1 : 0)?.focus()
+        }
+        return
+      }
+      if (event.key !== 'Escape') return
       event.stopPropagation()
       event.preventDefault()
       latest.current()
     }
-    window.addEventListener('keydown', escape, true)
+    window.addEventListener('keydown', keys, true)
     return () => {
-      window.removeEventListener('keydown', escape, true)
-      if (target instanceof HTMLElement && target.isConnected) target.focus()
+      window.removeEventListener('keydown', keys, true)
+      for (const node of behind) node.inert = false
+      if (target instanceof HTMLElement && target.isConnected) target.focus({ preventScroll: true })
     }
   }, [])
   return (
     <Modal label={title} close={close} className={'pref-sheet ' + className} style={{ width }}>
-      <h2>{title}</h2>
+      <h2 ref={titleRef}>{title}</h2>
       {children}
     </Modal>
   )

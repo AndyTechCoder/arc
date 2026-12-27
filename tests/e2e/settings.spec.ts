@@ -1094,3 +1094,61 @@ test('the shortcut recorder shows every modifier and the final character of a lo
   for (const key of result) expect(key).toMatchObject({ inside: true, glyph: true, clipped: false })
   expect(await record.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
+
+test('Air Traffic Control keeps keyboard focus and the whole new route in view between fixed controls', async ({
+  desktop: d,
+}, info) => {
+  const page = await open(d)
+  await page.getByRole('tab', { name: 'Links' }).click()
+  const trigger = page.getByRole('button', { name: 'Air Traffic Control…' })
+  await trigger.click()
+  const sheet = page.getByRole('dialog', { name: 'Air Traffic Control' })
+  await expect(sheet).toBeVisible()
+  await page.mouse.move(22, 500)
+  await sheet.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+  const frame = (await sheet.boundingBox())!
+  expect(frame).toMatchObject({ width: 508, height: 500 })
+  const add = sheet.getByRole('button', { name: 'New Route' })
+  const rows = sheet.locator('.route-row')
+  const field = sheet.getByLabel('Route pattern')
+  const target = sheet.getByLabel('Open in', { exact: true })
+  const fallback = sheet.getByLabel('Default destination')
+  await expect(field.first()).toHaveValue('meet.google.com')
+  const box = async (el: typeof sheet) => {
+    const b = (await el.boundingBox())!
+    return [b.x - frame.x, b.y - frame.y, b.width, b.height]
+  }
+  expect(await box(add)).toEqual([306, 32.5, 122, 28])
+  expect(await box(sheet.locator('.route-list'))).toEqual([24, 83.5, 460, 327])
+  expect(await box(field.first())).toEqual([230, 108.5, 210, 24])
+  expect(await box(target.first())).toEqual([207.5, 136.5, 165, 24])
+  expect(await box(fallback)).toEqual([164.5, 434, 165, 24])
+  await expect(add).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(fallback).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(add).toBeFocused()
+  await add.evaluate((el) => (el as HTMLButtonElement).blur())
+  await sheet.screenshot({ path: info.outputPath('air-traffic-day.png') })
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(sheet).toHaveCSS('background-color', 'rgb(22, 28, 47)')
+  await sheet.screenshot({ path: info.outputPath('air-traffic-night.png') })
+  for (let i = 1; i <= 7; i++) {
+    await add.click()
+    await expect(field.last()).toBeFocused()
+    await expect(target.last()).toBeInViewport({ ratio: 1 })
+    await expect(field.last()).toBeInViewport({ ratio: 1 })
+    await expect(target.last()).toHaveValue('current')
+    await field.last().fill('map-' + i + '.test')
+  }
+  expect(await box(fallback)).toEqual([164.5, 434, 165, 24])
+  await rows.last().getByRole('button', { name: 'Move route up' }).click()
+  await expect(field.nth(6)).toHaveValue('map-7.test')
+  await expect(field.nth(7)).toHaveValue('map-6.test')
+  await page.keyboard.press('Escape')
+  await expect(sheet).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  expect((await d.snapshot()).settings.routes.at(-2)?.pattern).toBe('map-7.test')
+})
