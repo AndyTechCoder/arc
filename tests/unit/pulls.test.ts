@@ -11,6 +11,7 @@ import {
 } from '../../src/shared/workspace'
 import {
   arcPullFilters,
+  toggleFeedFilter,
   feedKey,
   filterRepository,
   repositoryChoices,
@@ -363,4 +364,21 @@ test('Live Folder filter choices are independent and team queries require a vali
     assert.equal(validFeed({ ...feed, team, teamReviews: true }), false)
   assert.equal(feedKey(feed), feedKey({ ...feed, teamReviews: true }))
   assert.notEqual(feedKey(feed), feedKey({ ...feed, teamReviews: false }))
+})
+
+test('native filters leave at least one source and preserve existing team scopes', () => {
+  const legacy = { ...feed }
+  const reviews = toggleFeedFilter(legacy, 'reviews')
+  assert.ok(reviews && reviews !== 'team')
+  assert.equal(reviews.reviews, false)
+  assert.equal(reviews.teamReviews, true)
+  assert.equal(searches(reviews).length, 2)
+  const team = toggleFeedFilter(reviews, 'authors')
+  assert.ok(team && team !== 'team')
+  assert.equal(searches(team).length, 1)
+  assert.equal(toggleFeedFilter(team, 'teamReviews'), undefined)
+  assert.equal(toggleFeedFilter(team, 'unknown'), undefined)
+  assert.equal(toggleFeedFilter({ ...feed, team: undefined }, 'teamReviews'), 'team')
+  assert.equal(toggleFeedFilter({ ...feed, team: undefined, authors: false }, 'reviews'), undefined)
+  assert.deepEqual(legacy, feed)
 })

@@ -201,6 +201,7 @@ export interface ExtensionInfo {
   options?: string
 }
 export interface NativeMenuItem {
+  icon?: 'pullRequest'
   id?: string
   label?: string
   key?: string

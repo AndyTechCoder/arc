@@ -1,4 +1,4 @@
-import { repositoryChoices } from './pulls'
+import { repositoryChoices, toggleFeedFilter, wantsTeamReviews } from './pulls'
 import { badgeSite } from './favoriteBadge'
 import { textIcon } from './symbols'
 import type { NativeMenuItem as Entry } from './bridge'
@@ -30,6 +30,7 @@ export interface SidebarMenuOptions {
   playing: Set<ID>
   loaded?: boolean
   option?: boolean
+  pullStatus?: { label: string; loading: boolean }
   mainSpaces?: Pick<Space, 'id' | 'name' | 'icon'>[]
 }
 
@@ -173,15 +174,35 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
           ]),
         ]
       : []
+    const feed = item.github
+    const switches = feed
+      ? (['authors', 'reviews', 'teamReviews'] as const).map((field, index) => ({
+          id: 'github-filter:' + field,
+          label: ['Created by Me', 'Review Requests', 'Team Review Requests'][index],
+          checked: field === 'teamReviews' ? wantsTeamReviews(feed) : feed[field],
+          disabled: !toggleFeedFilter(feed, field),
+        }))
+      : []
+    const status = options.pullStatus
     return [
-      ...(item.github
+      ...(feed
         ? [
-            ...filters,
-            ...(item.hiddenPulls?.length
-              ? [action('repo:restore-pulls', 'Show Hidden Pull Requests')]
-              : []),
-            action('refreshPulls', 'Refresh Pull Requests'),
-            action('liveSettings', 'Edit Live Folder…'),
+            {
+              ...sub('Pull Requests', [
+                action('refreshPulls', 'Refresh', status?.loading),
+                { label: status?.label ?? 'Initializing...', disabled: true },
+                divider,
+                ...(filters.length ? filters : [sub('Repositories', [])]),
+                ...(item.hiddenPulls?.length
+                  ? [action('repo:restore-pulls', 'Show Hidden Pull Requests')]
+                  : []),
+                divider,
+                ...switches,
+                divider,
+                action('liveSettings', 'Edit Live Folder…'),
+              ]),
+              icon: 'pullRequest' as const,
+            },
             divider,
           ]
         : item.pendingGitHub

@@ -508,6 +508,16 @@ export function nativeMenu(ctx: WindowContext, items: NativeMenuItem[], point?: 
   return utilityMenu(ctx.window, items, point)
 }
 
+function menuSymbol(item: NativeMenuItem) {
+  if (item.icon !== 'pullRequest' || !appKit?.symbolImage) return
+  const png = appKit.symbolImage('arrow.triangle.branch', 13, 1, 2)
+  if (!png) return
+  const icon = nativeImage.createFromBuffer(png, { scaleFactor: 2 })
+  if (icon.isEmpty()) return
+  icon.setTemplateImage(true)
+  return icon
+}
+
 export function utilityMenu(window: Electron.BaseWindow, items: NativeMenuItem[], point?: MenuPosition) {
   return new Promise<string | null>((resolve) => {
     const convert = (item: NativeMenuItem): MenuEntry => {
@@ -517,6 +527,7 @@ export function utilityMenu(window: Electron.BaseWindow, items: NativeMenuItem[]
       }
       return {
         label: item.label.replace(/&/g, '&&'),
+        icon: menuSymbol(item),
         type: item.submenu ? 'submenu' : item.checked === undefined ? 'normal' : 'checkbox',
         checked: item.checked,
         submenu: item.submenu?.map(convert),

@@ -1121,6 +1121,12 @@
     opacity 100ms ease-out,
     background-color 100ms ease-out;
 }
+.row-action.live-warning {
+  width: 26px;
+  height: 26px;
+  margin-right: -3px;
+  opacity: 0.86;
+}
 .row-close:hover,
 .row-action:hover {
   background: rgb(var(--rgb) / 0.09);

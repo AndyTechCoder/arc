@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { GitPullRequest, RefreshCw } from 'lucide-react'
 import type { GitHubFeed, ID } from '../../shared/types'
 import { makeFolder, locate } from '../../shared/workspace'
@@ -22,6 +22,22 @@ import { lastFetch } from '../sidebar/lastFetch'
 
 type FetchState = { key: string; loading: boolean; fetched?: number; failed?: boolean }
 const states = new Map<ID, FetchState>()
+// Fetch state is window-local. Notify live rows without writing transient
+// errors into the user's persisted workspace or undo history.
+const changes = new EventTarget()
+function observe(callback: () => void) {
+  changes.addEventListener('change', callback)
+  return () => changes.removeEventListener('change', callback)
+}
+function notifyStatus() {
+  changes.dispatchEvent(new Event('change'))
+}
+export function usePullFailure(id: ID) {
+  return useSyncExternalStore(observe, () => {
+    const state = states.get(id)
+    return state?.failed === true && state.key === liveTarget(id)?.key
+  })
+}
 
 function liveTarget(id: ID, s = get()) {
   const item = s.data.items[id]
@@ -35,9 +51,9 @@ function liveTarget(id: ID, s = get()) {
 
 export function pullStatus(id: ID) {
   const state = states.get(id)
-  if (!state || state.key !== liveTarget(id)?.key) return { label: lastFetch(), loading: false }
+  if (!state || state.key !== liveTarget(id)?.key) return { label: 'Initializing...', loading: false }
   return {
-    label: state.loading ? 'Updating…' : lastFetch(state.fetched, state.failed),
+    label: state.loading ? 'Updating…' : lastFetch(state.fetched, state.failed, 'pulls'),
     loading: state.loading,
   }
 }
@@ -49,6 +65,7 @@ export async function refreshPulls(id: ID, manual = false) {
   if (prior?.key === target.key && prior.loading) return
   const status: FetchState = { key: target.key, loading: true }
   states.set(id, status)
+  notifyStatus()
   const current = () => states.get(id) === status && liveTarget(id)?.key === target.key
   try {
     const { pulls, error, fetched } = await request('pulls', { id, refresh: manual })
@@ -82,6 +99,7 @@ export async function refreshPulls(id: ID, manual = false) {
   } finally {
     status.loading = false
     if (states.get(id) === status && !current()) states.delete(id)
+    notifyStatus()
   }
 }
 
@@ -107,7 +125,7 @@ export function useLiveFolders() {
   }, [enabled])
 }
 
-export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
+export function GitHubFolder({ spaceId, id, setupTeam }: { spaceId: ID; id?: ID; setupTeam?: true }) {
   const s = useUI()
   const space = s.data.spaces.find((v) => v.id === spaceId)
   const found = id ? s.data.items[id] : space && githubFolder(s.data, space)
@@ -137,7 +155,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
   const [authors, setAuthors] = useState(feed?.authors ?? filters?.authors ?? true)
   const [reviews, setReviews] = useState(feed?.reviews ?? filters?.reviews ?? true)
   const [teamReviews, setTeamReviews] = useState(
-    feed ? wantsTeamReviews(feed) : (filters?.teamReviews ?? false),
+    setupTeam || (feed ? wantsTeamReviews(feed) : (filters?.teamReviews ?? false)),
   )
   const config: GitHubFeed = {
     login: login.trim().replace(/^@/, ''),
@@ -221,7 +239,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
           GitHub username
           <input
             className="field"
-            autoFocus
+            autoFocus={!setupTeam}
             spellCheck={false}
             maxLength={40}
             autoComplete="off"
@@ -242,8 +260,8 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
           />
         </label>
         <label className="feed-switch">
-          <input type="checkbox" checked={authors} onChange={(e) => setAuthors(e.target.checked)} /> Pull
-          Requests I Opened
+          <input type="checkbox" checked={authors} onChange={(e) => setAuthors(e.target.checked)} />{' '}
+          Created by Me
         </label>
         <label className="feed-switch">
           <input type="checkbox" checked={reviews} onChange={(e) => setReviews(e.target.checked)} />{' '}
@@ -264,6 +282,7 @@ export function GitHubFolder({ spaceId, id }: { spaceId: ID; id?: ID }) {
               className="field"
               spellCheck={false}
               placeholder="organization/team"
+              autoFocus={setupTeam}
               maxLength={140}
               value={team}
               onChange={(e) => setTeam(e.target.value)}

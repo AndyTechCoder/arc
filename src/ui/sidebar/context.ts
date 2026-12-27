@@ -1,5 +1,5 @@
 import { chooseCalendar, liveMenu } from './liveCalendar'
-import { feedKey, filterRepository } from '../../shared/pulls'
+import { feedKey, filterRepository, toggleFeedFilter } from '../../shared/pulls'
 import { badgeSite, setBadging } from '../../shared/favoriteBadge'
 import { pullStatus, refreshPulls } from '../spaces/GitHubFolder'
 import { insertDroppedTabs, pastedLinks } from '../../shared/droppedTabs'
@@ -108,17 +108,13 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     option,
     playing,
     mainSpaces,
+    pullStatus:
+      ids.length === 1 && selected.kind === 'folder' && selected.github ? pullStatus(id) : undefined,
     loaded,
   })
   if (!entries.length) return
-  if (ids.length === 1) {
-    if (selected.kind === 'folder' && selected.github) {
-      const status = pullStatus(id)
-      const refresh = entries.find((item) => item.id === 'refreshPulls')
-      if (refresh) refresh.disabled = status.loading
-      entries.unshift({ label: status.label, disabled: true })
-    } else entries.unshift(...liveMenu(id))
-  }
+  if (ids.length === 1 && !(selected.kind === 'folder' && selected.github))
+    entries.unshift(...liveMenu(id))
   // Opening a native menu suspends focus. A different window can edit
   // this Space while it is open, so re-check the selection on return.
   const result = await request('menu', { items: entries })
@@ -133,6 +129,31 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     (key) => tabById(state.data, key)?.pages ?? [],
   )
   const folder = selected.kind === 'folder'
+  if (result.startsWith('github-filter:') && selected.kind === 'folder' && selected.github) {
+    const expected = feedKey(selected.github)
+    const owner = state.data.items[id]
+    if (
+      owner?.kind !== 'folder' ||
+      !owner.github ||
+      feedKey(owner.github) !== expected ||
+      current(state).space.profileId !== space.profileId
+    )
+      return
+    const next = toggleFeedFilter(owner.github, result.slice('github-filter:'.length))
+    if (!next) return
+    if (next === 'team') {
+      present({ kind: 'github', spaceId, id, setupTeam: true })
+      return
+    }
+    organize('Filter Pull Requests', (d) => {
+      const group = d.data.items[id]
+      if (group?.kind !== 'folder' || !group.github || feedKey(group.github) !== expected) return
+      group.github = next
+      delete group.filteredPulls
+    })
+    await refreshPulls(id, true)
+    return
+  }
   if (result.startsWith('repo:') && selected.kind === 'folder' && selected.github) {
     const expected = feedKey(selected.github)
     organize(

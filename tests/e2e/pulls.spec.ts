@@ -81,8 +81,11 @@ async function liveFolder(d: Desktop, capture?: string) {
   if (capture) await d.snap(capture)
   await save.click()
   const folder = p.locator('.side-row.folder').filter({ hasText: 'Pull Requests' })
-  const rows = p.locator('.side-row.pull-row')
+  const rows = p.locator('.side-row.pull-item')
   await expect(rows).toHaveCount(2)
+  await expect(p.locator('.side-row.pull-row')).toHaveCount(1)
+  await expect(p.locator('.side-row.pull-row small')).toHaveText('james')
+  await expect(rows.filter({ hasText: 'ada' })).toHaveCount(0)
   return { p, rows, folder, panel, calls }
 }
 
@@ -157,7 +160,7 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await panel.getByRole('button', { name: 'Restore Live Folder' }).click()
   await expect(rows).toHaveCount(2)
   expect((await d.snapshot()).spaces[0].previousGitHub).toBeUndefined()
-  await pick(d, folder, ['Edit Live Folder…'])
+  await pick(d, folder, ['Pull Requests', 'Edit Live Folder…'])
   await panel.getByText('Stop updates and keep tabs').click()
   await expect(rows).toHaveCount(0)
   await expect(p.locator('.side-row').filter({ hasText: 'New hotel guide' })).toHaveCount(1)
@@ -237,7 +240,7 @@ test('disconnecting a Live Folder while its preview loads cancels the remaining 
   }, id)
   await p.mouse.move(75, 553)
   await expect(p.getByRole('dialog', { name: 'Pull request' })).toHaveCount(0)
-  await pick(d, folder, ['Edit Live Folder…'])
+  await pick(d, folder, ['Pull Requests', 'Edit Live Folder…'])
   await p.getByText('Stop updates and keep tabs').click()
   await expect(rows).toHaveCount(0)
   await expect
@@ -265,7 +268,7 @@ test('changing a Live Folder stops unfinished searches for the previous team', a
       return response
     }
   })
-  await pick(d, folder, ['Edit Live Folder…'])
+  await pick(d, folder, ['Pull Requests', 'Edit Live Folder…'])
   await panel.getByRole('checkbox', { name: 'Team Review Requests' }).check()
   await expect(panel.getByRole('button', { name: 'Save' })).toBeDisabled()
   await panel.getByPlaceholder('organization/team').fill('Rome-Travel/maps')
@@ -276,7 +279,7 @@ test('changing a Live Folder stops unfinished searches for the previous team', a
   await p.evaluate((id) => {
     Reflect.set(window, 'queuedSearch', window.arc.request('pulls', { id }))
   }, id)
-  await pick(d, folder, ['Edit Live Folder…'])
+  await pick(d, folder, ['Pull Requests', 'Edit Live Folder…'])
   await panel.getByText('Stop updates and keep tabs').click()
   await expect(rows).toHaveCount(0)
   await expect
@@ -308,18 +311,18 @@ test('the repository menu filters and restores live rows offline without changin
     if (row?.kind !== 'folder') throw Error('Missing Live Folder')
     return row
   }
-  await pick(d, folder, ['Repositories', 'rome-travel/maps'])
+  await pick(d, folder, ['Pull Requests', 'Repositories', 'rome-travel/maps'])
   await expect(rows).toHaveCount(0)
   expect((await read()).hiddenRepositories).toEqual(['rome-travel/maps'])
   expect((await read()).filteredPulls).toHaveLength(2)
   expect(await calls()).toEqual(before)
-  await pick(d, folder, ['Repositories', 'Show All Repositories'])
+  await pick(d, folder, ['Pull Requests', 'Repositories', 'Show All Repositories'])
   await expect(rows).toHaveCount(2)
   expect(await rows.allTextContents()).toEqual(ordered)
   expect((await read()).hiddenRepositories).toBeUndefined()
   expect((await read()).filteredPulls).toBeUndefined()
   expect(await calls()).toEqual(before)
-  await pick(d, folder, ['Repositories', 'rome-travel/maps'])
+  await pick(d, folder, ['Pull Requests', 'Repositories', 'rome-travel/maps'])
   await expect(rows).toHaveCount(0)
   await p.mouse.move(655, 300)
   // Replace the public API before the focused window's initial refresh
@@ -333,8 +336,8 @@ test('the repository menu filters and restores live rows offline without changin
   const live = d.page.locator('.side-row.folder').filter({ hasText: 'Pull Requests' })
   await expect(live).toBeVisible()
   expect((await read()).hiddenRepositories).toEqual(['rome-travel/maps'])
-  await pick(d, live, ['Repositories', 'rome-travel/maps'])
-  await expect(d.page.locator('.side-row.pull-row')).toHaveCount(2)
+  await pick(d, live, ['Pull Requests', 'Repositories', 'rome-travel/maps'])
+  await expect(d.page.locator('.side-row.pull-item')).toHaveCount(2)
   expect((await d.snapshot()).archive).toEqual(data.archive)
   expect((await read()).github).toEqual(group.github)
 })
@@ -349,12 +352,10 @@ test('the Live Folder menu shows the fetch time and a failed refresh keeps the l
       const original = Menu.prototype.popup
       Menu.prototype.popup = function (options) {
         Menu.prototype.popup = original
-        const update = this.items.find((item) => item.label === 'Refresh Pull Requests')
-        Reflect.set(Menu, 'observedPullStatus', [
-          this.items[0].label,
-          this.items[0].enabled,
-          update?.enabled,
-        ])
+        const group = this.items.find((item) => item.label === 'Pull Requests')
+        const items = group?.submenu?.items
+        const update = items?.find((item) => item.label === 'Refresh')
+        Reflect.set(Menu, 'observedPullStatus', [items?.[1].label, items?.[1].enabled, update?.enabled])
         options?.callback?.()
       }
     })
@@ -363,7 +364,7 @@ test('the Live Folder menu shows the fetch time and a failed refresh keeps the l
     await expect.poll(read).toBeTruthy()
     return read()
   }
-  expect(await status()).toEqual(['Last fetch: Just now', false, true])
+  expect(await status()).toEqual(['Last fetched just now', false, true])
   const displayed = await rows.allTextContents()
   await d.app.evaluate(({ net }) => {
     net.fetch = async () => {
@@ -371,7 +372,7 @@ test('the Live Folder menu shows the fetch time and a failed refresh keeps the l
       return new Response('Unavailable', { status: 503 })
     }
   })
-  await pick(d, folder, ['Edit Live Folder…'])
+  await pick(d, folder, ['Pull Requests', 'Edit Live Folder…'])
   await panel.getByPlaceholder('owner/repository').fill('')
   await panel.getByRole('button', { name: 'Save' }).click()
   await expect
@@ -382,4 +383,42 @@ test('the Live Folder menu shows the fetch time and a failed refresh keeps the l
   await expect(p.locator('.toast')).toContainText('The last list has been kept')
   expect(await status()).toEqual(['Failed to update', false, true])
   expect(await rows.allTextContents()).toEqual(displayed)
+  const retry = folder.getByRole('button', { name: 'Retry GitHub update' })
+  await p.mouse.move(580, 450)
+  await expect(retry).toBeVisible()
+  expect(await retry.boundingBox()).toMatchObject({ width: 26, height: 26 })
+  await retry.hover()
+  await expect(retry).toBeVisible()
+  await d.app.evaluate(({ net }) => {
+    net.fetch = async () =>
+      new Response('{"items":[]}', { headers: { 'Content-Type': 'application/json' } })
+  })
+  await retry.click()
+  await expect(retry).toHaveCount(0)
+  await expect(rows).toHaveCount(0)
+  expect(await status()).toEqual(['Last fetched just now', false, true])
+})
+
+test('native Pull Requests filters refresh only selected searches and wait for team setup', async ({
+  desktop: d,
+}) => {
+  const { folder, rows, panel, calls } = await liveFolder(d)
+  const initial = await calls()
+  await pick(d, folder, ['Pull Requests', 'Team Review Requests'])
+  await expect(panel.getByRole('checkbox', { name: 'Team Review Requests' })).toBeChecked()
+  await expect(panel.getByPlaceholder('organization/team')).toBeFocused()
+  expect(await calls()).toEqual(initial)
+  await panel.getByRole('button', { name: 'Cancel' }).click()
+  await pick(d, folder, ['Pull Requests', 'Created by Me'])
+  await expect(rows).toHaveCount(1)
+  await expect(rows).toContainText('james')
+  await expect.poll(calls).toHaveLength(3)
+  await pick(d, folder, ['Pull Requests', 'Created by Me'])
+  await expect(rows).toHaveCount(2)
+  // Returning to the original two filters reuses the recent good list.
+  expect(await calls()).toHaveLength(3)
+  await pick(d, folder, ['Pull Requests', 'Review Requests'])
+  await expect(rows).toHaveCount(1)
+  await expect(rows.locator('small')).toHaveCount(0)
+  await expect.poll(calls).toHaveLength(4)
 })

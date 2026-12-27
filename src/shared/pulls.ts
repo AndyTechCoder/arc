@@ -21,6 +21,19 @@ export function wantsTeamReviews(feed: GitHubFeed) {
   // Folders created before separate team controls followed the review switch.
   return feed.teamReviews ?? (feed.reviews && !!feed.team)
 }
+// Choose one category at a time from the native folder menu. Never
+// silently stop a feed or invent a team when no slug has been entered.
+export function toggleFeedFilter(feed: GitHubFeed, choice: string): GitHubFeed | 'team' | undefined {
+  const next = { ...feed, teamReviews: wantsTeamReviews(feed) }
+  if (choice === 'authors' || choice === 'reviews') next[choice] = !next[choice]
+  else if (choice === 'teamReviews') {
+    if (!next.teamReviews && !next.team) return 'team'
+    next.teamReviews = !next.teamReviews
+    if (!next.teamReviews) delete next.team
+  } else return
+  return validFeed(next) ? next : undefined
+}
+
 export function validFeed(feed: GitHubFeed) {
   return (
     !!feed &&
@@ -95,6 +108,12 @@ export function sidebarPull(data: Workspace, tab: Tab | undefined, profileId: ID
   )
     return
   return pull
+}
+
+export function showPullAuthor(data: Workspace, pull: NonNullable<ReturnType<typeof sidebarPull>>) {
+  if ('folderId' in pull) return !pull.mine
+  const folder = data.items[pull.managedBy]
+  return folder?.kind === 'folder' && folder.github?.login.toLowerCase() !== pull.author.toLowerCase()
 }
 
 const text = (v: unknown) =>
