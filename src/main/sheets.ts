@@ -17,7 +17,7 @@ import { send, type WindowContext } from './windows'
 
 type Decision = { choice: SheetChoice; value?: string; silence?: boolean }
 interface Pending {
-  sheet: SheetRequest
+  sheet: SheetRequest | { kind: 'httpAuth'; id: string; pageId: string }
   shown?: number
   guest?: WebContents
   native?: boolean
@@ -25,6 +25,35 @@ interface Pending {
 }
 const pending = new WeakMap<WindowContext, Pending>()
 const selected = new WeakMap<WebContents, boolean>()
+
+// A browser-owned sign-in sheet participates in the same focus and Escape
+// rules, but never accepts a renderer's sheetAnswer or sends it field data.
+export function claimSignIn(ctx: WindowContext, guest: WebContents, pageId: string, cancel: () => void) {
+  if (
+    !ctx.ready ||
+    ctx.shieldPages ||
+    pending.has(ctx) ||
+    // A fast local server may answer before the first layout IPC.
+    // The active page ID is already known when its guest is reserved.
+    selected.get(guest) === false ||
+    ctx.state.activePageId !== pageId ||
+    ctx.window.isDestroyed() ||
+    !ctx.window.isFocused() ||
+    !ctx.window.isVisible() ||
+    ctx.window.webContents.isCrashed() ||
+    guest.isDestroyed() ||
+    hostOfGuest(guest) !== ctx.window.webContents
+  )
+    return
+  const sheet = { kind: 'httpAuth' as const, id: uid(), pageId }
+  pending.set(ctx, { sheet, guest, native: true, finish: cancel })
+  return {
+    id: sheet.id,
+    release() {
+      if (pending.get(ctx)?.sheet === sheet) pending.delete(ctx)
+    },
+  }
+}
 
 export function checkSheetOwner(ctx: WindowContext) {
   const operation = pending.get(ctx)
@@ -55,7 +84,7 @@ export function answerSheet(
   { id, choice, value, silence }: Requests['sheetAnswer'][0],
 ) {
   const op = pending.get(ctx)
-  if (!op || op.native || op.sheet.id !== id) return false
+  if (!op || op.native || op.sheet.kind === 'httpAuth' || op.sheet.id !== id) return false
   if (choice === 'shown') {
     op.shown ??= performance.now()
     return true

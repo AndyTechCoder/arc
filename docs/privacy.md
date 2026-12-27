@@ -168,6 +168,14 @@ If the server does not accept a secure connection, **Continue to site** can send
 
 When the main switch is off, the second switch can apply warnings only in newly opened Incognito windows. The Arc switch copies supported HTTPS preferences. Previous decisions to visit HTTP sites stay behind.
 
+## Browser sign-in sheets
+
+An HTTPS site or a loopback server can request HTTP Basic or Digest authentication when you navigate to it. Check the full origin, including any nonstandard port. The sheet shows the actual destination after redirects. A proxy, embedded frame, image, background tab or remote plain HTTP page cannot open it. Press Escape to cancel.
+
+On Mac, the username and password fields belong to an AppKit sheet. Other systems use an isolated local window with networking disabled. Only **Sign In** or Return submits the fields to Chromium. Changing documents or locking the computer cancels the request. The browser does not save these fields in Password Manager, the sidebar, Sync or an import receipt. A password imported from an Arc CSV for a website form will not automatically fill a browser sign-in sheet.
+
+Chromium can reuse a successful HTTP sign-in during the current Profile session. To end these sign-ins, clear cookies and site data for the **whole Profile** or quit the browser. Deleting one site's cookies alone can leave HTTP authentication active.
+
 ## Do Not Track
 
 In **More Settings → Privacy and security**, confirm **Send a "Do Not Track" request with your browsing traffic** to send `DNT: 1` on HTTP and HTTPS requests from that Profile. New Incognito windows inherit the choice. Switching it off stops sending the header on the next request, including requests from pages that are already open.
