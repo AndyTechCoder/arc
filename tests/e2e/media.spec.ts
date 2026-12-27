@@ -886,6 +886,39 @@ if (process.platform === 'darwin') {
         },
       ])
     })
+    // Inspect the native video before the transparent controller even
+    // starts to load. A final check alone misses a jump across the screen.
+    await d.app.evaluate(({ app, screen }, path) => {
+      const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+      app.once('browser-window-created', (_event, overlay) => {
+        const windows = JSON.parse(fixture.videoFrames()) as Array<{
+          kind: string
+          level: number
+          parent: number
+          x: number
+          y: number
+          width: number
+          height: number
+        }>
+        const video = windows.find(
+          (w) => w.level === 3 && !w.parent && w.kind.includes('NativeWidgetMac'),
+        )
+        if (!video) return
+        const { x, y, width, height } = video
+        const started = performance.now()
+        Object.assign(overlay, {
+          initialVideoFrame: {
+            x,
+            y: screen.getPrimaryDisplay().bounds.height - y - height,
+            width,
+            height,
+          },
+        })
+        overlay.once('ready-to-show', () => {
+          Object.assign(overlay, { loadTime: Math.round(performance.now() - started) })
+        })
+      })
+    }, buildFixture(d))
     await start(d)
     await expect.poll(() => inPicture(d)).toBe(true)
     const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
@@ -895,15 +928,15 @@ if (process.platform === 'darwin') {
     const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
     const holder = await d.app.browserWindow(overlay)
     const height = Math.round((360 * 166) / 300)
+    const target = { x: area.x + 10, y: area.y + area.height - 10 - height, width: 360, height }
     try {
-      await expect
-        .poll(() => holder.evaluate((win) => win.getBounds()))
-        .toEqual({
-          x: area.x + 10,
-          y: area.y + area.height - 10 - height,
-          width: 360,
-          height,
-        })
+      await expect.poll(() => holder.evaluate((win) => win.getBounds())).toEqual(target)
+      const before = await holder.evaluate((win) => ({
+        frame: Reflect.get(win, 'initialVideoFrame'),
+        ms: Reflect.get(win, 'loadTime'),
+      }))
+      console.log('Video frame before controls and load time', before)
+      expect(before.frame).toEqual(target)
     } finally {
       await holder.dispose()
     }
