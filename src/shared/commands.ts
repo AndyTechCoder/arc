@@ -197,8 +197,11 @@ const providers: Record<keyof typeof documentURLs, string> = {
   'Word Doc': 'new microsoft word document',
   'Notion Page': 'new notion document',
 }
+const hideOthers = action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H')
 export const commandBarActions = [
   ...COMMANDS,
+  hideOthers,
+  action('privacy', 'Privacy Policy'),
   ...Object.entries(providers).map(([name, aliases]) =>
     action('create:' + name, 'New ' + name, undefined, aliases),
   ),
@@ -264,7 +267,7 @@ export const shortcutActions = [
   action('escape', 'Exit', 'Mod+Escape'),
   action('minimize', 'Minimize Window', 'Mod+M'),
   action('hideArc', 'Hide Arc', 'Mod+H'),
-  action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H'),
+  hideOthers,
   action('pasteMatch', 'Paste and Match Style', 'Mod+Shift+V'),
   action('findReplace', 'Find and Replace', 'Mod+Alt+F'),
   ...numbered('index', 'Go to Sidebar Item', 'Mod'),

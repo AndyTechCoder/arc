@@ -41,7 +41,8 @@ test('search scopes, completion ranges, Escape restoration, calculator, action o
   await expect(field).toHaveValue('')
   await field.press('Tab')
   await expect(p.locator('.scope')).toHaveText('Actions')
-  await expect(row).toContainText('Archive Tab')
+  // Getting Started is a pin. Closing it leaves its sidebar entry in place.
+  await expect(row).toContainText('Close Tab')
   await field.fill('spl')
   await expect(row).toContainText('Add Split View')
   await expect(p.locator('.result-main strong').first()).toHaveText('Add Split View')

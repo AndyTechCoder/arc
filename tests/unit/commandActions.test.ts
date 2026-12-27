@@ -7,7 +7,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 function actions() {
   const data = createWorkspace()
   const space = data.spaces[0]
-  const run = (input: string, actionsOnly = true) =>
+  const run = (input: string, actionsOnly = true, mac = false) =>
     matches({
       data,
       space,
@@ -15,6 +15,7 @@ function actions() {
       mode: 'new',
       input,
       actionsOnly,
+      mac,
       history: [],
       recent: [],
       suggestions: [],
@@ -105,4 +106,21 @@ test('alternate menu names reach only available actions and keep ordinary one-wo
   assert.ok(list.length > 70)
   for (const id of ['nextTab', 'closeWindow', 'editSpace', 'contact', 'newEasel'])
     assert.ok(list.includes('action:' + id), id)
+})
+
+test('the Actions scope describes a saved tab as closing, distinguishes Settings, and gates Hide Other Windows by platform', () => {
+  const { data, space, run } = actions()
+  openTab(data, 'https://docs.example/', { spaceId: space.id, zone: 'pinned' })
+  const commands = (mac = false) => new Map(run('', true, mac).map((row) => [resultKey(row), row.title]))
+  assert.equal(commands().get('action:close'), 'Close Tab')
+  assert.equal(commands().get('action:resetSpace'), 'Reset all tabs in this Space')
+  assert.equal(commands().get('action:settings'), 'Settings')
+  assert.equal(resultKey(run('Preferences')[0]), 'action:settings')
+  assert.equal(resultKey(run('privacy policy')[0]), 'action:privacy')
+  assert.equal(commands().get('action:hideOthers'), undefined)
+  assert.equal(commands(true).get('action:hideOthers'), 'Hide Other Windows')
+  assert.equal(resultKey(run('Hide Other Windows', true, true)[0]), 'action:hideOthers')
+  assert.equal(shortcutIndex.get('hideOthers')?.key, 'Mod+Alt+H')
+  openTab(data, 'https://news.example/', { spaceId: space.id, zone: 'today' })
+  assert.equal(commands().get('action:close'), 'Archive Tab')
 })

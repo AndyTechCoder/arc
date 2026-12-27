@@ -2,6 +2,7 @@
 // separate so a query cannot match across the end of one and the start
 // of another. These names do not change titles, shortcuts or availability.
 const phrases: Record<string, string[]> = {
+  settings: ['preferences', 'open preferences', 'open settings'],
   newWindow: ['create window', 'copy window', 'duplicate window'],
   blank: ['create window'],
   incognito: ['create incognito window', 'new private window'],
