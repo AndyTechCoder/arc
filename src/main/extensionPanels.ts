@@ -1,6 +1,7 @@
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
+import { grantActiveTab } from './extensionTabAccess'
 import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
 import { ExtensionPanelView } from './extensionPanelView'
@@ -232,6 +233,8 @@ class Panels {
   }
   action(ctx: WindowContext, id: string, tabId: number, direct = false) {
     if (!direct && !actionEnabled(this.ses, id, tabId)) return true
+    const tab = this.profileWindow(ctx) && this.active(ctx)
+    if (!direct && tab && tab.id === tabId) grantActiveTab(id, tab)
     if (!allowsPanel(this.ses.extensions.getExtension(id))) return false
     const ext = this.available(ctx, id, tabId)
     if (!ext || !(direct || this.behavior(id))) {

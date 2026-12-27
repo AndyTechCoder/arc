@@ -1,5 +1,7 @@
 import type { Extension, Session } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { activeExtensionTab } from './extensionButtons'
+import { grantActiveTab } from './extensionTabAccess'
 import {
   descriptionRuns,
   extensionKeyword,
@@ -211,6 +213,8 @@ export function bindExtensionOmnibox(ses: Session, library: LibraryDB, profileId
             ? flow.text
             : flow.rows.find((row) => row.content === input.content)?.content
         if (!content?.trim()) return false
+        const tab = activeExtensionTab(ses, flow.ctx)
+        if (tab) grantActiveTab(flow.start.id, tab)
         stop(false, true)
         event('onInputEntered', content, input.disposition)
         return true

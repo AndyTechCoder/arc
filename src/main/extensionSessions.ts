@@ -4,7 +4,7 @@ import { uid } from '../shared/workspace'
 import type { ArchiveEntry } from '../shared/types'
 import type { WorkspaceStore } from './storage'
 import { requestTab } from './extensionWindows'
-import { readable, describeExtensionTab } from './extensionTabMethods'
+import { readable, describeExtensionTab } from './extensionTabAccess'
 import {
   addExtensionMethod,
   extensionFocused,

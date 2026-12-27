@@ -157,6 +157,13 @@ test('mail requires consent and an inactive pin, anchors to the tile and keeps t
     await expect(card).toHaveCSS('color-scheme', 'dark')
     await card.evaluate((card) => Promise.allSettled(card.getAnimations().map((a) => a.finished)))
     await d.snap(info.outputPath('mail-empty-dark.png'))
+    // A hosted Mac's window server captures at 1×. Also sample the
+    // renderer at its actual device scale, including the outer stroke.
+    const box = (await card.boundingBox())!
+    await p.screenshot({
+      path: info.outputPath('mail-empty-detail.png'),
+      clip: { x: Math.floor(box.x) - 13, y: Math.floor(box.y) - 13, width: 260, height: 90 },
+    })
     await p.mouse.move(30, 520)
     await expect(card).toHaveCount(0)
   }

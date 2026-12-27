@@ -8,6 +8,7 @@ import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
 import { bindTabMethods } from './extensionTabMethods'
+import { bindWindowQueries, callingWindow } from './extensionWindowQueries'
 import { tabZoom } from './extensionZoom'
 import { setDiscardable, watchRetention } from './extensionRetention'
 import {
@@ -268,6 +269,12 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     // one pointing at another live request, is not a package document.
     for (const method of ['tabs.create', 'windows.create']) {
       handleBrowserRequest(ses, method, async (original, event, raw) => {
+        if (method === 'tabs.create') {
+          const tab = raw as chrome.tabs.CreateProperties | undefined
+          const caller = callingWindow(ses, event)
+          if (caller && (tab?.windowId === undefined || tab.windowId === -2))
+            raw = { ...tab, windowId: caller.id }
+        }
         const details = raw as chrome.windows.CreateData | undefined
         const url = details?.url
         if (!url || validURL(url)) return original(event, raw)
@@ -347,36 +354,16 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         store.lastFocusedWindowId = next?.window.id
       })
     })
-    for (const name of [
-      'windows.get',
-      'windows.getAll',
-      'windows.getLastFocused',
-      'windows.getCurrent',
-    ]) {
-      handleBrowserRequest(ses, name, (original, event, ...args) => {
-        // Window info embeds tab snapshots and position, which may have
-        // changed independently since the last focus/resize notification.
-        store.windowDetailsCache.clear()
-        return original(event, ...args)
-      })
-    }
-    handleBrowserRequest(ses, 'tabs.query', async (original, event, info) => {
-      const query = (info ?? {}) as chrome.tabs.QueryInfo
-      const result = (await original(event, info)) as chrome.tabs.Tab[]
-      return result.filter((tab) => {
-        if (query.index !== undefined && query.index !== tab.index) return false
-        if (query.windowType !== undefined && query.windowType !== 'normal') return false
-        const current = tab.windowId === store.lastFocusedWindowId
-        return (
-          (query.currentWindow === undefined || query.currentWindow === current) &&
-          (query.lastFocusedWindow === undefined || query.lastFocusedWindow === current)
-        )
-      })
-    })
+    bindWindowQueries(ses)
     watchRetention(ses)
     handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
+      const caller = callingWindow(ses, event)
       const tab =
-        typeof first === 'number' ? store.getTabById(first) : store.getActiveTabOfCurrentWindow()
+        typeof first === 'number'
+          ? store.getTabById(first)
+          : caller
+            ? store.getActiveTabFromWindow(caller)
+            : store.getActiveTabOfCurrentWindow()
       if (!tab || tab.isDestroyed()) return
       const props = (typeof first === 'number' ? second : first) as
         chrome.tabs.UpdateProperties | undefined
@@ -419,8 +406,9 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     // The host's default path removes the window from its registry and
     // fires onRemoved before a native close can be confirmed. Leave that
     // to the actual closed event, including when a page vetoes the close.
-    handleBrowserRequest(ses, 'windows.remove', (_original, _event, id = -2) => {
-      const target = id === -2 ? owner() : candidates().find((c) => c.window.id === id)
+    handleBrowserRequest(ses, 'windows.remove', (_original, event, id = -2) => {
+      const windowId = id === -2 ? (callingWindow(ses, event)?.id ?? owner()?.window.id) : id
+      const target = candidates().find((c) => c.window.id === windowId)
       if (target) removeWindow(target.window)
     })
   }

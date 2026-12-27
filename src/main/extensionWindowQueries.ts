@@ -1,0 +1,76 @@
+import type { Session } from 'electron'
+import { extensionHost, handleBrowserRequest, type ExtensionCaller } from './extensionHost'
+
+// Chromium's "current" window is the window that hosts the calling
+// extension tab. A worker or separate settings page has no such tab.
+function callingTab(ses: Session, event: ExtensionCaller) {
+  if (event.type !== 'frame') return
+  const tab = event.sender
+  if (tab.isDestroyed() || tab.session !== ses) return
+  const store = extensionHost(ses)?.ctx?.store
+  return store?.tabs.has(tab) ? tab : undefined
+}
+
+export function callingWindow(ses: Session, event: ExtensionCaller) {
+  const guest = callingTab(ses, event)
+  const win = guest && extensionHost(ses)?.ctx?.store.tabToWindow.get(guest)
+  return win && !win.isDestroyed() ? win : undefined
+}
+
+function windowInfo(win: chrome.windows.Window, query: chrome.windows.QueryOptions) {
+  if (query.windowTypes && !query.windowTypes.includes(win.type ?? 'normal')) return
+  const result = { ...win }
+  if (!query.populate) delete result.tabs
+  return result
+}
+
+export function bindWindowQueries(ses: Session) {
+  const host = extensionHost(ses)?.ctx
+  if (!host) return
+  const { store, router } = host
+  const currentId = (event: ExtensionCaller) =>
+    callingWindow(ses, event)?.id ?? store.lastFocusedWindowId
+  const get = router.handlers.get('windows.get')?.callback
+  for (const name of ['windows.get', 'windows.getAll', 'windows.getLastFocused', 'windows.getCurrent']) {
+    handleBrowserRequest(ses, name, async (original, event, ...args) => {
+      // The active tab, position and focus can all change independently.
+      store.windowDetailsCache.clear()
+      const query = ((name === 'windows.get' ? args[1] : args[0]) ?? {}) as chrome.windows.QueryOptions
+      if (query.windowTypes !== undefined && !Array.isArray(query.windowTypes))
+        throw Error('Expected an array of window types.')
+      if (name === 'windows.getAll') {
+        const list = (await original(event)) as chrome.windows.Window[]
+        return list.flatMap((win) => windowInfo(win, query) ?? [])
+      }
+      const current = name === 'windows.getCurrent' || (name === 'windows.get' && args[0] === -2)
+      const id = current ? currentId(event) : args[0]
+      const win = (await (current && get ? get(event, id) : original(event, ...args))) as
+        chrome.windows.Window | undefined
+      const result = win && win.id !== -1 && windowInfo(win, query)
+      if (!result) throw Error('No matching window in this Profile.')
+      return result
+    })
+  }
+  handleBrowserRequest(ses, 'tabs.getCurrent', (_original, event) => {
+    const tab = callingTab(ses, event)
+    return tab && store.tabDetailsCache.get(tab.id)
+  })
+  handleBrowserRequest(ses, 'tabs.getAllInWindow', (original, event, id = -2) =>
+    original(event, id === -2 ? currentId(event) : id),
+  )
+  handleBrowserRequest(ses, 'tabs.query', async (original, event, info) => {
+    const query = (info ?? {}) as chrome.tabs.QueryInfo
+    const current = currentId(event)
+    const last = store.lastFocusedWindowId
+    const request = query.windowId === -2 ? { ...query, windowId: current } : query
+    const result = (await original(event, request)) as chrome.tabs.Tab[]
+    return result.filter((tab) => {
+      if (query.index !== undefined && query.index !== tab.index) return false
+      if (query.windowType !== undefined && query.windowType !== 'normal') return false
+      return (
+        (query.currentWindow === undefined || query.currentWindow === (tab.windowId === current)) &&
+        (query.lastFocusedWindow === undefined || query.lastFocusedWindow === (tab.windowId === last))
+      )
+    })
+  })
+}

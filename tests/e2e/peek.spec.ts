@@ -2,6 +2,7 @@ import { test, expect, primary } from './browser'
 import { virtualPointer } from './virtualPointer'
 import { virtualDisplay } from './windowCapture'
 import { buildFixture } from './macFixture'
+import { applicationAction } from './nativeMenu'
 
 test('Peek returns to its owner without reloading and expands into the same live page', async ({
   desktop: d,
@@ -731,4 +732,72 @@ test('a floating sidebar over Peek handles the click above its page and its back
   } finally {
     pointer?.({ x: original.x - area.x, y: original.y - area.y })
   }
+})
+
+test('Peek controls lift a point on hover, keep their fill and compress only on press', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await applicationAction(d, 'dark')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const buttons = p.locator('.peek-tools button')
+  await expect(buttons).toHaveCount(3)
+  await p.mouse.move(240, 328)
+  await d.snap(info.outputPath('peek-tools-dark.png'))
+  const boxes = await buttons.evaluateAll((items) =>
+    items.map((item) => {
+      const rect = item.getBoundingClientRect()
+      const style = getComputedStyle(item)
+      return {
+        x: rect.x,
+        y: rect.y,
+        w: rect.width,
+        h: rect.height,
+        fill: style.backgroundColor,
+        ink: style.color,
+        tip: item.dataset.tip,
+      }
+    }),
+  )
+  const first = boxes[0]
+  if (process.env.ARC_DETAIL_SAMPLES) {
+    await p.screenshot({
+      path: info.outputPath('peek-tools-detail.png'),
+      clip: { x: Math.floor(first.x) - 15, y: Math.floor(first.y) - 10, width: 64, height: 140 },
+    })
+  }
+  expect(boxes.map((box) => box.tip)).toEqual(['Close', 'Expand', 'Add To Split'])
+  for (const [i, box] of boxes.entries()) {
+    expect(box).toMatchObject({
+      x: first.x,
+      y: first.y + 43.5 * i,
+      w: 34,
+      h: 33,
+      fill: first.fill,
+      ink: first.ink,
+    })
+  }
+  if (process.platform === 'darwin') {
+    await expect(buttons.locator('[data-system-symbol]')).toHaveCount(3)
+  }
+  const close = buttons.first()
+  await close.hover()
+  await expect
+    .poll(() => close.boundingBox())
+    .toEqual({ x: first.x, y: first.y - 1, width: 34, height: 33 })
+  await expect(close).toHaveCSS('background-color', first.fill)
+  await expect(close).toHaveCSS('color', first.ink)
+  await expect(p.getByRole('tooltip')).toContainText('Close')
+  await p.mouse.down()
+  await expect(close).toHaveCSS('scale', '0.95')
+  await expect(close).toHaveCSS('background-color', first.fill)
+  await p.mouse.move(240, 328)
+  await p.mouse.up()
+  await expect.poll(() => close.boundingBox()).toEqual({ x: first.x, y: first.y, width: 34, height: 33 })
+  await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
 })

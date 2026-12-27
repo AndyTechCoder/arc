@@ -21,8 +21,8 @@ export function extensionFocused(ctx: WindowContext, ses: Session, id: string) {
   return url?.protocol === 'chrome-extension:' && url.hostname === id
 }
 
-type Handler = (event: unknown, ...args: unknown[]) => unknown
-type ExtensionCaller = { extension: Electron.Extension } & (
+type Handler = (event: ExtensionCaller, ...args: unknown[]) => unknown
+export type ExtensionCaller = { extension: Electron.Extension } & (
   | { type: 'frame'; sender: Electron.WebContents }
   | { type: 'service-worker'; sender: Electron.ServiceWorkerMain }
 )

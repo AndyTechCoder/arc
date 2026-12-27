@@ -2510,3 +2510,21 @@ The browser bundle used the same keyframe names in two pairs of stylesheets. Sep
 [Chromium’s API schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json) includes seven font families, three size settings, a system font list and four change events. The [extension host](../src/main/extensionFonts.ts) supports the common script `Zyyy`, which is what Electron can pass to new views. Script-specific requests fail explicitly. The values come from the same validated preferences used in the switch. Newer grants take precedence per field. A separate Profile grant is required even for reads.
 
 [The extension checks](../tests/e2e/extensionFonts.spec.ts) exercise a local Manifest V3 worker and its options page with promises and callbacks. They test new and loaded pages, a second Profile, relaunch, clearing one override after changing a user setting, disabling, revoking, updating, removal and a package without the permission.
+
+### 0.52.0 · Current and last focused windows
+
+[Chrome’s window API](https://developer.chrome.com/docs/extensions/reference/api/windows#current-window) distinguishes the window hosting an extension document from the window that most recently received focus. The same distinction applies when an extension page in the background asks for the active tab.
+
+The [two-window check](../tests/e2e/extensionWindows.spec.ts) leaves a Notebook extension tab open, brings a separate window to the front, then creates a tab and changes the mute state from the original page. It also checks the optional `populate` flag. A separate extension settings panel has no containing tab, so `tabs.getCurrent()` returns no tab there.
+
+### 0.52.0 · Tab details for extensions
+
+[Chrome’s activeTab permission](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) lasts through same-origin navigation in one tab. Chromium also [checks that a title or address may be read before returning a matching tab](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/api/tabs/tabs_api.cc). Extension permissions determine what a query or event can disclose.
+
+The [tab access tests](../tests/e2e/extensionTabAccess.spec.ts) subscribe two extensions to the same page changes, read the same window and compare their results. The [toolbar tests](../tests/e2e/extensionButtons.spec.ts) compare background workers with and without `activeTab`. A script opening an action popup does not count as a user invocation.
+
+### 0.52.0 · Peek controls
+
+[Arc’s three controls in the left-hand image](https://github.com/crabrowser/cra/issues/2373) have peak RGB (240, 240, 240) on black. The visible close mark is 12 × 12 pt. The diagonal arrows and split icon are about 14 pt across. On a gold Space [the measured controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#peek-and-the-copy-toasts-share-button-arc-1171-3-nov-2026-offline-arc) use a dark gold fill and light ink. The buttons now use the Space’s palette. macOS draws the symbols with AppKit, with a vector fallback for an unavailable symbol.
+
+At rest the column starts 13 pt beyond the card and 7 pt below its top. Hover raises the button by 1 pt and widens the shadow. Press scales it to 95% while the fill stays the same. The [browser test](../tests/e2e/peek.spec.ts) checks all three positions and compares the same button at rest, on hover, during a press and after moving away.
