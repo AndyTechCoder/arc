@@ -185,6 +185,7 @@ interface Query {
   site?: SiteSearch
   siteVisits?: SiteVisit[]
   actionsOnly: boolean
+  mac?: boolean
   windowMode?: Mode
   menu?: PageMenu
   edits?: { undo?: string; redo?: string }
@@ -361,6 +362,10 @@ function actionTitle(args: Query, action: Command) {
   if (id === 'moveTo' && args.data.spaces.length === 1 && !args.space.pinned.length) return
   if (id === 'boost' && (!args.data.settings.boosts || (args.menu && !args.menu.web))) return
   if (id === 'captureVisible' && args.menu && !(args.menu.web || args.menu.file)) return
+  if (id === 'hideOthers' && !args.mac) return
+  if (id === 'settings') return 'Settings'
+  if (id === 'close' && tab && activePage(tab).home) return 'Close Tab'
+  if (id === 'resetSpace') return 'Reset all tabs in this Space'
   if (id === 'rename') return 'Rename Current Tab…'
   if (id === 'favorite' && tab) {
     const saved = profileFor(args.data, args.space).favorites

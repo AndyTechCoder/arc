@@ -200,6 +200,7 @@ export function useResults(
       site,
       siteVisits,
       actionsOnly: actions,
+      mac: state.platform === 'darwin',
       currentId: tab?.id,
       complete,
     })
@@ -210,6 +211,7 @@ export function useResults(
     extensions,
     keyword,
     profile.id,
+    state.platform,
     state.data,
     state.maxDisabledByPolicy,
     space,

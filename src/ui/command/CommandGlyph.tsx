@@ -1,3 +1,5 @@
+import type { SystemSymbolName } from '../../shared/systemSymbols'
+import { SystemSymbol } from '../common/SystemSymbol'
 import {
   Undo2,
   Redo2,
@@ -11,7 +13,8 @@ import {
   BadgeInfo,
   Bell,
   BookOpen,
-  Bookmark,
+  BookLock,
+  AppWindow,
   BookOpenText,
   CalendarCheck,
   Camera,
@@ -121,7 +124,9 @@ const glyphs: Record<string, LucideIcon> = {
   reopen: ArchiveRestore,
   close: Archive,
   clearToday: Eraser,
-  pin: Bookmark,
+  pin: Pin,
+  privacy: BookLock,
+  hideOthers: AppWindow,
   joinMeeting: CalendarCheck,
   favorite: Star,
   reset: Home,
@@ -144,8 +149,8 @@ const glyphs: Record<string, LucideIcon> = {
   newProfile: UserPlus,
   previousSpace: ArrowLeft,
   nextSpace: ArrowRight,
-  previousTab: ArrowUp,
-  nextTab: ArrowDown,
+  previousTab: ArrowLeft,
+  nextTab: ArrowRight,
   switcher: SquareStack,
   reverseSwitcher: SquareStack,
   sidebar: PanelLeft,
@@ -236,7 +241,58 @@ const glyphs: Record<string, LucideIcon> = {
   contact: Contact,
   about: BadgeInfo,
 }
-export function CommandGlyph({ id, title, size }: { id: string; title: string; size: number }) {
+// In Actions the arrows represent movement between tabs, independently
+// of the keyboard shortcuts. Close and Clear Archive use the same box.
+const symbols: Record<string, SystemSymbolName> = {
+  pin: 'commandPin',
+  resetSpace: 'commandReset',
+  close: 'commandArchive',
+  clearArchive: 'commandArchive',
+  nextTab: 'commandNext',
+  previousTab: 'commandPrevious',
+  import: 'commandImport',
+  inspect: 'commandInspect',
+  light: 'commandLight',
+  dark: 'commandDark',
+  hideOthers: 'commandWindow',
+  undo: 'commandUndo',
+  redo: 'commandRedo',
+  reopen: 'commandUndo',
+  devtools: 'commandHammer',
+  privacy: 'commandPrivacy',
+  taskManager: 'commandTaskManager',
+  vertical: 'commandVertical',
+  split: 'commandSplit',
+  copyInfo: 'commandInfo',
+  reload: 'commandReload',
+  forceReload: 'commandReload',
+  restoreData: 'commandRestore',
+  help: 'commandHelp',
+  helpCenter: 'commandSupport',
+  shortcuts: 'commandKeyboard',
+  settings: 'commandGear',
+  'create:Repl': 'commandTerminal',
+  'create:Google Sheet': 'commandFile',
+  'create:Google Doc': 'commandFile',
+  'create:Google Slides': 'commandFile',
+  'create:Word Doc': 'commandFile',
+}
+interface GlyphProps {
+  id: string
+  title: string
+  size: number
+}
+export function CommandGlyph(props: GlyphProps) {
+  const name = symbols[props.id]
+  if (!name) return <VectorGlyph {...props} />
+  return (
+    <SystemSymbol name={name}>
+      <VectorGlyph {...props} />
+    </SystemSymbol>
+  )
+}
+
+function VectorGlyph({ id, title, size }: GlyphProps) {
   if (id === 'replacePin')
     return (
       <svg
@@ -259,6 +315,7 @@ export function CommandGlyph({ id, title, size }: { id: string; title: string; s
         />
       </svg>
     )
+  if (id === 'create:Repl') return <Terminal size={size} strokeWidth={1.85} />
   if (id.startsWith('create:')) return <FilePlus size={size} strokeWidth={1.85} />
   if (id.startsWith('settings:') || id === 'manageSearch' || id === 'managePasswords')
     return <Settings size={size} strokeWidth={1.85} />

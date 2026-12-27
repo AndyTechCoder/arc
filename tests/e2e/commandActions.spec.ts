@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, newProfile } from '../../src/shared/workspace'
+import { createWorkspace, newProfile, openTab } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, mod, primary, type Desktop } from './browser'
 
 async function studio(d: Desktop) {
@@ -235,4 +236,85 @@ test('Actions scrolls to the end of the command list and alternate menu names ru
   await field.press('Enter')
   await expect(p.locator('.library-spaces .manager')).toBeVisible()
   expect((await d.snapshot()).spaces[0].today).toHaveLength(1)
+})
+
+test('Actions shows the pinned tab commands with the search glass, native artwork and one five-row viewport', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.devLocalhost = false
+  data.settings.animations = false
+  space.theme = {
+    ...emptyTheme,
+    colors: ['#715a48'],
+    appearance: 'dark',
+    intensity: 1,
+    accent: '#715a48',
+  }
+  openTab(data, d.url, { spaceId: space.id, zone: 'pinned' })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const labels = [
+    'Unpin Tab',
+    'Reset all tabs in this Space',
+    'Close Tab',
+    'Next Tab',
+    'New Google Sheet',
+  ]
+  await p.evaluate(
+    async ({ profileId, labels }) => {
+      const ids = ['pin', 'resetSpace', 'close', 'nextTab', 'create:Google Sheet']
+      for (let i = ids.length - 1; i >= 0; i--)
+        for (let j = 0; j < ids.length - i; j++)
+          await window.arc.request('recordPick', {
+            profileId,
+            query: labels[i],
+            choice: 'action:' + ids[i],
+          })
+    },
+    { profileId: space.profileId, labels },
+  )
+  await d.guestKey('T', [primary])
+  const field = p.locator('.command input')
+  await field.press('Tab')
+  await expect(field).toHaveAttribute('placeholder', 'Search…')
+  const box = p.getByRole('listbox')
+  const rows = box.getByRole('option')
+  await expect
+    .poll(async () => (await box.locator('.result-main strong').allTextContents()).slice(0, 5))
+    .toEqual(labels)
+  await expect(p.locator('.command-leading')).toBeVisible()
+  await expect(box).toHaveCSS('height', '246px')
+  await expect(rows.nth(4)).toBeInViewport()
+  await expect(rows.nth(5)).not.toBeInViewport()
+  if (process.platform === 'darwin') {
+    await expect(p.locator('.command-leading [data-system-symbol="commandGlass"]')).toBeVisible()
+    for (const [index, name] of [
+      'commandPin',
+      'commandReset',
+      'commandArchive',
+      'commandNext',
+      'commandFile',
+    ].entries()) {
+      await expect(rows.nth(index).locator('[data-system-symbol="' + name + '"]')).toBeVisible()
+    }
+    await expect(box.getByText('Hide Other Windows', { exact: true })).toHaveCount(1)
+  }
+  await d.snap(info.outputPath('actions-pinned.png'))
+  for (let n = 0; n < 5; n++) await field.press('ArrowDown')
+  await expect(rows.nth(5)).toBeInViewport()
+  await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)
+  await field.fill('Privacy Policy')
+  await expect(box.locator('.result.selected strong').first()).toHaveText('Privacy Policy')
+  await field.fill('Settings')
+  await expect(box.locator('.result.selected strong').first()).toHaveText('Settings')
+  const settings = d.app.waitForEvent('window')
+  await field.press('Enter')
+  await expect((await settings).locator('.settings-window')).toBeVisible()
 })

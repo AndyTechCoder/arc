@@ -529,36 +529,43 @@ export function CommandBar({ bar }: { bar: Bar }) {
           }}
         >
           <div className="command-input">
-            {(!scope || site || keyword || (actions && value)) && (
-              <div
-                className={
-                  'command-leading' +
-                  (value && top?.kind === 'command' && !developer && !chat ? ' command-symbol' : '')
-                }
-              >
-                {keyword ? (
-                  keyword.icon ? (
-                    <img src={keyword.icon} width={16} height={16} alt="" />
-                  ) : (
-                    <Puzzle size={15} />
-                  )
-                ) : site ? (
-                  <Search size={14} strokeWidth={2.4} />
-                ) : developer ? (
-                  <DeveloperInfo />
-                ) : location && (!value || value === initial) && page ? (
-                  <Favicon {...page} size={16} />
+            <div
+              className={
+                'command-leading' +
+                (value && top?.kind === 'command' && !developer && !chat ? ' command-symbol' : '')
+              }
+            >
+              {keyword ? (
+                keyword.icon ? (
+                  <img src={keyword.icon} width={16} height={16} alt="" />
                 ) : (
-                  <ResultIcon
-                    result={value ? top : undefined}
-                    size={16}
-                    field={!littleSearch || top?.kind !== 'history'}
-                  />
-                )}
-              </div>
-            )}
+                  <Puzzle size={15} />
+                )
+              ) : actions && !value ? (
+                <SystemSymbol name="commandGlass">
+                  <Search size={14} strokeWidth={2.4} />
+                </SystemSymbol>
+              ) : site ? (
+                <Search size={14} strokeWidth={2.4} />
+              ) : developer ? (
+                <DeveloperInfo />
+              ) : location && (!value || value === initial) && page ? (
+                <Favicon {...page} size={16} />
+              ) : (
+                <ResultIcon
+                  result={value ? top : undefined}
+                  size={16}
+                  field={!littleSearch || top?.kind !== 'history'}
+                />
+              )}
+            </div>
             {scope && (
-              <button className="scope" aria-label={'Leave ' + scope} onClick={() => leaveScope()}>
+              <button
+                className="scope"
+                data-actions={actions || undefined}
+                aria-label={'Leave ' + scope}
+                onClick={() => leaveScope()}
+              >
                 <span className="truncate">{scope}</span>
               </button>
             )}

@@ -326,6 +326,15 @@
   color: white;
   box-shadow: 0 2px 15px color-mix(in srgb, var(--pill) 36%, transparent);
 }
+.centered
+  .command-leading.command-symbol
+  > [data-system-symbol]:not([data-system-symbol='commandFieldBook']) {
+  scale: 0.86;
+}
+.centered .scope[data-actions] {
+  margin-left: 2px;
+  margin-right: 1px;
+}
 .scoped-site .result.selected {
   --focus: var(--scope-color, var(--tint));
 }
