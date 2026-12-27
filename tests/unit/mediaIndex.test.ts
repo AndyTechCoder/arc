@@ -36,6 +36,26 @@ async function fixture(t: TestContext) {
   })
   return { home, desktop, screenshots, index, create, scans: () => scans }
 }
+test('switch exclusions can only narrow existing sources and never scan a folder on their own', async (t) => {
+  const { index, scans, create } = await fixture(t)
+  index.toggle('documents')
+  index.exclude(['desktop', 'screenshots'])
+  index.exclude(['desktop', 'screenshots'])
+  assert.deepEqual((await index.read()).sources, ['captures', 'downloads'])
+  index.close()
+  const restored = create()
+  try {
+    assert.equal((await restored.read()).enabled, false)
+    assert.equal(scans(), 0)
+    restored.enable(true)
+    restored.exclude(['captures'])
+    const state = await restored.read()
+    assert.equal(state.enabled, true)
+    assert.deepEqual(state.sources, ['downloads'])
+  } finally {
+    restored.close()
+  }
+})
 test('a new or malformed Media preference never looks up system folders, including after a source change', async (t) => {
   const { home, index, scans, create } = await fixture(t)
   assert.equal((await index.read()).enabled, false)

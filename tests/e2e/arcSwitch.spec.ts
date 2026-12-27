@@ -1890,6 +1890,20 @@ test('Switch restores the last Library page without granting media access, then 
     join(root, 'StorableLibrary.json'),
     JSON.stringify({
       lastSelectedHomePage: 'screenshotsAndCaptures',
+      preferences: {
+        badgingPreferences: {
+          dataSourcePreferences: [
+            'desktop',
+            false,
+            'screenshot',
+            true,
+            'capture',
+            false,
+            'download',
+            true,
+          ],
+        },
+      },
       folderToPermissions: { downloads: true },
       hasEnabledMedia: true,
     }),
@@ -1904,6 +1918,9 @@ test('Switch restores the last Library page without granting media access, then 
   await expect(dialog.getByRole('checkbox', { name: /Arc preferences/ })).toBeChecked()
   await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
   await expect(dialog.getByText('Last Library page · Media', { exact: true })).toBeVisible()
+  await expect(
+    dialog.getByText('Hide in Library · Desktop, Arc Captures', { exact: true }),
+  ).toBeVisible()
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
@@ -1914,6 +1931,14 @@ test('Switch restores the last Library page without granting media access, then 
   await open()
   await expect(tile('Media')).toHaveAttribute('aria-pressed', 'true')
   await expect(p.getByText('Your Media in the Library')).toBeVisible()
+  const sources = () => d.page.evaluate(() => window.arc.request('libraryMedia', { op: 'read' }))
+  expect(await sources()).toMatchObject({
+    enabled: false,
+    sources: ['documents', 'screenshots', 'downloads'],
+    files: [],
+  })
+  await pick(d, tile('Media'), ['Arc Captures'])
+  await expect.poll(async () => (await sources()).sources).toContain('captures')
   await tile('Easels').click()
   await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
   await d.restart()
@@ -1921,6 +1946,11 @@ test('Switch restores the last Library page without granting media access, then 
   await expect(tile('Easels')).toHaveAttribute('aria-pressed', 'true')
   await tile('Media').click()
   await expect(d.page.getByText('Your Media in the Library')).toBeVisible()
+  expect(await sources()).toMatchObject({
+    enabled: false,
+    sources: ['documents', 'screenshots', 'captures', 'downloads'],
+    files: [],
+  })
 })
 
 test('Switch previews Portrait Capture controls and restores them in the capture popover after restart', async ({

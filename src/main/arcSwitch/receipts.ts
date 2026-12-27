@@ -1,3 +1,4 @@
+import { sourceNames, type MediaSource } from '../../shared/libraryMedia'
 import { isLibraryPage } from '../../shared/libraryPages'
 import type { LibraryDB } from '../storage'
 import type { SwitchReport } from '../../shared/arcSwitch'
@@ -5,6 +6,22 @@ import { countSwitch } from '../../shared/arcSwitch'
 import type { Workspace } from '../../shared/types'
 
 const key = 'arc-switch-report'
+const mediaKey = 'arc-switch-media-exclusions'
+
+function pendingSources(library: LibraryDB) {
+  const sources = library.get<unknown>(mediaKey, null)
+  return Array.isArray(sources) ? sourceNames.filter((s) => sources.includes(s)) : []
+}
+
+// Media.json is local to this Mac and lives outside the Library database.
+// Leave the exclusions pending until its atomic write succeeds. Replaying
+// this after an interruption can only remove sources.
+export function applyMediaExclusions(library: LibraryDB, exclude: (sources: MediaSource[]) => void) {
+  const sources = pendingSources(library)
+  if (!sources.length) return
+  exclude(sources)
+  library.put(mediaKey, null)
+}
 function all(library: LibraryDB): SwitchReport[] {
   const entries = library.get<SwitchReport[] | SwitchReport | null>(key, null)
   return !entries ? [] : Array.isArray(entries) ? entries : [entries]
@@ -51,5 +68,13 @@ export function rememberSwitch(library: LibraryDB, report: SwitchReport) {
   const device = report.device
   if (isLibraryPage(device?.libraryPage)) library.put('library-page', device.libraryPage)
   if (device?.archiveNoticeSeen === true) library.put('auto-archive-education', true)
+  const exclusions = device?.disabledMediaSources
+  if (Array.isArray(exclusions) && exclusions.length) {
+    const pending = pendingSources(library)
+    library.put(
+      mediaKey,
+      sourceNames.filter((s) => pending.includes(s) || exclusions.includes(s)),
+    )
+  }
   library.put(key, [report, ...all(library).filter((r) => r.id !== report.id)])
 }

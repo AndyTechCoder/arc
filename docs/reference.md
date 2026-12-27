@@ -2288,3 +2288,9 @@ The [switch test](../tests/e2e/arcSwitch.spec.ts) verifies the clipboard and the
 The HomeBadging records in Arc 1.178.2 distinguish a file, a Capture and a download. Capture records carry a title, image path, date and source URL. The actions include copying the source address and opening it. We use the same one-day cutoff for saved Captures as for screenshots. The exact lifetime for Arc’s in-app images still needs a timed comparison.
 
 Save a wide selection to Library with folder access off. Hover over the badge and copy the source URL. Switch Profiles, restart and toggle **Arc Captures**. None of those actions should repeat the arrival animation. On Mac, the image in the row uses a preview up to 320 physical pixels on the long edge. Copy Image and the viewer use the full resolution.
+
+### 0.47.0 · Library exclusions
+
+In Arc 1.178.2 the saved Home preferences hold separate fields for badging preferences, selected page, permissions and Media onboarding. The badging dictionary maps five sources to Boolean values. Switch recognizes the source names documents, desktop, screenshot, capture and download, including Swift’s alternating key/value format. Only an unambiguous off value changes a source here.
+
+Check **Arc preferences to apply** before committing. Cancel, repeat the switch, then restore one source manually. The source must stay selected on the next launch. The [switch tests](../tests/unit/arcSwitch.test.ts) simulate a lost receipt and an interrupted Media write. Neither should grant access or lose the explicitly hidden sources.

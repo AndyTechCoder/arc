@@ -195,6 +195,7 @@ export interface SwitchWindow {
   layout: Partial<import('./bridge').WindowLayout>
 }
 export interface SwitchDeviceChoices {
+  disabledMediaSources?: import('./libraryMedia').MediaSource[]
   libraryPage?: import('./libraryPages').LibraryPage
   archiveNoticeSeen?: true
 }
