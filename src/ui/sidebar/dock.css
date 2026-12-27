@@ -738,9 +738,9 @@
 }
 
 :is(.plus-menu, .navigation-menu, .sidebar-options) {
-  --fill: color-mix(in srgb, var(--tone-deep) 1%, white);
-  --menu-hover: color-mix(in srgb, var(--tone-deep) 20%, white);
-  --shortcuts: color-mix(in srgb, var(--tone-deep) 50%, white);
+  --fill: var(--menu-paper, color-mix(in srgb, var(--tone-deep) 1%, white));
+  --menu-hover: var(--menu-highlight, color-mix(in srgb, var(--tone-deep) 20%, white));
+  --shortcuts: var(--menu-secondary, color-mix(in srgb, var(--tone-deep) 42%, white));
   --disabled: #ababab;
   --menu-curve: cubic-bezier(0.215, 0.61, 0.355, 1);
   position: absolute;
@@ -761,9 +761,10 @@
   transform-origin: var(--tip-x) calc(100% + 12px);
 }
 :is(.plus-menu, .navigation-menu, .sidebar-options).menu-dark {
-  --fill: color-mix(in srgb, var(--tone-deep) 20%, black);
-  --menu-hover: color-mix(in srgb, color-mix(in srgb, var(--tone-light) 27%, black) 48%, var(--fill));
-  --shortcuts: color-mix(in srgb, var(--tone-light) 61%, black);
+  --fill: var(--menu-paper, color-mix(in srgb, var(--tone-deep) 15%, black));
+  --hover-ink: color-mix(in srgb, var(--tone-light) 29.6%, var(--tone-deep));
+  --menu-hover: var(--menu-highlight, color-mix(in srgb, var(--hover-ink) 48%, transparent));
+  --shortcuts: var(--menu-secondary, color-mix(in srgb, var(--tone-light) 50%, black));
   --disabled: #797881;
   color: white;
 }
@@ -777,6 +778,13 @@
   bottom: -11.5px;
   color: var(--fill);
 }
+.plus-tail.short {
+  left: calc(var(--tip-x) - 6px);
+  bottom: -6px;
+}
+.plus-menu:has(.plus-tail.short) {
+  transform-origin: var(--tip-x) calc(100% + 6px);
+}
 .plus-menu hr {
   height: 1px;
   margin: 8px 2px;
@@ -786,9 +794,9 @@
 .creation-row {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: 10px;
   width: 100%;
-  padding: 0 13px 0 11px;
+  padding: 0 13px 0 8px;
   height: 40px;
   border-radius: 7px;
   font-size: 13px;
@@ -840,7 +848,7 @@
   letter-spacing: -0.25px;
 }
 .app:not(.mac) .creation-row {
-  column-gap: 7px;
+  column-gap: 4px;
 }
 .app:not(.mac) .creation-row > svg {
   margin-right: 6px;

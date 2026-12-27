@@ -259,10 +259,27 @@ export const PlusIcon = (props: Shape) => (
   </Symbol>
 )
 export const AddSpaceIcon = (props: Shape) => (
-  <Symbol {...props}>
-    <path d="M6 15.5H4.6a1.8 1.8 0 0 1-1.5-1.65L1.8 4.4a1.8 1.8 0 0 1 1.47-2l7.08-1.1c1.1-.16 1.9.4 2.05 1.53l.2 1.9" />
-    <rect x="6.3" y="5.1" width="11.6" height="13.5" rx="1.9" />
-    <path d="M12.1 9v5.6M9.3 11.8h5.6" />
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.86">
+    <path d="M8 18.4 6.9 18.6A2.2 2.2 0 0 1 4.4 16.8L2.95 6A2.1 2.1 0 0 1 4.8 3.5L12.5 2.1a2.1 2.1 0 0 1 2.5 1.8l.35 2.45" />
+    <rect x="8" y="6.4" width="12.1" height="15.1" rx="2.1" />
+    <path d="M14.1 11.1v5.8M11.2 14h5.8" />
+  </Symbol>
+)
+export const CreateFolderIcon = (props: Shape) => (
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.76">
+    <path d="M4.85 5.2h2.7c1.49 0 1.63 1.59 3.27 1.59H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H4.85a2 2 0 0 1-2-2V7.2a2 2 0 0 1 2-2Z" />
+    <path d="M5.5 9.55h12.95" strokeWidth="1.26" />
+  </Symbol>
+)
+export const CreateSplitIcon = (props: Shape) => (
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.96">
+    <path d="M19.75 6c-.31-.81-1.02-1-2.03-1H5.66c-1.6 0-2.24.57-2.24 2.19v9.62c0 1.62.64 2.19 2.24 2.19h12.06c1.01 0 1.72-.19 2.03-1M11.56 5v14M18 9v6M15 12h6" />
+  </Symbol>
+)
+export const CreateTabIcon = (props: Shape) => (
+  <Symbol {...props} viewBox="0 0 24 24" strokeWidth="1.97">
+    <rect x="3.42" y="5" width="16.34" height="14" rx="1.85" />
+    <path d="M11.6 9v6M8.6 12h6" />
   </Symbol>
 )
 export const EaselIcon = (props: Shape) => (
@@ -270,9 +287,18 @@ export const EaselIcon = (props: Shape) => (
     <path d="M1.7 11.7C6.6 6.3 12.65.8 14.1 2.8c1.8 2.44-9.8 11.25-7.03 12.95 1.87 1.2 8.38-7.05 9.72-5.48 1.41 1.63-4.48 6.27-2.5 6.92.71.23 2.59-1.1 3.95-2.16" />
   </Symbol>
 )
-export const BoostBrushIcon = (props: Shape) => (
+export const BoostBrushIcon = ({ sparkle, ...props }: Shape & { sparkle?: boolean }) => (
   <Symbol {...props} strokeWidth="1.45">
-    <path d="M3.6 1.4v4.4M1.4 3.6h4.4M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
+    {sparkle ? (
+      <path
+        fill="currentColor"
+        stroke="none"
+        d="M3.6.7c.73 0 .49 1.82 1.2 2.28.65.43 1.98.25 1.98.91s-1.48.55-2 .99C4.1 5.47 4.2 7 3.6 7s-.5-1.53-1.18-2.12c-.52-.44-2-.33-2-.99s1.33-.48 1.98-.91C3.11 2.52 2.87.7 3.6.7Z"
+      />
+    ) : (
+      <path d="M3.6 1.4v4.4M1.4 3.6h4.4" />
+    )}
+    <path d="M8.1 6.4l1.05-4.1a.89.89 0 0 1 1.47-.46l7.52 7.54a1 1 0 0 1 0 1.4l-3.68 3.68L5.8 6.92l.38-.38c.65-.65 1.1-.63 1.92-.14Z" />
     <path d="m6.15 6.57-1.77 1.78a.9.9 0 0 0 0 1.27l1.86 1.86-3.99 3.05a2.31 2.31 0 1 0 3.2 3.2l3.08-4 1.86 1.88a.9.9 0 0 0 1.27 0l1.77-1.78M15.89 7.15l-2.26 2.26" />
   </Symbol>
 )

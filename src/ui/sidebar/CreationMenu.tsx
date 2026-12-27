@@ -6,28 +6,34 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react'
-import { Columns2, Folder, SquarePlus } from 'lucide-react'
 import { keyFor, shortcutText } from '../../shared/commands'
 import { webURL } from '../../shared/urls'
 import { execute } from '../browser/actions'
-import { AddSpaceIcon, BoostIcon, EaselIcon } from '../common/Icons'
+import {
+  AddSpaceIcon,
+  BoostBrushIcon,
+  CreateTabIcon,
+  CreateFolderIcon,
+  CreateSplitIcon,
+  EaselIcon,
+} from '../common/Icons'
 import { current, dismiss, get, isMac, useUI } from '../store'
 
 const rows = [
-  ['newSpace', 'New Space', AddSpaceIcon],
-  ['newFolder', 'New Folder', Folder],
+  ['newSpace', 'New Space', <AddSpaceIcon size={24} />],
+  ['newFolder', 'New Folder', <CreateFolderIcon size={24} />],
   null,
-  ['newEasel', 'New Easel', EaselIcon],
-  ['boost', 'New Boost', BoostIcon],
+  ['newEasel', 'New Easel', <EaselIcon size={24} viewBox="-0.6 -0.6 21.2 21.2" strokeWidth="1.56" />],
+  ['boost', 'New Boost', <BoostBrushIcon size={24} sparkle />],
   null,
-  ['split', 'New Split', Columns2],
-  ['newTab', 'New Tab', SquarePlus],
+  ['split', 'New Split', <CreateSplitIcon size={24} />],
+  ['newTab', 'New Tab', <CreateTabIcon size={24} />],
 ] as const
 
 function label(id: string, shortcuts: Record<string, string>) {
   if (!(id in shortcuts) && !['newEasel', 'split', 'newTab'].includes(id)) return ''
   const combo = keyFor(id, shortcuts)
-  if (id === 'split' && combo === 'Ctrl+Shift+=') return isMac() ? '⌃+' : 'Ctrl++'
+  if (!isMac() && id === 'split' && combo === 'Ctrl+Shift+=') return 'Ctrl++'
   return shortcutText(combo, isMac())
 }
 
@@ -55,10 +61,13 @@ export function CreationMenu() {
   useEffect(() => {
     if (!state.focused) dismiss()
   }, [state.focused])
-  const center = (position?.x ?? 188) + (position?.width ?? 32) / 2 - 3.5
-  const left = Math.max(6, center - 194)
-  const tip = center - left
-  const bottom = position ? innerHeight - position.y + 22 : 63
+  const center = (position?.x ?? 188) + (position?.width ?? 32) / 2
+  // At the left window inset the pointer has room for a short straight
+  // triangle. Near the rounded right corner the larger tail bends inward.
+  const left = Math.max(6, center - 197.5)
+  const short = center - left <= 194
+  const tip = Math.min(194, center - left)
+  const bottom = (position ? innerHeight - position.y : 41) + 10 + (short ? 6 : 12)
   const systemDark =
     state.data.settings.appearance === 'auto' ? state.dark : state.data.settings.appearance === 'dark'
   function disabled(id: string) {
@@ -114,12 +123,18 @@ export function CreationMenu() {
         onKeyDown={key}
         style={{ left, bottom, '--tip-x': tip + 'px' } as CSSProperties}
       >
-        <svg width="26" height="12" className="plus-tail" viewBox="0 0 26 12" aria-hidden>
-          <path fill="currentColor" d="M0-1C6-1 10.1 11.75 13 11.75S20-1 26-1Z" />
-        </svg>
+        {short ? (
+          <svg width="12" height="6" className="plus-tail short" viewBox="0 0 12 6" aria-hidden>
+            <path fill="currentColor" d="M0 0 6 6 12 0Z" />
+          </svg>
+        ) : (
+          <svg width="26" height="12" className="plus-tail" viewBox="0 0 26 12" aria-hidden>
+            <path fill="currentColor" d="M0-1C6-1 10.1 11.75 13 11.75S20-1 26-1Z" />
+          </svg>
+        )}
         {rows.map((row, i) => {
           if (!row) return <hr key={i} />
-          const [id, name, Icon] = row
+          const [id, name, icon] = row
           const shortcut = label(id, state.data.settings.shortcuts)
           return (
             <button
@@ -137,7 +152,7 @@ export function CreationMenu() {
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => finish(id)}
             >
-              <Icon size={19} />
+              {icon}
               {name}
               {shortcut && <kbd>{shortcut}</kbd>}
             </button>
