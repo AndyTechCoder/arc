@@ -13,6 +13,7 @@ import { ArrowDown, ArrowUp, ChevronDown, CornerDownRight, Info, Link, Lock, X }
 import type { Route } from '../../shared/types'
 import { uid } from '../../shared/workspace'
 import { isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import { SystemSymbol } from '../common/SystemSymbol'
 import { IconButton, Toggle } from '../common/Controls'
 import { settings } from '../browser/actions'
 import { Card, Choice, Option, preference, Row, Sheet } from './Fields'
@@ -108,7 +109,9 @@ function AirTrafficControl() {
           New Route
         </button>
         <IconButton label="Close Air Traffic Control" onClick={close}>
-          <X size={20} strokeWidth={1.75} />
+          <SystemSymbol name="settingsRouteClose">
+            <X size={22} strokeWidth={1.65} />
+          </SystemSymbol>
         </IconButton>
       </div>
       <div className="route-list" ref={list}>
@@ -131,7 +134,11 @@ function AirTrafficControl() {
             </div>
             <div>
               <span>
-                <Link size={16} />
+                <i>
+                  <SystemSymbol name="settingsRouteLink">
+                    <Link size={17} />
+                  </SystemSymbol>
+                </i>
                 URL
               </span>
               <Choice
@@ -176,7 +183,11 @@ function AirTrafficControl() {
             </div>
             <div>
               <span>
-                <CornerDownRight size={16} />
+                <i>
+                  <SystemSymbol name="settingsRouteOpen">
+                    <CornerDownRight size={16} />
+                  </SystemSymbol>
+                </i>
                 Open in
               </span>
               <Destination
@@ -191,7 +202,7 @@ function AirTrafficControl() {
         ))}
       </div>
       <div className="route-default">
-        Default
+        <span>Default</span>
         <Destination label="Default destination" value={defaultRoute(prefs)} choose={destination} />
       </div>
     </Sheet>

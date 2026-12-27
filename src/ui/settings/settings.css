@@ -959,6 +959,9 @@
   height: 32px;
   color: color-mix(in srgb, var(--ui) 80%, transparent);
 }
+.dark .route-header .icon-btn {
+  color: #b8bac4;
+}
 .traffic-sheet :is(.pref-button, .pref-popup select) {
   font-weight: 400;
   font-size: 13px;
@@ -970,9 +973,9 @@
   padding-left: 12px;
 }
 .traffic-sheet .pref-popup svg {
-  right: 8px;
-  width: 15px;
-  height: 15px;
+  right: 6.5px;
+  width: 14.5px;
+  height: 13.5px;
 }
 .route-header .pref-button {
   display: flex;
@@ -1031,18 +1034,28 @@
   color: var(--ui);
   background: transparent;
 }
-.route-row > div span {
+.route-row > div > span {
   color: var(--muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   width: 49px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.route-row > div > span i {
+  display: grid;
+  place-items: center;
+  flex: 0 0 18px;
 }
 .route-row > div:last-child {
   padding-left: 74.5px;
 }
-.route-row > div:last-child span {
+.route-row > div:last-child > span {
   width: 70px;
+}
+.route-row > div:last-child > span i {
+  flex-basis: 16px;
 }
 .route-row .pref-popup {
   width: 110px;
@@ -1082,4 +1095,29 @@
 }
 .route-default select {
   color: var(--ui);
+}
+/* SF on Retina rasterizes the button and popup captions one device pixel
+   above the AppKit baseline. The editable pattern is already aligned. */
+@media (min-resolution: 1.5dppx) {
+  .app.settings.mac .traffic-sheet,
+  .app.settings.mac .traffic-sheet :is(h2, .pref-button, select, input) {
+    -webkit-font-smoothing: auto;
+  }
+  .app.settings.mac.dark .traffic-sheet,
+  .app.settings.mac.dark .traffic-sheet :is(.pref-button, select, input) {
+    -webkit-text-stroke-width: 0.1px;
+  }
+  .app.settings.mac .traffic-sheet h2 {
+    font-size: 13.75px;
+    font-weight: 565;
+    -webkit-text-stroke-width: 0;
+  }
+  .app.settings.mac .traffic-sheet .pref-popup select,
+  .app.settings.mac .route-header .pref-button {
+    padding-top: 1px;
+  }
+  .app.settings.mac .route-default > span {
+    position: relative;
+    top: 0.5px;
+  }
 }
