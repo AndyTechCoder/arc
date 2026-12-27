@@ -45,7 +45,7 @@ import {
   type BookmarkRoot,
   type BookmarkNode,
 } from './bookmarks'
-import { repositoryNames } from './pulls'
+import { parsePull, repositoryNames } from './pulls'
 
 type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string; icon?: string }
 
@@ -59,6 +59,7 @@ export type ImportItem =
       sourceId?: string
       live?: true
       hiddenRepositories?: string[]
+      hiddenPulls?: string[]
     }
   | {
       type: 'tab'
@@ -445,16 +446,19 @@ export function isLiveFolder(entry: Dict) {
   return !!liveFolderData(entry)
 }
 
-// Only the repository exclusions have a local meaning. Do not copy a
-// provider's identity, arbitrary settings or endpoint into the destination.
+// AutomaticLiveFolderData uses an enum-wrapped filter and a set of
+// LiveItem.IDs. Retain only validated local exclusions. Leave the account,
+// refresh status and any provider-specific data in the source.
 function liveDetails(entry: Dict) {
   const raw = liveFolderData(entry)
   if (!raw) return {}
   const source = dict(unwrap(raw))
   const github = dict(unwrap(source.github ?? source.gitHub))
+  const filter = dict(unwrap(source.filter))
   const options = [
     source,
     github,
+    dict(unwrap(filter.github ?? filter.gitHub)),
     dict(unwrap(source.pullRequestFilter)),
     dict(unwrap(github.pullRequestFilter)),
   ]
@@ -463,6 +467,8 @@ function liveDetails(entry: Dict) {
     for (const rawName of list(option.hiddenRepositories).slice(0, 256)) {
       const field = unwrap(rawName)
       const row = dict(field)
+      const provider = unwrap(row.provider)
+      if (provider != null && provider !== 'github' && !Object.hasOwn(dict(provider), 'github')) continue
       const owner = string(row.owner) || string(dict(row.owner).login)
       names.push(
         string(field) ||
@@ -473,7 +479,19 @@ function liveDetails(entry: Dict) {
     }
   }
   const hidden = repositoryNames(names).slice(0, 256)
-  return { live: true as const, ...(hidden.length ? { hiddenRepositories: hidden } : {}) }
+  const excluded = new Set<string>()
+  for (const raw of list(source.hiddenItems).slice(0, 1024)) {
+    const id = unwrap(raw)
+    const address = string(id) || string(unwrap(dict(id).url))
+    if (!address || address.length > 2048) continue
+    const pull = parsePull(address)
+    if (pull) excluded.add(pull.url.toLowerCase())
+  }
+  return {
+    live: true as const,
+    ...(hidden.length ? { hiddenRepositories: hidden } : {}),
+    ...(excluded.size ? { hiddenPulls: [...excluded] } : {}),
+  }
 }
 export function readSidebar(
   data: Dict,

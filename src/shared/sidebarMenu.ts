@@ -177,6 +177,9 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
       ...(item.github
         ? [
             ...filters,
+            ...(item.hiddenPulls?.length
+              ? [action('repo:restore-pulls', 'Show Hidden Pull Requests')]
+              : []),
             action('refreshPulls', 'Refresh Pull Requests'),
             action('liveSettings', 'Edit Live Folder…'),
             divider,

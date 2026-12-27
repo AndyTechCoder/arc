@@ -310,3 +310,29 @@ test('a single author query can populate the full hundred most recent Live Folde
   assert.equal(rows.length, 100)
   assert.equal(uniquePulls(rows).at(-1)?.number, 100)
 })
+
+test('individual exclusions survive repository toggles, and restoring one filter leaves the other intact', () => {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const id = makeFolder(data, { spaceId, zone: 'pinned' }, 'Code Review')!
+  const folder = data.items[id]
+  if (folder.kind !== 'folder') throw Error()
+  folder.github = feed
+  folder.hiddenPulls = [list[1].url.toLowerCase()]
+  const numbers = () => folder.children.map((i) => tabById(data, i)?.pull?.number)
+  assert.ok(syncPulls(data, id, key, list))
+  assert.deepEqual(numbers(), [1, 3])
+  assert.ok(filterRepository(data, id, key, 'repo:hide:Rome-Travel/Guides'))
+  assert.deepEqual(numbers(), [])
+  assert.ok(filterRepository(data, id, key, 'repo:all'))
+  assert.deepEqual(numbers(), [1, 3])
+  assert.ok(filterRepository(data, id, key, 'repo:hide:Rome-Travel/Guides'))
+  assert.equal(filterRepository(data, id, 'other', 'repo:restore-pulls'), false)
+  assert.ok(filterRepository(data, id, key, 'repo:restore-pulls'))
+  assert.deepEqual(numbers(), [])
+  assert.equal(filterRepository(data, id, key, 'repo:restore-pulls'), false)
+  assert.ok(filterRepository(data, id, key, 'repo:all'))
+  assert.deepEqual(numbers(), [1, 2, 3])
+  assert.deepEqual(data.archive, [])
+  assert.equal(folder.filteredPulls, undefined)
+})

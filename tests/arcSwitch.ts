@@ -481,6 +481,30 @@ export function addLiveFixture(root: string) {
     data: {
       list: {
         automaticLiveFolderData: {
+          dataSource: { github: {} },
+          filter: {
+            github: {
+              _0: {
+                attributes: { rawValue: 3 },
+                hiddenRepositories: [
+                  { owner: 'sample-org', name: 'archive', provider: 'github' },
+                  { owner: 'local', name: 'maps', provider: { github: {} } },
+                  { owner: 'sample-org', name: 'bitbucket-only', provider: 'bitbucket' },
+                ],
+              },
+            },
+          },
+          hiddenItems: [
+            {
+              url: {
+                _0: 'https://github.com/Sample-Org/Demo/pull/41/files?test=opaque-source-metadata',
+              },
+            },
+            { url: { _0: 'https://github.com/sample-org/demo/pull/41' } },
+            { placeholder: { _0: 'opaque-source-metadata' } },
+            { url: { _0: 'https://example.com/hidden/opaque-source-metadata' } },
+            { url: { _0: 'https://unknown@github.com/sample-org/demo/pull/44' } },
+          ],
           github: {
             unknown: 'opaque-source-metadata',
             hiddenRepositories: [

@@ -1219,6 +1219,7 @@ function closeConfirmed(
               name: item.name,
               feed: { ...item.github },
               hiddenRepositories: item.hiddenRepositories?.slice(),
+              hiddenPulls: item.hiddenPulls?.slice(),
             }
         }
         closeItem(s.data, id, spaceId, remove ? 'removed' : clearing ? 'cleared' : 'closed')

@@ -812,9 +812,23 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
       )
         throw Error('Unexpected request')
       incoming.push(url.searchParams.get('q') ?? '')
-      return new Response(JSON.stringify({ items: [] }), {
-        headers: { 'Content-Type': 'application/json' },
-      })
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              html_url: 'https://github.com/sample-org/Demo/pull/41',
+              title: 'Open a hidden review',
+              updated_at: '2026-02-04T15:22:05Z',
+              user: { login: 'drew' },
+              state: 'open',
+              pull_request: {},
+            },
+          ],
+        }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        },
+      )
     }
   })
   const searches = () =>
@@ -840,18 +854,44 @@ test('only reconnecting a GitHub Live Folder starts public searches and the orig
   if (group?.kind !== 'folder') throw Error('Missing Live Folder')
   expect(group.github).toBeUndefined()
   expect(group.pendingGitHub).toBe(true)
-  expect(group.hiddenRepositories).toEqual(['local/maps', 'other/board', 'sample-org/legacy'])
+  expect(group.hiddenRepositories).toEqual([
+    'local/maps',
+    'other/board',
+    'sample-org/archive',
+    'sample-org/legacy',
+  ])
+  expect(group.hiddenPulls).toEqual(['https://github.com/sample-org/demo/pull/41'])
   expect(group.children).toHaveLength(1)
   expect(await searches()).toEqual([])
   await dialog.getByRole('button', { name: 'Reconnect Live Folder' }).click()
   await expect.poll(searches).toHaveLength(2)
-  for (const q of await searches()) expect(q).toContain('drew repo:sample-org/demo')
-  const updated = (await d.snapshot()).items[group.id]
+  const before = await searches()
+  expect(before.slice().sort()).toEqual([
+    'is:pr is:open author:drew repo:sample-org/demo',
+    'is:pr is:open review-requested:drew repo:sample-org/demo',
+  ])
+  const read = async () => {
+    const row = (await d.snapshot()).items[group.id]
+    if (row?.kind !== 'folder') throw Error('Missing Live Folder')
+    return row
+  }
+  await expect.poll(async () => (await read()).filteredPulls?.length).toBe(1)
+  const updated = await read()
   if (updated.kind !== 'folder') throw Error('Missing Live Folder')
   expect(updated.children).toEqual(group.children)
   expect(updated.github?.login).toBe('drew')
   expect(updated.hiddenRepositories).toEqual(group.hiddenRepositories)
   expect(updated.pendingGitHub).toBeUndefined()
+  expect(updated.hiddenPulls).toEqual(group.hiddenPulls)
+  await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
+  const folder = d.page.locator('.side-row.folder').filter({ hasText: 'Code Review' })
+  await pick(d, folder, ['Show Hidden Pull Requests'])
+  await expect.poll(async () => (await read()).children).toHaveLength(2)
+  const shown = await read()
+  expect(shown.children[1]).toBe(group.children[0])
+  expect(shown.hiddenPulls).toBeUndefined()
+  expect(shown.hiddenRepositories).toEqual(group.hiddenRepositories)
+  expect(await searches()).toEqual(before)
 })
 
 test('download history scrolls past the recent shelf and searches older records without launching files', async ({

@@ -2264,3 +2264,9 @@ Drag the knob partway down a long list, change the setting and verify that the s
 ### 0.47.0 · Speaker and call controls
 
 The [playback and call observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces) put a 17.5 × 11.5 pt speaker before the tab title. Keep its slot when muting. In a split, muting changes the indicated pane without switching to it. In a call, changing a track should switch the microphone or camera mark without shifting either button. The 24 × 23 pt hover sits inside the 24 pt target.
+
+### 0.47.0 · Live Folder exclusions
+
+[Dia’s import guide](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) describes continued GitHub updates. In Arc 1.178.2 the saved AutomaticLiveFolderData has a filter with a GitHub case and a separate set of hidden item identifiers. The filter holds repository records with an owner, name and provider. A hidden item can identify a URL or a placeholder.
+
+The switch recognizes GitHub repository names and canonical pull request links. Placeholders, other hosts, provider settings, user information and URL parameters stay out of these filters. Reconnect a folder with a manually pinned page. Hiding or restoring a review should keep that page intact and leave the public query unchanged.

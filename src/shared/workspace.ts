@@ -624,6 +624,7 @@ export function duplicate(data: Workspace, id: ID, dest?: Position): ID | undefi
     delete copy.github
     delete copy.pendingGitHub
     delete copy.hiddenRepositories
+    delete copy.hiddenPulls
     delete copy.filteredPulls
     if (!insert(data, copy, pos)) return
     for (const child of [...item.children])

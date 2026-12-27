@@ -163,6 +163,12 @@ function lastResults(data: Workspace, folder: Folder) {
 export function filterRepository(data: Workspace, id: ID, config: string, action: string) {
   const folder = data.items[id]
   if (folder?.kind !== 'folder' || !folder.github || feedKey(folder.github) !== config) return false
+  if (action === 'repo:restore-pulls') {
+    if (!folder.hiddenPulls?.length) return false
+    const rows = lastResults(data, folder)
+    delete folder.hiddenPulls
+    return syncPulls(data, id, config, rows)
+  }
   const choices = repositoryChoices(data, folder)
   const hidden = choices.filter((r) => !r.visible).map((r) => r.name)
   if (action === 'repo:all') {
@@ -199,10 +205,12 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
   const seen = new Set<ID>()
   const front: ID[] = []
   const hidden = new Set(folder.hiddenRepositories?.map((name) => name.toLowerCase()))
+  const excluded = new Set(folder.hiddenPulls)
   const filtered: NonNullable<Folder['filteredPulls']> = []
   for (const [index, row] of rows.entries()) {
-    const id = byURL.get(row.url.toLowerCase())
-    if (hidden.has(row.repo.toLowerCase())) {
+    const key = row.url.toLowerCase()
+    const id = byURL.get(key)
+    if (hidden.has(row.repo.toLowerCase()) || excluded.has(key)) {
       const existing = id && tabById(data, id)
       if (!existing || (existing.pull?.managedBy === folderId && replaceable(existing))) {
         filtered.push({ index, pull: { ...row } })
