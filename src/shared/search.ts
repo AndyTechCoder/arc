@@ -66,6 +66,15 @@ export function fixedShortcut(list: SiteSearch[], query: string) {
   return url ? { url, title: site.name } : undefined
 }
 
+// A Site Search draft belongs to the provider the user chose. A second
+// window can disable the shortcut or change its address mid-composition.
+export function currentSite(profile: Profile, site: SiteSearch) {
+  return (
+    site === chatSite ||
+    profile.searches.some((s) => !s.inactive && s.id === site.id && s.template === site.template)
+  )
+}
+
 export function matchSite(list: SiteSearch[], query: string, chat = false) {
   if (!query || /\s/.test(query)) return
   const value = query.toLowerCase().replace(/^www\./, '')

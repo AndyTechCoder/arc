@@ -172,6 +172,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     remoteEnabled,
     extensions,
     fixed,
+    unavailable,
   } = useResults(bar, text, actions, completion, site, !!keyword)
   const extension = useKeyword(profile.id, keyword, text)
   const results = keyword ? extension.results : standardResults
@@ -825,6 +826,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 </div>
               )}
             </ResultRows>
+            {unavailable && (
+              <div className="no-result" role="status">
+                This Site Search changed. Press Esc to choose another.
+              </div>
+            )}
             {!results.length && !site && !keyword && (
               <div className="no-result">
                 {actions

@@ -333,3 +333,53 @@ test('a custom Site Search repeats the selected past query on Return and preserv
     { term: 'olive trees', count: 2 },
   ])
 })
+
+test('changing a Site Search in another window keeps its draft private and available to copy', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { web, button } = await create(d)
+  const opened = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'browser', command: 'newTab' }))
+  const other = await opened
+  const field = other.locator('.command input')
+  await field.fill('tour')
+  await field.press('Tab')
+  await expect(other.locator('.command .scope')).toHaveText('Garden tours')
+  await field.fill('private draft')
+  await expect(other.locator('.result.selected')).toContainText('private draft')
+  await d.page.bringToFront()
+  await expect(field).toHaveValue('private draft')
+  await pick(d, button, ['Deactivate'], false, 'left')
+  await expect(web.getByRole('button', { name: 'Activate Garden tours (tour)' })).toBeVisible()
+  await other.bringToFront()
+  const notice = other.locator('.command [role="status"]')
+  await expect(notice).toContainText('Site Search changed')
+  await expect(other.locator('.command .result')).toHaveCount(0)
+  for (const key of ['Enter', 'Shift+Enter', mod + '+Enter']) {
+    await field.press(key)
+    await expect(field).toHaveValue('private draft')
+    await expect(notice).toBeVisible()
+  }
+  await field.press(mod + '+a')
+  await field.press(mod + '+c')
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('private draft')
+  // Reactivating the same provider is safe. Editing its template keeps
+  // its id, but must never direct the previous query to a different URL.
+  await d.page.bringToFront()
+  await web.getByRole('button', { name: 'Activate Garden tours (tour)' }).click()
+  await expect(other.locator('.result.selected')).toContainText('private draft')
+  await web.getByRole('button', { name: 'Edit Garden tours (tour)' }).click()
+  const form = web.locator('.ws-editor')
+  await form.getByLabel(/URL with/).fill(d.url + 'new-route?q=%s')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await expect(notice).toBeVisible()
+  await other.bringToFront()
+  await field.press('Enter')
+  await expect(field).toHaveValue('private draft')
+  await field.press('Escape')
+  await expect(other.locator('.command .scope')).toHaveCount(0)
+  await expect(field).toHaveValue('')
+  await field.press(mod + '+z')
+  await expect(field).toHaveValue('')
+})

@@ -7,7 +7,7 @@ import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
 import { fileHint } from '../../shared/localFile'
-import { chatSite, fixedShortcut, offersSuggestions } from '../../shared/search'
+import { chatSite, currentSite, fixedShortcut, offersSuggestions } from '../../shared/search'
 import type { SiteVisit } from '../../shared/siteHistory'
 import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
@@ -90,14 +90,10 @@ export function useResults(
   )
   const moving = bar.mode === 'move'
   const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
+  const unavailable = !!site && !currentSite(profile, site)
   const siteVisits = useSiteVisits(
     profile.id,
-    state.options.mode === 'incognito' ||
-      !site ||
-      site === chatSite ||
-      !profile.searches.some((s) => !s.inactive && s.id === site.id && s.template === site.template)
-      ? undefined
-      : site,
+    state.options.mode === 'incognito' || site === chatSite || unavailable ? undefined : site,
   )
   const { items: extensions } = useExtensions(
     profile.id,
@@ -160,7 +156,7 @@ export function useResults(
     }
   }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled, fixed])
   const results = useMemo(() => {
-    if (keyword) return []
+    if (keyword || unavailable) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
     const keys = extensionKeys(
       extensions,
@@ -239,6 +235,7 @@ export function useResults(
     state.little,
     site,
     siteVisits,
+    unavailable,
     actions,
     tab?.id,
     complete,
@@ -250,5 +247,5 @@ export function useResults(
     if (local)
       cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
   }
-  return { results, forget, remoteEnabled, extensions, fixed }
+  return { results, forget, remoteEnabled, extensions, fixed, unavailable }
 }
