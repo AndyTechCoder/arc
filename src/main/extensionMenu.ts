@@ -5,6 +5,7 @@ import { panelController } from './extensionPanels'
 import { extensionHost } from './extensionHost'
 import { extensionPageMenus } from './extensionPageMenus'
 import { extensionAccess } from '../shared/extensionActions'
+import { grantActiveTab, readable } from './extensionTabAccess'
 import { shortcutText } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
 import { extensions, profileSession } from './sessions'
@@ -44,14 +45,9 @@ export function invokeCommand(ctx: WindowContext, profileId: string, ext: Extens
   let tab
   if (guest && guest.session === ses && hostOfGuest(guest) === ctx.window.webContents) {
     const url = guest.getURL()
-    // A content script's matches alone don't grant chrome.tabs access.
-    const hosts = Array.isArray(live.manifest.host_permissions)
-      ? live.manifest.host_permissions.filter((s: unknown) => typeof s === 'string')
-      : []
-    const readable =
-      ext.permissions?.includes('tabs') || extensionAccess({ ...ext, hosts }, url) !== 'none'
+    grantActiveTab(ext.id, guest)
     const summary = { id: guest.id, windowId: ctx.window.id, active: true }
-    tab = readable
+    tab = readable(live, url, guest)
       ? { ...host.store.tabDetailsCache.get(guest.id), ...summary, url, title: guest.getTitle() }
       : summary
   }

@@ -2516,3 +2516,9 @@ The browser bundle used the same keyframe names in two pairs of stylesheets. Sep
 [Chrome’s window API](https://developer.chrome.com/docs/extensions/reference/api/windows#current-window) distinguishes the window hosting an extension document from the window that most recently received focus. The same distinction applies when an extension page in the background asks for the active tab.
 
 The [two-window check](../tests/e2e/extensionWindows.spec.ts) leaves a Notebook extension tab open, brings a separate window to the front, then creates a tab and changes the mute state from the original page. It also checks the optional `populate` flag. A separate extension settings panel has no containing tab, so `tabs.getCurrent()` returns no tab there.
+
+### 0.52.0 · Tab details for extensions
+
+[Chrome’s activeTab permission](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) lasts through same-origin navigation in one tab. Chromium also [checks that a title or address may be read before returning a matching tab](https://github.com/chromium/chromium/blob/main/chrome/browser/extensions/api/tabs/tabs_api.cc). Extension permissions determine what a query or event can disclose.
+
+The [tab access tests](../tests/e2e/extensionTabAccess.spec.ts) subscribe two extensions to the same page changes, read the same window and compare their results. The [toolbar tests](../tests/e2e/extensionButtons.spec.ts) compare background workers with and without `activeTab`. A script opening an action popup does not count as a user invocation.

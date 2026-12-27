@@ -11,7 +11,26 @@ export async function notebook(
 ) {
   await d.skip()
   if (secondProfile) await addStudioProfile(d)
-  const directory = join(d.profile, 'Notebook')
+  return installNotebook(d, { worker, search, openPage: true })
+}
+
+export async function installNotebook(
+  d: Desktop,
+  {
+    name = 'Notebook',
+    worker,
+    search = false,
+    hosts,
+    openPage,
+  }: {
+    name?: string
+    worker?: string
+    search?: boolean | 'groups' | string[]
+    hosts?: string[]
+    openPage?: boolean
+  },
+) {
+  const directory = join(d.profile, name)
   await mkdir(directory)
   if (worker) await writeFile(join(directory, 'worker.js'), worker)
   await writeFile(
@@ -22,7 +41,8 @@ export async function notebook(
     join(directory, 'manifest.json'),
     JSON.stringify({
       manifest_version: 3,
-      name: 'Notebook',
+      name,
+      host_permissions: hosts,
       version: '1.0',
       permissions: Array.isArray(search)
         ? search
@@ -44,12 +64,17 @@ export async function notebook(
     dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false })
   }, directory)
   const profileId = (await d.snapshot()).profiles[0].id
-  const id = await d.page.evaluate(async (profileId) => {
-    const list = await window.arc.request('extensions', { op: 'add', profileId })
-    return list.find((item) => item.name === 'Notebook')!.id
-  }, profileId)
-  await d.open()
-  await d.ready('Hotel de Russie')
+  const id = await d.page.evaluate(
+    async ({ profileId, name }) => {
+      const list = await window.arc.request('extensions', { op: 'add', profileId })
+      return list.find((item) => item.name === name)!.id
+    },
+    { profileId, name },
+  )
+  if (openPage) {
+    await d.open()
+    await d.ready('Hotel de Russie')
+  }
   const opening = d.app.waitForEvent('window')
   await d.page.evaluate(
     ({ profileId, id }) => window.arc.request('extensions', { op: 'options', profileId, id }),

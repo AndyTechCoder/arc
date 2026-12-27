@@ -1,7 +1,7 @@
 import { Menu, MenuItem, nativeImage, type Extension, type Session, type WebContents } from 'electron'
 import type { LibraryDB } from './storage'
 import { MenuStorage } from './extensionMenuState'
-import { extensionAccess } from '../shared/extensionActions'
+import { grantActiveTab, readable } from './extensionTabAccess'
 import { addExtensionMethod, extensionHost } from './extensionHost'
 import { currentExtensions } from './extensionIndex'
 import { type ExtensionMenuItems, menuText, type MenuBranch, type MenuSite } from './extensionMenuItems'
@@ -108,13 +108,8 @@ export function extensionPageMenus(
           if (info.checked !== undefined) entry.save()
           const active = host.store.getActiveTabFromWindow(ctx.window) === guest
           const summary = { id: guest.id, windowId: ctx.window.id, active }
-          const permissions = ext.manifest.permissions as string[]
-          const hosts = Array.isArray(ext.manifest.host_permissions)
-            ? ext.manifest.host_permissions.filter((s: unknown) => typeof s === 'string')
-            : []
-          const readable =
-            permissions.includes('tabs') || extensionAccess({ permissions, hosts }, url) !== 'none'
-          const tab = readable
+          if (active) grantActiveTab(id, guest)
+          const tab = readable(ext, url, guest)
             ? { ...host.store.tabDetailsCache.get(guest.id), ...summary, url, title: guest.getTitle() }
             : summary
           if (active) panelController(ses)?.gesture(ctx, id)

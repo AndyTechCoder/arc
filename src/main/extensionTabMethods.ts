@@ -7,34 +7,9 @@ import { bindHighlights } from './extensionSelection'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
-import { extensionAccess } from '../shared/extensionActions'
+import { describeExtensionTab } from './extensionTabAccess'
 import { addExtensionMethod, extensionHost } from './extensionHost'
 import { fromGuest, type WindowContext } from './windows'
-
-export function readable(ext: Extension, url: string) {
-  const strings = (list: unknown): string[] =>
-    Array.isArray(list) ? list.filter((value) => typeof value === 'string') : []
-  const permissions = strings(ext.manifest.permissions)
-  const hosts = [
-    ...permissions.filter((p) => p.includes('://') || p === '<all_urls>'),
-    ...strings(ext.manifest.host_permissions),
-  ]
-  return permissions.includes('tabs') || extensionAccess({ hosts }, url) !== 'none'
-}
-
-export function describeExtensionTab(guest: WebContents, ext: Extension) {
-  if (guest.isDestroyed()) throw Error('Tab is no longer available.')
-  const details = extensionHost(guest.session)?.ctx?.store.tabDetailsCache.get(guest.id)
-  if (!details) throw Error('Tab is no longer available.')
-  const tab = { ...details }
-  if (!readable(ext, guest.getURL())) {
-    delete tab.url
-    delete tab.pendingUrl
-    delete tab.favIconUrl
-    delete tab.title
-  }
-  return tab
-}
 
 export function bindTabMethods(
   ses: Session,

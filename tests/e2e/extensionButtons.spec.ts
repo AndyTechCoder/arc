@@ -8,9 +8,11 @@ const worker = [
   'const pins=[],clicks=[]',
   'const a=chrome.action',
   'a.onUserSettingsChanged.addListener(value=>pins.push(value.isOnToolbar))',
-  'a.onClicked.addListener(tab=>clicks.push(tab.id))',
+  'let page',
+  'a.onClicked.addListener(tab=>{clicks.push(tab.id);page={id:tab.id,url:tab.url,title:tab.title}})',
   'async function run(msg){',
   "if(msg==='events')return {pins,clicks}",
+  "if(msg==='page')return {page,active:(await chrome.tabs.query({active:true}))[0]}",
   "if(msg?.op==='open'){",
   '  await a.openPopup({windowId:msg.windowId})',
   "  return 'shown'",
@@ -31,7 +33,7 @@ const worker = [
   'chrome.runtime.onMessage.addListener((msg,_,respond)=>{run(msg).then(respond,error=>respond({error:String(error)}));return true})',
 ].join('\n')
 
-async function compass(d: Desktop, second = false) {
+async function compass(d: Desktop, second = false, permissions = ['tabs']) {
   await d.skip()
   if (second) await addStudioProfile(d)
   const dir = join(d.profile, 'Compass')
@@ -43,7 +45,7 @@ async function compass(d: Desktop, second = false) {
         name: 'Compass',
         version: '1.0',
         manifest_version: 3,
-        permissions: ['tabs'],
+        permissions,
         action: { default_state: 'disabled' },
         options_ui: { page: 'settings.html', open_in_tab: false },
         background: { service_worker: 'worker.js' },
@@ -240,3 +242,28 @@ test('a worker opens the current Peek action only in its active window and Profi
   await d.ready('Around Rome')
   expect(await call(windowId)).toMatchObject({ error: expect.stringMatching(/active window/) })
 })
+
+for (const permitted of [true, false]) {
+  test(`an action worker ${permitted ? 'with' : 'without'} activeTab requests page details from a real click`, async ({
+    desktop: d,
+  }) => {
+    const { options, events, id } = await compass(d, false, permitted ? ['activeTab'] : [])
+    const read = () => options.evaluate(() => chrome.runtime.sendMessage('page'))
+    const { active } = await read()
+    expect(active.id).toBeGreaterThan(0)
+    expect(active).not.toHaveProperty('url')
+    await options.evaluate(() => chrome.runtime.sendMessage('enable'))
+    expect((await read()).active).not.toHaveProperty('url')
+    await applicationAction(d, 'extension:' + id)
+    await expect.poll(events).toMatchObject({ clicks: [active.id] })
+    const after = await read()
+    for (const tab of [after.active, after.page]) {
+      expect(tab.id).toBe(active.id)
+      if (permitted) expect(tab).toMatchObject({ url: d.url, title: 'Hotel de Russie' })
+      else {
+        expect(tab).not.toHaveProperty('url')
+        expect(tab).not.toHaveProperty('title')
+      }
+    }
+  })
+}
