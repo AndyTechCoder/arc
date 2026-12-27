@@ -4,7 +4,14 @@ import { tmpdir } from 'node:os'
 import { join, basename } from 'node:path'
 import { mkdtemp, mkdir, readFile, writeFile, rm, link, symlink, rename } from 'node:fs/promises'
 import { MediaIndex, mediaRange, matchesFormat } from '../../src/main/mediaIndex'
-import { recentScreenshots, screenshotLifetime, type LocalMedia } from '../../src/shared/libraryMedia'
+import {
+  recentScreenshots,
+  recentImages,
+  screenshotLifetime,
+  mediaUrl,
+  type LocalMedia,
+  type LibraryMedia,
+} from '../../src/shared/libraryMedia'
 
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
 async function fixture(t: TestContext) {
@@ -29,6 +36,26 @@ async function fixture(t: TestContext) {
   })
   return { home, desktop, screenshots, index, create, scans: () => scans }
 }
+test('switch exclusions can only narrow existing sources and never scan a folder on their own', async (t) => {
+  const { index, scans, create } = await fixture(t)
+  index.toggle('documents')
+  index.exclude(['desktop', 'screenshots'])
+  index.exclude(['desktop', 'screenshots'])
+  assert.deepEqual((await index.read()).sources, ['captures', 'downloads'])
+  index.close()
+  const restored = create()
+  try {
+    assert.equal((await restored.read()).enabled, false)
+    assert.equal(scans(), 0)
+    restored.enable(true)
+    restored.exclude(['captures'])
+    const state = await restored.read()
+    assert.equal(state.enabled, true)
+    assert.deepEqual(state.sources, ['downloads'])
+  } finally {
+    restored.close()
+  }
+})
 test('a new or malformed Media preference never looks up system folders, including after a source change', async (t) => {
   const { home, index, scans, create } = await fixture(t)
   assert.equal((await index.read()).enabled, false)
@@ -146,6 +173,47 @@ test('the tray cuts off at one day, at the millisecond, and omits future capture
     recentScreenshots(rows, now).map((item) => item.id),
     ['1', '2'],
   )
+})
+test('recent Arc Captures follow the active Profile, source choices and the screenshot clock without enabling folder access', () => {
+  const now = 2 * screenshotLifetime
+  const capture = (id: string, age = 0, profileId = 'work') => ({
+    id,
+    created: now - age,
+    name: 'A Capture',
+    profileId,
+    url: 'https://example.com/',
+  })
+  const local: LibraryMedia = {
+    enabled: false,
+    sources: ['captures', 'screenshots'],
+    files: [
+      { id: 'mac', source: 'screenshots', name: 'Mac screenshot', movie: false, created: now - 1 },
+      { id: 'photo', source: 'desktop', name: 'A photo', movie: false, created: now },
+    ],
+    blocked: [],
+    hidden: 0,
+  }
+  const items = [
+    capture('yesterday', screenshotLifetime),
+    capture('private', 0, 'home'),
+    capture('older', screenshotLifetime - 1),
+    capture('new'),
+    capture('future', -1),
+  ]
+  const ids = (state?: LibraryMedia) => recentImages(state, items, 'work', now).map((i) => i.id)
+  assert.deepEqual(ids(), [])
+  assert.deepEqual(ids(local), ['new', 'older'])
+  local.enabled = true
+  assert.deepEqual(ids(local), ['new', 'mac', 'older'])
+  local.sources = ['captures']
+  assert.deepEqual(ids(local), ['new', 'older'])
+  local.sources = ['screenshots']
+  assert.deepEqual(ids(local), ['mac'])
+  local.enabled = false
+  assert.deepEqual(ids(local), [])
+  assert.equal(mediaUrl(items[3]), 'arc-media://new')
+  assert.equal(mediaUrl(items[3], true), 'arc-media://new/thumbnail')
+  assert.equal(mediaUrl(local.files[0], true), 'arc-media://local/mac/thumbnail')
 })
 test('video reads support normal and suffix byte ranges and reject unsatisfiable or combined requests', () => {
   assert.deepEqual(mediaRange(null, 48), { start: 0, end: 47, status: 200 })

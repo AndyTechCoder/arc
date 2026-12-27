@@ -1,34 +1,13 @@
 import { useId } from 'react'
 import { Image, ShieldCheck, X } from 'lucide-react'
 import type { MediaItem } from '../../shared/types'
-import { mediaSources, type MediaSource, type LocalMedia } from '../../shared/libraryMedia'
-import { current, get, notifyError, organize, request, useUI } from '../store'
+import { mediaAction, mediaMenu } from './captureItems'
+import { mediaSources, mediaUrl, type MediaSource, type LocalMedia } from '../../shared/libraryMedia'
+import { current, get, notifyError, useUI } from '../store'
 import { Empty } from './Library'
-import { useMediaPreview, movie, mediaUrl } from './MediaPreview'
+import { useMediaPreview, movie } from './MediaPreview'
 import { useComputerMedia, localMenu, libraryAction, sourceMenu } from './mediaSources'
 
-function mediaAction(item: MediaItem, op: 'copy' | 'show' | 'save' | 'drag' | 'open' | 'viewer') {
-  return request('media', { id: item.id, op }).catch(notifyError)
-}
-async function mediaMenu(item: MediaItem) {
-  const result = await request('menu', {
-    items: [
-      { id: 'copy', label: 'Copy Image' },
-      { id: 'save', label: 'Save Image As…' },
-      { id: 'open', label: 'Open Image' },
-      {},
-      { id: 'show', label: get().platform === 'darwin' ? 'Show in Finder' : 'Show in Folder' },
-      {},
-      { id: 'remove', label: 'Hide from Library' },
-    ],
-  })
-  if (result === 'remove')
-    organize('Delete Media', (s) => {
-      s.data.media = s.data.media.filter((i) => i.id !== item.id)
-    })
-  else if (result === 'copy' || result === 'save' || result === 'show' || result === 'open')
-    void mediaAction(item, result)
-}
 type Item = MediaItem | LocalMedia
 function menu(item: Item) {
   void ('source' in item ? localMenu(item) : mediaMenu(item)).catch(notifyError)

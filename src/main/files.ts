@@ -1,8 +1,9 @@
 import { app, clipboard, ShareMenu, ClipboardItem, dialog, nativeImage, protocol, shell } from 'electron'
-import { readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
-import { unlinkSync } from 'node:fs'
+import { open, readFile, stat, writeFile, unlink, mkdir } from 'node:fs/promises'
+import { constants, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Requests, ImportFile } from '../shared/bridge'
+import { trayDragImage } from './trayDrag'
 import { openMedia } from './openMedia'
 import { cancelArchiveImport, previewArchive } from './archiveImport'
 import { previewChoices, cancelChoiceImport } from './commandImport'
@@ -23,15 +24,29 @@ export function startMediaProtocol() {
     try {
       const url = new URL(req.url)
       if (url.hostname === 'local') return await localPreview(req, url)
-      const { hostname } = url
-      const data = await readFile(mediaPath(hostname))
-      return new Response(new Uint8Array(data), {
-        headers: {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 })
+      if (!['', '/', '/thumbnail'].includes(url.pathname)) return new Response(null, { status: 404 })
+      const handle = await open(
+        mediaPath(url.hostname),
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      )
+      try {
+        if (!(await handle.stat()).isFile()) return new Response(null, { status: 404 })
+        const headers = {
           'Access-Control-Allow-Origin': '*',
           'Content-Type': 'image/png',
           'Cache-Control': 'private, no-store',
-        },
-      })
+        }
+        if (req.method === 'HEAD') return new Response(null, { headers })
+        // AppKit reads a duplicate with pread. If Image I/O declines this
+        // image, read from the same file without opening its path again.
+        const preview =
+          url.pathname === '/thumbnail' ? await appKit?.imagePreview?.(handle.fd, 320) : undefined
+        const data = preview?.length ? preview : await handle.readFile()
+        return new Response(new Uint8Array(data), { headers })
+      } finally {
+        await handle.close()
+      }
     } catch {
       return new Response(null, { status: 404 })
     }
@@ -159,11 +174,30 @@ export async function shareCapture(
   })
 }
 
-export async function mediaAction(ctx: WindowContext, { id, op }: Requests['media'][0]) {
-  const media = ctx.store.data.media.find((m) => m.id === id)
+export async function mediaAction(ctx: WindowContext, { id, op, trayOrder }: Requests['media'][0]) {
+  if (ctx.options.mode !== 'browser' && ctx.options.mode !== 'blank') return
+  const current = () => {
+    const data = ctx.store.data
+    const space = data.spaces.find((s) => s.id === ctx.state.spaceId)
+    return space && data.media.find((m) => m.id === id && m.profileId === space.profileId)
+  }
+  const media = current()
   if (!media) return
   const path = mediaPath(id)
   switch (op) {
+    case 'airdrop':
+    case 'message': {
+      if (process.platform !== 'darwin') return
+      const png = await readFile(path)
+      if (!current() || ctx.window.isDestroyed() || !ctx.window.isFocused()) return
+      if (!appKit?.composeImage(png, op === 'airdrop'))
+        throw Error(
+          op === 'airdrop'
+            ? 'AirDrop is unavailable on this Mac.'
+            : 'Messages is unavailable on this Mac.',
+        )
+      break
+    }
     case 'copy':
       await clipboard.write([
         new ClipboardItem({
@@ -186,12 +220,15 @@ export async function mediaAction(ctx: WindowContext, { id, op }: Requests['medi
     case 'remove':
       await unlink(path).catch(() => {})
       break
-    case 'drag':
+    case 'drag': {
+      const row = await trayDragImage(ctx, trayOrder)
+      if (!current() || ctx.window.isDestroyed()) return
       ctx.window.webContents.startDrag({
         file: path,
-        icon: nativeImage.createFromPath(path).resize({ width: 112 }),
+        icon: row ?? nativeImage.createFromPath(path).resize({ width: 112 }),
       })
       break
+    }
   }
 }
 

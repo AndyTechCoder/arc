@@ -98,21 +98,23 @@ static napi_value feedback(napi_env env, napi_callback_info info) {
   return result;
 }
 
-// Present the system Messages composer with a single PNG. The person
-// chooses recipients and sends (or cancels) in the native service.
+// Present Messages or AirDrop with one PNG. The person chooses the
+// recipient and sends (or cancels) in the native service.
 static napi_value composeImage(napi_env env, napi_callback_info info) {
-  size_t argc = 1;
-  napi_value input, result;
+  size_t argc = 2;
+  napi_value input[2], result;
   void *bytes = NULL;
   size_t length = 0;
-  bool opened = false;
-  if (napi_get_cb_info(env, info, &argc, &input, NULL, NULL) == napi_ok &&
-      argc == 1 && NSThread.isMainThread && NSApp.isActive && NSApp.keyWindow &&
-      napi_get_buffer_info(env, input, &bytes, &length) == napi_ok &&
+  bool opened = false, airDrop = false;
+  if (napi_get_cb_info(env, info, &argc, input, NULL, NULL) == napi_ok &&
+      (argc == 1 || (argc == 2 && napi_get_value_bool(env, input[1], &airDrop) == napi_ok)) &&
+      NSThread.isMainThread && NSApp.isActive && NSApp.keyWindow &&
+      napi_get_buffer_info(env, input[0], &bytes, &length) == napi_ok &&
       length > 8 && length <= 128000000 && bytes) {
     @autoreleasepool {
       NSImage *image = [[NSImage alloc] initWithData:[NSData dataWithBytes:bytes length:length]];
-      NSSharingService *service = [NSSharingService sharingServiceNamed:NSSharingServiceNameComposeMessage];
+      NSSharingServiceName name = airDrop ? NSSharingServiceNameSendViaAirDrop : NSSharingServiceNameComposeMessage;
+      NSSharingService *service = [NSSharingService sharingServiceNamed:name];
       if (image && image.valid && service && [service canPerformWithItems:@[image]]) {
         [service performWithItems:@[image]];
         opened = true;

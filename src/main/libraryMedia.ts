@@ -7,6 +7,7 @@ import { byteStream } from './byteStream'
 import type { MediaRequest, LibraryMedia } from '../shared/libraryMedia'
 import { appKit } from './appKit'
 import { openMedia } from './openMedia'
+import { applyMediaExclusions } from './arcSwitch/receipts'
 import { MediaIndex } from './mediaIndex'
 import { send, windows, type WindowContext } from './windows'
 
@@ -61,6 +62,7 @@ async function requireMedia(id: string) {
 export async function libraryMedia(ctx: WindowContext, request: MediaRequest): Promise<LibraryMedia> {
   if (!eligible(ctx)) throw Error('Open Media in a regular window.')
   const local = catalog()
+  applyMediaExclusions(ctx.library, (sources) => local.exclude(sources))
   switch (request.op) {
     case 'read':
       break

@@ -40,6 +40,7 @@ import { garden, base } from '../chromiumHistory'
 import { readLayout } from '../../src/main/arcSwitch/layout'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
+import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
 import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arcSwitch/journal'
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
 import {
@@ -2193,7 +2194,19 @@ test('Switch restores Library and dismissed Archive education only after publica
   writeFileSync(
     join(root, 'StorableHome.json'),
     JSON.stringify({
-      currentPreferences: { lastSelectedHomePage: { _0: { easelsAndNotes: {} } } },
+      currentPreferences: {
+        lastSelectedHomePage: { _0: { easelsAndNotes: {} } },
+        badgingPreferences: {
+          dataSourcePreferences: [
+            { capture: {} },
+            false,
+            'screenshot',
+            true,
+            { rawValue: 'desktop' },
+            false,
+          ],
+        },
+      },
       folderToPermissions: { '/no-access': true },
     }),
   )
@@ -2206,6 +2219,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   const bundle = (on = true) => {
     const plan = read()
     assert.ok(plan.preview.settings.includes('Last Library page · Easels'))
+    assert.ok(plan.preview.settings.includes('Hide in Library · Desktop, Arc Captures'))
     assert.ok(plan.preview.settings.includes('Auto-Archive introduction · Already shown'))
     assert.equal(JSON.stringify(plan.preview).includes('/no-access'), false)
     return prepareSwitch(plan, {
@@ -2217,10 +2231,15 @@ test('Switch restores Library and dismissed Archive education only after publica
   }
   assert.equal(bundle(false).report.device, undefined)
   const staged = bundle()
-  assert.deepEqual(staged.report.device, { libraryPage: 'documents', archiveNoticeSeen: true })
+  assert.deepEqual(staged.report.device, {
+    libraryPage: 'documents',
+    archiveNoticeSeen: true,
+    disabledMediaSources: ['desktop', 'captures'],
+  })
   const cancelled = new SwitchTransaction(home, store, lib, staged)
   await cancelled.cancel()
   assert.equal(lib.get('library-page', null), 'boosts')
+  applyMediaExclusions(lib, () => assert.fail('cancelled switch'))
   assert.equal(lib.get('auto-archive-education', null), null)
   const tx = new SwitchTransaction(home, store, lib, bundle())
   const put = lib.put.bind(lib)
@@ -2237,9 +2256,65 @@ test('Switch restores Library and dismissed Archive education only after publica
   assert.equal(readReport(lib, reopened.data)?.id, done.id)
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), true)
+  assert.throws(
+    () =>
+      applyMediaExclusions(lib, () => {
+        throw Error('interrupted')
+      }),
+    /interrupted/,
+  )
+  let applied: string[] = []
+  applyMediaExclusions(lib, (sources) => {
+    applied = sources
+  })
+  assert.deepEqual(applied, ['desktop', 'captures'])
+  applyMediaExclusions(lib, () => assert.fail('applied twice'))
   assert.deepEqual(hash(), before)
 })
 
+test('Switch reads only explicit Library exclusions and skips conflicts, odd arrays and grants', (t) => {
+  const { root, read } = fixture(t)
+  const file = join(root, 'StorableHome.json')
+  const write = (dataSourcePreferences: unknown) =>
+    writeFileSync(
+      file,
+      JSON.stringify({
+        preferences: {
+          badgingPreferences: { dataSourcePreferences },
+          permissions: { desktop: false, documents: false, capture: false },
+          isOnboardedToMediaPage: true,
+        },
+      }),
+    )
+  write({
+    download: false,
+    documents: true,
+    desktop: 'false',
+    screenshot: 0,
+    capture: null,
+    extra: false,
+  })
+  assert.deepEqual(read().device, { disabledMediaSources: ['downloads'] })
+  write(['desktop', false, 'screenshot'])
+  assert.deepEqual(read().device, {})
+  write([
+    { _0: { download: {} } },
+    false,
+    'documents',
+    false,
+    { capture: { ignored: true } },
+    false,
+    { rawValue: 'desktop' },
+    true,
+  ])
+  writeFileSync(
+    join(root, 'StorableLibrary.json'),
+    JSON.stringify({ dataSourcePreferences: { documents: true, desktop: false, screenshot: false } }),
+  )
+  const plan = read()
+  assert.deepEqual(plan.device, { disabledMediaSources: ['screenshots', 'downloads'] })
+  assert.ok(plan.preview.settings.includes('Hide in Library · Screenshots, Downloads'))
+})
 test('Library page decoding limits accepted names and leaves conflicting choices alone', (t) => {
   const { root, read } = fixture(t)
   const path = join(root, 'StorableLibrary.json')

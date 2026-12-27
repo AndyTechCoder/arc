@@ -1,4 +1,5 @@
 import { openSiteCard, serveSites } from './siteOrigin'
+import { pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -564,6 +565,54 @@ test('a wide capture places the menu over the page, keeps its search field and o
   await expect(p.locator('.cap-instructions')).toBeVisible()
 })
 
+test('a saved Capture joins the Library hover list without folder access and reopens without replaying its badge', async ({
+  desktop: d,
+}, info) => {
+  await start(d)
+  const p = d.page
+  const library = () => d.page.getByRole('button', { name: 'Library', exact: true })
+  const badge = () => d.page.locator('.download-bin[data-file]')
+  const row = () => d.page.locator('.recent-download')
+  await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).click()
+  const frame = (await p.locator('.capture-field').boundingBox())!
+  await p.mouse.move(frame.x + 25, frame.y + 65)
+  await p.mouse.down()
+  await p.mouse.move(frame.x + 485, frame.y + 355, { steps: 5 })
+  await p.mouse.up()
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  await menu.getByText('Save to Library', { exact: true }).click()
+  await expect(menu.getByText('Saved to Library', { exact: true })).toBeVisible()
+  // Escape moves focus out of Send To before it dismisses the selection.
+  await p.keyboard.press('Escape')
+  await expect(menu.getByLabel('Send To')).not.toBeFocused()
+  await p.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(badge()).toBeVisible()
+  const [capture] = (await d.snapshot()).media
+  expect(capture.url).toBe(d.url)
+  await expect(badge()).toHaveAttribute('data-file', capture.name)
+  await library().hover()
+  await expect(row().locator('strong')).toHaveText(capture.name)
+  const image = row().locator('img')
+  await expect(image).toHaveAttribute('src', 'arc-media://' + capture.id + '/thumbnail')
+  await expect.poll(() => image.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  if (process.platform === 'darwin')
+    expect(await image.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBe(320)
+  await d.snap(info.outputPath('captured-file-tray.png'))
+  await pick(d, row().locator('.file-label'), ['Copy URL'])
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe(d.url)
+  await d.restart()
+  await library().hover()
+  await expect(row().locator('strong')).toHaveText(capture.name)
+  await expect(badge()).toHaveCount(0)
+  await pick(d, library(), ['Arc Captures'])
+  await expect(row()).toHaveCount(0)
+  await pick(d, library(), ['Arc Captures'])
+  await d.page.mouse.move(207, 200)
+  await library().hover()
+  await expect(row().locator('strong')).toHaveText(capture.name)
+  await expect(badge()).toHaveCount(0)
+})
 test('Edit carries the bitmap from its lens to the center, returns it and can undo after reopening', async ({
   desktop: d,
 }, info) => {

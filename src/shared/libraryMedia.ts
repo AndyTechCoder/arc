@@ -1,3 +1,5 @@
+import type { MediaItem } from './types'
+
 export const imageFormats = new Map(
   Object.entries({
     png: 'image/png',
@@ -54,4 +56,34 @@ export function recentScreenshots(files: LocalMedia[], now: number) {
 
 export function localMediaURL(file: LocalMedia, thumbnail = false) {
   return 'arc-media://local/' + file.id + (thumbnail ? '/thumbnail' : '')
+}
+
+export type RecentImage = LocalMedia | MediaItem
+
+export function recentImages(
+  media: LibraryMedia | undefined,
+  captures: MediaItem[],
+  profileId: string,
+  now: number,
+): RecentImage[] {
+  if (!media) return []
+  const images: RecentImage[] =
+    media.enabled && media.sources.includes('screenshots') ? recentScreenshots(media.files, now) : []
+  // Arc Captures belong to one Profile. They don't need or imply access
+  // to the Mac's screenshot folder.
+  if (media.sources.includes('captures'))
+    for (const capture of captures)
+      if (
+        capture.profileId === profileId &&
+        capture.created <= now &&
+        capture.created > now - screenshotLifetime
+      )
+        images.push(capture)
+  return images.sort((a, b) => b.created - a.created).slice(0, 6)
+}
+
+export function mediaUrl(item: RecentImage, small = false) {
+  return 'source' in item
+    ? localMediaURL(item, small)
+    : 'arc-media://' + item.id + (small ? '/thumbnail' : '')
 }

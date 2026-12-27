@@ -143,6 +143,10 @@ export class MediaIndex {
   enable(enabled: boolean) {
     this.commit({ ...this.prefs, enabled })
   }
+  exclude(exclusions: MediaSource[]) {
+    const sources = this.prefs.sources.filter((s) => !exclusions.includes(s))
+    if (sources.length !== this.prefs.sources.length) this.commit({ ...this.prefs, sources })
+  }
   toggle(source: MediaSource) {
     if (!sourceNames.includes(source)) throw Error('Unknown media source.')
     const sources = sourceNames.filter((name) => this.prefs.sources.includes(name) !== (name === source))

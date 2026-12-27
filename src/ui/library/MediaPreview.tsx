@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, Ellipsis, X } from 'lucide-react'
 import type { Download, MediaItem } from '../../shared/types'
-import { localMediaURL, type LocalMedia } from '../../shared/libraryMedia'
+import { mediaUrl, type LocalMedia } from '../../shared/libraryMedia'
 import { trayClock } from '../../shared/downloads'
 import { IconButton } from '../common/Controls'
 import { request, useUI } from '../store'
@@ -9,8 +9,6 @@ import { animateMedia } from './mediaMotion'
 
 type Item = MediaItem | LocalMedia
 export const movie = (item: Item | Download) => 'movie' in item && item.movie
-export const mediaUrl = (item: Item, small = false) =>
-  'source' in item ? localMediaURL(item, small) : 'arc-media://' + item.id
 
 function fit(image: HTMLImageElement) {
   image.style.setProperty('--image-ratio', String(image.naturalWidth / image.naturalHeight))

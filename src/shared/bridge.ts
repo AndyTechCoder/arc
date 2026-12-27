@@ -564,7 +564,14 @@ export interface Requests {
   copyPortrait: [Uint8Array, void]
   capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
-  media: [{ id: ID; op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' }, void]
+  media: [
+    {
+      id: ID
+      op: 'copy' | 'open' | 'viewer' | 'show' | 'save' | 'remove' | 'drag' | 'message' | 'airdrop'
+      trayOrder?: number
+    },
+    void,
+  ]
   siteRestrictions: [{ profileId: ID; origin: string }, import('./extensionContent').ContentOwners]
   keywordInput: [import('./extensionOmnibox').KeywordInput, boolean]
   extensions: [
