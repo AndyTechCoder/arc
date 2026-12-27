@@ -59,12 +59,10 @@ export type StagedSwitch = {
   windows: ReturnType<typeof restoreLayouts>
 }
 function only(list: string[], keys: string[]) {
-  return (
-    Array.isArray(list) &&
-    list.length <= keys.length &&
-    list.every((v) => keys.includes(v)) &&
-    new Set(list).size === list.length
-  )
+  if (!Array.isArray(list) || list.length > keys.length) return false
+  const allowed = new Set(keys)
+  for (const value of list) if (!allowed.delete(value)) return false
+  return true
 }
 export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   if (
@@ -80,6 +78,9 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       switchCategories.map(([k]) => k),
     ) ||
     typeof choice.reopen !== 'boolean' ||
+    (choice.reviewBlockLists !== undefined && typeof choice.reviewBlockLists !== 'boolean') ||
+    (choice.blockExceptions !== undefined &&
+      !only(choice.blockExceptions, plan.preview.blockExceptions ?? [])) ||
     (choice.reviewDNS !== undefined && typeof choice.reviewDNS !== 'boolean') ||
     (choice.pinBookmarks !== undefined && typeof choice.pinBookmarks !== 'boolean') ||
     (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
@@ -89,6 +90,8 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   const candidates = choice.categories.includes('profile')
     ? selected.filter((p) => p.profile.defaultSearch).map((p) => p.id)
     : []
+  if ((choice.blockExceptions?.length ?? 0) * selected.length > 20000)
+    throw new SwitchError('Choose fewer ad blocker exceptions or Profiles.')
   if (choice.boostTarget !== undefined && !choice.profiles.includes(choice.boostTarget))
     throw new SwitchError('Choose a selected Profile for your Boosts.')
   if (choice.captureTarget != null && !choice.profiles.includes(choice.captureTarget))
@@ -193,6 +196,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     spaceId: '',
     backup: '',
     skipped: issues,
+    ...(choice.reviewBlockLists && plan.preview.blockLists && { blockLists: plan.preview.blockLists }),
+    ...(choice.blockExceptions?.length && { blockExceptionCount: choice.blockExceptions.length }),
     ...(choice.reviewDNS && plan.preview.dnsReview && { dnsReview: plan.preview.dnsReview }),
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
@@ -238,6 +243,15 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         if (!chooseEngine(profile, 'site:' + site.id, candidate.template))
           throw new SwitchError('Review the selected search engine again.')
       }
+    }
+    if (choice.blockExceptions?.length) {
+      // Only the new Profiles receive reviewed exceptions. Don't alter
+      // the preview, the source Profile’s other site settings or the
+      // cookie-banner filter. A hostname grants no wildcard subdomains.
+      profile.sites = { ...profile.sites }
+      for (const host of choice.blockExceptions)
+        for (const origin of ['https://' + host, 'http://' + host])
+          profile.sites[origin] = { ...profile.sites[origin], blockAds: false }
     }
     for (const [id, link] of p.documents.links) {
       if (p.documents.archiveOnly.has(id)) continue

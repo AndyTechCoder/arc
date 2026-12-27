@@ -79,6 +79,7 @@ import { availableCounts, switchCategories, type SwitchChoice } from '../../src/
 import { newSpace } from '../../src/shared/workspace'
 import { boostFolder } from '../arcBoostCache'
 import { SourceFolder } from '../../src/main/arcSwitch/files'
+import { readBlockLists } from '../../src/main/arcSwitch/blockLists'
 
 function fixture(t: TestContext, extra = 0) {
   const temp = mkdtempSync(join(tmpdir(), 'arc-switch-'))
@@ -3773,4 +3774,103 @@ test('the switch can retain a DNS reminder without copying templates or applying
     assert.throws(() => prepareSwitch(plan, { ...choice, reviewDNS: 'custom' as unknown as boolean }))
     assert.deepEqual(hash(), before)
   }
+})
+
+test('Switch reads only fixed ad blocker IDs and selected host exceptions, preserving both the source and preview', (t) => {
+  const { root, hash, read, plan: original } = fixture(t)
+  assert.equal(original.preview.blockLists, undefined)
+  const file = join(root, 'BlockList.json')
+  const privateText = 'private.feed.invalid'
+  const snapshot = {
+    version: 3,
+    blockListData: { EasyList: { contents: ['https://' + privateText, { text: '##.secret' }] } },
+    enabledBlockLists: [
+      'de',
+      { id: 'EasyList' },
+      'AdGuardCookies',
+      { id: 'de' },
+      'EasyPrivacy',
+      { id: privateText },
+      { id: 'BCNYBlocklists' },
+    ],
+    excludedHosts: [
+      'IGNORE.invalid',
+      'ignore.invalid',
+      'keep.invalid',
+      '*.invalid',
+      'https://' + privateText,
+      'user@' + privateText,
+      'mixed.invalid:8000',
+    ],
+    blockListsPerProfile: ['Default', ['CookieMonster']],
+    excludedDomains: ['Default', [privateText]],
+  }
+  writeFileSync(file, JSON.stringify(snapshot))
+  const before = hash()
+  const plan = read()
+  const saved = { ids: ['ads', 'trackers', 'adguard', 'de'], skipped: 2 }
+  assert.deepEqual(plan.preview.blockLists, saved)
+  assert.deepEqual(plan.preview.blockExceptions, ['ignore.invalid', 'keep.invalid'])
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['preferences', 'profile'],
+    reopen: false,
+  }
+  const ordinary = prepareSwitch(plan, choice)
+  assert.equal(ordinary.report.blockLists, undefined)
+  const requested = prepareSwitch(plan, {
+    ...choice,
+    reviewBlockLists: true,
+    blockExceptions: ['ignore.invalid'],
+  })
+  assert.deepEqual(requested.report.blockLists, saved)
+  assert.deepEqual(requested.settings, ordinary.settings)
+  assert.equal(requested.report.blockExceptionCount, 1)
+  for (const p of requested.data.profiles) {
+    for (const scheme of ['http://', 'https://']) {
+      assert.equal(p.sites[scheme + 'ignore.invalid'].blockAds, false)
+      assert.equal(p.sites[scheme + 'keep.invalid'], undefined)
+      assert.equal(p.sites[scheme + 'more.ignore.invalid'], undefined)
+    }
+  }
+  assert.ok(!JSON.stringify(requested.report).includes('ignore.invalid'))
+  assert.ok(!JSON.stringify(prepareSwitch(plan, choice).data).includes('ignore.invalid'))
+  for (const area of [plan.preview, requested.data, requested.report, requested.settings]) {
+    assert.ok(!JSON.stringify(area).includes(privateText))
+    assert.ok(!JSON.stringify(area).includes('##.secret'))
+  }
+  for (const invalid of [['unseen.invalid'], ['ignore.invalid', 'ignore.invalid'], '*']) {
+    assert.throws(() => prepareSwitch(plan, { ...choice, blockExceptions: invalid as string[] }))
+  }
+  assert.throws(() => prepareSwitch(plan, { ...choice, reviewBlockLists: 1 as unknown as boolean }))
+  assert.deepEqual(hash(), before)
+})
+
+test('only an explicit empty filter set proposes turning off all blocking', (t) => {
+  const { root } = fixture(t)
+  const read = (raw: unknown) => {
+    writeFileSync(join(root, 'BlockList.json'), JSON.stringify(raw))
+    return readBlockLists(new SourceFolder(root))
+  }
+  for (const enabledBlockLists of [
+    null,
+    undefined,
+    {},
+    false,
+    ['BCNYBlocklists'],
+    [{ id: 'ads' }],
+    ['constructor'],
+    Array(257).fill('EasyList'),
+  ]) {
+    assert.deepEqual(read({ enabledBlockLists }), {})
+  }
+  assert.deepEqual(
+    read({ blockListsPerProfile: ['Default', []], excludedDomains: ['Default', ['example.org']] }),
+    {},
+  )
+  assert.deepEqual(read({ enabledBlockLists: [] }), { blockLists: { ids: [], skipped: 0 } })
+  assert.deepEqual(read({ enabledBlockLists: ['CookieMonster', 'AdGuardCookies'] }), {
+    blockLists: { ids: ['fanboy', 'adguard'], skipped: 0 },
+  })
 })

@@ -272,6 +272,8 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can substitute public resources from their own package and add restrictions on scripts, frames and browser features. External redirects and other header changes from those lists are unsupported.
 
+During **Switch from Arc**, choose **Review ad blocker lists after switching**. Compare active lists in the report. Confirm the publishers of any missing downloads before applying the selection. To pause built-in blocking on individual sites in the new Profiles, select those sites separately under **Ad blocker exceptions**.
+
 When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.
 
 Choose **Edit Theme Color…** from the Space menu. In **Library → Spaces**, click the paintbrush on a Space card to edit its colors alongside the card. The palette can extend outside the browser window. Drag the wave to adjust intensity. Click the center of the dial to cycle through Grain, Sand, Denim and Tweed. Drag the rim or scroll over it to change the amount. Use ⌘Z or ⇧⌘Z to undo or redo edits while the picker is open. Dismissing it saves the result.
