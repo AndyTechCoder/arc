@@ -861,7 +861,7 @@ function Receipt({
         <button disabled={busy} onClick={() => follow('reviewNotes')}>
           <Notebook size={17} />
           <span>
-            Import Notes…<small>Choose an Arc Notes ZIP, Markdown or plain text files</small>
+            Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
           </span>
           <ChevronRight size={14} />
         </button>

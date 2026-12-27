@@ -2791,3 +2791,69 @@ test('a local formatted Arc Note opens on its original pin, edits in place and k
   expect(await resumed.textContent()).toBe(body.replace('Read', 'Browse'))
   expect(await readFile(file)).toEqual(before)
 })
+
+for (const batch of [true, false]) {
+  test(
+    'HTML Notes from ' +
+      (batch ? 'a ZIP' : 'a single pin') +
+      ' stay offline while restoring formatted links',
+    async ({ desktop: d }, info) => {
+      await d.skip()
+      const root = join(d.profile, 'Local HTML Notes')
+      writeArcFolder(root)
+      addDocumentFixture(root)
+      await folderPicker(d, root)
+      await applicationAction(d, 'switchArc')
+      await button(d, 'Choose Arc Folder…').click()
+      await button(d, 'Continue').click()
+      await button(d, 'Start Switch').click()
+      const dialog = modal(d)
+      await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+      const home = (await d.snapshot()).profiles.find((p) => p.name === 'Home')!
+      const id = Object.entries(home.pendingDocuments!).find(([, v]) => v.type === 'note')![0]
+      const html = strToU8(
+        '<html><head><title>Travel notes</title><style>span.s1 {font-weight:bold;}</style></head>' +
+          '<body><h1>Travel notes</h1><p>Private route <span class="s1">Guide</span> <a href="https://guide.test/shore">Beach</a></p>' +
+          '<img src="https://blocked.invalid/test.png"><script>document.body.innerText="Changed"</script>' +
+          '<iframe src="https://blocked.invalid/online">Active</iframe></body></html>',
+      )
+      const requests: string[] = []
+      d.page.on('request', (req) => {
+        if (/blocked\.invalid|guide\.test/.test(req.url())) requests.push(req.url())
+      })
+      const file = join(d.profile, batch ? 'Arc-Notes-Export-2.zip' : 'Travel notes.html')
+      const bytes = batch ? zipSync({ 'Notes/Travel notes.html': html }) : html
+      await writeFile(file, bytes)
+      await folderPicker(d, file)
+      if (batch) {
+        await dialog.getByRole('button', { name: /Import Notes…/ }).click()
+        await expect(dialog.getByLabel('Destination for Notes/Travel notes.html')).toHaveValue(id)
+        await expect(dialog).toContainText('Formatted')
+        const warning = dialog.getByText(/Some items skipped/)
+        await expect(warning).toBeVisible()
+        expect(await warning.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await expect(dialog).not.toContainText('Private route')
+        await d.snap(info.outputPath('switch-html-note-import.png'))
+        await button(d, 'Import 1 Note').click()
+        await expect(dialog.getByRole('status')).toContainText('1 link reconnected')
+      }
+      await button(d, 'Done').click()
+      const pin = () => d.page.getByText('Travel notes', { exact: true }).first()
+      await pin().click()
+      if (!batch)
+        await d.page.locator('.reconnect-document').getByRole('button', { name: 'Import Note…' }).click()
+      const editor = d.page.locator('.rich-note')
+      await expect(editor.getByText('Guide', { exact: true })).toHaveCSS('font-weight', '700')
+      await expect(editor.locator('.note-link')).toHaveAttribute('title', 'https://guide.test/shore')
+      await expect(editor.locator('a, img, iframe, script')).toHaveCount(0)
+      expect(await editor.textContent()).toBe('Private route Guide Beach')
+      expect(requests).toEqual([])
+      expect(await readFile(file)).toEqual(Buffer.from(bytes))
+      if (batch) {
+        await d.restart()
+        await pin().click()
+        await expect(d.page.locator('.rich-note .note-link')).toHaveText('Beach')
+      }
+    },
+  )
+}

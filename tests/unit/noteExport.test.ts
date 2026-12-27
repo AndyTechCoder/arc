@@ -202,3 +202,85 @@ test('stale or conflicting link and Profile choices never make a partial edit', 
   assert.throws(() => apply([a.id, home, '', '']), /changed/)
   assert.deepEqual(data.docs, {})
 })
+
+test('HTML Notes keep semantic and Cocoa styles, preformatted whitespace and only safe links', async (t) => {
+  const { root, save } = folder(t)
+  const html =
+    '<html><head><title>Café &amp; 🚂</title><style>' +
+    'span.s1 {font: italic bold 16px Helvetica; text-decoration:underline;}' +
+    'p.p2 {display:none;}' +
+    '</style></head>\n<body><h1>Café &amp; 🚂</h1>\n' +
+    '<p class="p2">Hidden</p><p>Meet <span class="s1">Zoë</span> &amp; <strong>Lee</strong>.</p>\n' +
+    '<p><a href="https://guide.test/path?q=one&amp;y=2">Map</a><br><del>Taxi</del></p>' +
+    '<ol><li>Walk</li><li>Train</li></ol><pre>  🌄   dawn\n  night</pre></body></html>'
+  const bytes = zipSync({
+    'Notes/4.HTML': strToU8(html),
+    'Empty.htm': strToU8('<script>run()</script>'),
+  })
+  const picked = save('Arc-Notes-Export-2.zip', bytes)
+  const result = await readNoteFiles([picked])
+  assert.equal(result.skipped, 1)
+  const [note] = result.notes
+  assert.equal(note.title, 'Café & 🚂')
+  assert.equal(note.body, 'Meet Zoë & Lee.\nMap\nTaxi\nWalk\nTrain\n  🌄   dawn\n  night')
+  assert.deepEqual(
+    note.formats?.map((f) => [f.type, note.body.slice(f.location, f.location + f.length)]),
+    [
+      ['bold', 'Zoë'],
+      ['italic', 'Zoë'],
+      ['underline', 'Zoë'],
+      ['bold', 'Lee'],
+      ['link', 'Map'],
+      ['strikethrough', 'Taxi'],
+      ['orderedList', 'Walk'],
+      ['orderedList', 'Train'],
+    ],
+  )
+  assert.equal(note.formats?.find((f) => f.type === 'link')?.url, 'https://guide.test/path?q=one&y=2')
+  assert.deepEqual(new Uint8Array(readFileSync(picked)), bytes)
+  assert.deepEqual(readdirSync(root), ['Arc-Notes-Export-2.zip'])
+})
+
+test('inert HTML import never materializes a stylesheet, code, hidden controls or remote images', async (t) => {
+  const { save } = folder(t)
+  const html =
+    '<article><h1>My trip</h1><h2>Day 1</h2>' +
+    '<script src="https://bad.test">boom()</script><style>body{background:url(https://bad.test)}</style>' +
+    '<object>Private</object><iframe srcdoc="Private">Private</iframe><template>Private</template>' +
+    '<svg><title>Private</title></svg><form><input value=Private>Private</form>' +
+    '<div aria-hidden=true>Private</div><div hidden>Private</div>' +
+    '<a href="javascript:boom()">One</a> <a href="file:///x">Two</a> <a href="//bad.test">Three</a>' +
+    '<img src="https://bad.test/a.png" alt=" sky"><img src="data:image/svg+xml,bad"></article>'
+  const { notes } = await readNoteFiles([save('note.htm', html)])
+  assert.equal(notes[0].title, 'My trip')
+  assert.equal(notes[0].body, 'Day 1\nOne Two Three sky')
+  assert.deepEqual(notes[0].formats, [{ type: 'h2', location: 0, length: 5 }])
+  assert.equal(notes[0].omitted, 5)
+  assert.doesNotMatch(JSON.stringify(notes), /Private|bad\.test|file:|data:|boom/)
+  await assert.rejects(readNoteFiles([save('deep.html', '<div>'.repeat(130) + 'x')]), /complex/)
+})
+
+test('formatted items stay private in review and different destinations are not mistaken for duplicates', async (t) => {
+  const { data, a, owners, plan, link } = example()
+  const { save } = folder(t)
+  const id = link(0, 'Greece')
+  const markup = (host: string) =>
+    '<title>Greece</title><p><a href="https://' + host + '/secret">Read the guide</a></p>'
+  const result = await readNoteFiles([save('one.html', markup('north.test'))])
+  const file = { ...plan, ...result }
+  const preview = previewNotes(data, owners, file, uid())
+  assert.equal(preview.items[0].formatted, true)
+  assert.equal(preview.items[0].target, id)
+  assert.doesNotMatch(JSON.stringify(preview), /the guide|north\.test|secret|https?:/)
+  const { patches } = notePatches(data, owners, file, preview, [id])
+  const next = validateWorkspace(applyWorkspacePatches(data, patches))
+  const doc = next.docs[id]
+  assert.ok(doc.type === 'note')
+  assert.equal(doc.formats?.[0].url, 'https://north.test/secret')
+  assert.ok(previewNotes(next, owners, file, uid()).items[0].repeated)
+  const other = { ...plan, ...(await readNoteFiles([save('two.htm', markup('south.test'))])) }
+  const second = previewNotes(next, owners, other, uid())
+  assert.equal(second.items[0].repeated, false)
+  assert.equal(second.items[0].target, a.id)
+  assert.equal(notePatches(next, owners, other, second, [a.id]).added, 1)
+})

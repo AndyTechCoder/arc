@@ -232,6 +232,8 @@ export interface NotePreview {
     length: number
     repeated: boolean
     ambiguous: boolean
+    formatted?: true
+    omitted?: number
     target: ID
   }[]
 }
@@ -258,7 +260,7 @@ export type SwitchResult =
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
   | { stage: 'unchanged'; message: string }
-  | { stage: 'note'; body: string }
+  | { stage: 'note'; body: string; formats?: import('./types').EaselFormat[] }
   | { stage: 'notes'; preview: NotePreview }
   | { stage: 'notesImported'; added: number; attached: number; repeated: number }
   | { stage: 'file'; url: string }

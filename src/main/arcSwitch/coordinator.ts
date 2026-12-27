@@ -22,7 +22,7 @@ import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
 import { isStarter } from './prepare'
 import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
-import { switchNotes } from './notes'
+import { switchNotes, linkedHTMLNote } from './notes'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
 
@@ -441,23 +441,27 @@ export async function switchArc(
         title: 'Reconnect a Note',
         buttonLabel: 'Import Note',
         message:
-          'Choose a Markdown or plain text copy for “' +
+          'Choose an HTML, Markdown or plain text copy for “' +
           label(pending.title, 255) +
           '”. It will be saved in ' +
           label(profile.name) +
           '.',
-        properties: ['openFile'],
-        filters: [{ name: 'Note', extensions: ['md', 'txt', 'markdown'] }],
+        properties: ['openFile', 'noResolveAliases'],
+        filters: [{ name: 'Note', extensions: ['md', 'txt', 'markdown', 'html', 'htm'] }],
       })
       if (canceled || !filePaths[0] || !live()) return cancelled
       try {
         const path = filePaths[0]
+        if (/\.html?$/i.test(path)) {
+          const result = await linkedHTMLNote(ctx, path, profile.id, action.id)
+          return live() ? result : cancelled
+        }
         if (!/\.(?:md|txt|markdown)$/i.test(path)) throw Error()
         const body = new TextDecoder('utf-8', { fatal: true }).decode(readRegular(path, 2 * MB))
         if (!body || body.length > 1_000_000 || body.includes('\0')) throw Error()
         return { stage: 'note', body }
       } catch {
-        return error('Choose a UTF-8 text or Markdown file under 2 MB.')
+        return error('Choose a UTF-8 HTML, text or Markdown file under 2 MB.')
       }
     }
     if (action.op === 'passwords' || action.op === 'addresses' || action.op === 'extension') {

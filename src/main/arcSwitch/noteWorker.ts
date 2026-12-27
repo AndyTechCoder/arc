@@ -15,6 +15,6 @@ readNoteFiles(paths).then(
       error:
         e instanceof SwitchError
           ? e.message
-          : 'Choose an intact Arc Notes ZIP or plain text and Markdown files.',
+          : 'Choose an intact Arc Notes ZIP or HTML, Markdown and plain text files.',
     }),
 )

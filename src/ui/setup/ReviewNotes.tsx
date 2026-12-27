@@ -37,7 +37,12 @@ export function ReviewNotes({
           {plan.skipped === 1
             ? 'One file couldn’t be read as a Note.'
             : plan.skipped.toLocaleString() + ' files couldn’t be read as Notes.'}{' '}
-          Only UTF-8 Markdown and plain text can be imported.
+          Choose UTF-8 HTML, Markdown or plain text.
+        </p>
+      )}
+      {rows.some((r) => r.omitted) && (
+        <p className="switch-fine">
+          Unsupported links or pictures will be left out. Keep the original export for these items.
         </p>
       )}
       {rows.length > 8 && (
@@ -54,57 +59,61 @@ export function ReviewNotes({
           />
         </div>
       )}
-      {matched.slice(0, limit).map(({ name, title, repeated, ambiguous, index, length }) => {
-        const links = plan.links.filter((link) => link.title === title.normalize('NFC').trim())
-        const hint = repeated
-          ? 'Already in Library'
-          : ambiguous
-            ? 'Check the title'
-            : links.length
-              ? 'Matching title'
-              : 'No matching link'
-        return (
-          <label key={index} className="switch-select switch-easel">
-            <span className="truncate" title={title + '\n' + name}>
-              <bdi>{title}</bdi>
-              <small className="truncate">
-                <bdi>{name}</bdi>
-              </small>
-              <small>
-                {hint} · {length.toLocaleString()} {length === 1 ? 'character' : 'characters'}
-              </small>
-            </span>
-            <select
-              aria-label={'Destination for ' + name}
-              disabled={saving}
-              value={plan.targets[index]}
-              onChange={(e) => {
-                const targets = [...plan.targets]
-                targets[index] = e.target.value
-                update({ ...plan, targets })
-              }}
-            >
-              <option value="">Leave out</option>
-              {links.length > 0 && (
-                <optgroup label="Reconnect">
-                  {links.map(({ id, profileId, where }) => (
-                    <option key={id} value={id} disabled={used.has(id) && plan.targets[index] !== id}>
-                      Reconnect · {names.get(profileId)} · {where}
+      {matched
+        .slice(0, limit)
+        .map(({ name, title, repeated, ambiguous, index, length, formatted, omitted }) => {
+          const links = plan.links.filter((link) => link.title === title.normalize('NFC').trim())
+          const hint = repeated
+            ? 'Already in Library'
+            : ambiguous
+              ? 'Check the title'
+              : links.length
+                ? 'Matching title'
+                : 'No matching link'
+          return (
+            <label key={index} className="switch-select switch-easel">
+              <span className="truncate" title={title + '\n' + name}>
+                <bdi>{title}</bdi>
+                <small className="truncate">
+                  <bdi>{name}</bdi>
+                </small>
+              </span>
+              <select
+                aria-label={'Destination for ' + name}
+                disabled={saving}
+                value={plan.targets[index]}
+                onChange={(e) => {
+                  const targets = [...plan.targets]
+                  targets[index] = e.target.value
+                  update({ ...plan, targets })
+                }}
+              >
+                <option value="">Leave out</option>
+                {links.length > 0 && (
+                  <optgroup label="Reconnect">
+                    {links.map(({ id, profileId, where }) => (
+                      <option key={id} value={id} disabled={used.has(id) && plan.targets[index] !== id}>
+                        Reconnect · {names.get(profileId)} · {where}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Save in Library">
+                  {profiles.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.directory}
                     </option>
                   ))}
                 </optgroup>
-              )}
-              <optgroup label="Save in Library">
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.directory}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
-        )
-      })}
+              </select>
+              <small>
+                {hint} · {length.toLocaleString()} {length === 1 ? 'character' : 'characters'}
+                {formatted ? ' · Formatted' : ''}
+                {omitted ? ' · Some items skipped' : ''}
+              </small>
+            </label>
+          )
+        })}
       {!matched.length && <p className="switch-fine">No matching Notes</p>}
       {matched.length > limit && (
         <button className="switch-link" onClick={() => more(limit + 40)}>

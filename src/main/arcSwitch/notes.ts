@@ -7,12 +7,31 @@ import { readReport } from './receipts'
 import { previewNotes, notePatches } from './notePlan'
 import type { NoteResult, NoteSource } from './noteWorker'
 
-const invalid = 'Choose your Arc Notes ZIP or Markdown and plain text files again.'
+const invalid = 'Choose your Arc Notes ZIP or HTML, Markdown and plain text files again.'
 const previews = importPreview<NoteResult & { preview?: NotePreview }, NoteSource>(
   'note-import',
   invalid,
 )
 const cancelled: SwitchResult = { stage: 'cancelled' }
+
+// Opening a missing pin confirms a single selected file and its Profile.
+// This worker is independent of any open batch review in the same window.
+const single = importPreview<NoteResult, NoteSource>('note-import', invalid)
+export async function linkedHTMLNote(
+  ctx: WindowContext,
+  path: string,
+  profileId: string,
+  receipt: string,
+) {
+  const { ticket, plan } = await single.read(ctx, { profileId, receipt, paths: [path] })
+  try {
+    if ('error' in plan || plan.notes.length !== 1) throw new SwitchError(invalid)
+    const { body, formats } = plan.notes[0]
+    return { stage: 'note' as const, body, formats }
+  } finally {
+    single.cancel(ctx, ticket)
+  }
+}
 
 export async function switchNotes(ctx: WindowContext, action: NoteRequest): Promise<SwitchResult> {
   const { window, store } = ctx
@@ -34,9 +53,9 @@ export async function switchNotes(ctx: WindowContext, action: NoteRequest): Prom
         title: 'Import Notes',
         buttonLabel: 'Review Notes',
         message:
-          'Choose an Arc Notes ZIP or select Markdown and plain text files. You can review each Note before importing.',
+          'Choose an Arc Notes ZIP or select HTML, Markdown and plain text files. You can review each Note before importing.',
         properties: ['openFile', 'multiSelections', 'noResolveAliases'],
-        filters: [{ name: 'Notes', extensions: ['zip', 'md', 'markdown', 'txt'] }],
+        filters: [{ name: 'Notes', extensions: ['zip', 'md', 'markdown', 'txt', 'html', 'htm'] }],
       })
       if (canceled || !paths.length || window.isDestroyed()) return cancelled
       const { ticket, plan } = await previews.read(ctx, { receipt, profileId, paths })
