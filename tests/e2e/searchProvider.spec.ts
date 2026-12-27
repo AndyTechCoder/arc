@@ -81,6 +81,17 @@ test('a fixed keyword opens its address on Return and never takes Tab or extra w
       { profileId: profile.id, engine: profile.engine, query },
     )
   expect(await suggestions('tour')).toEqual([])
+  for (const local of [
+    '例え。テスト',
+    'टेस्ट.भारत',
+    'a@example.com',
+    'pin to holidays',
+    'https://garden.example/',
+    'arc-file://local',
+    '~/Documents',
+    'file:///tmp/plan',
+  ])
+    expect(await suggestions(local)).toEqual([])
   expect(await suggestions('tour of rome')).toEqual(['provider suggestion'])
   await page.keyboard.press(mod + '+t')
   const bar = page.locator('.command input')

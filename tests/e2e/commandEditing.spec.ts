@@ -373,6 +373,14 @@ test('offline host suggestions send no requests before Return and leave the type
   await field.press('Enter')
   await expect.poll(requests).toContain('https://wikimedia.org/')
   expect((await requests()).some((url) => url.includes('wikipedia.org'))).toBe(false)
+  await p.keyboard.press(mod + '+t')
+  await field.fill('例え。テスト')
+  await expect(field).toHaveValue('例え。テスト')
+  await expect(rows.first()).toContainText('例え。テスト')
+  const intended = 'https://xn--r8jz45g.xn--zckzah/'
+  expect(await requests()).not.toContain(intended)
+  await field.press('Enter')
+  await expect.poll(requests).toContain(intended)
 })
 
 test('Copy URL follows the chosen address and leaves the completion and undo history intact', async ({

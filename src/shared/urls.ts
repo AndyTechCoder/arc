@@ -1,4 +1,5 @@
 import { webURL } from './webURL'
+import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { fileHint, localFile } from './localFile'
 import { optionsId, extensionDocumentId, packageId } from './extensionOptions'
 import { webUIEntry } from './webUI'
@@ -103,13 +104,16 @@ export function asAddress(input: string): string | null {
   const absolute = webURL(value)
   if (absolute) return absolute.href
   if (reservedScheme.test(value)) return null
-  const [authority] = value.split(/[/?#]/, 1)
-  if (!authority || /[\s@\\]/.test(authority)) return null
+  const [rawHost] = value.split(/[/?#]/, 1)
+  if (!rawHost || /[\s@\\]/.test(rawHost)) return null
+  // IDNA recognizes three other full stops. Use the same boundaries
+  // before deciding whether input may be sent to a search provider.
+  const authority = rawHost.replace(/[。．｡]/g, '.')
   const local =
     /^(?:localhost|(?:[a-z\d-]+\.)*localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|[\w-]+:\d+)(?::\d+)?$/i.test(
       authority,
     )
-  if (!local && !/\.[\p{L}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
+  if (!local && !/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
   const parsed = webURL((local ? 'http://' : 'https://') + value)
   if (!parsed || parsed.hostname.startsWith('.') || parsed.hostname.includes('..')) return null
   return parsed.href
@@ -234,6 +238,21 @@ export function markdownLink(item: Bookmark) {
   return '[' + title + '](' + cleanURL(item.url).replaceAll('(', '%28').replaceAll(')', '%29') + ')'
 }
 
+// Chromium serializes incoming international domains as ASCII and paths
+// as UTF-8 bytes. Compare readable route text without decoding escaped
+// separators, changing the requested URL or expanding an ASCII rule.
+function routeText(text: string) {
+  return searchText(
+    text.replace(/(?:%[8-f][\da-f])+/gi, (bytes) => {
+      try {
+        return decodeURIComponent(bytes)
+      } catch {
+        return bytes
+      }
+    }),
+  )
+}
+
 function matchRoute(url: string, rules: Route[]) {
   const parsed = webURL(url)
   if (!parsed) return
@@ -245,20 +264,35 @@ function matchRoute(url: string, rules: Route[]) {
       .replace(/^www\./, '')
   const path = (s: string) => s.split(/[?#]/)[0].replace(/\/+$/, '')
   const href = normalize(parsed.href)
+  let alias: string | undefined
+  let readable: string | undefined
+  let withAlias: string | undefined
   return rules.find(({ pattern, match }) => {
-    const needle = normalize(pattern)
+    let needle = normalize(pattern)
     if (!needle) return false
+    let address = href
+    let host = parsed.hostname
+    if (nonASCII.test(needle)) {
+      alias ??= internationalHost(parsed.href)
+      readable ??= routeText(href)
+      if (alias && !needle.includes('xn--')) {
+        host = alias
+        withAlias ??= alias + readable.slice(parsed.hostname.replace(/^www\./, '').length)
+        address = withAlias
+      } else address = readable
+      needle = routeText(needle)
+    }
     switch (match) {
       case 'equals':
-        return path(href) === path(needle)
+        return path(address) === path(needle)
       case 'host':
-        return parsed.hostname === needle || parsed.hostname.endsWith('.' + needle)
+        return host === needle || host.endsWith('.' + needle)
       case 'startsWith':
-        return href.startsWith(needle)
+        return address.startsWith(needle)
       case 'endsWith':
-        return href.endsWith(needle)
+        return address.endsWith(needle)
       case 'contains':
-        return href.includes(needle)
+        return address.includes(needle)
     }
   })
 }

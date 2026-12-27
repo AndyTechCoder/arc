@@ -4,14 +4,17 @@ import { usePasteURLHint } from '../browser/pasteURL'
 import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
-import { pinQuery } from '../../shared/folderSearch'
 import { matches, TabScores } from '../../shared/ranking'
 import type { CommandMemory } from '../../shared/bridge'
 import type { HistoryEntry, SiteSearch } from '../../shared/types'
-import { fileHint } from '../../shared/localFile'
-import { chatSite, currentSite, fixedShortcut, offersSuggestions } from '../../shared/search'
+import {
+  chatSite,
+  currentSite,
+  fixedShortcut,
+  offersSuggestions,
+  suggestionText,
+} from '../../shared/search'
 import type { SiteVisit } from '../../shared/siteHistory'
-import { asAddress } from '../../shared/urls'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
@@ -142,20 +145,7 @@ export function useResults(
     }
   }, [query, profile.id, site, actions, moving, keyword])
   useEffect(() => {
-    if (
-      !remoteEnabled ||
-      fixed ||
-      site ||
-      moving ||
-      actions ||
-      pinQuery(query) ||
-      query.length < 2 ||
-      query.length > 140 ||
-      asAddress(query) ||
-      fileHint(query) ||
-      /^(?:\w+:|\/)|[@\\]/.test(query)
-    )
-      return
+    if (!remoteEnabled || fixed || site || moving || actions || !suggestionText(query)) return
     let stale = false
     const profileId = profile.id
     const timer = setTimeout(() => {
