@@ -303,6 +303,8 @@ export async function extensions(
   if (
     op === 'grantHistory' ||
     op === 'revokeHistory' ||
+    op === 'grantSessions' ||
+    op === 'revokeSessions' ||
     op === 'grantTopSites' ||
     op === 'revokeTopSites'
   ) {
@@ -310,6 +312,8 @@ export async function extensions(
     if (!id || !access) throw Error('Choose an extension.')
     if (op === 'grantTopSites' || op === 'revokeTopSites')
       access.change(id, op === 'grantTopSites', 'topSites')
+    else if (op === 'grantSessions' || op === 'revokeSessions')
+      access.change(id, op === 'grantSessions', 'sessions')
     else access.change(id, op === 'grantHistory')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
@@ -405,6 +409,7 @@ export async function extensions(
       panelController(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
+      extensionHistory(ses)?.change(id, false, 'sessions')
       extensionBookmarks(ses)?.change(id, 'off')
       forgetKeyword(ses, id)
       extensionRemoved(ses, id)
@@ -440,6 +445,9 @@ export async function extensions(
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : undefined
+        const sessionsAccess = ext.permissions?.includes('sessions')
+          ? extensionHistory(ses)?.allowed(ext.id, ext.path, 'sessions')
+          : undefined
         const topSitesAccess = ext.permissions?.includes('topSites')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path, 'topSites')
           : undefined
@@ -448,6 +456,7 @@ export async function extensions(
           unpacked,
           historyAccess,
           topSitesAccess,
+          sessionsAccess,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
           bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,

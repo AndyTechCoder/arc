@@ -18,6 +18,7 @@ function reserve() {
     Object.assign(api, { contentSettings: {} })
   if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
     Object.assign(api, { bookmarks: {} })
+  if (!api.sessions && manifest.permissions?.includes('sessions')) Object.assign(api, { sessions: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
   if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })
