@@ -1,11 +1,35 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { project } from '../../src/main/sync/sidebar'
-import { importRoutes, originalSpace, readArcRoutes, suggestRoutes } from '../../src/shared/arcRoutes'
+import {
+  defaultRoute,
+  setDefaultRoute,
+  importRoutes,
+  originalSpace,
+  readArcRoutes,
+  suggestRoutes,
+  profileRouteOptions,
+} from '../../src/shared/arcRoutes'
 import { importPlan, parseImport } from '../../src/shared/transfer'
 import { linkDestination, restoreInLittle, routedSpace, routeFor } from '../../src/shared/urls'
-import { createWorkspace, newProfile, removeSpace, validateWorkspace } from '../../src/shared/workspace'
-import { projectSpace, projectId, otherId, recent, little, named, rule, routing } from '../arcRoutes'
+import {
+  createWorkspace,
+  changeProfile,
+  newProfile,
+  removeSpace,
+  validateWorkspace,
+} from '../../src/shared/workspace'
+import {
+  projectSpace,
+  projectId,
+  otherId,
+  recent,
+  little,
+  named,
+  rule,
+  routing,
+  profileDestination,
+} from '../arcRoutes'
 
 test('route review matches one imported Space by source UUID after a rename, not a local ID or name', () => {
   const data = createWorkspace()
@@ -133,4 +157,95 @@ test('Little Arc can use one imported Space’s Profile without routing to its m
   assert.equal(data.settings.defaultLittleSpace, undefined)
   assert.equal(linkDestination(data, url), undefined)
   validateWorkspace(data)
+})
+
+test('direct Profile destinations survive Space changes and never resolve by name or fall back across Profiles', () => {
+  const data = createWorkspace()
+  const original = data.profiles[0]
+  original.name = 'Profile 2'
+  const studio = newProfile('Profile 2')
+  data.profiles.push(studio)
+  const [personal, work] = data.spaces
+  changeProfile(data, work.id, studio.id)
+  const source = { directory: 'Profile 2', id: studio.id }
+  const custom = { custom: { _0: { directoryBasename: source.directory, machineID: 'unneeded' } } }
+  const plan = readArcRoutes({
+    version: 1,
+    rules: [
+      rule('team.test', profileDestination(custom)),
+      rule('peek.test', profileDestination(custom, true)),
+      rule('personal.test', profileDestination({ default: true })),
+    ],
+    defaultDestination: profileDestination({ custom: { directoryBasename: source.directory } }, true),
+  })
+  assert.equal(plan.skipped, 0)
+  assert.ok(!JSON.stringify(plan).includes('unneeded'))
+  assert.deepEqual(suggestRoutes(plan, data.spaces), ['', '', '', ''])
+  assert.deepEqual(suggestRoutes(plan, data.spaces, [source, source]), ['', '', '', ''])
+  const picks = suggestRoutes(plan, data.spaces, [source, { directory: 'Default', id: original.id }])
+  assert.deepEqual(picks, [
+    'profile:' + studio.id,
+    'little-profile:' + studio.id,
+    'profile:' + original.id,
+    'little-profile:' + studio.id,
+  ])
+  assert.deepEqual(
+    profileRouteOptions(data.profiles, data.spaces, true).map((o) => o.label),
+    ['Little Arc · Profile 2 (1)', 'Little Arc · Profile 2 (2)'],
+  )
+  assert.equal(importRoutes(data, plan, picks), 4)
+  assert.equal(importRoutes(data, plan, picks), 4)
+  assert.equal(data.settings.routes.length, 4)
+  assert.equal(defaultRoute(data.settings), picks[3])
+  assert.equal(routedSpace(data, 'https://team.test'), work)
+  assert.equal(routedSpace(data, 'https://personal.test'), personal)
+  assert.equal(linkDestination(data, 'https://other.test'), undefined)
+  const little = { target: 'little', profileId: studio.id }
+  assert.deepEqual(linkDestination(data, 'https://peek.test'), little)
+  assert.deepEqual(linkDestination(data, 'https://other.test', true), little)
+  assert.equal(restoreInLittle(data, 'https://peek.test', original.id), false)
+  assert.equal(restoreInLittle(data, 'https://peek.test', studio.id), true)
+  changeProfile(data, personal.id, studio.id)
+  assert.equal(linkDestination(data, 'https://team.test', false, work.id)?.target, work.id)
+  assert.equal(linkDestination(data, 'https://team.test', false, personal.id)?.target, personal.id)
+  assert.equal(linkDestination(data, 'https://personal.test'), null)
+  changeProfile(data, work.id, original.id)
+  assert.equal(routedSpace(data, 'https://team.test'), personal)
+  changeProfile(data, personal.id, original.id)
+  assert.equal(linkDestination(data, 'https://team.test', true), null)
+  assert.deepEqual(linkDestination(data, 'https://peek.test'), little)
+  assert.equal(suggestRoutes(plan, data.spaces, [source])[0], '')
+  assert.throws(() => importRoutes(data, plan, picks), /Profile/)
+  data.profiles.pop()
+  assert.equal(linkDestination(data, 'https://peek.test'), null)
+  assert.equal(linkDestination(data, 'https://else.test', true), null)
+  setDefaultRoute(data.settings, 'little')
+  assert.equal(data.settings.defaultRouteProfile, undefined)
+  assert.deepEqual(linkDestination(data, 'https://else.test', true), { target: 'little' })
+})
+
+test('malformed direct destinations cannot claim a Profile by path, ID or conflicting case', () => {
+  const custom = { directoryBasename: 'Profile 2' }
+  const bad = [
+    null,
+    'Default',
+    'Profile 2',
+    { default: false },
+    { default: true, custom },
+    { custom: { ...custom, _0: custom } },
+    { custom: { directoryBasename: 'Default' } },
+    { custom: { directoryBasename: '../Profile 2' } },
+    { custom: { directoryBasename: 'Profile 2 ' } },
+    { custom: { directoryBasename: 'Profile\u202e2' } },
+    { custom: { ...custom, machineID: [] } },
+    { directoryBasename: 'Profile 2' },
+    { custom: { _0: 'Profile 2' } },
+  ]
+  const plan = readArcRoutes({
+    version: 1,
+    rules: bad.map((raw) => rule('malformed.test', profileDestination(raw))),
+    defaultDestination: profileDestination({ default: false }, true),
+  })
+  assert.equal(plan.skipped, bad.length + 1)
+  assert.equal(plan.entries.length, 0)
 })

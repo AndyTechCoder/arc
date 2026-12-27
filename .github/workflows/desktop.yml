@@ -385,13 +385,44 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Inspect Air Traffic Control layout and Settings focus with a long list
+      - name: Measure Retina labels and verify direct Profile routing on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test settings.spec.ts routeImport.spec.ts -g 'Air Traffic Control keeps|Link destinations|Settings uses a fixed frame|Little Arc imports|Max changes six|General can keep' --repeat-each=3 --retries=0 --output=test-detail
+          cat >> tests/e2e/settings.spec.ts <<'ARC_SAMPLE'
+          test('Sample Air Traffic Control text on Mac', async ({desktop: d}, info) => {
+            const page = await open(d)
+            await page.getByRole('tab', {name:'Links'}).click()
+            await page.getByRole('button', {name:'Air Traffic Control…'}).click()
+            const sheet = page.getByRole('dialog',{name:'Air Traffic Control'})
+            await expect(sheet).toBeVisible()
+            await page.mouse.move(22,500)
+            await sheet.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)))
+            await d.app.evaluate(({nativeTheme})=>{nativeTheme.themeSource='dark'})
+            await expect(sheet).toHaveCSS('background-color', 'rgb(22, 28, 47)')
+            await page.evaluate(()=> (document.activeElement as HTMLElement)?.blur())
+            for(let i=info.repeatEachIndex*10;i<(info.repeatEachIndex+1)*10;i++){
+              const style=await page.addStyleTag({content:`
+              .app.settings .traffic-sheet, .app.settings .traffic-sheet :is(.pref-button,select,input) {
+                font-weight:${[400,425,450,475,500][Math.floor(i/6)]} !important;
+                -webkit-font-smoothing:${i%6<4?'auto':'antialiased'};
+                -webkit-text-stroke-width:${[0,.05,.1,.15,.1,.2][i%6]}px;
+              }
+              .app.settings .traffic-sheet h2 {
+                font-size:${[13,13.25,13.5,13.75,14][Math.floor(i/6)]}px;
+                font-weight:${[565,600,625,650,675,700][i%6]};
+                -webkit-font-smoothing: auto;
+                -webkit-text-stroke-width:0;
+              }
+              `})
+              await sheet.screenshot({path:info.outputPath('atc-'+i+'.png')})
+              await style.evaluate((el) => el.remove())
+            }
+          })
+          ARC_SAMPLE
+          node_modules/.bin/playwright test routeImport.spec.ts settings.spec.ts -g 'direct Profile routes|Sample Air Traffic|Little Arc imports|Air Traffic Control keeps' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -57,7 +57,7 @@ import {
   hostOf,
   internalURL,
   restoreInLittle,
-  routeFor,
+  linkDestination,
   secureWebOrigin,
   webURL,
 } from '../../shared/urls'
@@ -1536,7 +1536,7 @@ export async function restoreEntry(entryId?: ID) {
   )
     return
   const address = activePage(entry.tab).url
-  const route = routeFor(address, state.data.settings.routes)
+  const route = linkDestination(state.data, address, false, state.spaceId)?.target
   // Little Arc can host a single document. Keep a split together in its
   // Space so restoring one URL never silently discards adjacent panes.
   if (entryId && entry.tab.pages.length === 1 && restoreInLittle(state.data, address, profile)) {
@@ -1568,7 +1568,7 @@ export async function restoreEntry(entryId?: ID) {
       current(next).profile.id === profile &&
       next.data.archive.find((a) => a.id === entry.id) === entry &&
       (!crossing ||
-        (routeFor(address, next.data.settings.routes) === crossing.id &&
+        (linkDestination(next.data, address, false, next.spaceId)?.target === crossing.id &&
           next.data.spaces.some(
             (space) =>
               space.id === crossing.id &&

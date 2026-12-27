@@ -637,7 +637,7 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   if (routes) {
     // Match only the newly created Spaces. Earlier imports may share
     // source UUIDs and must never become new routing destinations.
-    const targets = suggestRoutes(routes, data.spaces)
+    const targets = suggestRoutes(routes, data.spaces, report.profiles)
     report.counts.routes = importRoutes(next, routes, targets)
     const skipped = targets.filter((t) => !t).length
     if (skipped) report.skipped.push(skipped + ' routes had no selected destination.')

@@ -268,12 +268,25 @@ export function routeFor(url: string, rules: Route[]): Route['target'] | undefin
   return match?.inLittleArc ? 'little' : match?.target
 }
 
-// A Space-bound Little Arc rule borrows a Profile, never the main
-// window. A missing Space must not turn it into an unrestricted link.
-export function linkDestination(data: Workspace, url: string, external = false) {
-  const { routes, littleArc, defaultSpace, defaultLittleSpace } = data.settings
+// Do not open the link in an unrelated session if a bound target is missing.
+export function linkDestination(
+  data: Workspace,
+  url: string,
+  external = false,
+  recent = data.lastSpaceId,
+) {
+  const { routes, littleArc, defaultSpace, defaultLittleSpace, defaultRouteProfile } = data.settings
   const match = matchRoute(url, routes)
   if (!match && !external) return
+  const profileId = match ? match.profileId : defaultRouteProfile
+  if (profileId !== undefined) {
+    if (!data.profiles.some((p) => p.id === profileId)) return null
+    if (match ? match.target === 'little' : littleArc) return { target: 'little', profileId }
+    const owned = data.spaces.filter((s) => s.profileId === profileId)
+    const space =
+      owned.find((s) => s.id === recent) ?? owned.find((s) => s.id === data.lastSpaceId) ?? owned[0]
+    return space ? { target: space.id } : null
+  }
   const scope = match
     ? match.inLittleArc
       ? match.target
@@ -301,7 +314,7 @@ export function restoreInLittle(data: Workspace, url: string, profileId: string)
 // Space, but the external-link default must never pull it out of that
 // window. A matching Most Recent Space or Little Arc ends the search.
 export function routedSpace(data: Workspace, url: string) {
-  const id = routeFor(url, data.settings.routes)
+  const id = linkDestination(data, url)?.target
   if (!id || id === 'current' || id === 'little') return
   return data.spaces.find((space) => space.id === id)
 }

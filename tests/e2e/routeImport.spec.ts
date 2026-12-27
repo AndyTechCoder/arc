@@ -1,6 +1,15 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { projectId, projectSpace, routing, rule, little, recent, named } from '../arcRoutes'
+import {
+  projectId,
+  projectSpace,
+  routing,
+  rule,
+  little,
+  recent,
+  named,
+  profileDestination,
+} from '../arcRoutes'
 import { applicationAction } from './nativeMenu'
 import { test, expect, mod, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
@@ -153,4 +162,91 @@ test('Little Arc imports a Space-bound Profile for typed and external links unti
   await main.bringToFront()
   await visit(true, 'Default')
   await visit(false, 'Default')
+})
+
+test('direct Profile routes require a choice for a standalone file and retain it across restarts', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const studio = (await d.snapshot()).spaces[1].profileId
+  await d.open(d.url)
+  await d.ready('Hotel de Russie')
+  await d.guest("localStorage.setItem('test-scope','personal')")
+  const profile = { custom: { _0: { directoryBasename: 'Studio', machineID: 'unneeded' } } }
+  await choose(d, 'StorableLinkRouting.json', {
+    version: 1,
+    rules: [
+      rule(d.url + 'next', profileDestination(profile)),
+      rule(d.url + 'elsewhere', profileDestination(profile, true)),
+    ],
+    defaultDestination: profileDestination({ default: true }, true),
+  })
+  const review = d.page.getByRole('dialog', { name: 'Import Routes' })
+  const menus = review.getByRole('combobox')
+  await expect(menus).toHaveCount(3)
+  for (const menu of await menus.all()) await expect(menu).toHaveValue('')
+  await expect(review).not.toContainText('unneeded')
+  await expect(review.getByRole('button', { name: /Import .*Routes/ })).toBeDisabled()
+  await menus.first().selectOption({ label: 'Profile · Studio' })
+  await menus.nth(1).selectOption({ label: 'Little Arc · Studio' })
+  await menus.last().selectOption({ label: 'Little Arc · Studio' })
+  await d.snap(info.outputPath('profile-route-import.png'))
+  await review.getByRole('button', { name: 'Import 3 Routes' }).click()
+  await expect(review).toHaveCount(0)
+  await d.restart()
+  const main = d.page
+  await d.ready('Hotel de Russie')
+  const prefs = (await d.snapshot()).settings
+  expect(prefs.defaultRouteProfile).toBe(studio)
+  expect(prefs.routes[0]).toMatchObject({ target: 'current', profileId: studio })
+  expect(prefs.routes[1]).toMatchObject({ target: 'little', profileId: studio })
+  const visit = async (external: boolean, value: string | null) => {
+    const opening = d.app.waitForEvent('window', { timeout: 7500 })
+    if (external)
+      await d.app.evaluate(({ app }, url) => app.emit('open-url', { preventDefault() {} }, url), d.url)
+    else await d.open(d.url + 'elsewhere')
+    d.page = await opening
+    await expect(d.page.locator('.little-profile')).toHaveText('Studio')
+    await d.ready(external ? 'Hotel de Russie' : 'Around Rome')
+    expect(await d.guest("localStorage.getItem('test-scope')")).toBe(value)
+    const closed = d.page.waitForEvent('close')
+    const native = await d.app.browserWindow(d.page)
+    await native.evaluate((win) => win.close())
+    await closed
+    await native.dispose()
+    d.page = main
+    await main.bringToFront()
+  }
+  await visit(true, null)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  expect(await d.guest("localStorage.getItem('test-scope')")).toBeNull()
+  await d.guest("localStorage.setItem('test-scope','studio')")
+  await main.evaluate(() => window.arc.request('command', { id: 'previousSpace' }))
+  await expect(main.locator('.space-name')).toHaveText('Personal')
+  await visit(false, 'studio')
+  await visit(true, 'studio')
+  const opening = d.app.waitForEvent('window')
+  await main.keyboard.press(mod + '+Comma')
+  const settings = await opening
+  await settings.getByRole('tab', { name: 'Links' }).click()
+  await settings.getByRole('button', { name: 'Air Traffic Control…' }).click()
+  const destinations = settings.getByLabel('Open in', { exact: true })
+  await expect(destinations.first()).toHaveValue('profile:' + studio)
+  await expect(destinations.nth(1)).toHaveValue('little-profile:' + studio)
+  const fallback = settings.getByLabel('Default destination')
+  await expect(fallback).toHaveValue('little-profile:' + studio)
+  await destinations.first().selectOption('current')
+  await destinations.nth(1).selectOption('little')
+  await fallback.selectOption('current')
+  await expect.poll(async () => (await d.snapshot()).settings.defaultRouteProfile).toBeUndefined()
+  expect((await d.snapshot()).settings.routes.some((r) => r.profileId)).toBe(false)
+  await settings.close()
+  await main.bringToFront()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect(main.locator('.space-name')).toHaveText('Personal')
+  expect(await d.guest("localStorage.getItem('test-scope')")).toBe('personal')
 })

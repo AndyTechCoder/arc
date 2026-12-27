@@ -361,6 +361,8 @@ export function Profiles() {
         d.boosts = d.boosts.filter((b) => b.profileId !== p.id)
         s.downloads = s.downloads.filter((item) => item.profileId !== p.id)
         d.media = d.media.filter((item) => item.profileId !== p.id)
+        d.settings.routes = d.settings.routes.filter((r) => r.profileId !== p.id)
+        if (d.settings.defaultRouteProfile === p.id) delete d.settings.defaultRouteProfile
         d.profiles = d.profiles.filter((q) => q.id !== p.id)
       })
       select(get().data.profiles[0].id)

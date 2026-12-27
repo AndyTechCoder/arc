@@ -52,7 +52,7 @@ export function runResult(
     (force ||
       !result ||
       ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
-      ? linkDestination(state.data, typed)
+      ? linkDestination(state.data, typed, false, state.spaceId)
       : undefined
   if (match === null) {
     toast('Review the destination in Air Traffic Control before opening this link.')

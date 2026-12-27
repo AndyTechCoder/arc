@@ -1529,7 +1529,7 @@ The [Quit recording](https://github.com/user-attachments/assets/78cf2175-a06b-41
 
 ### 0.26.0 · Little Arc destinations
 
-The [Air Traffic Control observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#air-traffic-control-arc-1170-26-oct-2026-live-via-ax--window-captures) include a Little Arc destination with a specific Space inside it. The Space supplies the Profile. The main window keeps its current Space. The original editor displayed a blank choice for this combination. The import review and settings here show the association so you can verify or remove it. Direct Profile identifiers remain unsupported. The restart test checks both an incoming URL and a typed address using two real Profiles.
+The [Air Traffic Control observations](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#air-traffic-control-arc-1170-26-oct-2026-live-via-ax--window-captures) include a Little Arc destination with a specific Space inside it. The Space supplies the Profile. The main window keeps its current Space. The original editor displayed a blank choice for this combination. The import review and settings here show the association so you can verify or remove it. Direct Profile destinations were added in 0.51.0. The restart test checks both an incoming URL and a typed address using two real Profiles.
 
 ### 0.26.0 · Links from another app
 
@@ -2408,3 +2408,9 @@ A script request now creates a single titled window and finishes when that windo
 A [shortcut report](https://github.com/crabrowser/cra/issues/1654) describes a second press of the extension action closing the floating window. This follows Chrome’s toggle convention. The popup compares the key with the shortcut actually assigned in the application menu. Both the native action and the first responder can close the same extension in the same Profile. Ordinary typing still reaches the extension.
 
 [Chromium waits for the popup document to finish loading](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/views/extensions/extension_popup.cc) before showing its window. The delayed image test holds this load open on the local server. During that interval an ordinary click or key press in the browser cancels the hidden window and still reaches the page. A changed page, a minimized browser or a pending dialog can also prevent a late popup from taking focus.
+
+### 0.51.0 · Routes tied to a Profile
+
+Arc 1.178.2’s public type metadata gives both link destinations a `LinkRouting.LinkDestination.ProfileDestination`. Its `profile` case carries an `ADKModels.Profile`. The latter’s coding keys are `default` and `custom`, and the custom ID names a directory and machine. The [route reader](../src/shared/arcRoutes.ts) checks these shapes and keeps just the directory for the import review. The [guided switch](../src/main/arcSwitch/prepare.ts) resolves it against newly selected Profiles. The standalone picker has no such correspondence, so it asks for a destination.
+
+The [documented observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#air-traffic-control-arc-1170-26-oct-2026-live-via-ax--window-captures) cover the visible menu and the Space case. The available examples leave the choice between several Spaces owned by one directly named Profile unspecified. This implementation prefers the current or recently selected Space in that Profile, then its first Space. A missing destination blocks navigation. [Tests](../tests/e2e/routeImport.spec.ts) set a different site value in each Profile, open typed and external links after restart, change the destination in Settings and check the original session.

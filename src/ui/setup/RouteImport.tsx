@@ -1,6 +1,12 @@
 import { useState } from 'react'
 import { ArrowRight, Route } from 'lucide-react'
-import { importRoutes, routeChoice, suggestRoutes, type RoutePlan } from '../../shared/arcRoutes'
+import {
+  importRoutes,
+  profileRouteOptions,
+  routeChoice,
+  suggestRoutes,
+  type RoutePlan,
+} from '../../shared/arcRoutes'
 import { textIcon } from '../../shared/symbols'
 import { dismiss, hidePanel, notifyError, organize, toast, useUI } from '../store'
 import { Modal } from '../common/Controls'
@@ -40,6 +46,10 @@ export function RouteImport({
   const labels = new Map(options.map((o) => [o.id, o.label]))
   for (const { id, label } of options) labels.set(routeChoice(id, true), 'Little Arc · ' + label)
   const targets = new Set(['little', 'current', ...labels.keys()])
+  const regularProfiles = profileRouteOptions(profiles, spaces, false)
+  const littleProfiles = profileRouteOptions(profiles, spaces, true)
+  for (const option of [...regularProfiles, ...littleProfiles])
+    if (!option.disabled) targets.add(option.value)
   const choices = values.map((v) => (targets.has(v) ? v : ''))
   const chosen = choices.filter(Boolean).length
   const hasDefault = plan.entries.at(-1)?.match === 'default'
@@ -53,8 +63,9 @@ export function RouteImport({
       typeof rule.target === 'object'
         ? (labels.get(suggestions[i]) ??
           (rule.target.inLittleArc ? 'Little Arc · ' : '') +
-            'Arc Space ' +
-            rule.target.space.slice(0, 8))
+            ('directory' in rule.target
+              ? rule.target.directory
+              : 'Arc Space ' + rule.target.space.slice(0, 8)))
         : rule.target === 'little'
           ? 'Little Arc'
           : 'Most Recent Space'
@@ -90,6 +101,15 @@ export function RouteImport({
             ))}
           </optgroup>
           <option value="little">Little Arc</option>
+          {typeof rule.target === 'object' && 'directory' in rule.target && (
+            <optgroup label={rule.target.inLittleArc ? 'Little Arc with Profile' : 'Open in Profile'}>
+              {(rule.target.inLittleArc ? littleProfiles : regularProfiles).map((option) => (
+                <option key={option.value} value={option.value} disabled={option.disabled}>
+                  {option.label}
+                </option>
+              ))}
+            </optgroup>
+          )}
           {typeof rule.target === 'object' && rule.target.inLittleArc && (
             <optgroup label="Little Arc using the Profile in">
               {options.map(({ id, label }) => (
