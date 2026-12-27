@@ -2094,3 +2094,9 @@ In the [Arc arrow-key recording](https://github.com/crabrowser/cra/issues/805) t
 ### 0.44.0 · Outgoing Space
 
 In [the Arc recording of an open Command Bar](https://github.com/crabrowser/cra/issues/721), frames 22–37 show the old and new lists one sidebar width apart. Different Profiles take their Favorites with them. A trackpad swipe already presented both lists here. For a discrete Space change, the sidebar now holds the outgoing list as a temporary inert copy while the new list takes input. A switch within one Profile leaves the shared Favorites in place even across several Spaces. The test pauses both lists and compares the first frame to the original at rest.
+
+### 0.44.0 · Color during a Space change
+
+[The Space swipe report](https://github.com/crabrowser/cra/issues/1420) describes a flash on release with mixed tint and transparency, especially over a live page. In the reconstruction, a held swipe left a peach floating sidebar completely unchanged until release. The destination color also covered part of the site. The new transition blends the two window fills and textures in isolation, clips them around live documents and paints the floating panel with its own colors. A canceled swipe returns to the original material.
+
+In the Linux fixture the floating sidebar travels from RGB (240, 207, 185) through (174, 167, 195) to (109, 128, 205). The same page pixel stays (245, 241, 230) throughout. The test compares each platform against its own endpoints.
