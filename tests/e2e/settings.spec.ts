@@ -1051,3 +1051,46 @@ test('Profile notification preferences remove only the selected site pattern blo
   await settings.getByRole('button', { name: 'Remove block for Images' }).click()
   await expect.poll(() => d.snapshot().then((s) => s.profiles[0].blockedSitePatterns)).toBeUndefined()
 })
+
+test('the shortcut recorder shows every modifier and the final character of a long Copy URL binding', async ({
+  desktop: d,
+}, info) => {
+  const p = await open(d)
+  await p.getByRole('tab', { name: 'Shortcuts' }).click()
+  const mac = process.platform === 'darwin'
+  const search = p.getByRole('searchbox')
+  await search.fill('Copy URL')
+  const record = p.getByRole('button', { name: 'Record Copy URL', exact: true })
+  const keys = p.locator('.shortcut-detail .big-key')
+  await record.click()
+  await expect(record).toHaveAttribute('aria-pressed', 'true')
+  const modifiers = mac ? ['Control', 'Alt', 'Shift', 'Meta'] : ['Control', 'Alt', 'Shift']
+  for (const name of modifiers) await p.keyboard.down(name)
+  await expect(keys).toHaveCount(modifiers.length)
+  await p.keyboard.press('KeyC')
+  for (const name of modifiers.reverse()) await p.keyboard.up(name)
+  await expect(record).toHaveText(mac ? '⌃⌥⇧⌘C' : 'Ctrl+Alt+Shift+C')
+  await expect(keys).toHaveCount(modifiers.length + 1)
+  await expect(keys.last()).toHaveText('C')
+  await expect
+    .poll(async () => (await d.snapshot()).settings.shortcuts.copy)
+    .toBe(mac ? 'Mod+Ctrl+Alt+Shift+C' : 'Mod+Alt+Shift+C')
+  await search.fill(mac ? 'command option shift ctrl c' : 'shift alt control c')
+  await expect(record).toBeVisible()
+  await p.screenshot({ path: info.outputPath('shortcuts-copy-hyper.png'), animations: 'disabled' })
+  const result = await keys.evaluateAll((els) =>
+    els.map((el) => {
+      const rect = el.getBoundingClientRect()
+      const detail = el.closest('.shortcut-detail')!.getBoundingClientRect()
+      const child = el.firstElementChild!.getBoundingClientRect()
+      return {
+        width: rect.width,
+        inside: rect.left >= detail.left && rect.right <= detail.right,
+        glyph: child.left >= rect.left && child.right <= rect.right,
+        clipped: el.scrollWidth > el.clientWidth,
+      }
+    }),
+  )
+  for (const key of result) expect(key).toMatchObject({ inside: true, glyph: true, clipped: false })
+  expect(await record.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+})
