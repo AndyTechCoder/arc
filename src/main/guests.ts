@@ -12,10 +12,10 @@ import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
 import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
+import { limitedBody } from '../shared/linkMetadata'
 import {
   app,
   BrowserWindow,
-  nativeImage,
   nativeTheme,
   screen,
   webContents,
@@ -855,30 +855,23 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
 
 export async function fetchIcon(ctx: WindowContext, id: number, url: string) {
   const guest = ownedGuest(ctx, id)
-  if (!webURL(url) && !/^data:image\/(?:png|gif|x-icon|jpeg|webp);base64,/i.test(url)) return null
+  const address = webURL(url)
+  if (!address) return null
   try {
     const response = await guest.session.fetch(url, {
       credentials: 'omit',
+      referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(5000),
     })
-    if (!response.ok || Number(response.headers.get('content-length')) > 1024 * 1024 || !response.body)
-      return null
-    const reader = response.body.getReader()
-    const chunks: Uint8Array[] = []
-    let bytes = 0
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      bytes += value.byteLength
-      if (bytes > 1024 * 1024) {
-        await reader.cancel()
-        return null
-      }
-      chunks.push(value)
-    }
-    const icon = nativeImage.createFromBuffer(Buffer.concat(chunks))
-    if (icon.isEmpty()) return null
-    return icon.resize({ width: 32, height: 32 }).toDataURL()
+    const body = await limitedBody(response, 1024 * 1024)
+    if (!body) return null
+    // Keep untrusted decoders out of the main process. Do not copy a
+    // server-provided media type or parameters into the resulting data URL.
+    const type = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase()
+    const svg =
+      type === 'image/svg+xml' ||
+      ((!type || type === 'application/octet-stream') && /\.svg$/i.test(address.pathname))
+    return 'data:image/' + (svg ? 'svg+xml' : 'png') + ';base64,' + Buffer.from(body).toString('base64')
   } catch {
     return null
   }

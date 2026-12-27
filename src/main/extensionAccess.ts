@@ -96,7 +96,13 @@ export function additionalAccess(before: Manifest, after: Manifest) {
     const current = new Set(strings(before[field]))
     for (const value of strings(after[field]))
       if (!current.has(value))
-        changes.add(label + ' · ' + (field === 'permissions' ? permissionLabel(value) : value))
+        changes.add(
+          label +
+            ' · ' +
+            (field === 'permissions' || field === 'optional_permissions'
+              ? permissionLabel(value)
+              : value),
+        )
     // Non-string permissions such as USB device filters need review too.
     const extra = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x !== 'string') : [])
     if (

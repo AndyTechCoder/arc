@@ -143,3 +143,14 @@ test('reviewing added webNavigation access explains the live addresses visible i
     'Permission · webNavigation · See the addresses of pages and embedded frames as you browse in this Profile',
   ])
 })
+
+test('required and optional device activity permissions are explained separately from host names', () => {
+  const warning = 'idle · Know when this device is active, idle or locked'
+  assert.deepEqual(additionalAccess({}, { permissions: ['idle'] }), ['Permission · ' + warning])
+  assert.deepEqual(additionalAccess({}, { optional_permissions: ['idle'] }), [
+    'Optional permission · ' + warning,
+  ])
+  assert.deepEqual(additionalAccess({}, { host_permissions: ['https://idle.example/*'] }), [
+    'Site · https://idle.example/*',
+  ])
+})

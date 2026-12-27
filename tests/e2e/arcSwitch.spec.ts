@@ -3643,3 +3643,106 @@ for (const mode of ['secure', 'off', 'custom']) {
     },
   )
 }
+
+test('signing back in starts only selected HTTPS homepages in the chosen Profile', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const original = JSON.parse(await readFile(file, 'utf8'))
+  const items = original.sidebar.containers[1].items
+  const diary = 'https://journal.example:8443'
+  const drawing = 'https://sketch.example'
+  const studio = 'https://office.example'
+  items.favorite.data.tab.savedURL = diary + '/inbox?folder=private'
+  items.left.data.tab.savedURL = drawing + '/board/one#notes'
+  items.right.data.tab.savedURL = diary + '/account/another'
+  items.book.data.tab.savedURL = 'http://cleartext.example/ignored'
+  items.studio.data.tab.savedURL = studio + '/studio'
+  items.project.data.tab.savedURL = studio + '/team'
+  for (let n = 1; n <= 10; n++) {
+    const id = 'team-' + n
+    items.board.childrenIds.push(id)
+    items[id] = { data: { tab: { savedURL: 'https://team-' + n + '.example/board' } } }
+  }
+  await writeFile(file, JSON.stringify(original))
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const dialog = modal(d)
+  const summary = dialog.locator('summary').filter({ hasText: 'Sign in to pinned sites' })
+  await expect(summary).toBeVisible()
+  const data = await d.snapshot()
+  const [home, work] = data.profiles
+  await d.app.evaluate(
+    ({ session }, profiles) => {
+      for (const { id, name } of profiles) {
+        const ses = session.fromPartition('persist:arc-' + id)
+        const pages: string[] = []
+        Object.assign(ses, { pages })
+        ses.protocol.handle('https', (r) => {
+          if (!r.url.endsWith('/favicon.ico')) pages.push(r.url)
+          return new Response('<title>' + name + ' homepage</title>', {
+            headers: { 'Content-Type': 'text/html' },
+          })
+        })
+      }
+    },
+    data.profiles.map(({ id, name }) => ({ id, name })),
+  )
+  const pages = () =>
+    d.app.evaluate(
+      ({ session }, ids) =>
+        ids.map((id) => Reflect.get(session.fromPartition('persist:arc-' + id), 'pages') as string[]),
+      [home.id, work.id],
+    )
+  const site = (name: string) => dialog.getByRole('checkbox', { name, exact: true })
+  const picker = dialog.getByLabel('Destination Profile')
+  await picker.selectOption(work.id)
+  await summary.click()
+  await expect(button(d, 'Open Sites')).toBeDisabled()
+  await expect(dialog.locator('.switch-site')).toHaveCount(11)
+  const filter = dialog.getByRole('searchbox', { name: 'Find a pinned site' })
+  await filter.fill('office')
+  await site(studio).click()
+  await filter.fill('TEAM-9')
+  await expect(site(studio)).toBeChecked()
+  await expect(dialog.locator('.switch-site')).toHaveCount(2)
+  await expect(button(d, 'Open Site')).toBeEnabled()
+  await summary.click()
+  await expect(site(studio)).toHaveCount(0)
+  await summary.click()
+  await expect(site(studio)).not.toBeChecked()
+  await site(studio).click()
+  await picker.selectOption(home.id)
+  await summary.click()
+  await expect(button(d, 'Open Sites')).toBeDisabled()
+  await expect(dialog.locator('.switch-site')).toHaveText([diary, drawing, 'https://notes.example'])
+  await site(diary).click()
+  await site(drawing).click()
+  await button(d, 'Clear selection').click()
+  await expect(site(diary)).not.toBeChecked()
+  await site(diary).click()
+  await site(drawing).click()
+  await button(d, 'Open Sites').scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-sites.png'))
+  expect(await pages()).toEqual([[], []])
+  await button(d, 'Open Sites').click()
+  await expect(dialog).toHaveCount(0)
+  await d.ready('Home homepage')
+  expect(await pages()).toEqual([[diary + '/'], []])
+  const after = await d.snapshot()
+  const first = after.spaces[0]
+  expect(first.profileId).toBe(home.id)
+  expect(first.today.slice(2)).toEqual(data.spaces[0].today)
+  expect(first.activeId).toBe(first.today[0])
+  expect(after.items[first.today[1]]).toMatchObject({ kind: 'tab', pages: [{ url: drawing + '/' }] })
+  expect(after.spaces[1].today).toEqual(data.spaces[1].today)
+  expect(after.items[home.favorites[0]]).toEqual(data.items[home.favorites[0]])
+  expect(await readFile(file)).toEqual(before)
+})

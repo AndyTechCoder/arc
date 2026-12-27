@@ -45,6 +45,7 @@ import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
 import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
+import { ReviewSites } from './ReviewSites'
 import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
@@ -861,6 +862,7 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        <ReviewSites key={'sites-' + id} profile={p} busy={busy} />
         <button disabled={busy} onClick={() => follow('addresses')}>
           <MapPin size={17} />
           <span>

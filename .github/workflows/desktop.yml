@@ -37,11 +37,19 @@ jobs:
     # hosted image supports unprivileged user namespaces without host changes.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    # More than 1,100 browser cases shared a single 90-minute desktop.
+    # Split by spec file, keeping each shard on its own X display.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - &setup-node
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -52,7 +60,9 @@ jobs:
         timeout-minutes: 8
         run: npm ci --prefer-offline --fetch-timeout=45000 --fetch-retry-mintimeout=3000 --fetch-retries=2
       - run: npm run check
+        if: matrix.shard == 1
       - run: npm test
+        if: matrix.shard == 1
       # The prebuilt browser is fetched separately from npm and verified
       # against Electron's bundled checksums on each new download.
       - &install-electron
@@ -90,6 +100,7 @@ jobs:
       # while Chromium stays at display size. Run the entire windows suite
       # with a real window manager, including minimize and reactivation.
       - name: Exercise window controls on a managed virtual desktop
+        if: matrix.shard == 2
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -e <<'WINDOWS'
           xfwm4 --compositor=off &
@@ -108,10 +119,32 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-windows
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --grep-invert 'windows\.spec\.ts'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert 'windows\.spec\.ts'
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Linux-browser-tests-${{ matrix.shard }}
+          path: |
+            test-results/**/error-context.md
+            test-results/**/*.png
+            test-windows/**/error-context.md
+            test-windows/**/*.png
+            playwright-windows/
+            playwright-report/
+          retention-days: 7
+
+  linux-package:
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup-node
+      - *install-dependencies
+      - *install-electron
       - name: Package Linux
         run: npm run package -- --linux tar.gz --x64 --config.electronDist=node_modules/electron/dist
       - uses: actions/upload-artifact@v6
@@ -122,18 +155,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: Linux-browser-tests
-          path: |
-            test-results/**/error-context.md
-            test-results/**/*.png
-            test-windows/**/error-context.md
-            test-windows/**/*.png
-            playwright-windows/
-            playwright-report/
-          retention-days: 7
 
   mac:
     if: ${{ !inputs.mac_checks && !inputs.reference_check }}
@@ -385,13 +406,51 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify security key sign in History and Profile changes in Retina windows on Mac
+      - name: Compare Mail typography Profile resume and website icons on Retina
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_RETINA: '1'
         run: |
-          node_modules/.bin/playwright test passkey.spec.ts httpAuth.spec.ts historySearch.spec.ts searchProvider.spec.ts appPreview.spec.ts profileMove.spec.ts previews.spec.ts -g 'passkey|authentication|replaced Digest|HTTP error documents|rewriting the state|editing a configured|mail requires|profileMove.spec.ts|previews.spec.ts' --repeat-each=3 --retries=0 --output=test-detail
+          node <<'SAMPLE'
+          const fs = require('fs')
+          const file = 'tests/e2e/appPreview.spec.ts'
+          const src = fs.readFileSync(file, 'utf8')
+          const mark = "    await p.mouse.move(30, 520)\n    await expect(card).toHaveCount(0)\n  }\n  await feeds(1)"
+          const probe = `    if (!info.repeatEachIndex) {
+            for(let trial=0;trial<12;trial++){
+            await card.evaluate((card,trial)=>{
+              const sheet=document.createElement('div')
+              sheet.id='mail-measurements'
+              sheet.style.cssText='position:fixed;top:0;left:0;display:grid;grid-template-columns:repeat(3,240px);grid-auto-rows:32px;background:rgb(22 22 22);z-index:2147483647;pointer-events:none'
+              for(let i=0;i<36;i++){
+                const weight=[390,400,405,410,415,420][Math.floor(i/6)]
+                const shift=[-.01,-.005,0,.005,.01,.015][i%6]
+                const word=[-.25,-.2,-.15,-.1][trial%4]
+                const stroke=Math.max(0,.1-(weight-400)*.003)
+                const space = -(weight-400)*.00115+shift-.002-word*5/32
+                const cell=card.querySelector('.mail-empty')!.cloneNode(true) as HTMLButtonElement
+                const mark=cell.querySelector('.mail-leaf')! as HTMLElement
+                cell.style.fontWeight=String(weight)
+                cell.style.setProperty('-webkit-font-smoothing','auto')
+                mark.remove()
+                cell.style.setProperty('-webkit-text-stroke-width',stroke+'px')
+                cell.style.wordSpacing=word+'px'
+                cell.style.letterSpacing=space+'px'
+                cell.style.textIndent=[-.5,-.25,0][Math.floor(trial/4)]+'px'
+                cell.style.pointerEvents='none'
+                sheet.append(cell)
+              }
+              document.body.append(sheet)
+            },trial)
+            await p.screenshot({path:info.outputPath('mail-type-'+trial+'.png'),clip:{x:0,y:0,width:720,height:384}})
+            await p.evaluate(()=>document.getElementById('mail-measurements')?.remove())
+            }
+          }`
+          if(!src.includes(mark))throw Error('Missing capture point')
+          fs.writeFileSync(file,src.replace(mark,probe+'\n'+mark))
+          SAMPLE
+          node_modules/.bin/playwright test appPreview.spec.ts favicon.spec.ts extensionIdle.spec.ts arcSwitch.spec.ts -g 'mail requires|signing back in|favicon.spec.ts|extensionIdle.spec.ts|during setup keeps' --repeat-each=2 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
