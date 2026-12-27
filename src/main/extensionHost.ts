@@ -71,6 +71,11 @@ export function extensionHost(ses: Session) {
       }
     }
     api?: {
+      windows?: {
+        createWindowDetails(win: Electron.BaseWindow): chrome.windows.Window
+        onFocusChanged(id: number): void
+        onBoundsChanged(id: number): void
+      }
       commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> }
       browserAction?: {
         actionMap: Map<string, Button>

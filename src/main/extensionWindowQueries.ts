@@ -1,5 +1,14 @@
-import type { Session } from 'electron'
+import type { BaseWindow, Session } from 'electron'
+import type { WindowContext } from './windows'
 import { extensionHost, handleBrowserRequest, type ExtensionCaller } from './extensionHost'
+
+const popups = new WeakSet<BaseWindow>()
+export function markPopup(win: BaseWindow) {
+  popups.add(win)
+}
+export function extensionWindowType(win: BaseWindow) {
+  return popups.has(win) ? 'popup' : 'normal'
+}
 
 // Chromium's "current" window is the window that hosts the calling
 // extension tab. A worker or separate settings page has no such tab.
@@ -24,7 +33,7 @@ function windowInfo(win: chrome.windows.Window, query: chrome.windows.QueryOptio
   return result
 }
 
-export function bindWindowQueries(ses: Session) {
+export function bindWindowQueries(ses: Session, candidates: () => WindowContext[]) {
   const host = extensionHost(ses)?.ctx
   if (!host) return
   const { store, router } = host
@@ -36,8 +45,16 @@ export function bindWindowQueries(ses: Session) {
       // The active tab, position and focus can all change independently.
       store.windowDetailsCache.clear()
       const query = ((name === 'windows.get' ? args[1] : args[0]) ?? {}) as chrome.windows.QueryOptions
-      if (query.windowTypes !== undefined && !Array.isArray(query.windowTypes))
+      if (
+        query.windowTypes !== undefined &&
+        (!Array.isArray(query.windowTypes) ||
+          query.windowTypes.some(
+            (type) => !['normal', 'popup', 'panel', 'app', 'devtools'].includes(type),
+          ))
+      )
         throw Error('Expected an array of window types.')
+      if (query.populate !== undefined && typeof query.populate !== 'boolean')
+        throw Error('Expected a boolean populate value.')
       if (name === 'windows.getAll') {
         const list = (await original(event)) as chrome.windows.Window[]
         return list.flatMap((win) => windowInfo(win, query) ?? [])
@@ -47,8 +64,20 @@ export function bindWindowQueries(ses: Session) {
       const win = (await (current && get ? get(event, id) : original(event, ...args))) as
         chrome.windows.Window | undefined
       const result = win && win.id !== -1 && windowInfo(win, query)
-      if (!result) throw Error('No matching window in this Profile.')
-      return result
+      if (result) return result
+      // The most recent popup may be behind a focused regular browser or
+      // vice versa. Apply the filter before choosing the last window.
+      if (name === 'windows.getLastFocused' && get) {
+        const match = candidates()
+          .filter(
+            ({ window }) =>
+              store.windows.has(window) &&
+              (!query.windowTypes || query.windowTypes.includes(extensionWindowType(window))),
+          )
+          .sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))[0]
+        if (match) return windowInfo((await get(event, match.window.id)) as chrome.windows.Window, query)
+      }
+      throw Error('No matching window in this Profile.')
     })
   }
   handleBrowserRequest(ses, 'tabs.getCurrent', (_original, event) => {
@@ -66,7 +95,10 @@ export function bindWindowQueries(ses: Session) {
     const result = (await original(event, request)) as chrome.tabs.Tab[]
     return result.filter((tab) => {
       if (query.index !== undefined && query.index !== tab.index) return false
-      if (query.windowType !== undefined && query.windowType !== 'normal') return false
+      if (query.windowType !== undefined) {
+        const win = store.getWindowById(tab.windowId)
+        if (!win || query.windowType !== extensionWindowType(win)) return false
+      }
       return (
         (query.currentWindow === undefined || query.currentWindow === (tab.windowId === current)) &&
         (query.lastFocusedWindow === undefined || query.lastFocusedWindow === (tab.windowId === last))

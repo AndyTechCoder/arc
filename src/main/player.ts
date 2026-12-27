@@ -24,6 +24,10 @@ export function browserGeometry(ctx: WindowContext) {
   }
 }
 
+export function playingFullScreen(ctx: WindowContext) {
+  return current.has(ctx)
+}
+
 export function watchPlayer(ctx: WindowContext, guest: WebContents) {
   let win = ctx.window
   guest.on('enter-html-full-screen', () => {

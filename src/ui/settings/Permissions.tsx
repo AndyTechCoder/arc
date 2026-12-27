@@ -16,6 +16,8 @@ export const permissions = [
   ['pointerLock', 'Mouse lock'],
   ['local-fonts', 'Fonts on this device'],
   ['midi', 'MIDI devices'],
+  ['idle-detection', 'Your device use'],
+  ['window-management', 'Window management'],
   ['usb', 'USB devices'],
   ['hid', 'HID devices'],
   ['serial', 'Serial ports'],

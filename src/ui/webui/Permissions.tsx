@@ -8,6 +8,8 @@ import {
   RefreshCcw,
   Volume2,
   Monitor,
+  MonitorSmartphone,
+  AppWindowMac,
   HardDrive,
   Gamepad2,
   Usb,
@@ -122,6 +124,18 @@ const categories: Permission[] = [
     icon: Bluetooth,
   },
   { route: 'content/midiDevices', key: 'midi', description: 'connect to MIDI devices', icon: Piano },
+  {
+    route: 'content/idleDetection',
+    key: 'idle-detection',
+    description: 'know when you’re actively using your device',
+    icon: MonitorSmartphone,
+  },
+  {
+    route: 'content/windowManagement',
+    key: 'window-management',
+    description: 'manage windows on all your displays',
+    icon: AppWindowMac,
+  },
   {
     route: 'content/localNetwork',
     key: 'local-network',
