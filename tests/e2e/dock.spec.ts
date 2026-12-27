@@ -541,6 +541,48 @@ test('the dark Create menu keeps Arc’s blue paper and selected row on a light 
       })
       const png = Buffer.from(data, 'base64')
       await writeFile(info.outputPath('create-menu-2x.png'), png)
+      // Measure system font advances and ink at full backing scale on macOS.
+      await menu.evaluate(async (el) => {
+        const grid = document.createElement('div')
+        Object.assign(grid.style, {
+          position: 'fixed',
+          inset: '0',
+          zIndex: '2147483647',
+          background: '#fff',
+          pointerEvents: 'none',
+        })
+        el.parentElement!.appendChild(grid)
+        for (let i = 0; i < 8; i++) {
+          const clone = el.cloneNode(true) as HTMLElement
+          Object.assign(clone.style, {
+            left: 10 + 222 * (i % 4) + 'px',
+            top: 10 + 308 * Math.floor(i / 4) + 'px',
+            bottom: 'auto',
+            right: 'auto',
+            animation: 'none',
+            filter: 'none',
+          })
+          clone.querySelectorAll<HTMLElement>('.creation-row').forEach((row) => {
+            row.style.fontWeight = String(440 + 20 * i)
+            row.style.letterSpacing = 0.13 - 0.045 * i + 'px'
+          })
+          clone.querySelectorAll('kbd').forEach((kbd) => {
+            kbd.style.fontWeight = String(460 + 20 * i)
+            kbd.style.letterSpacing = 1.3 + 0.13 * (i % 4) + 'px'
+            kbd.style.marginRight = '-1.5px'
+          })
+          grid.appendChild(clone)
+        }
+        await document.fonts.ready
+        await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))
+      })
+      const shot = await session.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: 900, height: 620, scale: 1 },
+      })
+      await writeFile(info.outputPath('create-grid.png'), Buffer.from(shot.data, 'base64'))
       expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([460, 680])
     } finally {
       await session.send('Emulation.clearDeviceMetricsOverride')
