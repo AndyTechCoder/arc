@@ -11,6 +11,7 @@ import {
   defaultShade,
   dragObject,
   finishObject,
+  sampleCaption,
   shadeColor,
   type DrawingGesture,
   type Handle,
@@ -18,14 +19,7 @@ import {
 } from '../../shared/easel'
 import { drawingKey, DrawingButtons, SelectionFrame, type DrawingTool } from './EaselControls'
 import { draw, loadImage } from './easelDrawing'
-import {
-  captionStyle,
-  captionWidth,
-  drawCaption,
-  reflow,
-  restyleCaption,
-  sampleCaption,
-} from './captureText'
+import { captionStyle, captionWidth, drawCaption, reflow, restyleCaption } from './captureText'
 import { canvas } from './captureImage'
 import { notifyError, request } from '../store'
 import { drawingMenu, drawingPNG, duplicate } from './drawingClipboard'

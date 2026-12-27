@@ -74,9 +74,12 @@ export function drawingColors(item: Frame, view: Size, screen?: Size) {
 
 export function textTools(item: Frame, view: Size, screen?: Size) {
   const { left, right, ceiling, floor, bottom } = limits(view, screen)
-  const w = screen ? 36 : 32
-  const h = screen ? 80 : 84
-  const x = clamp(item.x - (screen ? 48 : 41), left - 4, right - w)
-  const desired = clamp(item.y + item.height / 2 - (screen ? 40 : 43), ceiling + 1, floor - h - 6)
+  const w = 36
+  const h = 80
+  const x = clamp(item.x - w - (screen ? 12 : 14), left - 4, right - w)
+  const offset = (item.height - h) / 2
+  // Capture always follows the middle. Easel pins the control to the top
+  // of tall selections so it stays beside the first line at high zoom.
+  const desired = clamp(item.y + (screen ? offset : Math.min(0, offset)), ceiling + 1, floor - h - 6)
   return { x, y: clamp(desired, ceiling + 1, bottom(x, w, desired) - h) }
 }

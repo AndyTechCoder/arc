@@ -36,6 +36,10 @@ test('an empty dark page brightens the window material evenly, including on a li
   const lift = p.locator('.empty-lift')
   await expect(card).toBeVisible()
   await applicationAction(d, 'dark')
+  // During a discrete switch each material has a lift of its own. Wait for
+  // the outgoing material to retire before reading the resting page pixels.
+  await expect(p.locator('.space-blend')).toHaveCount(0)
+  await expect(lift).toHaveCount(1)
   await expect(lift).toBeVisible()
   for (const name of ['dark', 'pastel']) {
     if (name === 'pastel') {

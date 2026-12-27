@@ -423,28 +423,14 @@
     0 0 0 3px #ffffff70;
 }
 .capture-edit-card .easel-font {
-  width: 36px;
-  height: 80px;
-  align-items: center;
   justify-content: center;
   padding: 3px 0;
   border-radius: 7px;
+  box-shadow: 0 2px 12px #0002;
   z-index: 6;
 }
-.capture-edit-card .easel-font::after {
-  content: '';
-  position: absolute;
-  right: -4px;
-  top: 35px;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  background: black;
-  pointer-events: none;
-}
-.capture-edit-card .easel-font .icon-btn {
-  height: 24px;
-  border-radius: 6px;
+.capture-edit-card .easel-font .icon-btn:hover {
+  background: #ffffff27;
 }
 .capture-edit-card .easel-font .icon-btn:nth-child(2) {
   font:

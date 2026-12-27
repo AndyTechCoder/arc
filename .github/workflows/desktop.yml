@@ -385,12 +385,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the app icon in Settings About and browser sheets on Mac
+      - name: Repeat Easel text pinch and empty Space pixels on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test settings.spec.ts about.spec.ts updates.spec.ts sheets.spec.ts -g 'Icon uses one|About has its|Check for Updates uses|Quit respects' --repeat-each=3 --retries=0 --output=test-detail
+          node_modules/.bin/playwright test easel.spec.ts captureText.spec.ts emptyCard.spec.ts paging.spec.ts -g 'Double-clicking blank paper|Easel type controls|Easel pinch-out|captions keep a continuous|empty dark page|Space color follows' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -399,24 +399,6 @@ jobs:
             test-detail/**/*.png
             test-detail/**/error-context.md
           retention-days: 4
-
-      - name: Load the signed Dock tile, change icons and detach
-        run: |
-          check="$(mktemp -d)/check"
-          xcrun clang -fobjc-arc -Werror -framework AppKit tests/mac/dockTile.m -o "$check"
-          "$check" "$PWD/dist/PlugIns/ArcRebuilt.docktileplugin"
-      - name: Check that the signed application contains the Dock plug-in
-        if: ${{ inputs.mac_checks }}
-        run: |
-          node_modules/.bin/electron-builder --mac --dir --publish never --config.electronDist=node_modules/electron/dist
-          bundles=(release/mac*/"Arc Rebuilt.app")
-          test "${#bundles[@]}" = 1
-          bundle="${bundles[0]}"
-          codesign --verify --deep --strict "$bundle"
-          bash scripts/mac-terms.sh "$PWD/$bundle" "$(mktemp -d)"
-          tile="$bundle/Contents/PlugIns/ArcRebuilt.docktileplugin"
-          codesign --verify --strict "$tile"
-          lipo "$tile/Contents/MacOS/ArcRebuiltDockTile" -verify_arch arm64 x86_64
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.

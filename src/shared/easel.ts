@@ -2,6 +2,7 @@ import type { Easel, EaselFace, EaselObject, EaselPalette, EaselStyle, Shade } f
 
 export const easelWidth = 1000
 export const easelHeight = 2436
+export const sampleCaption = 'Start typing to enter text'
 export const headingId = 'easel-title'
 export const shades: Shade[] = [
   'black',

@@ -21,6 +21,15 @@ test('Capture preserves the ordinary palette gap and uses either side of a tall 
   assert.deepEqual(captureToolbar({ width: 296, height: 68 }), { x: 12, y: 12, width: 272, height: 44 })
 })
 
+test('the 36 × 80 type control stays beside the first line of a long Easel field', () => {
+  const size = { width: 782, height: 576 }
+  const short = { x: 180, y: 180, width: 282, height: 30 }
+  const tall = { ...short, height: 184 }
+  assert.deepEqual(textTools(short, size), { x: 130, y: 155 })
+  assert.deepEqual(textTools(tall, size), { x: 130, y: 180 })
+  assert.deepEqual(textTools(tall, size, size), { x: 132, y: 232 })
+})
+
 function overlap(a: Frame, b: Frame) {
   return a.x < b.x + b.width && a.y < b.y + b.height && b.x < a.x + a.width && b.y < a.y + a.height
 }
@@ -58,7 +67,7 @@ test('drawing controls stay between the visible edges and never obscure the fixe
                 width: (capture ? 182 : 180) * colors.scale,
                 height: (capture ? 71 : 69) * colors.scale,
               },
-              { ...font, width: capture ? 36 : 32, height: capture ? 80 : 84 },
+              { ...font, width: 36, height: 80 },
             ]) {
               assert.ok(panel.x >= -dx && panel.y >= -dy)
               assert.ok(panel.x + panel.width <= width + dx && panel.y + panel.height <= height + dy)

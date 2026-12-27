@@ -26,6 +26,7 @@ import {
   type DrawingGesture,
   heading,
   headingId,
+  sampleCaption,
   shadeColor,
   snapped,
   type Point,
@@ -117,6 +118,9 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const [card, setCard] = useState<OpenCard>()
   const [active, select] = useState<ID>()
   const [editing, edit] = useState<ID>()
+  // A new text field starts with a selected example. Keep it outside the
+  // document (and its undo stack, exports and previews) until it changes.
+  const [draft, setDraft] = useState<EaselObject>()
   const textPoint = useRef<Point | undefined>(undefined)
   const [preview, show] = useState<EaselObject>()
   const [guides, align] = useState<Guide[]>([])
@@ -138,9 +142,11 @@ export function EaselEditor({ doc }: { doc: Easel }) {
   const history = useEaselHistory(doc.id)
   const objects = elements(doc)
   const title = preview?.id === headingId ? preview : heading(doc)
-  const picked = preview ?? objects.find((o) => o.id === active)
-  const writing = editing && editing !== headingId ? objects.find((o) => o.id === editing) : undefined
-  const camera = useEaselCamera(preview ? [...objects, preview] : objects)
+  const lookup = (id: ID) => (draft?.id === id ? draft : objects.find((o) => o.id === id))
+  const picked = preview ?? (active ? lookup(active) : undefined)
+  const writing = editing && editing !== headingId ? lookup(editing) : undefined
+  const extra = preview ?? draft
+  const camera = useEaselCamera(extra ? [...objects, extra] : objects)
   const { canvas, surface, view, level, point, center, reveal, zoom } = camera
   const { scale, width } = view
   const hovered = objects.find((o) => o.id === over)
@@ -367,6 +373,26 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     if (action === 'delete') remove(item)
   }
 
+  function beginText(p: Point) {
+    const field = bounded({
+      id: uid(),
+      kind: 'text',
+      x: p.x,
+      y: p.y - 9,
+      width: 283,
+      height: 18,
+      color: '#000000',
+      shade: 'black',
+      text: sampleCaption,
+      style: 'body',
+    })
+    setDraft(field)
+    setTool('select')
+    select(field.id)
+    edit(field.id)
+    reveal(field)
+  }
+
   function start(e: PointerEvent, handle?: Handle) {
     if (e.button !== 0 && e.button !== 1) return
     e.preventDefault()
@@ -374,7 +400,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const p = point(e)
     const pan = tool === 'hand' || e.button === 1 || spaceKey
     const item = !pan && tool === 'select' ? (handle ? picked : hit(p)) : undefined
-    focus()
+    if (!handle || !draft) focus()
     if (!item && !pan && tool === 'select') {
       select(undefined)
       edit(undefined)
@@ -406,21 +432,21 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       if (webURL(item.source.url)) openURL(item.source.url)
       return
     }
-    if (!pan && (tool === 'text' || tool === 'sticky')) {
-      const sticky = tool === 'sticky'
-      const block: EaselObject = {
-        id: uid(),
-        kind: tool,
-        x: p.x,
-        y: p.y,
-        width: sticky ? 180 : 283,
-        height: sticky ? 180 : 18,
-        color: sticky ? '#ffe580' : '#000000',
-        shade: sticky ? undefined : 'black',
-        text: '',
-        style: 'body',
-      }
-      insert(block, true)
+    if (!pan && tool === 'text') return beginText(p)
+    if (!pan && tool === 'sticky') {
+      insert(
+        {
+          ...p,
+          id: uid(),
+          kind: 'sticky',
+          width: 180,
+          height: 180,
+          color: '#ffe580',
+          text: '',
+          style: 'body',
+        },
+        true,
+      )
       return
     }
     const kind = tool === 'select' || tool === 'hand' ? 'pen' : tool
@@ -528,7 +554,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
       return
     }
     const next = finishObject(g)
-    if (next) history.put(bounded(next))
+    if (next && next.id === draft?.id) setDraft(bounded(next))
+    else if (next) history.put(bounded(next))
     if (g.create && g.item.kind !== 'pen') setTool('select')
   }
 
@@ -638,7 +665,8 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           opacity: editing === item.id ? 1 : 0,
           pointerEvents: editing === item.id && tool === 'select' ? 'auto' : 'none',
         }}
-        onFocus={() => {
+        onFocus={(e) => {
+          if (item.id === draft?.id) e.currentTarget.select()
           edit(item.id)
           select(item.id)
         }}
@@ -658,9 +686,19 @@ export function EaselEditor({ doc }: { doc: Easel }) {
             e.stopPropagation()
           }
         }}
-        onChange={(e) => history.put(reflow({ ...item, text: e.target.value }), true)}
+        onChange={(e) => {
+          const value = reflow({ ...item, text: e.target.value })
+          if (item.id === draft?.id) {
+            if (!value.text?.trim()) return setDraft(value)
+            setDraft(undefined)
+          }
+          history.put(value, true)
+        }}
         onBlur={(e) => {
-          if (!e.currentTarget.value.trim()) {
+          if (item.id === draft?.id) {
+            setDraft(undefined)
+            select(undefined)
+          } else if (!e.currentTarget.value.trim()) {
             if (title) history.put(reflow({ ...item, text: 'Untitled Easel' }), true)
             else if (item.kind === 'text') history.remove(item.id, true)
           }
@@ -732,7 +770,10 @@ export function EaselEditor({ doc }: { doc: Easel }) {
               holdSpace(false)
             }}
             onDoubleClick={(e) => {
-              const item = hit(point(e))
+              if (tool !== 'select' || spaceKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+              const p = point(e)
+              const item = hit(p)
+              if (!item) return beginText(p)
               if (item?.kind === 'link') visit(item)
               if (item?.kind === 'text' || item?.kind === 'sticky') {
                 select(item.id)
@@ -790,6 +831,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
           moving={!!preview}
           start={start}
           change={(item) => {
+            if (item.id === draft?.id) return setDraft(item)
             history.put(item)
             if (!editing) focus()
           }}
@@ -815,7 +857,7 @@ export function EaselEditor({ doc }: { doc: Easel }) {
         tool={tool}
         choose={choose}
         duplicate={
-          picked
+          picked && !draft
             ? () => {
                 edit(undefined)
                 insert(duplicate(picked))
