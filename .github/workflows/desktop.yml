@@ -37,11 +37,19 @@ jobs:
     # hosted image supports unprivileged user namespaces without host changes.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
+    # More than 1,100 browser cases shared a single 90-minute desktop.
+    # Split by spec file, keeping each shard on its own X display.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
+      - &setup-node
+        uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
@@ -52,7 +60,9 @@ jobs:
         timeout-minutes: 8
         run: npm ci --prefer-offline --fetch-timeout=45000 --fetch-retry-mintimeout=3000 --fetch-retries=2
       - run: npm run check
+        if: matrix.shard == 1
       - run: npm test
+        if: matrix.shard == 1
       # The prebuilt browser is fetched separately from npm and verified
       # against Electron's bundled checksums on each new download.
       - &install-electron
@@ -90,6 +100,7 @@ jobs:
       # while Chromium stays at display size. Run the entire windows suite
       # with a real window manager, including minimize and reactivation.
       - name: Exercise window controls on a managed virtual desktop
+        if: matrix.shard == 2
         run: |
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -e <<'WINDOWS'
           xfwm4 --compositor=off &
@@ -108,10 +119,32 @@ jobs:
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-windows
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
-        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --grep-invert 'windows\.spec\.ts'
+        run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert 'windows\.spec\.ts'
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Linux-browser-tests-${{ matrix.shard }}
+          path: |
+            test-results/**/error-context.md
+            test-results/**/*.png
+            test-windows/**/error-context.md
+            test-windows/**/*.png
+            playwright-windows/
+            playwright-report/
+          retention-days: 7
+
+  linux-package:
+    needs: linux
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - *checkout
+      - *setup-node
+      - *install-dependencies
+      - *install-electron
       - name: Package Linux
         run: npm run package -- --linux tar.gz --x64 --config.electronDist=node_modules/electron/dist
       - uses: actions/upload-artifact@v6
@@ -122,18 +155,6 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - uses: actions/upload-artifact@v6
-        if: always()
-        with:
-          name: Linux-browser-tests
-          path: |
-            test-results/**/error-context.md
-            test-results/**/*.png
-            test-windows/**/error-context.md
-            test-windows/**/*.png
-            playwright-windows/
-            playwright-report/
-          retention-days: 7
 
   mac:
     if: ${{ !inputs.mac_checks && !inputs.reference_check }}
