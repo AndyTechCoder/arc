@@ -314,10 +314,12 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const childPeek = (peek || shifted) && pref?.visible && url !== 'about:blank' && !postBody
     const where =
       requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
+    // A site may request a specific popup size. A pinned page with Peek
+    // enabled still presents the original popup inside the card.
     if (
       nativeEnabled(ctx) &&
       source &&
-      !popup &&
+      (!popup || (childPeek && where === 'peek')) &&
       (!peek || childPeek) &&
       ctx.options.mode !== 'little'
     ) {
@@ -347,7 +349,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
         },
       }
     }
-    // Feature-sized popups and windows without a sidebar need a native host.
+    // Keep an independent host for standalone popups and windows without a sidebar.
     if (url === 'about:blank' || postBody || popup) {
       return {
         action: 'allow',

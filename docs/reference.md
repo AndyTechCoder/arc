@@ -438,7 +438,7 @@ The [frame menu tests](../tests/e2e/frameMenu.spec.ts) use two local origins. Ch
 
 [These tests in Arc 1.175.0](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#tabs-a-page-opens-a-cancelled-quit-mail-links-arc-11750-offline-3-dec-2026-1106-1090-1103) recorded a blank, selected tab with a live opener and successive children below the parent in opening order. A regular new tab takes over the original Chromium document. A targeted form submits once, a named target can be reused, and Chromium controls access to the opener. A child that closes itself in Split View leaves the other panes open. The form body stays in Chromium.
 
-Explicitly sized popups still open in separate windows. Little Arc and pinned tabs set to Peek also use separate windows for script blanks and POST requests. These cases and the behavior of a surviving child when its parent closes are implementation choices.
+[A measured popup in Arc 1.176.1](https://github.com/crabrowser/cra/issues/1371) kept its opener and reported a hidden browser toolbar while the card controlled the viewport. In a visible Favorite or pinned tab with Peek enabled, a requested popup size now gives way to the Peek size. The native [popup tests](../tests/e2e/childTabs.spec.ts) verify a reply across two local origins, script close and expansion to a tab with ⌘O. Regular tabs still honor a standalone popup’s requested size.
 
 ## Peek placement and gestures
 
