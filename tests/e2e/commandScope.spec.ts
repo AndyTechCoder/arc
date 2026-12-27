@@ -111,9 +111,28 @@ test('Site Search dips on Tab and Backspace and sends a short splash of the site
   expect(back.width).toBeCloseTo(dip.width, 1)
   expect(back.filter).toBeUndefined()
   expect((await sample(200)).width).toBe(766)
+  // Tab on an empty field uses the same motion, with the current
+  // Space color in place of a site's icon color.
+  await field.fill('')
+  await freeze('Tab')
+  const haze = p.locator('.site-haze')
+  await expect(bar.locator('.scope')).toHaveText('Actions')
+  const focus = await bar
+    .locator('.result.selected')
+    .evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(haze).toHaveCSS('background-color', focus)
+  expect((await sample(0)).opacity).toBe('1')
+  expect((await sample(100)).width).toBeCloseTo(dip.width, 1)
+  await sample(170)
+  await d.snap(info.outputPath('actions-tint.png'))
+  expect((await sample(1200)).opacity).toBe('0')
+  await field.press('Backspace')
+  await expect(haze).toHaveCount(0)
+  await field.fill('youtube')
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await field.press('Tab')
   await expect(bar.locator('.scope')).toHaveText('YouTube')
+  await expect(haze).toHaveCSS('animation-name', 'none')
   expect(await bar.evaluate((el) => el.getAnimations().length)).toBe(0)
 })
 

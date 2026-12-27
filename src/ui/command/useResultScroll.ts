@@ -1,14 +1,21 @@
 import { useLayoutEffect, useRef } from 'react'
 
-// The first five rows stay still. Crossing either edge scrolls by a
-// complete 50 pt row. A wrap crosses the same distance as scrolling from
-// end to end in the reference recording (roughly 160 ms).
+// A 500 pt wrap in the history list takes about 160 ms. Holding an
+// arrow key advances by a row in one or two frames. In Actions a single
+// step slows down over roughly three 30 Hz frames instead.
+export function resultTravel(distance: number, elapsed: number, actions: boolean) {
+  const duration = Math.min(160, Math.max(actions ? 90 : 16, Math.abs(distance) * 0.32))
+  const t = Math.max(0, Math.min(1, elapsed / duration))
+  return distance * (actions ? 1 - (1 - t) ** 3 : t)
+}
+
 export function useResultScroll(
   index: number,
   count: number,
   notice: boolean,
   query: string,
   motion: boolean,
+  actions: boolean,
 ) {
   const list = useRef<HTMLDivElement>(null)
   const target = useRef(0)
@@ -20,22 +27,22 @@ export function useResultScroll(
     prior.current = query
     const pitch = 50
     const max = Math.max(0, el.scrollHeight - el.clientHeight)
+    const style = getComputedStyle(el)
+    const visible = el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)
     const y = index * pitch
     const start = el.scrollTop
-    const intoView = Math.max(
-      0,
-      Math.min(max, Math.min(y, Math.max(target.current, y + 46 - el.clientHeight))),
-    )
+    const intoView = Math.max(0, Math.min(max, Math.min(y, Math.max(target.current, y + 46 - visible))))
     target.current = intoView
     let id = 0
     if (!motion || changed || matchMedia('(prefers-reduced-motion: reduce)').matches)
       el.scrollTop = intoView
     else if (Math.abs(start - intoView) > 0.5) {
       const begin = performance.now()
+      const distance = intoView - start
       function frame(time: number) {
-        const t = Math.max(0, Math.min(1, (time - begin) / 160))
-        el!.scrollTop = start + (intoView - start) * t
-        if (t < 1) id = requestAnimationFrame(frame)
+        const step = resultTravel(distance, time - begin, actions)
+        el!.scrollTop = start + step
+        if (step !== distance) id = requestAnimationFrame(frame)
       }
       id = requestAnimationFrame(frame)
     }
@@ -50,6 +57,6 @@ export function useResultScroll(
       el.removeEventListener('wheel', wheel)
       cancelAnimationFrame(id)
     }
-  }, [index, count, notice, query, motion])
+  }, [index, count, notice, query, motion, actions])
   return list
 }

@@ -290,9 +290,21 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
     .poll(async () => (await box.locator('.result-main strong').allTextContents()).slice(0, 5))
     .toEqual(labels)
   await expect(p.locator('.command-leading')).toBeVisible()
-  await expect(box).toHaveCSS('height', '246px')
-  await expect(rows.nth(4)).toBeInViewport()
-  await expect(rows.nth(5)).not.toBeInViewport()
+  await expect(box).toHaveCSS('height', '264px')
+  await expect(rows.nth(4)).toBeInViewport({ ratio: 1 })
+  await expect(rows.nth(5)).not.toBeInViewport({ ratio: 0.2 })
+  // The next row has eight visible points. With the list halfway through
+  // a pitch, hit testing works on either side of the old clip.
+  const edges = await box.evaluate((el) => {
+    const { left, top, bottom } = el.getBoundingClientRect()
+    const hit = (y: number) => document.elementFromPoint(left + 48, y)?.closest('.result')?.id
+    const sixth = el.querySelector('#result-5')!.getBoundingClientRect()
+    el.scrollTop = 25
+    const result = [bottom - sixth.top, hit(top + 2), hit(bottom - 2)]
+    el.scrollTop = 0
+    return result
+  })
+  expect(edges).toEqual([8, 'result-0', 'result-5'])
   if (process.platform === 'darwin') {
     await expect(p.locator('.command-leading [data-system-symbol="commandGlass"]')).toBeVisible()
     for (const [index, name] of [
@@ -308,7 +320,7 @@ test('Actions shows the pinned tab commands with the search glass, native artwor
   }
   await d.snap(info.outputPath('actions-pinned.png'))
   for (let n = 0; n < 5; n++) await field.press('ArrowDown')
-  await expect(rows.nth(5)).toBeInViewport()
+  await expect(rows.nth(5)).toBeInViewport({ ratio: 1 })
   await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBe(50)
   await field.fill('Privacy Policy')
   await expect(box.locator('.result.selected strong').first()).toHaveText('Privacy Policy')

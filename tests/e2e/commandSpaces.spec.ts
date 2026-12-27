@@ -251,7 +251,7 @@ test('Pin to scrolls through every folder and a transposed word moves the live p
   await expect(rows.getByRole('option').nth(3)).toContainText('Pin to Work / Design / 🪴 Reléase notes')
   await d.snap(info.outputPath('pin-to.png'))
   expect(await rows.getByRole('option').count()).toBeLessThan(42)
-  expect(await rows.evaluate((el) => el.scrollHeight)).toBe(364 * 50 - 4)
+  expect(await rows.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe((364 - 5) * 50)
   await field.press('ArrowUp')
   await expect(active).toHaveAttribute('aria-posinset', '364')
   await expect(active).toHaveText('Pin to Work / Collection 360')

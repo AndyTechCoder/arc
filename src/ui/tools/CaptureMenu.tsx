@@ -14,6 +14,17 @@ import type { Box, CaptureLayout } from '../../shared/capture'
 import { current, get, isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { exportScreenshot, saveCapture, sendToEasel } from './captureActions'
 import { EaselIcon } from '../common/Icons'
+import { SystemSymbol } from '../common/SystemSymbol'
+
+const symbols = {
+  library: 'captureLibrary',
+  copy: 'captureCopy',
+  save: 'captureSave',
+  share: 'captureMessage',
+  edit: 'captureEdit',
+  retake: 'captureRetake',
+  easel: 'captureNew',
+} as const
 
 export function CaptureMenu({
   page,
@@ -152,7 +163,7 @@ export function CaptureMenu({
     ...destinations.map((doc) => ({
       key: doc.id,
       id: doc.id,
-      action: 'easel',
+      action: 'easel' as const,
       title: doc.title || 'Untitled Easel',
       Icon: EaselIcon,
       group: 2,
@@ -229,10 +240,18 @@ export function CaptureMenu({
             onPointerLeave={() => select(-1)}
             onClick={() => void perform(action, id)}
           >
-            <Icon
-              size={action === 'library' ? 16 : 17}
-              strokeWidth={action === 'library' ? 1.8 : 2.05}
-            />
+            <span className="cap-icon" aria-hidden>
+              {id ? (
+                <Icon size={17} />
+              ) : (
+                <SystemSymbol name={action === 'library' && saved ? 'captureSaved' : symbols[action]}>
+                  <Icon
+                    size={action === 'library' ? 16 : 17}
+                    strokeWidth={action === 'library' ? 1.8 : 2.05}
+                  />
+                </SystemSymbol>
+              )}
+            </span>
             <span className="truncate">{title}</span>
           </button>
         ))}

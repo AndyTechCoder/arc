@@ -11,7 +11,8 @@
   color-scheme: light;
 }
 .command-layer.bar-dark {
-  --bar: rgb(25 25 25 / 0.9);
+  /* Approx. 26 over a black page and 46 over white. */
+  --bar: rgb(28 28 28 / 0.92);
   --ui: #f5f5f9;
   --muted: #aaa9b4;
   --panel-rgb: 255 255 255;
@@ -147,8 +148,13 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin: 6px 10px 12px;
-  max-height: 246px;
+  /* The first and last rows rest inside these insets. Moving rows go
+     all the way to the field separator and the bottom of the panel. */
+  --rows-height: 246px;
+  --rows-bottom: 12px;
+  margin: 0 10px;
+  padding-block: 6px var(--rows-bottom);
+  max-height: calc(6px + var(--rows-height) + var(--rows-bottom));
   overflow: auto;
   scrollbar-width: none;
 }
@@ -353,7 +359,7 @@
   background: var(--scope-color, var(--focus));
   animation: site-haze-out 1.2s ease-out;
 }
-.scoped-site::before {
+.site-haze + .command::before {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -362,6 +368,12 @@
   background: var(--scope-color, var(--focus));
   opacity: 0;
   animation: site-color 1s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-haze,
+  .site-haze + .command::before {
+    animation-name: none;
+  }
 }
 /* The external haze is already visible under the translucent bar at the
    start. Compensate as it diffuses to hold the interior tint for 170 ms. */
@@ -434,8 +446,8 @@
   background: rgb(255 255 255 / 0.13);
 }
 .show-notice .results {
-  max-height: 196px;
-  margin-bottom: 2px;
+  --rows-height: 196px;
+  --rows-bottom: 2px;
 }
 .show-notice .results .result:nth-child(n + 5) {
   margin-top: 0;
@@ -498,7 +510,7 @@
   letter-spacing: -0.012em;
 }
 .compact .results {
-  margin-bottom: 11px;
+  --rows-bottom: 11px;
 }
 .compact .result-trailing {
   display: none;

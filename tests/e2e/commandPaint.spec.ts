@@ -390,6 +390,16 @@ test('the Command Bar softens a striped page while leaving the live content outs
   await expect.poll(balance).toBeGreaterThan(10)
   await d.guest("document.documentElement.style.background='#0000ff'")
   await expect.poll(balance).toBeLessThan(-10)
+  await d.guest(
+    "document.documentElement.style.background='linear-gradient(90deg, black 0 43%, white 43%)'",
+  )
+  const endpoints = async () => {
+    const dark = await windowPixel(d, box.x + 320, box.y + 32)
+    const light = await windowPixel(d, box.x + 620, box.y + 32)
+    return Math.max(...dark.map((v) => Math.abs(v - 26)), ...light.map((v) => Math.abs(v - 46)))
+  }
+  await expect.poll(endpoints).toBeLessThanOrEqual(2)
+  await d.snap(info.outputPath('dark-over-black-and-white.png'))
   await expect(panel.getByRole('combobox')).toBeFocused()
 })
 

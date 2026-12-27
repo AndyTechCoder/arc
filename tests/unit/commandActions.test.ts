@@ -3,6 +3,18 @@ import assert from 'node:assert/strict'
 import { commandBarActions, creationURL, documentURLs, shortcutIndex } from '../../src/shared/commands'
 import { matches, resultKey, actionQuery } from '../../src/shared/ranking'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { resultTravel } from '../../src/ui/command/useResultScroll'
+
+test('keyboard travel keeps up with a held arrow and caps a long wrap', () => {
+  assert.equal(resultTravel(50, -3, false), 0)
+  assert.equal(resultTravel(50, 16, false), 50)
+  assert.equal(resultTravel(-500, 20, false), -62.5)
+  assert.equal(resultTravel(-500, 80, false), -250)
+  assert.equal(resultTravel(500, 160, false), 500)
+  assert.equal(resultTravel(13000, 160, true), 13000)
+  assert.equal(resultTravel(-50, 45, true), -43.75)
+  assert.equal(resultTravel(50, 90, true), 50)
+})
 
 function actions() {
   const data = createWorkspace()
