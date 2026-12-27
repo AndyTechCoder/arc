@@ -4,13 +4,16 @@ import { activeItem, arcMillis, itemKey } from './layout'
 import { webURL } from '../../shared/webURL'
 
 export type LittlePage = {
+  window: string
+  item: string
+  machine: string
   url: string
   title: string
   when: number
   muted: boolean
 }
 
-function identifier(raw: unknown) {
+export function savedIdentifier(raw: unknown) {
   const value = unwrap(raw)
   if (value !== raw && Object.keys(dict(raw)).length !== 1) return ''
   if (typeof value !== 'string' && Object.keys(dict(value)).length !== 1) return ''
@@ -18,24 +21,16 @@ function identifier(raw: unknown) {
   return id && id.length <= 256 && !/[\p{Cc}\p{Bidi_Control}]/u.test(id) ? itemKey(id) : ''
 }
 
-function matchesProfile(profile: unknown, owner: unknown) {
-  const exact = (value: unknown) => {
-    const raw = dict(value)
-    const type = Object.keys(raw)
-    if (type.length !== 1 || !['custom', 'default'].includes(type[0])) return
-    const name = activityDirectory(raw)
-    if (!name) return
-    const custom = dict(unwrap(raw.custom))
-    if (otherContext(custom) || (custom.machineID != null && typeof custom.machineID !== 'string'))
-      return
-    return { name, machine: string(custom.machineID) }
-  }
-  const one = exact(profile),
-    two = exact(owner)
-  if (one && two && one.name === two.name && one.machine === two.machine) return one.name
-  return undefined
+export function littleProfile(value: unknown) {
+  const raw = dict(value)
+  const type = Object.keys(raw)
+  if (type.length !== 1 || !['custom', 'default'].includes(type[0])) return
+  const name = activityDirectory(raw)
+  if (!name) return
+  const custom = dict(unwrap(raw.custom))
+  if (otherContext(custom) || (custom.machineID != null && typeof custom.machineID !== 'string')) return
+  return { name, machine: string(custom.machineID) }
 }
-
 function otherContext(row: Dict) {
   return (
     (row.isIncognito != null && row.isIncognito !== false) ||
@@ -57,16 +52,21 @@ function index(raw: unknown) {
   const rows = new Map<string, Dict>()
   if (Array.isArray(raw) && (raw.length % 2 || raw.length > 4096)) return
   for (const [k, v] of pairs(raw)) {
-    const id = identifier(k)
+    const id = savedIdentifier(k)
     const row = dict(v)
-    if (!id || rows.has(id) || (row.id !== undefined && identifier(row.id) !== id) || rows.size >= 2048)
+    if (
+      !id ||
+      rows.has(id) ||
+      (row.id !== undefined && savedIdentifier(row.id) !== id) ||
+      rows.size >= 2048
+    )
       return
     rows.set(id, row)
   }
   return rows
 }
 
-function readPage(container: Dict, row: Dict) {
+function readPage(container: Dict, row: Dict, window: string) {
   const style = dict(unwrap(row.style))
   const state = dict(unwrap(style.little))
   const session = dict(unwrap(state.session))
@@ -85,17 +85,19 @@ function readPage(container: Dict, row: Dict) {
     otherContext(container)
   )
     return
-  const spaceId = identifier(row.focusedSpaceID)
+  const spaceId = savedIdentifier(row.focusedSpaceID)
   const spaces = index(container.spaces)
   const space = spaces?.get(spaceId)
   if (!space || spaces?.size !== 1 || otherContext(space)) return
-  const directory = matchesProfile(space.profile, state.profile)
-  if (!directory) return
+  const profile = littleProfile(space.profile)
+  const owner = littleProfile(state.profile)
+  if (!profile || !owner || profile.name !== owner.name || profile.machine !== owner.machine) return
   const sections = new Set<string>()
   for (const raw of [space.newContainerIDs, space.containerIDs]) {
     if (Array.isArray(raw) && raw.length % 2) return
     for (const [key, value] of pairs(raw)) {
-      if (key === 'unpinned' || Object.hasOwn(dict(key), 'unpinned')) sections.add(identifier(value))
+      if (key === 'unpinned' || Object.hasOwn(dict(key), 'unpinned'))
+        sections.add(savedIdentifier(value))
     }
   }
   if (sections.size !== 1) return
@@ -106,14 +108,18 @@ function readPage(container: Dict, row: Dict) {
   const group = dict(unwrap(dict(section.data).itemContainer))
   if (group.containerType != null) {
     const type = dict(group.containerType)
-    if (Object.keys(type).length !== 1 || identifier(type.spaceItems) !== spaceId) return
+    if (Object.keys(type).length !== 1 || savedIdentifier(type.spaceItems) !== spaceId) return
   }
-  const children = list(section.childrenIds).map(identifier)
+  const children = list(section.childrenIds).map(savedIdentifier)
   const content = row.contents ?? row.windowContentsState ?? row.windowContents
   const active = activeItem(row) || (content == null && children.length === 1 ? children[0] : '')
   if (!active || children.filter((id) => id === active).length !== 1) return
   const item = items?.get(active)
-  if (!item || otherContext(item) || (item.parentID != null && identifier(item.parentID) !== sectionId))
+  if (
+    !item ||
+    otherContext(item) ||
+    (item.parentID != null && savedIdentifier(item.parentID) !== sectionId)
+  )
     return
   const data = dict(item.data)
   if (Object.keys(data).length !== 1 || !data.tab) return
@@ -124,12 +130,15 @@ function readPage(container: Dict, row: Dict) {
   if (!url) return
   const mute = tab.savedMuteStatus
   const page: LittlePage = {
+    item: active,
+    window,
+    machine: profile.machine,
     url: url.href,
     title: label(tab.savedTitle ?? item.title),
     when: arcMillis(tab.timeLastActiveAt) || arcMillis(item.createdAt) || arcMillis(session.startTime),
     muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
   }
-  return { directory, page }
+  return { directory: profile.name, page }
 }
 
 // Keep these wholly separate from the regular sidebar. The choice to
@@ -161,7 +170,7 @@ export function readLittlePages(sidebar: Dict, saved: Dict) {
     }
     const fields = Object.keys(scope)
     for (const field of fields) {
-      const id = identifier(scope[field])
+      const id = savedIdentifier(scope[field])
       if (!id) continue
       if (containers.has(id) || fields.length !== 1 || field !== 'littleBrowser') repeated.add(id)
       else containers.set(id, dict(value))
@@ -170,15 +179,16 @@ export function readLittlePages(sidebar: Dict, saved: Dict) {
   if (global !== 1) return pages
   for (const entry of windows) {
     const row = dict(entry)
-    const id = identifier(row.id ?? row.windowID)
+    const id = savedIdentifier(row.id ?? row.windowID)
     if (!id) continue
-    if (byId.has(id) || (row.windowID !== undefined && id !== identifier(row.windowID))) repeated.add(id)
+    if (byId.has(id) || (row.windowID !== undefined && id !== savedIdentifier(row.windowID)))
+      repeated.add(id)
     else byId.set(id, row)
   }
   for (const [id, row] of byId) {
     const container = containers.get(id)
     if (!container || repeated.has(id)) continue
-    const result = readPage(container, row)
+    const result = readPage(container, row, id)
     if (!result) continue
     const group = pages.get(result.directory) ?? []
     group.push(result.page)

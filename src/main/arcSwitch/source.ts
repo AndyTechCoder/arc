@@ -250,9 +250,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const layout = readLayout(windowSource)
   // A dated recovery or export can refer to an older generation of the same item.
   const bindings =
-    sidebarSource || !layout.windows.length
+    sidebarSource || (!layout.windows.length && !little?.size)
       ? undefined
-      : readBindings(files.json(['StorableSessionRestorationData.json'], 16 * MB), layout.windows)
+      : readBindings(
+          files.json(['StorableSessionRestorationData.json'], 16 * MB),
+          layout.windows,
+          little,
+        )
   if (layout.count > 20)
     files.problem(
       'Only the first 20 regular window layouts are supported. All Spaces will still be included.',
@@ -396,7 +400,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       }
     })
     const mapped = bindings?.get(directory)
-    const linked = mapped && boundPages(mapped, spaces)
+    const panels = little?.get(directory) ?? []
+    const linked = mapped && boundPages(mapped, spaces, panels)
     // The local bindings also distinguish windows sharing a Space in
     // older layouts without focusedContentID. No History read is needed.
     for (const entry of mapped ?? []) {
@@ -414,10 +419,15 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       })
     const pinned = new Set(urls)
     if (bookmarks) pagesOf(bookmarks.pinned, urls)
-    const tables = profileTables(files, directory, id, urls, history?.hasPage)
+    // Temporary pages are optional even when the regular sidebar and
+    // history are selected. Count their icons with them, like Archive rows.
+    const wanted = panels.length ? new Set([...urls, ...panels.map((p) => p.url)]) : urls
+    const tables = profileTables(files, directory, id, wanted, history?.hasPage)
     includeDefaultSearch(tables.searches, profile.defaultSearch)
     const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
     for (const address of tables.icons.keys()) {
+      if (panels.length && !urls.has(address) && !history?.hasPage(address)) continue
+      cachedIcons.add(address)
       if (pinned.has(address)) continue
       if (urls.has(address) && history?.hasPage(address)) optionalIcons.both++
       else if (urls.has(address)) optionalIcons.bookmarks++
@@ -427,7 +437,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const choices = ranking?.choices ?? []
     const actions = ranking?.actions ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
-    const littlePages = little?.get(directory) ?? []
+    const littlePages = panels.map((page) => ({
+      ...page,
+      favicon: sidebarIcon(page.item) ?? tables.icons.get(page.url),
+    }))
+    const littleIcons = littlePages.filter((p) => p.favicon).length
+    const littleNavigation = littlePages.filter((p) => navigation?.has(p.item)).length
     const calendar = calendars?.get(directory)
     const savedPulls = pulls?.get(directory)
     const favorites = spaces[0].favorites.length
@@ -472,13 +487,15 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
-        icons: new Set([...cachedIcons, ...tables.icons.keys()]).size,
+        icons: cachedIcons.size + littleIcons,
         extensions: profile.extensions.length,
         extensionKeys: Object.keys(profile.extensionKeys).length,
         boosts: boosts.filter((b) => b.profileId === id).length,
         media: captures.filter((c) => c.data.profileId === id).length,
       },
       optionalIcons,
+      ...(littleIcons && { littleIcons }),
+      ...(littleNavigation && { littleNavigation }),
       history: history?.preview,
     }
     return {

@@ -1,28 +1,38 @@
-import { dict, list, string, type Dict } from '../../shared/arcFormat'
+import { dict, list, type Dict } from '../../shared/arcFormat'
 import type { ImportItem, ImportSpace } from '../../shared/transfer'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
 import { profileDirectory } from './profiles'
+import { littleProfile, savedIdentifier, type LittlePage } from './littlePages'
 
-// Arc maps a sidebar item inside a specific regular window and Profile to
+// Arc maps a sidebar item inside a specific window and Profile to
 // a local Chromium tab number. This file contains references, not the
 // addresses. Never use a number on its own or fall back to another Profile.
-type Binding = { window: string; item: string; tab: number }
-export function readBindings(source: Dict, windows: ArcWindow[]) {
+type Binding = { window: string; item: string; tab: number; little?: boolean }
+export function readBindings(
+  source: Dict,
+  windows: ArcWindow[],
+  little?: ReadonlyMap<string, LittlePage[]>,
+) {
   const profiles = new Map<string, Binding[]>()
   const records = list(dict(source.mapping).keysToValues)
   if (records.length % 2 || records.length > 200_000) return profiles
   const regular = new Set(windows.map((w) => w.id).filter(Boolean))
-  if (!regular.size) return profiles
+  const panels = new Map<string, { directory: string; page: LittlePage }>()
+  if (little)
+    for (const [directory, pages] of little)
+      for (const page of pages) panels.set(page.window, { directory, page })
+  if (!regular.size && !panels.size) return profiles
   for (let i = 0; i < records.length; i += 2) {
     const key = dict(records[i])
     const browser = dict(key.browser)
-    const window = itemKey(string(browser.windowID))
+    const window = savedIdentifier(browser.windowID)
+    const panel = panels.get(window)
     const context = dict(browser.contextID)
-    const item = itemKey(string(key.itemId))
+    const item = savedIdentifier(key.itemId)
     const tab = records[i + 1]
     if (
-      !regular.has(window) ||
+      (!panel && !regular.has(window)) ||
       !item ||
       item.length > 256 ||
       typeof tab !== 'number' ||
@@ -36,10 +46,19 @@ export function readBindings(source: Dict, windows: ArcWindow[]) {
     const profile = dict(raw)
     if (!raw || (Object.hasOwn(profile, 'default') && (profile.default !== true || profile.custom)))
       continue
-    const directory = profileDirectory(raw)
+    const owner = panel && littleProfile(raw)
+    if (
+      panel &&
+      (!owner ||
+        panel.directory !== owner.name ||
+        panel.page.machine !== owner.machine ||
+        panel.page.item !== item)
+    )
+      continue
+    const directory = owner?.name ?? profileDirectory(raw)
     if (!directory) continue
     const group = profiles.get(directory) ?? []
-    group.push({ window, item, tab })
+    group.push({ window, item, tab, ...(panel && { little: true }) })
     profiles.set(directory, group)
   }
   return profiles
@@ -100,13 +119,14 @@ export interface TabTarget {
   item: string
   address: string
 }
-export function boundPages(bindings: Binding[], spaces: ImportSpace[]) {
+export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: LittlePage[] = []) {
   const targets = new Map<number, TabTarget>()
   if (!bindings.length) return targets
   const owners = new Map<number, string>()
-  const used = new Map<string, number>()
+  const used = new Map<string, Binding>()
   const ambiguous = new Set<string>()
-  for (const { item, tab } of bindings) {
+  for (const binding of bindings) {
+    const { item, tab } = binding
     const owner = owners.get(tab)
     if (owner) {
       ambiguous.add(owner)
@@ -114,22 +134,26 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[]) {
     }
     owners.set(tab, item)
     if (used.has(item)) ambiguous.add(item)
-    used.set(item, tab)
+    used.set(item, binding)
   }
   const pages = new Set<string>()
-  eachTab(spaces, (row) => {
-    for (const [i, page] of row.pages.entries()) {
-      const item = sourcePageKey(row, i)
-      const tab = used.get(item)
-      if (!tab || ambiguous.has(item)) continue
-      if (pages.has(item)) {
-        targets.delete(tab)
-        continue
-      }
-      pages.add(item)
-      const address = webURL(page.url)?.href
-      if (address && address === page.url) targets.set(tab, { item, address })
+  function attach(item: string, url: string, window?: string) {
+    const binding = used.get(item)
+    if (!binding || ambiguous.has(item)) return
+    if (pages.has(item)) {
+      targets.delete(binding.tab)
+      return
     }
+    pages.add(item)
+    // An ID appearing in two scopes is ambiguous. A temporary page
+    // also needs an exact match to the window that owns its container.
+    if (binding.little ? binding.window !== window : window !== undefined) return
+    const address = webURL(url)?.href
+    if (address && address === url) targets.set(binding.tab, { item, address })
+  }
+  eachTab(spaces, (row) => {
+    for (const [i, page] of row.pages.entries()) attach(sourcePageKey(row, i), page.url)
   })
+  for (const page of little) attach(page.item, page.url, page.window)
   return targets
 }

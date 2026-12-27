@@ -18,6 +18,7 @@ import {
   addLiveFixture,
   addSavedPulls,
   addLittlePages,
+  addLittleVisits,
   littleSnapshot,
   business,
   addLocalAddressBook,
@@ -37,7 +38,7 @@ import {
 import { boostFolder } from '../arcBoostCache'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, pick } from './nativeMenu'
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 
 export async function folderPicker(d: Desktop, path: string) {
   await d.app.evaluate(({ dialog }, root) => {
@@ -3253,4 +3254,52 @@ test('open Little Arc pages stay offline through the switch and restore muted in
     server.close()
     server.closeAllConnections()
   }
+})
+
+test('Back and Forward return with the matched Little Arc page after relaunch', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Little Arc trip')
+  writeArcFolder(root)
+  addLittleVisits(root, d.url, d.url + 'fr', d.url + 'elsewhere')
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const navigation = dialog.getByRole('checkbox', { name: /Back and Forward/ })
+  const history = dialog.getByRole('checkbox', { name: /Browsing history/ })
+  const panels = dialog.getByRole('checkbox', { name: /Little Arc windows/ })
+  await expect(navigation).toHaveCount(0)
+  await panels.check()
+  await expect(navigation).toBeChecked()
+  await history.uncheck()
+  await expect(navigation).toHaveCount(0)
+  await history.check()
+  await expect(navigation).toBeChecked()
+  await panels.uncheck()
+  await expect(navigation).toHaveCount(0)
+  await panels.check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const main = d.page
+  const by = (name: string) => main.getByRole('button', { name, exact: true })
+  await by('Switch to Fieldwork').click()
+  await by('Library').click()
+  await by('Archived Tabs').click()
+  await main.getByLabel('Search Archive').fill('Little Travel')
+  const row = main.locator('.library-row').filter({ hasText: 'Little Travel' })
+  await expect(row).toBeVisible()
+  const next = d.app.waitForEvent('window')
+  await pick(d, row, ['Restore in Little Arc'])
+  d.page = await next
+  await d.ready('Hotel de Russie')
+  await d.page.getByRole('button', { name: 'Back', exact: true }).click()
+  await d.ready('Jardin de Paris')
+  await d.guestKey(']', [primary])
+  await d.ready('Hotel de Russie')
+  await d.guestKey(']', [primary])
+  await d.ready('Around Rome')
 })

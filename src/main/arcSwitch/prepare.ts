@@ -479,8 +479,11 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       const spaceId =
         data.spaces.find((s) => s.id === report.spaceId && s.profileId === p.id)?.id ?? first
       for (const saved of p.littlePages) {
-        const page = pageFor(saved.url, saved.title)
+        const page = pageFor(saved.url, saved.title, use('icons') ? saved.favicon : undefined)
         if (saved.muted) page.muted = true
+        const stack = use('history') && use('navigation') && p.navigation?.get(saved.item)
+        if (stack && stack.entries[stack.index]?.url === page.url)
+          navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
         const when = saved.when || now
         data.archive.push({
           id: uid(),

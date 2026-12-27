@@ -32,6 +32,7 @@ import {
   original,
   addLocalFileLinks,
   addLittlePages,
+  addLittleVisits,
   littleSnapshot,
   addCalendarFixture,
   addWebsiteIcons,
@@ -3512,4 +3513,72 @@ test('open Little Arc pages remain separate from Spaces, need consent and follow
     }).preview.profiles.some((p) => p.counts.littlePages),
     false,
   )
+})
+
+test('Little Arc icons and page history follow both category choices and the exact temporary window binding', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const { binding, write } = addLittleVisits(root)
+  const folder = join(root, 'SidebarItemsFaviconCache')
+  mkdirSync(folder)
+  const icon = createHash('md5').update('Travel-tab').digest('hex')
+  writeFileSync(join(folder, icon), pixel)
+  const before = hash()
+  const plan = read()
+  const [owner] = plan.profiles
+  assert.equal(owner.summary.littleNavigation, 1)
+  assert.equal(owner.summary.littleIcons, 1)
+  const copy = (...categories: SwitchChoice['categories']) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [owner.id],
+      categories,
+      reopen: false,
+    })
+  const off = copy('history', 'navigation', 'icons')
+  assert.equal(off.report.counts.icons, undefined)
+  assert.equal(off.report.counts.navigation, undefined)
+  assert.equal(off.navigation.length, 0)
+  assert.equal(off.data.archive.length, 0)
+  const links = copy('littlePages', 'navigation')
+  assert.equal(links.report.counts.navigation, undefined)
+  assert.equal(links.data.archive[0].tab.pages[0].favicon, undefined)
+  const on = copy('history', 'navigation', 'icons', 'littlePages')
+  assert.equal(on.report.counts.icons, 1)
+  assert.equal(on.report.counts.navigation, 1)
+  const page = on.data.archive[0].tab.pages[0]
+  assert.equal(page.favicon, 'data:image/png;base64,' + pixel.toString('base64'))
+  assert.equal(on.navigation.length, 1)
+  assert.equal(on.navigation[0].page, page.id)
+  const tx = new SwitchTransaction(home, store, lib, on)
+  tx.stage(owner.id, [...owner.history!.rows()])
+  tx.finish()
+  const stored = lib.navigation(owner.id, page.id, page.url)
+  assert.deepEqual(
+    stored?.entries.map((item) => item.url),
+    [url + 'step', url + 'plan', url + 'final'],
+  )
+  assert.equal(stored?.index, 1)
+  assert.equal(lib.navigation(plan.profiles[1].id, page.id, page.url), undefined)
+  assert.deepEqual(hash(), before)
+  for (const rows of [
+    [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
+    [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
+    [
+      { ...binding, browser: { ...binding.browser, contextID: { profile: original, incognito: true } } },
+      31,
+    ],
+    [{ ...binding, itemId: 'parent' }, 31],
+    [binding, 31, binding, 31],
+    [
+      binding,
+      31,
+      { itemId: 'parent', browser: { windowID: 'main', contextID: { profile: original } } },
+      31,
+    ],
+  ]) {
+    write(rows)
+    const home = read().profiles[0]
+    assert.equal(home.summary.counts.navigation, 0)
+    assert.equal(home.summary.littleNavigation, undefined)
+  }
 })

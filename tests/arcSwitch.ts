@@ -1070,3 +1070,24 @@ export function addLittlePages(root: string, snapshots: ReturnType<typeof little
   writeFileSync(sidebarPath, JSON.stringify(sidebar))
   writeFileSync(windowsPath, JSON.stringify(windows))
 }
+
+export function addLittleVisits(
+  root: string,
+  current = url + 'plan',
+  before = url + 'step',
+  after = url + 'final',
+) {
+  addTabVisits(root, current, before, after)
+  // The regular tab has the same URL. Only the Little Arc binding owns
+  // tab 31 and may receive the navigation list.
+  addLittlePages(root, [littleSnapshot('Travel', current)])
+  const path = join(root, 'StorableSessionRestorationData.json')
+  const binding = {
+    itemId: 'Travel-tab',
+    browser: { windowID: { rawValue: 'Travel' }, contextID: { profile: original } },
+  }
+  const write = (entries: unknown[]) =>
+    writeFileSync(path, JSON.stringify({ mapping: { keysToValues: entries } }))
+  write([binding, 31])
+  return { binding, write }
+}
