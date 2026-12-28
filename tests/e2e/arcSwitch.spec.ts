@@ -2409,6 +2409,13 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addTabVisits(root, d.url, d.url + 'fr', d.url + 'feed')
+  const file = join(root, 'StorableSessionRestorationData.json')
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  saved.mapping.keysToValues[0].browser.contextID = {
+    contextType: { normal: {} },
+    profile: { initial: {} },
+  }
+  await writeFile(file, JSON.stringify(saved))
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()

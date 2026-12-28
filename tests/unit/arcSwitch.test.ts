@@ -2508,6 +2508,67 @@ test('ambiguous tab numbers and malformed bindings cannot attach visits to a dif
   assert.equal(inspect([original[0], 31, original[2]]), 0)
 })
 
+test('normal Arc browser contexts bind visits only to one unambiguous regular window', (t) => {
+  const { root, read } = fixture(t)
+  addTabVisits(root)
+  const file = join(root, 'StorableSessionRestorationData.json')
+  const locations = join(root, 'StorableWindows.json')
+  const raw = JSON.parse(readFileSync(locations, 'utf8'))
+  const main = raw.windows[1]
+  const context = { profile: { initial: {} }, contextType: { normal: {} } }
+  const browser = { windowID: { rawValue: 'main' }, contextID: context }
+  const item = { itemId: { rawValue: 'parent' }, browser }
+  const inspect = (entry: object) => {
+    writeFileSync(file, JSON.stringify({ mapping: { keysToValues: [entry, 31] } }))
+    return read().profiles.find((p) => p.directory === 'Default')!.summary.counts.navigation
+  }
+  assert.equal(inspect(item), 1)
+  for (const contextType of ['normal', { normal: {} }, { rawValue: 'normal' }, { _0: { normal: {} } }])
+    assert.equal(
+      inspect({ ...item, browser: { ...browser, contextID: { profile: original, contextType } } }),
+      1,
+    )
+  for (const contextType of [
+    'incognito',
+    { incognito: {} },
+    { normal: {}, incognito: {} },
+    { normal: { private: true } },
+    { _0: 'normal', incognito: true },
+    'unknown',
+    { rawValue: 'normal', private: true },
+    false,
+    null,
+  ])
+    assert.equal(
+      inspect({ ...item, browser: { ...browser, contextID: { ...context, contextType } } }),
+      0,
+    )
+  const legacy = { ...browser, contextID: { profile: original, isIncognito: false } }
+  assert.equal(inspect({ ...item, browser: legacy }), 1)
+  for (const bad of [
+    { ...item, browser: { ...legacy, isPrivate: true } },
+    { ...item, browser: { ...legacy, contextID: { profile: original, unknown: false } } },
+    { ...item, browser: legacy, isIncognito: true },
+    { ...item, browser: legacy, itemID: 'left' },
+  ])
+    assert.equal(inspect(bad), 0)
+
+  for (const windows of [
+    [main, { ...main, isIncognito: true }],
+    [{ ...main, windowID: 'private' }],
+    [main, { ...main, id: 'guest', windowID: 'main', isPrivate: true }],
+    { guest: main },
+    ['private', main],
+  ]) {
+    writeFileSync(locations, JSON.stringify({ ...raw, windows }))
+    assert.equal(inspect({ ...item, browser: legacy }), 0)
+  }
+  for (const windows of [{ main }, [{ rawValue: 'main' }, main], ['main', main]]) {
+    writeFileSync(locations, JSON.stringify({ ...raw, windows }))
+    assert.equal(inspect(item), 1)
+  }
+})
+
 test('the Profile move warning defaults to on and understands Arc’s inverted preference', () => {
   assert.equal(createWorkspace().settings.warnBeforeProfileMove, true)
   const value = (encoded: string) =>
@@ -4029,12 +4090,41 @@ test('only global regular windows supply selected tabs, dates and layout on swit
     { id: 'standalone', ...row, style: { standard: { _0: { sidebarContext: { standalone: {} } } } } },
     { id: 'mini', ...row, style: { little: { _0: {} } } },
     { id: 'legacy', ...row, style: 'littleBrowser' },
+    { id: 'nested', ...row, style: { standard: { isPrivate: true } } },
+    { id: 'wrapped', ...row, contents: { _0: { isIncognito: true } } },
+    { id: 'context', ...row, windowContentsState: { contextType: { incognito: {} } } },
     { id: 'main', ...row, style: { standard: { _0: { sidebarContext: { global: {} } } } } },
   ]
   const layout = readLayout({ windows, focusedWindowID: 'private' })
   assert.equal(layout.id, 'main')
   assert.equal(layout.count, 1)
   assert.equal(readLayout({ windows: windows.slice(0, 4) }).count, 0)
+})
+
+test('conflicting window IDs and repeated selections cannot supply another window’s focus', () => {
+  const clean = { id: 'editor', focusedSpaceID: 'first', focusedItemID: 'writing' }
+  const guest = { id: 'guest', focusedSpaceID: 'second', focusedItemID: 'reading' }
+  for (const extra of [
+    { ...guest, isIncognito: true },
+    { ...guest, isPrivate: true },
+    { ...guest, id: 'private', windowID: 'guest' },
+    { ...guest, id: { rawValue: 'guest' }, style: { standalone: {} } },
+  ]) {
+    const saved = readLayout({ windows: [guest, extra, clean], focusedWindowID: 'guest' })
+    assert.deepEqual(
+      saved.windows.map((w) => w.id),
+      ['editor'],
+    )
+    assert.equal(saved.active, 'writing')
+  }
+  for (const lastActiveTabsPerSpace of [
+    ['second', 'one', 'second', 'two'],
+    ['second', 'one', { rawValue: 'second' }, 'two', 'second', 'three'],
+    ['second', 'two', 'orphan'],
+  ]) {
+    const saved = readLayout({ windows: [{ ...clean, lastActiveTabsPerSpace }] })
+    assert.deepEqual([...saved.recent], [['first', 'writing']])
+  }
 })
 
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {
@@ -4152,7 +4242,17 @@ test('Little Arc icons and page history follow both category choices and the exa
   assert.equal(stored?.index, 1)
   assert.equal(lib.navigation(plan.profiles[1].id, page.id, page.url), undefined)
   assert.deepEqual(hash(), before)
+  const contextID = { profile: { initial: {} }, contextType: { normal: {} } }
+  write([{ ...binding, browser: { ...binding.browser, contextID } }, 31])
+  assert.equal(read().profiles[0].summary.littleNavigation, 1)
   for (const rows of [
+    [
+      {
+        ...binding,
+        browser: { ...binding.browser, contextID: { ...contextID, contextType: 'incognito' } },
+      },
+      31,
+    ],
     [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
     [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
     [

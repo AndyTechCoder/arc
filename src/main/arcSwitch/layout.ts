@@ -2,7 +2,7 @@ import {
   dict,
   list,
   pairs,
-  records,
+  sidebarItemId,
   string,
   unwrap,
   windowContext,
@@ -19,6 +19,7 @@ import {
 import type { Preferences } from '../../shared/types'
 import { MIN_WIDTH, MAX_WIDTH } from '../../shared/sidebar'
 import type { SwitchReport } from '../../shared/arcSwitch'
+import { normalBrowserContext } from '../../shared/arcProfile'
 import { label } from './files'
 import { menuCommand } from './menuCommands'
 
@@ -51,11 +52,6 @@ function name(v: unknown, depth = 0): string {
   )
 }
 export const itemKey = (id: string) => name(id)
-function dataRows(source: unknown) {
-  return Array.isArray(source) && source.every((v) => v && typeof v === 'object' && !Array.isArray(v))
-    ? source.map(dict)
-    : records(source)
-}
 // In the contents format focusedContentID belongs to a window, not the
 // sidebar. Translate through that same window's map. Older snapshots have
 // a sidebar reference directly in focusedContentID instead.
@@ -99,20 +95,31 @@ function sidebarHidden(value: unknown) {
   return undefined
 }
 
+export function restrictedContext(value: unknown) {
+  const row = dict(unwrap(value))
+  return (
+    windowContext(value) ||
+    (row.isIncognito !== undefined && row.isIncognito !== false) ||
+    (row.isPrivate !== undefined && row.isPrivate !== false) ||
+    (row.contextType !== undefined && !normalBrowserContext(row.contextType))
+  )
+}
+
 function regularWindow(row: Dict) {
-  if (row.isIncognito === true || row.isPrivate === true) return false
   const style = dict(unwrap(row.style))
-  const context = dict(unwrap(style.standard)).sidebarContext
+  const standard = dict(unwrap(style.standard))
   if (
     [
+      row,
       row.style,
-      context,
+      standard,
+      standard.sidebarContext,
       row.sidebarContext,
       row.containerType,
       row.windowContents,
       row.windowContentsState,
       row.contents,
-    ].some(windowContext)
+    ].some(restrictedContext)
   )
     return false
   return !!(
@@ -127,26 +134,64 @@ function regularWindow(row: Dict) {
 // A dated sidebar can outlive the windows that created it. Unknown IDs
 // are expected there, but a known private window or conflicting records
 // can never establish ownership of a regular Space’s Today tabs.
-export function excludedWindows(source: Dict) {
+function checkedWindows(source: Dict) {
   const seen = new Set<string>()
   const excluded = new Set<string>()
-  for (const row of dataRows(source.windows)) {
-    const ids = new Set([name(row.id), name(row.windowID)].filter(Boolean))
+  const rows: Dict[] = []
+  function add(value: unknown, key?: unknown) {
+    const row = dict(value)
+    const keys = [key, row.id, row.windowID].filter((v) => v !== undefined)
+    const ids = new Set(keys.map((v) => itemKey(sidebarItemId(v))))
+    // Use the same ownership decision for Today, window layout and
+    // session bindings. A repeated ID may have a private second owner.
+    const valid = regularWindow(row) && ids.size <= 1 && !ids.has('')
     for (const id of ids) {
-      if (seen.has(id) || ids.size > 1 || !regularWindow(row)) excluded.add(id)
+      if (seen.has(id) || !valid) excluded.add(id)
       seen.add(id)
     }
+    if (valid) rows.push(keys.length ? { ...row, id: name(keys[0]) } : row)
   }
+  const raw = source.windows
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length; i++) {
+      const row = raw[i]
+      if (sidebarItemId(row) && i + 1 < raw.length) add(raw[++i], row)
+      else add(row)
+    }
+  } else for (const [key, row] of pairs(raw)) add(row, key)
+  return { excluded, regular: rows.filter((row) => !row.id || !excluded.has(name(row.id))) }
+}
+
+export function excludedWindows(source: Dict) {
+  const { excluded } = checkedWindows(source)
   return (id: string) => excluded.has(itemKey(id))
+}
+
+function uniqueEntries<T>(raw: unknown, read: (raw: unknown) => T) {
+  const values = new Map<string, T>()
+  if (Array.isArray(raw) && raw.length % 2) return values
+  const seen = new Set<string>()
+  for (const [k, v] of pairs(raw)) {
+    const key = name(k)
+    if (!key) continue
+    if (seen.has(key)) {
+      values.delete(key)
+      continue
+    }
+    seen.add(key)
+    const value = read(v)
+    if (value) values.set(key, value)
+  }
+  return values
 }
 
 function windowData(row: Dict) {
   const expanded = new Set<string>()
   const folded = new Set<string>()
-  const dates = new Map<string, number>()
-  const created = new Map<string, number>()
+  const dates = uniqueEntries(row.itemLastActiveDates, arcMillis)
+  const created = uniqueEntries(row.itemCreatedDates, arcMillis)
   const peeked = new Map<string, string[]>()
-  const recent = new Map<string, string>()
+  const recent = uniqueEntries(row.lastActiveTabsPerSpace, name)
   const layout: NonNullable<SwitchReport['layout']> = {}
   const width = row.sidebarWidth
   if (typeof width === 'number' && Number.isFinite(width) && width > 0)
@@ -172,17 +217,6 @@ function windowData(row: Dict) {
     if (visible.length) peeked.set(id, visible)
   }
   for (const v of list(row.expandedItemIDs)) if (name(v)) expanded.add(name(v))
-  for (const [key, v] of pairs(row.itemLastActiveDates)) {
-    const time = arcMillis(v)
-    if (time && name(key)) dates.set(name(key), time)
-  }
-  for (const [key, v] of pairs(row.itemCreatedDates)) {
-    const time = arcMillis(v)
-    if (time && name(key)) created.set(name(key), time)
-  }
-  for (const [key, v] of pairs(row.lastActiveTabsPerSpace)) {
-    if (name(key) && name(v)) recent.set(name(key), name(v))
-  }
   const collapsed = new Set(list(row.spacesWithCollapsedPinnedSections).map(itemKeyOf))
   const focus = name(row.focusedSpaceID) || name(row.lastFocusedSpaceID)
   const active = activeItem(row)
@@ -212,7 +246,7 @@ export function readLayout(source: Dict) {
   const focused = name(source.focusedWindowID ?? source.lastFocusedWindowID)
   const lastSpace = name(source.lastFocusedSpaceID)
   const prefs = dict(unwrap(source.sidebarViewPreferences))
-  const regular = dataRows(source.windows).filter(regularWindow)
+  const { regular } = checkedWindows(source)
   let index = regular.findIndex((v) => focused && name(v.id ?? v.windowID) === focused)
   // Older saves identify only the Space. Keep the saved window order
   // when that alone cannot tell the frontmost window apart.
