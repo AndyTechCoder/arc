@@ -1355,6 +1355,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
       onKeyDown={key}
       style={origin ? (origin.style as CSSProperties) : undefined}
     >
+      <div className="sidebar-paper" aria-hidden />
       {drafting ? <div className="window-header" /> : <WindowHeader movingLights={movingLights} />}
       {!toolbar && (
         <div className="url-wrap">

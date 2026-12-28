@@ -406,12 +406,38 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check video pinch and playback in the background with Profile recovery and Little Arc sites
+      - name: Check the live floating sidebar over a changing page
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test media.spec.ts arcSwitch.spec.ts little.spec.ts library.spec.ts routeImport.spec.ts -g 'AppKit video controls pinch|AppKit video controls track|AppKit video controls restore|Little Arc site review|standalone sidebar recovery|Switch follows|reviewing ad blocker lists|Switch from Arc during setup|selected Arc Space|routes map only|a Profile pick in Little Arc' --retries=0 --output=test-detail
+          cat >>tests/e2e/themeTexture.spec.ts <<'ARC_COLOR_SWATCHES'
+
+          test('native color measurement at the edge of a floating dark sidebar', async ({ desktop: d }, info) => {
+            const p = d.page
+            await d.skip()
+            await d.open()
+            await d.ready('Hotel de Russie')
+            const band = ['#000000','#101010','#202020','#404040','#808080','#c0c0c0','#f0f0f0','#ffffff','#ff0000','#00ff00','#0000ff','#ffff00','#ff00ff','#00ffff','#1126a1','#db494a','#336699','#789abc','#fe9b10','#004a80','#101736','#2b5542','#924635','#ccbb88']
+            const view = p.locator('.page-frame.active webview')
+            const box = (await view.boundingBox())!
+            await d.guest("(()=>{document.body.replaceChildren();document.body.style.cssText='margin:0;display:block';document.documentElement.style.cssText='background:white'; for (const color of " + JSON.stringify(band) + "){ const el=document.body.appendChild(document.createElement('div'));el.style.cssText='background:'+color+';height:22px;width:100vw' };return true })()")
+            await d.guestKey('S', [primary])
+            await expect(p.locator('.sidebar')).toHaveCSS('visibility', 'hidden')
+            await p.mouse.move(2, 442)
+            await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
+            await p.mouse.move(80, 455)
+            const video = view.locator('video.page-layer.painted')
+            await expect(video).toBeVisible()
+            const encoding = await video.evaluate((v: HTMLVideoElement) => {
+              const f = new VideoFrame(v)
+              try {return [f.format, f.colorSpace.toJSON(), f.displayWidth, f.displayHeight]} finally {f.close()}
+            })
+            console.log('EdgeVideoEncoding', JSON.stringify([encoding, (await view.boundingBox())!.y, box.y]))
+            await d.snap(info.outputPath('edge-colors.png'))
+          })
+          ARC_COLOR_SWATCHES
+          node_modules/.bin/playwright test themeTexture.spec.ts paging.spec.ts -g 'floating dark sidebar|dark swatch|Space color follows|floating sidebar retreats|wide floating sidebar' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

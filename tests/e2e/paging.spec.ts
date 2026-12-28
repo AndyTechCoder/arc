@@ -659,95 +659,124 @@ test('a wide floating sidebar clears its shadow before the Library button slide 
   await expect.poll(() => p.locator('.panes').boundingBox()).toMatchObject({ x: 417, width: 1004 })
 })
 
-test('Space color follows a swipe in the floating sidebar and on the frame without a second jump', async ({
-  desktop: d,
-}, info) => {
-  const data = createWorkspace()
-  const [personal, work] = data.spaces
-  data.onboarded = true
-  data.settings.appearance = 'light'
-  personal.theme = {
-    ...personal.theme,
-    colors: ['#ffd0b0'],
-    grain: 0,
-    intensity: 0.91,
-    material: 'light',
-  }
-  work.theme = { ...work.theme, colors: ['#2244cc'], grain: 0, intensity: 0.68, material: 'dark' }
-  openTab(data, d.url + 'next', { zone: 'today', spaceId: work.id }, 'Italian Gardens')
-  openTab(data, d.url, { zone: 'today', spaceId: personal.id }, 'Hotel de Russie')
-  await d.shutdown()
-  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-  await d.launch()
-  const p = d.page
-  await d.ready('Hotel de Russie')
-  await d.guestKey('S', [primary])
-  await expect(p.locator('.sidebar')).toHaveCSS('visibility', 'hidden')
-  const reveal = async () => {
-    await p.mouse.move(2, 452)
-    await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
-    await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
-    await p.mouse.move(90, 490)
-  }
-  const sample = async (name: string) => {
-    const file = info.outputPath(name + '.png')
-    await d.snap(file)
-    return d.app.evaluate(({ nativeImage }, file) => {
-      const image = nativeImage.createFromPath(file)
-      const scale = image.getSize().width / 1024
-      function rgb(x: number, y: number) {
-        const sample = image.crop({
-          x: Math.round(x * scale),
-          y: Math.round(y * scale),
-          width: 3,
-          height: 3,
-        })
-        return Array.from<number>(sample.toBitmap().subarray(0, 3)).reverse()
+for (const appearance of ['light', 'dark'] as const)
+  test(
+    'Space color follows a swipe in the floating sidebar and on the frame without a second jump · ' +
+      appearance,
+    async ({ desktop: d }, info) => {
+      const data = createWorkspace()
+      const [personal, work] = data.spaces
+      data.onboarded = true
+      data.settings.appearance = appearance
+      personal.theme = {
+        ...personal.theme,
+        appearance,
+        colors: ['#ffd0b0'],
+        grain: 0,
+        intensity: 0.91,
+        material: 'light',
       }
-      return { rail: rgb(56, 512), rim: rgb(615, 4), page: rgb(937, 211) }
-    }, file)
-  }
-  await reveal()
-  const warm = await sample('floating-before')
-  await d.scrollPhase('begin')
-  expect((await wheel(p, '.sidebar', 228)).taken).toBe(true)
-  await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '0.5')
-  const mid = await sample('floating-swipe')
-  await wheel(p, '.sidebar', 228)
-  await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '1')
-  const end = await sample('floating-end')
-  await d.scrollPhase('end')
-  await expect(p.locator('.space-name')).toHaveText('Work')
-  await d.ready('Italian Gardens')
-  // When the native view takes focus Chromium can restore the physical
-  // cursor's position. Sample the same exposed region after it settles.
-  await reveal()
-  const cool = await sample('floating-after')
-  const error = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
-  expect(error(warm.rail, cool.rail)).toBeGreaterThan(75)
-  const half = warm.rail.map((v, i) => (v + cool.rail[i]) / 2)
-  expect(error(mid.rail, half), JSON.stringify({ warm, mid, end, cool })).toBeLessThan(5)
-  expect(error(mid.page, warm.page)).toBeLessThan(4)
-  expect(error(end.page, warm.page)).toBeLessThan(4)
-  expect(error(end.rim, cool.rim)).toBeLessThan(5)
-  expect(error(end.rail, cool.rail)).toBeLessThan(3)
+      work.theme = {
+        ...work.theme,
+        appearance,
+        colors: ['#2244cc'],
+        grain: 0,
+        intensity: 0.68,
+        material: 'dark',
+      }
+      openTab(data, d.url + 'next', { zone: 'today', spaceId: work.id }, 'Italian Gardens')
+      openTab(data, d.url, { zone: 'today', spaceId: personal.id }, 'Hotel de Russie')
+      await d.shutdown()
+      await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+      await d.launch()
+      const p = d.page
+      await d.ready('Hotel de Russie')
+      await d.guestKey('S', [primary])
+      await expect(p.locator('.sidebar')).toHaveCSS('visibility', 'hidden')
+      const reveal = async () => {
+        await p.mouse.move(2, 452)
+        await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
+        await expect
+          .poll(() => p.locator('.sidebar').boundingBox())
+          .toMatchObject({ x: 5.5, width: 228 })
+        await p.mouse.move(90, 490)
+      }
+      const readFrame = async (name: string) => {
+        const file = info.outputPath(name + '.png')
+        await d.snap(file)
+        return d.app.evaluate(({ nativeImage }, file) => {
+          const image = nativeImage.createFromPath(file)
+          const scale = image.getSize().width / 1024
+          function rgb(x: number, y: number) {
+            const sample = image.crop({
+              x: Math.round(x * scale),
+              y: Math.round(y * scale),
+              width: 3,
+              height: 3,
+            })
+            return Array.from<number>(sample.toBitmap().subarray(0, 3)).reverse()
+          }
+          return { rail: rgb(56, 512), rim: rgb(615, 4), page: rgb(937, 211) }
+        }, file)
+      }
+      const error = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+      // The window server can still be displaying the preceding frame
+      // when the renderer has advanced. Wait for the sampled colors to
+      // stabilize before comparing any endpoint or midpoint.
+      const sample = async (name: string) => {
+        let last = await readFrame(name)
+        await expect
+          .poll(async () => {
+            const previous = last
+            last = await readFrame(name)
+            return Math.max(
+              ...(['rim', 'rail', 'page'] as const).map((key) => error(previous[key], last[key])),
+            )
+          })
+          .toBeLessThan(3)
+        return last
+      }
+      await reveal()
+      const warm = await sample('floating-before')
+      await d.scrollPhase('begin')
+      expect((await wheel(p, '.sidebar', 228)).taken).toBe(true)
+      await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '0.5')
+      const mid = await sample('floating-swipe')
+      await wheel(p, '.sidebar', 228)
+      await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '1')
+      const end = await sample('floating-end')
+      await d.scrollPhase('end')
+      await expect(p.locator('.space-name')).toHaveText('Work')
+      await d.ready('Italian Gardens')
+      // When the native view takes focus Chromium can restore the physical
+      // cursor's position. Sample the same exposed region after it settles.
+      await reveal()
+      const cool = await sample('floating-after')
+      expect(error(warm.rail, cool.rail)).toBeGreaterThan(75)
+      const half = warm.rail.map((v, i) => (v + cool.rail[i]) / 2)
+      expect(error(mid.rail, half), JSON.stringify({ warm, mid, end, cool })).toBeLessThan(5)
+      expect(error(mid.page, warm.page)).toBeLessThan(4)
+      expect(error(end.page, warm.page)).toBeLessThan(4)
+      expect(error(end.rim, cool.rim)).toBeLessThan(5)
+      expect(error(end.rail, cool.rail)).toBeLessThan(3)
 
-  await p.keyboard.press(mod + '+s')
-  await expect(p.locator('.app')).not.toHaveClass(/sidebar-hidden/)
-  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 0, width: 228 })
-  const docked = await sample('docked-before')
-  await d.scrollPhase('begin')
-  expect((await wheel(p, '.sidebar', -228)).taken).toBe(true)
-  await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '0.5')
-  const reverse = await sample('docked-reverse')
-  await wheel(p, '.sidebar', 228)
-  const restored = await sample('docked-restored')
-  await d.scrollPhase('cancel')
-  await expect(p.locator('.space-blend')).toHaveCount(0)
-  const cancelled = await sample('docked-cancel')
-  expect(error(reverse.rail, docked.rail)).toBeGreaterThan(25)
-  expect(error(reverse.rim, mid.rim)).toBeLessThan(6)
-  expect(error(restored.rail, docked.rail)).toBeLessThan(4)
-  expect(error(cancelled.rail, docked.rail)).toBeLessThan(4)
-  await expect(p.locator('.space-name')).toHaveText('Work')
-})
+      await p.keyboard.press(mod + '+s')
+      await expect(p.locator('.app')).not.toHaveClass(/sidebar-hidden/)
+      await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 0, width: 228 })
+      const docked = await sample('docked-before')
+      await d.scrollPhase('begin')
+      expect((await wheel(p, '.sidebar', -228)).taken).toBe(true)
+      await expect(p.locator('.app')).toHaveCSS('--swipe-progress', '0.5')
+      const reverse = await sample('docked-reverse')
+      await wheel(p, '.sidebar', 228)
+      const restored = await sample('docked-restored')
+      await d.scrollPhase('cancel')
+      await expect(p.locator('.space-blend')).toHaveCount(0)
+      const cancelled = await sample('docked-cancel')
+      expect(error(reverse.rail, docked.rail)).toBeGreaterThan(25)
+      expect(error(reverse.rim, mid.rim)).toBeLessThan(6)
+      expect(error(restored.rail, docked.rail)).toBeLessThan(4)
+      expect(error(cancelled.rail, docked.rail)).toBeLessThan(4)
+      await expect(p.locator('.space-name')).toHaveText('Work')
+    },
+  )

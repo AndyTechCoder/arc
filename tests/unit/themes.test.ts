@@ -167,3 +167,25 @@ test('custom title colors from Arc follow the content appearance rather than the
   assert.equal(dark.style['--tab-ink'], 'color(srgb 0.97 0.91 1.015 / 0.95)')
   assert.equal(light.style['--tab-ink'], 'color(srgb 0.2 0.13 0.02)')
 })
+
+test('only active, tinted dark panels admit light from a live page', () => {
+  const custom = { ...emptyTheme, colors: ['#1a1a1a'], material: 'light' as const, intensity: 1 }
+  const { style } = themeValues(custom, true)
+  assert.equal(style['--floating-opacity'], 0.87)
+  // 74% swatch, 26% dark base and a further 13% of filtered light.
+  assert.match(style['--floating-page'], /#1b1b1b/)
+  assert.match(style['--floating-gradient'], /#1d1d1d/)
+  for (const { style } of [
+    themeValues(emptyTheme, true),
+    themeValues(THEMES.Dusk, true),
+    themeValues(custom, false),
+    themeValues(custom, true, { focused: false }),
+    themeValues({ ...custom, basicColor: true }, true),
+  ]) {
+    assert.equal(style['--floating-opacity'], 1)
+    assert.equal(style['--floating-page'], style['--floating-gradient'])
+  }
+  const split = { ...custom, colors: ['#112266', '#220033'], contentAppearance: 'dark' as const }
+  assert.equal(themeValues(split, true).style['--floating-opacity'], 0.87)
+  assert.doesNotMatch(themeValues(split, true).style['--floating-page'], /NaN|Infinity/)
+})

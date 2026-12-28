@@ -11,6 +11,8 @@ function different(a: Colors, b: Colors) {
   const keys = [
     '--gradient',
     '--floating-gradient',
+    '--floating-page',
+    '--floating-opacity',
     '--window-fill',
     '--window-opacity',
     '--grain',
