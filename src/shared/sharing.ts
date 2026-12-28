@@ -1,10 +1,10 @@
 import { readLocalTheme } from './arcFormat'
 import { normalise } from './splitLayout'
 import { macSymbolName, symbolName } from './symbols'
-import type { Bookmark, ID, Theme, Workspace } from './types'
+import type { Bookmark, ID, PaneLabel, Theme, Workspace } from './types'
 import type { ImportItem } from './transfer'
 import { cleanURL, displayURL, isShareURL, SHARE_PREFIX, webURL } from './urls'
-import { MAX_PANES, selectionRoots } from './workspace'
+import { MAX_PANES, paneLabel, selectionRoots } from './workspace'
 
 export type Collection = {
   kind: 'Folder' | 'Split View' | 'Space' | 'Tabs'
@@ -119,10 +119,21 @@ export function readCollection(url: string): Collection | undefined {
           item.pages.length > MAX_PANES
         )
           throw Error('Invalid tab')
-        const pages: Bookmark[] = item.pages.map((page: Bookmark) => {
+        const pages = item.pages.map((page: Bookmark & { pane?: PaneLabel }) => {
           const url = typeof page?.url === 'string' && webURL(page.url)
           if (!url) throw Error('Invalid URL')
-          return { url: url.href, title: safeTitle(page.title) || displayURL(url.href) }
+          const pane =
+            item.pages.length > 1 &&
+            page.pane &&
+            paneLabel({
+              name: safeTitle(page.pane.name),
+              icon: collectionIcon(page.pane.icon),
+            })
+          return {
+            url: url.href,
+            title: safeTitle(page.title) || displayURL(url.href),
+            ...(pane && { pane }),
+          }
         })
         const { weights, focused } = item
         const sizes =

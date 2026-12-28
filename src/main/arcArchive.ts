@@ -24,7 +24,15 @@ import {
   type ArcLocalPage,
 } from '../shared/arcLocalPage'
 import type { ArchiveEntry, ArchiveFolder, ID, Page, Position, Space, Workspace } from '../shared/types'
-import { archiveLimit, archiveSize, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
+import {
+  archiveLimit,
+  archiveSize,
+  MAX_PANES,
+  pageFor,
+  paneLabel,
+  tabFor,
+  uid,
+} from '../shared/workspace'
 
 interface ArchivedInfo {
   unread?: boolean
@@ -480,6 +488,7 @@ export function mergeArchive(
     const contents = panes.map((pane) => {
       const content = pageFor(pane.url, pane.title, includeIcons ? pane.favicon : undefined)
       if (pane.muted) content.muted = true
+      if (page.split && (pane.name || pane.icon)) content.pane = paneLabel(pane)
       bindPage?.(content, space, original)
       return content
     })

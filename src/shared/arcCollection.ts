@@ -14,7 +14,17 @@ import {
 import { collectionIcon, safeTitle, type Collection } from './sharing'
 import type { ImportItem } from './transfer'
 import { displayURL, webURL } from './urls'
-import { MAX_PANES } from './workspace'
+import { MAX_PANES, paneLabel } from './workspace'
+
+// A split has its own title, and Arc's child records have independent
+// labels. Never replace the saved page title with a sidebar rename.
+export function splitPages(tabs: ImportItem[]) {
+  return tabs.flatMap((item) => {
+    if (item.type !== 'tab') return []
+    if (item.pages.length !== 1 || (!item.name && !item.icon)) return item.pages
+    return [{ ...item.pages[0], pane: paneLabel(item) }]
+  })
+}
 
 function identifier(raw: unknown) {
   const value = unwrap(raw)
@@ -109,7 +119,7 @@ export function arcCollection(
       return items
     })
     if (tabs.length > MAX_PANES || paneIds.length !== tabs.length || !tabs.length) return tabs
-    const pages = tabs.flatMap((item) => (item.type === 'tab' ? item.pages : []))
+    const pages = splitPages(tabs)
     return [{ type: 'tab', name, icon, pages, ...splitLayout(detail, paneIds) }]
   }
   if (kind === 'space') {

@@ -6,6 +6,7 @@ import type {
   ID,
   Mode,
   Page,
+  PaneLabel,
   Position,
   Preferences,
   Profile,
@@ -1048,6 +1049,28 @@ export function separateSavedTab(data: Workspace, id: ID, spaceId: ID, pageId?: 
   return live.id
 }
 
+export function paneLabel({ name, icon }: PaneLabel) {
+  return name || icon ? { ...(name && { name }), ...(icon && { icon }) } : undefined
+}
+
+// When the original row's label follows a departing pane, never let a
+// different page inherit the same name or icon by accident.
+function releasePaneLabel(tab: Tab, page: Page) {
+  if (!page.pane) return
+  if (page.pane.name && page.pane.name === tab.name) delete tab.name
+  if (page.pane.icon && page.pane.icon === tab.icon) delete tab.icon
+}
+
+// Once a page stands alone, its label belongs to its new sidebar row.
+// A separate copy of the label must not resurface after another rename.
+export function restorePaneLabel(tab: Tab) {
+  const page = tab.pages[0]
+  if (tab.pages.length !== 1 || !page.pane) return
+  tab.name = page.pane.name
+  tab.icon = page.pane.icon
+  delete page.pane
+}
+
 export function combine(
   data: Workspace,
   targetId: ID,
@@ -1072,8 +1095,13 @@ export function combine(
       return false
     const incoming = source.pages[0]
     const previous = target.pages[index]
+    if (source.name || source.icon) incoming.pane = paneLabel(source)
+    delete source.name
+    delete source.icon
+    releasePaneLabel(target, previous)
     target.pages[index] = incoming
     source.pages[0] = previous
+    restorePaneLabel(source)
     source.activePage = previous.id
     setZone(source, src.zone !== 'today')
     setZone(target, dest.zone !== 'today')
@@ -1095,6 +1123,9 @@ export function combine(
   }
   const inPlace = inRow || dest.zone === 'today'
   const split = inPlace ? target : borrowPin(data, target, dest.spaceId)
+  if (split.pages.length === 1 && (split.name || split.icon)) split.pages[0].pane = paneLabel(split)
+  if ((move || copy) && incoming.pages.length === 1 && (source.name || source.icon))
+    incoming.pages[0].pane = paneLabel(source)
   split.weights = insertionWeights(split.weights, index, incoming.pages.length)
   split.pages.splice(index, 0, ...incoming.pages)
   split.axis = axis
@@ -1115,6 +1146,8 @@ export function extractPage(tab: Tab, pageId: ID) {
   if (page.id === tab.activePage) tab.activePage = tab.pages[Math.min(index, tab.pages.length - 1)].id
   tab.weights.splice(index, 1)
   tab.weights = normalise(tab.weights)
+  releasePaneLabel(tab, page)
+  restorePaneLabel(tab)
   return page
 }
 
@@ -1126,10 +1159,14 @@ export function separatePage(data: Workspace, tabId: ID, pageId: ID, spaceId: ID
   if (!page) return
   if (close) {
     delete page.home
-    archiveTab(data, tabFor(page), { spaceId, zone: 'today', index: 0 }, 'closed')
+    const closed = tabFor(page)
+    restorePaneLabel(closed)
+    archiveTab(data, closed, { spaceId, zone: 'today', index: 0 }, 'closed')
     return
   }
-  return addTab(data, page, { ...pos, index: pos.index! + 1 }).id
+  const separate = addTab(data, page, { ...pos, index: pos.index! + 1 })
+  restorePaneLabel(separate)
+  return separate.id
 }
 
 export function splitApart(data: Workspace, tabId: ID, spaceId: ID) {
@@ -1174,6 +1211,12 @@ export function validateTab(item: Tab, pages = new Set<ID>()) {
     if (
       !page.id ||
       pages.has(page.id) ||
+      (page.pane !== undefined &&
+        (!page.pane ||
+          typeof page.pane !== 'object' ||
+          Array.isArray(page.pane) ||
+          (page.pane.name !== undefined && typeof page.pane.name !== 'string') ||
+          (page.pane.icon !== undefined && typeof page.pane.icon !== 'string'))) ||
       !(documentURL(page.url) || internalURL(page.url)) ||
       (page.home && !documentURL(page.home.url) && !internalURL(page.home.url))
     )

@@ -110,6 +110,12 @@ test('a worker pairs tabs in strip order, retaining the selected pane and live f
   })`,
   )
   await d.guest("document.querySelector('input').value='an unsent note'")
+  await focusNativeWindow(d, d.page)
+  await d.page.evaluate(() => window.arc.request('command', { id: 'rename' }))
+  const rename = d.page.getByLabel('Tab name', { exact: true })
+  await rename.fill('Our reservation')
+  await rename.press('Enter')
+  await expect(d.page.locator('.side-row.current')).toContainText('Our reservation')
   const [hotel] = await tabs(panel)
   const gardens = await panel.evaluate(
     (url) => chrome.tabs.create({ url, active: false }),
@@ -124,6 +130,7 @@ test('a worker pairs tabs in strip order, retaining the selected pane and live f
   )
   expect(split.error).toBeUndefined()
   expect(split.id).toBeGreaterThanOrEqual(0)
+  await expect(d.page.locator('.side-row.current .pane-chip').last()).toContainText('Our reservation')
   await expect(d.page.locator('.page-frame.visible')).toHaveCount(2)
   await d.ready('Hotel de Russie')
   expect((await tabs(panel, split.id)).map((t) => [t.id, t.active, t.highlighted])).toEqual([
@@ -139,6 +146,8 @@ test('a worker pairs tabs in strip order, retaining the selected pane and live f
     [hotel.id, true],
   ])
   expect(await d.guest("document.querySelector('input').value")).toBe('an unsent note')
+  await expect(d.page.locator('.side-row.current')).toContainText('Our reservation')
+  expect((await tabs(panel)).find((t) => t.id === hotel.id)?.title).toBe('Hotel de Russie')
   expect(await panel.evaluate((split) => chrome.runtime.sendMessage({ split }), split.id)).toBe(false)
   const again = await panel.evaluate((ids) => chrome.runtime.sendMessage({ ids }), ids)
   expect(again.id).toBeGreaterThanOrEqual(0)

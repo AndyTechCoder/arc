@@ -67,6 +67,9 @@ import {
   createWorkspace,
   hiddenSpaceHeader,
   tabById,
+  titleOf,
+  findPage,
+  splitApart,
   uid,
   validateWorkspace,
   autoArchive,
@@ -1032,6 +1035,57 @@ test('Switch keeps Note and Easel icons, activity and unread dots, including arc
   assert.equal(current.name, 'Local draft')
   assert.equal(current.sleeping, false)
   assert.match(current.pages[0].url, /^arc:\/\/note\//)
+})
+
+test('Switch restores each child’s label after separating a live or archived Split View', (t) => {
+  const { root, read } = fixture(t)
+  addArchivedDocuments(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.left.title = 'Outward'
+  items.left.data.tab.customInfo = { iconType: { emoji_v2: '🛫' } }
+  items.right.title = 'Homeward'
+  items.right.data.tab.customInfo = { iconType: { emoji_v2: '🛬' } }
+  writeFileSync(file, JSON.stringify(raw))
+  const source = read()
+  const home = source.profiles[0]
+  const { data } = prepareSwitch(source, {
+    ticket: source.preview.ticket,
+    profiles: [home.id],
+    categories: ['notes', 'archive'],
+    reopen: false,
+    archiveTargets: source.preview.archiveGroups.map(() => null),
+  })
+  const space = data.spaces[0]
+  const split = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Side by side')
+  assert.ok(split?.kind === 'tab')
+  assert.deepEqual(
+    split.pages.map((p) => p.title),
+    ['Journal a', 'Journal b'],
+  )
+  assert.deepEqual(
+    split.pages.map((p) => p.pane?.name),
+    ['Outward', 'Homeward'],
+  )
+  assert.equal(titleOf(split), 'Side by side')
+  const [a, b] = split.pages.map((p) => p.id)
+  splitApart(data, split.id, space.id)
+  const first = findPage(data, a)!.tab,
+    second = findPage(data, b)!.tab
+  assert.deepEqual([first.name, first.icon], ['Outward', '🛫'])
+  assert.deepEqual([second.name, second.icon], ['Homeward', '🛬'])
+  assert.equal(space.activeId, second.id)
+  assert.equal(first.pages[0].pane, undefined)
+  assert.equal(second.pages[0].home?.title, 'Journal b')
+  const closed = data.archive.find((row) => row.tab.name === 'Coast study')!
+  const note = closed.tab.pages[1].id
+  assert.equal(closed.tab.pages[1].pane?.name, 'Field book')
+  const restored = restore(data, closed.id, space.id, 'library')!
+  assert.ok(restored)
+  splitApart(data, restored, space.id)
+  assert.equal(findPage(data, note)?.tab.name, 'Field book')
+  validateWorkspace(data)
 })
 
 test('local Notes keep their text, and reconnecting a ZIP Easel preserves nested and split links only inside the chosen Profile', (t) => {

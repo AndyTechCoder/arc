@@ -514,6 +514,8 @@ test('duplicating an open pinned split puts the unopened copy next in Recent Tab
   const pos = { spaceId: space.id, zone: 'pinned' as const }
   const a = openTab(data, d.url, pos, 'Hotel de Russie')
   const b = openTab(data, d.url + 'next', pos, 'Italian Gardens')
+  b.name = 'Villa Borghese'
+  b.icon = '🌿'
   combine(data, a.id, b.id, 'horizontal', false, space.id, { surface: 'row', kind: 'insert', index: 1 })
   selectTab(data, a.id, space.id, a.pages[0].id)
   await d.shutdown()
@@ -533,6 +535,8 @@ test('duplicating an open pinned split puts the unopened copy next in Recent Tab
   const picked = p.locator('.switcher .picked')
   await expect(picked).toHaveAttribute('id', 'recent-1')
   await expect(picked.locator('.preview-pane')).toHaveCount(2)
+  await expect(picked).toHaveAccessibleName(/Villa Borghese/)
+  await expect(picked.locator('.preview-icons .item-emoji')).toHaveText('🌿')
   await p.keyboard.up('Control')
   await expect.poll(async () => (await d.snapshot()).spaces[0].activeId).toBe(copy)
   await d.ready('Hotel de Russie')

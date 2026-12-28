@@ -33,6 +33,8 @@ test('split and separate background grouped tabs preserve the window selection, 
   const { data, space, profile, a, b, c, pair, plan } = fixture()
   a.todayGroup = b.todayGroup = { id: 'reading', title: 'Reading' }
   a.name = 'My reading list'
+  b.name = 'New leaves'
+  b.icon = '🌿'
   b.receivedAt = 9999
   recordVisit(data, a.id, 300)
   recordVisit(data, b.id, 600)
@@ -49,6 +51,7 @@ test('split and separate background grouped tabs preserve the window selection, 
   assert.equal(lastActive(split, left), 600)
   assert.equal(left.receivedAt, 9999)
   assert.equal(left.name, 'My reading list')
+  assert.deepEqual(left.pages[1].pane, { name: 'New leaves', icon: '🌿' })
   assert.equal(split.spaces[0].activeId, c.id)
   assert.deepEqual(split.spaces[0].today, [a.id, c.id])
   assert.equal(split.tabTimes?.[b.id], undefined)
@@ -63,6 +66,9 @@ test('split and separate background grouped tabs preserve the window selection, 
   assert.equal(today.length, 3)
   assert.equal(tabById(separated, today[1])!.activePage, b.activePage)
   assert.equal(tabById(separated, today[1])!.receivedAt, 9999)
+  assert.equal(tabById(separated, today[1])!.name, 'New leaves')
+  assert.equal(tabById(separated, today[1])!.icon, '🌿')
+  assert.equal(tabById(separated, today[0])!.name, 'My reading list')
   assert.deepEqual(tabById(separated, today[1])!.todayGroup, a.todayGroup)
 })
 
@@ -86,7 +92,7 @@ test('two pinned pages keep distinct homes and the selected document in their fo
   validateWorkspace(data)
 })
 
-test('split requests never jump over a sleeping row, group, folder, Profile, customized tab or Space', () => {
+test('split requests stop at a sleeping row, group, folder, Profile, changed label or Space', () => {
   const { data, space, destination, profile, a, b, c, pages, pair, plan } = fixture()
   const edit = plan()!
   assert.equal(planSplit(data, 'other', 'join', pair), undefined)
@@ -99,7 +105,8 @@ test('split requests never jump over a sleeping row, group, folder, Profile, cus
   assert.equal(plan(), undefined)
   delete b.todayGroup
   b.icon = '🌿'
-  assert.equal(plan(), undefined)
+  assert.equal(applySplit(data, edit, a.id), undefined)
+  assert.ok(plan())
   delete b.icon
   b.name = 'Personal'
   const snapshot = structuredClone(data)
@@ -123,6 +130,8 @@ test('split requests never jump over a sleeping row, group, folder, Profile, cus
 test('new split panes can precede a pinned document without changing its home or taking focus', () => {
   const { data, profile, destination, a, b, c, pages } = fixture()
   moveItems(data, [a.id], { ...destination, zone: 'pinned' })
+  a.name = 'Pinned'
+  a.icon = '🔖'
   const edit = planSplit(data, profile, 'before', [pages[0]])!
   const incoming = pageFor('https://new.example/')
   assert.equal(applySplit(data, edit, c.id, incoming)!.selection, c.id)
@@ -132,6 +141,9 @@ test('new split panes can precede a pinned document without changing its home or
   )
   assert.equal(a.activePage, pages[0].pageId)
   assert.equal(a.pages[0].home?.url, incoming.url)
+  assert.equal(a.name, undefined)
+  assert.equal(a.icon, undefined)
+  assert.deepEqual(a.pages[1].pane, { name: 'Pinned', icon: '🔖' })
   assert.equal(planSplit(data, profile, 'separate', [pages[0], pages[1]]), undefined)
   assert.equal(planSplit(data, profile, 'separate', [pages[0]]), undefined)
   assert.equal(b.pages.length, 1)

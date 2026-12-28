@@ -5,6 +5,7 @@ import {
   newSpace,
   numberUnnamedSpaces,
   pageFor,
+  paneLabel,
   tabsIn,
   uid,
   validateWorkspace,
@@ -33,7 +34,14 @@ export function project(data: Workspace): Sidebar {
         if (item.pull) continue
         const links = item.pages.map((page) => {
           const bookmark = zone === 'today' ? page : (page.home ?? page)
-          return { url: bookmark.url, title: bookmark.title.slice(0, 4096) }
+          const pane =
+            page.pane && item.pages.length > 1
+              ? paneLabel({
+                  name: page.pane.name?.slice(0, 4096),
+                  icon: page.pane.icon?.slice(0, 128),
+                })
+              : undefined
+          return { url: bookmark.url, title: bookmark.title.slice(0, 4096), ...(pane && { pane }) }
         })
         if (links.some((page) => !webURL(page.url) || page.url.length > 32768)) continue
         const body: TabInfo = {
@@ -103,9 +111,12 @@ function materializeTab(
     if (old) taken.add(old.id)
     const page = old ? { ...old } : pageFor(link.url, link.title)
     if (page.url === link.url) page.title = link.title
+    if (body.links.length > 1 && link.pane) page.pane = { ...link.pane }
+    else delete page.pane
     if (pinned)
       page.home = {
-        ...link,
+        url: link.url,
+        title: link.title,
         favicon: old?.home?.favicon ?? (page.url === link.url ? page.favicon : undefined),
       }
     else delete page.home

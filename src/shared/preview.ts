@@ -81,7 +81,7 @@ export function folderTabs(data: Workspace, id: ID, query = '') {
       if (!tab) return []
       const title = titleOf(tab)
       const text = normalized(
-        [title, ...tab.pages.flatMap((p) => [p.title, p.url, p.home?.url])].join(' '),
+        [title, ...tab.pages.flatMap((p) => [p.title, p.url, p.home?.url, p.pane?.name])].join(' '),
       )
       if (!words.every((word) => text.includes(word))) return []
       return [{ page: activePage(tab), tab, title }]

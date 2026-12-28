@@ -59,7 +59,8 @@ export function letterMask(text: string) {
 
 export function searchFields(row: Row) {
   if (row.fields) return row.fields
-  const { label, title, display, url } = pageCaption(row.page)
+  const { label: caption, title, display, url } = pageCaption(row.page)
+  const label = row.page.pane?.name || caption
   const fields: Fields = {
     label: searchText(label),
     title: label === title ? undefined : searchText(title),

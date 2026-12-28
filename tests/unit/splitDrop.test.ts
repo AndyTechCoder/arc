@@ -6,6 +6,9 @@ import {
   combine,
   makeFolder,
   moveItems,
+  findPage,
+  splitApart,
+  separatePage,
   validateWorkspace,
 } from '../../src/shared/workspace'
 import { paneDrop, previewWeights, rowDrop, rowSplitDelay } from '../../src/shared/splitDrop'
@@ -170,5 +173,41 @@ test('a sidebar split preserves the destination name, icon and original document
   )
   assert.equal(data.spaces[0].activeId, a.id)
   assert.equal(data.items[b.id], undefined)
+  validateWorkspace(data)
+})
+
+test('individual labels follow pages through a split exchange, separation and pane close', () => {
+  const { data, spaceId, a, b, c } = setup()
+  a.name = 'First'
+  a.icon = '⭐'
+  b.name = 'Second'
+  b.icon = '🌿'
+  c.name = 'Third'
+  const first = a.activePage,
+    second = b.activePage,
+    third = c.activePage
+  assert.ok(combine(data, a.id, b.id, 'horizontal', true, spaceId))
+  assert.equal(a.pages[0].id, second)
+  assert.equal(a.pages[0].pane?.name, 'Second')
+  assert.ok(
+    combine(data, a.id, c.id, 'horizontal', false, spaceId, {
+      kind: 'replace',
+      index: 0,
+      surface: 'pane',
+    }),
+  )
+  assert.equal(c.pages[0].id, second)
+  assert.equal(c.name, 'Second')
+  assert.equal(c.icon, '🌿')
+  assert.equal(c.pages[0].pane, undefined)
+  splitApart(data, a.id, spaceId)
+  assert.equal(findPage(data, first)?.tab.name, 'First')
+  assert.equal(findPage(data, first)?.tab.icon, '⭐')
+  assert.equal(findPage(data, third)?.tab.name, 'Third')
+  assert.equal(findPage(data, third)?.tab.icon, undefined)
+  assert.ok(combine(data, a.id, c.id, 'horizontal', false, spaceId))
+  separatePage(data, a.id, second, spaceId, true)
+  assert.equal(data.archive[0].tab.name, 'Second')
+  assert.equal(data.archive[0].tab.icon, '🌿')
   validateWorkspace(data)
 })

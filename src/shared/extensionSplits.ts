@@ -1,5 +1,16 @@
-import type { ID, Page, Position, Tab, Workspace } from './types'
-import { addTab, bookmark, extractPage, findPage, listAt, locate, spaceById, tabById } from './workspace'
+import type { ID, Page, PaneLabel, Position, Tab, Workspace } from './types'
+import {
+  addTab,
+  bookmark,
+  extractPage,
+  findPage,
+  listAt,
+  locate,
+  paneLabel,
+  restorePaneLabel,
+  spaceById,
+  tabById,
+} from './workspace'
 import { forgetVisit, lastActive } from './tabTimes'
 
 type Action = 'join' | 'separate' | 'before' | 'after'
@@ -12,6 +23,7 @@ export interface SplitEdit {
   profileId: ID
   participants: Participant[]
   rows: ID[]
+  labels: (PaneLabel | undefined)[]
   position: Position
 }
 
@@ -51,22 +63,19 @@ export function planSplit(
       if (participants.length !== 2) return
       const next = listAt(data, position)?.[position.index! + 1]
       const second = next && tabById(data, next)
-      // One sidebar row can store only one custom label and icon. A
-      // background extension must never silently discard the second set.
       if (
         !second ||
         managed(second) ||
-        second.name ||
-        second.icon ||
         second.todayGroup?.id !== first.todayGroup?.id ||
         second.pages.length !== 1 ||
         second.activePage !== participants[1].pageId
       )
         return
       rows.push(second.id)
-    } else if (participants.length !== 1 || (action === 'before' && (first.name || first.icon))) return
+    } else if (participants.length !== 1) return
   }
-  return { action, profileId, participants, rows, position }
+  const labels = rows.map((id) => paneLabel(tabById(data, id)!))
+  return { action, profileId, participants, rows, labels, position }
 }
 
 // Recheck the plan in the renderer immediately before editing. The user
@@ -76,7 +85,12 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
   const live = planSplit(data, profileId, action, participants)
   if (
     !live ||
-    live.rows.some((id, i) => id !== rows[i]) ||
+    live.rows.some(
+      (id, i) =>
+        id !== rows[i] ||
+        live.labels[i]?.name !== edit.labels[i]?.name ||
+        live.labels[i]?.icon !== edit.labels[i]?.icon,
+    ) ||
     live.position.spaceId !== position.spaceId ||
     live.position.zone !== position.zone ||
     live.position.index !== position.index ||
@@ -96,6 +110,7 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
     for (let i = 1; i < participants.length; i++) {
       const page = extractPage(left, participants[i].pageId)!
       const tab = addTab(data, page, { ...position, index: position.index! + i }, false)
+      restorePaneLabel(tab)
       tab.lastActive = time
       if (left.receivedAt) tab.receivedAt = left.receivedAt
       if (active === page.id) {
@@ -104,11 +119,17 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
       }
     }
   } else {
+    if (left.name || left.icon) left.pages[0].pane = paneLabel(left)
     if (incoming) {
+      if (action === 'before') {
+        delete left.name
+        delete left.icon
+      }
       if (position.zone === 'pinned') incoming.home = bookmark(incoming)
       left.pages.splice(action === 'before' ? 0 : 1, 0, incoming)
     } else {
       const right = tabById(data, rows[1])!
+      if (right.name || right.icon) right.pages[0].pane = paneLabel(right)
       left.pages.push(right.pages[0])
       if (selected === right.id || (selected !== left.id && space.activeId === right.id))
         left.activePage = right.activePage

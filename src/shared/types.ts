@@ -44,8 +44,12 @@ export type Bookmark = {
   favicon?: string
 }
 
+export type PaneLabel = { name?: string; icon?: string }
 export interface Page extends Bookmark {
   id: ID
+  // A Split View and its individual sidebar items can each be renamed.
+  // Keep the child label separate from the page title and pinned address.
+  pane?: PaneLabel
   toolbarColor?: string
   // Navigating a pinned tab never overwrites its original destination.
   home?: Bookmark

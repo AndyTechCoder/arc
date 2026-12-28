@@ -1,4 +1,4 @@
-import { arcCollection } from './arcCollection'
+import { arcCollection, splitPages } from './arcCollection'
 import { collectionLink } from './sharing'
 import { sectionIDs, windowSidebar } from './arcContainers'
 import {
@@ -23,7 +23,17 @@ import { groupColor } from './groupColors'
 import { savedDirectory, savedOwner } from './arcProfile'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
-import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
+import type {
+  Bookmark,
+  ID,
+  PaneLabel,
+  Position,
+  Profile,
+  Workspace,
+  Zone,
+  Theme,
+  TodayGroup,
+} from './types'
 import { displayURL, sourceURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
@@ -36,6 +46,8 @@ import {
   newSpace,
   numberUnnamedSpaces,
   pageFor,
+  paneLabel,
+  restorePaneLabel,
   profileFor,
   tabById,
   uid,
@@ -84,7 +96,7 @@ export type ImportItem =
       livePull?: string
       referrer?: string
       unread?: boolean
-      pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink })[]
+      pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink; pane?: PaneLabel })[]
       name?: string
       icon?: string
       vertical?: boolean
@@ -672,7 +684,7 @@ export function readSidebar(
       } else if (payload.splitView) {
         const ids: string[] = []
         const tabs = children(key, depth + 1, ids)
-        const pages = tabs.flatMap((item) => (item.type === 'tab' ? item.pages : []))
+        const pages = splitPages(tabs)
         if (
           pages.length > MAX_PANES ||
           ids.length !== pages.length ||
@@ -800,7 +812,9 @@ function readLocalSidebar(data: Dict) {
         const safe = reader.link(link.url, link.title)
         if (safe?.type !== 'tab') continue
         const key = string(page.id) || String(index)
-        pages.push({ ...safe.pages[0], muted: page.muted === true })
+        const child = dict(page.pane)
+        const pane = paneLabel({ name: title(child.name), icon: icon(child.icon) })
+        pages.push({ ...safe.pages[0], muted: page.muted === true, ...(pane && { pane }) })
         factors.push([key, weights[index]])
         ids.push(key)
       }
@@ -951,6 +965,7 @@ export function importInto(
     const [first, ...rest] = item.pages.map((p) => {
       const page = pageFor(p.url, p.title)
       if (p.muted) page.muted = true
+      if (p.pane) page.pane = { ...p.pane }
       return page
     })
     const tab = addTab(data, first, pos, false)
@@ -969,6 +984,7 @@ export function importInto(
     tab.axis = item.vertical ? 'vertical' : 'horizontal'
     tab.name = item.name
     tab.icon = item.icon
+    restorePaneLabel(tab)
     // The import itself makes no requests to any of these sites.
     tab.sleeping = true
     onTab?.(item, tab.id)

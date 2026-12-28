@@ -104,7 +104,7 @@ Some extensions have a **Command Bar shortcut** under **Manage Extensions → De
 
 Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
-An extension can also open a page in Split View, pair adjacent live tabs or separate a split. Use tabs from the same Space and the same Today group or pinned folder. The browser refuses a merge that would discard a custom label, icon or Live Folder connection.
+An extension can also open a page in Split View, pair adjacent live tabs or separate a split. Use tabs from the same Space and the same Today group or pinned folder. The split keeps each tab’s custom name and icon. A Live Folder connection or a change to the selected tabs during the request prevents a merge.
 
 Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. In this panel, ⌘-click opens an article in the background, ⇧⌘-click brings it forward and ⌥⌘-click opens a split. Use ↑ and ↓ for articles and ← and → for their controls. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.
 
@@ -134,7 +134,7 @@ Drag a Today tab outside the window to move it into a Blank Window. In another w
 
 Drag selected text, a link, or up to 32 files into the sidebar. A text selection starts a search with the destination Profile’s engine. Dropping onto a closed folder keeps it closed. You can also drag a web address from the sidebar or the single-page toolbar into another app. Finder web shortcuts open as links and follow Air Traffic Control.
 
-In Split View, drag a pane by its toolbar to move it. Drag the divider to resize or double-click to balance. With the divider focused, use the arrow keys to adjust by 8 points, hold Shift for 40 points or press Return to balance. Undo restores the previous layout.
+In Split View, drag a pane by its toolbar to move it. Drag the divider to resize or double-click to balance. With the divider focused, use the arrow keys to adjust by 8 points, hold Shift for 40 points or press Return to balance. Undo restores the previous layout. Search for a pane by its individual name in the Command Bar. Separating a split brings back the individual tab names and icons, even if you gave the split a name of its own.
 
 Use **Mute All Tabs** or **Unmute All Tabs** from ⌘T to control loaded tabs in the current Profile across windows. Incognito stays separate. Each pane can also be muted from its sidebar speaker. **Reset All Tabs in This Space** returns pins and Favorites to their saved addresses, including those in folders.
 

@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto'
 import { dict, readLocalTheme } from '../../shared/arcFormat'
 import { webURL } from '../../shared/urls'
 import { groupColor } from '../../shared/groupColors'
-import { MAX_PANES } from '../../shared/workspace'
-import type { ID, Axis, Theme, TodayGroup } from '../../shared/types'
+import { MAX_PANES, paneLabel } from '../../shared/workspace'
+import type { ID, Axis, PaneLabel, Theme, TodayGroup } from '../../shared/types'
 
 // Only these properties cross devices. In particular a bookmark has no
 // navigation stack, live URL of a pin, cookies, favicon bytes or Profile.
-type Link = { url: string; title: string }
+type Link = { url: string; title: string; pane?: PaneLabel }
 type SpaceInfo = { kind: 'space'; name: string; automaticName?: true; icon: string; theme: Theme }
 type FolderInfo = { kind: 'folder'; name: string; icon?: string }
 export type TabInfo = {
@@ -58,7 +58,12 @@ export function link(raw: unknown): Link {
   const v = dict(raw)
   const url = text(v.url, 32_768)
   if (!webURL(url)) throw Error('Unsupported tab address.')
-  return { url, title: text(v.title, 4096) }
+  const item = dict(v.pane)
+  const pane = paneLabel({
+    name: item.name === undefined ? undefined : text(item.name, 4096),
+    icon: item.icon === undefined ? undefined : text(item.icon, 128),
+  })
+  return { url, title: text(v.title, 4096), ...(pane && { pane }) }
 }
 function content(input: unknown): Body {
   const v = dict(input)

@@ -114,12 +114,20 @@ test('shared tabs stay within their own item list and omit unsafe or repeated ro
 test('a shared split accepts its rootID only, never another window or a stale reference', () => {
   const items = [
     { id: 'both', childrenIds: ['r', 'l'], data: { splitView: {} } },
-    embeddedTab('r', 'https://right.example/'),
+    {
+      ...embeddedTab('r', 'https://right.example/'),
+      title: 'Journey back',
+      customInfo: { iconType: { emoji_v2: '🚆' } },
+    },
     embeddedTab('l', 'https://left.example/'),
   ]
   const data = { tab: { _0: { rootID: 'both', items } } }
   const { collection } = preview(sharedObject(data, 'split'))
   assert.equal(collection.kind, 'Split View')
+  const pair = collection.items[0]
+  assert.ok(pair.type === 'tab')
+  assert.deepEqual(pair.pages[0].pane, { name: 'Journey back', icon: '🚆' })
+  assert.equal(pair.pages[0].title, 'r')
   assert.deepEqual(
     linksIn(collection.items).map((p) => p.url),
     ['https://right.example/', 'https://left.example/'],
@@ -193,7 +201,13 @@ test('incoming share links validate theme, symbol and split metadata before it r
             icon: 'symbol:sf:../../file',
             focused: 2,
             weights: [2, -1],
-            pages: [{ url: 'https://one.example/' }, { url: 'https://two.example/' }],
+            pages: [
+              {
+                url: 'https://one.example/',
+                pane: { name: 'A\u202EB', icon: 'file:///private', token: 'not-a-title' },
+              },
+              { url: 'https://two.example/' },
+            ],
           },
         ],
       }),
@@ -204,6 +218,7 @@ test('incoming share links validate theme, symbol and split metadata before it r
   const row = collection.items[0]
   assert.ok(row.type === 'tab')
   assert.equal(row.focused, undefined)
+  assert.deepEqual(row.pages[0].pane, { name: 'A B' })
   assert.equal(row.weights, undefined)
   assert.equal(row.icon, undefined)
 })

@@ -532,6 +532,57 @@ test('only an explicitly approved publisher-matched store package is installed, 
   ).toHaveLength(0)
 })
 
+test('the names and icons of switched panes remain searchable after a restart and separation', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.inner.childrenIds = []
+  items.pin.childrenIds.push('duo')
+  delete items.duo.title
+  items.left.title = 'Outward'
+  items.left.data.tab.customInfo = { iconType: { emoji_v2: '🛫' } }
+  items.left.data.tab.savedURL = d.url + 'one'
+  items.right.title = 'Homeward'
+  items.right.data.tab.customInfo = { iconType: { emoji_v2: '🛬' } }
+  items.right.data.tab.savedURL = d.url + 'two'
+  await writeFile(file, JSON.stringify(raw))
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  const chips = () => d.page.locator('.side-row.tab .pane-chip')
+  await expect(chips().locator('.truncate')).toHaveText(['Outward', 'Homeward'])
+  await expect(chips().locator('.item-emoji')).toHaveText(['🛫', '🛬'])
+  await d.restart()
+  const p = d.page
+  await expect(chips()).toHaveCount(2)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('Homeward')
+  const result = p.locator('.result').filter({ hasText: 'Switch to Split View' }).first()
+  await expect(result).toContainText('Homeward')
+  await expect(result.locator('.item-emoji')).toHaveText('🛬')
+  await d.snap(info.outputPath('switch-pane-labels.png'))
+  await result.click()
+  await expect(chips().last()).toHaveClass(/active/)
+  await p.evaluate(() => window.arc.request('command', { id: 'unsplit' }))
+  await expect(chips()).toHaveCount(0)
+  const rows = p.locator('.side-row.tab')
+  await expect(rows.filter({ hasText: 'Outward' }).locator('.item-emoji')).toHaveText('🛫')
+  await expect(rows.filter({ hasText: 'Homeward' }).locator('.item-emoji')).toHaveText('🛬')
+  const data = await d.snapshot()
+  const tab = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Homeward')
+  expect(tab?.kind === 'tab' && tab.pages[0].home?.title).toBe('Journal b')
+})
+
 test('the official collection picker reconnects board positions and imports a separate Markdown Note on request', async ({
   desktop: d,
 }, info) => {
@@ -3490,6 +3541,9 @@ test('Archive links reconnect from the switch receipt and the restored split ope
   await p.getByText('Archived Tabs', { exact: true }).first().click()
   await p.getByLabel('Search Archive').fill('Dunes')
   const row = p.locator('.library-row').filter({ hasText: 'Coast study' })
+  await expect(row).toBeVisible()
+  await p.getByLabel('Search Archive').fill('Field book')
+  await expect(row).toBeVisible()
   await row.hover()
   await row.getByRole('button', { name: 'Restore Tab' }).click()
   await p.getByRole('button', { name: /Tab restored to .*Click to view/ }).click()
