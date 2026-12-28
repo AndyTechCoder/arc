@@ -406,28 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-          ref: d3f502b5696310dee83e3a9a9815237c24794dad
-          path: 'before-tabs'
-      - name: Time the same generated workspace on 0.62.0
+      - name: Check live tab split reports and Boost transitions on Mac
         env:
-          ARC_BENCHMARK_TABS: '30000'
-          ARC_BENCHMARK_PRESS: '1'
-        run: |
-          ln -s "$PWD/node_modules" before-tabs/node_modules
-          cp tests/e2e/largeSidebar.spec.ts before-tabs/tests/e2e/largeSidebar.spec.ts
-          cd before-tabs
-          npm run build
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts -g 'large switch benchmark' --repeat-each=3 --retries=0 --output=test-before
-      - name: Compare large Space activation and restart on the same Mac
-        env:
-          ARC_BENCHMARK_TABS: '30000'
-          ARC_BENCHMARK_PRESS: '1'
+          ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts -g 'two window selections|large switch benchmark' --repeat-each=3 --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionSplits.spec.ts themeTexture.spec.ts boostTint.spec.ts boosts.spec.ts extensionTabs.spec.ts -g 'extensionSplits.spec.ts|changing a Space swatch|Boost lettering|Boost Size cycles|a worker highlights a split' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

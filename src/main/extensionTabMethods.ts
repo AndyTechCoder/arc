@@ -2,6 +2,7 @@ import type { Extension, Session, WebContents } from 'electron'
 import { changeTabWindow, detectTabLanguage, planExtensionMove } from './extensionTabs'
 import { zoomSettings, readZoomMode } from '../shared/extensionZoom'
 import { tabZoom, watchZoomOwners, zoomHost } from './extensionZoom'
+import { bindSplits } from './extensionSplits'
 import { bindGroups } from './extensionGroups'
 import { bindHighlights } from './extensionSelection'
 import { guestPreferences } from './guestInfo'
@@ -77,6 +78,7 @@ export function bindTabMethods(
     return result
   }
   bindGroups(ses, candidates, owner, change, enqueue)
+  bindSplits(ses, candidates, change, enqueue)
   addExtensionMethod(ses, 'tabs.move', (extension, ids, options) => {
     const run = async () => {
       const requested = Array.isArray(ids) ? ids : [ids]

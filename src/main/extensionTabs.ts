@@ -14,6 +14,13 @@ import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
 import { whenMainCommit, whenMoved, type WindowContext } from './windows'
 
+interface LiveSplit {
+  id: number
+  row: string
+  windowId: number
+}
+let nextSplitId = 1
+
 interface Slot {
   context: WindowContext
   guest: WebContents
@@ -22,6 +29,9 @@ interface Slot {
   pageId: string
   pinned: boolean
   groupId?: number
+  split?: LiveSplit
+  wasActive?: boolean
+  lastAccessed: number
   index: number
   position?: { spaceId: string; index: number }
   creating: boolean
@@ -91,11 +101,17 @@ function apply(slot: Slot, details: object) {
   const active = creating
     ? context.state.activePageId === pageId
     : extensionHost(ses)?.ctx?.store.getActiveTabFromWindow(context.window) === guest
+  // Queries, background edits and losing focus to another window do not
+  // constitute an activation.
+  if (active && !slot.wasActive) slot.lastAccessed = Date.now()
+  slot.wasActive = active
   const highlighted = selectedPages(context)?.has(pageId) ?? active
   Object.assign(details, {
     active,
     selected: active,
     groupId: slot.groupId ?? -1,
+    lastAccessed: slot.lastAccessed,
+    splitViewId: slot.split?.id ?? -1,
     highlighted,
     pinned,
     autoDiscardable: autoDiscardable(guest),
@@ -139,8 +155,15 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   const headers = scanGroups(ses, context, moved)
   if (!group) return headers.finish()
   const visible = new Map<string, Slot>()
-  for (const slot of group)
-    if (slot.context === context && !slot.guest.isDestroyed()) visible.set(slot.pageId, slot)
+  // A mirrored sidebar row in another window represents different live
+  // Chromium tabs. Never expose or reuse a workspace UUID as an API ID.
+  const windowId = context.window.id
+  const splits = new Map<string, LiveSplit>()
+  for (const slot of group) {
+    if (slot.context !== context || slot.guest.isDestroyed()) continue
+    visible.set(slot.pageId, slot)
+    if (slot.split?.windowId === windowId) splits.set(slot.split.row, slot.split)
+  }
   const first = visible.values().next().value
   if (!first) return headers.finish()
   const data = context.store.data
@@ -148,6 +171,16 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   // Include only live pages belonging to this Profile and window. Each
   // pane has a separate Chromium tab ID. Shared Favorites appear once.
   const changed: WebContents[] = []
+  const splitChanges: Slot[] = []
+  function setSplit(slot: Slot, row?: string) {
+    let split = row ? splits.get(row) : undefined
+    if (row && !split) {
+      split = { row, id: nextSplitId++, windowId }
+      splits.set(row, split)
+    }
+    if (slot.split !== split && !slot.creating) splitChanges.push(slot)
+    slot.split = split
+  }
   function visit(ids: string[], pinned: boolean, spaceId?: string, parent?: number) {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]
@@ -158,6 +191,7 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
         for (const page of item.pages) {
           const slot = visible.get(page.id)
           if (!slot) continue
+          setSplit(slot, item.pages.length > 1 ? item.id : undefined)
           slot.index = index++
           slot.position = spaceId === undefined ? undefined : { spaceId, index: parent ?? i }
           const groupId =
@@ -183,6 +217,7 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   for (const slot of visible.values()) {
     slot.index = index++
     slot.position = undefined
+    setSplit(slot)
     if (slot.groupId !== undefined && slot.groupId !== -1) changed.push(slot.guest)
     slot.groupId = -1
   }
@@ -190,6 +225,15 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   for (const guest of changed) guest.emit('tab-updated')
   if (!first.creating) sortTabs(ses)
   activeTabs(ses)
+  // The host only diffs built-in fields. Notify listeners after refreshing
+  // the details of every pane so queries inside onUpdated agree with it.
+  const host = extensionHost(ses)?.ctx
+  for (const { guest, split } of splitChanges) {
+    if (guest.isDestroyed()) continue
+    const details = host?.store.tabDetailsCache.get(guest.id)
+    if (details)
+      host?.router.broadcastEvent('tabs.onUpdated', guest.id, { splitViewId: split?.id ?? -1 }, details)
+  }
 }
 
 function sortTabs(ses: Session) {
@@ -363,7 +407,17 @@ export function registerExtensionTab(
     extensionAccessChanged(ses)
   }
   const group = live.get(ses) ?? new Set<Slot>()
-  const slot: Slot = { context, guest, ses, profileId, pageId, index: 0, pinned: false, creating: true }
+  const slot: Slot = {
+    context,
+    guest,
+    ses,
+    profileId,
+    pageId,
+    index: 0,
+    pinned: false,
+    creating: true,
+    lastAccessed: Date.now(),
+  }
   group.add(slot)
   live.set(ses, group)
   slots.set(guest, slot)

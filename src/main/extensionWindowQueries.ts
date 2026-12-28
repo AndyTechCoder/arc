@@ -88,12 +88,22 @@ export function bindWindowQueries(ses: Session, candidates: () => WindowContext[
     original(event, id === -2 ? currentId(event) : id),
   )
   handleBrowserRequest(ses, 'tabs.query', async (original, event, info) => {
-    const query = (info ?? {}) as chrome.tabs.QueryInfo
+    const query = (info ?? {}) as chrome.tabs.QueryInfo & { splitViewId?: number }
+    if (
+      query.splitViewId !== undefined &&
+      (!Number.isInteger(query.splitViewId) || query.splitViewId < -1)
+    )
+      throw Error('Invalid split view ID.')
     const current = currentId(event)
     const last = store.lastFocusedWindowId
     const request = query.windowId === -2 ? { ...query, windowId: current } : query
     const result = (await original(event, request)) as chrome.tabs.Tab[]
     return result.filter((tab) => {
+      if (
+        query.splitViewId !== undefined &&
+        query.splitViewId !== (tab as chrome.tabs.Tab & { splitViewId: number }).splitViewId
+      )
+        return false
       if (query.index !== undefined && query.index !== tab.index) return false
       if (query.windowType !== undefined) {
         const win = store.getWindowById(tab.windowId)

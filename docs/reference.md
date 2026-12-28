@@ -1037,7 +1037,7 @@ Run `ARC_BENCHMARK_TABS=20000 npm run test:e2e -- largeSidebar.spec.ts --grep 'l
 
 With `ARC_BENCHMARK_PRESS=1`, Playwright presses each actual row. This starts the clock at pointer-down capture and stops the first measurement when mouse-down reaches the window, after the sidebar has handled selection. A second reading includes two animation frames. Use the same input mode on both builds because a programmatic click skips the press and drag handlers.
 
-Set `ARC_BENCHMARK_PROFILE=1` alongside `ARC_BENCHMARK_TABS` to collect Chromium CPU profiles for the six warm clicks and a series of Command Bar edits. The test writes `switch.cpuprofile` and `type.cpuprofile` in its Playwright output directory. This uses the generated workspace and local test server. Sampling adds overhead, so compare times with the same options on the same host.
+Set `ARC_BENCHMARK_PROFILE=1` alongside `ARC_BENCHMARK_TABS` to collect Chromium CPU profiles for the six warm clicks and a series of Command Bar edits. The test writes `switch.cpuprofile` and `type.cpuprofile` in its Playwright output directory. This uses the generated workspace and local test server. Set `ARC_BENCHMARK_QUERIES=1` to run the same edits without sampling. Their timings include filling the field and scheduling two animation frames. Compare times with the same options on the same host.
 
 Arc’s docked Mac controls were centered near (20, 24), (43, 24) and (66, 24) in the reference. At rest the dark sidebar showed approximately RGB (107, 107, 104) over (50, 50, 50). The floating controls move in with the panel. The recreation keeps the native AppKit controls for the docked state and sets their position after a visibility change. The tint and hover region are estimates.
 
@@ -3047,3 +3047,31 @@ The [original strip crops](https://github.com/crabrowser/cra/blob/main/docs/scre
 ### 0.62.0 · Links from pinned pages
 
 [Arc’s pinned link observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#peek-and-the-copy-toasts-share-button-arc-1171-3-nov-2026-offline-arc) distinguish an ordinary link to a different host from a same-host navigation. Turning off automatic Peek sends that different host to a Today tab. The [click handler](../src/preload/guest.ts) waits for the destination chosen by the page. A form submission, a cancelled click and a later navigation stay under the page’s control. [The browser test](../tests/e2e/peek.spec.ts) changes the preference on a running pinned page and checks the original draft, a changed destination, the referrer and the independent Shift-click preference.
+
+### 0.63.0 · Switching tabs after a large import
+
+Clicking a row in Arc activates the tab at mouse-down. A keyboard selection can arrive through a different handler. In a large Space, both used to copy the entire item table twice to change one visit time, once in the window and again in the main process.
+
+For Spaces with at least 512 top-level entries, the [visit times](../src/shared/tabTimes.ts) of already open tabs travel in the same revision as the selection. A bounded table holds at most 128 times. The next distinct visit folds the batch into the original tab records. Opening a sleeping page, clearing an unread dot and changing the selected split pane still update the tab directly.
+
+Recent Tabs, folder previews, Memory Saver, automatic archiving and the tab selected after closing a page all read the newest time. [Incremental saves](../src/main/sidebarChunks.ts), quit, backups and the switch from Arc write ordinary `lastActive` values. [Revision and recovery tests](../tests/unit/tabTimes.test.ts) exercise conflicting windows, malformed changes, an interrupted save, an overflowing batch and a deletion through sync. [The desktop test](../tests/e2e/largeSidebar.spec.ts) switches between two windows, closes the second, checks the file and reopens it.
+
+[Sidebar order](../src/shared/sidebarOrder.ts) stays reusable only when the committed changes preserve the folder tree, Profile associations, group headings and pane identities. Each window can resume its own partially prepared search when the selection changes. Titles, addresses and renamed tabs use the latest revision. Moving a row or changing its Profile starts a new index.
+
+For common prefixes a tab’s saved name and live title can be the same. Their [ranking](../src/shared/ranking.ts) reuses the comparison. A small mask checks for required letters or digits before trying all the fields. Punctuation, spacing and non-Latin characters still go through the ordinary matcher. History results can arrive after the initial selection. The Command Bar keeps the leading tabs and matching URLs for that query and revision, including duplicate URLs below the visible cutoff. A different saved pick, active tab, pane limit, recent order, switch weight or title-grouped visit can require ranking again. The cache belongs to the open bar.
+
+### 0.63.0 · Split Views in extensions
+
+An extension sees one live tab per pane. The panes share a numeric `splitViewId` for the lifetime of the split in that window. An independent page reports `chrome.tabs.SPLIT_VIEW_ID_NONE` (−1). The browser refreshes the group before delivering `tabs.onUpdated` and filters `tabs.query` within the caller's Profile. A tab's `lastAccessed` time changes when it becomes active in its window. Reading it or muting a background page leaves it alone.
+
+The [Chromium 156 tab schema](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/tabs.json), [pairing rules](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/tabs/tabs_api.cc) and [new tab placement](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/open_tab_helper.cc) describe these extension operations. These methods target the engine in this build. Support in Arc’s extension host is unconfirmed.
+
+- `chrome.tabs.createSplit([a, b])` takes two adjacent, independent tabs and preserves sidebar order regardless of argument order.
+- `chrome.tabs.create({splitWithTabId: a})` places the new pane after its partner. Passing the partner's index puts it before. Both sides share a pin state. An explicit conflict rejects the request before creating a page.
+- `chrome.tabs.unsplit(id)` separates all the live panes and retires the ID. A later split in the same row gets a different ID.
+
+[Sidebar checks](../src/shared/extensionSplits.ts) prevent crossing a sleeping tab, folder, Space or group. Favorites and managed rows are excluded. Both sides must be live, and the edit must fit the row without displacing a custom label or icon. The renderer rechecks each participant and its position before editing. [Worker and extension page tests](../tests/e2e/extensionSplits.spec.ts) exercise selection, form state, invalid requests, callbacks, promises and competing edits.
+
+### 0.63.0 · Website appearance and sidebar ink
+
+[Arc's swatch observations](https://github.com/crabrowser/cra/issues/2363) distinguish the app-wide Appearance menu from the chosen Space color. A [comparison report](https://github.com/crabrowser/cra/issues/2979) describes the effect on websites. The [live page test](../tests/e2e/themeTexture.spec.ts) listens for changes to `prefers-color-scheme` through a pastel swatch in Dark and a dark swatch in Light. Only changing Appearance should signal the page. Automatic returns to the system preference.

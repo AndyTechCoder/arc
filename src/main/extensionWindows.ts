@@ -7,6 +7,7 @@ import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, extensionInsertion } from './extensionTabs'
+import { splitForNewTab, type TabCreate } from './extensionSplits'
 import { bindTabMethods } from './extensionTabMethods'
 import { bindWindowQueries, callingWindow, markPopup } from './extensionWindowQueries'
 import { bindWindowState } from './extensionWindowState'
@@ -61,13 +62,17 @@ function openTab(
   target: WindowContext,
   ses: Session,
   profileId: string,
-  { url = 'about:blank', active, pinned, index }: chrome.tabs.CreateProperties,
+  request: TabCreate,
   duplicate?: number,
 ) {
+  const { url = 'about:blank', active, pinned, index } = request
   if (target.window.isDestroyed() || !(validURL(url) || resources(ses)?.requested(url)))
     throw Error('This tab cannot be opened.')
-  const pin = target.options.mode === 'browser' && pinned === true
-  const position = extensionInsertion(target, ses, profileId, pin, index)
+  const split = splitForNewTab(ses, target, request)
+  const pin = split
+    ? split.position.zone === 'pinned'
+    : target.options.mode === 'browser' && pinned === true
+  const position = split ? undefined : extensionInsertion(target, ses, profileId, pin, index)
   return requestTab(target, ses, (key) =>
     send(target, 'extensionTab', {
       profileId,
@@ -76,6 +81,7 @@ function openTab(
       active: active !== false,
       pinned: pin,
       index: position,
+      split,
       duplicate,
     }),
   )
@@ -272,7 +278,14 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     for (const method of ['tabs.create', 'windows.create']) {
       handleBrowserRequest(ses, method, async (original, event, raw) => {
         if (method === 'tabs.create') {
-          const tab = raw as chrome.tabs.CreateProperties | undefined
+          const tab = raw as TabCreate | undefined
+          if (
+            tab?.splitWithTabId !== undefined &&
+            tab.windowId !== undefined &&
+            tab.windowId !== -2 &&
+            (!Number.isSafeInteger(tab.windowId) || tab.windowId <= 0)
+          )
+            throw Error('Invalid window ID.')
           const caller = callingWindow(ses, event)
           if (caller && (tab?.windowId === undefined || tab.windowId === -2))
             raw = { ...tab, windowId: caller.id }

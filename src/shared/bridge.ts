@@ -362,6 +362,7 @@ export interface TabDestination {
   gap?: import('./standalone').DropGap
 }
 export interface TabChange {
+  split?: import('./extensionSplits').SplitEdit
   highlight?: { pages: ID[]; spaceId: ID }
   zoom?:
     | { host: string; factor: number }
@@ -732,6 +733,7 @@ export interface Events {
     pinned: boolean
     index?: number
     duplicate?: number
+    split?: import('./extensionSplits').SplitEdit
     optionsTitle?: string
   }
   yieldPage: { id: ID; profileId: ID }

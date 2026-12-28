@@ -10,6 +10,8 @@ import { Ban, Braces, ChevronDown, Lightbulb, RotateCcw, SlidersHorizontal, X } 
 import {
   boostFonts as fonts,
   caseLabels,
+  caseCycle,
+  sizeCycle,
   nextCase,
   nextSize,
   restingStrength,
@@ -35,6 +37,22 @@ import { BoostWheel } from './BoostWheel'
 import { BoostCode } from './BoostCode'
 
 type Control = 'advanced'
+
+const sizeName = (n: number) => (n === 100 ? 'Size' : n + '%')
+const sizeNames = sizeCycle.map(sizeName)
+const caseNames = caseCycle.map((c) => caseLabels[c])
+
+// Keep each face mounted through repeated clicks. Only the current
+// caption contributes text to the button or its accessible name.
+function CycleFaces({ labels, current }: { labels: string[]; current: string }) {
+  // A shared design may have a size outside the editor's five steps.
+  const values = labels.includes(current) ? labels : [...labels, current]
+  return values.map((value, i) => (
+    <span key={value} data-step={i} data-caption={value} aria-hidden={current !== value}>
+      {value === current ? value : null}
+    </span>
+  ))
+}
 
 export function BoostSurface({
   model,
@@ -253,6 +271,7 @@ export function BoostSurface({
             <div className="boost-color-actions">
               <IconButton
                 label="Invert lightness"
+                aria-pressed={b.invert}
                 className={b.invert ? 'is-on' : ''}
                 onClick={() => edit({ invert: !b.invert })}
               >
@@ -358,7 +377,7 @@ export function BoostSurface({
             </div>
             <div className="boost-text-controls">
               <button data-tip="Change text size" data-size={b.size} onClick={cycleSize}>
-                {b.size === 100 ? 'Size' : b.size + '%'}
+                <CycleFaces labels={sizeNames} current={sizeName(b.size)} />
               </button>
               <button
                 data-tip="Change text case"
@@ -366,7 +385,7 @@ export function BoostSurface({
                 aria-label={b.case === 'none' ? 'Case' : 'Case: ' + b.case}
                 onClick={() => edit({ case: nextCase(b.case) })}
               >
-                {caseLabels[b.case]}
+                <CycleFaces labels={caseNames} current={caseLabels[b.case]} />
               </button>
             </div>
             <button
