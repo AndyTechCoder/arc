@@ -49,7 +49,7 @@
     <class name="window" code="WiND" plural="windows">
       <property name="id" code="ID  " type="text" access="r"/>
       <property name="name" code="pnam" type="text" access="r"/>
-      <property name="index" code="pidx" type="integer" description="Set to 1 to bring this window to the front."/>
+      <property name="index" code="pidx" type="integer" description="The position of this window, ordered front to back."/>
       <property name="closeable" code="hclb" type="boolean" access="r"/>
       <property name="minimizable" code="ismn" type="boolean" access="r"/>
       <property name="minimized" code="pmnd" type="boolean"/>

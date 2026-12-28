@@ -97,6 +97,8 @@ type WindowAddon = {
   copyPortrait: (image: Buffer) => boolean
   openAppleMail?: (link: string) => Promise<boolean> | undefined
   composeImage: (image: Buffer, airDrop?: boolean) => boolean
+  windowOrder: (views: Buffer[]) => number[]
+  moveWindow: (view: Buffer, target: Buffer) => boolean
   listen: (handler: (message: string) => void) => boolean
   reply: (token: number, result: string) => void
 }

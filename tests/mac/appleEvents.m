@@ -14,6 +14,7 @@ typedef struct {
   napi_deferred promise;
   char result[1024];
   BOOL placeTab;
+  int32_t position;
 } Sample;
 
 static NSAppleEventDescriptor *object(uint32_t type, uint32_t form, NSAppleEventDescriptor *key, NSAppleEventDescriptor *owner) {
@@ -82,6 +83,28 @@ static void placeTab(NSAppleEventDescriptor *anchor, Sample *sample) {
   snprintf(sample->result,sizeof sample->result,"%s / %s",title.stringValue.UTF8String,where.stringValue.UTF8String);
 }
 
+static void setWindowIndex(NSAppleEventDescriptor *window, Sample *sample) {
+  // Resolve once to an object ID so the second query addresses the
+  // same window after it is no longer frontmost.
+  NSAppleEventDescriptor *reference = query(window, sample);
+  if (!reference) return;
+  NSAppleEventDescriptor *index = property(reference, 'pidx');
+  NSAppleEventDescriptor *set = [NSAppleEventDescriptor appleEventWithEventClass:kAECoreSuite eventID:kAESetData
+    targetDescriptor:[NSAppleEventDescriptor descriptorWithProcessIdentifier:getpid()] returnID:-1 transactionID:0];
+  [set setParamDescriptor:index forKeyword:keyDirectObject];
+  [set setParamDescriptor:[NSAppleEventDescriptor descriptorWithInt32:sample->position] forKeyword:keyAEData];
+  NSError *error = nil;
+  NSAppleEventDescriptor *reply = [set sendEventWithOptions:NSAppleEventSendWaitForReply|NSAppleEventSendNeverInteract
+                                     timeout:6 error:&error];
+  if (error || [reply paramDescriptorForKeyword:keyErrorNumber].int32Value) {
+    NSString *summary = [NSString stringWithFormat:@"Set index failed: %@ / %@", error, reply];
+    snprintf(sample->result, sizeof sample->result, "%s", summary.UTF8String);
+    return;
+  }
+  NSAppleEventDescriptor *updated = query(index, sample);
+  if (updated) snprintf(sample->result, sizeof sample->result, "%d", updated.int32Value);
+}
+
 static void execute(napi_env env, void *data) {
   Sample *sample = data;
   @autoreleasepool {
@@ -89,6 +112,10 @@ static void execute(napi_env env, void *data) {
       uint32_t first = 'firs';
       NSAppleEventDescriptor *ordinal = [NSAppleEventDescriptor descriptorWithDescriptorType:'abso' bytes:&first length:4];
       NSAppleEventDescriptor *window = object('WiND','indx',ordinal,nil);
+      if (sample->position) {
+        setWindowIndex(window, sample);
+        return;
+      }
       NSAppleEventDescriptor *space = query(property(property(window,'acSp'),'pnam'),sample);
       if (!space) return;
       NSAppleEventDescriptor *tab = query(property(window,'acTa'),sample);
@@ -119,6 +146,15 @@ static void complete(napi_env env, napi_status status, void *data) {
   napi_delete_async_work(env, sample->work);
   free(sample);
 }
+static napi_value sendSample(napi_env env, Sample *sample) {
+  napi_value value, label;
+  napi_create_promise(env, &sample->promise, &value);
+  napi_create_string_utf8(env, "Browser test", NAPI_AUTO_LENGTH, &label);
+  napi_create_async_work(env, NULL, label, execute, complete, sample, &sample->work);
+  napi_queue_async_work(env, sample->work);
+  return value;
+}
+
 static napi_value readPage(napi_env env, napi_callback_info info) {
   Sample *sample = calloc(1, sizeof(Sample));
   size_t count = 1;
@@ -127,12 +163,16 @@ static napi_value readPage(napi_env env, napi_callback_info info) {
   napi_get_cb_info(env, info, &count, &option, NULL, NULL);
   if (count) napi_get_value_bool(env, option, &place);
   sample->placeTab = place;
-  napi_value value, label;
-  napi_create_promise(env, &sample->promise, &value);
-  napi_create_string_utf8(env, "Browser test", NAPI_AUTO_LENGTH, &label);
-  napi_create_async_work(env, NULL, label, execute, complete, sample, &sample->work);
-  napi_queue_async_work(env, sample->work);
-  return value;
+  return sendSample(env, sample);
+}
+
+static napi_value setFrontIndex(napi_env env, napi_callback_info info) {
+  Sample *sample = calloc(1, sizeof(Sample));
+  size_t count = 1;
+  napi_value position;
+  napi_get_cb_info(env, info, &count, &position, NULL, NULL);
+  if (count) napi_get_value_int32(env, position, &sample->position);
+  return sendSample(env, sample);
 }
 // A nil hit in Chromium's BridgedContentView delegates window dragging and
 // double clicks to AppKit. This probe does not change the runner's desktop.
@@ -916,6 +956,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoPinch", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);
   napi_set_named_property(env, exports, "readPage", fn);
+  napi_create_function(env, "setFrontIndex", NAPI_AUTO_LENGTH, setFrontIndex, NULL, &fn);
+  napi_set_named_property(env, exports, "setFrontIndex", fn);
   napi_create_function(env, "pageFormat", NAPI_AUTO_LENGTH, pageFormat, NULL, &fn);
   napi_set_named_property(env, exports, "pageFormat", fn);
   napi_create_function(env, "imageSheet", NAPI_AUTO_LENGTH, imageSheet, NULL, &fn);

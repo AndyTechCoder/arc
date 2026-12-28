@@ -289,9 +289,67 @@ static napi_value reply(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Arc's window index is Cocoa's orderedIndex. Read a single AppKit
+// snapshot for the browser windows supplied by the main process. Do
+// not count Settings or transient panels in the public Apple Event list.
+static NSWindow *scriptWindow(napi_env env, napi_value view) {
+  void *bytes = NULL, *pointer = NULL;
+  size_t size = 0;
+  if (napi_get_buffer_info(env, view, &bytes, &size) != napi_ok ||
+      size != sizeof(pointer) || !bytes) return nil;
+  memcpy(&pointer, bytes, sizeof(pointer));
+  return ((__bridge NSView *)pointer).window;
+}
+
+static napi_value windowOrder(napi_env env, napi_callback_info info) {
+  size_t count = 1;
+  napi_value views, result;
+  uint32_t length;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &views, NULL, NULL) != napi_ok || count != 1 ||
+      napi_get_array_length(env, views, &length) != napi_ok ||
+      napi_create_array_with_length(env, length, &result) != napi_ok) return NULL;
+  NSArray<NSWindow *> *ordered = NSApp.orderedWindows;
+  for (uint32_t i = 0; i < length; ++i) {
+    napi_value view, rank;
+    if (napi_get_element(env, views, i, &view) != napi_ok) return NULL;
+    NSWindow *window = scriptWindow(env, view);
+    NSUInteger index = window ? [ordered indexOfObjectIdenticalTo:window] : NSNotFound;
+    if (napi_create_int32(env, index == NSNotFound ? -1 : (int32_t)index, &rank) != napi_ok ||
+        napi_set_element(env, result, i, rank) != napi_ok) return NULL;
+  }
+  return result;
+}
+
+static napi_value moveWindow(napi_env env, napi_callback_info info) {
+  size_t count = 2;
+  napi_value args[2], result;
+  bool moved = false;
+  if (NSThread.isMainThread &&
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) == napi_ok && count == 2) {
+    NSWindow *window = scriptWindow(env, args[0]);
+    NSWindow *target = scriptWindow(env, args[1]);
+    NSArray<NSWindow *> *ordered = NSApp.orderedWindows;
+    if (window && target && [ordered containsObject:window] && [ordered containsObject:target]) {
+      @try {
+        window.orderedIndex = target.orderedIndex;
+        moved = true;
+      } @catch (NSException *exception) {
+        moved = false;
+      }
+    }
+  }
+  if (napi_get_boolean(env, moved, &result) != napi_ok) return NULL;
+  return result;
+}
+
 bool registerAppleEvents(napi_env env, napi_value exports) {
   napi_value fn;
-  return napi_create_function(env, "listen", NAPI_AUTO_LENGTH, beginReceivingEvents, NULL, &fn) == napi_ok &&
+  return napi_create_function(env, "windowOrder", NAPI_AUTO_LENGTH, windowOrder, NULL, &fn) == napi_ok &&
+         napi_set_named_property(env, exports, "windowOrder", fn) == napi_ok &&
+         napi_create_function(env, "moveWindow", NAPI_AUTO_LENGTH, moveWindow, NULL, &fn) == napi_ok &&
+         napi_set_named_property(env, exports, "moveWindow", fn) == napi_ok &&
+         napi_create_function(env, "listen", NAPI_AUTO_LENGTH, beginReceivingEvents, NULL, &fn) == napi_ok &&
          napi_set_named_property(env, exports, "listen", fn) == napi_ok &&
          napi_create_function(env, "reply", NAPI_AUTO_LENGTH, reply, NULL, &fn) == napi_ok &&
          napi_set_named_property(env, exports, "reply", fn) == napi_ok;

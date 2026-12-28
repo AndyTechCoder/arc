@@ -243,7 +243,59 @@ test('scripts reject unsafe destinations and unapproved page code, hide Incognit
   expect(await get(d, prop('URL ', prop('acTa', home)))).toBe(d.url)
 })
 
+test('window indices reject invalid positions without moving a window', async ({ desktop: d }) => {
+  await d.skip()
+  const original = asSpec(await get(d, front))
+  for (const data of [0, -1, 2]) {
+    expect(await send(d, 'coresetd', prop('pidx', original), { data })).toMatchObject({ code: -1719 })
+  }
+  for (const data of ['1', 1.5, true]) {
+    expect(await send(d, 'coresetd', prop('pidx', original), { data })).toMatchObject({ code: -1700 })
+  }
+  expect(await get(d, prop('pidx', original))).toBe(1)
+})
+
 if (process.platform === 'darwin') {
+  test('a native Apple Event moves the front window behind two others and preserves each ID', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const allWindows = spec('WiND', 'all ')
+    const order = () => get(d, allWindows)
+    const create = async () => {
+      const shown = d.app.waitForEvent('window')
+      const result = await send(d, 'corecrel', null, { kocl: 'WiND' })
+      await shown
+      expect(result.error).toBeUndefined()
+      await expect.poll(() => get(d, front)).toEqual(result.value)
+      return result.value
+    }
+    const a = await get(d, front)
+    const b = await create()
+    const c = await create()
+    expect(await order()).toEqual([c, b, a])
+    const fixture = buildFixture(d)
+    const index = await d.app.evaluate((_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return req(path).setFrontIndex(3)
+    }, fixture)
+    expect(index).toBe('3')
+    expect(await order()).toEqual([b, a, c])
+    const place = async (window: unknown, data: number) => {
+      const result = await send(d, 'coresetd', prop('pidx', asSpec(window)), { data })
+      expect(result.error).toBeUndefined()
+      await expect.poll(() => get(d, prop('pidx', asSpec(window)))).toBe(data)
+    }
+    await place(c, 2)
+    expect(await order()).toEqual([b, c, a])
+    await place(c, 3)
+    expect(await order()).toEqual([b, a, c])
+    await place(a, 1)
+    expect(await order()).toEqual([a, b, c])
+    await place(b, 2)
+    expect(await order()).toEqual([a, b, c])
+  })
+
   test('a native Apple Event reads this Mac window and round-trips a tab reference', async ({
     desktop: d,
   }) => {

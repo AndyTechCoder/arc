@@ -1,10 +1,21 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { catalog } from '../../src/main/scripting/catalog'
+import { catalog, windowSequence } from '../../src/main/scripting/catalog'
 import { EventError, handleEvent, type Item } from '../../src/main/scripting/terms'
 import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
 import type { WindowState } from '../../src/shared/bridge'
+
+test('AppKit ranks take priority over focus even across a Settings window', () => {
+  const oldest = { lastFocus: 1 },
+    newest = { lastFocus: 4 },
+    waiting = { lastFocus: 3 },
+    attaching = { lastFocus: 2 }
+  const windows = [oldest, newest, attaching, waiting]
+  assert.deepEqual(windowSequence(windows, [0, 2, -1, -1]), [oldest, newest, waiting, attaching])
+  assert.deepEqual(windowSequence(windows), [newest, waiting, attaching, oldest])
+  assert.deepEqual(windows, [oldest, newest, attaching, waiting])
+})
 
 const spec = (want: string, form: string, seld: unknown, from?: unknown) => ({
   $: 'obj ',
