@@ -1,4 +1,5 @@
 import type { ID, Tab, Theme, Workspace, SidebarItem } from './types'
+import { lastActive } from './tabTimes'
 import { primaryPalette } from './colors'
 import { hoverColor } from './siteTheme'
 import { semanticColor, displayColor } from './gamut'
@@ -40,7 +41,7 @@ export function recentTabs(
     .sort(
       (a, b) =>
         Number(b.id === active) - Number(a.id === active) ||
-        b.lastActive - a.lastActive ||
+        lastActive(data, b) - lastActive(data, a) ||
         (tie.get(a.id) ?? Infinity) - (tie.get(b.id) ?? Infinity),
     )
     .slice(0, 5)

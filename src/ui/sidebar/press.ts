@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react'
 import { spring as oscillator } from '../../shared/spring'
 import type { ID } from '../../shared/types'
-import { selectTab } from '../../shared/workspace'
+import { activateTab } from '../../shared/workspace'
 import { current, get, selectInWindow, update } from '../store'
 
 // The same 200 ms response, damping ratio 0.5, on both sides of the
@@ -103,7 +103,7 @@ export function press(event: MouseEvent<HTMLElement>, id?: ID) {
   if (active?.pages.some((p) => p.url.startsWith('arc://easel/'))) return
   opened.add(row)
   update((s) => {
-    selectTab(s.data, id, s.spaceId, pane)
-    selectInWindow(s, id)
+    const tab = activateTab(s.data, id, s.spaceId, pane)
+    if (tab) selectInWindow(s, id, s.spaceId, tab)
   })
 }

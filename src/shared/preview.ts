@@ -1,4 +1,5 @@
 import type { HistoryEntry, ID, Workspace } from './types'
+import { lastActive } from './tabTimes'
 import { activePage, descendants, tabById, titleOf } from './workspace'
 import { hostOf, webURL } from './urls'
 
@@ -85,7 +86,7 @@ export function folderTabs(data: Workspace, id: ID, query = '') {
       if (!words.every((word) => text.includes(word))) return []
       return [{ page: activePage(tab), tab, title }]
     })
-    .sort((a, b) => b.tab.lastActive - a.tab.lastActive)
+    .sort((a, b) => lastActive(data, b.tab) - lastActive(data, a.tab))
 }
 
 export function previewAge(timestamp: number, now = Date.now()) {

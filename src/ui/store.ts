@@ -25,7 +25,8 @@ import type {
 import type { ArcSettingsPreview } from '../shared/arcPreferences'
 import type { RecentService } from '../shared/preview'
 import type { SplitDrop } from '../shared/splitDrop'
-import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
+import { lastActive } from '../shared/tabTimes'
+import type { ID, Page, Position, Tab, Theme, Workspace } from '../shared/types'
 import {
   activePage,
   backToReferrer,
@@ -451,7 +452,7 @@ export function peekOn(s: BrowserState, id: ID) {
   return s.peekOwner === id ? s.peek : s.parked[id]
 }
 
-export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
+export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId, selected?: Tab) {
   if (id && id !== s.selected[s.spaceId]) {
     const target = spaceById(s.data, spaceId)
     recordSwitch(s.tabActivity, target.profileId, id, Date.now())
@@ -460,7 +461,7 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.sidebarRing = undefined
   s.selected[spaceId] = id
-  const group = id && tabById(s.data, id)?.todayGroup
+  const group = id && (selected ?? tabById(s.data, id))?.todayGroup
   if (group) setGroupFolded(s.layout, group.id, false)
   if (s.instant) s.instant.active = false
   syncPeeks(s, id)
@@ -971,7 +972,10 @@ export function init(boot: Bootstrap) {
       ...(id ? [id] : []),
       ...Object.values(data.items)
         .filter((i) => i.kind === 'tab' && i.id !== id && !i.sleeping)
-        .sort((a, b) => (b.kind === 'tab' ? b.lastActive : 0) - (a.kind === 'tab' ? a.lastActive : 0))
+        .sort(
+          (a, b) =>
+            (b.kind === 'tab' ? lastActive(data, b) : 0) - (a.kind === 'tab' ? lastActive(data, a) : 0),
+        )
         .map((i) => i.id),
     ].slice(0, 80),
     awake: {},

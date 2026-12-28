@@ -1,4 +1,5 @@
 import { app, webContents, type WebContents } from 'electron'
+import { lastActive } from '../shared/tabTimes'
 import { sampleBackground, sampleInterval, sustainedCPU, type CPUHistory } from '../shared/backgroundCPU'
 import { keepAlive } from '../shared/pageRetention'
 import { webURL } from '../shared/urls'
@@ -138,7 +139,7 @@ export function activeSiteChoices(ctx: WindowContext, { profileId }: { profileId
   const visits = new Map<string, number>()
   for (const item of Object.values(ctx.store.data.items)) {
     if (item.kind === 'tab' && !item.sleeping)
-      for (const page of item.pages) visits.set(page.id, item.lastActive)
+      for (const page of item.pages) visits.set(page.id, lastActive(ctx.store.data, item))
   }
   const sites = new Map<string, number>()
   for (const id of guestPreferences.keys()) {

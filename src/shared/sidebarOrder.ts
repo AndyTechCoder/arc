@@ -27,6 +27,7 @@ export function shareSidebarOrder(before: Workspace, after: Workspace, changes: 
   const tabs = new Map<ID, Tab>()
   for (const { path } of changes) {
     const [key, id, field] = path
+    if (key === 'tabTimes') continue
     if (key === 'lastSpaceId' && path.length === 1) continue
     if (key === 'spaces' && typeof id === 'number' && field === 'activeId' && path.length === 3) continue
     if (key !== 'items' || typeof id !== 'string' || path.length < 3) return

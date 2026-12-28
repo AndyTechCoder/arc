@@ -1,5 +1,6 @@
 import { alwaysActive } from './activeSites'
 import { documentURL, webURL } from './urls'
+import { lastActive } from './tabTimes'
 import { sidebarOrder } from './sidebarOrder'
 import type { ID, Tab, Workspace } from './types'
 
@@ -149,7 +150,7 @@ export function pagesToSleep(
   const before = now - minutes * 60000
   const rules = new Map(data.profiles.map((profile) => [profile.id, profile.activeSites]))
   walk(data, (tab, owner) => {
-    if (tab.sleeping || protectedTabs.has(tab.id) || tab.lastActive > before) return
+    if (tab.sleeping || protectedTabs.has(tab.id) || lastActive(data, tab) > before) return
     for (const page of tab.pages) {
       const runtime = awake[page.id]
       if (

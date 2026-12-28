@@ -1,3 +1,4 @@
+import { forgetVisit, lastActive } from './tabTimes'
 import type { ID, Position, Tab, Workspace } from './types'
 import {
   createWorkspace,
@@ -100,6 +101,7 @@ export function transferPlan(data: Workspace, spaceId: ID, ids: ID[]) {
     const pos = locate(data, id, space.id)
     if (!tab || pos?.spaceId !== space.id) continue
     const copy = structuredClone(tab)
+    copy.lastActive = lastActive(data, tab)
     delete copy.sleeping
     if (pos.zone === 'today') remove.push(id)
     else {
@@ -185,7 +187,10 @@ export function receiveTabs(
 export function finishTransfer(data: Workspace, spaceId: ID, ids: ID[]) {
   const space = spaceById(data, spaceId)
   space.today = space.today.filter((id) => !ids.includes(id))
-  for (const id of ids) delete data.items[id]
+  for (const id of ids) {
+    forgetVisit(data, id)
+    delete data.items[id]
+  }
   if (space.activeId && ids.includes(space.activeId)) space.activeId = null
   repairSelections(data)
 }

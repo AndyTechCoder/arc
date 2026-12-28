@@ -1,5 +1,7 @@
-import { writeFile } from 'node:fs/promises'
+import type { Locator } from 'playwright'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { Workspace } from '../../src/shared/types'
 import { createWorkspace, newFolder, pageFor, tabFor } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
 
@@ -38,7 +40,7 @@ async function journal(d: Desktop) {
   const top = p.locator('.side-row.current')
   await expect(top).toContainText('Getting Started')
   await expect(p.locator('.sidebar-row-gap').first()).toBeAttached()
-  return { p, box, top, first: child.children[0], last: space.today.at(-1)! }
+  return { p, box, top, first: child.children[0], second: child.children[1], last: space.today.at(-1)! }
 }
 
 test('a large Space keeps exact nested offsets, group heights, scroll memory and jump targets', async ({
@@ -129,6 +131,85 @@ test('the sidebar search ring crosses both ends of an unmounted range and Comman
   await field.press('Escape')
   expect(await d.guest("document.querySelector('input').value")).toBe('Pending approval')
 })
+
+test('a large Space preserves two window selections and saves the warm visit on quit', async ({
+  desktop: d,
+}) => {
+  const { p, first, second } = await journal(d)
+  const selector = (id: string) => '.side-row[data-item="' + id + '"]'
+  for (const id of [first, second]) {
+    await p.locator(selector(id)).click()
+    await expect(p.locator(selector(id))).toHaveClass(/current/)
+    await d.ready('A postcard from Rome')
+  }
+  const created = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+n')
+  const other = await created
+  await expect(other.locator('.command input')).toBeVisible()
+  await other.keyboard.press('Escape')
+  await expect(other.locator('.command input')).toHaveCount(0)
+  // A new window can reveal the New Tab row below all 600 pins.
+  await other.locator('.space-scroll').evaluate((box) => {
+    box.scrollTop = 0
+  })
+  await expect(other.locator(selector(first))).toBeInViewport()
+  await other.locator(selector(first)).click()
+  await expect(other.locator(selector(first))).toHaveClass(/current/)
+  await expect(p.locator(selector(second))).toHaveClass(/current/)
+  const after = await d.snapshot()
+  const visit = after.tabTimes?.[first]
+  expect(visit).toBeGreaterThan(0)
+  expect(after.spaces[0].activeId).toBe(first)
+  const main = await d.app.browserWindow(other)
+  const closed = other.waitForEvent('close')
+  await main.evaluate((win) => win.close())
+  await closed
+  await main.dispose()
+  await expect(p.locator(selector(second))).toHaveClass(/current/)
+  await d.shutdown()
+  const disk: Workspace = JSON.parse(await readFile(join(d.profile, 'Sidebar.json'), 'utf8'))
+  expect(disk).not.toHaveProperty('tabTimes')
+  expect(disk.items[first]).toMatchObject({ lastActive: visit })
+  await d.launch()
+  await expect(d.page.locator('.side-row.current')).toBeVisible()
+  expect((await d.snapshot()).items[first]).toMatchObject({ lastActive: visit })
+})
+
+// Measure selection on the real mouse-down path separately from a
+// programmatic click. A Playwright click also scrolls and checks visibility,
+// so start the clock at the browser event, inside the renderer.
+async function measurePress(row: Locator) {
+  const watch = await row.evaluateHandle(() => ({
+    times: new Promise<number[]>((resolve) => {
+      window.addEventListener(
+        'pointerdown',
+        () => {
+          const start = performance.now()
+          window.addEventListener(
+            'mousedown',
+            () => {
+              const commit = performance.now()
+              requestAnimationFrame(() =>
+                requestAnimationFrame(() => {
+                  resolve([commit - start, performance.now() - start])
+                }),
+              )
+            },
+            { once: true },
+          )
+        },
+        { capture: true, once: true },
+      )
+    }),
+  }))
+  try {
+    await row.click()
+    return await watch.evaluate((handle) => handle.times)
+  } finally {
+    await watch.dispose()
+  }
+}
+
 // Opt in to the long run outside normal CI. Timings are observations,
 // never pass or fail criteria for machines with different CPU speeds.
 if (process.env.ARC_BENCHMARK_TABS)
@@ -175,13 +256,15 @@ if (process.env.ARC_BENCHMARK_TABS)
     for (const i of [1, 3, 7, 3, 1, 7, 3, 1, 7]) {
       if (series.length === 3) await profiler?.send('Profiler.start')
       const row = p.locator('.side-row[data-item="' + ids[i] + '"]')
-      const times = await row.evaluate(async (el: HTMLElement) => {
-        const start = performance.now()
-        el.click()
-        const commit = performance.now()
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-        return [commit - start, performance.now() - start]
-      })
+      const times = process.env.ARC_BENCHMARK_PRESS
+        ? await measurePress(row)
+        : await row.evaluate(async (el: HTMLElement) => {
+            const start = performance.now()
+            el.click()
+            const commit = performance.now()
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            return [commit - start, performance.now() - start]
+          })
       await expect(row).toHaveClass(/current/)
       await d.ready('A postcard from Rome')
       expect(await d.guest('location.href')).toBe(d.url + 'page/' + i)
