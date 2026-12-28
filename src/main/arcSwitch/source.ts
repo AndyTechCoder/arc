@@ -721,6 +721,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     dnsReview: dnsReview(localState),
     ...(card && { card }),
     ...(prefs.cardDate && { cardDate: prefs.cardDate }),
+    ...(settings.appearance && { appearance: settings.appearance }),
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,

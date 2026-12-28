@@ -3231,6 +3231,67 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   expect(await d.guest('location.href')).toBe(address)
 })
 
+test('Switch previews both sides of a Space in the appearance that will be restored', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Paired Space')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(await readFile(file, 'utf8'))
+  const basic = (red: number) => ({
+    style: {
+      color: { _0: { basicColor: { _0: { color: { red, green: 0.25, blue: 0.5, alpha: 1 } } } } },
+    },
+  })
+  source.sidebar.containers[1].spaces.find(
+    (s: { title?: string }) => s.title === 'Fieldwork',
+  ).customInfo.windowTheme = {
+    background: { appearanceBased: { light: basic(0.875), dark: basic(0.125) } },
+    windowAppearance: { appearanceBased: { light: 'light', dark: 'dark' } },
+  }
+  await writeFile(file, JSON.stringify(source))
+  const original = await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
+  const incoming = original ? 'light' : 'dark'
+  await writeFile(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist><dict><key>appearance</key><string>' +
+      (original ? 'NSAppearanceNameAqua' : 'NSAppearanceNameDarkAqua') +
+      '</string></dict></plist>',
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page,
+    dialog = modal(d)
+  const swatch = dialog
+    .locator('.switch-space')
+    .filter({ hasText: 'Fieldwork' })
+    .locator('.switch-swatch')
+  const color = (dark: boolean) => 'color(srgb ' + (dark ? '0.125' : '0.875') + ' 0.25 0.5)'
+  const painted = (el: Element) => getComputedStyle(el).getPropertyValue('--base').trim()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(swatch).toBeVisible()
+  expect(await swatch.evaluate(painted)).toBe(color(!original))
+  expect(await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)).toBe(original)
+  await d.snap(info.outputPath('switch-appearance-pair.png'))
+  const preferences = dialog.getByRole('checkbox', { name: /Arc preferences/ })
+  await button(d, 'Continue').click()
+  await expect(preferences).toBeChecked()
+  await preferences.click()
+  await button(d, 'Back').click()
+  await expect(swatch).toBeVisible()
+  expect(await swatch.evaluate(painted)).toBe(color(original))
+  await button(d, 'Continue').click()
+  await preferences.click()
+  await expect(preferences).toBeChecked()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => d.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(incoming)
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  await expect.poll(() => p.locator('.app').evaluate(painted)).toBe(color(!original))
+})
+
 test('a plain Arc Space keeps its unblended color from the switch preview through slider undo and restart', async ({
   desktop: d,
 }, info) => {

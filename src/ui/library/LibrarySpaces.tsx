@@ -87,6 +87,7 @@ function Card({ space }: { space: Space }) {
   const colors = themeValues(
     theme,
     s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
+    { systemDark: s.systemDark },
   )
   return (
     <section

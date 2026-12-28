@@ -3392,3 +3392,9 @@ A [Foundation example](https://github.com/crabrowser/cra/pull/3019) shows a clos
 Arc 1.178.2 includes a `localSignupDate` preference. The [preference reader](../src/main/arcSwitch/preferences.ts) accepts a property list date from 2019 onward that is no later than the current time. This is a candidate for the printed date. The correspondence to the original card is unverified. A separate checkbox shows the calendar day on this Mac even when no design is available. It starts off. A saved PNG keeps its original pixels.
 
 The [tests](../tests/unit/arcSwitch.test.ts) use synthetic binary and XML preferences. They check that account data, strings, repeated keys, invalid dates and times of day stay out of the preview and that accepting the design alone leaves the local date unchanged. The [restart test](../tests/e2e/arcSwitch.spec.ts) checks the selected day in the editor and changes it.
+
+### 0.71.0 · Space colors during Switch and paging
+
+[Arc’s paired background](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#light-and-dark-space-themes-arc-1171-3-nov-2026-issue-155-swift-metadata--offline-arc) follows the appearance the user selected. [Switch](../tests/e2e/arcSwitch.spec.ts) previews the pending Light, Dark or Automatic setting only when Arc preferences is checked. Going Back after clearing it shows the existing appearance. Previewing a Space leaves web pages and the rest of the app alone.
+
+The Mac desktop can stay light while the browser is dark. That affects the material underneath a Space’s color. On a dark one-color Space with a 30% intensity setting and a light desktop, the sidebar used to change from #5D5D5D to #3D3D3D when New Space opened. The Library, theme panel, incoming sidebar and draft now use the same desktop appearance as the main window. The [browser test](../tests/e2e/themeTexture.spec.ts) compares both desktop appearances and reads the incoming color during a horizontal gesture.

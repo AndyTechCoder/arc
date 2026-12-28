@@ -132,7 +132,15 @@ function Warning({ children }: { children: ReactNode }) {
     </div>
   ) : null
 }
-function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
+function Swatch({
+  space,
+  index,
+  appearance,
+}: {
+  space: SwitchSpace
+  index: number
+  appearance?: SwitchPreview['appearance']
+}) {
   const theme = space.theme ?? themeList[index % themeList.length]
   const detail = [
     space.pins && quantity(space.pins, 'pin'),
@@ -144,7 +152,7 @@ function Swatch({ space, index }: { space: SwitchSpace; index: number }) {
     .join(' · ')
   return (
     <div className="switch-space">
-      <SpaceSwatch className="switch-swatch" space={space} theme={theme} />
+      <SpaceSwatch className="switch-swatch" space={space} theme={theme} appearance={appearance} />
       <span className="truncate">{space.name}</span>
       <small>{detail || 'Empty Space'}</small>
     </div>
@@ -175,10 +183,12 @@ function MembershipPreview({ card }: { card: SwitchedCard }) {
 }
 function ProfileRow({
   p,
+  appearance,
   selected,
   toggle,
 }: {
   p: SwitchProfile
+  appearance?: SwitchPreview['appearance']
   selected: boolean
   toggle: () => void
 }) {
@@ -204,7 +214,7 @@ function ProfileRow({
       />
       <div className={'switch-spaces' + (!selected ? ' off' : '')}>
         {p.spaces.map((s, i) => (
-          <Swatch space={s} index={i} key={i} />
+          <Swatch space={s} index={i} key={i} appearance={appearance} />
         ))}
         {info.length > 0 && <small>{info.join(' · ')}</small>}
       </div>
@@ -1518,6 +1528,7 @@ export function SwitchArc() {
             )}
             {preview.profiles.map((p) => (
               <ProfileRow
+                appearance={choice.categories.includes('preferences') ? preview.appearance : undefined}
                 p={preview.markdownSpaces ? { ...p, spaces: assignedSpaces(preview, choice, p) } : p}
                 key={p.id}
                 selected={choice.profiles.includes(p.id)}

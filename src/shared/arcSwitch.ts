@@ -1,4 +1,4 @@
-import type { ID, Theme } from './types'
+import type { Appearance, ID, Theme } from './types'
 
 export interface DownloadReview {
   stage: 'review'
@@ -174,6 +174,7 @@ export interface SwitchPreview {
   settings: string[]
   card?: import('./cardDesign').SwitchedCard
   cardDate?: string
+  appearance?: Appearance
   previews?: string[]
   optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]

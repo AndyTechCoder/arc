@@ -1200,6 +1200,7 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
     themeValues(
       next.theme,
       s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
+      { systemDark: s.systemDark, focused: s.focused },
     )
   return (
     <div
@@ -1325,6 +1326,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
     themeValues(
       current(s).space.theme,
       s.data.settings.appearance === 'auto' ? s.dark : s.data.settings.appearance === 'dark',
+      { systemDark: s.systemDark, focused: s.focused },
     )
   const sidebar = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
