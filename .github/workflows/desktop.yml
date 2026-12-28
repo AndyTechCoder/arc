@@ -574,7 +574,7 @@ jobs:
           path: |
             test-results/reference-native.png
             test-results/reference-continue.png
-            test-results/reference-settings.png
+            test-results/reference-about.png
             test-results/reference-corners.png
             test-results/reference-timing/*.jpg
           if-no-files-found: warn
