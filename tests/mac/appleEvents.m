@@ -470,7 +470,7 @@ static BOOL hostsControls(NSWindow *window) {
       [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
 }
 static NSWindow *testVideoWindow(NSWindow *panel) {
-  if (![panel isKindOfClass:NSPanel.class]) return nil;
+  if (!(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
   if (panel.isVisible) return panel.parentWindow;
   NSWindow *result = nil;
   for (NSWindow *window in NSApp.windows) {
@@ -592,7 +592,7 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
-    if ((!win.isVisible && ![win isKindOfClass:NSPanel.class]) ||
+    if ((!win.isVisible && !(win.styleMask & NSWindowStyleMaskNonactivatingPanel)) ||
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
         @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)),

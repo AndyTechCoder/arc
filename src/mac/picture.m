@@ -79,7 +79,8 @@ static void joinVideo(void) {
   NSWindow *window = video, *panel = controls;
   NSView *movie = window.contentView, *source = panel.contentView;
   if (host || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
-      ![panel isKindOfClass:NSPanel.class] || !movie.superview || !source.superview ||
+      ![NSStringFromClass(panel.class) isEqualToString:@"ElectronNSPanel"] ||
+      !(panel.styleMask & NSWindowStyleMaskNonactivatingPanel) || !movie.superview || !source.superview ||
       !NSEqualRects(window.frame, panel.frame) || !NSEqualRects(movie.bounds,source.bounds) ||
       movie.subviews.count != 1 || source.subviews.count != 2 ||
       !viewKind(movie,@"BridgedContentView",movie.bounds) ||
@@ -304,6 +305,20 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
   } else if (op == 7) {
     if (argc != 2 || !number || parent != video || !controls) return empty;
     joinVideo();
+    if (!host) {
+      NSLog(@"Cannot join player: %@ %@ %lu %@ (%d) %@ (%d), windows %@ %@",
+        NSStringFromClass(parent.class), NSStringFromClass(controls.class),
+        (unsigned long)controls.styleMask,NSStringFromRect(parent.contentView.frame),parent.isVisible,
+        NSStringFromRect(controls.contentView.frame),controls.isVisible,NSStringFromRect(parent.frame),
+        NSStringFromRect(controls.frame));
+      for (NSView *r in @[parent.contentView,controls.contentView]) {
+        for(NSView *v in r.subviews)
+          NSLog(@"Cannot join view: %@/%@ %@ (%d) child %@ %@ (%d)",
+            NSStringFromClass(r.class),NSStringFromClass(v.class),NSStringFromRect(v.frame),v.isHidden,
+            NSStringFromClass(v.subviews.firstObject.class),NSStringFromRect(v.subviews.firstObject.frame),
+            v.subviews.firstObject.isHidden);
+      }
+    }
   } else if (op == 5 || op == 6) {
     // Change the video and the transparent controls as a pair, only
     // while the originally attached Chromium window is still present.
