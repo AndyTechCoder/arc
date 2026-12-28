@@ -18,6 +18,10 @@ const menuIDs = new Map(
     newBlankWindow: 'blank',
     newIncognitoWindow: 'incognito',
     archiveTab: 'close',
+    exit: 'escape',
+    muteAllTabs: 'muteAll',
+    unmuteAllTabs: 'unmuteAll',
+    addressBar_Alternate: 'alternate:location',
     reopenClosedTab: 'reopen',
     reopenLastClosedTab: 'reopen',
     pinTab: 'pin',
@@ -79,5 +83,5 @@ const menuIDs = new Map(
 )
 
 export function menuCommand(id: string) {
-  return menuIDs.get(id) ?? id.replace(/^(item|space)([1-9])$/, '$1:$2')
+  return menuIDs.get(id) ?? id.replace(/^item([1-9])$/, 'index:$1').replace(/^space([1-9])$/, 'space:$1')
 }

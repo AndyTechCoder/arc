@@ -10,6 +10,7 @@ import {
 } from '../../shared/arcFormat'
 import {
   shortcutIndex,
+  shortcutText,
   keyFor,
   validShortcut,
   normalizeStroke,
@@ -239,16 +240,21 @@ const keys = new Map(
 )
 function stroke(row: Dict) {
   const key = string(unwrap(row.keyEquivalent))
-  const mask = unwrap(row.deviceIndependentModifierFlags)
+  const flags = unwrap(row.deviceIndependentModifierFlags)
+  const mask = dict(flags).rawValue ?? flags
   if (
     key.length !== 1 ||
     typeof mask !== 'number' ||
     !Number.isSafeInteger(mask) ||
     mask < 0 ||
-    mask > 0xffffff
+    mask > 0xffffff ||
+    (mask & 0x40ffff) !== 0
   )
     return
   const fn = key.charCodeAt(0) - 0xf703
+  // Don't turn an unsupported letter, Fn shortcut or keypad-only
+  // shortcut into a different shortcut on the main keyboard.
+  if (!keys.has(key) && !(fn > 0 && fn <= 24) && (!/^[\x20-\x7e]$/.test(key) || mask & 0xa00000)) return
   const symbol = keys.get(key) ?? (fn > 0 && fn <= 24 ? 'F' + fn : key.toUpperCase())
   const value = [
     mask & 0x100000 ? 'Mod' : '',
@@ -259,7 +265,7 @@ function stroke(row: Dict) {
   ]
     .filter(Boolean)
     .join('+')
-  return validShortcut(value) ? value : undefined
+  return value !== 'Mod+Q' && validShortcut(value) ? value : undefined
 }
 
 function actionID(raw: unknown) {
@@ -267,39 +273,104 @@ function actionID(raw: unknown) {
   const id = menuCommand(rawID)
   return shortcutIndex.has(id) && !['littleGlobal', 'globalLittle'].includes(id) ? id : undefined
 }
+function enumCase(value: unknown) {
+  const keys = Object.keys(dict(value))
+  return string(value) || (keys.length === 1 ? keys[0] : '')
+}
+
+const priorityNames = { web: 'Prefer Websites', both: 'Use Both', browser: 'Prefer Arc' }
+
+// KeyBinding.state is a Swift enum. A .conflict also contains a shortcut,
+// and .default contains another. Neither represents an active assignment.
+function binding(
+  raw: Dict,
+  userOverride: boolean,
+): { value?: string; preference?: keyof typeof priorityNames } | undefined {
+  const row = dict(unwrap(raw.binding ?? raw))
+  const state = Object.hasOwn(raw, 'state') ? raw.state : row.state
+  const origin = Object.hasOwn(raw, 'source') ? raw.source : row.source
+  const source = enumCase(origin)
+  if (origin !== undefined && source !== 'userDefined' && source !== 'default') return
+  const priority = enumCase(raw.priority ?? row.priority)
+  const preference =
+    priority === 'overrideWebView' || priority === 'browser'
+      ? 'browser'
+      : priority === 'low' || priority === 'web'
+        ? 'web'
+        : priority === 'promptAfterConsumedByWebView' || priority === 'both'
+          ? 'both'
+          : undefined
+  let value: string | undefined
+  if (state !== undefined) {
+    if (enumCase(state) === 'unset' && (source === 'userDefined' || (!source && userOverride))) {
+      const empty = dict(state).unset
+      if (
+        state === 'unset' ||
+        (empty && typeof empty === 'object' && !Array.isArray(empty) && !Object.keys(empty).length)
+      )
+        return { value: '' }
+      return
+    }
+    if (enumCase(state) !== 'valid') return
+    value = stroke(dict(unwrap(dict(state).valid)))
+  } else if (
+    row.shortcut !== undefined ||
+    row.keyEquivalent !== undefined ||
+    raw.binding !== undefined
+  ) {
+    value = stroke(dict(unwrap(row.shortcut ?? row)))
+  } else if (preference) return { preference }
+  if (!value) return
+  return { value, preference }
+}
+
 export function readShortcuts(root: Dict) {
   const entries = root.userOverrides ?? root.bindings ?? root.keyBindings
   const result: Preferences['shortcuts'] = {}
   const priorities: Preferences['priorities'] = {}
   const labels: string[] = []
   let skipped = 0
+  // Accept both Swift's list of KeyBindings and the older keyed forms.
   const sequence: [unknown, unknown][] =
-    Array.isArray(entries) && entries.every((x) => !!dict(x).action || !!dict(x).identifier)
+    Array.isArray(entries) &&
+    entries.some(
+      (x) =>
+        !!dict(x).action ||
+        (!!dict(x).identifier && !!(dict(x).state ?? dict(x).binding ?? dict(x).shortcut)),
+    )
       ? entries.map((v) => [dict(v).action ?? dict(v).identifier, v])
       : pairs(entries)
+  // Multiple records (including different aliases) for one action are
+  // ambiguous. Don't let their order choose a shortcut or its priority.
+  const unique = new Map<string, Dict | undefined>()
+  skipped += Math.max(0, sequence.length - 2000)
   for (const [identifier, input] of sequence.slice(0, 2000)) {
-    const raw = dict(unwrap(input))
-    const row = dict(unwrap(raw.binding ?? raw))
     const id = actionID(identifier)
     if (!id) {
       skipped++
       continue
     }
-    const value = stroke(dict(unwrap(row.shortcut ?? row)))
-    const priority = string(row.priority) || Object.keys(dict(row.priority))[0]
-    const labelText = label(shortcutIndex.get(id)?.title)
-    const priorityKey =
-      priority === 'overrideWebView' || priority === 'browser'
-        ? 'browser'
-        : priority === 'web'
-          ? 'web'
-          : priority === 'both'
-            ? 'both'
-            : undefined
-    if (priorityKey) priorities[id] = priorityKey
-    if (value && normalizeStroke(value, true) !== normalizeStroke(keyFor(id), true)) result[id] = value
-    else if (!priorityKey && !value) skipped++
-    if (priorityKey || result[id]) labels.push(labelText)
+    if (unique.has(id)) {
+      if (unique.get(id)) skipped++
+      unique.set(id, undefined)
+      skipped++
+    } else unique.set(id, dict(unwrap(input)))
+  }
+  for (const [id, input] of unique) {
+    if (!input) continue
+    const saved = binding(input, root.userOverrides !== undefined)
+    if (!saved) {
+      skipped++
+      continue
+    }
+    const { value, preference } = saved
+    if (preference) priorities[id] = preference
+    if (value !== undefined && normalizeStroke(value, true) !== normalizeStroke(keyFor(id), true))
+      result[id] = value
+    if (!preference && !Object.hasOwn(result, id)) continue
+    const key = value === '' ? 'Remove shortcut' : value && shortcutText(value, true)
+    const details = [key, preference && priorityNames[preference]].filter(Boolean).join(' · ')
+    labels.push(label(shortcutIndex.get(id)?.title) + ' — ' + details)
   }
   return { shortcuts: result, priorities, labels, skipped }
 }
@@ -309,6 +380,10 @@ export function readShortcuts(root: Dict) {
 // another collision. Never unbind an existing action silently.
 export function applyShortcuts(current: Preferences, incoming: ReturnType<typeof readShortcuts>) {
   const picked = { ...incoming.shortcuts }
+  for (const [id, value] of Object.entries(picked)) {
+    // An explicit removal can clear a default, never a shortcut set here.
+    if (!value && current.shortcuts[id]) delete picked[id]
+  }
   let count = 0
   while (true) {
     const conflicts = shortcutConflicts({ ...current.shortcuts, ...picked }, true)
@@ -321,8 +396,10 @@ export function applyShortcuts(current: Preferences, incoming: ReturnType<typeof
     count++
   }
   for (const [id, value] of Object.entries(incoming.priorities)) {
+    // If the shortcut collided, don't apply its priority to a different key.
+    if (Object.hasOwn(incoming.shortcuts, id) && !Object.hasOwn(picked, id)) continue
     current.priorities[id] = value
-    if (!picked[id]) count++
+    if (!Object.hasOwn(picked, id)) count++
   }
   return count
 }

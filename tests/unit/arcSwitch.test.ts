@@ -4540,3 +4540,129 @@ test('Reading List images follow both choices and shared bookmark images only co
   assert.equal(lib.readingList.image(profile, nextStory), undefined)
   assert.deepEqual(hash(), before)
 })
+test('Switch reads active Mac shortcut states and keeps all three shortcut priorities', () => {
+  const valid = (keyEquivalent: string, deviceIndependentModifierFlags = 0x140000) => ({
+    valid: { _0: { keyEquivalent, deviceIndependentModifierFlags } },
+  })
+  const shortcut = (identifier: string, state: unknown, priority: string) => ({
+    action: { identifier, name: 'Never use source display text' },
+    priority: { [priority]: {} },
+    source: { userDefined: {} },
+    state,
+  })
+  const prefs = readShortcuts({
+    version: 1,
+    userOverrides: [
+      shortcut('item1', valid('4'), 'promptAfterConsumedByWebView'),
+      shortcut('space2', valid('5'), 'low'),
+      shortcut('showSidebar', valid('b'), 'overrideWebView'),
+      shortcut('openExtensionsPicker', valid('\uf711', 0x800000), 'low'),
+      shortcut('newTab', { unset: {} }, 'overrideWebView'),
+      shortcut('goBack_Alternate', valid('['), 'low'),
+      shortcut('viewLibrary', { conflict: { shortcut: valid('n').valid._0 } }, 'overrideWebView'),
+      shortcut('toggleToolbar', { valid: {}, unset: {} }, 'low'),
+      shortcut('viewHistory', valid('q', 0x100000), 'overrideWebView'),
+      shortcut('newWindow', { valid: { _0: {} } }, 'low'),
+      shortcut('unknown', valid('q'), 'low'),
+    ],
+  })
+  assert.deepEqual(prefs.shortcuts, {
+    'index:1': 'Mod+Ctrl+4',
+    'space:2': 'Mod+Ctrl+5',
+    sidebar: 'Mod+Ctrl+B',
+    openExtensions: 'F14',
+    newTab: '',
+    'alternate:back': 'Mod+Ctrl+[',
+  })
+  assert.deepEqual(prefs.priorities, {
+    'index:1': 'both',
+    'space:2': 'web',
+    sidebar: 'browser',
+    openExtensions: 'web',
+    'alternate:back': 'web',
+  })
+  assert.equal(prefs.skipped, 5)
+  assert.equal(prefs.labels.length, 6)
+  assert.ok(prefs.labels.some((label) => label.includes('Use Both') && label.includes('⌘4')))
+  assert.ok(prefs.labels.includes('New Tab — Remove shortcut'))
+  assert.ok(!JSON.stringify(prefs).includes('Never use source'))
+})
+
+test('Switch previews unassignments before applying swaps and keeps active local and global keys intact', (t) => {
+  const { root, hash, read, choice } = fixture(t)
+  const custom = (identifier: string, keyEquivalent?: string) => ({
+    action: { identifier },
+    source: { userDefined: {} },
+    priority: 'promptAfterConsumedByWebView',
+    state: keyEquivalent
+      ? { valid: { _0: { keyEquivalent, deviceIndependentModifierFlags: 0x100000 } } }
+      : { unset: {} },
+  })
+  writeFileSync(
+    join(root, 'StorableKeyBindings.json'),
+    JSON.stringify({
+      userOverrides: [
+        custom('newWindow', 't'),
+        custom('newTab', 'n'),
+        custom('item1'),
+        custom('showLittleArc'),
+        custom('toggleSidebar', 'w'),
+        custom('space3'),
+      ],
+    }),
+  )
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.preview.shortcuts.length, 6)
+  assert.ok(!plan.preview.defaults.includes('shortcuts'))
+  const bundle = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    archiveTargets: undefined,
+    categories: ['shortcuts'],
+  })
+  const existing = createWorkspace()
+  existing.settings.globalLittle = true
+  existing.settings.shortcuts['index:1'] = 'Mod+Ctrl+1'
+  const next = combine(existing, bundle)
+  assert.deepEqual(next.settings.shortcuts, {
+    'index:1': 'Mod+Ctrl+1',
+    newWindow: 'Mod+T',
+    newTab: 'Mod+N',
+    'space:3': '',
+  })
+  assert.deepEqual(next.settings.priorities, { newWindow: 'both', newTab: 'both' })
+  assert.equal(bundle.report.counts.shortcuts, 3)
+  assert.ok(bundle.report.skipped.some((s) => s.includes('global shortcut')))
+  assert.deepEqual(hash(), before)
+})
+test('Switch rejects ambiguous shortcut aliases and unsupported flags without activating fallback keys', () => {
+  const alt = (keyEquivalent: string, mask = 0x180000) => ({
+    shortcut: { keyEquivalent, deviceIndependentModifierFlags: { rawValue: mask } },
+    priority: 'overrideWebView',
+  })
+  const prefs = readShortcuts({
+    userOverrides: {
+      toggleSidebar: alt('b'),
+      showSidebar: alt('s'),
+      viewDownloads: alt('f', 0x180003),
+      viewArchive: alt('ı'),
+      viewHistory: alt('5', 0x300000),
+      space4: { ...alt('t'), state: { conflict: {} } },
+      space5: { ...alt('t'), state: null },
+      item6: { state: { unset: {} }, source: 'default' },
+      item7: { state: { unset: {} }, source: {} },
+      item8: alt('y'),
+      muteAllTabs: alt('m'),
+      unmuteAllTabs: alt('u'),
+    },
+  })
+  assert.deepEqual(prefs.shortcuts, {
+    'index:8': 'Mod+Alt+Y',
+    muteAll: 'Mod+Alt+M',
+    unmuteAll: 'Mod+Alt+U',
+  })
+  assert.equal(prefs.skipped, 9)
+  assert.equal(prefs.labels.length, 3)
+})

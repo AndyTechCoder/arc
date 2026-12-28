@@ -4265,3 +4265,79 @@ test('Reading List opens in the chosen Switch Profile with its original titles a
   await expect(list().getByText('Sketches')).toHaveCount(0)
   expect(await bytes()).toEqual(before)
 })
+test('Switch previews Mac shortcut states and keeps the chosen keys and removals through restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Keys')
+  writeArcFolder(root)
+  const file = join(root, 'StorableKeyBindings.json')
+  const rows = [
+    {
+      action: { identifier: 'showSidebar', name: 'Source name' },
+      source: { userDefined: {} },
+      state: { valid: { _0: { keyEquivalent: 'u', deviceIndependentModifierFlags: 0x120000 } } },
+      priority: { overrideWebView: {} },
+    },
+    {
+      action: { identifier: 'item3' },
+      source: { userDefined: {} },
+      state: { valid: { _0: { keyEquivalent: '3', deviceIndependentModifierFlags: 0x100000 } } },
+      priority: { promptAfterConsumedByWebView: {} },
+    },
+    {
+      action: { identifier: 'space2' },
+      source: { userDefined: {} },
+      state: { unset: {} },
+      priority: { low: {} },
+    },
+    {
+      action: { identifier: 'viewHistory' },
+      source: { userDefined: {} },
+      state: {
+        conflict: { shortcut: { keyEquivalent: 'u', deviceIndependentModifierFlags: 0x120000 } },
+      },
+      priority: { low: {} },
+    },
+  ]
+  const source = JSON.stringify({ userOverrides: rows })
+  await writeFile(file, source)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const option = dialog.getByRole('checkbox', { name: /Keyboard shortcuts/ })
+  await expect(option).not.toBeChecked()
+  await expect(
+    dialog.getByText('Includes 1 removed shortcut. Only default keys can be cleared.'),
+  ).toBeVisible()
+  const review = dialog.locator('summary').filter({ hasText: 'Review shortcuts (3)' })
+  await review.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+  await review.click()
+  await expect(dialog.getByText('Show/Hide Sidebar — ⇧⌘U · Prefer Arc')).toBeVisible()
+  await expect(dialog.getByText('Go to Sidebar Item 3 — ⌘3 · Use Both')).toBeVisible()
+  const removal = dialog.getByText('Go to Space 2 — Remove shortcut')
+  await expect(removal).toBeVisible()
+  await expect(removal).toBeInViewport({ ratio: 1, timeout: 2200 })
+  await expect(option).toBeInViewport({ ratio: 1 })
+  await expect(dialog).not.toContainText('Source name')
+  await expect(option).not.toBeChecked()
+  await d.snap(info.outputPath('switch-keys.png'))
+  await option.click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const { settings } = await d.snapshot()
+  expect(settings.shortcuts).toMatchObject({ sidebar: 'Mod+Shift+U', 'space:2': '' })
+  expect(settings.priorities).toMatchObject({ sidebar: 'browser', 'index:3': 'both' })
+  expect(settings.priorities.history).toBeUndefined()
+  const app = d.page.locator('.app')
+  const hidden = () => app.evaluate((el) => el.classList.contains('sidebar-hidden'))
+  const initial = await hidden()
+  await d.page.keyboard.press(mod + '+Shift+u')
+  await expect.poll(hidden).toBe(!initial)
+  expect(await readFile(file, 'utf8')).toBe(source)
+})

@@ -18,7 +18,7 @@ function finish(error) {
   if (error) console.error(error)
   else
     console.log(
-      'The packaged switch workers preserved the originals and restored a synthetic Space, tab and Note on ' +
+      'The packaged switch workers preserved the originals and restored a synthetic Space, tab, Note and keyboard shortcuts on ' +
         process.arch +
         '.',
     )
@@ -97,6 +97,19 @@ app
     })
     const path = join(root, 'StorableSidebar.json')
     writeFileSync(path, sidebar)
+    const bindings = join(root, 'StorableKeyBindings.json')
+    const keys = JSON.stringify({
+      userOverrides: [
+        {
+          action: { identifier: 'item3' },
+          state: { valid: { _0: { keyEquivalent: '4', deviceIndependentModifierFlags: 0x140000 } } },
+          source: { userDefined: {} },
+          priority: { promptAfterConsumedByWebView: {} },
+        },
+        { action: { identifier: 'space2' }, state: { unset: {} }, source: { userDefined: {} } },
+      ],
+    })
+    writeFileSync(bindings, keys)
     const preferences = join(root, 'company.thebrowser.Browser.plist')
     const plist =
       '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><array><integer>814</integer><integer>609</integer></array></dict></plist>'
@@ -122,11 +135,21 @@ app
           assert.equal(profiles.length, 1)
           assert.equal(profiles[0].spaces[0].name, 'Fixture')
           assert.ok(message.preview.settings.includes('Little Arc window · 814 × 609 pt'))
+          assert.equal(message.preview.shortcutRemovals, 1)
+          assert.equal(message.preview.shortcuts.length, 2)
+          assert.ok(!message.preview.defaults.includes('shortcuts'))
           worker.postMessage({
-            choice: { ticket, profiles: [profiles[0].id], categories: ['preferences'], reopen: false },
+            choice: {
+              ticket,
+              profiles: [profiles[0].id],
+              categories: ['preferences', 'shortcuts'],
+              reopen: false,
+            },
           })
         } else if (message.bundle) {
           const { data } = message.bundle
+          assert.deepEqual(message.bundle.keys.shortcuts, { 'index:3': 'Mod+Ctrl+4', 'space:2': '' })
+          assert.deepEqual(message.bundle.keys.priorities, { 'index:3': 'both' })
           assert.deepEqual(message.bundle.report.device.littleWindowSize, { width: 814, height: 609 })
           const space = data.spaces[0]
           assert.equal(space.name, 'Fixture')
@@ -139,11 +162,13 @@ app
         } else if (message.complete) {
           assert.ok(checked)
           assert.deepEqual(readdirSync(root).sort(), [
+            'StorableKeyBindings.json',
             'StorableSidebar.json',
             'company.thebrowser.Browser.plist',
           ])
           assert.equal(readFileSync(preferences, 'utf8'), plist)
           assert.equal(readFileSync(path, 'utf8'), sidebar)
+          assert.equal(readFileSync(bindings, 'utf8'), keys)
           finish()
         }
       } catch (e) {

@@ -326,6 +326,10 @@
   flex-shrink: 0;
   margin-top: 1px;
 }
+.switch-list > .switch-notes {
+  margin: -5px 13px 8px 19px;
+}
+.switch-list > .switch-notes + .checkbox,
 .switch-list > .checkbox + .checkbox,
 .switch-follow > * + *,
 .switch-follow details > div {
