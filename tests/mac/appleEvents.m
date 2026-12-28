@@ -1003,7 +1003,7 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     probePanel=nil; probeVideo=nil; probeControls=nil;
   } else if (op==4 && probeControls.window==movie) {
     probeControls.hidden=NO;
-  } else if (op==3) {
+  } else if (op==3 || op==5 || op==6) {
     NSWindow *receiver=probeControls ? movie : panel;
     const NSPoint center=NSMakePoint(NSMidX(receiver.contentView.bounds),NSMidY(receiver.contentView.bounds));
     for (int i=0;i<3;i++) {
@@ -1011,7 +1011,13 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
           i==1 ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp
           location:center modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
           windowNumber:receiver.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i==1?1:0];
-      [receiver sendEvent:event];
+      if (op==3) [NSApp sendEvent:event];
+      else if (op==5) {
+        NSView *hit=[receiver.contentView.superview hitTest:center];
+        if (hit && hit.window==receiver && [NSStringFromClass(hit.class) isEqualToString:@"RenderWidgetHostViewCocoa"]) {
+          if (!i) [hit mouseMoved:event]; else if(i==1) [hit mouseDown:event]; else [hit mouseUp:event];
+        }
+      } else [receiver sendEvent:event];
     }
   }
   NSMutableArray *rows=[NSMutableArray array];
