@@ -557,7 +557,9 @@ jobs:
         # A stalled runner can spend the entire job on repeated Electron
         # launch timeouts. End that shard with a failing report while there
         # is still time to upload diagnostics. Other shards keep running.
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --max-failures=8
+        # The suite reads the window's actual pixels. Keep the virtual
+        # display awake only for this process, without changing settings.
+        run: /usr/bin/caffeinate -d npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --max-failures=8
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Save browser test screenshots
