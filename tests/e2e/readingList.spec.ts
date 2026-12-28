@@ -1,5 +1,6 @@
 import { test, expect, type Desktop, primary, mod } from './browser'
 import { addStudioProfile } from './studio'
+import { tabById } from '../../src/shared/workspace'
 
 async function articleCommand(d: Desktop, title = 'Reading List', guest = false) {
   if (guest) await d.guestKey('T', [primary])
@@ -177,4 +178,42 @@ test('Reading List keeps the keyboard on the same control after updating the mid
   await expect(last.locator('.reading-open')).toBeFocused()
   await p.keyboard.press('ArrowDown')
   await expect(rows.first().locator('.reading-open')).toBeFocused()
+})
+
+test('Reading List opens one background tab or a split without replacing the active document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const space = (await d.snapshot()).spaces[0]
+  await d.guest("document.querySelector('input').value = 'Keep the room'; true")
+  await d.page.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('readingList', {
+        profileId,
+        op: { kind: 'save', url, title: 'Italian Gardens' },
+      }),
+    { profileId: space.profileId, url: d.url + 'next' },
+  )
+  await articleCommand(d, 'Reading List', true)
+  const panel = d.page.locator('.reading-panel')
+  const article = panel.getByRole('button', { name: 'Italian Gardens' })
+  await article.click({ modifiers: ['Alt'] })
+  await expect(panel).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toEqual(space.today)
+  expect(await d.guest("document.querySelector('input')?.value")).toBe('Keep the room')
+  await article.click({ button: 'middle' })
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(space.today.length + 1)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(space.activeId)
+  await article.click({ modifiers: [mod, 'Alt'] })
+  await expect
+    .poll(async () => tabById(await d.snapshot(), space.activeId)?.pages.map((page) => page.url))
+    .toEqual([d.url, d.url + 'next'])
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toHaveLength(space.today.length + 1)
+  expect(tabById(after, space.activeId)?.axis).toBe('horizontal')
+  await expect(
+    panel.getByRole('list', { name: 'Unread' }).getByRole('button', { name: 'Italian Gardens' }),
+  ).toBeVisible()
 })

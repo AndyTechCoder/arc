@@ -102,7 +102,7 @@ Some extensions have a **Command Bar shortcut** under **Manage Extensions → De
 
 Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
-Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.
+Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. In this panel, ⌘-click opens an article in the background, ⇧⌘-click brings it forward and ⌥⌘-click opens a split. Use ↑ and ↓ for articles and ← and → for their controls. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.
 
 To use an extension that reopens closed tabs, go to **Manage Extensions → Details → Allow access to recently closed tabs**. It can list and reopen up to 25 recent web tabs in that Profile. A split comes back together in its Space. [See which pages qualify](docs/privacy.md#extensions) before enabling it.
 

@@ -112,20 +112,3 @@ export function visiblePages(top: number, count: number, viewport: { y: number; 
     })
   return pages
 }
-
-export function articleAge(now: number, stamp: number) {
-  const seconds = (now - stamp) / 1000
-  if (seconds < 0) return ''
-  const [step, unit] =
-    seconds < 59.5
-      ? ([1, 'sec'] as const)
-      : seconds < 3570
-        ? ([60, 'min'] as const)
-        : seconds < 84600
-          ? ([3600, 'hr'] as const)
-          : seconds < 86400 * 365
-            ? ([86400, 'day'] as const)
-            : ([86400 * 365, 'yr'] as const)
-  const n = Math.round(seconds / step)
-  return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago'
-}

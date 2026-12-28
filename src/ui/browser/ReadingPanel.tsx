@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { BookMarked, Check, ChevronDown, ChevronUp, CircleCheck, CirclePlus, X } from 'lucide-react'
-import type { ArticleRow, ReadingSnapshot } from '../../shared/readingList'
+import { articleAge, type ArticleRow, type ReadingSnapshot } from '../../shared/readingList'
 import { panelTop } from '../../shared/extensionPanel'
-import { current, get, notifyError, request } from '../store'
+import { current, get, isMac, notifyError, request } from '../store'
 import { closeArticles, savableArticle, saveArticle } from './articles'
 import { SidePanel } from './ExtensionPanel'
 import { focusContent, openURL } from './navigation'
 import {
-  articleAge,
   firstTop,
   headingStep,
   rowHeight,
@@ -34,10 +33,15 @@ type ArticleProps = {
   seek?: Cursor
   arrived: () => void
 }
-type Destination = 'here' | 'foreground' | 'background' | 'browser' | 'incognito'
-function destination(e: MouseEvent): Destination {
-  if (e.button === 1 || e.metaKey || e.ctrlKey) return e.shiftKey ? 'foreground' : 'background'
-  return e.shiftKey ? 'browser' : 'here'
+type Destination = 'here' | 'foreground' | 'background' | 'browser' | 'incognito' | 'split'
+function destination(e: MouseEvent): Destination | undefined {
+  // The Chromium side panel asks the browser to navigate. Its Alt-only
+  // save disposition produces no navigation in the browser navigator.
+  const primary = isMac() ? e.metaKey : e.ctrlKey
+  if (primary && e.altKey && !e.shiftKey) return 'split'
+  if (e.button === 1 || primary) return e.shiftKey ? 'foreground' : 'background'
+  if (e.shiftKey) return 'browser'
+  return e.altKey ? undefined : 'here'
 }
 
 function Articles({
@@ -70,8 +74,8 @@ function Articles({
   function owns() {
     return get().readingProfile === profileId && current().profile.id === profileId
   }
-  function launch(row: ArticleRow, where: Destination) {
-    if (!owns()) return
+  function launch(row: ArticleRow, where?: Destination) {
+    if (!where || !owns()) return
     if (where === 'browser' || where === 'incognito') {
       void request('openWindow', {
         mode: where,
@@ -83,6 +87,7 @@ function Articles({
     }
     openURL(row.url, {
       title: row.title,
+      axis: where === 'split' ? 'horizontal' : undefined,
       background: where === 'background',
       replace: where === 'here',
       transition: 'auto_bookmark',
