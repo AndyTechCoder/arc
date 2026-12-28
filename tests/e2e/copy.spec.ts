@@ -173,8 +173,14 @@ test('a new copy notification survives the previous dismissal and inertial scrol
   await d.ready('Hotel de Russie')
   const p = d.page
   const note = p.locator('.toast')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  // Give the first outgoing frame a late start, as on a busy compositor.
+  // The notice must still reach its swipe before the old timer can hide it.
+  const slowStart = await p.addStyleTag({
+    content: '.toast.leaving.swiped { animation-delay: 235ms !important; }',
+  })
   await d.guestKey('C', [primary, 'shift'])
-  await expect(note).toBeVisible()
+  await expect(note).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)')
   await note.hover()
   await note.evaluate((el) => {
     // Another animation (including the incoming notification or one
@@ -190,6 +196,7 @@ test('a new copy notification survives the previous dismissal and inertial scrol
   await p.mouse.wheel(-72, 0)
   await expect(p.locator('body')).toHaveAttribute('data-recopied', 'yes')
   await expect(note).not.toContainClass('leaving')
+  await slowStart.evaluate((el) => (el as HTMLStyleElement).remove())
   await d.scrollPhase('momentum')
   await note.hover()
   await p.mouse.wheel(-70, 0)
