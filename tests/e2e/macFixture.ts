@@ -21,6 +21,8 @@ export function buildFixture(d: Desktop) {
     'AppKit',
     '-framework',
     'CoreGraphics',
+    '-framework',
+    'QuartzCore',
     'tests/mac/appleEvents.m',
     '-o',
     fixture,

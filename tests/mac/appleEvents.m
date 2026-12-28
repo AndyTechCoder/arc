@@ -1,6 +1,7 @@
 // Compiled in the test profile only. Exercise the OS transport by sending
 // Apple Events from a worker to this fixture's own PID, never to other apps.
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #include <node_api.h>
 #include <unistd.h>
 #include <stdio.h>
@@ -833,8 +834,54 @@ static napi_value surfaceProbe(napi_env env, napi_callback_info info) {
   return resultValue;
 }
 
+// Inspect the animation installed on this Little Arc panel before show.
+// No screenshots or access to another process's windows are necessary.
+static napi_value littleMotion(napi_env env, napi_callback_info info) {
+  napi_value input, result;
+  napi_get_null(env, &result);
+  size_t argc = 1, bytes = 0;
+  void *buffer = NULL;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_buffer_info(env, input, &buffer, &bytes) != napi_ok ||
+      !buffer || bytes != sizeof(void *)) return result;
+  void *address = NULL;
+  memcpy(&address, buffer, sizeof(address));
+  for (NSWindow *window in NSApp.windows) {
+    if ((__bridge void *)window.contentView != address ||
+        !(window.styleMask & NSWindowStyleMaskNonactivatingPanel)) continue;
+    CALayer *layer = window.contentView.layer;
+    CAAnimation *animation = [layer animationForKey:@"ArcLittleEntrance"];
+    NSArray *samples = @[];
+    if ([animation isKindOfClass:CAKeyframeAnimation.class])
+      samples = [(CAKeyframeAnimation *)animation values];
+    if ([animation isKindOfClass:CABasicAnimation.class]) {
+      CABasicAnimation *basic = (CABasicAnimation *)animation;
+      samples = @[basic.fromValue, basic.toValue];
+    }
+    NSMutableArray *widths = [NSMutableArray array];
+    for (NSValue *frame in samples) {
+      CATransform3D transform = frame.CATransform3DValue;
+      if (fabs(transform.m11 - transform.m22) > .00001) return result;
+      [widths addObject:@(transform.m11)];
+    }
+    NSDictionary *trace = @{
+      @"width": @(layer.bounds.size.width), @"height": @(layer.bounds.size.height),
+      @"duration": @(animation.duration), @"scales": widths,
+      @"opacity": @(layer.opacity), @"alpha": @(window.alphaValue),
+      @"shadow": @(window.hasShadow), @"opaque": @(window.isOpaque)
+    };
+    NSData *encoded = [NSJSONSerialization dataWithJSONObject:trace options:0 error:NULL];
+    if (encoded) napi_create_string_utf8(env, encoded.bytes, encoded.length, &result);
+    return result;
+  }
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "littleMotion", NAPI_AUTO_LENGTH, littleMotion, NULL, &fn);
+  napi_set_named_property(env, exports, "littleMotion", fn);
   napi_create_function(env, "moveBesideWindow", NAPI_AUTO_LENGTH, moveBesideWindow, NULL, &fn);
   napi_set_named_property(env, exports, "moveBesideWindow", fn);
   napi_create_function(env, "surfaceProbe", NAPI_AUTO_LENGTH, surfaceProbe, NULL, &fn);
