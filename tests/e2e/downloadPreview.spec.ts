@@ -428,4 +428,30 @@ test('image navigation crosses older download pages in the same Profile and sear
   expect((await picture('Leaf').boundingBox())!.y).toBe(top)
   await expect(p.getByLabel('Search Downloads')).toHaveValue('Leaf')
   expect(await p.locator('.download-row').count()).toBeLessThan(60)
+
+  // Return to the top and dismiss before Chromium can send the scroll
+  // event for the jump. The two key presses share one rendering frame.
+  await expect(picture('Leaflet')).toHaveCount(0)
+  await picture('Leaf').click()
+  await expect(current).toHaveText('Leaf.png')
+  const returned = await current.evaluate(async (label) => {
+    function key(key: string) {
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+    }
+    key('ArrowLeft')
+    await Promise.resolve()
+    const title = label.textContent
+    key('Escape')
+    await Promise.resolve()
+    return {
+      title,
+      focused: document.activeElement?.closest('.row-info')?.querySelector('.truncate')?.firstChild
+        ?.textContent,
+    }
+  })
+  expect(returned).toEqual({ title: 'Leaflet.png', focused: 'Leaflet.png' })
+  await expect(picture('Leaflet')).toBeFocused()
+  await expect(picture('Leaflet')).toBeInViewport()
 })
