@@ -13,6 +13,7 @@ interface Fields {
   display: string
   alias?: string
   url: string
+  letters: number
 }
 interface Row {
   tab: Tab
@@ -40,16 +41,38 @@ function rowsFor(tab: Tab) {
   return rows
 }
 
+// A fuzzy match, even one split between title and URL, requires every
+// ASCII letter and digit in the query. Ignore punctuation and whitespace
+// here. Collisions only send more rows to the full scorer.
+export function letterMask(text: string) {
+  let bits = 0
+  for (let i = 0; i < text.length; i++) {
+    const n = text.charCodeAt(i)
+    if (n >= 97 && n <= 122) bits |= 1 << (n - 97)
+    else if (n >= 48 && n <= 57) bits |= 1 << (26 + (n % 6))
+  }
+  return bits
+}
+
 export function searchFields(row: Row) {
   if (row.fields) return row.fields
   const { label, title, display, url } = pageCaption(row.page)
-  return (row.fields = {
+  const fields: Fields = {
     label: searchText(label),
     title: label === title ? undefined : searchText(title),
     display: searchText(display),
     alias: internationalHost(url) || undefined,
     url: searchText(url),
-  })
+    letters: 0,
+  }
+  fields.letters =
+    letterMask(fields.label) |
+    letterMask(fields.title ?? '') |
+    letterMask(fields.display) |
+    letterMask(fields.alias ?? '') |
+    letterMask(fields.url) |
+    (row.name && row.name !== fields.label ? letterMask(row.name) : 0)
+  return (row.fields = fields)
 }
 
 // Build the flat list in Sidebar order. The same iterator can be finished
