@@ -41,6 +41,7 @@ installPresentation()
 let config = {
   optionLittle: true,
   pinned: false,
+  peek: true,
   shiftPeek: true,
   visible: true,
   little: false,
@@ -237,7 +238,10 @@ function watchPinnedClick(event: MouseEvent, target: Element, link: ReturnType<t
         return
       e.preventDefault()
       if (!e.defaultPrevented) return
-      if (!followLink(to.href, 'peek', rect, link)) post('link', { url: to.href, where: 'peek', rect })
+      // Turning off automatic Peek still leaves the pin on its own
+      // site. Let the final click destination open as a regular tab.
+      const where = config.peek ? 'peek' : 'foreground'
+      if (!followLink(to.href, where, rect, link)) post('link', { url: to.href, where, rect })
     },
     { capture: true, signal: controller.signal },
   )
@@ -279,6 +283,7 @@ function handleLink(event: MouseEvent) {
       )
     return
   }
+  const automaticPeek = config.pinned && config.peek
   const where =
     modifiedClick(
       {
@@ -289,9 +294,9 @@ function handleLink(event: MouseEvent) {
       config,
       event.button === 1,
     ) ??
-    (config.pinned && link.target.toLowerCase() === '_blank'
+    (automaticPeek && link.target.toLowerCase() === '_blank'
       ? 'peek'
-      : config.pinned && link.hostname !== location.hostname
+      : automaticPeek && link.hostname !== location.hostname
         ? 'check'
         : location.protocol === 'arc-file:'
           ? 'foreground'
@@ -321,7 +326,7 @@ function handleLink(event: MouseEvent) {
   if (
     nativeGuest &&
     where === 'peek' &&
-    config.pinned &&
+    automaticPeek &&
     config.visible &&
     !config.little &&
     window === top &&

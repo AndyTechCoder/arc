@@ -712,7 +712,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         little,
         canSplit,
         peekPage,
-        pinned: pinned && settings.peek,
+        pinned,
+        peek: settings.peek,
         shiftPeek: settings.shiftPeek,
         visible,
       })
