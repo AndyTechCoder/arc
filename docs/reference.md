@@ -2762,3 +2762,9 @@ The [software path](../src/ui/browser/softwarePage.ts) keeps the original tab su
 [A report about competing gestures](https://github.com/crabrowser/cra/issues/2277) suggested a way to exercise this in the reconstruction. A trusted page wheel delivered 300 ms into a held Space swipe went Back even when the sidebar returned to its original Space. The previous repeat delay had expired.
 
 [Sidebar paging](../src/ui/sidebar/paging.ts) now owns the gesture through the end of the drag and its settling animation. While the [page history indicator](../src/ui/browser/historySwipe.ts) is showing, the sidebar ignores a wheel arriving over the list. [The test](../tests/e2e/historySwipe.spec.ts) sends both the discrete Mac notice and a trusted page wheel during the hold, cancels and then checks a fresh page swipe with a late sidebar delta. It simulates the phase ordering. It does not measure a physical trackpad.
+
+### 0.58.0 · Editing a Boost in Peek
+
+[The Peek report](https://github.com/crabrowser/cra/issues/2309) describes the Site Control Center showing designs for the preview. With two simulated HTTPS hosts the sidebar icon, list, selected design and disabled preview all followed the preview correctly. The check exposed a separate overlap in a 640-point window. The editor hid part of Close and all of Expand and Split.
+
+The [native palette](../src/shared/boostPanel.ts) now leaves room for the tool column if the bottom of the display moves it up. A deliberate drag can still place the palette anywhere. The in-window editor can also sit beside the controls. Where the editor fits only underneath, the Library and regular Peek reserve space for two and three buttons respectively. The horizontal clearance is a layout choice. [Site Control](../tests/e2e/siteDetails.spec.ts), [the separate palette](../tests/e2e/boostPanel.spec.ts) and [the shorter Library preview](../tests/e2e/boostLibrary.spec.ts) exercise this with real pages and locally created designs.

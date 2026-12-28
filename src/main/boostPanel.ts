@@ -40,7 +40,14 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
   let layout: BoostLayout = 'palette'
   const display = (p: BoostPosition) =>
     screen.getDisplayNearestPoint({ x: Math.round(p.right - 92), y: Math.round(p.top + 294) }).workArea
-  const start = boostFrame(screen.getDisplayMatching(host).workArea, boostPosition(host), layout)
+  const guard = (owner: Electron.Rectangle) =>
+    request.peekTools ? { owner, tools: request.peekTools } : undefined
+  const start = boostFrame(
+    screen.getDisplayMatching(host).workArea,
+    boostPosition(host),
+    layout,
+    guard(host),
+  )
   if (!start) return false
   prior?.dispose()
   let position = start.at
@@ -121,9 +128,9 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
       model = value
       if (ready) web.send('boost-panel:model', value, ack)
     }
-    function place(p: BoostPosition, work = display(p)) {
+    function place(p: BoostPosition, work = display(p), bounds = host) {
       if (!active()) return
-      const next = boostFrame(work, p, layout)
+      const next = boostFrame(work, p, layout, dragged ? undefined : guard(bounds))
       if (!next) return
       position = next.at
       panelWindow.setBounds(next.frame, false)
@@ -132,7 +139,7 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
     function follow() {
       if (!active() || owner.isDestroyed()) return
       const bounds = owner.getContentBounds()
-      if (!dragged) place(boostPosition(bounds), screen.getDisplayMatching(bounds).workArea)
+      if (!dragged) place(boostPosition(bounds), screen.getDisplayMatching(bounds).workArea, bounds)
       else place({ right: position.right + bounds.x - host.x, top: position.top + bounds.y - host.y })
       host = bounds
     }

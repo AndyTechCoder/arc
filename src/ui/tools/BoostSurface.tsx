@@ -19,7 +19,14 @@ import {
 } from '../../shared/boost'
 import type { Boost } from '../../shared/types'
 import type { SystemMasks } from '../../shared/systemSymbols'
-import type { EditorModel, EditorAction, EditorCommand, PanelInput } from '../../shared/boostPanel'
+import {
+  peekClearance,
+  peekInset,
+  type EditorModel,
+  type EditorAction,
+  type EditorCommand,
+  type PanelInput,
+} from '../../shared/boostPanel'
 import { clamp } from '../../shared/colors'
 import { IconButton } from '../common/IconButton'
 import { TextEntry } from '../common/TextEntry'
@@ -44,7 +51,7 @@ export function BoostSurface({
   menu: (saved: boolean, edited: boolean) => Promise<string | null>
   floating?: (input: PanelInput) => void
   inset?: number
-  overPeek?: boolean
+  overPeek?: 2 | 3
 }) {
   const { boost: b, fresh, canUndo, editingZap, picker } = model
   const edit = (patch: Partial<Boost>, single = true) => send({ kind: 'edit', patch, single })
@@ -53,6 +60,9 @@ export function BoostSurface({
   const undo = () => command('undo')
   const [top, setTop] = useState(Math.max(8, Math.min(215, innerHeight - 598)))
   const [right, setRight] = useState(10)
+  const moved = useRef(false)
+  const [beside, setBeside] = useState(false)
+  const below = overPeek && !beside
   const [code, widen] = useState(false)
   const [rename, renaming] = useState(false)
   const [saved, markSaved] = useState(!fresh)
@@ -70,16 +80,23 @@ export function BoostSurface({
     if (!floating) return
     floating({ kind: 'layout', layout: code ? 'code' : control ? 'advanced' : 'palette' })
   }, [code, control, floating])
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (floating) return
     function constrain() {
-      setRight((x) => clamp(x, 6, Math.max(6, innerWidth - width - 6)))
-      setTop((y) => clamp(y, 6, Math.max(6, innerHeight - height - 6)))
+      const inset = peekInset(innerWidth)
+      const side =
+        overPeek === 3 && innerWidth >= width + inset + 6 && innerHeight < height + peekClearance(3) + 6
+      setBeside(side)
+      const follow = overPeek === 3 && !moved.current
+      setRight((x) => clamp(follow ? (side ? inset : 10) : x, 6, Math.max(6, innerWidth - width - 6)))
+      setTop((y) =>
+        clamp(follow ? Math.min(215, innerHeight - 598) : y, 6, Math.max(6, innerHeight - height - 6)),
+      )
     }
     constrain()
     window.addEventListener('resize', constrain)
     return () => window.removeEventListener('resize', constrain)
-  }, [width, floating])
+  }, [width, floating, overPeek])
   useEffect(() => {
     const close = (event: Event) => {
       if (!(event.target as Element)?.closest?.('.boost-flyout,.popup-action')) open(undefined)
@@ -121,6 +138,7 @@ export function BoostSurface({
     e.currentTarget.setPointerCapture(e.pointerId)
     function move(event: globalThis.PointerEvent) {
       if (floating) return floating({ kind: 'move', x: event.screenX - sx, y: event.screenY - sy })
+      moved.current = true
       setRight(clamp(right + x - event.clientX, 6, innerWidth - width - 6))
       setTop(clamp(top + event.clientY - y, 6, Math.max(6, innerHeight - height - 6)))
     }
@@ -176,12 +194,18 @@ export function BoostSurface({
         'boost-editor' +
         (code ? ' code' : '') +
         (zapping ? ' zapping' : '') +
-        (overPeek ? ' over-peek' : '')
+        (below ? ' over-peek' : '')
       }
       style={
         floating
           ? { top: 0, right: inset, width, height }
-          : { top: overPeek ? 'max(110px,' + panelTop + ')' : panelTop, right, width, height }
+          : ({
+              '--peek-clearance': overPeek && peekClearance(overPeek) + 'px',
+              top: below ? 'max(var(--peek-clearance),' + panelTop + ')' : panelTop,
+              right,
+              width,
+              height,
+            } as CSSProperties)
       }
       role="dialog"
       aria-label="Boost Editor"
