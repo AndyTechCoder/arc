@@ -1,5 +1,7 @@
 import { readFile, rename, symlink, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { newProfile } from '../../src/shared/workspace'
 import { test, expect, type Desktop } from './browser'
 import { windowPixel } from './windowCapture'
 
@@ -285,4 +287,81 @@ test('the preview and shade travel together, including an Escape before the pict
   expect(image.height).toBeCloseTo(24, 1)
   await finish()
   await expect(portrait).toBeFocused()
+})
+
+test('image navigation crosses older download pages in the same Profile and search', async ({
+  desktop: d,
+}) => {
+  await prepare(d)
+  await save(d, 'Leaf.png')
+  await save(d, 'Leaflet.png', 320)
+  const [latest, first] = await rows(d)
+  const count = process.env.ARC_LARGE_DOWNLOADS === '1' ? 100_000 : 1500
+  const data = await d.snapshot()
+  const other = newProfile('Studio')
+  data.profiles.push(other)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  try {
+    const put = db.prepare('INSERT OR REPLACE INTO downloads VALUES(?,?,?,?)')
+    const add = (file: typeof first, index: number) => {
+      const started = latest.started - index
+      put.run(file.id, file.profileId, started, JSON.stringify({ ...file, started }))
+    }
+    db.exec('BEGIN')
+    for (let i = 1; i <= count; i++)
+      add(
+        {
+          id: 'older-' + i,
+          profileId: first.profileId,
+          name: 'Leaf Press ' + i + '.pdf',
+          imported: true,
+          source: 'https://example.test/guide',
+          state: 'completed',
+          path: '',
+          started: 0,
+          bytes: 1024,
+          size: 1024,
+        },
+        i,
+      )
+    add({ ...first, id: 'other-profile', profileId: other.id, name: 'Leaf details.png' }, 802)
+    add({ ...first, id: 'unrelated', name: 'Postcard.png' }, 862)
+    add(first, count + 1)
+    db.exec('COMMIT')
+  } finally {
+    db.close()
+  }
+  await d.launch()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await library(d)
+  await p.getByRole('button', { name: 'Downloads', exact: true }).click()
+  await p.getByLabel('Search Downloads').fill('Leaf')
+  const picture = (name: string) => p.getByRole('button', { name: name + '.png Image', exact: true })
+  const next = p.getByRole('button', { name: 'Next Image' })
+  const current = preview(d).locator('header span')
+  await picture('Leaflet').click()
+  await expect(current).toHaveText('Leaflet.png')
+  await expect(next).toBeEnabled()
+  await expect(p.locator('.archive-rows [role="listitem"]').first()).toHaveAttribute(
+    'aria-setsize',
+    '500',
+  )
+  const start = performance.now()
+  await next.click()
+  await expect(current).toHaveText('Leaf.png', { timeout: count > 1500 ? 20_000 : 7000 })
+  const elapsed = Math.round(performance.now() - start)
+  if (count > 1500) console.log('Next Image across', count, 'documents in', elapsed, 'ms')
+  await expect(next).toBeDisabled()
+  await p.keyboard.press('ArrowLeft')
+  await expect(current).toHaveText('Leaflet.png')
+  await p.keyboard.press('ArrowRight')
+  await expect(current).toHaveText('Leaf.png')
+  await p.keyboard.press('Escape')
+  await expect(picture('Leaf')).toBeFocused()
+  await expect(picture('Leaf')).toBeInViewport()
+  await expect(p.getByLabel('Search Downloads')).toHaveValue('Leaf')
+  expect(await p.locator('.download-row').count()).toBeLessThan(60)
 })

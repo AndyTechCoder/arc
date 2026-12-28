@@ -346,6 +346,40 @@ test('download pages retain ties and only match the desired Profiles even as row
     db.downloadPage({ profiles, query: 'étude 12.pdf', before: miss.next }).items[0].id,
     rows[12].id,
   )
+
+  const image = (index: number) => {
+    const { imported, ...row } = rows[index]
+    return { ...row, name: 'Étude.png', path: '/sample/' + index + '.png' }
+  }
+  db.saveDownload(image(13)) // Another Profile.
+  db.saveDownload({ ...image(12), name: 'Other.png' })
+  db.saveDownload({ ...image(10), state: 'interrupted' })
+  db.saveDownload({ ...image(8), imported: true })
+  db.saveDownload(image(6))
+  db.saveDownload(image(4))
+  const search = { profiles, firstImage: true, query: 'ÉTUDE' }
+  // Non-images do not consume the 768-row scan. The mixed-case
+  // extension remains eligible after an in-place rename.
+  db.saveDownload({ ...image(6), path: '/sample/6.JpEg' })
+  const first = db.downloadPage(search)
+  assert.deepEqual(
+    first.items.map((row) => row.id),
+    [rows[6].id],
+  )
+  db.forgetDownload(rows[6].id)
+  const next = db.downloadPage({ ...search, before: first.next })
+  assert.deepEqual(
+    next.items.map((row) => row.id),
+    [rows[4].id],
+  )
+  assert.deepEqual(db.downloadPage({ ...search, before: next.next }), { items: [] })
+  for (let i = 20; i < 1600; i += 2) db.saveDownload({ ...image(i), name: 'Other.png' })
+  const scan = db.downloadPage(search)
+  assert.deepEqual(scan.items, [])
+  assert.ok(scan.next)
+  assert.deepEqual(db.downloadPage({ ...search, before: scan.next }).items, [image(4)])
+  db.saveDownload({ ...image(4), path: '/sample/moved.txt' })
+  assert.deepEqual(db.downloadPage({ ...search, before: scan.next }), { items: [] })
 })
 
 test('Profile observers see committed settings in order without seeing rejected edits or other data', async () => {

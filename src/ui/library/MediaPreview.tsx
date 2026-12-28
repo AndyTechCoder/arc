@@ -73,10 +73,12 @@ export function useMediaPreview<T extends Item | Download>(
   all: T[],
   menu: (item: T) => void,
   action: (item: T, op: 'viewer' | 'drag') => void,
+  moreFor?: string,
 ) {
   const mac = useUI((s) => s.platform === 'darwin')
   const [selected, select] = useState<string>()
   const [decoded, decode] = useState<string>()
+  const [pending, queue] = useState<string>()
   const origin = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const closing = useRef(false)
@@ -88,12 +90,26 @@ export function useMediaPreview<T extends Item | Download>(
       : all
   const index = picked ? items.indexOf(picked) : -1
   const open = !!picked
+  const next = picked && items[index + 1]
+  const last = next ? undefined : picked
+  const canLoad = !!last && moreFor === last.id
   function move(delta: number) {
-    if (!closing.current) select(items[index + delta]?.id ?? selected)
+    if (closing.current) return
+    const to = items[index + delta]
+    if (to) select(to.id)
+    else if (delta > 0 && canLoad) queue(selected)
   }
+  // An older image may be separated from this one by several pages.
+  // Never apply that navigation to a different picture or a closed preview.
+  useLayoutEffect(() => {
+    if (!pending) return
+    if (selected === pending && next && !closing.current) select(next.id)
+    if (pending !== selected || !canLoad) queue(undefined)
+  }, [selected, pending, next, canLoad])
   function close() {
     if (closing.current || !panel.current) return
     closing.current = true
+    queue(undefined)
     panel.current.querySelector('video')?.pause()
     stopEffect.current = animateMedia(panel.current, origin.current, true, () => select(undefined))
   }
@@ -160,7 +176,12 @@ export function useMediaPreview<T extends Item | Download>(
           <IconButton label="Previous Image" disabled={index <= 0} onClick={() => move(-1)}>
             <ChevronLeft size={16} />
           </IconButton>
-          <IconButton label="Next Image" disabled={index === items.length - 1} onClick={() => move(1)}>
+          <IconButton
+            label="Next Image"
+            disabled={!next && !canLoad}
+            aria-busy={!!pending}
+            onClick={() => move(1)}
+          >
             <ChevronRight size={16} />
           </IconButton>
           <span className="truncate">{picked.name}</span>
@@ -230,5 +251,5 @@ export function useMediaPreview<T extends Item | Download>(
       </article>
     </div>
   )
-  return { selected, select, origin, preview }
+  return { selected, select, origin, preview, last, seeking: canLoad && pending === selected }
 }

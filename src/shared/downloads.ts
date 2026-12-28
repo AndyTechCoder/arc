@@ -12,6 +12,7 @@ export interface DownloadQuery {
   profiles: string[]
   query: string
   before?: DownloadCursor
+  firstImage?: boolean
 }
 export interface DownloadPage {
   items: Download[]

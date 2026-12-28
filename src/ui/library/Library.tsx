@@ -234,13 +234,15 @@ function DownloadList({ query, choices }: Filter) {
     return [...recent, ...older.filter((d) => !seen.has(d.id) && downloadMatches(d, query))]
   }, [s.downloads, choices, query, older])
   const images = useMemo(() => items.filter(imageDownload), [items])
-  const { selected, select, preview, origin } = useMediaPreview(
+  const [moreFor, found] = useState<string>()
+  const { selected, select, preview, origin, last, seeking } = useMediaPreview(
     images,
     (item) => void request('downloadMenu', item.id).catch(notifyError),
     ({ id, profileId }, op) => {
       if (op === 'drag') void request('download', { id, op }).catch(notifyError)
       else void request('previewDownload', { id, profileId, open: true }).catch(notifyError)
     },
+    moreFor,
   )
   useEffect(
     () =>
@@ -258,38 +260,88 @@ function DownloadList({ query, choices }: Filter) {
       }),
     [],
   )
+  // Only inspect metadata for the next image in this Profile. Never
+  // open a file or append intervening pages just to enable the button.
+  useEffect(() => {
+    if (!last || !before || failed) {
+      found(undefined)
+      return
+    }
+    let disposed = false
+    async function check(cursor: DownloadCursor, current: Download) {
+      for (;;) {
+        const page = await request('downloadPage', {
+          profiles: [current.profileId],
+          query,
+          firstImage: true,
+          before: { id: cursor.id, started: cursor.started },
+        })
+        if (disposed) return
+        const hit = page.items[0]
+        if (hit && !removed.current.has(hit.id)) return found(current.id)
+        if (!page.next) return found(undefined)
+        cursor = page.next
+      }
+    }
+    void check(before, last).catch(() => {
+      if (!disposed) found(undefined)
+    })
+    return () => {
+      disposed = true
+    }
+  }, [before, query, last, failed, older])
+
   const empty = !items.length
+  const seekProfile = seeking ? last?.profileId : undefined
   useEffect(() => {
     const holder = edge.current
     if (!holder || end || failed) return
     let disposed = false
+    async function load() {
+      let cursor = before
+      const rows: Download[] = []
+      do {
+        const { items: batch, next } = await request('downloadPage', {
+          profiles: choices,
+          query,
+          before: cursor ? { id: cursor.id, started: cursor.started } : undefined,
+        })
+        if (disposed) return
+        rows.push(...batch)
+        cursor = next
+        // Load one page for a scroll. For an explicit Next Image,
+        // render once after reaching the requested picture.
+        if (
+          !seekProfile ||
+          batch.some(
+            (d) => d.profileId === seekProfile && !removed.current.has(d.id) && imageDownload(d),
+          )
+        )
+          break
+      } while (cursor)
+      advance(cursor ?? null)
+      append((list) => list.concat(rows.filter((d) => !removed.current.has(d.id))))
+    }
+    const start = () =>
+      void load().catch(() => {
+        if (!disposed) fail(true)
+      })
     const observer = new IntersectionObserver(
       (events) => {
         // Chromium can deliver both sides of a crossing together.
         if (!events.at(-1)?.isIntersecting || disposed) return
         observer.disconnect()
-        void request('downloadPage', {
-          profiles: choices,
-          query,
-          before: before && { id: before.id, started: before.started },
-        })
-          .then(({ items: batch, next }) => {
-            if (disposed) return
-            advance(next ?? null)
-            append((list) => list.concat(batch.filter((d) => !removed.current.has(d.id))))
-          })
-          .catch(() => {
-            if (!disposed) fail(true)
-          })
+        start()
       },
       { root: holder.closest('.library-scroll'), rootMargin: '500px' },
     )
-    observer.observe(holder)
+    if (seekProfile) start()
+    else observer.observe(holder)
     return () => {
       disposed = true
       observer.disconnect()
     }
-  }, [before, query, choices, end, failed, empty])
+  }, [before, query, choices, end, failed, empty, seekProfile])
   const more = !end && (
     <div ref={edge} className="downloads-more">
       {failed ? (
