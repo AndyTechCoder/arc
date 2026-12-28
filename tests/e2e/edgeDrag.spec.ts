@@ -95,9 +95,49 @@ test('holding a lifted tab over a Space icon commits the Space in 150 ms, while 
   await hover()
   await p.clock.fastForward(149)
   await expect(personal).toHaveAttribute('aria-pressed', 'true')
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const lifted = await p.locator('.drag-preview').boundingBox()
+  await work.evaluate((button) => {
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute('aria-pressed') !== 'true') return
+      observer.disconnect()
+      for (const a of document.getAnimations()) {
+        if (a.id === 'space-departure' || a.id === 'space-arrival') a.pause()
+      }
+    })
+    observer.observe(button, { attributes: true })
+  })
   await p.clock.fastForward(1)
   await expect(work).toHaveAttribute('aria-pressed', 'true')
   await p.clock.resume()
+  const list = p.locator('.space-page.outgoing > .space-list')
+  await expect(list).toHaveAttribute('data-arriving', '')
+  const sample = await list.evaluate((node) => {
+    const departure = document.querySelector('.space-departure')!
+    const slide = node.getAnimations().find((a) => a.id === 'space-arrival')!
+    const exit = departure.getAnimations().find((a) => a.id === 'space-departure')!
+    const x = (n: Element) => new DOMMatrixReadOnly(getComputedStyle(n).transform).m41
+    return [1, 3, 6, 9, 12, 15, 0, 3].map((frame) => {
+      slide.currentTime = exit.currentTime = (frame * 1000) / 60
+      return [x(node), x(departure)]
+    })
+  })
+  const width = sample[6][0]
+  expect(width).toBeGreaterThan(200)
+  for (const [index, fraction] of [0.9, 0.55, 0.19, 0.057, 0.016, 0.004].entries()) {
+    const [into, out] = sample[index]
+    expect(Math.abs(into / width - fraction)).toBeLessThan(0.012)
+    expect(into - out).toBeCloseTo(width, 2)
+  }
+  await expect(p.locator('.space-departure').locator('..')).toHaveAttribute('inert', '')
+  expect(await p.locator('.drag-preview').boundingBox()).toEqual(lifted)
+  await d.snap(info.outputPath('space-icon-arrival.png'))
+  await list.evaluate(() => {
+    for (const a of document.getAnimations()) {
+      if (a.id === 'space-departure' || a.id === 'space-arrival') a.play()
+    }
+  })
+  await expect(p.locator('.space-departure')).toHaveCount(0)
   await d.snap(info.outputPath('space-icon-hold.png'))
   await expect(p.locator('.drag-preview')).toBeVisible()
   await p.keyboard.press('Escape')
