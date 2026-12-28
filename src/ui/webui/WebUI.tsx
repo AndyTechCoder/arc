@@ -7,6 +7,52 @@ import { get, pageAddress, useUI } from '../store'
 import { maxInternalSearch, webSearch } from '../../shared/webUI'
 import { openWebUI } from '../browser/navigation'
 
+// The text in the field may still be marked by an input method. Only
+// a finished search belongs in results and in this window's Back stack.
+function useToolbarSearch(
+  page: Page,
+  address: string,
+  reload: number | undefined,
+  query: string,
+  publish: (term: string) => void,
+) {
+  const [draft, setDraft] = useState<string>()
+  const pending = useRef<number>(0)
+  const sent = useRef<string>(undefined)
+  function stop() {
+    clearTimeout(pending.current)
+    pending.current = 0
+  }
+  useLayoutEffect(() => {
+    // Preserve the typed spaces and caret when our own request commits.
+    // Back, Forward and other navigation replace the field immediately.
+    if (sent.current !== query) setDraft(undefined)
+    sent.current = undefined
+    return stop
+  }, [page.id, address, reload, query])
+  function submit(raw: string) {
+    stop()
+    const term = raw.replace(/\s+/g, ' ').replace(/^ /, '')
+    if (query === term) return
+    sent.current = term
+    publish(term)
+  }
+  function edit(raw: string, marked = false) {
+    stop()
+    setDraft(raw)
+    if (marked) return
+    if (!raw) return submit('')
+    // ArcCore 1.178.2's common search field counts UTF-16 code units.
+    const ms = [500, 400, 300, 200][Math.min(3, raw.length - 1)]
+    pending.current = window.setTimeout(() => submit(raw), ms)
+  }
+  function discard() {
+    stop()
+    setDraft(undefined)
+  }
+  return { value: draft ?? query, edit, stop, submit, discard }
+}
+
 export function useWebUI(
   page: Page,
   breakpoint: number,
@@ -27,12 +73,14 @@ export function useWebUI(
     if (!routeSearch) setLocal(value)
     else if (query !== value) openWebUI(page, routeSearch(value), true)
   }
+  const field = useToolbarSearch(page, address, reload, query, setQuery)
   const [expanded, expand] = useState(false)
   const [pendingFocus, focus] = useState(false)
   const [drawer, show] = useState(false)
   const [narrow, collapse] = useState(false)
   const search = !!query.trim()
   function collapseSearch() {
+    field.discard()
     focus(false)
     expand(false)
     show(false)
@@ -110,7 +158,7 @@ export function useWebUI(
     root,
     input,
     query,
-    setQuery,
+    field,
     expanded,
     expand,
     drawer,
@@ -155,7 +203,7 @@ export function WebHeader({
   raised = false,
   children,
 }: Frame & { raised?: boolean; children?: ReactNode }) {
-  const { narrow, expanded, drawer, show, search, reset, focusSearch, input, query, setQuery } = frame
+  const { narrow, expanded, drawer, show, search, reset, focusSearch, input, field } = frame
   const label = 'Search ' + title.toLowerCase()
   const exitButton = title === 'Settings' && narrow && expanded
   return (
@@ -203,23 +251,39 @@ export function WebHeader({
             ref={input}
             spellCheck={false}
             autoComplete="off"
-            value={query}
+            value={field.value}
             maxLength={frame.maxLength}
-            onChange={(e) => setQuery(e.target.value)}
+            onBlur={(e) => {
+              if (!e.currentTarget.value) frame.expand(false)
+            }}
+            onCompositionStart={field.stop}
+            onCompositionEnd={(e) => field.edit(e.currentTarget.value)}
+            onChange={(e) =>
+              field.edit(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)
+            }
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) {
+                e.stopPropagation()
+                return
+              }
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                e.stopPropagation()
+                field.submit(e.currentTarget.value)
+              } else if (e.key === 'Escape') {
                 e.preventDefault()
                 e.stopPropagation()
                 reset()
+                e.currentTarget.blur()
               }
             }}
           />
-          {query && (
+          {field.value && (
             <button
               className="ws-round"
               aria-label="Clear search"
               onClick={() => {
-                setQuery('')
+                field.edit('')
                 input.current?.focus()
               }}
             >

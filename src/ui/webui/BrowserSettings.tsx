@@ -234,6 +234,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
       data-route={origin ? 'content/siteDetails' : route}
       data-compact={narrow}
       onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
         if (e.key === 'Escape' && (drawer || expanded || query)) {
           e.preventDefault()
           e.stopPropagation()
@@ -280,6 +281,7 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                           value={sites}
                           onChange={(e) => filterSites(e.target.value)}
                           onKeyDown={(e) => {
+                            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
                             if (e.key === 'Escape' && sites) {
                               e.preventDefault()
                               e.stopPropagation()

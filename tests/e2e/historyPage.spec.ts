@@ -286,6 +286,7 @@ test('Settings searches restore the right results from Back and clear on a new b
   await p.keyboard.press(mod + '+f')
   await field.fill('zoom')
   await expect(field).toHaveValue('zoom')
+  await expect(web.locator('main')).toContainText('Search results')
   await back.click()
   await expect(web).toHaveAttribute('data-route', 'security')
   await expect(field).toHaveValue('')
