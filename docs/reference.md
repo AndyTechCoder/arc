@@ -3060,6 +3060,15 @@ Recent Tabs, folder previews, Memory Saver, automatic archiving and the tab sele
 
 For common prefixes a tab’s saved name and live title can be the same. Their [ranking](../src/shared/ranking.ts) reuses the comparison. A small mask checks for required letters or digits before trying all the fields. Punctuation, spacing and non-Latin characters still go through the ordinary matcher. History results can arrive after the initial selection. The Command Bar keeps the leading tabs and matching URLs for that query and revision, including duplicate URLs below the visible cutoff. A different saved pick, active tab, pane limit, recent order, switch weight or title-grouped visit can require ranking again. The cache belongs to the open bar.
 
+The [Mac comparison](https://github.com/AndyTechCoder/arc/actions/runs/52260505204) used one Intel macOS 15 runner for both builds. It ran the [same test](../tests/e2e/largeSidebar.spec.ts) three times per build on a synthetic 30,000-tab workspace. Each number below is the median of six warm selections after three initial clicks. The first interval runs from pointer-down capture through mouse-down. The second includes the wait for two animation frames.
+
+| Build                                                                                                         | Handler in ms  | Through two frames in ms |
+| ------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------ |
+| [0.62.0](https://github.com/AndyTechCoder/arc/commit/d3f502b5696310dee83e3a9a9815237c24794dad)                | 97.5, 89, 67.5 | 147, 130.5, 100          |
+| [Visit tracking change](https://github.com/AndyTechCoder/arc/commit/eee2db892cc5ec0422bb2f35ecbb769ed6f00d93) | 28.5, 24.5, 22 | 75, 58, 61.5             |
+
+The comparison measures local interaction with already-open pages. The reference build ran first. Runner load and warm caches can affect the timings. All three two-window and relaunch checks preserved the selected tabs and recorded visit.
+
 ### 0.63.0 · Split Views in extensions
 
 An extension sees one live tab per pane. The panes share a numeric `splitViewId` for the lifetime of the split in that window. An independent page reports `chrome.tabs.SPLIT_VIEW_ID_NONE` (−1). The browser refreshes the group before delivering `tabs.onUpdated` and filters `tabs.query` within the caller's Profile. A tab's `lastAccessed` time changes when it becomes active in its window. Reading it or muting a background page leaves it alone.
@@ -3075,3 +3084,9 @@ The [Chromium 156 tab schema](https://github.com/chromium/chromium/blob/156.0.80
 ### 0.63.0 · Website appearance and sidebar ink
 
 [Arc's swatch observations](https://github.com/crabrowser/cra/issues/2363) distinguish the app-wide Appearance menu from the chosen Space color. A [comparison report](https://github.com/crabrowser/cra/issues/2979) describes the effect on websites. The [live page test](../tests/e2e/themeTexture.spec.ts) listens for changes to `prefers-color-scheme` through a pastel swatch in Dark and a dark swatch in Light. Only changing Appearance should signal the page. Automatic returns to the system preference.
+
+### 0.63.0 · Boost button lettering and color
+
+[Recordings 26, 27 and 29](https://github.com/crabrowser/cra/issues/2320) show the old and new captions together partway through a Size or Case change. Projecting each frame's side fill onto the line between the settled colors for nine transitions gave about 202 ms for an ease-out fit. The editor uses 200 ms. Each face includes its lettering and fill so the dissolve stays bright. A rapid click can change the destination while it runs. The current value is readable immediately, including with Reduce Motion.
+
+A vertical fit along both sides of the 150% button under the pointer estimates RGB (198, 32, 38) at the top and (192, 11, 16) at the bottom. The [desktop test](../tests/e2e/boostTint.spec.ts) samples the painted surface, checks both layers at 100 ms and exercises a new click during the fade. Idle 150% is extrapolated from the other idle and hovered states. Compression limits precision. On the white type card the second tile reads about 242 on hover and 216 when selected, corresponding to 5% and 15% black.
