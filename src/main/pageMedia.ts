@@ -7,7 +7,7 @@ import {
   type WebContents,
 } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
-import { mediaDocuments } from '../shared/mediaDocuments'
+import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { documentViewport } from '../shared/pageViewport'
 import type { Box } from '../shared/capture'
 import { send, type WindowContext } from './windows'
@@ -292,7 +292,7 @@ const operations = new WeakMap<WebContents, Promise<boolean>>()
 // video belongs to its user, so tab return only exits an automatic one.
 async function videoAction(
   request: typeof requestVideo,
-  documents: typeof mediaDocuments,
+  documents: typeof sameOriginDocuments,
   action: PictureAction,
   url: string,
   windowSwitch: boolean,
@@ -378,7 +378,7 @@ export function picture(
   const url = guest.getURL()
   async function run(op: PictureAction) {
     if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
-    const code = `(${videoAction.toString()})(${requestVideo.toString()},${mediaDocuments.toString()},...${JSON.stringify([op, url, !!covered])})`
+    const code = `(${videoAction.toString()})(${requestVideo.toString()},${sameOriginDocuments.toString()},...${JSON.stringify([op, url, !!covered])})`
     return (
       (await guest.executeJavaScriptInIsolatedWorld(
         218,

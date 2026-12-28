@@ -1,7 +1,7 @@
-// Also serialized into the isolated world that owns automatic PiP. Traverse
-// the same document tree for player controls and for tab switches. Chromium
-// returns null for frames the top document cannot access.
-export function mediaDocuments(root = document) {
+// Also serialized into isolated worlds for media controls and the close
+// check. Keep traversal bounded. Chromium returns null for a document
+// that the top frame cannot access.
+export function sameOriginDocuments(root = document) {
   const documents = [root]
   for (const owner of documents) {
     for (const frame of owner.querySelectorAll<HTMLIFrameElement>('iframe,frame')) {

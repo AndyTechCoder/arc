@@ -100,3 +100,46 @@ test('repeated navigation and closing a page leave no accumulated document obser
   await d.guestKey('W', [primary])
   await expect.poll(records).toEqual([])
 })
+
+test('a draft in a replacement frame outlives Memory Saver and Auto-Archive while a clean tab expires', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  await main.clock.install({ time: Date.now() })
+  await main.reload()
+  await expect(main.locator('.side-row.current')).toHaveCount(1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = (await d.snapshot()).spaces[0].activeId!
+  expect(
+    await d.guest(`new Promise(resolve=>{
+    const f=document.createElement('iframe')
+    f.srcdoc='<body>Loading</body>'
+    f.onload=()=>{
+      f.onload=()=>{
+        window.draft=f.contentDocument.querySelector('textarea')
+        draft.focus()
+        resolve(f.contentDocument.execCommand('insertText',false,'I kept writing.'))
+      }
+      f.srcdoc='<body><textarea></textarea>'
+    }
+    document.body.append(f)
+  })`),
+  ).toBe(true)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  const pages = main.locator('webview')
+  await expect(pages).toHaveCount(3)
+  await main.clock.fastForward(31 * 60000)
+  await expect(pages).toHaveCount(2)
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(3)
+  await main.clock.fastForward(12 * 3600000)
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(2)
+  expect((await d.snapshot()).spaces[0].today).toContain(id)
+  await main.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('draft.value')).toBe('I kept writing.')
+})

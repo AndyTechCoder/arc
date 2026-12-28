@@ -9,6 +9,7 @@ import { cancelSheet, sheetActive } from './sheets'
 import { localFile } from '../shared/localFile'
 import { documentURL, webURL } from '../shared/urls'
 import { send, type WindowContext } from './windows'
+import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { tabsForPages } from '../shared/pageRetention'
 
 type Document = {
@@ -65,13 +66,31 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     if (input.type === 'mouseDown') entry.interactive = true
   })
   guest.on('before-input-event', (_, input) => {
-    if (input.type === 'keyDown') entry.interactive = true
+    if (input.type !== 'keyDown') return
+    entry.interactive = true
+    if (entry.edited) return
+    // A cross-origin or opaque child has no preload and cannot report a
+    // trusted input to the top document. Keep the tab on a possible edit
+    // in that frame. Do not retain the keystroke or inspect its contents.
+    const possibleEdit =
+      input.isComposing ||
+      (input.meta || (input.control && !input.alt)
+        ? input.code === 'KeyV' || input.code === 'KeyX'
+        : input.key?.length === 1 ||
+          input.code === 'Backspace' ||
+          input.code === 'Delete' ||
+          input.code === 'Enter' ||
+          input.code === 'NumpadEnter')
+    if (!possibleEdit) return
+    const focused = guest.focusedFrame
+    if (!focused || focused === guest.mainFrame || focused.detached) return
+    const origin = focused.origin
+    if (!origin || origin === 'null' || origin !== guest.mainFrame.origin) resumeEdit(guest)
   })
   guest.ipc.on('arc:edited', (event) => {
     if (event.senderFrame === guest.mainFrame) {
       entry.interactive = true
-      entry.edited = true
-      void resumeBackgroundPage(guest)
+      resumeEdit(guest)
     }
   })
   // For real navigations Chromium runs the site's own handlers. Electron's
@@ -107,14 +126,21 @@ export function activeEdits(context: WindowContext) {
 }
 
 // Removing an Electron webview destroys it without consulting the page.
-// Ask the top document in an isolated world before mutating the workspace.
-// No return text, page content, or form value crosses this boundary.
-function wantsToStay() {
+// Ask the activated documents in an isolated world before mutating the
+// workspace. No return text, page content or form value crosses this boundary.
+function wantsToStay(owners: typeof sameOriginDocuments) {
   if (!navigator.userActivation.hasBeenActive) return false
-  const event = document.createEvent('BeforeUnloadEvent')
-  event.initEvent('beforeunload', false, true)
-  window.dispatchEvent(event)
-  return event.defaultPrevented || Boolean(event.returnValue)
+  for (const owner of owners()) {
+    const view = owner.defaultView
+    // A previous handler can remove or navigate a frame. Only consult
+    // the same document and never dispatch a veto to a new page.
+    if (!view || view.document !== owner || !view.navigator.userActivation.hasBeenActive) continue
+    const event = owner.createEvent('BeforeUnloadEvent')
+    event.initEvent('beforeunload', false, true)
+    view.dispatchEvent(event)
+    if (event.defaultPrevented || Boolean(event.returnValue)) return true
+  }
+  return false
 }
 
 async function inspect(entry: Document) {
@@ -130,7 +156,9 @@ async function inspect(entry: Document) {
     return await Promise.race([
       Promise.resolve(resumeBackgroundPage(guest)).then(() =>
         guest
-          .executeJavaScriptInIsolatedWorld(218, [{ code: '(' + wantsToStay.toString() + ')()' }])
+          .executeJavaScriptInIsolatedWorld(218, [
+            { code: '(' + wantsToStay.toString() + ')(' + sameOriginDocuments.toString() + ')' },
+          ])
           .then((value) => value === true),
       ),
       new Promise<null>((resolve) => {
