@@ -53,13 +53,82 @@ function detect() {
     ? (languageCode(top.lang) ?? '')
     : ''
 }
+let stopDetection: (() => void) | undefined
 function identify() {
+  stopDetection?.()
   active?.restore()
   active = undefined
   key = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
-  sendGuestMessage('language', { code: detect(), document: key })
+  let code: string | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  let samples = 0
+  // Many sites deliver an empty app shell, then add the article and
+  // language declaration separately. Report changes under the original
+  // document key. Don't keep rescanning a feed or a short page forever.
+  const text = new MutationObserver(() => schedule(false))
+  const metadata = new MutationObserver((changes) => {
+    if (
+      changes.some(
+        (c) =>
+          c.target === document.documentElement ||
+          (c.target as Element).localName === 'meta' ||
+          [...c.addedNodes, ...c.removedNodes].some((n) => (n as Element).localName === 'meta'),
+      )
+    )
+      schedule(true)
+  })
+  const root = document.documentElement
+  if (root) metadata.observe(root, { attributeFilter: ['lang', 'translate'], childList: true })
+  let head: HTMLHeadElement | null = null
+  function report() {
+    timer = undefined
+    if (head !== document.head) {
+      head = document.head
+      if (head)
+        metadata.observe(head, {
+          subtree: true,
+          childList: true,
+          attributeFilter: ['content', 'name', 'http-equiv'],
+        })
+    }
+    const next = detect()
+    if (code !== next) {
+      code = next
+      sendGuestMessage('language', { code, document: key })
+    }
+    text.disconnect()
+    if (next || ++samples >= 8 || !document.body || !root?.translate) {
+      clearTimeout(expiry)
+      expiry = undefined
+      return
+    }
+    expiry ??= setTimeout(() => {
+      samples = 8
+      text.disconnect()
+    }, 30_000)
+    text.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['hidden', 'aria-hidden', 'translate'],
+    })
+  }
+  function schedule(declared: boolean) {
+    if (declared) clearTimeout(timer)
+    if (declared || timer === undefined) timer = setTimeout(report, declared ? 50 : 270)
+  }
+  stopDetection = () => {
+    metadata.disconnect()
+    text.disconnect()
+    clearTimeout(timer)
+    clearTimeout(expiry)
+    stopDetection = undefined
+  }
+  report()
 }
 document.addEventListener('DOMContentLoaded', identify, { once: true })
+window.addEventListener('pagehide', () => stopDetection?.())
 window.addEventListener('pageshow', (e) => {
   if (e.persisted) identify()
 })
@@ -202,6 +271,8 @@ ipcRenderer.on('translation', (_, task: TranslationTask) => {
     if (active?.job === task.job) active.accept(task.results)
     return
   }
+  // Use Original, Cancel and failures stick for this document.
+  stopDetection?.()
   active?.restore()
   active = task.op === 'begin' && document.body ? translateDocument(task.job) : undefined
 })
