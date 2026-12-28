@@ -5,6 +5,7 @@ import { keyFor, shortcutText } from '../../shared/commands'
 import { displayColor, toneColor } from '../../shared/gamut'
 import { primaryPalette } from '../../shared/colors'
 import { documentURL, webURL } from '../../shared/urls'
+import { webUIEntry } from '../../shared/webUI'
 import { permitsQuote } from '../../shared/quotes'
 import { localFile } from '../../shared/localFile'
 import type { Space } from '../../shared/types'
@@ -90,9 +91,12 @@ function LittleAddress() {
   const url = page && webURL(page.url)
   const insecure = url?.protocol === 'http:' && status?.hasDocument
   const local = page && localFile(page.url)
+  const internal = page && !url && webUIEntry(page.url)
   const label = url
     ? url.hostname.replace(/^www\./i, '')
-    : (local?.title ?? page?.title ?? 'Search or Enter URL…')
+    : internal
+      ? new URL(internal.url).hostname
+      : (local?.title ?? page?.title ?? 'Search or Enter URL…')
   const quote = page && status?.highlight && s.data.settings.sharedQuotes && permitsQuote(page.url)
   return (
     <div
@@ -153,7 +157,7 @@ function LittleAddress() {
           </svg>
         </IconButton>
       )}
-      {page && documentURL(page.url) && (
+      {page && (internal || documentURL(page.url)) && (
         <IconButton label="Copy URL" action="copy" onClick={() => void copyPages([page])}>
           <svg
             viewBox="0 0 16 16"

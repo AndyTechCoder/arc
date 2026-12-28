@@ -1,5 +1,6 @@
 import { screen, systemPreferences, type Point } from 'electron'
 import { expandedLittleFrame, littleFrame, littleOrigin, littleSearchFrame } from '../shared/littleFrame'
+import { webUIEntry } from '../shared/webUI'
 import { appKit } from './appKit'
 import { browserFullScreen } from './fullscreen'
 import { deferLittleSize, preferredLittleSize } from './littleSize'
@@ -26,8 +27,12 @@ export function observeLittle(ctx: WindowContext) {
       const origin = win.getBounds()
       const area = screen.getDisplayMatching(origin).workArea
       const destination = expandedLittleFrame(area, origin, preferredLittleSize(ctx.library))
+      // Opening History from the search card replaces the frame in a
+      // single step. Lay out the built-in page at its final width so its
+      // header never crosses the compact breakpoint during a resize.
       const animate =
         process.platform === 'darwin' &&
+        !webUIEntry(ctx.state.little.url) &&
         ctx.store.data.settings.animations &&
         !systemPreferences.getAnimationSettings().prefersReducedMotion
       // An automatic transition, including a screen-clipped one, must
