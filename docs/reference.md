@@ -1035,6 +1035,8 @@ When a Space has more than 128 visible entries, the sidebar lays out the full sc
 
 Run `ARC_BENCHMARK_TABS=20000 npm run test:e2e -- largeSidebar.spec.ts --grep 'large switch benchmark'` on a desktop for a repeatable check. This opens a generated sidebar, selects nine rows and checks Chromium's location on each visit. It also chooses a row near the other end through the Command Bar and restarts. On this Linux host the last six synchronous click handlers took a median 28.5 ms at 20,000 tabs and 39.5 ms at 30,000. The separate two-frame measurement includes scheduling. Neither measures page load time. The test only asserts behavior and a bound on the number of rendered rows.
 
+Set `ARC_BENCHMARK_PROFILE=1` alongside `ARC_BENCHMARK_TABS` to collect Chromium CPU profiles for the six warm clicks and a series of Command Bar edits. The test writes `switch.cpuprofile` and `type.cpuprofile` in its Playwright output directory. This uses the generated workspace and local test server. Sampling adds overhead, so compare times with the same options on the same host.
+
 Arc’s docked Mac controls were centered near (20, 24), (43, 24) and (66, 24) in the reference. At rest the dark sidebar showed approximately RGB (107, 107, 104) over (50, 50, 50). The floating controls move in with the panel. The recreation keeps the native AppKit controls for the docked state and sets their position after a visibility change. The tint and hover region are estimates.
 
 The Arc Easel importer keeps text ranges as UTF-16 offsets. The editor, published HTML and portable JSON share a run layout for overlapping emphasis, links, lists and headings. A desktop test edits and reimports a board, follows a link and checks both copies after restart.

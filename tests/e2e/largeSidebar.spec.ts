@@ -161,8 +161,19 @@ if (process.env.ARC_BENCHMARK_TABS)
     await expect(p.locator('.sidebar-row-gap').first()).toBeAttached()
     console.log(n, 'tabs visible after', Math.round(performance.now() - start), 'ms')
     expect(await p.locator('.side-row').count()).toBeLessThan(110)
+    const profiler = process.env.ARC_BENCHMARK_PROFILE ? await p.context().newCDPSession(p) : undefined
+    if (profiler) {
+      await profiler.send('Profiler.enable')
+      await profiler.send('Profiler.setSamplingInterval', { interval: 500 })
+    }
+    const finish = async (label: string) => {
+      if (!profiler) return
+      const { profile } = await profiler.send('Profiler.stop')
+      await writeFile(test.info().outputPath(label + '.cpuprofile'), JSON.stringify(profile))
+    }
     const series: number[][] = []
     for (const i of [1, 3, 7, 3, 1, 7, 3, 1, 7]) {
+      if (series.length === 3) await profiler?.send('Profiler.start')
       const row = p.locator('.side-row[data-item="' + ids[i] + '"]')
       const times = await row.evaluate(async (el: HTMLElement) => {
         const start = performance.now()
@@ -176,6 +187,7 @@ if (process.env.ARC_BENCHMARK_TABS)
       expect(await d.guest('location.href')).toBe(d.url + 'page/' + i)
       series.push(times.map(Math.round))
     }
+    await finish('switch')
     console.table(
       series.map(([handler, twoFrames], i) => ({ phase: i < 3 ? 'first' : 'warm', handler, twoFrames })),
     )
@@ -184,10 +196,23 @@ if (process.env.ARC_BENCHMARK_TABS)
       .map((row) => row[0])
       .sort((a, b) => a - b)
     console.log('Warm handler median', (warm[2] + warm[3]) / 2, 'ms')
+    await profiler?.send('Profiler.start')
     await p.keyboard.press(mod + '+t')
     const field = p.locator('.command input')
+    if (profiler) {
+      for (const q of ['P', 'Po', 'Post', 'Postc', 'Postcard', 'Postcard 2', 'Postcard 29']) {
+        const begin = performance.now()
+        await field.fill(q)
+        await p.evaluate(
+          () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
+        )
+        console.log('query', q, 'ms', Math.round(performance.now() - begin))
+      }
+    }
     await field.fill('Postcard ' + (n - 2))
     await expect(p.locator('.result.selected')).toContainText('Postcard ' + (n - 2))
+    await finish('type')
+    await profiler?.detach()
     await field.press('Enter')
     await expect(p.locator('.side-row.current')).toHaveAttribute('data-item', ids[n - 2])
     await expect(p.locator('.side-row.current')).toBeInViewport()
