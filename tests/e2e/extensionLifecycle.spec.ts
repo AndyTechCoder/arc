@@ -160,3 +160,68 @@ test('a disabled worker stays asleep and a developer reload gets one update with
   expect(initial.unload).toBeLessThanOrEqual(10)
   expect(initial.load).toBeLessThanOrEqual(10)
 })
+
+test('extension preferences and enabled scripts survive relaunch and a disabled launch', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0]
+  const { page, id, change } = await install(d, profile.id)
+  const data = { theme: 'light', scripts: { 'Dark reader': false, 'Word count': true } }
+  await page.evaluate(async (data) => {
+    await chrome.storage.local.set({ settings: data })
+    await chrome.storage.sync.set({ settings: data })
+    localStorage.setItem('appearance', data.theme)
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('profiles', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('choices')
+      open.onerror = () => reject(open.error)
+      open.onsuccess = () => {
+        const tx = open.result.transaction('choices', 'readwrite')
+        tx.objectStore('choices').put(data.scripts, 'scripts')
+        tx.oncomplete = () => {
+          open.result.close()
+          resolve()
+        }
+        tx.onabort = () => reject(tx.error)
+      }
+    })
+  }, data)
+  async function check(p: Page) {
+    expect(
+      await p.evaluate(async () => ({
+        local: await chrome.storage.local.get('settings'),
+        sync: await chrome.storage.sync.get('settings'),
+        appearance: localStorage.getItem('appearance'),
+        scripts: await new Promise((resolve, reject) => {
+          const open = indexedDB.open('profiles', 1)
+          open.onupgradeneeded = () => open.transaction?.abort()
+          open.onerror = () => reject(open.error)
+          open.onsuccess = () => {
+            const db = open.result
+            const req = db.transaction('choices').objectStore('choices').get('scripts')
+            req.onsuccess = () => {
+              db.close()
+              resolve(req.result)
+            }
+            req.onerror = () => reject(req.error)
+          }
+        }),
+      })),
+    ).toEqual({
+      local: { settings: data },
+      sync: { settings: data },
+      appearance: data.theme,
+      scripts: data.scripts,
+    })
+    await p.close()
+  }
+  await check(page)
+  await d.restart()
+  await check(await options(d, profile.id, id))
+  await change('disable')
+  await d.restart()
+  await change('enable')
+  await check(await options(d, profile.id, id))
+})

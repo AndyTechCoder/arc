@@ -220,3 +220,27 @@ test('GitHub Site Search remembers exact keyword visits, orders all prefixes abo
   await expect(field).toHaveValue('s')
   await expect(rows).toHaveText(['s'])
 })
+
+test('a single click on empty space dismisses New Tab and a double click opens it again', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  const empty = p.locator('.empty-page')
+  await expect(empty).toBeVisible()
+  await expect(p.locator('.theme-transition')).toHaveCount(0)
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox', { name: /Search or Enter URL/ })
+  await field.fill('unfinished search')
+  await expect(p.locator('.new-tab.current')).toBeVisible()
+  await p.mouse.click(1006, 688)
+  await expect(field).toHaveCount(0)
+  await expect(p.locator('.new-tab.current')).toHaveCount(0)
+  await expect(empty).toBeVisible()
+  await p.mouse.dblclick(694, 412)
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  await expect(empty).toBeVisible()
+  expect((await d.snapshot()).spaces[1].today).toEqual([])
+})
