@@ -27,6 +27,9 @@ test('Little Arc strip, host, address selection, shortcuts and searchable Space 
   expect(await p.locator('.little-toolbar').boundingBox()).toEqual({ x: 0, y: 0, width, height: 46 })
   const pill = p.locator('.little-address')
   await expect(pill).toHaveText('127.0.0.1')
+  await expect(pill).toHaveCSS('border-radius', '5px')
+  await expect(p.locator('.open-in')).toHaveCSS('border-radius', '4.5px')
+  await expect(p.locator('.open-in')).toHaveCSS('background-color', 'rgb(253, 253, 255)')
   expect(await pill.boundingBox()).toMatchObject({ x: 83, y: 8, height: 30 })
   expect(await p.locator('.little-insecure').boundingBox()).toMatchObject({
     x: 87,
@@ -60,6 +63,7 @@ test('Little Arc strip, host, address selection, shortcuts and searchable Space 
   await p.keyboard.press('Escape')
   await applicationAction(d, 'dark')
   await expect(p.locator('.app')).toHaveClass(/dark/)
+  await expect(p.locator('.open-in')).toHaveCSS('background-color', 'rgb(5, 6, 37)')
   await d.snap(info.outputPath('little-dark.png'))
   await p.getByLabel('Choose Space').click()
   const menu = p.locator('.open-in-menu')

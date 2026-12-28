@@ -19,7 +19,7 @@
   --little-line: 1px;
 }
 .app.little.dark {
-  --little-bar: linear-gradient(108deg, #333246 0%, #393547 51%, #443148 100%);
+  --little-bar: linear-gradient(108deg, #242438, #26243a 25%, #292539 51%, #2c2439 75%, #312339);
   --little-pill: rgb(255 255 255/9.5%);
   --little-over: rgb(255 255 255/13%);
   --little-host: #ececf0;
@@ -103,7 +103,7 @@
   width: 30px;
   height: 30px;
   margin: 0 -3px 0 -5px;
-  border-radius: 8px;
+  border-radius: 5px;
   color: var(--little-icon);
   app-region: no-drag;
 }
@@ -121,7 +121,7 @@
   flex: 1;
   height: 30px;
   padding: 0 2px;
-  border-radius: 8px;
+  border-radius: 5px;
   color: var(--little-icon);
   background: var(--little-pill);
   transition: background-color 150ms ease-out;
@@ -138,7 +138,7 @@
   font-size: 13px;
   font-weight: 510;
   letter-spacing: -0.1px;
-  border-radius: 8px;
+  border-radius: inherit;
 }
 .little-location > svg {
   flex: none;
@@ -180,7 +180,7 @@
   height: 30px;
   flex: none;
   max-width: min(310px, 40vw);
-  border-radius: 7px;
+  border-radius: 4.5px;
   box-shadow: 0 0 0 var(--little-line) var(--little-edge);
   background: var(--little-fill);
   color: var(--little-dim);
@@ -188,6 +188,9 @@
   font-size: 13px;
   letter-spacing: -0.018em;
   font-weight: 530;
+}
+.little.dark .open-in {
+  background: #050625;
 }
 .open-in button {
   display: flex;
