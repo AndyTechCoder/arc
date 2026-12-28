@@ -3,6 +3,8 @@ import { join } from 'node:path'
 import { expect, test, mod, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
+import { desktopKey } from './desktopKey'
+import { virtualDisplay } from './windowCapture'
 
 const description =
   'For short trips, long weekends and your next adventure. Save a place and revisit your favorite destinations in the Italian countryside.'
@@ -771,4 +773,300 @@ test('Reset settings checks active extensions, keeps site data by default and is
     ['Atlas', true],
     ['Journal', true],
   ])
+})
+
+async function commandFixture(d: Desktop, worker = false) {
+  const { dir, manifest } = await fixture(d, 'Daybook')
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      ...manifest,
+      background: worker ? { service_worker: 'worker.js' } : undefined,
+      commands: {
+        _execute_action: { suggested_key: { default: 'Ctrl+Shift+8' } },
+        save: { description: 'Save a place', suggested_key: { default: 'Ctrl+Shift+9' }, global: true },
+        read: { description: 'Read the entries' },
+      },
+    }),
+  )
+  await writeFile(
+    join(dir, 'worker.js'),
+    `
+    chrome.commands.onCommand.addListener(async (name,tab)=>{
+      const tabs=await chrome.tabs.query({active:true})
+      await chrome.storage.local.set({delivery:{name,attached:!!tab,readable:tabs.some(t=>!!t.url)}})
+    })
+    chrome.runtime.onMessage.addListener((_,sender,respond)=>{respond('ready')})
+  `,
+  )
+  await writeFile(join(dir, 'options.html'), '<h1>Waiting</h1><script src="key.js"></script>')
+  await writeFile(
+    join(dir, 'key.js'),
+    `
+    let count=0
+    chrome.commands.onCommand.addListener((name,tab)=>{
+      document.querySelector('h1').textContent=JSON.stringify({name,tab,count:++count})
+    })
+    document.title='Ready to save'
+  `,
+  )
+  await choose(d, [dir])
+  const profileId = (await d.snapshot()).profiles[0].id
+  const [item] = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { op: 'add', profileId }),
+    profileId,
+  )
+  return { profileId, id: item.id }
+}
+
+test('global shortcut scope requires approval for a named command and never passes the active tab', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const key = 'CommandOrControl+Shift+9'
+  // Only the desktop registry is a stand-in. The command goes through the
+  // real Profile, extension host, and loaded extension options page.
+  const desktop = await d.app.evaluateHandle(({ globalShortcut }, target) => {
+    let press: (() => void) | undefined
+    let busy = false
+    const calls: (() => void)[] = []
+    const register = globalShortcut.register.bind(globalShortcut)
+    const release = globalShortcut.unregister.bind(globalShortcut)
+    const held = globalShortcut.isRegistered.bind(globalShortcut)
+    globalShortcut.register = (key, fn) => {
+      if (key !== target) return register(key, fn)
+      if (busy || press) return false
+      calls.push(fn)
+      press = fn
+      return true
+    }
+    globalShortcut.unregister = (key) => {
+      if (key === target) press = undefined
+      else release(key)
+    }
+    globalShortcut.isRegistered = (key) => (key === target ? !!press || busy : held(key))
+    return {
+      busy: (value: boolean) => {
+        busy = value
+      },
+      current: () => !!press,
+      fire: () => press?.(),
+      first: () => calls[0]?.(),
+      count: () => calls.length,
+    }
+  }, key)
+  const target = await commandFixture(d, true)
+  const registered = () => desktop.evaluate((t) => t.current())
+  expect(await registered()).toBe(false)
+  const next = d.app.waitForEvent('window')
+  await p.evaluate((target) => window.arc.request('extensions', { ...target, op: 'options' }), target)
+  const options = await next
+  await expect(options).toHaveTitle('Ready to save')
+  const host = await d.app.browserWindow(p)
+  await host.evaluate((win) => win.focus())
+  await expect.poll(() => host.evaluate((win) => win.isFocused())).toBe(true)
+  await d.open('arc://extensions/shortcuts')
+  const web = p.locator('.web-extensions')
+  const scope = web.getByLabel('Scope of Save a place for Daybook')
+  await expect(web.getByLabel('Scope of Activate the extension for Daybook')).toBeDisabled()
+  await expect(web.getByLabel('Scope of Read the entries for Daybook')).toBeDisabled()
+  await expect(scope).toHaveValue('in')
+  const approval = await d.app.evaluateHandle(({ dialog }) => {
+    const messages: string[] = []
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const question = args.at(-1) as Electron.MessageBoxOptions
+      messages.push(question.message)
+      return { response: messages.length === 1 ? 0 : 1, checkboxChecked: false }
+    }
+    return messages
+  })
+  await scope.selectOption('global')
+  await expect.poll(() => approval.evaluate((list) => list.length)).toBe(1)
+  await expect(scope).toBeEnabled()
+  await expect(scope).toHaveValue('in')
+  expect(await registered()).toBe(false)
+  await desktop.evaluate((t) => t.busy(true))
+  await scope.selectOption('global')
+  await expect(web.getByRole('alert')).toContainText('already in use')
+  expect(await registered()).toBe(false)
+  await desktop.evaluate((t) => t.busy(false))
+  await scope.selectOption('global')
+  await expect(scope).toHaveValue('global')
+  await expect.poll(registered).toBe(true)
+  await d.snap(info.outputPath('global-command.png'))
+  const input = web.getByLabel('Shortcut for Daybook Save a place')
+  await input.focus()
+  await expect.poll(registered).toBe(false)
+  await input.press('Escape')
+  await expect.poll(registered).toBe(true)
+  await expect(scope).toHaveValue('global')
+  await desktop.evaluate((t) => t.first())
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(await options.evaluate(() => chrome.runtime.sendMessage('ping'))).toBe('ready')
+  await desktop.evaluate((t) => t.fire())
+  await expect(options.locator('h1')).toHaveText(JSON.stringify({ name: 'save', count: 1 }))
+  await expect
+    .poll(() => options.evaluate(() => chrome.storage.local.get('delivery')))
+    .toEqual({ delivery: { name: 'save', attached: false, readable: false } })
+  // When the application menu handles the same key equivalent, the
+  // command must retain Global scope even with a foreground guest.
+  await options.evaluate(() => chrome.storage.local.remove('delivery'))
+  await d.app.evaluate(({ Menu, BaseWindow }, id) => {
+    const row = Menu.getApplicationMenu()!.getMenuItemById('extension-command:' + id + ':save')!
+    const win = BaseWindow.getFocusedWindow() as Electron.BrowserWindow | null
+    Reflect.apply(row.click, row, [{}, win, win?.webContents])
+  }, target.id)
+  await expect(options.locator('h1')).toHaveText(JSON.stringify({ name: 'save', count: 2 }), {
+    timeout: 3500,
+  })
+  await expect
+    .poll(() => options.evaluate(() => chrome.storage.local.get('delivery')))
+    .toEqual({ delivery: { name: 'save', attached: false, readable: false } })
+  await options.close()
+  await p.locator('.side-row.tab').filter({ hasText: 'Extensions' }).click()
+  await expect(scope).toHaveValue('global')
+  await scope.selectOption('in')
+  await expect.poll(registered).toBe(false)
+  await expect(scope).toHaveValue('in')
+  await scope.selectOption('global')
+  await expect.poll(registered).toBe(true)
+  await web.getByLabel('Clear Daybook Save a place shortcut').click()
+  await expect.poll(registered).toBe(false)
+  await expect(scope).toBeDisabled()
+  await expect(scope).toHaveValue('in')
+  await desktop.dispose()
+  await approval.dispose()
+  await host.dispose()
+})
+
+if (virtualDisplay) {
+  test('an approved global command works outside the app after restart and releases its key on disable or removal', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    const target = await commandFixture(d)
+    const registered = () =>
+      d.app.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('CommandOrControl+Shift+9'))
+    const change = (op: 'disable' | 'enable' | 'remove' | 'options') =>
+      d.page.evaluate((data) => window.arc.request('extensions', data), { ...target, op })
+    await d.open('arc://extensions/shortcuts')
+    const scope = () => d.page.getByLabel('Scope of Save a place for Daybook')
+    await expect(scope()).toHaveValue('in')
+    expect(await registered()).toBe(false)
+    await scope().selectOption('global')
+    await expect(scope()).toHaveValue('global')
+    await expect.poll(registered).toBe(true)
+    await d.shutdown()
+    await d.launch()
+    await expect(scope()).toHaveValue('global')
+    await expect.poll(registered).toBe(true)
+    const next = d.app.waitForEvent('window')
+    await change('options')
+    const options = await next
+    await expect(options).toHaveTitle('Ready to save')
+    const main = await d.app.browserWindow(d.page)
+    const agent = await d.app.browserWindow(options)
+    try {
+      await agent.evaluate((win) => win.hide())
+      await main.evaluate((win) => win.hide())
+      await expect
+        .poll(() =>
+          d.app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().some((win) => win.isVisible())),
+        )
+        .toBe(false)
+      desktopKey('extension')
+      await expect(options.locator('h1')).toHaveText(JSON.stringify({ name: 'save', count: 1 }))
+      expect(await main.evaluate((win) => win.isVisible())).toBe(false)
+    } finally {
+      await main.evaluate((win) => win.show())
+      await main.dispose()
+      await agent.dispose()
+    }
+    await options.close()
+    await change('disable')
+    await expect.poll(registered).toBe(false)
+    await change('enable')
+    await expect.poll(registered).toBe(true)
+    await change('remove')
+    await expect.poll(registered).toBe(false)
+    await choose(d, [join(d.profile, 'Daybook')])
+    await d.page.evaluate(
+      (profileId) => window.arc.request('extensions', { profileId, op: 'add' }),
+      target.profileId,
+    )
+    await expect(scope()).toHaveValue('in')
+    expect(await registered()).toBe(false)
+  })
+}
+test('global shortcut scope rejects toolbar actions, missing or edited keys and stale approval', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const target = await commandFixture(d)
+  const p = d.page
+  await d.open('arc://extensions/shortcuts')
+  const web = p.locator('.web-extensions')
+  const scope = web.getByLabel('Scope of Save a place for Daybook')
+  await expect(scope).toHaveValue('in')
+  const dialog = await d.app.evaluateHandle(({ dialog, globalShortcut }) => {
+    let prompts = 0
+    let registrations = 0
+    let allow: (() => void) | undefined
+    let hold = false
+    const register = globalShortcut.register.bind(globalShortcut)
+    globalShortcut.register = (key, fn) => {
+      if (!key.match(/Shift\+[789]$/)) return register(key, fn)
+      registrations++
+      return false
+    }
+    dialog.showMessageBox = async () => {
+      prompts++
+      if (hold)
+        await new Promise<void>((done) => {
+          allow = done
+        })
+      return { response: 1, checkboxChecked: false }
+    }
+    return {
+      counts: () => [prompts, registrations],
+      wait: () => {
+        hold = true
+      },
+      approve: () => allow?.(),
+    }
+  })
+  const attempt = (name: string, stroke: string) =>
+    p.evaluate(
+      async ({ target, name, stroke }) => {
+        try {
+          await window.arc.request('extensions', {
+            ...target,
+            op: 'commandScope',
+            scope: { name, stroke, global: true },
+          })
+        } catch (error) {
+          return (error as Error).message
+        }
+        return 'accepted'
+      },
+      { target, name, stroke },
+    )
+  expect(await attempt('_execute_action', 'Mod+Shift+8')).toContain('shortcut changed')
+  expect(await attempt('read', 'Mod+Shift+7')).toContain('shortcut changed')
+  expect(await attempt('save', 'Mod+Shift+7')).toContain('shortcut changed')
+  const counts = () => dialog.evaluate((t) => t.counts())
+  expect(await counts()).toEqual([0, 0])
+  await dialog.evaluate((t) => t.wait())
+  await scope.selectOption('global')
+  await expect.poll(counts).toEqual([1, 0])
+  await web.getByLabel('Clear Daybook Save a place shortcut').click()
+  await expect(web.getByLabel('Shortcut for Daybook Save a place')).toHaveValue('Not set')
+  await dialog.evaluate((t) => t.approve())
+  await expect(web.getByRole('alert')).toContainText('shortcut changed')
+  await expect(scope).toHaveValue('in')
+  await expect(scope).toBeDisabled()
+  expect(await counts()).toEqual([1, 0])
+  await dialog.dispose()
 })

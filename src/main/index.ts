@@ -1,5 +1,6 @@
 import { askApplicationSync } from './browserQuestions'
 import { appIconFile } from '../shared/appIcons'
+import { stopCommandScopes, syncCommandScopes } from './extensionScope'
 import { grantFile } from './localDocuments'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
@@ -158,7 +159,9 @@ function registerLittle(value: boolean) {
 function syncLittleShortcut() {
   // A key recorder needs the key even when it is currently global.
   const recording = [...windows.values()].some((ctx) => ctx.captureKeys)
-  if (registerLittle(!recording && workspace.data.settings.globalLittle)) return
+  const registered = registerLittle(!recording && workspace.data.settings.globalLittle)
+  syncCommandScopes()
+  if (registered) return
   // Keep the new local shortcut, but never show a failed or stale
   // registration as active. All windows must agree on the switch.
   const [, patches] = produceWithPatches(workspace.data, (data) => {
@@ -737,6 +740,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       pending.splice(0).forEach(external)
       pendingFiles.splice(0).forEach((path) => void externalFile(path))
       app.on('will-quit', () => {
+        stopCommandScopes()
         globalShortcut.unregisterAll()
         workspace.flush()
         flushExtensionMenus()

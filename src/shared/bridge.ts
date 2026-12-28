@@ -203,6 +203,7 @@ export interface ExtensionInfo {
   unpacked?: boolean
   worker?: string
   commands?: { name: string; description: string; shortcut?: string }[]
+  globalCommands?: string[]
   icon?: string
   action?: boolean
   disabled?: boolean
@@ -623,6 +624,7 @@ export interface Requests {
         | 'disable'
         | 'reload'
         | 'reveal'
+        | 'commandScope'
         | 'grantSearch'
         | 'revokeSearch'
         | 'replaceSearch'
@@ -651,6 +653,7 @@ export interface Requests {
         | 'checkUpdate'
         | 'update'
       manager?: boolean
+      scope?: { name: string; stroke: string; global: boolean }
       replacement?: { value: string; template?: string; expectedProvider: string }
       id?: ID
       popup?: string

@@ -3,6 +3,7 @@ import { hostOfGuest } from './windows'
 import { Menu, MenuItem, webContents } from 'electron'
 import { panelController } from './extensionPanels'
 import { extensionHost } from './extensionHost'
+import { commandScopes } from './extensionScope'
 import { extensionPageMenus } from './extensionPageMenus'
 import { extensionAccess } from '../shared/extensionActions'
 import { grantActiveTab, readable } from './extensionTabAccess'
@@ -41,6 +42,7 @@ export function invokeCommand(ctx: WindowContext, profileId: string, ext: Extens
   const host = extensionHost(ses)?.ctx
   const live = ses.extensions.getExtension(ext.id)
   if (!host || live?.path !== ext.path || !live.manifest.commands?.[name]) return
+  if (commandScopes(ses)?.invoke(ext.id, name)) return
   const guest = ctx.state.menu?.web ? host.store.getActiveTabFromWindow(ctx.window) : undefined
   let tab
   if (guest && guest.session === ses && hostOfGuest(guest) === ctx.window.webContents) {

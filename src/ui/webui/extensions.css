@@ -520,6 +520,9 @@
 .web-extensions .ex-combo select {
   max-width: 100%;
   width: 100%;
+  cursor: pointer;
+}
+.web-extensions .ex-combo select:disabled {
   opacity: 0.6;
   cursor: default;
 }
