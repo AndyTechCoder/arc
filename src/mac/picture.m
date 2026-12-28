@@ -58,6 +58,7 @@ static CGFloat panelHeader;
 // both hierarchies match. Otherwise the child panel continues to work.
 @interface ArcVideoHost : NSView
 @property(nonatomic, strong) NSView *movie;
+@property(nonatomic, strong) NSView *placeholder;
 @property(nonatomic, copy) NSString *previousRole;
 @property(nonatomic) NSAutoresizingMaskOptions movieMask;
 @end
@@ -86,9 +87,9 @@ static void joinVideo(void) {
       !viewKind(input,@"WebContentsViewCocoa",source.bounds) || input.subviews.count != 1 ||
       !viewKind(input.subviews.firstObject,@"RenderWidgetHostViewCocoa",input.bounds)) return;
   ArcVideoHost *mount = [[ArcVideoHost alloc] initWithFrame:source.bounds];
-  // Keep the nonactivating AppKit panel in front. Moving only the native
-  // compositor preserves both original content views and input responders.
-  mount.movie = movie.subviews.firstObject;
+  // Keep the compositor inside the view Chromium observes for resizing.
+  mount.movie = movie;
+  mount.placeholder = [[NSView alloc] initWithFrame:movie.frame];
   mount.movieMask = mount.movie.autoresizingMask;
   mount.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
   mount.wantsLayer = YES;
@@ -98,7 +99,9 @@ static void joinVideo(void) {
   [window removeChildWindow:panel];
   host = mount;
   [source addSubview:mount positioned:NSWindowBelow relativeTo:surface];
-  [mount addSubview:mount.movie];
+  window.contentView = mount.placeholder;
+  [mount addSubview:movie];
+  movie.hidden = NO;
   mount.movie.frame = mount.bounds;
   mount.movie.autoresizingMask = mount.autoresizingMask;
   panel.hasShadow = YES;
@@ -115,10 +118,11 @@ static void unjoinVideo(NSWindow *window, NSWindow *panel) {
   ArcVideoHost *mount = host;
   host = nil;
   if (!mount) return;
-  if (mount.movie.superview == mount && window.contentView) {
-    [window.contentView addSubview:mount.movie];
+  if (mount.movie.superview == mount && window.contentView == mount.placeholder) {
+    NSRect frame = mount.placeholder.frame;
+    window.contentView = mount.movie;
     mount.movie.autoresizingMask = mount.movieMask;
-    mount.movie.frame = window.contentView.bounds;
+    mount.movie.frame = frame;
   }
   [mount removeFromSuperview];
   panel.hasShadow = NO;
@@ -320,6 +324,10 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       [parent setFrame:frame display:NO];
       if (child && (host || child.parentWindow == parent) && !NSEqualRects(child.frame,parent.frame))
         [child setFrame:parent.frame display:NO];
+      if (host && child && !NSEqualRects(host.bounds,child.contentView.bounds)) {
+        host.frame = child.contentView.bounds;
+        host.movie.frame = host.bounds;
+      }
       [parent displayIfNeeded];
       [child displayIfNeeded];
       [CATransaction commit];

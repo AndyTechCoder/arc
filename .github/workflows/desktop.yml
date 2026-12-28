@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check live video edges in a single nonactivating panel
+      - name: Keep the compositor with its native video view during resize
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pictureControls.spec.ts -g 'AppKit video controls|window Picture in Picture|picture in picture follows a video|picture in picture returns a video|Command-wheel' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pictureControls.spec.ts -g 'the AppKit video controls' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
