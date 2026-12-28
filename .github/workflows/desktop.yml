@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Reading List migration and ownership and capture temporary controls on Mac
+      - name: Check the opening address and panel controls on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test arcSwitch.spec.ts readingList.spec.ts extensionReadingList.spec.ts extensionBookmarks.spec.ts extensionPanel.spec.ts pulls.spec.ts media.spec.ts sidebarScroll.spec.ts favicon.spec.ts historySwipe.spec.ts -g 'Reading List|bookmark read and edit switches|the extension action opens a real panel|Live Folder menu shows|floating window controls travel|full-screen video keeps advancing|broken and oversized icons|late first wheel' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test location.spec.ts splitLayout.spec.ts commandPaint.spec.ts readingList.spec.ts boosts.spec.ts -g 'the split address editor|untouched addresses|configured search URL|Reading List|Zap inspects|Zap updates a stalled|Command Bar shadow|selected autocomplete' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

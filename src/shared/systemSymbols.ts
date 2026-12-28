@@ -41,6 +41,8 @@ export const systemSymbols = {
   commandRestore: ['externaldrive', 12, 'regular', 14, 11],
   commandHelp: ['safari', 12, 'regular', 13, 13],
   commandSupport: ['heart.circle', 12, 'regular', 13, 13],
+  commandContact: ['ellipsis.bubble', 12, 'medium', 15.5, 13],
+  commandGlobe: ['globe', 12, 'semibold', 13.5, 13.5],
   commandKeyboard: ['keyboard', 12, 'regular', 15, 10],
   commandGear: ['gearshape', 12, 'regular', 13, 13],
   commandTerminal: ['terminal', 12, 'regular', 14, 11],

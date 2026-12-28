@@ -56,3 +56,20 @@ export interface ReadingSnapshot {
   entries: ArticleRow[]
   current?: 'read' | 'unread'
 }
+
+// The panel uses Chromium's short elapsed format. Even a year-old
+// article keeps a day count. Round at the midpoint before each new unit.
+export function articleAge(now: number, stamp: number) {
+  const seconds = (now - stamp) / 1000
+  if (seconds < 0) return ''
+  const [step, unit] =
+    seconds < 59.5
+      ? ([1, 'sec'] as const)
+      : seconds < 3570
+        ? ([60, 'min'] as const)
+        : seconds < 84600
+          ? ([3600, 'hr'] as const)
+          : ([86400, 'day'] as const)
+  const n = Math.round(seconds / step)
+  return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago'
+}

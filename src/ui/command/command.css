@@ -192,6 +192,39 @@
   font-weight: 575;
   letter-spacing: -0.006em;
 }
+.current-titles {
+  display: flex;
+  align-items: center;
+  gap: 5.5px;
+}
+.current-titles bdi {
+  min-width: 0;
+}
+.current-titles .pane-separator {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: rgb(0 0 0 / 15%);
+}
+.command-globe {
+  display: grid;
+  place-items: center;
+}
+.command-leading .command-globe {
+  color: var(--ui);
+}
+.result.selected .current-address:has(.command-globe) {
+  background: transparent;
+  color: white;
+}
+.result:not(.selected) .command-globe {
+  opacity: 0.88;
+}
+.command
+  .result:not(.selected)
+  .result-icon:has([data-system-symbol='commandContact'], .lucide-message-circle-more) {
+  color: rgb(var(--panel-rgb) / 0.72);
+}
 .result-detail {
   font-weight: 550;
   letter-spacing: -0.014em;

@@ -180,11 +180,22 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       view.querySelector('.page-layer.still')?.remove()
       view.append(next)
     }, 180)
-    const handle = video?.requestVideoFrameCallback(() => {
-      if (cancelRefresh !== cancel) return
+    // A queued frame can reach the shell after its page has already
+    // moved. Only retire the backup for a frame captured after layout.
+    // Where Chromium reports only presentation time, allow one capture
+    // interval for an in-flight frame to reach the compositor.
+    const changed = performance.now()
+    const interval = 1000 / (savingPower(get()) ? 15 : 30)
+    let handle = video?.requestVideoFrameCallback(resume)
+    function resume(_: number, frame: VideoFrameCallbackMetadata) {
+      if (cancelRefresh !== cancel || video !== liveVideo()) return
+      if ((frame.captureTime ?? frame.presentationTime - interval) <= changed) {
+        handle = video?.requestVideoFrameCallback(resume)
+        return
+      }
       cancel()
-      if (video === liveVideo()) view.querySelector('.page-layer.still')?.remove()
-    })
+      view.querySelector('.page-layer.still')?.remove()
+    }
     function cancel() {
       clearTimeout(timer)
       if (handle !== undefined) video?.cancelVideoFrameCallback(handle)

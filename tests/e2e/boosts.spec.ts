@@ -732,11 +732,26 @@ test('Zap updates a stalled page after layout and releases the replacement when 
   await expect.poll(green).toBeGreaterThan(70)
   // Simulate a live track that has stopped presenting without an ended
   // event. The selector still responds to layout messages from the page.
-  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    // One callback for the green frame is still in flight. Its arrival
+    // after the layout message doesn't mean it contains the moved link.
+    const queued = performance.now()
+    const request = v.requestVideoFrameCallback
+    v.requestVideoFrameCallback = function (callback) {
+      this.requestVideoFrameCallback = request
+      queueMicrotask(() => {
+        this.dataset.delayedFrame = 'sent'
+        callback(performance.now(), { presentationTime: queued } as VideoFrameCallbackMetadata)
+      })
+      return 0
+    }
+  })
   await d.guest(`document.body.style.backgroundColor='#3155ff'
     document.querySelector('#link').style.transform='translateY(16px)'
     window.dispatchEvent(new Event('resize'))`)
   await expect.poll(async () => (await prompt.boundingBox())?.y).toBeCloseTo(bounds.y + 16, 1)
+  await expect(video).toHaveAttribute('data-delayed-frame', 'sent')
   await expect.poll(green).toBeLessThan(-110)
   await expect(p.locator('img.page-layer.still')).toHaveCount(1)
   await video.evaluate((v: HTMLVideoElement) => v.play())

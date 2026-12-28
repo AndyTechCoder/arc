@@ -4,7 +4,7 @@ import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
 import { searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
-import { pageCaption } from './tabTitles'
+import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
 import type { CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
@@ -58,6 +58,7 @@ export type Result = Base &
         favicon?: string
         chat?: boolean
         siteTerm?: string
+        currentTitles?: string[]
       }
     | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean; folderName: string }
     | { kind: 'answer'; value: string }
@@ -84,6 +85,7 @@ export function resultPreview(row: Result) {
   if (row.kind === 'keyword') return row.content
   if (row.kind === 'search' && row.siteTerm) return row.siteTerm
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
+  if (row.kind === 'address' && row.currentTitles) return row.url
   if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)
   if ((row.kind === 'space' || row.kind === 'move') && row.trailing && row.title.endsWith(' '))
     return row.title + row.trailing
@@ -203,6 +205,7 @@ interface Query {
   memory?: CommandMemory
   complete?: boolean
   developer?: boolean
+  openingPage?: ID
 }
 
 export function resultKey(result: Result) {
@@ -594,6 +597,64 @@ function bestTabs(
   return best
 }
 
+// Arc's SearchNullStateProvider supplies local destinations for otherwise
+// empty slots. Building these rows must not fetch their pages or favicons.
+const startingPages = [
+  ['The Browser Company', 'https://www.youtube.com/c/TheBrowserCompany'],
+  [
+    'Air Traffic Control',
+    'https://resources.arc.net/hc/en-us/articles/19228064149143-Spaces-Distinct-Browsing-Areas',
+  ],
+  [
+    'Tips for Organizing',
+    'https://resources.arc.net/hc/en-us/categories/16435255982103-Features',
+    'resources.arc.net/…5255982103-features',
+  ],
+  ['Help Center', 'https://resources.arc.net/'],
+] as const
+
+function initialResults(args: Query, rows: Result[]) {
+  const { data, currentId, mode, openingPage } = args
+  const tab = tabById(data, currentId)
+  const result: Result[] = []
+  const seen = new Set<string>()
+  if (mode === 'location' && tab && openingPage && activePage(tab).id === openingPage) {
+    // The title describes the row, while Return and Copy still target the
+    // selected pane's literal address. The field keeps its original value.
+    const page = activePage(tab)
+    const currentTitles = tab.name ? [tab.name] : tab.pages.map(pageLabel)
+    result.push({
+      kind: 'address',
+      title: currentTitles.join(' / '),
+      currentTitles,
+      url: page.url,
+      favicon: page.favicon,
+    })
+    for (const pane of tab.pages) seen.add(pane.url)
+  }
+  for (const row of rows) {
+    const url = row.kind === 'tab' ? row.page.url : row.kind === 'history' ? row.url : undefined
+    if (url && seen.has(url)) continue
+    if (url) seen.add(url)
+    result.push(row)
+    if (result.length === 5) return result
+  }
+  const action = commandsById.get('contact')!
+  const title = actionTitle(args, action)
+  if (title) result.push({ kind: 'command', action, title })
+  for (const [title, url, display] of startingPages) {
+    if (result.length >= 5) break
+    if (!seen.has(url))
+      result.push({
+        kind: 'address',
+        url,
+        title,
+        subtitle: display ?? suggestionAddress(url, true).toLowerCase(),
+      })
+  }
+  return result
+}
+
 export function matches(args: Query): Result[] {
   if (args.site === chatSite && args.maxDisabledByPolicy) return []
   const { data, space, currentId, input, mode, history, suggestions, site, memory } = args
@@ -982,6 +1043,8 @@ export function matches(args: Query): Result[] {
     if (url) result.splice(2, 0, { kind: 'search', chat: true, title: q, url, trailing: 'Ask ChatGPT' })
   }
   if (!q && !split) {
+    if ((mode === 'location' || mode === 'new') && args.windowMode !== 'little')
+      return initialResults(args, result)
     for (const id of [
       'newSpace',
       'newFolder',

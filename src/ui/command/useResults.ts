@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
 import { useExtensions } from '../browser/Utility'
 import { usePasteURLHint } from '../browser/pasteURL'
@@ -80,7 +81,7 @@ export function useResults(
   keyword = false,
 ) {
   const state = useUI()
-  const { tab, profile, space, status } = current(state)
+  const { tab, page, profile, space, status } = current(state)
   const [local, cache] = useState<LocalMatches>()
   const [remote, suggest] = useState<{
     profileId: string
@@ -88,7 +89,21 @@ export function useResults(
     engine: string
     items: string[]
   }>()
-  const query = keyword ? '' : text.trim()
+  // A selected address is the starting value of the editor. Do not rank
+  // it as a new query or send it to the suggestions provider.
+  const openingPage =
+    bar.mode === 'location' &&
+    bar.text === undefined &&
+    !actions &&
+    !keyword &&
+    !site &&
+    tab &&
+    !state.peek &&
+    page?.url === text &&
+    webURL(text)
+      ? page.id
+      : undefined
+  const query = keyword || openingPage ? '' : text.trim()
   const comparisons = useMemo(() => new TabScores(), [query, profile.id])
   const weights = useMemo(
     () => switchWeights(state.tabActivity, profile.id, Date.now()),
@@ -173,7 +188,8 @@ export function useResults(
       data: state.data,
       maxDisabledByPolicy: state.maxDisabledByPolicy,
       space,
-      input: text,
+      input: openingPage ? '' : text,
+      openingPage,
       mode: bar.mode,
       developer: bar.placement === 'developer',
       extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
@@ -233,6 +249,7 @@ export function useResults(
     space,
     bar.mode,
     bar.placement,
+    openingPage,
     text,
     query,
     state.mru,

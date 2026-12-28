@@ -1,5 +1,6 @@
 import { test, expect, type Desktop, primary, mod } from './browser'
 import { addStudioProfile } from './studio'
+import { tabById } from '../../src/shared/workspace'
 
 async function articleCommand(d: Desktop, title = 'Reading List', guest = false) {
   if (guest) await d.guestKey('T', [primary])
@@ -93,6 +94,21 @@ test('Reading List pages across a long list and never exposes saved URLs to anot
   const items = side.getByRole('listitem')
   await expect(items.first()).toHaveAttribute('aria-setsize', '203')
   expect(await items.count()).toBeLessThan(42)
+  // A later batch must not take focus back from another control.
+  await items
+    .first()
+    .locator('.reading-open')
+    .evaluate((node) => {
+      node.focus()
+      node.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      document.querySelector<HTMLButtonElement>('.reading-group-heading button')!.focus({
+        preventScroll: true,
+      })
+    })
+  await expect(side.locator('[aria-posinset="203"] .reading-open')).toBeVisible()
+  await expect(side.getByRole('button', { name: 'Collapse Unread' })).toBeFocused()
+  await side.locator('[aria-posinset="203"] .reading-open').press('Home')
+  await expect(side.locator('[aria-posinset="1"] .reading-open')).toBeFocused()
   await items.first().getByRole('button').first().press('End')
   await expect(side.locator('[aria-posinset="203"] .reading-open')).toBeFocused()
   await d.page.keyboard.press('Home')
@@ -115,4 +131,89 @@ test('Reading List pages across a long list and never exposes saved URLs to anot
   await articleCommand(d)
   await expect(side.getByText("You'll find your reading list here")).toBeVisible()
   await expect(items).toHaveCount(0)
+})
+
+test('Reading List keeps the keyboard on the same control after updating the middle of a list', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const p = d.page
+  await p.evaluate(
+    async ({ profileId, url }) => {
+      for (let i = 0; i < 6; i++)
+        await window.arc.request('readingList', {
+          profileId,
+          op: { kind: 'save', url: url + 'article/' + i, title: 'Article ' + i },
+        })
+    },
+    { profileId, url: d.url },
+  )
+  await articleCommand(d)
+  const panel = p.locator('.reading-panel')
+  const rows = panel.getByRole('list', { name: 'Unread' }).getByRole('listitem')
+  await expect(rows).toHaveCount(6)
+  const next = await rows.nth(2).locator('.reading-meta > bdi').innerText()
+  await rows.first().locator('.reading-open').focus()
+  await p.keyboard.press('ArrowDown')
+  await p.keyboard.press('ArrowRight')
+  const status = rows.nth(1).getByRole('button', { name: 'Mark as read' })
+  await expect(status).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(1).locator('.reading-meta > bdi')).toHaveText(next)
+  await expect(status).toBeFocused()
+  await p.keyboard.press('ArrowRight')
+  const del = rows.nth(1).getByRole('button', { name: 'Delete' })
+  await expect(del).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(rows).toHaveCount(4)
+  await expect(del).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(rows.nth(2).locator('.reading-open')).toBeFocused()
+  await panel.getByRole('button', { name: "Expand Pages you've read" }).click()
+  await rows.first().locator('.reading-open').focus()
+  await p.keyboard.press('ArrowUp')
+  const last = panel.getByRole('list', { name: "Pages you've read" }).getByRole('listitem')
+  await expect(last.locator('.reading-open')).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(rows.first().locator('.reading-open')).toBeFocused()
+})
+
+test('Reading List opens one background tab or a split without replacing the active document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const space = (await d.snapshot()).spaces[0]
+  await d.guest("document.querySelector('input').value = 'Keep the room'; true")
+  await d.page.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('readingList', {
+        profileId,
+        op: { kind: 'save', url, title: 'Italian Gardens' },
+      }),
+    { profileId: space.profileId, url: d.url + 'next' },
+  )
+  await articleCommand(d, 'Reading List', true)
+  const panel = d.page.locator('.reading-panel')
+  const article = panel.getByRole('button', { name: 'Italian Gardens' })
+  await article.click({ modifiers: ['Alt'] })
+  await expect(panel).toBeVisible()
+  expect((await d.snapshot()).spaces[0].today).toEqual(space.today)
+  expect(await d.guest("document.querySelector('input')?.value")).toBe('Keep the room')
+  await article.click({ button: 'middle' })
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(space.today.length + 1)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(space.activeId)
+  await article.click({ modifiers: [mod, 'Alt'] })
+  await expect
+    .poll(async () => tabById(await d.snapshot(), space.activeId)?.pages.map((page) => page.url))
+    .toEqual([d.url, d.url + 'next'])
+  const after = await d.snapshot()
+  expect(after.spaces[0].today).toHaveLength(space.today.length + 1)
+  expect(tabById(after, space.activeId)?.axis).toBe('horizontal')
+  await expect(
+    panel.getByRole('list', { name: 'Unread' }).getByRole('button', { name: 'Italian Gardens' }),
+  ).toBeVisible()
 })

@@ -3,7 +3,14 @@ import { useKeyword } from './useKeyword'
 import { maxEnabled } from '../../shared/max'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { SymbolMark } from '../common/SymbolMark'
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from 'react'
 import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, X } from 'lucide-react'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
@@ -38,6 +45,16 @@ import { useResults, type Bar } from './useResults'
 const scopeStep = spring(0.7, 0.9, 1, 0.95)
 const scopeDip = Array.from({ length: 13 }, (_, i) => ({ scale: scopeStep((100 * i) / 12)[0] }))
 
+function AddressGlobe() {
+  return (
+    <span className="command-globe" aria-hidden="true">
+      <SystemSymbol name="commandGlobe">
+        <Globe size={14} strokeWidth={2.5} />
+      </SystemSymbol>
+    </span>
+  )
+}
+
 function ResultIcon({
   result: r,
   size = 15,
@@ -69,8 +86,9 @@ function ResultIcon({
       </svg>
     )
   if (r.kind === 'history' || r.kind === 'address')
-    return <Favicon url={r.url} favicon={r.favicon} size={size} />
-  if (r.kind === 'tab') return <Favicon {...r.page} icon={r.icon} size={size} />
+    return <Favicon url={r.url} favicon={r.favicon} size={size} fallback={<AddressGlobe />} />
+  if (r.kind === 'tab')
+    return <Favicon {...r.page} icon={r.icon} size={size} fallback={<AddressGlobe />} />
   if (r.kind === 'space' || (r.kind === 'folder' && !r.pin))
     return (
       <SystemSymbol name="commandFocus">
@@ -572,7 +590,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
               ) : developer ? (
                 <DeveloperInfo />
               ) : location && (!value || value === initial) && page ? (
-                <Favicon {...page} size={16} />
+                <Favicon {...page} size={16} fallback={<AddressGlobe />} />
               ) : (
                 <ResultIcon
                   result={value ? top : undefined}
@@ -736,7 +754,13 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   }}
                   onClick={(e) => run(result, e.metaKey || e.ctrlKey)}
                 >
-                  <div className={'result-icon result-' + result.kind}>
+                  <div
+                    className={
+                      'result-icon result-' +
+                      result.kind +
+                      (result.kind === 'address' && result.currentTitles ? ' current-address' : '')
+                    }
+                  >
                     <ResultIcon result={result} />
                   </div>
                   <div
@@ -748,7 +772,18 @@ export function CommandBar({ bar }: { bar: Bar }) {
                         : '')
                     }
                   >
-                    {result.kind === 'keyword' && result.runs.length ? (
+                    {result.kind === 'address' &&
+                    result.currentTitles &&
+                    result.currentTitles.length > 1 ? (
+                      <strong className="current-titles" aria-label={result.title}>
+                        {result.currentTitles.map((label, j) => (
+                          <Fragment key={j}>
+                            {j > 0 && <span className="pane-separator" aria-hidden="true" />}
+                            <bdi className="truncate">{label}</bdi>
+                          </Fragment>
+                        ))}
+                      </strong>
+                    ) : result.kind === 'keyword' && result.runs.length ? (
                       <strong>
                         {result.runs.map((run, i) => (
                           <span

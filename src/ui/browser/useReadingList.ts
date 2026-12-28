@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useState } from 'react'
 import {
   articlePageSize,
   type ReadingSnapshot,
@@ -10,10 +10,19 @@ import { current, get, notifyError, request } from '../store'
 type Snapshot = ReadingSnapshot & { url?: string }
 type PageAddress = { read: boolean; offset: number }
 
-export function useReadingList(profileId: string, url?: string) {
+export function useReadingList(
+  profileId: string,
+  url: string | undefined,
+  beforeChange: (next: ReadingSnapshot) => void,
+) {
   const [snapshot, replace] = useState<Snapshot>()
   const [error, warn] = useState(false)
   const [attempt, refresh] = useReducer((v) => v + 1, 0)
+
+  const receive = useEffectEvent((next: ReadingSnapshot) => {
+    if (snapshot && next.revision !== snapshot.revision) beforeChange(next)
+    replace({ ...next, url })
+  })
 
   useLayoutEffect(() => {
     let active = true
@@ -27,7 +36,7 @@ export function useReadingList(profileId: string, url?: string) {
         })
         if (!active || ticket !== generation || typeof reply === 'string') return
         warn(false)
-        replace({ ...reply, url })
+        receive(reply)
       } catch {
         if (active && ticket === generation) warn(true)
       }
@@ -65,7 +74,7 @@ export function useArticlePage(
   const [failed, fail] = useState(false)
   const provided = !read && offset === 0
   useEffect(() => {
-    if (provided) return
+    if (provided || failed) return
     let active = true
     request('readingList', { profileId, op: { kind: 'page', offset, hasBeenRead: read } })
       .then((reply) => {
@@ -79,8 +88,8 @@ export function useArticlePage(
     return () => {
       active = false
     }
-  }, [profileId, provided, read, offset, snapshot.revision, refresh])
-  return { rows: provided ? snapshot.entries : rows, failed }
+  }, [profileId, provided, failed, read, offset, snapshot.revision, refresh])
+  return { rows: provided ? snapshot.entries : rows, failed, retry: () => fail(false) }
 }
 
 export const rowHeight = 48
@@ -102,21 +111,4 @@ export function visiblePages(top: number, count: number, viewport: { y: number; 
       to: Math.min(end - offset, articlePageSize),
     })
   return pages
-}
-
-export function articleAge(now: number, stamp: number) {
-  const seconds = (now - stamp) / 1000
-  if (seconds < 0) return ''
-  const [step, unit] =
-    seconds < 59.5
-      ? ([1, 'sec'] as const)
-      : seconds < 3570
-        ? ([60, 'min'] as const)
-        : seconds < 84600
-          ? ([3600, 'hr'] as const)
-          : seconds < 86400 * 365
-            ? ([86400, 'day'] as const)
-            : ([86400 * 365, 'yr'] as const)
-  const n = Math.round(seconds / step)
-  return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago'
 }

@@ -2808,3 +2808,25 @@ The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chro
 ### 0.59.0 · Long Reading Lists
 
 Opening the panel records the highest article ID already present in that Profile. This lets the next lookup distinguish new entries even after restarting the browser, deleting a page and adding the same URL again. SQLite indexes the read state and last update time. With 30,000 synthetic articles on the local Linux test machine, the first 80-row lookup including the seen update took 4.3 ms, down from about 504 ms when every unseen entry had to be rewritten. These timings cover database work only. A complete extension query still reads the full list and is bounded by the Profile’s article and text limits.
+
+### 0.59.0 · Keyboard focus in the Reading List
+
+In a disposable Chrome for Testing 159 Profile with four unread articles, I pressed Tab twice, ↓, → and Return. The next article moved up and kept focus on **Mark as read**. The [Chromium panel](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/side_panel/reading_list/reading_list_app.ts) remembers the item position across changes. Here the controls are recreated when the underlying list changes. The panel restores the same control at that position, falls back to the title for a shorter group and lets a deliberate focus change win while a page is loading. The test also checks that the arrows wrap past both section headings.
+
+### 0.59.0 · Opening an article
+
+I checked [the panel handler](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc), [modifier order](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/base/window_open_disposition_utils.cc) and [browser navigation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/navigator/browser_navigator.cc). With the panel in a disposable Chrome for Testing 159 tab, Alt-click left the document unchanged and sent no HTTP request. Control-Alt-click, Control-click and Control-Shift-click each requested a local article once in a new tab. Chrome still reported the article as unread. The panel maps the primary modifier to Command on macOS and uses Arc's horizontal split for the split disposition. This mapping is specific to the Chromium panel. I haven't verified it against a reachable panel in Arc itself.
+
+The article date uses the [short elapsed format](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/base/l10n/time_format.cc). It starts showing minutes at 59.5 seconds, hours at 59.5 minutes and days at 23.5 hours. Long intervals keep their day count.
+
+### 0.59.0 · First opening the address editor
+
+In [the split address recording, item 13](https://github.com/crabrowser/cra/issues/2320) the full URL is selected, with **Reading** and **Rome** on the first row in both panes. At 1:1 scale the title gap is about 12 pt with a thin divider. The [compact editor screenshot](https://github.com/crabrowser/cra/issues/663) shows a single page title, then three recent destinations and Contact the Team. The selected globe sits directly on the highlight. A real page icon keeps its light tile.
+
+Arc 1.178.2's SearchNullStateProvider resources name the channel, Air Traffic Control, Tips for Organizing and Help Center. The split recording shows the first three in that order. The position of Help Center in an otherwise empty bar and the exact mixture of history and recent tabs are inferred. Contact the Team opens this project's issues. The other fallback rows keep their public destinations. They make no requests when the editor opens and aren't saved as visits.
+
+The [tests](../tests/e2e/location.spec.ts) change the selected pane and refresh only that pane while preserving a draft in its neighbor. A second check uses a local response for [a search engine address](https://github.com/crabrowser/cra/issues/2927). Removing the last character offers the original History entry. Pressing ↓, cancelling and opening the compact editor leave the request count at one.
+
+### 0.59.0 · Keeping Zap aligned after a late frame
+
+A page can deliver a final callback for its old position after the selection has already moved. The [stalled page test](../tests/e2e/boosts.spec.ts) changes the background, moves a link by 16 pt, and delivers a callback timestamped before the move. With the earlier check the window stayed green for the entire seven-second test. The browser now checks the frame's capture time. When only presentation time is available it allows one video interval for a queued frame. A stale callback keeps the 180 ms refresh armed. The test samples the blue background and then checks that the temporary image disappears when live updates resume.

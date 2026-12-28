@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { LibraryDB } from '../../src/main/storage'
 import { type EntryChange, publicEntry } from '../../src/main/readingList'
-import { articleTitle, articleURL } from '../../src/shared/readingList'
+import { articleAge, articleTitle, articleURL } from '../../src/shared/readingList'
 
 const first = 'https://z.example.org/?q=1#hi'
 const last = 'https://y.example.com/item#part'
@@ -241,4 +241,17 @@ test('opening a Reading List only marks existing rows seen, even across restart 
   db.clearProfile('a')
   add('a', blank)
   assert.equal(db.readingList.get('a', blank)?.seen, false)
+})
+
+test('article times use the same rounding boundaries as short elapsed time in the Chromium panel', () => {
+  const age = (s: number) => articleAge(2e12, 2e12 - s * 1000)
+  assert.equal(age(-1), '')
+  assert.equal(age(0), '0 secs ago')
+  assert.equal(age(59.49), '59 secs ago')
+  assert.equal(age(59.5), '1 min ago')
+  assert.equal(age(3569.9), '59 mins ago')
+  assert.equal(age(3570), '1 hr ago')
+  assert.equal(age(84599), '23 hrs ago')
+  assert.equal(age(84600), '1 day ago')
+  assert.equal(age(86400 * 492.7), '493 days ago')
 })
