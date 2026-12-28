@@ -807,6 +807,7 @@ function install(api: {
     else if (Object.isExtensible(chrome)) Object.assign(chrome, { sidePanel })
   }
   Object.assign(tabs, {
+    SPLIT_VIEW_ID_NONE: -1,
     detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
     getZoomSettings: read(api.getZoomSettings),
