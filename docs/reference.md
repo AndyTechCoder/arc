@@ -2993,3 +2993,29 @@ With inline viewing on, ⇧⌘S used to propose `Rome Guide.pdf.html` for the re
 ### 0.61.0 · Hovering over the address controls
 
 The [120 Hz hover observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#sidebar-hover-fades-arc-11770-15-dec-2026) put Copy URL and Site Control Center on the address field’s ease-out curve. The browser was using the slower start of Back and Reload for the two highlights. Pausing the live transition 45 ms into the 150 ms fade gave 21% of full coverage on entry. With the [change to the button fill](../src/ui/sidebar/sidebar.css), entry and exit both came within five percentage points of the expected 45%. The [press test](../tests/e2e/copy.spec.ts) also checks the duration and curve in both directions.
+
+### 0.62.0 · Balancing Split View
+
+At 30 frames per second in [Arc recording 14](https://github.com/crabrowser/cra/issues/2320), the divider moves 26, 44, 60, 73, 81.5 and 84 pixels from its starting point. The [divider](../src/ui/browser/SplitDivider.tsx) interpolates the actual widths or heights over 200 ms. Each document can reflow during the move. Balance commits one undoable change. Grabbing the moving divider starts a new resize where it was drawn. Reduce Motion applies the new layout immediately.
+
+The [split tests](../tests/e2e/splitLayout.spec.ts) sample the first five moving frames within one point at the same travel distance. They check the live viewports and the outside edge, interrupt the motion with a drag and repeat the balance vertically. At 2×, a 493 pt pair divides into two 246.5 pt panes. At 1× it divides into 247 and 246.
+
+### 0.62.0 · Carrying a tab between Spaces
+
+The [Space icon hold in recording 24](https://github.com/crabrowser/cra/issues/2320) also shows the list traveling behind the lifted tab. The Studio heading has roughly 121, 58, 14 and 6 pixels left to travel in successive parts of a 244 pixel slide. The arrival and departure now use the same [settling response](../src/shared/paging.ts) as a Space swipe released from rest. The previous list is inert. Shared Favorites and the lifted row stay in place. The [test](../tests/e2e/edgeDrag.spec.ts) checks the hold, movement, pointer offset, drop and cancellation with a live draft.
+
+### 0.62.0 · Mac window material and sidebar motion
+
+[Arc window observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#solid-themes-list-scroller-now-playing-many-spaces-arc-1171-31-oct-2026-offline-arc-issues-28-3033) distinguish the active translucent window from a flat inactive surface. A [WindowServer report](https://github.com/crabrowser/cra/issues/2955) prompted us to check what remains behind an opaque fill. The Mac app now removes the native effect after the opaque frame has painted. Either translucent Space keeps it present during an interactive swipe. A [native window test](../tests/e2e/backdrop.spec.ts) counts the AppKit views, samples the live page and checks focus and pointer input through changes of window and transparency. This measures the view hierarchy and display behavior. Power use has not been measured.
+
+When the sidebar is hidden, the [left edge extends beyond the window](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#the-hidden-sidebar-from-past-the-windows-edge-arc-11722-11-nov-2026-github-350-live-arc-real-pointer-at-120-fps). The [AppKit adapter](../src/mac/edge.m) wakes on mouse movement in place of a 24 ms interval. While the browser window has focus, outside mouse movement also prompts a check of the pointer relative to that window. The adapter ignores the outside event contents and collapses positions beyond the useful area to a single exit. The [Mac test](../tests/e2e/edgeMotion.spec.ts) exercises overshoot, the return path and a stationary pointer. A timer remains available if the native monitors cannot start.
+
+### 0.62.0 · Opening and closing pages
+
+A main document commit now has one shared subscription per page. Installed extension changes use one pair of listeners per Profile. The [event tests](../tests/unit/browserEvents.test.ts) exercise independent consumers and cleanup. The browser checks repeated navigation, page closure and extension reloads with multiple tabs. The normal listener warning threshold remains in place.
+
+### 0.62.0 · Older Today lists, sound and icons
+
+Arc introduced separate unpinned tabs per window in May 2023 and returned to a shared list in August. See the [Mac release notes](https://resources.arc.net/hc/en-us/articles/20498377604887). The [sidebar importer](../src/shared/transfer.ts) now considers the older desktop containers when a shared list is absent. It keeps the order within each list and filters conflicting window bindings. A [two-window test](../tests/e2e/arcSwitch.spec.ts) reopens different documents from the same Space with history turned off.
+
+In Arc 1.178.2 the saved tab model uses `mute` and `allowAudio`, and older records can contain `pageInfoWhenSaved`. The [reader](../src/shared/arcFormat.ts) recognizes those forms for sidebar tabs, split panes, archived pages and Little Arc. With Website icons selected, [tab artwork](../src/main/arcSwitch/itemIcons.ts) can also come from `savedFaviconPNGData`. The reader verifies bounded static PNGs, strips metadata and falls back to local icon caches. The switch tests use synthetic files and check the result after a restart.

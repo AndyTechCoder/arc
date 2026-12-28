@@ -66,6 +66,12 @@ test('the Mac sidebar tracks a throw past the window without polling the resting
     await move(-110, 18)
     await reached(-110, 18)
     await expect(root).not.toContainClass('edge')
+    // Changing which Chromium surface is under the cursor can send
+    // a stationary hover using the last point inside the window.
+    await root.evaluate((el) => {
+      for (const type of ['pointerover', 'pointermove'])
+        el.dispatchEvent(new PointerEvent(type, { clientX: 92, clientY: 235, bubbles: true }))
+    })
     await move(-95)
     await reached(-95)
     await p.waitForTimeout(255)

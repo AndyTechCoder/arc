@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check live toolbar colors and key hints during Mac sidebar and split motion
+      - name: Reproduce stationary sidebar events and delayed video opacity on a native Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test toolbarColor.spec.ts tooltip.spec.ts edgeDrag.spec.ts edgeMotion.spec.ts backdrop.spec.ts boostPanel.spec.ts boostTint.spec.ts splitLayout.spec.ts -g 'tooltip.spec.ts|toolbarColor.spec.ts|edgeDrag.spec.ts|Mac sidebar tracks|Mac window material|the floating Boost|Boost Size cycles|84 pt split|three-pane divider' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pageMenu.spec.ts edgeMotion.spec.ts -g 'Mac sidebar tracks|real guest link menus|the AppKit video controls start at the imported width|AppKit video controls travel' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
