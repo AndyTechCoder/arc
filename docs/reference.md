@@ -2869,6 +2869,10 @@ In [item 17](https://github.com/crabrowser/cra/issues/2320), the area above the 
 
 The [preview check](../tests/e2e/downloadPreview.spec.ts) samples both the panel and shade on entry and return, checks composited pixels and reverses the opening animation with Escape. A 720 × 480 image previously started with a displayed width-to-height ratio near 0.90. The Downloads animation now keeps 1.50 on both legs. After navigating to a 320 × 480 portrait, the test checks that it shrinks to 16 × 24 pt at its own row, with focus restored there.
 
+On Intel macOS 15 the return at 94.67 ms repeated blue pixels in short dashes across the area above the picture. The moving panel now keeps the photograph’s own blurred backing throughout the animation and samples the page behind it only at rest. In a 24 × 4 pt strip above the photo at 1×, the number of repeated blue pixels fell from 12 to zero. The same test checks the strip at 2× and keeps the 27 pt blur on the settled panel.
+
+In [the Downloads recording, item 17](https://github.com/crabrowser/cra/issues/2320), the caret blinks again after the preview closes. Clicking a result while editing a search now returns to the same selection in the field. Opening a focused row with Return or navigating to another picture restores focus to the row instead.
+
 ### 0.60.0 · Next Image across older download pages
 
 Previously a picture outside the loaded rows was unreachable from the preview, even when it matched the search. A [partial index](../src/main/storage.ts) now tracks completed image paths within each Profile. The [Library](../src/ui/library/useDownloadHistory.ts) checks just the metadata to enable Next Image. It requests the next picture only on navigation. File identity and type are checked again before decoding. The destination appears immediately in the list while the intervening pages load behind the preview. The selected row keeps its screen position as pages arrive. Closing restores focus after the dialog is removed, so the list receives the focus event. Tab and Shift-Tab continue from the last preview control, even when it has just become disabled.
