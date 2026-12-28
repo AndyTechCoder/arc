@@ -1,6 +1,6 @@
 import { dismissTestPrompt, pageQuestion } from './pageQuestion'
 import { buildFixture } from './macFixture'
-import { focusNativeWindow } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
@@ -358,3 +358,34 @@ test('Mac website questions use the system alert until the file icon provider st
   await dialog.hidden()
   expect(await d.guest('window.answer')).toBe(null)
 })
+
+for (const mode of ['page','menu']) {
+  test('native print dialog for the ' + mode + ' command', async ({desktop:d}) => {
+    test.skip(process.platform!=='darwin')
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const fixture=buildFixture(d)
+    const owner=await d.app.browserWindow(d.page)
+    await owner.evaluate(w=>{ w.setBounds({width:980,height:700});w.focus() })
+    await focusNativeWindow(d,d.page)
+    await d.guest("window.printEvents=[];window.onbeforeprint=()=>printEvents.push('before');window.onafterprint=()=>printEvents.push('after');void 0")
+    const arm=await owner.evaluate((w,path)=>{
+      const local=process.getBuiltinModule('node:module')!.createRequire(path)
+      return local(path).studyPrint(Number(w.getMediaSourceId().split(':')[1]))
+    },fixture)
+    expect(arm).toBe(true)
+    if (mode==='page') {
+      await d.guest("const action=document.createElement('button');action.textContent='Print';action.onclick=()=>window.print();document.body.prepend(action);setTimeout(()=>action.click(),120);void 0")
+    } else await applicationAction(d,'print')
+    const sample=()=>d.app.evaluate((_e,path)=>{
+      const local=process.getBuiltinModule('node:module')!.createRequire(path)
+      return local(path).studyPrint()
+    }, fixture)
+    await expect.poll(sample,{timeout:14500}).toBeTruthy()
+    console.log('Print measurement',mode,await sample())
+    await expect.poll(()=>d.guest('window.printEvents')).toEqual(['before','after'])
+    await expect.poll(()=>owner.evaluate(w=>w.isFocused())).toBe(true)
+    await owner.dispose()
+  })
+}

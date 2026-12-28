@@ -1020,6 +1020,68 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
   return value;
 }
 
+// Diagnostic fixture — only cancel a sheet in the test app above a
+// synthetic page. No page is ever submitted to a printer.
+static NSDictionary *lastPrint;
+static NSTimer *printStudy;
+static napi_value studyPrint(napi_env env, napi_callback_info info) {
+  napi_value arg,result;
+  size_t count = 1;
+  napi_get_null(env,&result);
+  if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,&arg,NULL,NULL)!=napi_ok) return result;
+  if (!count) {
+    if (!lastPrint) return result;
+    NSData *value = [NSJSONSerialization dataWithJSONObject:lastPrint options:0 error:NULL];
+    if (value) napi_create_string_utf8(env,value.bytes,value.length,&result);
+    return result;
+  }
+  int32_t number = 0;
+  if (napi_get_value_int32(env,arg,&number)!=napi_ok) return result;
+  NSWindow *owner = [NSApp windowWithWindowNumber:number];
+  if (!owner || !owner.isVisible || !owner.isKeyWindow || owner.attachedSheet) return result;
+  lastPrint=nil;
+  __block int ticks=0, shown=0;
+  [printStudy invalidate];
+  printStudy = [NSTimer timerWithTimeInterval:0.08 repeats:YES block:^(NSTimer *timer) {
+    ticks++;
+    NSWindow *sheet = owner.attachedSheet;
+    if (!sheet) sheet = NSApp.modalWindow;
+    if (sheet == owner) sheet=nil;
+    if (!sheet) for (NSWindow *window in NSApp.windows) {
+      if (window==owner || !window.isVisible || !window.isKeyWindow) continue;
+      if ([NSStringFromClass(window.class) localizedCaseInsensitiveContainsString:@"print"] ||
+          [window.title isEqualToString:@"Print"]) {
+        sheet=window;
+        break;
+      }
+    }
+    if (sheet.isVisible) shown++;
+    if (shown>=12 && sheet.isVisible) {
+      if (!lastPrint) {
+        lastPrint=@{@"sheet": NSStringFromClass(sheet.class),
+          @"owner": NSStringFromRect(owner.frame),@"parent":@(sheet.sheetParent==owner),
+          @"modal":@(sheet==NSApp.modalWindow),
+          @"key":@(sheet.isKeyWindow),@"screen":NSStringFromRect(owner.screen.visibleFrame),
+          @"window":NSStringFromRect(sheet.frame),@"content":NSStringFromRect(sheet.contentView.bounds)};
+      }
+      NSEvent *event=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
+          timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
+          context:nil characters:@"\e" charactersIgnoringModifiers:@"\e" isARepeat:NO keyCode:53];
+      if (![sheet performKeyEquivalent:event]) [sheet cancelOperation:nil];
+      shown=0;
+    }
+    if (lastPrint && !sheet.isVisible) [timer invalidate];
+    if (ticks>=110) {
+      [timer invalidate];
+      if (!lastPrint) lastPrint=@{@"missing":@YES};
+    }
+  }];
+  [NSRunLoop.mainRunLoop addTimer:printStudy forMode:NSDefaultRunLoopMode];
+  [NSRunLoop.mainRunLoop addTimer:printStudy forMode:NSModalPanelRunLoopMode];
+  napi_get_boolean(env,true,&result);
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
   napi_create_function(env, "littleMotion", NAPI_AUTO_LENGTH, littleMotion, NULL, &fn);
@@ -1040,6 +1102,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "studyControls", NAPI_AUTO_LENGTH, studyControls, NULL, &fn);
   napi_set_named_property(env, exports, "studyControls", fn);
+  napi_create_function(env, "studyPrint", NAPI_AUTO_LENGTH, studyPrint, NULL, &fn);
+  napi_set_named_property(env, exports, "studyPrint", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);
