@@ -188,6 +188,8 @@ export interface ExtensionInfo {
   fontSettingCount?: number
   siteRulesAccess?: boolean
   siteRuleCount?: number
+  readingListAccess?: boolean
+  readingListEdit?: boolean
   bookmarksAccess?: boolean
   bookmarksEdit?: boolean
   updates?: StoreUpdateStatus
@@ -626,6 +628,10 @@ export interface Requests {
         | 'revokeFontSettings'
         | 'grantSiteRules'
         | 'revokeSiteRules'
+        | 'grantReadingList'
+        | 'revokeReadingList'
+        | 'grantReadingEdits'
+        | 'revokeReadingEdits'
         | 'grantBookmarks'
         | 'grantBookmarkEdits'
         | 'revokeBookmarkEdits'

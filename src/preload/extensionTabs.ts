@@ -57,6 +57,15 @@ function install(api: {
     clear: (type: string, value: unknown) => Promise<void>
     resources: (type: string) => Promise<unknown>
   }
+  readingList: {
+    query: (options: unknown) => Promise<unknown>
+    addEntry: (options: unknown) => Promise<void>
+    updateEntry: (options: unknown) => Promise<void>
+    removeEntry: (options: unknown) => Promise<void>
+    onEntryAdded: Signal
+    onEntryUpdated: Signal
+    onEntryRemoved: Signal
+  }
   bookmarks: {
     get: (ids: unknown) => Promise<unknown>
     getTree: () => Promise<unknown>
@@ -432,6 +441,24 @@ function install(api: {
         [prefix + 'ContentSetting']: { ALLOW: 'allow', BLOCK: 'block', ...(ask ? { ASK: 'ask' } : {}) },
       })
     }
+  }
+  const articles = Reflect.get(chrome, 'readingList')
+  if (
+    articles &&
+    (chrome.runtime.getManifest().permissions as readonly string[] | undefined)?.includes('readingList')
+  ) {
+    const list = api.readingList
+    const edit = (change: typeof list.addEntry) => (entry: unknown, callback?: () => void) =>
+      invoke(change(entry), callback ? () => callback() : undefined)
+    Object.assign(articles, {
+      query: method(list.query),
+      addEntry: edit(list.addEntry),
+      updateEntry: edit(list.updateEntry),
+      removeEntry: edit(list.removeEntry),
+      onEntryAdded: event(list.onEntryAdded),
+      onEntryUpdated: event(list.onEntryUpdated),
+      onEntryRemoved: event(list.onEntryRemoved),
+    })
   }
   if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
     const bookmark = api.bookmarks
@@ -954,6 +981,19 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.clear', type, value),
       resources: (type: string) =>
         ipcRenderer.invoke('crx-msg', extensionId, 'contentSettings.getResourceIdentifiers', type),
+    },
+    readingList: {
+      query: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'readingList.query', options),
+      addEntry: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'readingList.addEntry', options),
+      updateEntry: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'readingList.updateEntry', options),
+      removeEntry: (options: unknown) =>
+        ipcRenderer.invoke('crx-msg', extensionId, 'readingList.removeEntry', options),
+      onEntryAdded: signal('readingList.onEntryAdded'),
+      onEntryUpdated: signal('readingList.onEntryUpdated'),
+      onEntryRemoved: signal('readingList.onEntryRemoved'),
     },
     bookmarks: {
       get: (ids: unknown) => ipcRenderer.invoke('crx-msg', extensionId, 'bookmarks.get', ids),
