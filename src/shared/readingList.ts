@@ -39,3 +39,20 @@ export function articleTitle(title: string) {
     .replace(/^ | $/g, '')
     .toWellFormed()
 }
+
+export const articlePageSize = 80
+export type ReadingOperation =
+  | { kind: 'page'; hasBeenRead: boolean; offset: number; current?: string; markSeen?: boolean }
+  | { kind: 'save'; url: string; title: string; icon?: string }
+  | { kind: 'set'; url: string; hasBeenRead: boolean; revision: number }
+  | { kind: 'remove'; url: string; revision: number }
+
+export type ReadingReply = ReadingSnapshot | 'changed' | 'added' | 'existing' | 'done'
+export type ArticleRow = ReadingEntry & { icon?: string }
+export interface ReadingSnapshot {
+  revision: number
+  unread: number
+  read: number
+  entries: ArticleRow[]
+  current?: 'read' | 'unread'
+}

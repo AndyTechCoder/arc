@@ -143,3 +143,67 @@ test('reading list commit, observer lifetime and deletion are scoped to one Prof
   db.clearProfile('a')
   assert.deepEqual(lists.query('a'), [])
 })
+
+test('Reading List panel slices by status and change time and ignores stale edits', (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  t.mock.timers.enable({ apis: ['Date'], now: 10000 })
+  const model = db.readingList
+  const get = (offset = 0, hasBeenRead = false, markSeen = false) => {
+    const result = model.panel('a', { kind: 'page', offset, hasBeenRead, current: first, markSeen })
+    assert.notEqual(typeof result, 'string')
+    if (typeof result === 'string') throw Error(result)
+    return result
+  }
+  for (let n = 0; n < 83; n++) {
+    t.mock.timers.tick(100)
+    model.add('a', { url: first + n, title: 'Page ' + n, hasBeenRead: false })
+  }
+  model.panel('a', { kind: 'save', url: first, title: 'Highlight', icon: 'https://remote.test/path' })
+  assert.equal(model.panel('a', { kind: 'save', url: first, title: 'Replacement' }), 'existing')
+  const changeLog: number[] = []
+  model.changed = (_, revision) => changeLog.push(revision)
+  assert.equal(model.get('a', first)?.seen, false)
+  const top = get(0, false, true)
+  assert.deepEqual(changeLog, [])
+  assert.equal(model.get('a', first)?.seen, true)
+  assert.equal(model.get('a', first + 22)?.seen, true)
+  assert.equal(top.current, 'unread')
+  assert.equal(top.unread, 84)
+  assert.equal(top.read, 0)
+  assert.equal(top.entries.length, 80)
+  assert.deepEqual(Object.keys(top.entries[0]).sort(), [
+    'creationTime',
+    'hasBeenRead',
+    'lastUpdateTime',
+    'title',
+    'url',
+  ])
+  assert.deepEqual(
+    get(80).entries.map((x) => x.title),
+    ['Page 3', 'Page 2', 'Page 1', 'Page 0'],
+  )
+  assert.equal(
+    model.panel('a', { kind: 'set', url: first, hasBeenRead: true, revision: top.revision }),
+    'done',
+  )
+  assert.equal(model.panel('a', { kind: 'remove', url: first, revision: top.revision }), 'changed')
+  const read = get(0, true)
+  assert.equal(read.current, 'read')
+  assert.deepEqual(
+    read.entries.map((x) => x.title),
+    ['Highlight'],
+  )
+  assert.equal(read.unread, 83)
+  assert.equal(read.read, 1)
+  t.mock.timers.tick(100)
+  assert.equal(model.panel('a', { kind: 'save', url: first, title: 'Ignored' }), 'added')
+  const after = get()
+  assert.equal(after.entries[0].title, 'Highlight')
+  assert.equal(model.panel('a', { kind: 'remove', url: first, revision: after.revision }), 'done')
+  assert.equal(get().current, undefined)
+  assert.deepEqual(changeLog, [85, 86, 87])
+  assert.throws(() => get(-1), /offset/)
+  assert.throws(() => get(30000), /offset/)
+  assert.throws(() => get(1.1), /offset/)
+})

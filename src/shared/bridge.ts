@@ -459,6 +459,10 @@ export interface Requests {
   pasteEaselItem: [ID, { item?: import('./types').EaselObject; text?: string; image?: Uint8Array }]
   copyQuote: [{ address: string; title: string; text: string; image: string }, string]
   openTypedLink: [string, 'opened' | 'cancel' | 'missing' | 'changed' | 'failed']
+  readingList: [
+    { profileId: ID; op: import('./readingList').ReadingOperation },
+    import('./readingList').ReadingReply,
+  ]
   bookmarks: [
     { profileId: ID; op: import('./bookmarks').BookmarkOperation },
     import('./bookmarks').BookmarkReply,
@@ -750,6 +754,7 @@ export interface Events {
   historyChanged: ID
   visitRecorded: ID
   bookmarksChanged: { profileId: ID; revision: number }
+  readingListChanged: { profileId: ID; revision: number }
   patch: { revision: number; patches: Patch[] }
   littleTarget: ID
   muteTabs: { profileId: ID; mute: boolean }
