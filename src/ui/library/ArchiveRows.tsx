@@ -72,9 +72,13 @@ export function ArchiveRows<T extends Row>({
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()
   const anchor = useRef<{ id: string; offset: number; y: number } | undefined>(undefined)
-  // Mount the selected thumbnail before flying back to it. While it
-  // remains visible, anchor it across pages inserted above the picture.
-  const held = selected ?? focus
+  // An arrow and Escape can arrive in one frame, before the scroll
+  // event for a jump to a distant image. Retain the actual button for
+  // the closing commit so the dialog can focus it in its layout effect.
+  // From there onFocus and the ordinary viewport take over.
+  const [returning, retain] = useState(selected)
+  useLayoutEffect(() => retain(selected), [selected])
+  const held = selected ?? returning ?? focus
   const focused = useMemo(() => (held ? items.findIndex((item) => item.id === held) : -1), [items, held])
 
   useLayoutEffect(() => {

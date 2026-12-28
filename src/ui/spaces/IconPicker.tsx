@@ -8,19 +8,27 @@ import {
 } from 'react'
 import {
   Apple,
+  Award,
   CarFront,
+  Coffee,
   Flag,
+  Gift,
   Hash,
+  Heart,
   Lightbulb,
   PawPrint,
   Search,
   Smile,
-  Trophy,
+  Sun,
+  Trash,
   Trash2,
+  Trophy,
+  Truck,
   X,
 } from 'lucide-react'
 import { catalog, emojiGroups, sameEmoji, searchEmoji, type EmojiEntry, type IconEntry } from './emoji'
 import { useEmojiTones } from './EmojiTones'
+import { useIconMotion } from './iconMotion'
 import {
   folderSymbols,
   macSymbolName,
@@ -28,14 +36,12 @@ import {
   symbolName,
   symbolTitle,
 } from '../../shared/symbols'
+import { PopoverSurface } from '../common/PopoverSurface'
 import { SymbolMark } from '../common/SymbolMark'
 import { dismiss, hidePanel, organize, useUI, type Anchor } from '../store'
 
-const groups = [Smile, PawPrint, Apple, Trophy, CarFront, Lightbulb, Hash, Flag].map((glyph, index) => ({
-  glyph,
-  name: emojiGroups[index],
-  index,
-}))
+const tabCategories = [Smile, PawPrint, Apple, Trophy, CarFront, Lightbulb, Hash, Flag]
+const spaceCategories = [Smile, Sun, Coffee, Award, Truck, Gift, Heart, Flag]
 // The Unicode data can be newer than the installed emoji font. Do this
 // once when the picker is first used. Reject split sequences and fallback
 // boxes without shipping a competing, platform-independent emoji font.
@@ -103,7 +109,8 @@ export function IconPicker({
   const list = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
-  const tones = useEmojiTones(onPick, () => field.current?.focus())
+  const motion = useIconMotion()
+  const tones = useEmojiTones(onPick, () => field.current?.focus(), space)
   const all = useMemo(() => (symbols ? [] : supportedEmoji()), [symbols])
   const items = useMemo<IconEntry[]>(
     () => (symbols ? glyphs(folder) : searchEmoji(all, query)),
@@ -129,7 +136,7 @@ export function IconPicker({
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
-    el.scrollTop = !symbols && !query ? topRow(chosen) * pitch : 0
+    el.scrollTop = motion.scrollPosition(!symbols && !query ? topRow(chosen) * pitch : 0)
     move(Math.floor(el.scrollTop / pitch))
     select(-1)
     // Reveal the previous selection when entering a category or clearing
@@ -214,6 +221,16 @@ export function IconPicker({
         tabIndex={-1}
         onKeyDown={key}
       >
+        {space && (
+          <PopoverSurface
+            className="icon-surface"
+            width={w}
+            height={height}
+            tip={pivot}
+            above={above}
+            radius={26}
+          />
+        )}
         <header>
           {folder ? (
             <h3>Icon</h3>
@@ -225,8 +242,13 @@ export function IconPicker({
                   type="button"
                   role="tab"
                   aria-selected={symbols === !!i}
+                  onMouseDown={space ? (e) => e.preventDefault() : undefined}
                   onClick={() => {
-                    search('')
+                    if (symbols === !!i) {
+                      if (!symbols) field.current?.focus()
+                      return
+                    }
+                    search((space ? motion.slide(!!i) : undefined) ?? '')
                     change(!!i)
                   }}
                 >
@@ -243,98 +265,102 @@ export function IconPicker({
             title="Remove Icon"
             onClick={() => onPick('')}
           >
-            <Trash2 size={14} />
+            {space ? <Trash size={16} /> : <Trash2 size={14} />}
           </button>
         </header>
-        {!symbols && (
-          <div className="symbol-search">
-            <Search size={13} />
-            <input
-              type="text"
-              ref={field}
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              aria-label="Search emoji"
-              placeholder="Search"
-              maxLength={128}
-              onChange={(e) => search(e.target.value)}
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  search('')
-                  field.current?.focus()
-                }}
-              >
-                <X size={12} />
-              </button>
+        <div className="symbol-pages">
+          <div ref={motion.page} className="symbol-page">
+            {!symbols && (
+              <div className="symbol-search">
+                <Search size={13} />
+                <input
+                  type="text"
+                  ref={field}
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={query}
+                  aria-label="Search emoji"
+                  placeholder="Search"
+                  maxLength={128}
+                  onChange={(e) => search(e.target.value)}
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      search('')
+                      field.current?.focus()
+                    }}
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+              </div>
+            )}
+            <div
+              ref={list}
+              className={'symbol-scroll ' + (symbols ? 'icon-list' : 'emoji-list')}
+              onScroll={(e) => move(Math.floor(e.currentTarget.scrollTop / pitch))}
+            >
+              <div className="symbol-grid" style={{ height: Math.ceil(items.length / cols) * pitch }}>
+                {items.slice(start, last).map((item, i) => {
+                  const idx = start + i
+                  const name = item.name
+                  const mark = shown(item, idx)
+                  return (
+                    <button
+                      type="button"
+                      key={item.value}
+                      data-cell={idx}
+                      {...tones.props(item, mark)}
+                      tabIndex={-1}
+                      title={name}
+                      aria-label={name}
+                      aria-pressed={value === mark}
+                      data-highlight={hot === idx || undefined}
+                      onMouseMove={() => {
+                        if (hot >= 0) select(-1)
+                      }}
+                      onClick={(e) => choose(idx, e.currentTarget, e.altKey)}
+                      style={{ left: (idx % cols) * pitch, top: topRow(idx) * pitch }}
+                    >
+                      <SymbolMark icon={mark} size={space ? 15 : 18} />
+                    </button>
+                  )
+                })}
+              </div>
+              {!items.length && <p>No results</p>}
+            </div>
+            {!symbols && (
+              <div className="emoji-categories">
+                {(space ? spaceCategories : tabCategories).map((Glyph, index) => (
+                  <button
+                    aria-label={emojiGroups[index]}
+                    title={emojiGroups[index]}
+                    type="button"
+                    aria-pressed={!query && category === index}
+                    key={index}
+                    onClick={() => {
+                      select(-1)
+                      search('')
+                      field.current?.focus()
+                      const first = all.findIndex((e) => e.group === index)
+                      requestAnimationFrame(() => {
+                        if (list.current) {
+                          list.current.scrollTop = topRow(first) * pitch
+                          select(first)
+                        }
+                      })
+                    }}
+                  >
+                    <Glyph size={15} />
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-        )}
-        <div
-          ref={list}
-          className={'symbol-scroll ' + (symbols ? 'icon-list' : 'emoji-list')}
-          onScroll={(e) => move(Math.floor(e.currentTarget.scrollTop / pitch))}
-        >
-          <div className="symbol-grid" style={{ height: Math.ceil(items.length / cols) * pitch }}>
-            {items.slice(start, last).map((item, i) => {
-              const idx = start + i
-              const name = item.name
-              const mark = shown(item, idx)
-              return (
-                <button
-                  type="button"
-                  key={item.value}
-                  data-cell={idx}
-                  {...tones.props(item, mark)}
-                  tabIndex={-1}
-                  title={name}
-                  aria-label={name}
-                  aria-pressed={value === mark}
-                  data-highlight={hot === idx || undefined}
-                  onMouseMove={() => {
-                    if (hot >= 0) select(-1)
-                  }}
-                  onClick={(e) => choose(idx, e.currentTarget, e.altKey)}
-                  style={{ left: (idx % cols) * pitch, top: topRow(idx) * pitch }}
-                >
-                  <SymbolMark icon={mark} size={18} />
-                </button>
-              )
-            })}
-          </div>
-          {!items.length && <p>No results</p>}
         </div>
-        {!symbols && (
-          <div className="emoji-categories">
-            {groups.map(({ glyph: Glyph, name, index }, i) => (
-              <button
-                aria-label={name}
-                title={name}
-                type="button"
-                aria-pressed={!query && category === i}
-                key={index}
-                onClick={() => {
-                  select(-1)
-                  search('')
-                  field.current?.focus()
-                  const first = all.findIndex((e) => e.group === index)
-                  requestAnimationFrame(() => {
-                    if (list.current) {
-                      list.current.scrollTop = topRow(first) * pitch
-                      select(first)
-                    }
-                  })
-                }}
-              >
-                <Glyph size={15} />
-              </button>
-            ))}
-          </div>
-        )}
         {tones.panel}
       </div>
     </div>

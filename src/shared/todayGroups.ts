@@ -115,6 +115,28 @@ const skip = new Set(
 )
 const key = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 const capitalize = (s: string) => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase())
+// Some tools put the project after the document title. Only consider
+// short names from the visible title. Paths, searches and page contents
+// are deliberately absent from the topic request.
+function projectName({ title, host }: TopicInput) {
+  const parts = title.split(/\s+(?:[-–—›‹|‣·»«•]{1,2})\s+/)
+  if (/(^|\.)(?:github\.com|gitlab\.com|bitbucket\.org)$/.test(host)) {
+    const repo = parts.find((part) => /^[\w.-]+\/[\w.-]+$/.test(part))
+    if (repo) return plainLabel(repo, 40)
+  }
+  if (
+    parts.length >= 3 &&
+    /(^|\.)(?:notion\.(?:so|site)|atlassian\.net|linear\.app|figma\.com)$/.test(host)
+  ) {
+    const name = plainLabel(parts.at(-2), 36)
+    if (name.length >= 3 && !generic.has(key(name))) return name
+  }
+  const project = /^project\s+([\p{L}\p{N}][\p{L}\p{M}\p{N}'-]{1,28})(?![\p{L}\p{M}\p{N}'-])/iu.exec(
+    title,
+  )
+  return project && !generic.has(key(project[1])) && !skip.has(key(project[1])) ? project[0] : ''
+}
+
 function terms(row: TopicInput) {
   const title = pinNames(row).filtered
   const words = (title.match(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu) || [])
@@ -124,6 +146,10 @@ function terms(row: TopicInput) {
   let previous = ''
   for (const word of words) {
     const normalized = key(word)
+    if (previous && /^\d{1,4}$/.test(word) && !generic.has(key(previous))) {
+      const phrase = previous + ' ' + word
+      found.set(key(phrase), phrase)
+    }
     if (
       skip.has(normalized) ||
       !/\p{L}/u.test(word) ||
@@ -140,6 +166,8 @@ function terms(row: TopicInput) {
     if (word.length >= 3 || /^[A-Z]{2}$/.test(word)) found.set(normalized, word)
     previous = word
   }
+  const project = projectName(row)
+  if (project) found.set(key(project), project)
   return found
 }
 
@@ -152,26 +180,41 @@ const category = (row: TopicInput) =>
 
 export function localTopics(rows: TopicInput[]) {
   const vocabulary = rows.map(terms)
+  const tags = rows.map(category)
   const frequency = new Map<string, number>()
+  const subject = new Map<string, string | undefined>()
   const hosts = new Map<string, number>()
   for (const [i, words] of vocabulary.entries()) {
-    for (const word of words.keys()) frequency.set(word, (frequency.get(word) ?? 0) + 1)
+    for (const word of words.keys()) {
+      if (!frequency.has(word)) subject.set(word, tags[i])
+      else if (subject.get(word) !== tags[i]) subject.set(word, undefined)
+      frequency.set(word, (frequency.get(word) ?? 0) + 1)
+    }
     const host = rows[i].host
     if (host) hosts.set(host, (hosts.get(host) ?? 0) + 1)
   }
   const names = rows.map((row, i) => {
-    const tag = category(row)
+    const tag = tags[i]
     let best = '',
+      acrossCategories = false,
       score = 0
     for (const [word, shown] of vocabulary[i]) {
       const count = frequency.get(word)!
-      if (count < 2 || (count === rows.length && tag)) continue
+      if (
+        count < 2 ||
+        word.split(' ').every((part) => generic.has(part)) ||
+        (count === rows.length && tag && subject.get(word))
+      )
+        continue
       const rank = count + (word.includes(' ') ? 1.4 : 0)
       if (rank > score) {
         best = capitalize(shown)
+        acrossCategories = !subject.get(word)
         score = rank
       }
     }
+    // Keep searches, reviews and product pages on the same subject together.
+    if (best && acrossCategories) return best
     if (tag === 'Shopping' && best && !/shopping|shop|order|amazon/i.test(best))
       return best + ' Shopping'
     if (tag && !(best && broad.has(tag))) return tag
@@ -180,6 +223,40 @@ export function localTopics(rows: TopicInput[]) {
       return capitalize(row.host.split('.')[0].slice(0, 32))
     return tag ?? 'Miscellaneous'
   })
+  return separateProjects(rows, names)
+}
+
+// Keep useful device labels. Repair only a conflict between two or more
+// named, repeated projects, such as a single "Update dependencies" group
+// for issues in different repositories. Compare both directions in O(n).
+function separateProjects(rows: TopicInput[], names: string[]) {
+  const projects = new Map<string, number[]>()
+  for (const [i, row] of rows.entries()) {
+    const title = projectName(row)
+    if (!title) continue
+    const name = key(title)
+    if (!projects.has(name)) projects.set(name, [])
+    projects.get(name)!.push(i)
+  }
+  const repeated = [...projects.values()].filter((group) => group.length > 1)
+  if (repeated.length < 2) return names
+  const byLabel = new Map<string, number[]>()
+  const conflicts = new Set<number[]>()
+  for (const group of repeated)
+    for (const i of group) {
+      const label = key(names[i])
+      if (label !== key(names[group[0]])) conflicts.add(group)
+      const previous = byLabel.get(label)
+      if (previous && previous !== group) {
+        conflicts.add(previous)
+        conflicts.add(group)
+      }
+      byLabel.set(label, group)
+    }
+  for (const group of conflicts) {
+    const project = projectName(rows[group[0]])
+    for (const i of group) names[i] = project
+  }
   return names
 }
 
@@ -193,7 +270,8 @@ export function assignments(
     Array.isArray(proposed) && proposed.length === rows.length
       ? proposed.map((s) => plainLabel(s, 48))
       : []
-  const labels = generated.length && generated.every(Boolean) ? generated : localTopics(rows)
+  const labels =
+    generated.length && generated.every(Boolean) ? separateProjects(rows, generated) : localTopics(rows)
   const names = rows.map(({ id }, i) => matches?.get(id) ?? labels[i])
   if (names.every((name) => name === 'Miscellaneous')) return []
   return rows.map(({ id }, i) => ({ id, title: names[i] }))

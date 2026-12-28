@@ -31,7 +31,7 @@ import {
   moveItems,
   HOUR,
 } from '../shared/workspace'
-import { translate } from './browser/translate'
+import { translateFromMenu } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
@@ -754,7 +754,7 @@ async function start() {
     const page = id && pageById(state, id)
     if (!page || page.url !== e.link) return
     if (e.action === 'quote') void shareQuote(page)
-    if (e.action === 'translate') void translate(page)
+    if (e.action === 'translate') translateFromMenu(page, e.target)
     if (e.action === 'translateSelection' && current(state).page?.id === page.id) {
       const language = state.awake[page.id]?.language
       if (language)

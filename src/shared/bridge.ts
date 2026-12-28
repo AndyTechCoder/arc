@@ -249,7 +249,10 @@ export interface MediaStatus {
   artist: string
   artwork?: string
   pip: boolean
-  volume: number
+  // A site may declare a session without exposing a volume control
+  // or handlers for both directions of the Play/Pause button.
+  volume?: number
+  canToggle: boolean
   muted: boolean
   next: boolean
   previous: boolean
@@ -797,7 +800,8 @@ export interface Events {
   shortcutRelease: string
   cancelSwitcher: undefined
   context:
-    | { id: number; link: string; action: 'quote' | 'translate' }
+    | { id: number; link: string; action: 'quote' }
+    | { id: number; link: string; action: 'translate'; target: string }
     | { id: number; link: string; action: 'translateSelection'; text: string; target: string }
     | {
         id: number

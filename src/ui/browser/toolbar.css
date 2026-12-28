@@ -257,8 +257,8 @@
   background: transparent;
   --site-fill: rgb(245 245 248 / 0.6);
   --site-filter: blur(12px) saturate(1.65);
-  --site-sheen: #ffffff84;
-  --site-rim: #0003;
+  --surface-sheen: #ffffff84;
+  --surface-rim: #0003;
   --site-title: rgb(0 0 0 / 0.8);
   --site-sub: rgb(0 0 0 / 0.47);
   --site-tile: rgb(0 0 0 / 0.052);
@@ -274,8 +274,8 @@
 .dark .site-card {
   --site-fill: rgb(53 53 57 / 0.64);
   --site-filter: blur(12px) saturate(1.7) brightness(1.45);
-  --site-sheen: #fff4;
-  --site-rim: #000a;
+  --surface-sheen: #fff4;
+  --surface-rim: #000a;
   --site-title: rgb(255 255 255 / 0.84);
   --site-sub: rgb(255 255 255 / 0.5);
   --site-tile: rgb(255 255 255 / 0.058);
@@ -307,15 +307,6 @@
 }
 .site-departure {
   z-index: 49;
-}
-.site-material {
-  position: absolute;
-  inset: -11px 0 0;
-  pointer-events: none;
-}
-.site-material > * {
-  position: absolute;
-  inset: 0;
 }
 .site-material > div {
   background: var(--site-fill);

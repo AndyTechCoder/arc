@@ -581,12 +581,13 @@ export function pageMenu(
   const engine = searchProvider(profile)
   const selection = p.selectionText.trim()
   const targetCode = targetLanguage(ctx.store.data.settings, app.getLocale(), profile)
+  const main = guest.mainFrame
   const translatePage: MenuEntry = {
     label: 'Translate to ' + languageName(targetCode),
     enabled: !!webURL(url),
     click: () => {
-      if (!guest.isDestroyed() && guest.getURL() === url)
-        send(ctx, 'context', { id: guest.id, link: url, action: 'translate' })
+      if (!guest.isDestroyed() && guest.getURL() === url && !main.detached && guest.mainFrame === main)
+        send(ctx, 'context', { id: guest.id, link: url, action: 'translate', target: targetCode })
     },
   }
   // Some platforms leave the link outside the DOM selection on a
@@ -762,7 +763,6 @@ export function pageMenu(
       /\p{L}/u.test(selection)
     ) {
       const frame = p.frame
-      const main = guest.mainFrame
       if (selection.length > maxSelectionText) items.push(translatePage)
       else if (frame && webURL(frame.url))
         items.push({

@@ -731,8 +731,27 @@ static napi_value webActivity(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Deliver a display notification to this test process. No change to
+// system power, the lock screen, or the real displays is involved.
+static napi_value displaySleep(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  size_t count = 1;
+  bool asleep;
+  napi_get_boolean(env, false, &result);
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok || count != 1 ||
+      napi_get_value_bool(env, arg, &asleep) != napi_ok) return result;
+  NSNotificationName name = asleep ? NSWorkspaceScreensDidSleepNotification
+                                   : NSWorkspaceScreensDidWakeNotification;
+  [NSWorkspace.sharedWorkspace.notificationCenter postNotificationName:name object:nil];
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "displaySleep", NAPI_AUTO_LENGTH, displaySleep, NULL, &fn);
+  napi_set_named_property(env, exports, "displaySleep", fn);
   napi_create_function(env, "webActivity", NAPI_AUTO_LENGTH, webActivity, NULL, &fn);
   napi_set_named_property(env, exports, "webActivity", fn);
   napi_create_function(env, "browserQuestion", NAPI_AUTO_LENGTH, browserQuestion, NULL, &fn);

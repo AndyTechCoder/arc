@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type PointerEvent,
 } from 'react'
+import { PopoverSurface } from '../common/PopoverSurface'
 import { toneChoices, toneNames, type IconEntry } from './emoji'
 
 interface Choice {
@@ -17,7 +18,7 @@ interface Choice {
 }
 
 // The chooser belongs to the popover, outside its scrolling, virtualized grid.
-export function useEmojiTones(pick: (icon: string) => void, restore: () => void) {
+export function useEmojiTones(pick: (icon: string) => void, restore: () => void, space: boolean) {
   const [choice, setChoice] = useState<Choice>()
   const menu = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
@@ -135,6 +136,16 @@ export function useEmojiTones(pick: (icon: string) => void, restore: () => void)
           }
         }}
       >
+        {space && (
+          <PopoverSurface
+            className="tone-surface"
+            width={196}
+            height={37}
+            tip={choice.x - left}
+            above={above}
+            radius={18.5}
+          />
+        )}
         {choice.icons.map((icon, i) => (
           <button
             key={icon}

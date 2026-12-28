@@ -141,10 +141,37 @@ test('a real local language pack translates, observes changes, then restores the
   const bubble = d.page.locator('.translate-bubble')
   await expect(bubble).toContainText('Translated from French.')
   await d.snap(info.outputPath('translated.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(bubble).toHaveCount(0)
+  await pick(d, () => d.guestClick('h1', [], undefined, 'right'), ['Translate to English'])
+  await expect(bubble).toContainText('Translated from French.')
+  expect(await text('h1')).toBe('Life is beautiful.')
+  // A page can park its old body for Back and swap in a fresh one.
+  await d.guest(`window.firstBody = document.body
+    const replacement = document.createElement('body')
+    replacement.innerHTML = '<h1>La vie est belle.</h1><p hidden>La vie est belle.</p><aside translate="no">La vie est belle.</aside>'
+    document.body.replaceWith(replacement)
+    true`)
+  await expect.poll(() => text('h1')).toBe('Life is beautiful.')
+  expect(await text('p')).toBe('La vie est belle.')
+  expect(await text('aside')).toBe('La vie est belle.')
+  await d.guest(`document.querySelector('p').hidden = false
+    document.querySelector('aside').translate = true
+    true`)
+  await expect.poll(() => text('p')).toBe('Life is beautiful.')
+  await expect.poll(() => text('aside')).toBe('Life is beautiful.')
+  await d.guest(`document.querySelector('p').hidden = true
+    document.querySelector('aside').textContent = 'Updated by the page'
+    true`)
   await bubble.getByText('Use Original').click()
   await expect.poll(() => text('h1')).toBe('La vie est belle.')
-  expect(await text('aside')).toBe('Une promenade dans les jardins de Rome.')
-  expect(await text('p')).toBe('42')
+  expect(await text('p')).toBe('La vie est belle.')
+  expect(await text('aside')).toBe('Updated by the page')
+  expect(await d.guest('firstBody.querySelector("h1").textContent')).toBe('La vie est belle.')
+  expect(await d.guest('firstBody.querySelector("aside").textContent')).toBe(
+    'Une promenade dans les jardins de Rome.',
+  )
+  expect(await d.guest('firstBody.querySelector("p").textContent')).toBe('42')
   await expect(button).toHaveText('Translation Available')
   await button.click()
   const settings = d.app.waitForEvent('window')

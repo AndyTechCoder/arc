@@ -203,6 +203,40 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   await expect(work.locator('[data-symbol=grid]')).toBeVisible()
   await expect(control('Remove Icon')).toBeEnabled()
   expect(await grid.boundingBox()).toEqual(positions)
+  const frame = (await picker.boundingBox())!
+  const origin = async (selector: string) => {
+    const { x, y, width, height } = (await picker.locator(selector).boundingBox())!
+    return [x - frame.x, y - frame.y, width, height]
+  }
+  expect(await origin('[role=tablist]')).toEqual([63, 14, 114, 24])
+  for (const [index, cx, cy] of [
+    [0, 27.5, 63],
+    [55, 244.5, 249],
+  ]) {
+    const [x, y, w, h] = await origin('[data-cell="' + index + '"] .symbol-mark')
+    expect(x + w / 2).toBeCloseTo(cx, 1)
+    expect(y + h / 2).toBeCloseTo(cy, 1)
+    expect(w).toBeCloseTo(14.3, 1)
+    expect(h).toBeCloseTo(14.3, 1)
+  }
+  await expect(control('Basket').locator('[data-symbol="bag"]')).toBeVisible()
+  const interior = async (label: string) =>
+    control(label)
+      .locator('.symbol-mark')
+      .evaluate(async (node) => {
+        const image = new Image()
+        image.src = getComputedStyle(node).maskImage.slice(5, -2)
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 64
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0, 64, 64)
+        const alpha = context.getImageData(32, 0, 1, 64).data
+        return [alpha[32 * 4 + 3], alpha.some((a, i) => i % 4 === 3 && a > 200)]
+      })
+  expect(await interior('Cloud')).toEqual([255, true])
+  expect(await interior('Cloud Outline')).toEqual([0, true])
+  expect(await interior('Code')).toEqual([0, false])
   await d.snap(info.outputPath('space-live-icons.png'))
   await picker.getByRole('tab', { name: 'Emoji', exact: true }).click()
   const search = picker.getByLabel('Search emoji')
@@ -212,6 +246,11 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   await control('thumbs up').click()
   const tones = picker.getByRole('menu')
   await expect(tones).toBeVisible()
+  expect(await origin('.symbol-search')).toEqual([12, 48, 248, 24])
+  expect(await origin('.emoji-categories')).toEqual([12, 227, 248, 42])
+  expect(await origin('.emoji-tones')).toEqual([0, 119, 196, 37])
+  expect(await origin('.emoji-tones button:first-of-type')).toEqual([2, 122, 32, 31])
+  expect(await origin('.emoji-tones button:last-child')).toEqual([162, 122, 32, 31])
   await expect(tones.getByRole('menuitemradio')).toHaveText(['👍', '👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿'])
   expect((await tones.boundingBox())!.y).toBeGreaterThan(
     (await control('thumbs up').boundingBox())!.y + 29,
@@ -237,18 +276,27 @@ test('the Create a Space form accepts a skin tone with a single press and return
 }, info) => {
   await d.skip()
   const p = d.page
+  const host = await d.app.browserWindow(p)
+  await host.evaluate((w) => w.setContentSize(1024, 820))
+  await host.dispose()
   await p.getByRole('button', { name: 'Create', exact: true }).click()
   await p.getByRole('menuitem', { name: 'New Space' }).click()
   const field = p.getByLabel('Space name', { exact: true })
   const icon = p.getByLabel('Choose a Space icon')
   await field.fill('Studio')
   await icon.click()
+  expect(await icon.boundingBox()).toMatchObject({ width: 18, height: 18, y: 239.5 })
   const search = p.getByLabel('Search emoji')
   await search.fill('thumbs')
   await p.getByRole('button', { name: 'thumbs up', exact: true }).click()
   const tone = p.getByRole('menuitemradio', { name: 'Medium skin tone', exact: true })
   await expect(tone).toBeVisible()
   await d.snap(info.outputPath('space-new-tone.png'))
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(p.locator('.app.dark')).toBeVisible()
+  await d.snap(info.outputPath('space-new-tone-dark.png'))
   await tone.click()
   await expect(search).toHaveCount(0)
   await expect(icon).toHaveText('👍🏽')
@@ -256,4 +304,67 @@ test('the Create a Space form accepts a skin tone with a single press and return
   await field.press('Enter')
   await expect(p.locator('.space-name')).toHaveText('Studio')
   await expect(p.locator('.space-heading .space-icon')).toHaveText('👍🏽')
+})
+
+test('a Space keeps its icon header still while the two grids slide and can reverse', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  await p.getByLabel('Choose a Space icon').click()
+  const box = p.getByRole('dialog', { name: 'Change Icon' })
+  const field = box.getByLabel('Search emoji')
+  await field.fill('thumbs')
+  const icon = box.getByRole('tab', { name: 'Icon', exact: true })
+  await expect(icon).toBeVisible()
+  await box.evaluate((node) => node.getAnimations().forEach((a) => a.finish()))
+  const measure = (label: string, time: number) =>
+    box.evaluate(
+      async (root, { label, time }) => {
+        const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+        const tab = tabs.find((b) => b.textContent === label)!
+        const start = tab.getBoundingClientRect().x
+        tab.click()
+        await Promise.resolve()
+        const animations = root
+          .getAnimations({ subtree: true })
+          .filter((a) => a.id.startsWith('space-icon-'))
+        const columns: Record<string, number> = {}
+        for (const a of animations) {
+          a.pause()
+          a.currentTime = time
+          const pane = (a.effect as KeyframeEffect).target as HTMLElement
+          columns[a.id] = new DOMMatrix(getComputedStyle(pane).transform).m41
+        }
+        return { moved: tab.getBoundingClientRect().x - start, columns }
+      },
+      { label, time },
+    )
+  const mid = await measure('Icon', 200 / 3)
+  expect(mid.moved).toBe(0)
+  expect(mid.columns['space-icon-emoji']).toBeCloseTo(-121.4, 0)
+  expect(mid.columns['space-icon-symbols']).toBeCloseTo(133.9, 0)
+  await expect(box.getByRole('button', { name: 'thumbs up', exact: true })).toHaveCount(0)
+  await d.snap(info.outputPath('space-icon-slide.png'))
+  const reversed = await measure('Emoji', 0)
+  expect(reversed.moved).toBe(0)
+  expect(reversed.columns['space-icon-emoji']).toBeCloseTo(mid.columns['space-icon-emoji'], 1)
+  expect(reversed.columns['space-icon-symbols']).toBeCloseTo(mid.columns['space-icon-symbols'], 1)
+  await box.evaluate((root) =>
+    root
+      .getAnimations({ subtree: true })
+      .filter((a) => a.id.startsWith('space-icon-'))
+      .forEach((a) => a.finish()),
+  )
+  await expect(box.locator('[inert]')).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('thumbs')
+  await expect(box.getByRole('button', { name: 'thumbs up', exact: true })).toBeVisible()
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await measure('Icon', 0)).columns).toEqual({})
+  await expect(field).toHaveCount(0)
+  await expect(box.getByRole('button', { name: 'Star', exact: true })).toBeVisible()
 })

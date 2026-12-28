@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode, type CSSProperties } from 'react'
 import { springTiming } from '../../shared/spring'
 import { systemSymbols } from '../../shared/systemSymbols'
+import { PopoverSurface } from '../common/PopoverSurface'
 import { Popover } from '../common/Controls'
 import { get, useUI } from '../store'
 
@@ -71,26 +72,9 @@ export function SitePanel({ children, height }: { children: ReactNode; height: n
   )
 }
 
-// Use one backdrop for both the tip and body. Two overlapping filters leave
-// a horizontal seam where the tip crosses a contrasting page or sidebar.
-function material(w: number, height: number, tip?: number) {
-  const h = height + 11
-  const t = tip === undefined ? undefined : Math.min(w - 31, Math.max(31, tip))
-  const arrow =
-    t === undefined ? '' : `H${t - 16} C${t - 9} 11 ${t - 6} .5 ${t} .5 S${t + 9} 11 ${t + 16} 11`
-  const path = `M20 11 ${arrow} H${w - 20} Q${w - 9} 11 ${w - 4.5} 15.5 Q${w} 20 ${w} 31
-    V${h - 20} Q${w} ${h - 9} ${w - 4.5} ${h - 4.5} Q${w - 9} ${h} ${w - 20} ${h}
-    H20 Q9 ${h} 4.5 ${h - 4.5} Q0 ${h - 9} 0 ${h - 20}
-    V31 Q0 20 4.5 15.5 Q9 11 20 11Z`.replaceAll('\n', ' ')
-  return (
-    <div className="site-material" aria-hidden data-tip-x={t}>
-      <div style={{ clipPath: 'path("' + path + '")' }} />
-      <svg width={w} height={h} fill="none">
-        <path d={path} stroke="var(--site-rim)" strokeWidth="1.5" />
-        <path d={path} stroke="var(--site-sheen)" transform="translate(0 .5)" strokeWidth=".75" />
-      </svg>
-    </div>
-  )
+function material(width: number, height: number, tip?: number) {
+  const t = tip === undefined ? undefined : Math.min(width - 31, Math.max(31, tip))
+  return <PopoverSurface className="site-material" width={width} height={height} tip={t} />
 }
 
 const glyphs = {

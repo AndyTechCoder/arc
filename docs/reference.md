@@ -2939,3 +2939,47 @@ To check the [background polling concern](https://github.com/crabrowser/cra/issu
 A site can use [new Audio()](https://developer.mozilla.org/en-US/docs/Web/API/HTMLAudioElement/Audio) to play a track without adding a player to its page. The document never receives that player’s events. [The preload](../src/preload/mediaSession.ts) passes the native element to the isolated listener during Play using [Electron’s context bridge](https://www.electronjs.org/docs/latest/api/context-bridge#parameter--error--return-type-support). The site still receives its original playback promise.
 
 [The desktop tests](../tests/e2e/media.spec.ts) play a local 60-second recording, pause it from the sidebar, loop a one-second notification and adjust the volume of the original track. A burst of 35 empty audio elements then checks that the original song stays in control. [Selection](../src/shared/nowPlaying.ts) waits for metadata and prefers a long track or live stream over a short effect. A site with an explicit Media Session can still control a short track on its own. Another test starts the recording inside a same-origin frame and closes the frame while paused. The listener tracks at most 32 off-page players with weak references. A cross-origin frame, a Web Audio graph or a player that never calls Play can still need a site-provided Media Session.
+
+### 0.61.0 · Media Session controls without a volume slider
+
+A page can offer Play and Pause through a Media Session without exposing an audio or video element. Electron can [mute that tab](https://www.electronjs.org/docs/latest/api/web-contents#contentssetaudiomutedmuted) but offers no continuous volume API for it. In this case the speaker toggles **Mute Tab** and **Unmute Tab**. The test checks the actual WebContents mute flag in both directions. If the site removes its only Pause handler during playback, that control becomes unavailable.
+
+### 0.61.0 · Returning to an already translated page
+
+I checked [the request to switch back from a context menu](https://github.com/crabrowser/cra/issues/2895) against [Arc’s translation controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax), Chromium 156’s [Translate menu item](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/renderer_context_menu/render_view_context_menu.cc#L5640) and its [handling of a completed translation](https://github.com/chromium/chromium/blob/156.0.8078.159/components/translate/core/browser/translate_manager.cc#L321). The menu keeps the name of the target language. Choosing the same language again opens the translated state with **Use Original**. This follows Chromium for the repeat action. The Arc captures show the popover and the menu separately.
+
+The [local French page test](../tests/e2e/translation.spec.ts) changes a paragraph and inserts another after translation. It opens the completed translation from the context menu and goes back to French, keeping the site’s change. A second request while a job is still running leaves it alone.
+
+### 0.61.0 · Translation after a page replaces a section
+
+The [local document test](../tests/e2e/translation.spec.ts) swaps in a new body without navigating. The original implementation kept watching the old one. [Translation](../src/preload/translation.ts) now observes the document and collects eligible text from the current body. Revealing a hidden paragraph or enabling translation on a heading makes it eligible.
+
+Use Original also accounts for sections that a site collapses or removes for reuse. Detached sections recover their original text when removed. The browser only restores a translation if that text is unchanged. The test checks a page edit, a hidden paragraph, a new heading and a saved copy of the old body.
+
+### 0.61.0 · Switching the Space icon grid
+
+In [the Arc recording from item 20](https://github.com/crabrowser/cra/issues/2320), Emoji and Icon slide under a stationary header. The search field and category controls move with the emoji. Comparing the interior of each frame with the resting grids gives 65, 130, 211 and 252 pixels of leftward travel in frames 32, 33, 34 and 36. At the same four instants the icons have 204, 143, 67 and 29 pixels still to travel. The popover is about 291 pixels wide in this recording.
+
+[The slide](../src/ui/spaces/iconMotion.ts) fits two distances to that sequence at 272 points wide. The emoji move 264 points and the icons move 248. The intermediate curve and the behavior when switching back in midair are approximations. [The picker test](../tests/e2e/icons.spec.ts) freezes both pages after two frames at 30 fps, reverses direction, checks that the search comes back with focus and checks that Reduce Motion skips the animation. The outgoing page is inert and leaves the accessibility tree immediately.
+
+### 0.61.0 · Drawing the 56 Space symbols
+
+[Items 20 and 21](https://github.com/crabrowser/cra/issues/2320) show the two grids, category controls and six skin tones. I measured the center and the total contrast above the local background of each symbol. Across 56 cells, Arc averages about 88 square points of white. The previous 18-point marks averaged 134 on Mac. Keeping the 31-point pitch and fitting a 14.3-point silhouette puts the first row at 63 points from the top. The darker category strip starts 227 points down. Its eight controls use the smile, sun, cup, medal, truck, gift, heart and flag.
+
+The saved `bag`, `musicalNote` and `code` names correspond to a basket, paired notes and plain angle brackets in these images. Ionicons outline paths normally get their stroke and fill from a web component stylesheet. The [mask renderer](../src/ui/common/SymbolMark.tsx) supplies both for Cloud Outline so the two clouds remain distinct. The [browser checks](../tests/e2e/icons.spec.ts) rasterize the marks, measure the first and last cells and check the endpoints and spacing of the tone strip.
+
+### 0.61.0 · The edge of the Space icon popover
+
+The Space picker and tone strip in [item 21](https://github.com/crabrowser/cra/issues/2320) have a continuous outline around the pointer. [The same shape used for Site Settings](../src/ui/common/PopoverSurface.tsx) now draws and clips the backdrop under both. The pointer can face either way. The curve gets narrower next to the window edge so its tip can stay on the button. The dashed plus on Create a Space is a rounded square, 18 points across at y 239.5 in the 820-point window.
+
+The picker stays within the browser window. The Arc recording can extend beyond it. Its appearance also depends on the system accent and what is behind the panel.
+
+### 0.61.0 · Sorting Today tabs from different projects
+
+[A report of mixed-up Tidy groups](https://github.com/crabrowser/cra/issues/2974) prompted a test with three interleaved pairs of project tabs. The local fallback originally made one heading named **Project**. It now discounts generic words and keeps distinctive phrases together across sites. A model number can distinguish similar product names.
+
+The [grouping logic](../src/shared/todayGroups.ts) also checks for distinct project names repeated in titles, including repository names in GitHub issue titles. When it sees at least two such projects it checks whether the proposed groups split them or mix them together. It keeps consistent labels and uses the visible project name for conflicts. The [unit cases](../tests/unit/todayGroups.test.ts) exercise both local results and simulated device responses. [The browser test](../tests/e2e/todayGroups.spec.ts) checks that Undo restores all six positions and the live page. These are local heuristics. The original service is unavailable and results can differ.
+
+### 0.61.0 · Escape on the same frame as an image jump
+
+A [Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52225705780/job/161501706666) lost focus once on the way back from Preview Image. The [regression test](../tests/e2e/downloadPreview.spec.ts) sends an arrow and Escape from the active control in a single frame, before Chromium delivers the scroll event. The previous build lost focus in three consecutive runs. [The list](../src/ui/library/ArchiveRows.tsx) now keeps the destination button mounted for the closing commit. All three reruns returned focus to the correct visible image, as did a separate test with 100,000 intervening documents.

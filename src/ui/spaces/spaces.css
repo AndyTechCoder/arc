@@ -342,12 +342,16 @@
 .draft-icon {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px dashed rgb(var(--rgb) / 0.56);
+  border-radius: 4px;
+  border: 1px dashed rgb(var(--rgb) / 0.43);
   height: 18px;
   width: 18px;
   color: rgb(var(--rgb) / 0.58);
   flex: none;
+}
+.draft-fields > .draft-name {
+  padding-left: 7px;
+  gap: 12px;
 }
 .draft-icon.chosen {
   border: 0;
@@ -1185,6 +1189,30 @@
   border-radius: 100%;
   color: var(--glaze);
 }
+.symbol-pages,
+.symbol-page {
+  display: contents;
+}
+.space-icons .symbol-pages {
+  display: block;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: -5px -9px -9px;
+  overflow: clip;
+  border-radius: 0 0 calc(20px * var(--continuous-scale)) calc(20px * var(--continuous-scale));
+  corner-shape: var(--continuous);
+}
+.space-icons .symbol-page {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  padding: 5px 9px 9px;
+}
+.space-icons .symbol-page[inert] {
+  pointer-events: none;
+}
 .symbol-scroll {
   flex: 1;
   min-height: 0;
@@ -1249,20 +1277,46 @@
 }
 .icon-picker.space-icons {
   --active: var(--system-accent, #0879ff);
-  --glaze: rgb(246 246 249 / 0.87);
-  padding-top: 13px;
-  backdrop-filter: blur(26px) saturate(1.3);
+  --glaze: rgb(246 246 249 / 0.8);
+  --surface-rim: #0002;
+  --surface-sheen: #ffffffa8;
+  --surface-filter: blur(16px) saturate(1.4);
+  padding-top: 14px;
+  background: transparent;
+  box-shadow:
+    0 5px 26px #0003,
+    0 14px 28px #14122220;
   border-radius: calc(20px * var(--continuous-scale));
 }
 .dark .icon-picker.space-icons {
-  --glaze: rgb(77 74 87 / 0.73);
+  --glaze: rgb(57 55 69 / 0.62);
+  --surface-rim: #000a;
+  --surface-sheen: #ffffff77;
+  --surface-filter: blur(16px) saturate(1.2) brightness(1.7);
+  box-shadow: 0 12px 30px #0005;
+}
+.space-icons.icon-picker::before,
+.space-icons .emoji-tones::before {
+  content: none;
+}
+.icon-surface > div {
+  background: var(--glaze);
+  backdrop-filter: var(--surface-filter);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .icon-surface > div {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
 }
 .space-icons header {
-  gap: 6px;
+  height: 24px;
+  gap: 8px;
   margin-bottom: 10px;
 }
 .space-icons [role='tablist'] {
   width: 114px;
+  height: 24px;
   padding: 0;
   gap: 0;
   background: rgb(var(--rgb) / 0.15);
@@ -1280,10 +1334,16 @@
 .space-icons .remove-symbol:disabled {
   display: none;
 }
+.space-icons .symbol-scroll.icon-list {
+  margin-top: -1px;
+  padding-top: 0;
+}
 .space-icons .symbol-search {
   align-self: center;
   width: 248px;
-  height: 25px;
+  height: 24px;
+  margin-bottom: 3px;
+  padding-inline: 7px 5px;
   gap: 4px;
   border-radius: 20px;
   background: rgb(255 255 255 / 0.8);
@@ -1293,12 +1353,30 @@
   background: rgb(23 23 25 / 0.91);
   box-shadow: 0 0 0 1px #fff2;
 }
+.space-icons .symbol-page[data-ring] .symbol-search,
 .icon-picker.space-icons .symbol-search:focus-within {
   outline: 2.5px solid color-mix(in srgb, var(--active) 70%, transparent);
 }
-.space-icons .symbol-grid > button:is([aria-pressed='true'], [aria-expanded='true']) {
-  background: rgb(var(--rgb) / 0.2);
+.space-icons .symbol-grid > button {
+  font-size: 18px;
   border-radius: 5px;
+}
+.space-icons .symbol-mark {
+  /* A 14.3pt silhouette on half-point centers in the 31pt grid. */
+  transform: translateY(0.5px) scale(calc(14.3 / 15));
+}
+.dark .space-icons .symbol-mark {
+  color: #fff;
+}
+.space-icons .symbol-grid > button[aria-expanded='true'] {
+  background: rgb(var(--rgb) / 0.09);
+}
+.space-icons .symbol-grid > button[aria-pressed='true'] {
+  background: rgb(var(--rgb) / 0.2);
+}
+.space-icons .symbol-search button {
+  color: #242328;
+  background: #aaa9ad;
 }
 .space-icons .symbol-grid > button[aria-haspopup='menu']::after {
   display: none;
@@ -1351,17 +1429,21 @@
   letter-spacing: normal;
   border-radius: 7px;
 }
+.space-icons .emoji-tones button {
+  font-size: 18px;
+  width: 32px;
+}
 .space-icons .emoji-tones {
-  padding: 3px 5px;
+  padding: 3px 2px;
   border-radius: 17px;
+  background: transparent;
+  box-shadow: 0 5px 16px #0004;
+}
+.tone-surface > div {
   background: #f5f4f6;
 }
-.dark .space-icons .emoji-tones {
+.dark .tone-surface > div {
   background: #5a5869;
-  box-shadow:
-    inset 0 0 0 1px #fff2,
-    0 0 0 0.5px #000b,
-    0 5px 16px #0004;
 }
 .emoji-tones button[aria-checked='true'] {
   background: rgb(var(--rgb) / 0.09);
@@ -1369,6 +1451,12 @@
 .emoji-tones button:focus {
   background: rgb(var(--rgb) / 0.14);
   outline: none;
+}
+.space-icons .emoji-tones button:not(:hover, :focus-visible) {
+  background: transparent;
+}
+.space-icons .emoji-tones button:hover {
+  background: rgb(var(--rgb) / 0.1);
 }
 .emoji-tones button:focus-visible {
   outline: 2px solid var(--system-accent, #007aff);
@@ -1392,6 +1480,21 @@
   width: 27px;
   opacity: 0.76;
   border-radius: 6px;
+}
+
+.space-icons .emoji-categories {
+  margin: 0 3px -6px;
+  height: 42px;
+  padding: 7px 0 10px;
+}
+.space-icons .emoji-categories button {
+  opacity: 0.48;
+}
+.space-icons .emoji-categories button[aria-pressed='true']:not(:hover) {
+  background: transparent;
+}
+.space-icons .emoji-categories button:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 .github-folder {

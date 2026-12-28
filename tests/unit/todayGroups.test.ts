@@ -316,3 +316,88 @@ test('a shared search site or an ambiguous word cannot pick a group for unrelate
     ['Sky', 'Art', 'Animals'],
   )
 })
+
+test('generic title words do not merge projects, and a shared subject survives a change of site', () => {
+  const cases: [string, string, string][] = [
+    ['Project Atlas notes', 'notes.test', 'Project Atlas'],
+    ['Project Beacon specs', 'docs.test', 'Project Beacon'],
+    ['Project Cove notes', 'notes.test', 'Project Cove'],
+    ['Project Beacon notes', 'notes.test', 'Project Beacon'],
+    ['Project Cove specs', 'docs.test', 'Project Cove'],
+    ['Project Atlas specs', 'docs.test', 'Project Atlas'],
+    ['Kyoto hotel prices - Google Search', 'google.com', 'Kyoto'],
+    ['Kyoto museums - YouTube', 'youtube.com', 'Kyoto'],
+    ['Apple Pie recipe - YouTube', 'youtube.com', 'Apple Pie'],
+    ['Apple Pie crust - Google Search', 'google.com', 'Apple Pie'],
+    ['Rode Wireless Pro microphone review', 'review.test', 'Rode Wireless'],
+    ['Buy Rode Wireless Pro - Amazon', 'amazon.com', 'Rode Wireless'],
+    ['Rode Wireless microphone test - YouTube', 'youtube.com', 'Rode Wireless'],
+    ['Pixel 9 camera test - YouTube', 'youtube.com', 'Pixel 9'],
+    ['Pixel 9 phone case - Amazon', 'amazon.com', 'Pixel 9'],
+    ['Pixel 9 reviews - Google Search', 'google.com', 'Pixel 9'],
+  ]
+  for (const list of [cases, [...cases].reverse()]) {
+    const rows = list.map(([title, host], i) => ({ id: String(i), title, host }))
+    assert.deepEqual(
+      localTopics(rows),
+      list.map(([, , name]) => name),
+    )
+  }
+})
+
+test('interleaved projects stay together even if the device groups them by issue or task', () => {
+  for (const site of ['github.com', 'notion.so']) {
+    const { data, space, ids } = fixture()
+    const projects = ['Atlas', 'Beacon', 'Beacon', 'Atlas', 'Beacon', 'Atlas']
+    const tasks = [
+      'Update dependencies',
+      'Update dependencies',
+      'Build pipeline',
+      'Build pipeline',
+      'Release notes',
+      'Release notes',
+    ]
+    const heading = (name: string) => (site === 'github.com' ? 'acme/' + name : name)
+    const labels = projects.map(heading)
+    for (const [i, id] of ids.entries()) {
+      const row = tabById(data, id)!
+      row.pages[0].url = 'https://' + site + '/private-path-' + i
+      row.name =
+        site === 'github.com'
+          ? tasks[i] + ' · Issue #' + (i + 1) + ' · ' + labels[i] + ' · GitHub'
+          : tasks[i] + ' – ' + labels[i] + ' – Notion'
+    }
+    const plan = topicRequest(data, space)
+    assert.ok(plan.input)
+    assert.doesNotMatch(JSON.stringify(plan.input), /private-path/)
+    for (const answer of [
+      undefined,
+      plan.input.pages.map((p) => p.title.split(/ · | – /)[0]),
+      Array(6).fill('Work'),
+    ]) {
+      assert.deepEqual(
+        plan.resolve(answer).map((p) => p.title),
+        labels,
+      )
+    }
+    const good = plan.input.pages.map((p) =>
+      p.title.includes('Atlas') ? 'Atlas launch' : 'Beacon launch',
+    )
+    assert.deepEqual(
+      plan.resolve(good).map((p) => p.title),
+      projects.map((p) => p + ' launch'),
+    )
+    assert.ok(arrangeToday(data, space, plan.resolve()))
+    assert.deepEqual(space.today, [ids[0], ids[3], ids[5], ids[1], ids[2], ids[4]])
+    const next = openTab(
+      data,
+      'https://' + site + '/new',
+      { zone: 'today', spaceId: space.id },
+      site === 'github.com'
+        ? 'Test coverage · Issue #10 · acme/Beacon · GitHub'
+        : 'Coverage – Beacon – Notion',
+    )
+    const more = topicRequest(data, space)
+    assert.deepEqual(more.resolve(), [{ id: next.id, title: heading('Beacon') }])
+  }
+})
