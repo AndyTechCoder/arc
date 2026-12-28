@@ -27,18 +27,24 @@ static char videoAlphaContext;
 }
 @end
 
-static void presentVideo(NSWindow *window) {
-  ArcVideoEntry *entry = [ArcVideoEntry new];
-  entry.window = window;
-  [window addObserver:entry forKeyPath:@"alphaValue"
-             options:NSKeyValueObservingOptionInitial context:&videoAlphaContext];
-  // Retain the observation, never the window. Leave future changes (including
-  // a close or a new PiP session) to the window's owner.
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+// The fade can start late on a busy display, even after the controls
+// are on screen. Tie the observer to the active video entry, not a
+// wall-clock timeout. Keep only a weak reference to its native window.
+static ArcVideoEntry *presentation;
+static void endPresentation(void) {
+  ArcVideoEntry *entry = presentation;
+  presentation = nil;
+  if (entry)
     [entry.window removeObserver:entry forKeyPath:@"alphaValue" context:&videoAlphaContext];
-  });
 }
 
+static void presentVideo(NSWindow *window) {
+  endPresentation();
+  presentation = [ArcVideoEntry new];
+  presentation.window = window;
+  [window addObserver:presentation forKeyPath:@"alphaValue"
+             options:NSKeyValueObservingOptionInitial context:&videoAlphaContext];
+}
 
 static __weak NSWindow *video;
 static __weak NSWindow *controls;
@@ -66,6 +72,7 @@ static void detach(void) {
 static void cleanup(void *context) {
   documentPanel = nil;
   panelOwner = 0;
+  endPresentation();
   detach();
 }
 
@@ -161,6 +168,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       napi_get_value_int32(env,args[0],&op) != napi_ok ||
       napi_get_value_int32(env,args[1],&number) != napi_ok) return empty;
   if (op == 3) {
+    if (!presentation.window || presentation.window.windowNumber == number) endPresentation();
     if (video.windowNumber == number) detach();
     return empty;
   }
@@ -194,6 +202,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
     [parent addChildWindow:child ordered:NSWindowAbove];
     closeObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
       object:parent queue:nil usingBlock:^(NSNotification *notification) {
+        if (notification.object == presentation.window) endPresentation();
         if (notification.object == video) detach();
       }];
   } else if (op == 5 || op == 6) {
