@@ -460,9 +460,7 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 - (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
 @end
 
-// Resolve the exact video window paired with the fixture's renderer.
-// In single-window mode the backing NSPanel is ordered out, with only
-// the compositor and mouse target in the movie's content hierarchy.
+// The nonactivating panel should contain the movie below its controls.
 static BOOL hostsControls(NSWindow *window) {
   NSView *root = window.contentView;
   return !!(window.styleMask & NSWindowStyleMaskNonactivatingPanel) &&
@@ -470,11 +468,6 @@ static BOOL hostsControls(NSWindow *window) {
       [NSStringFromClass(root.subviews.firstObject.class) isEqualToString:@"ArcVideoHost"] &&
       [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
 }
-static NSWindow *testVideoWindow(NSWindow *panel) {
-  if (!panel.isVisible || !(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
-  return hostsControls(panel) ? panel : panel.parentWindow;
-}
-
 // Local input only: no synthetic events are posted to another application.
 static napi_value playerInput(napi_env env, napi_callback_info info) {
   size_t count = 2;
@@ -485,7 +478,7 @@ static napi_value playerInput(napi_env env, napi_callback_info info) {
   if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,args,NULL,NULL) != napi_ok ||
       count != 2 || napi_get_value_int32(env,args[0],&number) != napi_ok ||
       napi_get_value_bool(env,args[1],&key) != napi_ok) return result;
-  NSWindow *movie = testVideoWindow([NSApp windowWithWindowNumber:number]);
+  NSWindow *movie = [NSApp windowWithWindowNumber:number];
   if (!movie.isVisible || !hostsControls(movie) || movie.level != NSFloatingWindowLevel) return result;
   NSRect frame = movie.contentView.bounds;
   NSPoint center = NSMakePoint(NSMidX(frame),NSMidY(frame));
@@ -523,14 +516,12 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
   if (!NSThread.isMainThread || napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
       count != 2 || napi_get_value_int32(env, args[0], &number) != napi_ok ||
       napi_get_value_double(env, args[1], &delta) != napi_ok || !isfinite(delta) || fabs(delta) > .5) return result;
-  NSWindow *child = [NSApp windowWithWindowNumber:number];
-  NSWindow *video = testVideoWindow(child);
-  if (!video.isVisible || !hostsControls(video)) return result;
+  NSWindow *target = [NSApp windowWithWindowNumber:number];
+  if (!target.isVisible || !hostsControls(target)) return result;
   // A scroll can start before macOS recognizes the pinch. Neither its
   // final delta nor the later momentum should throw the resized window.
   @try {
     for (int step=0; step<6; step++) {
-      NSWindow *target = step == 2 || !child.isVisible ? video : child;
       NSPoint point = NSMakePoint(NSWidth(target.frame)*.4, NSHeight(target.frame)*.7);
       ArcTestVideoGesture *e = [ArcTestVideoGesture new];
       e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point

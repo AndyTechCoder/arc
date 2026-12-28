@@ -54,12 +54,10 @@ static uint32_t panelOwner;
 static CGFloat panelHeader;
 
 // Reuse the nonactivating panel to avoid bringing the whole browser
-// to the foreground on click, including on Stage Manager. If either
-// view hierarchy changes, keep the separate parent and controls.
+// to the foreground on click. Only move Chromium’s drawing surface when
+// both hierarchies match. Otherwise the child panel continues to work.
 @interface ArcVideoHost : NSView
 @property(nonatomic, strong) NSView *movie;
-@property(nonatomic, strong) NSView *surface;
-@property(nonatomic, strong) NSView *input;
 @property(nonatomic, copy) NSString *previousRole;
 @property(nonatomic) NSAutoresizingMaskOptions movieMask;
 @end
@@ -91,8 +89,6 @@ static void joinVideo(void) {
   // Keep the nonactivating AppKit panel in front. Moving only the native
   // compositor preserves both original content views and input responders.
   mount.movie = movie.subviews.firstObject;
-  mount.surface = surface;
-  mount.input = input;
   mount.movieMask = mount.movie.autoresizingMask;
   mount.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
   mount.wantsLayer = YES;
@@ -110,6 +106,8 @@ static void joinVideo(void) {
     mount.previousRole = [(id<NSAccessibility>)panel accessibilitySubrole];
     [(id)panel setAccessibilitySubrole:@"AXSystemDialog"];
   }
+  // Keep the native widget alive at the same size for Chromium’s
+  // compositor and its trusted origin strip. It still owns the video.
   [window orderOut:nil];
 }
 
@@ -140,6 +138,7 @@ uint32_t arcVideoTarget(NSWindow *window) {
       (window != controls && window != video) || video.windowNumber <= 0) return 0;
   return (uint32_t)video.windowNumber;
 }
+
 static void detach(void) {
   if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
   closeObserver = nil;

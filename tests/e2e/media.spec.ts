@@ -2,12 +2,11 @@ import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
-import { windowPixel } from './windowCapture'
+import { captureNative, nativeCaptureAvailable, windowPixel } from './windowCapture'
 import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -1441,41 +1440,50 @@ if (process.platform === 'darwin') {
     await expect.poll(levels).toEqual([0, 0])
     await pick(d, playButton, ['Keep Window on Top'])
     await expect.poll(levels).toEqual([3, 3])
-    const hosted =
-      process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-    if (hosted) {
-      execFileSync('screencapture', [
-        '-x',
-        '-o',
-        '-l',
-        String(child.id),
-        info.outputPath('pip-host.png'),
-      ])
-      await background(d).evaluate((v: Electron.WebviewTag) =>
-        v.executeJavaScript("window.tint('#db7950'); true"),
-      )
-      await controls.waitForTimeout(650)
-      execFileSync('screencapture', [
-        '-x',
-        '-o',
-        '-l',
-        String(child.id),
-        info.outputPath('pip-tinted.png'),
-      ])
+    // Only the disposable Mac runner can inspect a native video window.
+    // Check both sides near the bottom, away from the title and controls.
+    // A black, clipped or frozen compositor can still pass DOM-level checks.
+    const picture = async (name: string, tint: 'blue' | 'orange') => {
+      if (!nativeCaptureAvailable) return
+      const file = info.outputPath('pip-' + name + '.png')
+      const panel = await d.app.browserWindow(controls)
+      try {
+        await expect
+          .poll(
+            async () => {
+              if (!(await captureNative(panel, file, true))) return false
+              return d.app.evaluate(
+                ({ nativeImage }, { file, tint }) => {
+                  const image = nativeImage.createFromPath(file)
+                  if (image.isEmpty()) return false
+                  const { width, height } = image.getSize()
+                  const pixels = image.toBitmap()
+                  return [0.09, 0.91].every((x) => {
+                    const offset = (Math.floor(height * 0.75) * width + Math.floor(x * width)) * 4
+                    const difference = pixels[offset] - pixels[offset + 2]
+                    return tint === 'blue' ? difference > 12 : difference < -12
+                  })
+                },
+                { file, tint },
+              )
+            },
+            { message: 'Video should reach both edges in ' + name },
+          )
+          .toBe(true)
+      } finally {
+        await panel.dispose()
+      }
     }
+    await picture('host', 'blue')
+    await background(d).evaluate((v: Electron.WebviewTag) =>
+      v.executeJavaScript("window.tint('#db7950'); true"),
+    )
+    await picture('tinted', 'orange')
     const toggle = controls.getByRole('button', { name: 'Pause' })
     await toggle.hover()
     await expect(controls.locator('main')).toHaveCSS('opacity', '1')
     await controls.screenshot({ path: info.outputPath('pip-mac-controls.png'), animations: 'disabled' })
-    if (hosted) {
-      execFileSync('screencapture', [
-        '-x',
-        '-o',
-        '-l',
-        String(child.id),
-        info.outputPath('pip-hover.png'),
-      ])
-    }
+    await picture('hover', 'orange')
     // Wheel events go to the clear overlay. The underlying video must
     // resize too, without scaling the controls or changing playback.
     const grow = parent.width < 400
@@ -1490,6 +1498,10 @@ if (process.platform === 'darwin') {
       })
       .toEqual([width, width])
     await expect.poll(() => controls.evaluate(() => innerWidth)).toBe(width)
+    await background(d).evaluate((v: Electron.WebviewTag) =>
+      v.executeJavaScript("window.tint('#7dabc9'); true"),
+    )
+    await picture('resized', 'blue')
     await expect(toggle).toBeVisible()
     await toggle.click()
     await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
