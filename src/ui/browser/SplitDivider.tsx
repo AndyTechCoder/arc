@@ -1,5 +1,5 @@
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react'
-import { balanceDivider, slideDivider, samePaneLayout } from '../../shared/splitLayout'
+import { balanceDivider, slideDivider, samePaneLayout, normalise } from '../../shared/splitLayout'
 import type { Tab } from '../../shared/types'
 import { pulse } from '../common/haptics'
 import { current, get, organize, subscribe } from '../store'
@@ -12,6 +12,15 @@ function resize(tab: Tab, weights: number[]) {
     const active = current(s).tab
     if (active && samePaneLayout(tab, active)) active.weights = weights
   })
+}
+
+// One balance at a time in this window. A divider grabbed mid-flight
+// must start at the visible boundary, even though its target is already
+// the single committed resize in Undo.
+let balancing: { area: HTMLElement; cancel: () => void } | undefined
+function paneFrames(area: HTMLElement, tab: Tab) {
+  const frames = Array.from(area.querySelectorAll<HTMLElement>(':scope > .page-frame.visible.split'))
+  return tab.pages.map(({ id }) => frames.find((el) => el.dataset.page === id))
 }
 
 type Props = {
@@ -27,7 +36,57 @@ export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
   function balance(e: { currentTarget: HTMLDivElement }) {
     const parent = e.currentTarget.parentElement!
     const length = vertical ? parent.clientHeight : parent.clientWidth
-    resize(tab, balanceDivider(tab.weights, tab.axis, length, index, devicePixelRatio))
+    const weights = balanceDivider(tab.weights, tab.axis, length, index, devicePixelRatio)
+    if (weights === tab.weights) return
+    balancing?.cancel()
+    if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return resize(tab, weights)
+    const frames = paneFrames(parent, tab)
+    const before = frames[index - 1],
+      after = frames[index]
+    if (!before || !after) return resize(tab, weights)
+    const size = vertical ? 'height' : 'width'
+    const position = vertical ? 'top' : 'left'
+    const divider = e.currentTarget
+    const origins: [HTMLElement, Keyframe][] = [
+      [before, { [size]: getComputedStyle(before)[size] }],
+      [divider, { [position]: getComputedStyle(divider)[position] }],
+      [after, { [position]: getComputedStyle(after)[position], [size]: getComputedStyle(after)[size] }],
+    ]
+    resize(tab, weights)
+    const target = current().tab
+    if (!target || !samePaneLayout({ ...tab, weights }, target)) return
+    // Arc's 84 pt move reached 26, 44, 60, 73 and 81.5 pt at 30 fps.
+    // Interpolate actual bounds so that text and page content reflow.
+    const animations = origins.map(([node, from]) =>
+      node.animate([from, {}], {
+        id: 'split-balance',
+        duration: 200,
+        easing: 'cubic-bezier(0,.082,.554,1)',
+      }),
+    )
+    function cancel() {
+      if (balancing?.cancel !== cancel) return
+      balancing = undefined
+      off()
+      window.removeEventListener('resize', cancel)
+      for (const animation of animations) animation.cancel()
+    }
+    const off = subscribe(() => {
+      const s = get()
+      if (
+        s.drag ||
+        s.mediaFullscreen ||
+        s.library ||
+        s.panel ||
+        !s.data.settings.animations ||
+        !samePaneLayout(target, current(s).tab)
+      )
+        cancel()
+    })
+    balancing = { area: parent, cancel }
+    window.addEventListener('resize', cancel)
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(cancel)
   }
 
   function begin(e: PointerEvent<HTMLDivElement>) {
@@ -42,7 +101,19 @@ export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
     const length = vertical ? bounds.height : bounds.width
     let snapped = false
     let displaced = false
-    let weights = tab.weights
+    let initial = tab.weights
+    if (balancing?.area === parent) {
+      const sizes = paneFrames(parent, tab).map((pane) => {
+        const rect = pane?.getBoundingClientRect()
+        return (vertical ? rect?.height : rect?.width) ?? 0
+      })
+      balancing.cancel()
+      if (sizes.every((value) => value > 0)) {
+        initial = normalise(sizes)
+        preview({ tab, weights: initial })
+      }
+    }
+    let weights = initial
     const guard = new AbortController()
     const events = { signal: guard.signal }
     const stop = subscribe(() => {
@@ -68,15 +139,7 @@ export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
       const next = vertical ? ev.clientY : ev.clientX
       const delta = next - start
       if (Math.abs(delta) >= 6) displaced = true
-      const result = slideDivider(
-        tab.weights,
-        tab.axis,
-        length,
-        index,
-        delta,
-        displaced,
-        devicePixelRatio,
-      )
+      const result = slideDivider(initial, tab.axis, length, index, delta, displaced, devicePixelRatio)
       if (result.snapped && !snapped) pulse('snap')
       snapped = result.snapped
       weights = result.weights
@@ -121,6 +184,7 @@ export function SplitDivider({ tab, index, lengths, style, preview }: Props) {
     e.preventDefault()
     e.stopPropagation()
     if (e.key === 'Enter') return balance(e)
+    balancing?.cancel()
     const parent = e.currentTarget.parentElement!
     const length = vertical ? parent.clientHeight : parent.clientWidth
     const delta =

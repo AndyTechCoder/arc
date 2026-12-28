@@ -329,9 +329,114 @@ test('double-click and Return on a three-pane divider redistribute only its neig
   await expect.poll(() => cards(d)).toEqual([273, 273, 220])
   await expect(active).toHaveAttribute('data-page', id!)
   await dividers.last().press('Enter')
-  await expect.poll(() => cards(d)).toEqual([273, 247, 246])
+  const half = await p.evaluate(() => Math.round(246.5 * devicePixelRatio) / devicePixelRatio)
+  await expect.poll(() => cards(d)).toEqual([273, half, 493 - half])
   await expect(active).toHaveAttribute('data-page', id!)
   await d.ready('Around Rome')
+})
+
+test('balancing an 84 pt split reflows both pages and lets a drag take over at the moving seam', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await resize(d, 856)
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const divider = p.getByRole('separator', { name: 'Resize Split View' })
+  await divider.press('Home')
+  await expect.poll(() => cards(d)).toEqual([220, 388])
+  const active = p.locator('.page-frame.visible.split.active')
+  const page = await active.getAttribute('data-page')
+  const start = () =>
+    divider.evaluate((node) => {
+      node.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      const motions = document.getAnimations().filter((a) => a.id === 'split-balance')
+      for (const motion of motions) {
+        motion.pause()
+        motion.currentTime = 0
+      }
+      return motions.map((m) => m.effect!.getTiming().duration)
+    })
+  expect(await start()).toEqual([200, 200, 200])
+  const frames = await divider.evaluate((node) => {
+    const animations = document.getAnimations().filter((a) => a.id === 'split-balance')
+    const panes = [...document.querySelectorAll('.page-frame.visible.split')]
+    return [0, 1, 2, 3, 4, 5].map((index) => {
+      for (const a of animations) a.currentTime = (index * 1000) / 30
+      const [left, right] = panes.map((p) => p.getBoundingClientRect()).sort((a, b) => a.x - b.x)
+      const seam = node.getBoundingClientRect()
+      return [left.width - 220, left.right - seam.left, right.left - seam.right, right.right]
+    })
+  })
+  for (const [i, [distance, a, b, end]] of frames.entries()) {
+    expect(Math.abs(distance - [0, 26, 44, 60, 73, 81.5][i])).toBeLessThan(1)
+    expect(Math.abs(a) + Math.abs(b)).toBeLessThan(0.1)
+    // Chromium rounds the position and width independently to 1/64 CSS px.
+    expect(Math.abs(end - 846)).toBeLessThanOrEqual(1 / 64)
+  }
+  await p.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.id === 'split-balance') a.currentTime = 100
+  })
+  // Check the two live documents too. On a busy compositor the strip
+  // can paint one frame before a sibling WebContentsView receives its size.
+  const checkPages = async () => {
+    const views = p.locator('.page-frame.visible.split webview')
+    const visible = await views.evaluateAll((els) => els.map((el) => [el.clientWidth, el.clientHeight]))
+    await expect
+      .poll(() =>
+        views.evaluateAll((els) =>
+          Promise.all(
+            els.map((el) => (el as Electron.WebviewTag).executeJavaScript('[innerWidth, innerHeight]')),
+          ),
+        ),
+      )
+      .toEqual(visible)
+    await expect(views.locator('video.page-layer')).toHaveCount(0)
+  }
+  await checkPages()
+  await d.snap(info.outputPath('split-balance.png'))
+  const rect = (await divider.boundingBox())!
+  const x = Math.round(rect.x + 5)
+  await p.mouse.move(x, 215)
+  await p.mouse.down()
+  await p.mouse.move(x - 18, 215)
+  await p.mouse.up()
+  const scale = await p.evaluate(() => devicePixelRatio)
+  const leftWidth = Math.round((rect.x - 228) * scale) / scale - 18
+  await expect.poll(() => cards(d)).toEqual([leftWidth, 608 - leftWidth])
+  await checkPages()
+  await expect(active).toHaveAttribute('data-page', page!)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  expect(await start()).toEqual([])
+  await expect.poll(() => cards(d)).toEqual([304, 304])
+  await command(d, 'flip')
+  await expect(divider).toHaveAttribute('aria-orientation', 'horizontal')
+  await divider.press('Home')
+  const heights = () =>
+    p.locator('.page-frame.visible.split').evaluateAll((els) =>
+      els
+        .map((el) => el.getBoundingClientRect())
+        .sort((a, b) => a.y - b.y)
+        .map((r) => r.height),
+    )
+  await expect.poll(heights).toEqual([210, 400])
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  expect(await start()).toEqual([200, 200, 200])
+  await p.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.id === 'split-balance') a.currentTime = 100
+  })
+  const [upper, lower] = await heights()
+  expect(upper).toBeCloseTo(278, 0)
+  expect(lower).toBeCloseTo(332, 0)
+  await checkPages()
+  await p.evaluate(() => {
+    for (const a of document.getAnimations()) if (a.id === 'split-balance') a.play()
+  })
+  await expect.poll(heights).toEqual([305, 305])
+  await checkPages()
 })
 
 test('Developer Mode in Split View replaces only the matching site toolbar and edits that pane', async ({
