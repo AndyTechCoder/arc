@@ -334,6 +334,58 @@ test('international titles and names work on indexed tabs without substituting a
   assert.ok(run(createWorkspace(), 'books bücher', history).some((row) => row.kind === 'history'))
 })
 
+test('preparing the index preserves word boundaries, mixed fields, aliases and exact addresses', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'today' as const }
+  const shop = 'https://xn--bcher-kva.example/catalogue/95'
+  const tab = openTab(data, shop, pos, 'Bücher.example Store')
+  tab.name = 'Shelf 4'
+  const article = 'https://en.wikipedia.org/wiki/Main_Page'
+  openTab(data, article, pos, 'Welcome and featured stories')
+  const mail = 'https://mail.google.com/mail/u/0/#inbox'
+  openTab(data, mail, pos, 'Invitations (17)')
+  const terms = [
+    ['shelf', shop],
+    ['shlf', shop],
+    ['BÜCHER.example', shop],
+    ['store 95', shop],
+    ['Cata\tStore', shop],
+    ['Wikipedia', article],
+    ['featured', article],
+    ['invitations', mail],
+    ['Bücher.example/catalogue/95', shop],
+    ['17', mail],
+  ]
+  const cold = terms.map(([q]) => run(data, q))
+  freeze(data, true)
+  for (const _ of prepareTabSearch(data, space.profileId)) {
+    /* finish idle work */
+  }
+  for (const [i, [q, url]] of terms.entries()) {
+    const rows = run(data, q)
+    assert.deepEqual(rows, cold[i], q)
+    assert.ok(
+      rows.some((r) => r.kind === 'tab' && r.page.url === url),
+      q,
+    )
+  }
+})
+
+test('an exact host or original title can outrank a matching pin name prefix', () => {
+  const data = createWorkspace()
+  const pos = { spaceId: data.spaces[0].id, zone: 'pinned' as const }
+  const first = openTab(data, 'https://reading.test/book', pos, 'Story.test Draft')
+  first.name = 'Story.test Draft'
+  const second = openTab(data, 'https://story.test/volumes', pos, 'Story.test Library')
+  second.name = 'Story.test Library'
+  const tabs = run(data, 'story.test').filter((row) => row.kind === 'tab')
+  assert.deepEqual(tabs.map(resultKey), ['https://story.test/volumes', 'https://reading.test/book'])
+  const news = openTab(data, 'https://news.ycombinator.com/item?id=7', pos, 'Signal | Hacker News')
+  news.name = 'Signal | Hacker News jobs'
+  assert.equal(run(data, 'Signal | Hacker News')[0].kind, 'search')
+})
+
 test('typed visits help among similar suggestions without overriding a new visit, a pin or an explicit pick', () => {
   const data = createWorkspace()
   const now = Date.now()

@@ -16,6 +16,7 @@ import type {
   Workspace,
 } from './types'
 import { current as snapshot, isDraft, original } from 'immer'
+import { forgetVisit, lastActive, recordVisit, validateTabTimes } from './tabTimes'
 import { editArchive, readArchive } from './archivePatches'
 import { detachPull, dismissPull, restorePull } from './pullPins'
 import { maxDefaults } from './max'
@@ -483,10 +484,33 @@ function setZone(tab: Tab, pinned: boolean) {
   }
 }
 
+// Use only at the start of a window selection transaction, before that
+// transaction has made any other tab or tree edits. Reading the committed
+// tab avoids asking Immer to clone every item in a large Space.
+export function activateTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID, now = Date.now()) {
+  const base = isDraft(data) ? original(data)! : data
+  const space = base.spaces.find((s) => s.id === spaceId)
+  const tab = tabById(base, id)
+  if (!space || !tab || !tabInSpace(base, space, id)) return
+  if (
+    space.pinned.length + space.today.length >= 512 &&
+    !(id in Object.prototype) &&
+    !tab.sleeping &&
+    !tab.unread &&
+    (!pageId || pageId === tab.activePage)
+  ) {
+    recordVisit(data, id, now)
+    spaceById(data, spaceId).activeId = id
+    data.lastSpaceId = spaceId
+  } else selectTab(data, id, spaceId, pageId, now)
+  return tab
+}
+
 export function selectTab(data: Workspace, id: ID, spaceId: ID, pageId?: ID, now = Date.now()) {
   const tab = tabById(data, id)
   const space = spaceById(data, spaceId)
   if (!tab || !tabInSpace(data, space, id)) return
+  forgetVisit(data, id)
   tab.lastActive = now
   if (tab.unread) delete tab.unread
   if (tab.sleeping) delete tab.sleeping
@@ -531,7 +555,7 @@ function chooseNext(data: Workspace, space: Space, excluding: ID[] = []) {
   const candidates = tabsIn(data, space)
     .map((id) => tabById(data, id)!)
     .filter((t) => !excluding.includes(t.id) && !t.sleeping)
-    .sort((a, b) => b.lastActive - a.lastActive)
+    .sort((a, b) => lastActive(data, b) - lastActive(data, a))
   space.activeId = candidates[0]?.id ?? null
 }
 
@@ -716,8 +740,8 @@ export function archiveTab(
 ) {
   const profileId = spaceById(data, from.spaceId).profileId
   const archive = editArchive(data)
-  if (tab.savedPull) {
-    tab = { ...tab }
+  if (tab.savedPull || tab.lastActive !== lastActive(data, tab)) {
+    tab = { ...tab, lastActive: lastActive(data, tab) }
     delete tab.savedPull
   }
   archive.unshift({ id: uid(), when, profileId, from, tab, reason })
@@ -763,6 +787,7 @@ export function closeItem(
     if (pos.zone !== 'favorites' || reason !== 'removed') archiveTab(data, item, pos, reason)
   }
   listAt(data, pos)!.splice(pos.index!, 1)
+  forgetVisit(data, id)
   delete data.items[id]
   for (const s of data.spaces) if (s.activeId === id) chooseNext(data, s)
 }
@@ -875,7 +900,7 @@ export function autoArchive(data: Workspace, now: number, protectedTabs: Set<ID>
         !tab ||
         protectedTabs.has(id) ||
         space.activeId === id ||
-        now - Math.max(tab.lastActive, tab.receivedAt ?? 0) < archiveHours * HOUR
+        now - Math.max(lastActive(data, tab), tab.receivedAt ?? 0) < archiveHours * HOUR
       )
         continue
       closeItem(data, id, space.id, 'auto')
@@ -1020,6 +1045,7 @@ export function combine(
   const incoming = copy ? copyPages(source) : move ? source : borrowPin(data, source, src.spaceId)
   if (move) {
     listAt(data, src)!.splice(src.index!, 1)
+    forgetVisit(data, source.id)
     delete data.items[source.id]
   }
   const inPlace = inRow || dest.zone === 'today'
@@ -1114,6 +1140,7 @@ export function validateTab(item: Tab, pages = new Set<ID>()) {
 // Validate on disk reads and imports. Workspaces form a forest. Shared favorites
 // live once under a profile even when several spaces use that same profile.
 export function validateWorkspace(data: Workspace) {
+  validateTabTimes(data)
   if (
     data?.schema !== 1 ||
     !Array.isArray(data.profiles) ||

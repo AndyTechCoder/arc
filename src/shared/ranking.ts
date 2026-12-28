@@ -2,7 +2,7 @@ import { typedLink } from './typedLink'
 import { recentSearches, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
-import { searchFields, tabIndex } from './tabSearch'
+import { letterMask, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
@@ -455,23 +455,34 @@ function acrossFields(tokens: string[], title: string, url: string, alias?: stri
     : 0
 }
 
-function scorePage(fields: ReturnType<typeof searchFields>, q: string, tokens: string[], word?: RegExp) {
+function scorePage(
+  fields: ReturnType<typeof searchFields>,
+  q: string,
+  tokens: string[],
+  word: RegExp | undefined,
+  name: string | undefined,
+  nameScore: number,
+) {
+  const { label, title: original, display, alias, url } = fields
+  const labelScore = label === name ? nameScore : scoreText(q, label, tokens)
   let title = Math.max(
-    scoreText(q, fields.label, tokens),
-    fields.title ? scoreText(q, fields.title, tokens) : 0,
+    labelScore,
+    original ? (original === name ? nameScore : scoreText(q, original, tokens)) : 0,
   )
-  if (
-    word &&
-    (title === 54 || title === 72) &&
-    (word.test(fields.label) || (fields.title && word.test(fields.title)))
-  )
+  // A prefix gets the same score in every field. Only a whole-field
+  // match can beat it, including a weighted one-character URL.
+  if (title >= 90) {
+    if (title === 120 || display === q || (alias === q && nonASCII.test(q))) return 120
+    return url === q ? Math.max(title, 120 * 0.76) : title
+  }
+  if (word && (title === 54 || title === 72) && (word.test(label) || (original && word.test(original))))
     title = title === 72 ? 86 : 85
   return Math.max(
     title,
-    scoreText(q, fields.display, tokens),
-    scoreText(q, fields.url, tokens) * 0.76,
-    fields.alias && nonASCII.test(q) ? scoreText(q, fields.alias, tokens) : 0,
-    acrossFields(tokens, fields.title || fields.label, fields.url, fields.alias),
+    scoreText(q, display, tokens),
+    scoreText(q, url, tokens) * 0.76,
+    alias && nonASCII.test(q) ? scoreText(q, alias, tokens) : 0,
+    acrossFields(tokens, original || label, url, alias),
   )
 }
 
@@ -500,6 +511,7 @@ function bestTabs(
   const q = searchText(query),
     tokens = q.split(/\s+/)
   const word = titleWord(q)
+  const letters = letterMask(q)
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
   const limit = q ? 15 : 5
   const best: Candidate[] = []
@@ -521,6 +533,8 @@ function bestTabs(
     const comparisons = q && rows.length >= 256 ? args.comparisons?.forSpace(index, q, typed) : undefined
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
       const row = rows[i]
+      if (letters && row.fields && (row.fields.letters & letters) !== letters && row.page.url !== typed)
+        continue
       const { tab, page, primary } = row
       const { id } = tab
       const multiple = tab.pages.length > 1
@@ -533,10 +547,16 @@ function bestTabs(
         rank = comparisons.score[i]
         byName = !!comparisons.named[i]
       } else {
-        const name = primary && row.name ? scoreText(q, row.name, tokens) : 0
-        const score = page.url === typed ? 140 : scorePage(searchFields(row), q, tokens, word)
-        byName = primary && name > 0 && name >= score
-        rank = byName ? name + (name >= 90 ? 9 : 0) : score
+        const name = primary ? row.name : undefined
+        const nameScore = name ? scoreText(q, name, tokens) : 0
+        const score =
+          page.url === typed
+            ? 140
+            : nameScore === 120
+              ? 120
+              : scorePage(searchFields(row), q, tokens, word, name, nameScore)
+        byName = nameScore > 0 && nameScore >= score
+        rank = byName ? nameScore + (nameScore >= 90 ? 9 : 0) : score
         if (comparisons) {
           comparisons.score[i] = rank
           comparisons.named[i] = Number(byName)

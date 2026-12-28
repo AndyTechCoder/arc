@@ -507,6 +507,8 @@ export interface Workspace {
   spaces: Space[]
   lastSpaceId: ID
   items: Record<ID, SidebarItem>
+  // Runtime only. Folded into each tab's lastActive on save.
+  tabTimes?: Record<ID, number>
   archive: ArchiveEntry[]
   archiveFolders?: ArchiveFolder[]
   archiveCapacity?: number

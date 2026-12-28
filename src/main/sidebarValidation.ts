@@ -1,5 +1,6 @@
 import type { Patch } from 'immer'
 import type { Workspace } from '../shared/types'
+import { validateTabTimes } from '../shared/tabTimes'
 import { tabInSpace, validateTab, validateWorkspace } from '../shared/workspace'
 
 // Only these edits can reuse a previous structural check. The patch paths
@@ -12,6 +13,9 @@ function localEdit(before: Workspace, next: Workspace, changes: readonly Patch[]
   for (const { path } of changes) {
     const [root, key, field] = path
     switch (root) {
+      case 'tabTimes':
+        if (path.length > 2) return false
+        break
       case 'items':
         if (typeof key !== 'string' || path.length < 3) return false
         tabs.add(key)
@@ -34,6 +38,7 @@ function localEdit(before: Workspace, next: Workspace, changes: readonly Patch[]
         return false
     }
   }
+  if (before.tabTimes !== next.tabTimes) validateTabTimes(next)
   for (const id of tabs) {
     const old = before.items[id]
     const tab = next.items[id]

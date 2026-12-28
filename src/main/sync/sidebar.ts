@@ -312,6 +312,10 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
       routes: routes.filter((r) => ['little', 'current'].includes(r.target) || valid.has(r.target)),
     },
   }
+  if (current.tabTimes)
+    next.tabTimes = Object.fromEntries(
+      Object.entries(current.tabTimes).filter(([id]) => items[id]?.kind === 'tab'),
+    )
   for (const s of spaces) if (s.activeId && !tabsIn(next, s).includes(s.activeId)) s.activeId = null
   return validateWorkspace(next)
 }
@@ -328,7 +332,7 @@ function pagesIn(data: Workspace) {
 }
 export function changes(current: Workspace, next: Workspace) {
   const patches: Patch[] = []
-  for (const key of ['items', 'spaces', 'lastSpaceId', 'settings', 'archive'] as const) {
+  for (const key of ['items', 'spaces', 'lastSpaceId', 'settings', 'archive', 'tabTimes'] as const) {
     if (current[key] !== next[key] && !same(current[key], next[key]))
       patches.push({ op: 'replace', path: [key], value: next[key] })
   }

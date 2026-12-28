@@ -1,3 +1,4 @@
+import { savedVisits } from '../shared/tabTimes'
 import type { ArchiveEntry, SidebarItem, Workspace } from '../shared/types'
 
 type Block = { rows: ArchiveEntry[]; bytes: Buffer }
@@ -48,23 +49,26 @@ export class SidebarChunks {
   // Many imported workspaces are dominated by pins in nested folders
   // rather than the archive. Keep the original object's key order even
   // across insertions and deletes. A block can move only as a whole.
-  private *sidebar(items: Workspace['items']) {
+  private *sidebar(data: Workspace) {
+    const items = data.items
+    const visits = savedVisits(data)
+    const at = (key: string) => visits?.get(key) ?? items[key]
     const next = new Map<SidebarItem, ItemBlock>()
     const ids = Object.keys(items)
     let budget = 16 * 1024 * 1024
     for (let i = 0; i < ids.length;) {
-      const first = items[ids[i]]
+      const first = at(ids[i])
       let block = this.items.get(first)
-      if (!block || !block.keys.every((key, j) => key === ids[i + j] && items[key] === block!.rows[j])) {
+      if (!block || !block.keys.every((key, j) => key === ids[i + j] && at(key) === block!.rows[j])) {
         let end = i + 1
         while (
           end < ids.length &&
           end - i < 128 &&
-          (this.items.get(items[ids[end]])?.rows.length ?? 0) < 32
+          (this.items.get(at(ids[end]))?.rows.length ?? 0) < 32
         )
           end++
         const keys = ids.slice(i, end)
-        const rows = keys.map((key) => items[key])
+        const rows = keys.map(at)
         const part = Object.fromEntries(keys.map((key, j) => [key, rows[j]]))
         const bytes = Buffer.from(',' + JSON.stringify(part).slice(1, -1))
         block = { keys, rows, bytes }
@@ -83,7 +87,7 @@ export class SidebarChunks {
   *encode(data: Workspace) {
     let text = '{'
     for (const [key, value] of Object.entries(data)) {
-      if (value === undefined) continue
+      if (value === undefined || key === 'tabTimes') continue
       if (text !== '{') text += ','
       text += JSON.stringify(key) + ':'
       if (key === 'archive') {
@@ -99,7 +103,7 @@ export class SidebarChunks {
         text = ']'
       } else if (key === 'items') {
         yield text + '{'
-        yield* this.sidebar(data.items)
+        yield* this.sidebar(data)
         text = '}'
       } else text += JSON.stringify(value)
     }

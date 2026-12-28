@@ -1,3 +1,4 @@
+import { forgetVisit } from '../../shared/tabTimes'
 import { readArchive } from '../../shared/archivePatches'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -352,6 +353,7 @@ export function Profiles() {
         const d = s.data
         if (d.spaces.some((space) => space.profileId === p.id)) return
         p.favorites.forEach((id) => {
+          forgetVisit(d, id)
           delete d.items[id]
         })
         for (const doc of Object.values(d.docs)) if (doc.profileId === p.id) removeDocument(d, doc.id)

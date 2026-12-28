@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
+import { withTabTimes } from '../shared/tabTimes'
 import { localFile } from '../shared/localFile'
 import { imageFormats } from '../shared/libraryMedia'
 import {
@@ -197,7 +198,7 @@ export class WorkspaceStore {
     // failure at any step leaves the in-memory workspace untouched.
     if (!this.flush()) throw Error('The browser could not save your current sidebar.')
     this.backups.save(this.data, 'restore')
-    atomicWrite(this.file + '.bak', JSON.stringify(this.data))
+    atomicWrite(this.file + '.bak', JSON.stringify(withTabTimes(this.data)))
     atomicWrite(this.file, JSON.stringify(replacement))
     const before = this.data
     this.data = replacement
@@ -218,7 +219,7 @@ export class WorkspaceStore {
     validateWorkspace(next)
     if (!this.flush()) throw Error('Could not save your current sidebar.')
     this.backup()
-    const encoded = JSON.stringify(next)
+    const encoded = JSON.stringify(withTabTimes(next))
     atomicWrite(this.file, encoded)
     const before = this.data
     this.data = next
@@ -272,7 +273,7 @@ export class WorkspaceStore {
     if (!this.dirty && existsSync(this.file)) return true
     try {
       this.validation.check(this.data)
-      atomicWrite(this.file, JSON.stringify(this.data))
+      atomicWrite(this.file, JSON.stringify(withTabTimes(this.data)))
       this.saved()
       return true
     } catch (error) {

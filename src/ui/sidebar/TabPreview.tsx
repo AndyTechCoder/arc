@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { folderTabs, previewAge, previewFrame, recentItems, services } from '../../shared/preview'
+import { lastActive } from '../../shared/tabTimes'
 import { activePage } from '../../shared/workspace'
 import type { HistoryEntry, Page, Tab } from '../../shared/types'
 import { current, dismiss, get, request, useUI, type Panel } from '../store'
@@ -78,7 +79,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
   const entries = term ? folderTabs(state.data, id, term) : all
   const rows: Row[] = service
     ? (pages ?? []).map((page) => ({ title: page.title, page, stamp: page.lastVisit }))
-    : entries.map(({ page, tab, title }) => ({ title, page, tab, stamp: tab.lastActive }))
+    : entries.map(({ page, tab, title }) => ({ title, page, tab, stamp: lastActive(state.data, tab) }))
   const selected = Math.max(0, Math.min(index, rows.length - 1))
   const root = document.querySelector<HTMLElement>('.sidebar')
   const source = root?.querySelector<HTMLElement>('[data-item="' + CSS.escape(id) + '"]')

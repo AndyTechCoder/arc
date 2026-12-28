@@ -406,12 +406,28 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Little Arc spring frames and manual Peek on the live Mac browser
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          ref: d3f502b5696310dee83e3a9a9815237c24794dad
+          path: 'before-tabs'
+      - name: Time the same generated workspace on 0.62.0
         env:
-          ARC_DETAIL_SAMPLES: '1'
+          ARC_BENCHMARK_TABS: '30000'
+          ARC_BENCHMARK_PRESS: '1'
+        run: |
+          ln -s "$PWD/node_modules" before-tabs/node_modules
+          cp tests/e2e/largeSidebar.spec.ts before-tabs/tests/e2e/largeSidebar.spec.ts
+          cd before-tabs
+          npm run build
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts -g 'large switch benchmark' --repeat-each=3 --retries=0 --output=test-before
+      - name: Compare large Space activation and restart on the same Mac
+        env:
+          ARC_BENCHMARK_TABS: '30000'
+          ARC_BENCHMARK_PRESS: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleSearch.spec.ts little.spec.ts littleEntrance.spec.ts peek.spec.ts childTabs.spec.ts -g 'empty Little Arc|Little Arc strip|a long Space list|Little Arc opens with the page|turning off automatic Peek|a pinned site can choose|a Favorite keeps|a pinned document posts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts -g 'two window selections|large switch benchmark' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

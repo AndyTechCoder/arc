@@ -1,4 +1,5 @@
 import type { ID, Profile, Workspace } from './types'
+import { withTabTimes } from './tabTimes'
 import { uid, validateWorkspace } from './workspace'
 import { dict, readLocalTheme } from './arcFormat'
 import { cloneTheme, emptyTheme, usableTheme } from './themes'
@@ -28,7 +29,7 @@ export interface BackupPreview {
 export function sidebarCopy(data: Workspace): SidebarCopy {
   // Never roll back preferences, network permissions, executable Boosts or
   // account data. History and closed tabs have their own independent lifetimes.
-  const { spaces, items, profiles, lastSpaceId } = data
+  const { spaces, items, profiles, lastSpaceId } = withTabTimes(data)
   const used = new Set(spaces.map((s) => s.profileId))
   return {
     format: 'arc-rebuilt-sidebar-v1',
@@ -90,6 +91,7 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
   const { defaultSpace, defaultLittleSpace, routes } = current.settings
   const next: Workspace = {
     ...current,
+    tabTimes: undefined,
     settings: {
       ...current.settings,
       defaultSpace: defaultSpace && targets.has(defaultSpace) ? defaultSpace : undefined,

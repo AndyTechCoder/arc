@@ -1,4 +1,5 @@
 import type { Folder, GitHubFeed, GitHubFilters, ID, PullRequest, Tab, Workspace } from './types'
+import { forgetVisit } from './tabTimes'
 import { locate, openTab, tabById } from './workspace'
 
 const userPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i
@@ -338,6 +339,7 @@ export function syncPulls(data: Workspace, folderId: ID, config: string, rows: P
     const tab = tabById(data, id)
     if (!tab || tab.pull?.managedBy !== folderId || seen.has(id)) continue
     if (replaceable(tab)) {
+      forgetVisit(data, id)
       delete data.items[id]
     } else delete tab.pull
   }

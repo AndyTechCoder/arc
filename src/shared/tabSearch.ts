@@ -13,6 +13,7 @@ interface Fields {
   display: string
   alias?: string
   url: string
+  letters: number
 }
 interface Row {
   tab: Tab
@@ -40,63 +41,135 @@ function rowsFor(tab: Tab) {
   return rows
 }
 
+// A fuzzy match, even one split between title and URL, requires every
+// ASCII letter and digit in the query. Ignore punctuation and whitespace
+// here. Collisions only send more rows to the full scorer.
+export function letterMask(text: string) {
+  let bits = 0
+  for (let i = 0; i < text.length; i++) {
+    const n = text.charCodeAt(i)
+    if (n >= 97 && n <= 122) bits |= 1 << (n - 97)
+    else if (n >= 48 && n <= 57) bits |= 1 << (26 + (n % 6))
+  }
+  return bits
+}
+
 export function searchFields(row: Row) {
   if (row.fields) return row.fields
   const { label, title, display, url } = pageCaption(row.page)
-  return (row.fields = {
+  const fields: Fields = {
     label: searchText(label),
     title: label === title ? undefined : searchText(title),
     display: searchText(display),
     alias: internationalHost(url) || undefined,
     url: searchText(url),
-  })
+    letters: 0,
+  }
+  fields.letters =
+    letterMask(fields.label) |
+    letterMask(fields.title ?? '') |
+    letterMask(fields.display) |
+    letterMask(fields.alias ?? '') |
+    letterMask(fields.url) |
+    (row.name && row.name !== fields.label ? letterMask(row.name) : 0)
+  return (row.fields = fields)
 }
 
-// Build the flat list in Sidebar order. The same iterator can be finished
-// synchronously by the first real query if it arrives during idle work.
-class SpaceIndex {
-  readonly rows: Row[] = []
-  readonly folders: FolderTarget[] = []
-  favorites = 0
-  readonly build: Generator<void>
-  constructor(data: Workspace, space: Space) {
-    const target = this
-    let count = 0
-    function* add(ids: ID[], parent?: FolderTarget): Generator<void> {
-      for (const id of ids) {
-        const item = data.items[id]
-        if (item?.kind === 'folder' && parent) {
-          const folder = { id, name: item.name, path: parent.path + ' / ' + item.name, parent }
-          target.folders.push(folder)
-          yield* add(item.children, folder)
-        } else if (item?.kind === 'tab') target.rows.push(...rowsFor(item))
-        if (++count % 64 === 0) yield
-      }
-    }
-    function* fill() {
-      yield* add(profileFor(data, space).favorites)
-      target.favorites = target.rows.length
-      yield* add(space.pinned, { id: space.id, name: space.name, path: space.name })
-      yield* add(space.today)
-    }
-    this.build = fill()
+interface SpaceIndex {
+  rows: Row[]
+  folders: FolderTarget[]
+  favorites: number
+  offsets: Map<ID, number>
+  preparedRows: number
+  preparedFolders: number
+  pending: { ids: ID[]; at: number; parent?: FolderTarget; favorites?: boolean }[]
+}
+
+function start(data: Workspace, space: Space): SpaceIndex {
+  return {
+    rows: [],
+    folders: [],
+    favorites: 0,
+    offsets: new Map(),
+    preparedRows: 0,
+    preparedFolders: 0,
+    pending: [
+      { ids: space.today, at: 0 },
+      { ids: space.pinned, at: 0, parent: { id: space.id, name: space.name, path: space.name } },
+      { ids: profileFor(data, space).favorites, at: 0, favorites: true },
+    ],
   }
 }
+
+// Keep only the lists and cursors, never a suspended traversal holding
+// an old workspace. A real query can finish the remaining idle chunks.
+function advance(data: Workspace, index: SpaceIndex) {
+  const { pending, rows } = index
+  for (let i = 0; i < 64 && pending.length; i++) {
+    const list = pending[pending.length - 1]
+    if (list.at === list.ids.length) {
+      if (list.favorites) index.favorites = rows.length
+      pending.pop()
+      continue
+    }
+    const id = list.ids[list.at++]
+    const item = data.items[id]
+    const parent = list.parent
+    if (item?.kind === 'folder' && parent) {
+      const folder = { id, name: item.name, path: parent.path + ' / ' + item.name, parent }
+      index.folders.push(folder)
+      pending.push({ ids: item.children, at: 0, parent: folder })
+    } else if (item?.kind === 'tab') {
+      index.offsets.set(id, rows.length)
+      rows.push(...rowsFor(item))
+    }
+  }
+}
+
+// Only the order and offsets are shared across immutable snapshots.
+// A partially built index reads the remaining tab objects from its own
+// snapshot, even if a query meanwhile finished work on the other one.
+export function shareTabSearch(before: Workspace, after: Workspace, tabs: ReadonlyMap<ID, Tab>) {
+  const prior = indexes.get(before)
+  if (!prior) return
+  const next = new Map<ID, SpaceIndex>()
+  for (const [id, index] of prior) {
+    let rows = index.rows
+    for (const [key, tab] of tabs) {
+      const offset = index.offsets.get(key)
+      if (offset === undefined || offset >= rows.length) continue
+      if (rows === index.rows) rows = rows.slice()
+      for (const [i, row] of rowsFor(tab).entries()) {
+        const old = index.rows[offset + i]
+        if (row.page === old.page && row.name === old.name) row.fields ??= old.fields
+        rows[offset + i] = row
+      }
+    }
+    if (index.pending.length)
+      next.set(id, {
+        ...index,
+        rows: rows === index.rows ? rows.slice() : rows,
+        folders: index.folders.slice(),
+        pending: index.pending.map((cursor) => ({ ...cursor })),
+      })
+    else next.set(id, rows === index.rows ? index : { ...index, rows })
+  }
+  if (next.size) indexes.set(after, next)
+}
+
 function indexFor(data: Workspace, space: Space) {
   // Mutable callers (e.g. import previews) must observe in-place edits.
-  if (!Object.isFrozen(data)) return new SpaceIndex(data, space)
+  if (!Object.isFrozen(data)) return start(data, space)
   let spaces = indexes.get(data)
   if (!spaces) indexes.set(data, (spaces = new Map()))
   let index = spaces.get(space.id)
-  if (!index) spaces.set(space.id, (index = new SpaceIndex(data, space)))
+  if (!index) spaces.set(space.id, (index = start(data, space)))
   return index
 }
 
 export function tabIndex(data: Workspace, space: Space) {
   const index = indexFor(data, space)
-  while (!index.build.next().done) {
-    /* Complete the remaining chunks. */
-  }
+  while (index.pending.length) advance(data, index)
   return index
 }
 
@@ -105,14 +178,17 @@ export function* prepareTabSearch(data: Workspace, profileId: ID) {
   for (const space of data.spaces) {
     if (space.profileId !== profileId) continue
     const index = indexFor(data, space)
-    while (!index.build.next().done) yield
+    while (index.pending.length) {
+      advance(data, index)
+      yield
+    }
     let count = 0
-    for (const folder of index.folders) {
-      prepareFolder(folder)
+    while (index.preparedFolders < index.folders.length) {
+      prepareFolder(index.folders[index.preparedFolders++])
       if (++count % 64 === 0) yield
     }
-    for (const row of index.rows) {
-      searchFields(row)
+    while (index.preparedRows < index.rows.length) {
+      searchFields(index.rows[index.preparedRows++])
       if (++count % 64 === 0) yield
     }
   }

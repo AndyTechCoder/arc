@@ -10,6 +10,7 @@ import {
   restoreArchivedFolder,
 } from '../../shared/closedFolders'
 import { shortcutText } from '../../shared/commands'
+import { forgetVisit } from '../../shared/tabTimes'
 import { readArchive } from '../../shared/archivePatches'
 import { listCommandTab } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
@@ -38,6 +39,7 @@ import {
   resetPage,
   restore,
   selectTab,
+  activateTab,
   spaceById,
   splitApart,
   tabById,
@@ -115,9 +117,10 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command' |
   update((s) => {
     hidePanel(s)
     s.editing = undefined
-    selectTab(s.data, id, pos.spaceId, pageId)
+    const tab = activateTab(s.data, id, pos.spaceId, pageId)
+    if (!tab) return
     if (source === 'command' && pos.folderId) listCommandTab(s.data, s.layout, id, pos.spaceId)
-    selectInWindow(s, id, pos.spaceId)
+    selectInWindow(s, id, pos.spaceId, tab)
     if (typeof source === 'object') {
       for (const row of source.rows) listCommandTab(s.data, s.layout, row, pos.spaceId)
       if (source.rows.length > 1) {
@@ -125,7 +128,6 @@ export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command' |
         s.multiAnchor = id
       }
     }
-    const tab = tabById(s.data, id)!
     for (const page of tab.pages) if (s.awake[page.id]) s.awake[page.id].lastUsed = Date.now()
   })
   focusContent()
@@ -1346,6 +1348,7 @@ export function finishDownloadNavigation(pageId: ID, guestId: number) {
     if (index < 0) return
     const selected = (s.selected[spaceId] === undefined ? space.activeId : s.selected[spaceId]) === id
     space.today.splice(index, 1)
+    forgetVisit(s.data, id)
     delete s.data.items[id]
     const valid = new Set(tabsIn(s.data, space))
     const available = (candidate: ID) => valid.has(candidate) && !tabById(s.data, candidate)?.sleeping

@@ -8,6 +8,8 @@ import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
 import { pruneListings, setGroupFolded } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
+import { shareSidebarOrder } from '../shared/sidebarOrder'
+import { shareTabSearch } from '../shared/tabSearch'
 import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type {
@@ -23,7 +25,8 @@ import type {
 import type { ArcSettingsPreview } from '../shared/arcPreferences'
 import type { RecentService } from '../shared/preview'
 import type { SplitDrop } from '../shared/splitDrop'
-import type { ID, Page, Position, Theme, Workspace } from '../shared/types'
+import { lastActive } from '../shared/tabTimes'
+import type { ID, Page, Position, Tab, Theme, Workspace } from '../shared/types'
 import {
   activePage,
   backToReferrer,
@@ -449,7 +452,7 @@ export function peekOn(s: BrowserState, id: ID) {
   return s.peekOwner === id ? s.peek : s.parked[id]
 }
 
-export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId) {
+export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.spaceId, selected?: Tab) {
   if (id && id !== s.selected[s.spaceId]) {
     const target = spaceById(s.data, spaceId)
     recordSwitch(s.tabActivity, target.profileId, id, Date.now())
@@ -458,7 +461,7 @@ export function selectInWindow(s: BrowserState, id: ID | null, spaceId = s.space
   s.spaceId = spaceId
   s.sidebarRing = undefined
   s.selected[spaceId] = id
-  const group = id && tabById(s.data, id)?.todayGroup
+  const group = id && (selected ?? tabById(s.data, id))?.todayGroup
   if (group) setGroupFolded(s.layout, group.id, false)
   if (s.instant) s.instant.active = false
   syncPeeks(s, id)
@@ -696,6 +699,11 @@ function dataOnly(patches: Patch[]) {
   return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
 }
 
+function reuseIndexes(before: Workspace, after: Workspace, patches: Patch[]) {
+  const tabs = shareSidebarOrder(before, after, patches)
+  if (tabs) shareTabSearch(before, after, tabs)
+}
+
 function commit(edit: Edit, label?: string, moved?: ID[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
@@ -742,6 +750,7 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
         continue
       }
       revision++
+      reuseIndexes(state.data, next.data, changes)
       if (label) {
         const folders =
           state.closedFolders !== next.closedFolders
@@ -926,7 +935,9 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
 
 export function acceptPatch({ revision: next, patches }: Events['patch']) {
   if (next <= revision) return
-  state = reconciled({ ...state, data: applyWorkspacePatches(state.data, patches) })
+  const data = applyWorkspacePatches(state.data, patches)
+  reuseIndexes(state.data, data, patches)
+  state = reconciled({ ...state, data })
   revision = next
   past.length = future.length = 0
   for (const notify of listeners) notify()
@@ -961,7 +972,10 @@ export function init(boot: Bootstrap) {
       ...(id ? [id] : []),
       ...Object.values(data.items)
         .filter((i) => i.kind === 'tab' && i.id !== id && !i.sleeping)
-        .sort((a, b) => (b.kind === 'tab' ? b.lastActive : 0) - (a.kind === 'tab' ? a.lastActive : 0))
+        .sort(
+          (a, b) =>
+            (b.kind === 'tab' ? lastActive(data, b) : 0) - (a.kind === 'tab' ? lastActive(data, a) : 0),
+        )
         .map((i) => i.id),
     ].slice(0, 80),
     awake: {},
