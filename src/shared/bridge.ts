@@ -376,6 +376,12 @@ export interface TabChange {
   group?: import('./extensionGroups').GroupEdit
 }
 
+export type CommandBookmark = Bookmark & { id: string }
+export interface CommandPages {
+  history: HistoryEntry[]
+  bookmarks?: CommandBookmark[]
+}
+
 export interface CommandMemory {
   choice?: string
   usage: Record<string, number>
@@ -472,6 +478,7 @@ export interface Requests {
     { profileId: ID; op: import('./readingList').ReadingOperation },
     import('./readingList').ReadingReply,
   ]
+  commandPages: [{ profileId: ID; query: string }, CommandPages]
   bookmarks: [
     { profileId: ID; op: import('./bookmarks').BookmarkOperation },
     import('./bookmarks').BookmarkReply,

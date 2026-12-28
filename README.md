@@ -320,7 +320,7 @@ For the [guided switch](docs/switch-from-arc.md), select your **Arc** applicatio
 
 For the Profile's separate bookmark collection, open `arc://bookmarks` or **More Settings → Your profile → Bookmark manager**. Use **More actions → Import bookmarks** to read an HTML or Chromium JSON file here. **Export bookmarks** saves that collection as HTML. To move several items, select them with Shift or ⌘ and drag to a folder, or use ⌘X and ⌘V. A double-click opens a folder or a bookmarked website. Search includes nested folders and addresses. Use **Show in folder** on a result to see its neighbors.
 
-**Switch from Arc** preserves the collection per Profile and offers a separate pinned copy. Editing or deleting a bookmark leaves pins unchanged. New bookmark access for extensions is off until you enable it in **Manage Extensions → Details**.
+**Switch from Arc** preserves the collection per Profile and offers a separate pinned copy. Press ⌘T and type a few letters of a bookmark’s name or address to open it. Unvisited bookmarks are searchable even if you skipped the pinned copy. Editing or deleting a bookmark leaves pins unchanged. New bookmark access for extensions is off until you enable it in **Manage Extensions → Details**.
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 

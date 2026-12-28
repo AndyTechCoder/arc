@@ -25,7 +25,7 @@ import { httpWarning } from './secureConnection'
 import { failedCertificate } from './failedCertificate'
 import { groupLayoutChanged } from './extensionGroupIndex'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
-import { manageBookmarks } from './bookmarkManager'
+import { commandPages, manageBookmarks } from './bookmarkManager'
 import { bookmarkPNG } from '../shared/bookmarks'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
@@ -635,6 +635,7 @@ export function serveIPC(
     },
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
+    commandPages,
     bookmarks: manageBookmarks,
     readingList: (ctx, { profileId, op }) => {
       if (!activeReadingProfile(ctx, profileId))

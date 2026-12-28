@@ -7,8 +7,8 @@ import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
 import { matches, TabScores } from '../../shared/ranking'
-import type { CommandMemory } from '../../shared/bridge'
-import type { HistoryEntry, SiteSearch } from '../../shared/types'
+import type { CommandMemory, CommandPages } from '../../shared/bridge'
+import type { SiteSearch } from '../../shared/types'
 import {
   chatSite,
   currentSite,
@@ -20,10 +20,9 @@ import type { SiteVisit } from '../../shared/siteHistory'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
-interface LocalMatches extends CommandMemory {
+interface LocalMatches extends CommandMemory, CommandPages {
   profileId: string
   query: string
-  history: HistoryEntry[]
 }
 // Fetch the scoped history once on entry. Typing and erasing a prefix
 // then update the field and the selected row on exactly the same render.
@@ -122,6 +121,7 @@ export function useResults(
       !text,
   )
   const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
+  const savedPages = state.options.mode === 'browser' || state.options.mode === 'blank'
   const unavailable = !!site && !currentSite(profile, site)
   const siteVisits = useSiteVisits(
     profile.id,
@@ -141,25 +141,38 @@ export function useResults(
     let generation = 0
     async function read() {
       const current = ++generation
-      const [memory, history] = await Promise.all([
+      const [memory, pages] = await Promise.all([
         request('commandMemory', { profileId, query }),
         actions
-          ? []
-          : request('history', { profileId, query, limit: query ? 30 : 15, ranked: Boolean(query) }),
+          ? { history: [] }
+          : query && savedPages
+            ? request('commandPages', { profileId, query })
+            : request('history', {
+                profileId,
+                query,
+                limit: query ? 30 : 15,
+                ranked: Boolean(query),
+              }).then((history) => ({ history })),
       ])
-      if (generation === current) cache({ profileId, query, history, ...memory })
+      if (generation === current) cache({ profileId, query, ...pages, ...memory })
     }
     void read()
-    const stop = window.arc.on('historyChanged', (changed) => {
+    function refresh(changed: string) {
       if (changed !== profileId) return
       cache(undefined)
       void read()
-    })
+    }
+    const stop = window.arc.on('historyChanged', refresh)
+    const stopBookmarks =
+      savedPages && query && !actions
+        ? window.arc.on('bookmarksChanged', ({ profileId }) => refresh(profileId))
+        : undefined
     return () => {
       generation++
       stop()
+      stopBookmarks?.()
     }
-  }, [query, profile.id, site, actions, moving, keyword])
+  }, [query, profile.id, site, actions, moving, keyword, savedPages])
   useEffect(() => {
     if (!remoteEnabled || fixed || site || moving || actions || !suggestionText(query)) return
     let stale = false
@@ -194,6 +207,7 @@ export function useResults(
       developer: bar.placement === 'developer',
       extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
       history: currentProfile?.query === query ? currentProfile.history : [],
+      bookmarks: currentProfile?.query === query ? currentProfile.bookmarks : undefined,
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
         usage: currentProfile.usage,

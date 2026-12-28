@@ -2505,6 +2505,22 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     const source = join(d.profile, 'Bookmarks with icons')
     writeArcFolder(source)
     const { saved } = addWebsiteIcons(source)
+    const choices = join(source, 'StorableCommandBarAdditionalRanking.json')
+    const sourceChoices = JSON.parse(await readFile(choices, 'utf8'))
+    sourceChoices.dataByProfile[1].queriesToSelectedArchetype['field no'] = {
+      selectedAt: Math.floor(Date.now() / 1000) - 978307201,
+      archetype: {
+        type: 'chromiumArchetype',
+        associatedValues: {
+          associatedValue0: {
+            type: 'chromiumBookmark',
+            associatedValues: { url, title: 'Original title' },
+          },
+        },
+      },
+    }
+    const originalChoices = JSON.stringify(sourceChoices)
+    await writeFile(choices, originalChoices)
     const bookmarks = join(source, 'User Data', 'Default', 'Bookmarks')
     const original = (await readFile(bookmarks, 'utf8')).replace('https://notes.example/reading', url)
     await writeFile(bookmarks, original)
@@ -2531,6 +2547,17 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     await button(d, 'Done').click()
     await expect(dialog).toHaveCount(0)
     await d.restart()
+    await d.page.keyboard.press(mod + '+t')
+    const field = d.page.locator('.command input')
+    await field.fill('field no')
+    const result = d.page.locator('.result').filter({ hasText: 'Field notes' })
+    await expect(d.page.locator('.result.selected')).toContainText('Field notes')
+    await expect(result).toHaveCount(1)
+    await expect(result).toContainText('Bookmark')
+    await expect(result.locator('img')).toHaveAttribute('src', saved)
+    expect(hits).toEqual([])
+    await field.press('Escape')
+    await expect(field).toHaveCount(0)
     await d.open('arc://bookmarks')
     const row = d.page.getByRole('option', { name: 'Field notes' })
     const icon = row.locator('img')
@@ -2543,6 +2570,7 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     await expect(icon).toHaveAttribute('src', saved)
     expect(hits).toEqual([])
     expect(await readFile(bookmarks, 'utf8')).toBe(original)
+    expect(await readFile(choices, 'utf8')).toBe(originalChoices)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))

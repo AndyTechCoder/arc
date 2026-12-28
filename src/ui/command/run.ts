@@ -52,7 +52,8 @@ export function runResult(
     typed &&
     (force ||
       !result ||
-      ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
+      ((result.kind === 'address' || result.kind === 'history' || result.kind === 'bookmark') &&
+        result.url === typed))
       ? linkDestination(state.data, typed, false, state.spaceId)
       : undefined
   if (match === null) {
@@ -194,6 +195,17 @@ export function runResult(
       else if (bar.destination || state.options.mode === 'little')
         openURL(result.page.url, { destination: bar.destination, title: result.title })
       else focusTab(result.id, result.page.id, result.spaceId, 'command')
+      break
+    case 'bookmark':
+      void request('bookmarks', {
+        profileId: profile.id,
+        op: { kind: 'used', id: result.id, url: result.url },
+      }).catch(() => {})
+      openURL(result.url, {
+        ...options,
+        title: result.title,
+        transition: 'auto_bookmark',
+      })
       break
     case 'address':
     case 'history':

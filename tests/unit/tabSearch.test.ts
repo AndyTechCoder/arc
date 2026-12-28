@@ -505,3 +505,55 @@ test('typed visits help among similar suggestions without overriding a new visit
     [a, b],
   )
 })
+
+test('bookmark matches honor learned destinations and give way to a matching tab without hiding unrelated visits', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const bookmark = { id: '82', title: 'Quasar reports', url: 'https://observatory.test/catalog' }
+  const other = { id: '133', title: 'Quasar photos', url: 'https://observatory.test/photo' }
+  const query = {
+    data,
+    space,
+    mode: 'new' as const,
+    input: 'quasar',
+    recent: [],
+    suggestions: [],
+    actionsOnly: false,
+    bookmarks: [bookmark, other],
+    history: [{ title: 'Quasar stars', url: bookmark.url, lastVisit: Date.now(), visits: 2 }],
+    memory: { choice: other.url, usage: {} },
+  }
+  const rows = matches(query)
+  assert.equal(rows[0].kind, 'bookmark')
+  assert.equal(resultKey(rows[0]), other.url)
+  assert.deepEqual(
+    rows.filter((row) => resultKey(row) === bookmark.url).map((row) => row.kind),
+    ['bookmark'],
+  )
+  for (const windowMode of ['incognito', 'little'] as const)
+    assert.ok(!matches({ ...query, windowMode }).some((r) => r.kind === 'bookmark'))
+  for (const input of ['', bookmark.url])
+    assert.ok(
+      !matches({ ...query, input }).some(
+        (row) => resultKey(row) === bookmark.url && row.kind === 'bookmark',
+      ),
+    )
+  openTab(data, bookmark.url, { spaceId: space.id, zone: 'pinned' }, 'Quasar notes')
+  assert.deepEqual(
+    matches(query)
+      .filter((row) => resultKey(row) === bookmark.url)
+      .map((row) => row.kind),
+    ['tab'],
+  )
+  const typo = { ...bookmark, title: 'Disjoint' }
+  const fallback = matches({ ...query, bookmarks: [typo] })
+  assert.equal(fallback.filter((row) => resultKey(row) === bookmark.url).length, 1)
+  const phrase = { ...query, input: 'quasar photos', history: [] }
+  assert.deepEqual(
+    matches({ ...phrase, memory: undefined })
+      .slice(0, 2)
+      .map((row) => row.kind),
+    ['search', 'bookmark'],
+  )
+  assert.equal(matches(phrase)[0].kind, 'bookmark')
+})

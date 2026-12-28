@@ -6,7 +6,7 @@ import { letterMask, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
-import type { CommandMemory, ExtensionInfo } from './bridge'
+import type { CommandBookmark, CommandMemory, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
 import { historyPriorities } from './historyPriority'
@@ -48,6 +48,7 @@ export type Result = Base &
         content?: string
         deletable?: boolean
       }
+    | ({ kind: 'bookmark' } & CommandBookmark)
     | { kind: 'command'; action: Command; pasteChange?: number }
     | { kind: 'protocol'; target: string }
     | { kind: 'space' | 'move'; id: ID; icon: string }
@@ -86,7 +87,8 @@ export function resultPreview(row: Result) {
   if (row.kind === 'search' && row.siteTerm) return row.siteTerm
   if (row.kind === 'tab') return suggestionAddress(row.page.url)
   if (row.kind === 'address' && row.currentTitles) return row.url
-  if (row.kind === 'history' || row.kind === 'address') return suggestionAddress(row.url)
+  if (row.kind === 'history' || row.kind === 'bookmark' || row.kind === 'address')
+    return suggestionAddress(row.url)
   if ((row.kind === 'space' || row.kind === 'move') && row.trailing && row.title.endsWith(' '))
     return row.title + row.trailing
   return row.title
@@ -143,14 +145,18 @@ function distinctPages(rows: Result[], choice?: string) {
   const keep = new Map<string, Result>()
   const skipped = new Set<Result>()
   for (const row of rows) {
-    if (row.kind !== 'history' && row.kind !== 'tab') continue
+    if (row.kind !== 'history' && row.kind !== 'bookmark' && row.kind !== 'tab') continue
     const host = hostOf(row.kind === 'tab' ? row.page.url : row.url)
     const key = groupKey(host, row.title)
     if (!key) continue
     const previous = keep.get(key)
     // Prefer a live tab over another visit, except for an explicit pick.
     if (!previous) keep.set(key, row)
-    else if (row.kind === 'tab' && previous.kind === 'history' && previous.url !== choice) {
+    else if (
+      row.kind === 'tab' &&
+      (previous.kind === 'history' || previous.kind === 'bookmark') &&
+      previous.url !== choice
+    ) {
       skipped.add(previous)
       keep.set(key, row)
     } else skipped.add(row)
@@ -194,6 +200,7 @@ interface Query {
   input: string
   mode: ResultMode
   history: HistoryEntry[]
+  bookmarks?: CommandBookmark[]
   recent: ID[]
   switchWeights?: ReadonlyMap<ID, number>
   suggestions: string[]
@@ -228,6 +235,7 @@ export function resultKey(result: Result) {
       return (result.pin ? 'pin:' : 'open:') + result.id
     case 'tab':
       return result.page.url
+    case 'bookmark':
     case 'history':
     case 'address':
       return result.url
@@ -544,6 +552,7 @@ function bestTabs(
   used: Set<string>,
   needed: Set<string>,
   phrase: boolean,
+  saved: CommandBookmark[],
 ) {
   const { data, space, currentId, mode, history, memory, recent } = args
   if (args.windowMode === 'little') return []
@@ -559,7 +568,7 @@ function bestTabs(
   const limit = q ? 15 : 5
   const best: Candidate[] = []
   const historyGroups = new Set<string>()
-  for (const row of history) {
+  for (const row of saved.length ? [...history, ...saved] : history) {
     const key = groupKey(hostOf(row.url), row.title || displayURL(row.url))
     if (key) historyGroups.add(key)
   }
@@ -999,36 +1008,54 @@ export function matches(args: Query): Result[] {
   }
   const address = asAddress(q)
   const used = new Set<string>()
+  const saved =
+    q && (!args.windowMode || args.windowMode === 'browser' || args.windowMode === 'blank')
+      ? (args.bookmarks ?? [])
+      : []
   const needed = new Set(history.map((row) => row.url))
+  for (const row of saved) needed.add(row.url)
   if (typed) needed.add(typed)
   for (const { host, url } of sites) {
     needed.add(url)
     needed.add('https://www.' + host + '/')
   }
   const phrase = !split && !!typed && !address && /\s/.test(q)
-  options.push(...bestTabs(args, q, typed, used, needed, phrase))
+  options.push(...bestTabs(args, q, typed, used, needed, phrase, saved))
   const historyQuery = searchText(q)
   const international = nonASCII.test(historyQuery)
   const historyTokens = historyQuery.split(/\s+/)
+  function pageScore(row: CommandBookmark | HistoryEntry) {
+    const title = searchText(row.title)
+    const url = searchText(row.url)
+    const alias = international ? internationalHost(row.url) : ''
+    return Math.max(
+      scoreText(historyQuery, searchText(displayURL(row.url)), historyTokens),
+      scoreText(historyQuery, title, historyTokens),
+      scoreText(historyQuery, url, historyTokens) * 0.8,
+      alias ? scoreText(historyQuery, alias, historyTokens) : 0,
+      acrossFields(historyTokens, title, url, alias),
+    )
+  }
+  for (const row of saved) {
+    if (used.has(row.url) || typed === row.url) continue
+    const score = pageScore(row)
+    if (!score) continue
+    used.add(row.url)
+    add((phrase ? phraseRank(score) : score) + 1, {
+      kind: 'bookmark',
+      ...row,
+      title: row.title || displayURL(row.url),
+      subtitle: suggestionAddress(row.url, true),
+      trailing: 'Bookmark',
+    })
+  }
   const visits = q
     ? historyPriorities(history)
     : history.map((row) => ({ row, bonus: Math.min(7, row.visits) }))
   for (const [i, { row, bonus }] of visits.entries()) {
     if (used.has(row.url) || typed === row.url) continue
     used.add(row.url)
-    let score = 42 - i
-    if (q) {
-      const title = searchText(row.title)
-      const url = searchText(row.url)
-      const alias = international ? internationalHost(row.url) : ''
-      score = Math.max(
-        scoreText(historyQuery, searchText(displayURL(row.url)), historyTokens),
-        scoreText(historyQuery, title, historyTokens),
-        scoreText(historyQuery, url, historyTokens) * 0.8,
-        alias ? scoreText(historyQuery, alias, historyTokens) : 0,
-        acrossFields(historyTokens, title, url, alias),
-      )
-    }
+    const score = q ? pageScore(row) : 42 - i
     if (score)
       add((phrase ? phraseRank(score) : score) - 3 + bonus, {
         kind: 'history',
@@ -1070,7 +1097,8 @@ export function matches(args: Query): Result[] {
     const duplicate = result.findIndex((r) =>
       r.kind === 'tab'
         ? r.page.url === shortcut.url
-        : (r.kind === 'history' || r.kind === 'address') && r.url === shortcut.url,
+        : (r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'address') &&
+          r.url === shortcut.url,
     )
     if (duplicate >= 0) result.splice(duplicate, 1)
     result.unshift({
@@ -1089,11 +1117,17 @@ export function matches(args: Query): Result[] {
     !address &&
     memory?.choice !== resultKey(first) &&
     (first.kind === 'history' ||
+      first.kind === 'bookmark' ||
       first.kind === 'tab' ||
       first.kind === 'search' ||
       first.kind === 'folder')
   ) {
-    const url = first.kind === 'tab' ? first.page.url : first.kind === 'history' ? first.url : undefined
+    const url =
+      first.kind === 'tab'
+        ? first.page.url
+        : first.kind === 'history' || first.kind === 'bookmark'
+          ? first.url
+          : undefined
     if (args.complete === false || !completeAddress(q, url)) {
       const focus = result.findIndex(
         (r) => r.kind === 'space' && r.trailing?.toLowerCase().startsWith(q.toLowerCase()),
@@ -1105,7 +1139,12 @@ export function matches(args: Query): Result[] {
   // Reserve one for a named command. Keep live tabs, explicit picks and
   // inline addresses selected, with the typed search directly below.
   const lead = result[0]
-  if (!split && q.length >= 3 && !address && (lead?.kind === 'history' || lead?.kind === 'tab')) {
+  if (
+    !split &&
+    q.length >= 3 &&
+    !address &&
+    (lead?.kind === 'history' || lead?.kind === 'bookmark' || lead?.kind === 'tab')
+  ) {
     const prefix = q.toLowerCase()
     const index = result.findIndex((r) =>
       r.kind === 'extension'

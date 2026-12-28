@@ -3,17 +3,18 @@ import { historyRank as rank } from './historyWords'
 import { nonASCII, searchText } from '../shared/searchTerms'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
-import type { Requests } from '../shared/bridge'
+import { matchingBookmarks, type BookmarkIndex } from './commandBookmarks'
+import type { CommandPages, Requests } from '../shared/bridge'
 import type { HistoryEntry } from '../shared/types'
 
 export type APIQuery = HistoryRequest | TopSitesRequest
 export type APIResult = HistoryAnswer | TopSitesAnswer
-export type SearchQuery = Requests['history'][0] & { keywordOrigin?: string }
+export type SearchQuery = Requests['history'][0] & { keywordOrigin?: string; withBookmarks?: boolean }
 export type SearchTask = { id: number } & (
   { api?: false; args: SearchQuery } | { api: true; args: APIQuery }
 )
 export type SearchReply = { id: number } & (
-  { api?: false; entries: HistoryEntry[] } | { api: true; entries: APIResult }
+  { api?: false; entries: CommandPages } | { api: true; entries: APIResult }
 )
 
 const text = "lower(coalesce(title,'') || ' ' || url)"
@@ -23,6 +24,13 @@ const text = "lower(coalesce(title,'') || ' ' || url)"
 // The index is maintained in the same transaction as a visit or deletion.
 export function prepareSearch(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
+}
+
+export type BookmarkUpdate = { profile: string; used?: string; warm?: boolean }
+export function searchPages(db: DatabaseSync, args: SearchQuery, index?: BookmarkIndex): CommandPages {
+  const history = historySearch(db, args)
+  if (!args.withBookmarks) return { history }
+  return { history, bookmarks: matchingBookmarks(db, args.profileId, args.query ?? '', index) }
 }
 
 export function historySearch(
