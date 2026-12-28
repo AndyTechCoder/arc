@@ -7,11 +7,19 @@ import { languageCode, type TranslationBatch, type TranslationTask } from '../sh
 // navigation owns a different key even if the URL and guest ID are unchanged.
 let key = ''
 let active: ReturnType<typeof translateDocument> | undefined
-const skip =
-  'script,style,noscript,template,code,pre,kbd,samp,svg,math,canvas,textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role=textbox],.notranslate,[hidden],[aria-hidden=true]'
+const protectedText =
+  'script,style,noscript,template,code,pre,kbd,samp,svg,math,canvas,textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role=textbox]'
+const skip = protectedText + ',.notranslate,[hidden],[aria-hidden=true]'
 function allowed(node: Text) {
   const el = node.parentElement
-  return !!el && el instanceof HTMLElement && el.translate && !el.isContentEditable && !el.closest(skip)
+  return (
+    !!el &&
+    el instanceof HTMLElement &&
+    el.translate &&
+    !el.isContentEditable &&
+    !!document.body?.contains(el) &&
+    !el.closest(skip)
+  )
 }
 function meaningful(value: string) {
   return /\p{L}/u.test(value) && !/^(?:https?:\/\/|www\.)\S+$|^\S+@\S+\.\S+$/i.test(value)
@@ -72,6 +80,21 @@ function translateDocument(job: string) {
     restored.set(node, { raw, applied: result })
     node.data = result
   }
+  // A page may hide or detach a translated section and bring it back
+  // after Use Original. Never retain it, replace later edits or write
+  // through a node the site moved into an editor or another document.
+  function revert(node: Text) {
+    pending.delete(node)
+    const previous = restored.get(node)
+    if (!previous) return
+    restored.delete(node)
+    if (
+      node.ownerDocument === document &&
+      node.data === previous.applied &&
+      !node.parentElement?.closest(protectedText)
+    )
+      node.data = previous.raw
+  }
   function visit(element: Node, callback: (text: Text) => void) {
     if (element instanceof Text) {
       callback(element)
@@ -113,9 +136,23 @@ function translateDocument(job: string) {
     initial = false
   }
   const monitor = new MutationObserver((changes) => {
+    const body = document.body
     for (const c of changes) {
-      if (c.type === 'characterData') queue(c.target as Text)
-      else for (const child of c.addedNodes) visit(child, queue)
+      if (c.type === 'characterData') {
+        if (c.target instanceof Text) queue(c.target)
+      } else if (c.type === 'attributes') {
+        const element = c.target
+        if (!body || !(element instanceof HTMLElement) || !element.translate || element.closest(skip))
+          continue
+        if (body.contains(element)) visit(element, queue)
+        else if (element.contains(body)) visit(body, queue)
+      } else {
+        for (const child of c.removedNodes) if (!body?.contains(child)) visit(child, revert)
+        for (const child of c.addedNodes) {
+          if (body?.contains(child)) visit(child, queue)
+          else if (body && child.contains(body)) visit(body, queue)
+        }
+      }
     }
     if (pending.size && !inFlight && timer === undefined)
       timer = setTimeout(() => {
@@ -124,7 +161,14 @@ function translateDocument(job: string) {
       }, 180)
   })
   visit(document.body, queue)
-  monitor.observe(document.body, { subtree: true, characterData: true, childList: true })
+  // Same-document navigation may replace the entire body. Observe its
+  // owner, but only collect text that is inside the current body.
+  monitor.observe(document, {
+    subtree: true,
+    characterData: true,
+    childList: true,
+    attributeFilter: ['hidden', 'aria-hidden', 'translate'],
+  })
   send(true)
   return {
     job,
@@ -147,21 +191,17 @@ function translateDocument(job: string) {
       disposed = true
       monitor.disconnect()
       clearTimeout(timer)
-      if (document.body)
-        visit(document.body, (node) => {
-          const previous = restored.get(node)
-          if (previous && node.data === previous.applied && allowed(node)) node.data = previous.raw
-        })
+      if (document.body) visit(document.body, revert)
     },
   }
 }
 
 ipcRenderer.on('translation', (_, task: TranslationTask) => {
-  if (!key || key !== task.document || !document.body) return
+  if (!key || key !== task.document) return
   if (task.op === 'apply') {
     if (active?.job === task.job) active.accept(task.results)
     return
   }
   active?.restore()
-  active = task.op === 'begin' ? translateDocument(task.job) : undefined
+  active = task.op === 'begin' && document.body ? translateDocument(task.job) : undefined
 })
