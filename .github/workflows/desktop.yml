@@ -406,13 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check display sleep and translated page menus on Mac
+      - name: Save completed PDF forms from the Mac viewer and check display sleep
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
-          ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test backgroundPage.spec.ts translation.spec.ts icons.spec.ts downloadPreview.spec.ts -g 'leaving a tab|real local language pack|two grids slide|Library Space picker|image navigation crosses' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test pdfDocuments.spec.ts localFiles.spec.ts savePage.spec.ts backgroundPage.spec.ts -g 'Save Page As keeps|chosen PDF|PDF documents|inline PDF|leaving a tab|filled PDF|large PDF|embedded PDF|selected local document' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

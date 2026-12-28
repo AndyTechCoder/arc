@@ -44,16 +44,23 @@ function fit(value: string) {
   return name.trim()
 }
 
+function safeStem(value: string, extension: RegExp) {
+  return fit(
+    value
+      .slice(0, 512)
+      .replace(/[\\/:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '-')
+      .replace(/^[.\s]+|[.\s]+$/g, '')
+      .replace(extension, ''),
+  )
+}
+
 export function pageName(title: string, fallback: string) {
-  const safe = (value: string) =>
-    fit(
-      value
-        .slice(0, 512)
-        .replace(/[\\/:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '-')
-        .replace(/^[.\s]+|[.\s]+$/g, '')
-        .replace(/\.(?:html?|mht(?:ml)?)$/i, ''),
-    )
-  return (safe(title) || safe(fallback) || 'Untitled') + '.html'
+  const ext = /\.(?:html?|mht(?:ml)?)$/i
+  return (safeStem(title, ext) || safeStem(fallback, ext) || 'Untitled') + '.html'
+}
+
+export function pdfName(suggestion: string) {
+  return (safeStem(suggestion, /\.pdf$/i) || 'Document') + '.pdf'
 }
 
 async function stamp(path: string) {
@@ -120,11 +127,12 @@ export function saveDocumentCopy(
   title: string,
   copy: (path: string) => Promise<void>,
   current: () => boolean,
+  original?: string,
 ) {
   const ext = extname(title).toLowerCase()
   if (!ext || extname(destination).toLowerCase() !== ext)
     throw Error('Keep the original file extension when saving this document.')
-  return stage(destination, false, true, copy, current)
+  return stage(destination, false, true, copy, current, original)
 }
 
 async function stage(
@@ -133,6 +141,7 @@ async function stage(
   allowEmpty: boolean,
   write: (path: string) => Promise<void>,
   current: () => boolean,
+  original?: string,
 ) {
   const check = () => {
     if (!current()) throw Error('The page changed before it could be saved.')
@@ -141,6 +150,9 @@ async function stage(
     throw Error('Choose a visible file for the saved page.')
   const folder = dirname(destination)
   const before = await stamp(destination)
+  // Case, Unicode normalization and parent aliases can all spell the
+  // original's path differently on a Mac. Compare the selected file itself.
+  if (original && before?.identity === original) throw Error('Choose a new file for the copy.')
   if (before && !before.file) throw Error('Choose a regular file for this page.')
   const extra = includeAssets ? await uniqueResources(folder, destination) : undefined
   const work = await mkdtemp(join(folder, '.arc-page-'))

@@ -10,6 +10,7 @@ import { uid } from '../shared/workspace'
 import { appKit } from './appKit'
 import { downloadsDirectory } from './downloads'
 import { readDocument } from './fileReader'
+import { viewedPDF } from './savePDF'
 import {
   pageName,
   pageFilters,
@@ -40,31 +41,50 @@ async function choose(ctx: WindowContext, defaultPath: string, key: string) {
   return
 }
 
-async function copyDocument(ctx: WindowContext, profileId: string, url: string, current: () => boolean) {
+async function copyDocument(
+  ctx: WindowContext,
+  guest: WebContents,
+  profileId: string,
+  url: string,
+  current: () => boolean,
+) {
   const address = localFile(url)
   if (!address) return
   const source = ctx.library.document(profileId, address.id)
   if (!source) return
+  const pdf = address.title.toLowerCase().endsWith('.pdf')
+    ? await viewedPDF(guest, url, current)
+    : undefined
+  const active = pdf?.current ?? current
+  if (!active()) return
   const { canceled, filePath: path } = await dialog.showSaveDialog(ctx.window, {
     defaultPath: join(downloadsDirectory(ctx, profileId), address.title),
     filters: [{ name: 'Original Format', extensions: [extname(address.title).slice(1)] }],
   })
-  if (canceled || !path || !current() || resolve(path) === resolve(source.path)) return
+  if (canceled || !path || !active() || resolve(path) === resolve(source.path)) return
 
-  // A local PDF, movie or text file must be copied byte for byte. Go
-  // through the same file grant and identity checks as the original tab.
+  // Preserve the original file grant even for filled PDFs. Only the viewer
+  // can serialize form edits, but its cached copy grants no file access.
   const result = await saveDocumentCopy(
     path,
     address.title,
     async (output) => {
-      const response = await readDocument(new Request(address.url), source)
-      if (!response.ok || !response.body) throw Error('Choose the original file again.')
+      const chosen = ctx.library.document(profileId, address.id)
+      if (chosen?.identity !== source.identity) throw Error('Choose the original file again.')
+      const response = await readDocument(
+        new Request(address.url, { method: pdf ? 'HEAD' : 'GET' }),
+        chosen,
+      )
+      if (!response.ok) throw Error('Choose the original file again.')
+      if (pdf) return pdf.write(output)
+      if (!response.body) throw Error('Choose the original file again.')
       await pipeline(
         Readable.fromWeb(response.body as ReadableStream<Uint8Array>),
         createWriteStream(output, { flags: 'wx', mode: 0o600 }),
       )
     },
-    current,
+    active,
+    source.identity,
   )
   return { path, bytes: result.bytes, manifest: result.manifest, fileVersion: result.fileVersion }
 }
@@ -77,7 +97,18 @@ async function archive(
   current: () => boolean,
 ) {
   const remote = webURL(url)
-  if (!remote) return copyDocument(ctx, profileId, url, current)
+  if (!remote) return copyDocument(ctx, guest, profileId, url, current)
+  const pdf = await viewedPDF(guest, url, current)
+  if (!current()) return
+  if (pdf) {
+    const { canceled, filePath: path } = await dialog.showSaveDialog(ctx.window, {
+      defaultPath: join(downloadsDirectory(ctx, profileId), pdf.name),
+      filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+    })
+    if (canceled || !path || !pdf.current()) return
+    const result = await saveDocumentCopy(path, pdf.name, pdf.write, pdf.current)
+    return { path, bytes: result.bytes, manifest: result.manifest, fileVersion: result.fileVersion }
+  }
   const key = 'webpage-format-' + profileId
   const name = pageName(guest.getTitle(), remote.hostname)
   const choice = await choose(ctx, join(downloadsDirectory(ctx, profileId), name), key)

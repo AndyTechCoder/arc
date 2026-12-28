@@ -4,6 +4,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { test, expect, primary, fixtureArgs, type Desktop } from './browser'
 import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
+import { postcardPDF } from './pdfFixture'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
@@ -54,6 +55,34 @@ async function documents(d: Desktop) {
   await d.ready('Document rules')
   return directory
 }
+
+test('a webpage ending in .pdf with an embedded PDF keeps the webpage save panel', async ({
+  desktop: d,
+}) => {
+  const directory = await documents(d)
+  await d.guest(`history.replaceState(null, '', '/article.pdf')
+    const embed = document.createElement('embed')
+    embed.type = 'application/pdf'
+    embed.src = URL.createObjectURL(new Blob([Uint8Array.fromBase64('${postcardPDF().toString('base64')}')],{type:embed.type}))
+    document.body.append(embed)`)
+  await expect
+    .poll(() =>
+      d.app.evaluate(({ webContents }) =>
+        webContents
+          .getAllWebContents()
+          .some((w) =>
+            w.mainFrame.framesInSubtree.some(
+              (f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
+            ),
+          ),
+      ),
+    )
+    .toBe(true)
+  await destination(d, '')
+  await applicationAction(d, 'save')
+  await expect.poll(() => suggestion(d)).toBe(join(directory, 'Document rules.html'))
+  expect(await downloads(d)).toHaveLength(0)
+})
 
 test('Save Page As preserves a nearby resource folder and records each real format in Downloads', async ({
   desktop: d,
