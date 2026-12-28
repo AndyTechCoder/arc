@@ -465,7 +465,16 @@ async function start() {
     if (!tab || get().awake[activePage(tab).id]?.ticket !== key)
       void request('cancelTabRequest', key).catch(notifyError)
   })
-  on('extensionTab', ({ url, profileId, active, pinned, index, key, duplicate, optionsTitle }) => {
+  on('extensionTab', (details) => {
+    const { url, profileId, active, pinned, index, key, duplicate, optionsTitle, split } = details
+    if (split) {
+      if (
+        profileId !== split.profileId ||
+        !editExtensionSplit(split, key, { page: pageFor(url), active })
+      )
+        void request('cancelTabRequest', key).catch(notifyError)
+      return
+    }
     const s = get()
     const space =
       current(s).profile.id === profileId

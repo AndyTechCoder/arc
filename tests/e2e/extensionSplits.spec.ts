@@ -190,3 +190,81 @@ test('queued background pairs keep the current tab and reject invalid or conflic
   expect((await tabs(panel, -1)).map((t) => t.id)).toEqual(ids)
   await d.ready('Hotel de Russie')
 })
+
+type SplitCreate = chrome.tabs.CreateProperties & { splitWithTabId: number }
+
+test('a new split pane respects the requested side and can keep the existing pane active', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d)
+  const [hotel] = await tabs(panel)
+  const changes = await watch(panel)
+  await d.guest("document.querySelector('input').value='Keep my place'")
+  const create = (options: SplitCreate) =>
+    panel.evaluate(async (options) => (await chrome.tabs.create(options)) as SplitTab, options)
+  const partner = hotel.id!
+  const before = await create({
+    url: d.url + 'next',
+    active: false,
+    index: hotel.index,
+    splitWithTabId: partner,
+  })
+  expect(before).toMatchObject({ index: 0, active: false, pinned: false })
+  expect(before.splitViewId).toBeGreaterThanOrEqual(0)
+  await expect(d.page.locator('.page-frame.visible')).toHaveCount(2)
+  await d.ready('Hotel de Russie')
+  await expect.poll(changes).toContainEqual([partner, before.splitViewId, before.splitViewId])
+  expect((await tabs(panel, before.splitViewId)).map((t) => [t.id, t.active])).toEqual([
+    [before.id, false],
+    [partner, true],
+  ])
+  await panel.evaluate((id) => (chrome.tabs as unknown as SplitMethods).unsplit(id), before.splitViewId)
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep my place')
+  const after = await create({ url: d.url + 'postcard', splitWithTabId: partner })
+  await d.ready('A postcard from Rome')
+  expect(after.splitViewId).toBeGreaterThanOrEqual(0)
+  expect(after.splitViewId).not.toBe(before.splitViewId)
+  expect((await tabs(panel, after.splitViewId)).map((t) => [t.id, t.active])).toEqual([
+    [partner, false],
+    [after.id, true],
+  ])
+  expect((await tabs(panel, -1)).map((t) => t.id)).toEqual([before.id])
+})
+
+test('split creation rejects conflicting pins, other windows, bad indices and occupied targets without creating a loose tab', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d)
+  const [hotel] = await tabs(panel)
+  const pin = await panel.evaluate(
+    (url) => chrome.tabs.create({ url, pinned: true, active: false }),
+    d.url + 'next',
+  )
+  const result = await panel.evaluate(async (pin) => {
+    const base: SplitCreate = { splitWithTabId: pin.id!, active: false }
+    const invalid = [
+      { index: pin.index + 2 },
+      { index: -1 },
+      { windowId: 0 },
+      { windowId: pin.windowId + 200 },
+      { pinned: false },
+      { splitWithTabId: -1 },
+      { splitWithTabId: pin.id! + 1000 },
+    ]
+    const attempts = await Promise.allSettled(
+      invalid.map((change) => chrome.tabs.create({ ...base, ...change })),
+    )
+    const created = (await chrome.tabs.create({ ...base, index: pin.index + 1 })) as SplitTab
+    const err = await new Promise((resolve) =>
+      chrome.tabs.create(base, () => resolve(chrome.runtime.lastError?.message)),
+    )
+    return { results: attempts.map((v) => v.status), created, err }
+  }, pin)
+  expect(result.results).toEqual(Array(7).fill('rejected'))
+  expect(result.err).toBeTruthy()
+  expect(result.created).toMatchObject({ pinned: true, active: false, index: pin.index + 1 })
+  expect(result.created.splitViewId).toBeGreaterThanOrEqual(0)
+  expect((await tabs(panel)).map((t) => t.id)).toEqual([pin.id, result.created.id, hotel.id])
+  expect((await tabs(panel, -1)).map((t) => [t.id, t.active])).toEqual([[hotel.id, true]])
+  await d.ready('Hotel de Russie')
+})

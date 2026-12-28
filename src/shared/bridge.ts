@@ -733,6 +733,7 @@ export interface Events {
     pinned: boolean
     index?: number
     duplicate?: number
+    split?: import('./extensionSplits').SplitEdit
     optionsTitle?: string
   }
   yieldPage: { id: ID; profileId: ID }

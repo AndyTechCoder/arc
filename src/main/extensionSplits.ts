@@ -10,6 +10,23 @@ function participant({ guest, pageId }: Row) {
   return { pageId, guestId: guest.id }
 }
 
+export type TabCreate = chrome.tabs.CreateProperties & { splitWithTabId?: number }
+
+export function splitForNewTab(ses: Session, target: WindowContext, request: TabCreate) {
+  const { splitWithTabId, index, pinned } = request
+  if (splitWithTabId === undefined) return
+  const row = extensionRows(ses, target).find((r) => r.guest.id === splitWithTabId)
+  if (!row || row.split) throw Error('Choose an independent tab in the selected window.')
+  if (index !== undefined && index !== row.index && index !== row.index + 1)
+    throw Error('The new tab must be adjacent to its split partner.')
+  if (pinned !== undefined && pinned !== row.pinned)
+    throw Error('Both tabs must have the same pinned state.')
+  const action = index === row.index ? 'before' : 'after'
+  const edit = planSplit(target.store.data, row.profileId, action, [participant(row)])
+  if (!edit) throw Error('This sidebar row cannot be split.')
+  return edit
+}
+
 export function bindSplits(
   ses: Session,
   candidates: () => WindowContext[],
