@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify native movie resize and focus across apps and Spaces
+      - name: Check fully covered video with a separate Mac test app and an outside link
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pictureControls.spec.ts menuBar.spec.ts favorites.spec.ts shortcutChoice.spec.ts unload.spec.ts -g 'the AppKit video controls|changing a Space back|a numbered Space keeps|Spaces menu lists|Space checks|activation precedes|shared Favorites keep|deleting the last Space|Space confirmation' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts voiceProbe.spec.ts arcSwitch.spec.ts menuBar.spec.ts -g 'the AppKit video controls can pause|the AppKit video controls stay attached|window Picture in Picture|the AppKit video controls receive|local speech engine availability|a local document pin|Spaces menu lists' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

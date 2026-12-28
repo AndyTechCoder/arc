@@ -7,7 +7,8 @@ import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -546,6 +547,71 @@ test('window Picture in Picture follows a hidden video and leaves a manual playe
     expect(await floating()).toBe(false)
   } finally {
     await win.evaluate((w) => w.show())
+    await win.dispose()
+  }
+})
+
+function coverWithAnotherApp(d: Desktop, bounds: Electron.Rectangle) {
+  const path = join(d.profile, 'video-cover')
+  execFileSync('xcrun', [
+    'clang',
+    '-fobjc-arc',
+    '-framework',
+    'AppKit',
+    'tests/mac/videoCover.m',
+    '-o',
+    path,
+  ])
+  const { x, y, width, height } = bounds
+  const cover = spawn(path, [x, y, width, height].map(String))
+  const ended = once(cover, 'close')
+  return async () => {
+    cover.stdin.end()
+    expect((await ended)[0]).toBe(0)
+  }
+}
+
+test('window Picture in Picture stays over an outside link in Little Arc until the movie window returns', async ({
+  desktop: d,
+}) => {
+  const { win, floating } = await openWindowVideo(d)
+  const main = d.page
+  let uncover: (() => Promise<void>) | undefined
+  try {
+    if (process.platform === 'darwin') {
+      // A regular window from another app can be raised independently of
+      // our panels. The movie window stays ordered in, but fully occluded.
+      uncover = coverWithAnotherApp(d, await win.evaluate((w) => w.getBounds()))
+    } else {
+      await win.evaluate((w) => w.hide())
+      uncover = () => win.evaluate((w) => w.show())
+    }
+    await expect.poll(floating).toBe(true)
+    await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
+    const little = () => d.app.windows().find((w) => w !== main && w.url().endsWith('/index.html'))
+    await d.app.evaluate(
+      ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
+      d.url + 'next',
+    )
+    await expect.poll(() => little()?.isClosed()).toBe(false)
+    const page = little()!
+    await expect(page.locator('.little-toolbar')).toBeVisible()
+    d.page = page
+    await d.ready('Italian Gardens')
+    d.page = main
+    expect(await win.evaluate((w) => w.isVisible())).toBe(false)
+    expect(await floating()).toBe(true)
+    expect(await d.guest('entries')).toBe(1)
+    expect(await d.guest('movie.paused')).toBe(false)
+    const reveal = uncover
+    uncover = undefined
+    await reveal()
+    await expect.poll(floating).toBe(false)
+    expect(await d.guest('entries')).toBe(1)
+    expect(await d.guest('movie.paused')).toBe(false)
+  } finally {
+    d.page = main
+    await uncover?.()
     await win.dispose()
   }
 })
@@ -1273,25 +1339,36 @@ if (process.platform === 'darwin') {
     const paused = () =>
       background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
     await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
-    await d.app.evaluate((_e, path) => {
-      const local = process.getBuiltinModule('node:module')!.createRequire(path)
-      local(path).leaveVideoApp()
-    }, path)
-    await expect
-      .poll(async () => (await pair()).find((w) => w.id === id))
-      .toMatchObject({ nonactivating: true, active: false })
-    expect(await paused()).toBe(false)
-    expect(
-      await d.app.evaluate(
-        (_e, { id, path }) => {
-          const local = process.getBuiltinModule('node:module')!.createRequire(path)
-          return local(path).playerInput(id, false)
-        },
-        { id, path },
-      ),
-    ).toBe(true)
-    await expect.poll(paused).toBe(true)
-    expect((await pair()).find((w) => w.id === id)).toMatchObject({ nonactivating: true, active: false })
+    const owner = await d.app.browserWindow(d.page)
+    const bounds = await owner.evaluate((w) => w.getBounds())
+    const uncover = coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+    try {
+      await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(false)
+      await expect
+        .poll(async () => (await frames()).filter((w) => w.id === id))
+        .toMatchObject([{ visible: true, nonactivating: true, active: false, level: 3 }])
+      expect(await paused()).toBe(false)
+      expect(
+        await d.app.evaluate(
+          (_e, { id, path }) => {
+            const local = process.getBuiltinModule('node:module')!.createRequire(path)
+            return local(path).playerInput(id, false)
+          },
+          { id, path },
+        ),
+      ).toBe(true)
+      await expect.poll(paused).toBe(true)
+      expect((await pair()).find((w) => w.id === id)).toMatchObject({
+        nonactivating: true,
+        active: false,
+      })
+    } catch (e) {
+      console.log('Control state', id, JSON.stringify(await frames()))
+      throw e
+    } finally {
+      await uncover()
+      await owner.dispose()
+    }
     await d.app.evaluate(({ app }) => app.focus({ steal: true }))
     await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
     await controls.getByRole('button', { name: 'Play', exact: true }).click()

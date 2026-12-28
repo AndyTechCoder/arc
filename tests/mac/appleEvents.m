@@ -481,15 +481,6 @@ static NSWindow *testVideoWindow(NSWindow *panel) {
   return result;
 }
 
-// Relinquish this test application's foreground status without addressing
-// or activating a specific external window.
-static napi_value leaveVideoApp(napi_env env, napi_callback_info info) {
-  napi_value result;
-  napi_get_undefined(env,&result);
-  if (NSThread.isMainThread && NSApp.isActive) [NSApp deactivate];
-  return result;
-}
-
 // Local input only: no synthetic events are posted to another application.
 static napi_value playerInput(napi_env env, napi_callback_info info) {
   size_t count = 2;
@@ -1114,8 +1105,6 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "spaceProbe", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
-  napi_create_function(env, "leaveVideoApp", NAPI_AUTO_LENGTH, leaveVideoApp, NULL, &fn);
-  napi_set_named_property(env, exports, "leaveVideoApp", fn);
   napi_create_function(env, "playerInput", NAPI_AUTO_LENGTH, playerInput, NULL, &fn);
   napi_set_named_property(env, exports, "playerInput", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
