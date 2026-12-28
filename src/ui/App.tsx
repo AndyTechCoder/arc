@@ -82,7 +82,10 @@ export function App() {
     let id: number
     function work(deadline: IdleDeadline) {
       const start = performance.now()
-      while (deadline.timeRemaining() > 1 && performance.now() - start < 3) {
+      // Use a longer slice only when Chromium has a clear gap. Keep
+      // room for the next frame and yield between batches of 64 rows.
+      const budget = deadline.timeRemaining() >= 12 ? 7 : 3
+      while (deadline.timeRemaining() > 1 && performance.now() - start < budget) {
         if (chunks.next().done) return
       }
       id = requestIdleCallback(work)

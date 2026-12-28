@@ -175,35 +175,37 @@ test('a large Space preserves two window selections and saves the warm visit on 
   expect((await d.snapshot()).items[first]).toMatchObject({ lastActive: visit })
 })
 
-// Measure selection on the real mouse-down path separately from a
-// programmatic click. A Playwright click also scrolls and checks visibility,
-// so start the clock at the browser event, inside the renderer.
-async function measurePress(row: Locator) {
-  const watch = await row.evaluateHandle(() => ({
-    times: new Promise<number[]>((resolve) => {
-      window.addEventListener(
-        'pointerdown',
-        () => {
-          const start = performance.now()
-          window.addEventListener(
-            'mousedown',
-            () => {
-              const commit = performance.now()
-              requestAnimationFrame(() =>
-                requestAnimationFrame(() => {
-                  resolve([commit - start, performance.now() - start])
-                }),
-              )
-            },
-            { once: true },
-          )
-        },
-        { capture: true, once: true },
-      )
+// Use event capture and bubbling in the renderer to exclude Playwright's
+// waits for scrolling and visibility. Report the handler first, then the
+// time until two frames have elapsed, including any late suggestions.
+async function measureAction(target: Locator, text?: string) {
+  const watch = await target.evaluateHandle(
+    (_, typing) => ({
+      times: new Promise<number[]>((resolve) => {
+        window.addEventListener(
+          typing ? 'input' : 'pointerdown',
+          () => {
+            const start = performance.now()
+            window.addEventListener(
+              typing ? 'input' : 'mousedown',
+              () => {
+                const commit = performance.now()
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => resolve([commit - start, performance.now() - start])),
+                )
+              },
+              { once: true },
+            )
+          },
+          { capture: true, once: true },
+        )
+      }),
     }),
-  }))
+    text !== undefined,
+  )
   try {
-    await row.click()
+    if (text === undefined) await target.click()
+    else await target.fill(text)
     return await watch.evaluate((handle) => handle.times)
   } finally {
     await watch.dispose()
@@ -222,10 +224,30 @@ if (process.env.ARC_BENCHMARK_TABS)
     data.settings.animations = false
     const space = data.spaces[0]
     const ids: string[] = []
+    // Mix inboxes, international titles, repeats and custom names.
+    // The activated rows stay on the fixture server in both variants.
+    const mixed = process.env.ARC_BENCHMARK_QUERIES === 'mixed'
+    const subjects = [
+      ['post.example', 'Inbox · Warsaw'],
+      ['studio.example', 'Postcard'],
+      ['xn--bcher-kva.example', 'Bücher aus Köln'],
+      ['maps.example', 'A weekend in Porto'],
+      ['reading.example', 'The places we keep — Notes'],
+      ['docs.example', 'Planning & logistics'],
+      ['cards.example', 'Postcard from Rome'],
+      ['gallery.example', '東京での展示会'],
+      ['reviews.example', 'Postal services – Europe'],
+      ['wiki.example', 'Field guide'],
+    ]
     for (let i = 0; i < n; ++i) {
-      const page = pageFor(d.url + 'page/' + i, 'Postcard ' + i)
+      const fixture = !mixed || i < 10 || i >= n - 2
+      const [host, title] = subjects[(i * 7) % subjects.length]
+      const page = fixture
+        ? pageFor(d.url + 'page/' + i, 'Postcard ' + i)
+        : pageFor('https://' + host + '/reading/' + i, title + ' ' + (i % 321))
       const tab = tabFor(page)
-      tab.name = page.title
+      if (fixture) tab.name = page.title
+      else if (i % 3 === 0) tab.name = 'Saved ' + i
       tab.sleeping = true
       data.items[tab.id] = tab
       ids.push(tab.id)
@@ -240,7 +262,13 @@ if (process.env.ARC_BENCHMARK_TABS)
     await d.launch()
     const p = d.page
     await expect(p.locator('.sidebar-row-gap').first()).toBeAttached()
-    console.log(n, 'tabs visible after', Math.round(performance.now() - start), 'ms')
+    console.log(
+      n,
+      mixed ? 'mixed' : 'matching',
+      'tabs visible after',
+      Math.round(performance.now() - start),
+      'ms',
+    )
     expect(await p.locator('.side-row').count()).toBeLessThan(110)
     const profiler = process.env.ARC_BENCHMARK_PROFILE ? await p.context().newCDPSession(p) : undefined
     if (profiler) {
@@ -257,7 +285,7 @@ if (process.env.ARC_BENCHMARK_TABS)
       if (series.length === 3) await profiler?.send('Profiler.start')
       const row = p.locator('.side-row[data-item="' + ids[i] + '"]')
       const times = process.env.ARC_BENCHMARK_PRESS
-        ? await measurePress(row)
+        ? await measureAction(row)
         : await row.evaluate(async (el: HTMLElement) => {
             const start = performance.now()
             el.click()
@@ -284,12 +312,8 @@ if (process.env.ARC_BENCHMARK_TABS)
     const field = p.locator('.command input')
     if (profiler || process.env.ARC_BENCHMARK_QUERIES) {
       for (const q of ['P', 'Po', 'Post', 'Postc', 'Postcard', 'Postcard 2', 'Postcard 29']) {
-        const begin = performance.now()
-        await field.fill(q)
-        await p.evaluate(
-          () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))),
-        )
-        console.log('query', q, 'ms', Math.round(performance.now() - begin))
+        const [handler, frames] = await measureAction(field, q)
+        console.log('query', q, 'handler', Math.round(handler), 'two frames', Math.round(frames))
       }
     }
     await field.fill('Postcard ' + (n - 2))

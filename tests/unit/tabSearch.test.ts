@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
 import { prepareTabSearch, tabIndex } from '../../src/shared/tabSearch'
 import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/tabActivity'
-import { matches, resultKey, TabScores } from '../../src/shared/ranking'
+import { matches, matchScore, resultKey, TabScores } from '../../src/shared/ranking'
 import {
   createWorkspace,
   makeFolder,
@@ -431,6 +431,31 @@ test('preparing the index preserves word boundaries, mixed fields, aliases and e
       q,
     )
   }
+})
+
+test('a later word start beats an earlier substring and a phrase can cross fields', () => {
+  assert.equal(matchScore('card', 'Postcard catalog'), 54)
+  assert.equal(matchScore('card', 'Postcard cards'), 72)
+  assert.equal(matchScore('one one', 'One'), 40)
+  assert.equal(matchScore('Über', 'darüber ÜBERLAND'), 72)
+  assert.equal(matchScore('a a', 'xa a a'), 72)
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'pinned' as const }
+  const link = 'https://letters.test/volume/24'
+  const pin = openTab(data, link, pos, 'Postcard from Porto')
+  pin.name = 'Saved trip'
+  freeze(data, true)
+  for (const _ of prepareTabSearch(data, space.profileId)) {
+    /* finish idle work */
+  }
+  for (const text of ['porto 24', '24 porto', 'Porto\tletters']) {
+    assert.ok(
+      run(data, text).some((item) => item.kind === 'tab' && item.id === pin.id),
+      text,
+    )
+  }
+  assert.ok(!run(data, 'porto 95').some((item) => item.kind === 'tab' && item.id === pin.id))
 })
 
 test('an exact host or original title can outrank a matching pin name prefix', () => {
