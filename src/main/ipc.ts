@@ -552,7 +552,13 @@ export function serveIPC(
     suggestTopics,
     suggestPin,
     translationPack,
-    translationStorage,
+    async translationStorage(ctx, args) {
+      const result = await translationStorage(ctx, args)
+      if (args.clear)
+        for (const other of windows.values())
+          if (other.options.mode === 'browser') send(other, 'translationModelsCleared', undefined)
+      return result
+    },
     copyQuote: async (_, { address, title, text, image }) => {
       const url = quoteURL(address, text)
       if (!url || text.length > 8000 || image.length > 4_000_000)

@@ -839,3 +839,134 @@ test('Translate waits for an arriving article and cancels that wait on Cancel or
   await d.ready('Italian Gardens')
   expect(await heading()).toBe('Italian Gardens')
 })
+
+test('translation starts at the reading position on a long article and still restores every section', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  await d.guest(`(()=>{
+    const rows=[]
+    for(let i=0;i<110;i++){
+      const row=document.createElement('section')
+      row.style.height='96px'
+      row.dataset.line=String(i)
+      row.textContent=i===90?'Je voudrais réserver une chambre pour deux personnes.':'Une promenade dans les jardins de Rome. '+i
+      rows.push(row)
+    }
+    document.body.replaceChildren(...rows)
+    rows[90].scrollIntoView({block:'center'})
+    window.reading={first:null,visible:null,start:0,order:[]}
+    const changed=new MutationObserver(records=>{
+      const time=performance.now()-reading.start
+      for(const {target} of records) {
+        const index=Number(target.parentElement?.dataset.line)
+        if(!Number.isInteger(index))continue
+        reading.first??=time
+        if(index===90)reading.visible??=time
+        reading.order.push(index)
+      }
+    })
+    changed.observe(document.body,{subtree:true,characterData:true})
+    return true
+  })()`)
+  await button.click()
+  await d.guest('reading.start=performance.now();true')
+  await menu.getByText('Translate', { exact: true }).click()
+  const row = (i: number) => d.guest("document.querySelectorAll('section')[" + i + '].textContent')
+  await expect
+    .poll(() => row(90), { timeout: fixture ? 30_000 : 125_000 })
+    .toMatch(/book a room for two people/i)
+  const timing = (await d.guest(
+    '({first:Math.round(reading.first),visible:Math.round(reading.visible),firstTen:reading.order.slice(0,10),pos:reading.order.indexOf(90),scroll:scrollY})',
+  )) as { pos: number; scroll: number }
+  if (process.env.ARC_DETAIL_SAMPLES === '1') console.log('Reading time', JSON.stringify(timing))
+  expect(timing.scroll).toBeGreaterThan(7000)
+  expect(timing.pos).toBeGreaterThanOrEqual(0)
+  expect(timing.pos).toBeLessThan(10)
+  await expect.poll(() => row(109), { timeout: 30_000 }).toMatch(/gardens of Rome/i)
+  expect(await row(0)).toMatch(/gardens of Rome/i)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => row(90)).toBe('Je voudrais réserver une chambre pour deux personnes.')
+  expect(await row(0)).toBe('Une promenade dans les jardins de Rome. 0')
+  expect(await row(109)).toBe('Une promenade dans les jardins de Rome. 109')
+})
+
+test('nearby articles can reuse an idle translator within one site and Profile', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const fixture = await prepareModel(d)
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  const workers = () => p.workers().filter((w) => w.url().endsWith('/translator-worker.js'))
+  async function translate() {
+    await button.click()
+    await menu.getByText('Translate', { exact: true }).click()
+    await expect
+      .poll(() => d.guest("document.querySelector('h1').textContent"), {
+        timeout: fixture ? 16_000 : 125_000,
+      })
+      .toBe('Life is beautiful.')
+  }
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers()).toHaveLength(1)
+  const first = workers()[0]
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guest(
+    "document.body.innerHTML='<h1>La vie est belle.</h1>';document.documentElement.lang='fr';true",
+  )
+  await translate()
+  expect(workers()).toHaveLength(1)
+  expect(workers()[0]).toBe(first)
+  await p.locator('.side-row').filter({ hasText: 'Jardin de Paris' }).click()
+  await d.ready('Jardin de Paris')
+  await d.guest(
+    "document.body.insertAdjacentHTML('beforeend','<aside>Une promenade dans les jardins de Rome.</aside>');true",
+  )
+  await expect
+    .poll(() => d.guest("document.querySelector('aside').textContent"))
+    .toMatch(/gardens of Rome/i)
+  expect(workers()).toHaveLength(1)
+  expect(workers()[0]).toBe(first)
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers().some((w) => w !== first)).toBe(true)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => workers().some((w) => w !== first)).toBe(false)
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.ready('Jardin de Paris')
+  expect(await d.guest("document.querySelector('h1').textContent")).toBe('Life is beautiful.')
+  await d.open(d.url.replace('127.0.0.1', 'localhost') + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers().some((w) => w !== first)).toBe(true)
+  if (fixture) {
+    // Removing the on-disk files must not satisfy a fresh request
+    // using the still-running tab's engine while offline.
+    expect(await p.evaluate(() => window.arc.request('translationStorage', { clear: true }))).toBe(0)
+    await d.open(d.url.replace('127.0.0.1', 'localhost') + 'next')
+    await d.ready('Italian Gardens')
+    await d.guest(
+      "document.body.innerHTML='<h1>La vie est belle.</h1>';document.documentElement.lang='fr';true",
+    )
+    await button.click()
+    await menu.getByText('Translate', { exact: true }).click()
+    await expect(p.getByText('Translation error (language pack unavailable)')).toBeVisible()
+    expect(await d.guest("document.querySelector('h1').textContent")).toBe('La vie est belle.')
+  }
+})

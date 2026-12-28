@@ -784,6 +784,7 @@ export interface Events {
   permission: PermissionRequest
   permissionClosed: ID
   recentFolderChanged: ID
+  translationModelsCleared: undefined
   libraryMediaChanged: undefined
   download: Download
   downloadCheck: import('./arcSwitch').DownloadCheck

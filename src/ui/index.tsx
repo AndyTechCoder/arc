@@ -32,7 +32,7 @@ import {
   moveItems,
   HOUR,
 } from '../shared/workspace'
-import { translateFromMenu } from './browser/translate'
+import { forgetTranslationModels, translateFromMenu } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
@@ -552,6 +552,7 @@ async function start() {
       if (live?.tabZoom?.owner === owner) delete live.tabZoom
     })
   })
+  on('translationModelsCleared', forgetTranslationModels)
   on('tabRetention', ({ id, autoDiscardable }) => {
     const pageId = guestPageId(id)
     if (!pageId) return

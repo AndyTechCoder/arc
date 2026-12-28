@@ -117,4 +117,10 @@ export type TranslationTask =
   | { op: 'apply'; document: string; job: string; results: string[] }
   | { op: 'original'; document: string }
 
-export type TranslationBatch = { document: string; job: string; lines: string[]; initial: boolean }
+export type TranslationBatch = {
+  document: string
+  job: string
+  lines: string[]
+  initial: boolean
+  more: boolean
+}

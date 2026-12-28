@@ -3144,3 +3144,9 @@ The [document tests](../tests/e2e/translation.spec.ts) use local language packs 
 A French heading in the main document translated while the same sentence inside an embedded article stayed French. The [translation observer](../src/preload/translationDocuments.ts) now follows the bounded same-origin document tree and checks the enclosing frame, language and opt-outs. A new frame, an existing frame that navigates and a hidden article becoming visible can join the active translation. Results apply only to the same text in the same document. **Use Original** leaves edits intact.
 
 An empty first batch can mean the page is still loading. The browser allows up to 2.5 seconds for eligible text before reporting an empty document. Cancel and navigation end the wait. The [tests](../tests/e2e/translation.spec.ts) cover these cases with a real local pack, including a sandboxed document that reports its own unchanged heading.
+
+### 0.65.0 · Translation at the reading position
+
+The [long article fixture](../tests/e2e/translation.spec.ts) scrolls to paragraph 91 of 110 before the user chooses Translate. The paragraph previously changed after all 90 preceding items. In three passes with an offline French pack, the first ten updates began with paragraphs 88–94, including the one being read. The median time to paragraph 91 changed from 10.3 s to 2.3 s on the Linux test host. This includes the click, worker startup and first results. The test checks order and restoration instead of imposing a speed threshold on other machines.
+
+Model verification can overlap worker startup. After a page finishes its queue, a second page at the same origin in the same regular Profile can borrow its idle worker for the same language pair. Only one document uses it at a time. The worker's translation cache stays off. The test returns to the first article for an inserted paragraph, switches Profiles and hosts, then removes the downloaded files and tries a new article offline.

@@ -27,6 +27,9 @@ type Session = {
   document: string
   from: string
   to: string
+  profile?: string
+  origin?: string
+  finished?: boolean
   engine?: Engine
   idle?: ReturnType<typeof setTimeout>
 }
@@ -45,6 +48,9 @@ class Engine {
   private pending?: { id: number; resolve: (v: unknown) => void; reject: () => void }
   private terminated = false
   private loaded = false
+  get available() {
+    return this.loaded && !this.terminated && !this.pending
+  }
   constructor() {
     this.worker.onmessage = ({ data }) => {
       const pending = this.pending
@@ -84,10 +90,13 @@ class Engine {
     const models = translationRoute(from, to)
     if (!models.length) throw Error('Language pair unavailable')
     if (!this.loaded) {
-      await this.call('initialize', [{ cacheSize: 0, useNativeIntGemm: false }])
+      if (this.terminated) throw Error('Translation paused')
+      // Model verification can run while the worker starts WebAssembly.
+      // Keep pivot pairs sequential so only one pack is in transit.
+      const ready = this.call('initialize', [{ cacheSize: 0, useNativeIntGemm: false }])
       for (const pair of models) {
         if (this.terminated) throw Error('Translation paused')
-        const pack = await request('translationPack', pair)
+        const [pack] = await Promise.all([request('translationPack', pair), ready])
         const unpack = (bytes: Uint8Array) =>
           bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
             ? (bytes.buffer as ArrayBuffer)
@@ -122,6 +131,39 @@ export function translateText(text: string, from: string, to: string) {
     return lines.map((line) => (line.trim() ? values[index++] : line)).join('')
   })
   return { result, dispose: () => engine.dispose() }
+}
+
+// An idle engine holds the verified model for up to 45 seconds. Lend
+// it exclusively to another article from the same origin and Profile.
+// The per-document queue, translations and undo map stay in their guest.
+function engineFor(session: Session) {
+  if (session.profile && session.origin) {
+    for (const prior of sessions.values()) {
+      if (
+        prior === session ||
+        prior.profile !== session.profile ||
+        prior.origin !== session.origin ||
+        prior.from !== session.from ||
+        prior.to !== session.to ||
+        !prior.idle ||
+        !prior.finished ||
+        !prior.engine?.available
+      )
+        continue
+      clearTimeout(prior.idle)
+      prior.idle = undefined
+      const engine = prior.engine
+      prior.engine = undefined
+      return engine
+    }
+  }
+  return new Engine()
+}
+
+export function forgetTranslationModels() {
+  // Existing translations can remain on the screen. A future page
+  // must obtain a fresh pack after Remove Downloads.
+  for (const session of sessions.values()) session.profile = undefined
 }
 
 export function disposeTranslation(id: string) {
@@ -242,7 +284,16 @@ export async function translate(page: Page, to = defaultLanguage(get(), page), a
   if (!translationRoute(from, to).length) return
   disposeTranslation(page.id)
   const job = crypto.randomUUID()
-  sessions.set(page.id, { job, document: lang.document, from, to })
+  const state = get()
+  const profile = state.options.mode === 'browser' ? state.awake[page.id]?.profileId : undefined
+  sessions.set(page.id, {
+    job,
+    document: lang.document,
+    from,
+    to,
+    profile,
+    origin: webURL(page.url)?.origin,
+  })
   set(page.id, lang.document, { pending: to, translated: undefined, code: from, checked: true })
   void send(page.id, { op: 'begin', document: lang.document, job, from })
 }
@@ -253,11 +304,13 @@ export async function translateBatch(id: string, batch: TranslationBatch) {
   const active = () =>
     sessions.get(id) === session && get().awake[id]?.language?.document === batch.document
   clearTimeout(session.idle)
+  session.idle = undefined
   try {
     if (!batch.lines.length) throw Error('No translatable text')
-    session.engine ??= new Engine()
+    session.engine ??= engineFor(session)
     const results = await session.engine.process(session, batch.lines)
     if (!active()) return
+    session.finished = !batch.more
     session.idle = setTimeout(() => {
       session.engine?.dispose()
       session.engine = undefined

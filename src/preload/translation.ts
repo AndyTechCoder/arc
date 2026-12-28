@@ -183,12 +183,18 @@ function translateDocument(job: string, from: string) {
     }
     clearTimeout(empty)
     inFlight = batch
-    const message: TranslationBatch = { document: key, job, lines: [...lines], initial }
+    const message: TranslationBatch = {
+      document: key,
+      job,
+      lines: [...lines],
+      initial,
+      more: pending.size > 0,
+    }
     sendGuestMessage('translation-batch', message)
     initial = false
   }
   const documents = watchTranslationDocuments(from, queue, revert, () => {
-    if (pending.size && !inFlight && timer === undefined)
+    if (pending.size && !observing && !inFlight && timer === undefined)
       timer = setTimeout(
         () => {
           timer = undefined
@@ -197,7 +203,52 @@ function translateDocument(job: string, from: string) {
         initial ? 0 : 180,
       )
   })
-  send()
+  // A restored tab or an article link can open many screens down.
+  // Ask the compositor for visible paragraphs in one pass, without
+  // measuring or scrolling the page once per text node. The same
+  // viewport clips same-origin frames.
+  let observing: IntersectionObserver | undefined
+  let fallback: ReturnType<typeof setTimeout> | undefined
+  function begin() {
+    if (
+      document.hidden ||
+      (pending.size <= 10 && [...pending.keys()].reduce((sum, node) => sum + node.length, 0) <= 530)
+    )
+      return send()
+    const observed = new Set<Element>()
+    for (const node of pending.keys()) if (node.parentElement) observed.add(node.parentElement)
+    if (observed.size <= 1) return send()
+    const ready = (entries: IntersectionObserverEntry[]) => {
+      if (!observing) return
+      observing.disconnect()
+      observing = undefined
+      clearTimeout(fallback)
+      const visible = new Set<Element>()
+      for (const entry of entries)
+        if (
+          entry.isIntersecting &&
+          entry.intersectionRect.height > 0 &&
+          entry.intersectionRect.width > 0
+        )
+          visible.add(entry.target)
+      const rest: Text[] = []
+      for (const node of pending.keys())
+        if (!node.parentElement || !visible.has(node.parentElement)) rest.push(node)
+      if (rest.length < pending.size) {
+        for (const node of rest) {
+          const owner = pending.get(node)!
+          pending.delete(node)
+          pending.set(node, owner)
+        }
+      }
+      send()
+    }
+    observing = new IntersectionObserver(ready)
+    for (const parent of observed) observing.observe(parent)
+    // An occluded window may not deliver intersections.
+    fallback = setTimeout(() => ready([]), 100)
+  }
+  begin()
   return {
     job,
     accept(results: string[]) {
@@ -218,6 +269,9 @@ function translateDocument(job: string, from: string) {
     restore() {
       disposed = true
       documents.stop()
+      observing?.disconnect()
+      observing = undefined
+      clearTimeout(fallback)
       pending.clear()
       clearTimeout(empty)
       clearTimeout(timer)
