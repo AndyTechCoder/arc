@@ -822,6 +822,7 @@ async function start() {
     update((s) => {
       s.dark = value.dark
       s.systemDark = value.systemDark
+      s.macOSMajor = value.macOSMajor ?? s.macOSMajor
       s.legacyScrollers = value.legacyScrollers
       s.accent = value.accent
     }),

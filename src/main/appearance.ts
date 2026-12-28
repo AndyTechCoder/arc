@@ -9,8 +9,10 @@ export function appearance(): Events['appearance'] {
   const dark = nativeTheme.shouldUseDarkColors
   let systemDark = dark
   let legacyScrollers = false
+  let macOSMajor: number | undefined
   let accent: string | undefined
   if (process.platform === 'darwin') {
+    macOSMajor = Number.parseInt(process.getSystemVersion(), 10)
     legacyScrollers =
       appKit?.legacyScrollers?.() ??
       systemPreferences.getUserDefault('AppleShowScrollBars', 'string') === 'Always'
@@ -19,7 +21,7 @@ export function appearance(): Events['appearance'] {
     const color = systemPreferences.getAccentColor().replace(/^#/, '')
     if (/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color)) accent = '#' + color.slice(0, 6)
   }
-  return { dark, systemDark, accent, legacyScrollers }
+  return { dark, systemDark, accent, legacyScrollers, macOSMajor }
 }
 
 export function observeAppearance(changed: (value: Events['appearance']) => void) {

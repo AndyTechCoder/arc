@@ -117,6 +117,7 @@ export interface Bootstrap extends Snapshot {
   dark: boolean
   systemDark: boolean
   legacyScrollers?: boolean
+  macOSMajor?: number
   accent?: string
   recovered: boolean
   downloads: Download[]
@@ -804,7 +805,7 @@ export interface Events {
   removeDownload: string | string[]
   fullscreen: boolean
   maxDisabledByPolicy: boolean
-  appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers'>
+  appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers' | 'macOSMajor'>
   toast: string
   historyTravel: number | null
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'
