@@ -1187,6 +1187,11 @@ if (process.platform === 'darwin') {
           parent: number
           shadow: boolean
           nonactivating: boolean
+          visible: boolean
+          hosted: boolean
+          role: string
+          key: boolean
+          main: boolean
           x: number
           y: number
           width: number
@@ -1194,6 +1199,58 @@ if (process.platform === 'darwin') {
         }>
       }, path)
   }
+
+  test('the AppKit video controls receive native clicks and keys in one floating player while minimized', async ({
+    desktop: d,
+  }) => {
+    const path = buildFixture(d)
+    const frames = frameReader(d, path)
+    await film(d)
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!player()).toBe(true)
+    const controls = player()!
+    await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+    const owner = await d.app.browserWindow(d.page)
+    const holder = await d.app.browserWindow(controls)
+    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    const input = async (key: boolean) =>
+      d.app.evaluate(
+        (_e, { path, key, id }) => {
+          const local = process.getBuiltinModule('node:module')!.createRequire(path)
+          return local(path).playerInput(id, key) as boolean
+        },
+        { path, key, id },
+      )
+    const paused = () =>
+      background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
+    const playerWindows = async () => (await frames()).filter((w) => w.visible && w.level === 3)
+    try {
+      await expect
+        .poll(playerWindows)
+        .toMatchObject([{ hosted: true, role: 'AXSystemDialog', shadow: true }])
+      await owner.evaluate((w) => w.minimize())
+      await expect.poll(() => owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, role: 'AXSystemDialog' }])
+      expect(await paused()).toBe(false)
+      expect(await input(false)).toBe(true)
+      await expect.poll(paused).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, key: true, main: true }])
+      expect(await input(true)).toBe(true)
+      await expect.poll(paused).toBe(false)
+      expect(await owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await exitVia(controls, 'Minimize')
+      await expect.poll(() => inPicture(d)).toBe(false)
+      await expect.poll(playerWindows).toEqual([])
+      await expect.poll(() => !!player()).toBe(false)
+    } finally {
+      await owner.evaluate((w) => w.restore())
+      await holder.dispose()
+      await owner.dispose()
+    }
+    await expect.poll(paused).toBe(false)
+  })
 
   test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
     desktop: d,
@@ -1224,7 +1281,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.id === child.parent)!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
     }
     const [[, , right, top]] = await pair()
@@ -1297,7 +1354,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.id === child.parent)!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       // AppKit's origin is the lower left. Keep the opposite top right
       // corner fixed through every change in size.
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
@@ -1359,7 +1416,9 @@ if (process.platform === 'darwin') {
     const visible = await frames()
     console.log('Video window geometry', JSON.stringify(visible))
     const child = visible.find((row) => row.id === id)!
-    const parent = visible.find((row) => row.id === child.parent)!
+    const parent = visible.find((row) => row.hosted && row.visible)!
+    expect(child.visible).toBe(false)
+    expect(parent.role).toBe('AXSystemDialog')
     expect(child.nonactivating).toBe(true)
     expect(parent.level).toBe(3)
     expect(parent.width).toBeGreaterThanOrEqual(224)

@@ -460,6 +460,66 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 - (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
 @end
 
+// Resolve the exact video window paired with the fixture's renderer.
+// In single-window mode the backing NSPanel is ordered out, with only
+// the compositor and mouse target in the movie's content hierarchy.
+static BOOL hostsControls(NSWindow *window) {
+  NSView *root = window.contentView;
+  return [NSStringFromClass(root.class) isEqualToString:@"ArcVideoHost"] &&
+      root.subviews.count == 3 &&
+      [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
+}
+static NSWindow *testVideoWindow(NSWindow *panel) {
+  if (![panel isKindOfClass:NSPanel.class]) return nil;
+  if (panel.isVisible) return panel.parentWindow;
+  NSWindow *result = nil;
+  for (NSWindow *window in NSApp.windows) {
+    if (!window.isVisible || !hostsControls(window) || !NSEqualRects(panel.frame,window.frame)) continue;
+    if (result) return nil;
+    result = window;
+  }
+  return result;
+}
+
+// Local input only: no synthetic events are posted to another application.
+static napi_value playerInput(napi_env env, napi_callback_info info) {
+  size_t count = 2;
+  napi_value args[2], result;
+  napi_get_boolean(env,false,&result);
+  int32_t number = 0;
+  bool key = false;
+  if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,args,NULL,NULL) != napi_ok ||
+      count != 2 || napi_get_value_int32(env,args[0],&number) != napi_ok ||
+      napi_get_value_bool(env,args[1],&key) != napi_ok) return result;
+  NSWindow *movie = testVideoWindow([NSApp windowWithWindowNumber:number]);
+  if (!movie.isVisible || !hostsControls(movie) || movie.level != NSFloatingWindowLevel) return result;
+  NSRect frame = movie.contentView.bounds;
+  NSPoint center = NSMakePoint(NSMidX(frame),NSMidY(frame));
+  NSView *hit = [movie.contentView hitTest:center];
+  if (!hit || hit.window != movie ||
+      ![NSStringFromClass(hit.class) isEqualToString:@"RenderWidgetHostViewCocoa"]) return result;
+  if (key) {
+    if (!movie.isKeyWindow || movie.firstResponder != hit) return result;
+    for (int i=0;i<2;i++) {
+      NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
+        location:NSZeroPoint modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:movie.windowNumber context:nil characters:@" "
+        charactersIgnoringModifiers:@" " isARepeat:NO keyCode:49];
+      [NSApp sendEvent:event];
+    }
+  } else {
+    for (int i=0;i<3;i++) {
+      NSEvent *event = [NSEvent mouseEventWithType:i == 0 ? NSEventTypeMouseMoved :
+          i == 1 ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp
+          location:center modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+          windowNumber:movie.windowNumber context:nil eventNumber:i+1 clickCount:1 pressure:i==1?1:0];
+      [NSApp sendEvent:event];
+    }
+  }
+  napi_get_boolean(env,true,&result);
+  return result;
+}
+
 static napi_value videoPinch(napi_env env, napi_callback_info info) {
   size_t count = 2;
   napi_value args[2], result;
@@ -470,14 +530,14 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
       count != 2 || napi_get_value_int32(env, args[0], &number) != napi_ok ||
       napi_get_value_double(env, args[1], &delta) != napi_ok || !isfinite(delta) || fabs(delta) > .5) return result;
   NSWindow *child = [NSApp windowWithWindowNumber:number];
-  NSWindow *video = child.parentWindow;
-  if (!video.isVisible || !child.isVisible ||
+  NSWindow *video = testVideoWindow(child);
+  if (!video.isVisible ||
       ![NSStringFromClass(video.class) containsString:@"NativeWidgetMac"]) return result;
   // A scroll can start before macOS recognizes the pinch. Neither its
   // final delta nor the later momentum should throw the resized window.
   @try {
     for (int step=0; step<6; step++) {
-      NSWindow *target = step == 2 ? video : child;
+      NSWindow *target = step == 2 || !child.isVisible ? video : child;
       NSPoint point = NSMakePoint(NSWidth(target.frame)*.4, NSHeight(target.frame)*.7);
       ArcTestVideoGesture *e = [ArcTestVideoGesture new];
       e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
@@ -510,8 +570,8 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
       napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
       napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return result;
   NSWindow *child = [NSApp windowWithWindowNumber:number];
-  NSWindow *win = child.parentWindow;
-  if (!child.isVisible || !win.isVisible || win.parentWindow ||
+  NSWindow *win = testVideoWindow(child);
+  if (!win.isVisible || win.parentWindow ||
       win.level != NSFloatingWindowLevel ||
       ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) return result;
   CGFloat prior = win.alphaValue;
@@ -532,8 +592,12 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
-    if (!win.isVisible || win.frame.size.width < 50 || win.frame.size.height < 25) continue;
+    if ((!win.isVisible && ![win isKindOfClass:NSPanel.class]) ||
+        win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
+        @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)),
+        @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
+        @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
         @"nonactivating": @((BOOL)((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0)),
         @"shadow": @(win.hasShadow), @"alpha": @(win.alphaValue), @"width": @(win.frame.size.width), @"height": @(win.frame.size.height),
@@ -1007,6 +1071,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "pageQuestion", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
+  napi_create_function(env, "playerInput", NAPI_AUTO_LENGTH, playerInput, NULL, &fn);
+  napi_set_named_property(env, exports, "playerInput", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);

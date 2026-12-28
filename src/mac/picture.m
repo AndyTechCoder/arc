@@ -53,21 +53,117 @@ static __weak NSWindow *documentPanel;
 static uint32_t panelOwner;
 static CGFloat panelHeader;
 
+// The native video widget owns the video and the site indicator. Keep
+// both in the original window. Move only our sandboxed controls and their
+// transparent compositor into the same hit-testing hierarchy. Retain the
+// unmodified two-window path if Electron changes either view hierarchy.
+@interface ArcVideoHost : NSView
+@property(nonatomic, strong) NSView *movie;
+@property(nonatomic, strong) NSView *surface;
+@property(nonatomic, strong) NSView *input;
+@property(nonatomic, copy) NSString *previousRole;
+@property(nonatomic) NSAutoresizingMaskOptions movieMask;
+@property(nonatomic) NSAutoresizingMaskOptions surfaceMask;
+@property(nonatomic) NSAutoresizingMaskOptions inputMask;
+@end
+@implementation ArcVideoHost
+@end
+static ArcVideoHost *host;
+
+static BOOL viewKind(NSView *view, NSString *kind, NSRect bounds) {
+  return view && !view.isHidden && NSEqualRects(view.frame,bounds) &&
+      [NSStringFromClass(view.class) isEqualToString:kind];
+}
+
+static void joinVideo(void) {
+  NSWindow *window = video, *panel = controls;
+  NSView *movie = window.contentView, *source = panel.contentView;
+  if (host || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
+      ![panel isKindOfClass:NSPanel.class] || !movie.superview || !source.superview ||
+      !NSEqualRects(window.frame, panel.frame) || !NSEqualRects(movie.bounds,source.bounds) ||
+      movie.subviews.count != 1 || source.subviews.count != 2 ||
+      !viewKind(movie,@"BridgedContentView",movie.bounds) ||
+      !viewKind(source,@"BridgedContentView",source.bounds) ||
+      !viewKind(movie.subviews.firstObject,@"ViewsCompositorSuperview",movie.bounds)) return;
+  NSView *surface = source.subviews[0], *input = source.subviews[1];
+  if (!viewKind(surface,@"ViewsCompositorSuperview",source.bounds) ||
+      !viewKind(input,@"WebContentsViewCocoa",source.bounds) || input.subviews.count != 1 ||
+      !viewKind(input.subviews.firstObject,@"RenderWidgetHostViewCocoa",input.bounds)) return;
+  ArcVideoHost *mount = [[ArcVideoHost alloc] initWithFrame:movie.frame];
+  mount.movie = movie;
+  mount.surface = surface;
+  mount.input = input;
+  mount.movieMask = movie.autoresizingMask;
+  mount.surfaceMask = surface.autoresizingMask;
+  mount.inputMask = input.autoresizingMask;
+  mount.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
+  mount.wantsLayer = YES;
+  mount.layer.cornerCurve = kCACornerCurveContinuous;
+  mount.layer.cornerRadius = 6;
+  mount.layer.masksToBounds = YES;
+  BOOL hadFocus = panel.isKeyWindow;
+  [window removeChildWindow:panel];
+  [panel orderOut:nil];
+  host = mount;
+  window.contentView = mount;
+  for (NSView *view in @[movie, surface, input]) {
+    [mount addSubview:view];
+    view.frame = mount.bounds;
+    view.autoresizingMask = mount.autoresizingMask;
+    view.hidden = NO;
+  }
+  if ([window respondsToSelector:@selector(setAccessibilitySubrole:)]) {
+    mount.previousRole = [(id<NSAccessibility>)window accessibilitySubrole];
+    [(id)window setAccessibilitySubrole:@"AXSystemDialog"];
+  }
+  if (hadFocus) [window makeKeyAndOrderFront:nil];
+}
+
+static void unjoinVideo(NSWindow *window, NSWindow *panel) {
+  ArcVideoHost *mount = host;
+  host = nil;
+  if (!mount) return;
+  // Restore both hierarchies before either window releases its views.
+  NSView *source = panel.contentView;
+  if (source) {
+    for (NSView *view in @[mount.surface, mount.input]) {
+      if (view.superview != mount) continue;
+      [source addSubview:view];
+      view.autoresizingMask = view == mount.input ? mount.inputMask : mount.surfaceMask;
+      view.frame = source.bounds;
+    }
+  }
+  if (window.contentView == mount) {
+    NSView *movie = mount.movie;
+    window.contentView = movie;
+    movie.autoresizingMask = mount.movieMask;
+    movie.frame = mount.bounds;
+    if (mount.previousRole) [(id)window setAccessibilitySubrole:mount.previousRole];
+  }
+}
+
+static BOOL attachedControls(void) {
+  if (!video.isVisible || !controls) return NO;
+  if (host) return video.contentView == host && host.input.window == video && host.surface.window == video;
+  return controls.isVisible && controls.parentWindow == video;
+}
+
 uint32_t arcVideoTarget(NSWindow *window) {
   // AppKit can assign the scroll and magnify portions of one gesture
   // to different members of this pair. Only accept the attached pair.
-  if (!window || !video.isVisible || !controls.isVisible || controls.parentWindow != video ||
+  if (!window || !attachedControls() ||
       (window != controls && window != video) || video.windowNumber <= 0) return 0;
   return (uint32_t)video.windowNumber;
 }
 static void detach(void) {
   if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
   closeObserver = nil;
-  NSWindow *child = controls;
-  if (child && child.parentWindow == video) [video removeChildWindow:child];
-  [child orderOut:nil];
+  NSWindow *child = controls, *parent = video;
   video = nil;
   controls = nil;
+  unjoinVideo(parent, child);
+  if (child && child.parentWindow == parent) [parent removeChildWindow:child];
+  [child orderOut:nil];
 }
 static void cleanup(void *context) {
   documentPanel = nil;
@@ -201,14 +297,17 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
     [child setFrame:parent.frame display:NO];
     [parent addChildWindow:child ordered:NSWindowAbove];
     closeObserver = [NSNotificationCenter.defaultCenter addObserverForName:NSWindowWillCloseNotification
-      object:parent queue:nil usingBlock:^(NSNotification *notification) {
+      object:nil queue:nil usingBlock:^(NSNotification *notification) {
         if (notification.object == presentation.window) endPresentation();
-        if (notification.object == video) detach();
+        if (notification.object == video || notification.object == controls) detach();
       }];
+  } else if (op == 7) {
+    if (argc != 2 || !number || parent != video || !controls) return empty;
+    joinVideo();
   } else if (op == 5 || op == 6) {
     // Change the video and the transparent controls as a pair, only
     // while the originally attached Chromium window is still present.
-    if (argc != 2 || !number || parent != video || controls.parentWindow != parent) return empty;
+    if (argc != 2 || !number || parent != video || !attachedControls()) return empty;
     NSWindowLevel level = op == 5 ? NSFloatingWindowLevel : NSNormalWindowLevel;
     parent.level = level;
     controls.level = level;
@@ -235,7 +334,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       [CATransaction begin];
       [CATransaction setDisableActions:YES];
       [parent setFrame:frame display:NO];
-      if (child && child.parentWindow == parent && !NSEqualRects(child.frame,parent.frame))
+      if (child && (host || child.parentWindow == parent) && !NSEqualRects(child.frame,parent.frame))
         [child setFrame:parent.frame display:NO];
       [parent displayIfNeeded];
       [child displayIfNeeded];
