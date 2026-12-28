@@ -1469,6 +1469,30 @@ test('Switch restores the visible pane of a shared Favorite before background se
     background,
   ])
   assert.equal(second.favorite.activePage, second.favorite.pages[1].id)
+
+  // Windows can save recency by child item ID without a focusedContentID.
+  // Distinct per-window dates identify a pane. Equal dates leave the
+  // sidebar's saved split focus alone.
+  const dated = load([
+    { id: 'front', focusedSpaceID: reading, itemLastActiveDates: ['right', 10, 'left', 12] },
+    { id: 'back', focusedSpaceID: first, itemLastActiveDates: ['left', 11, 'right', 11] },
+  ])
+  const [left, right] = dated.favorite.pages
+  assert.equal(dated.favorite.activePage, left.id)
+  assert.equal(dated.frames[0].selectedPanes?.[dated.data.spaces[2].id], left.id)
+  assert.equal(dated.frames[1].selectedPanes?.[dated.data.spaces[0].id], right.id)
+
+  // An explicit choice of the whole split uses its saved focus even
+  // when a hidden Space points to one of its individual panes.
+  const group = load([
+    {
+      id: 'front',
+      focusedSpaceID: reading,
+      focusedItemID: 'duo',
+      lastActiveTabsPerSpace: [first, 'left'],
+    },
+  ])
+  assert.equal(group.favorite.activePage, group.favorite.pages[1].id)
 })
 
 test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {

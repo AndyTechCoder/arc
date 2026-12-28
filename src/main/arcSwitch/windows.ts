@@ -43,7 +43,7 @@ export function restoreLayouts(
   const windows: SwitchWindow[] = []
   // A split Favorite has one live set of pages, even if several Spaces
   // remember it. Rank visible Spaces front to back before hidden ones.
-  const panePriority = new Map<ID, number>()
+  const focusedPanes = new Map<ID, { priority: number; page: ID }>()
   const eligible = new Map(data.spaces.map((s) => [s.id, new Set(tabsIn(data, s))]))
   for (const [index, frame] of frames.entries()) {
     const space = index
@@ -78,11 +78,14 @@ export function restoreLayouts(
     pruneListings(data, listing)
     const selection: SwitchWindow['selection'] = {}
     const selectedPanes: Record<ID, ID> = {}
-    const dates = new Map<ID, number>()
+    const dates = new Map<ID, { when: number; page?: ID }>()
     if (reopen)
-      for (const [k, v] of frame.dates) {
-        const t = tabs.get(k)
-        if (t) dates.set(t.id, Math.max(dates.get(t.id) ?? 0, v))
+      for (const [key, when] of frame.dates) {
+        const t = tabs.get(key)
+        if (!t) continue
+        const prior = dates.get(t.id)
+        if (!prior || when > prior.when) dates.set(t.id, { when, page: t.page })
+        else if (when === prior.when && prior.page !== t.page) delete prior.page
       }
     for (const s of data.spaces) {
       const collapsed = !!s.arcSpaceId && frame.collapsed.has(s.arcSpaceId)
@@ -96,10 +99,10 @@ export function restoreLayouts(
         if (!target) {
           let when = 0
           for (const id of valid) {
-            const v = dates.get(id) ?? 0
-            if (v > when) {
-              target = { id, profile: s.profileId }
-              when = v
+            const last = dates.get(id)
+            if (last && last.when > when) {
+              target = { id, profile: s.profileId, page: last.page }
+              when = last.when
             }
           }
         }
@@ -110,11 +113,14 @@ export function restoreLayouts(
         const tab = active && tabById(data, active)
         if (tab) {
           tab.sleeping = false
-          if (tab.pages.length > 1 && target?.page) selectedPanes[s.id] = target.page
-          const priority = s === space ? index : frames.length + index
-          if (target?.page && priority < (panePriority.get(tab.id) ?? Infinity)) {
-            tab.activePage = target.page
-            panePriority.set(tab.id, priority)
+          if (tab.pages.length > 1) {
+            // Keep the original split focus as each window's fallback
+            // until every saved selection has been resolved.
+            const page = target?.page ?? tab.activePage
+            selectedPanes[s.id] = page
+            const priority = s === space ? index : frames.length + index
+            if (priority < (focusedPanes.get(tab.id)?.priority ?? Infinity))
+              focusedPanes.set(tab.id, { priority, page })
           }
         }
       }
@@ -128,5 +134,6 @@ export function restoreLayouts(
       layout: { ...frame.layout, ...listing },
     })
   }
+  for (const [id, { page }] of focusedPanes) tabById(data, id)!.activePage = page
   return windows
 }
