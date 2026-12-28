@@ -13,8 +13,20 @@ export function windowHistoryPhases(notify: (phase: HistoryPhase) => void) {
 }
 
 let lastGesture = -Infinity
+let sidebarTracking = false
 export function markSidebarSwipe() {
   lastGesture = performance.now()
+}
+
+// A held swipe outlives the short suppression interval for duplicate
+// events. The sidebar keeps ownership through its entire return spring.
+export function trackSidebarSwipe(active: boolean) {
+  if (active === sidebarTracking) return
+  sidebarTracking = active
+  markSidebarSwipe()
+}
+export function trackingPageSwipe() {
+  return !!document.querySelector('.page-frame.visible .history-swipe.shown')
 }
 
 // macOS may also send a discrete swipe with three-finger navigation
@@ -23,7 +35,9 @@ export function markSidebarSwipe() {
 export function nativeSwipe({ x, y, direction }: { x: number; y: number; direction: 'left' | 'right' }) {
   const s = get()
   if (
+    sidebarTracking ||
     performance.now() - lastGesture < 250 ||
+    trackingPageSwipe() ||
     !s.focused ||
     (s.panel && s.panel.kind !== 'theme' && !followsSpace(s)) ||
     s.editing ||
@@ -65,6 +79,7 @@ export function swipeHistory(id: string, distance: number, released: boolean, in
     : status?.forward || (stack && stack.index < stack.entries.length - 1)
   const allowed =
     !!page &&
+    !sidebarTracking &&
     enabled &&
     !!distance &&
     !s.mediaFullscreen &&

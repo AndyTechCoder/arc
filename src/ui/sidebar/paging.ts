@@ -29,7 +29,7 @@ import {
   showLibrary,
   type LibrarySection,
 } from '../store'
-import { markSidebarSwipe } from '../browser/historySwipe'
+import { markSidebarSwipe, trackSidebarSwipe, trackingPageSwipe } from '../browser/historySwipe'
 import { focusContent, focusSpace } from '../browser/navigation'
 
 type Route =
@@ -104,6 +104,7 @@ export function usePaging() {
           ? libraryProgress(t.travel, t.width, t.route.opening, t.rail)
           : pageProgress(t.travel, t.width)
     function begin(route: Route, track: Tracking, event: WheelEvent) {
+      trackSidebarSwipe(true)
       track.clearHover?.()
       track.clearHover = undefined
       flushSync(() => setStage(route))
@@ -133,6 +134,7 @@ export function usePaging() {
       }
     }
     function clean() {
+      trackSidebarSwipe(false)
       drag?.clearHover?.()
       for (const key of [
         '--library-fraction',
@@ -203,7 +205,6 @@ export function usePaging() {
           : settleTarget(from, speed)
       const start = performance.now()
       momentum = true
-      markSidebarSwipe()
       if (end) {
         // A wheel without native phases has no lift event. Only count time
         // between actual samples, never the idle timeout after a quick flick.
@@ -267,6 +268,12 @@ export function usePaging() {
         (shift ? e.deltaY : e.deltaX) * (e.deltaMode === 1 ? 10 : e.deltaMode === 2 ? libraryTravel : 1)
       if (!dx || (!shift && Math.abs(e.deltaY) > Math.abs(dx))) return
       const now = performance.now()
+      // A late delta over the sidebar cannot turn a page's Back or
+      // Forward gesture into a Space switch as well.
+      if (!drag && trackingPageSwipe()) {
+        e.preventDefault()
+        return
+      }
       if (e.deltaMode === WheelEvent.DOM_DELTA_LINE) {
         e.preventDefault()
         input.lines(target, dx / 10, now)
@@ -308,7 +315,6 @@ export function usePaging() {
         }
       }
       e.preventDefault()
-      markSidebarSwipe()
       if (!drag) {
         const route = destination(dx)
         drag = {

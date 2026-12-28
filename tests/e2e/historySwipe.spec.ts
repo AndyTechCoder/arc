@@ -1,4 +1,4 @@
-import { test, expect, mod, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import type { Events } from '../../src/shared/bridge'
 
 // Send an ordinary Chromium wheel event to the page. Only the OS phase is
@@ -346,4 +346,68 @@ test('Little Arc keeps the toolbar swipe pending until release and cancellation 
   await win.dispose()
   d.page = browser
   await expect(browser.locator('.side-row.current')).toContainText('Getting Started')
+})
+
+test('holding a floating sidebar swipe past the repeat delay never sends the same gesture to page history', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest('history.pushState({}, "", "#before");history.pushState({}, "", "#after")')
+  const hash = () => d.guest<string>('location.hash')
+  const arrow = p.locator('.page-frame.visible .history-swipe')
+  await expect(p.getByRole('button', { name: 'Back', exact: true }).first()).toBeEnabled()
+  await d.guestKey('s', [primary])
+  await expect(p.locator('.sidebar')).toHaveCSS('visibility', 'hidden')
+  await p.mouse.move(2, 450)
+  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
+  await p.mouse.move(90, 490)
+  await d.scrollPhase('begin')
+  await webGesture(d, 'begin')
+  await p.mouse.wheel(190, 0)
+  const app = p.locator('.app')
+  await expect(app).toHaveClass(/space-sliding/)
+  // An AppKit phase is shared by the shell and page. Model the page
+  // receiving a late trusted delta after the user holds the Space still.
+  await p.waitForTimeout(300)
+  const win = await d.app.browserWindow(p)
+  try {
+    await win.evaluate((w) =>
+      w.webContents.send('arc:notice:swipe', { x: 625, y: 292, direction: 'right' }),
+    )
+  } finally {
+    await win.dispose()
+  }
+  expect(await hash()).toBe('#after')
+  await webGesture(d, 150)
+  await webGesture(d, 'end')
+  await d.guest('1')
+  await expect(app).toHaveClass(/space-sliding/)
+  await d.scrollPhase('cancel')
+  await expect(app).not.toHaveClass(/space-sliding/)
+  await p.waitForTimeout(300)
+  expect(await hash()).toBe('#after')
+  await expect(arrow).not.toHaveClass(/shown/)
+  // The next gesture begins over the page. A late wheel in the other
+  // direction over the floating list must leave the Space alone.
+  await p.mouse.move(2, 450)
+  await expect.poll(() => p.locator('.sidebar').boundingBox()).toMatchObject({ x: 5.5, width: 228 })
+  await p.mouse.move(90, 490)
+  await d.scrollPhase('begin')
+  await webGesture(d, 'begin')
+  await webGesture(d, 150)
+  await expect(arrow).toContainClass('shown ready')
+  const accepted = await p
+    .locator('.sidebar')
+    .evaluate((el) =>
+      el.dispatchEvent(new WheelEvent('wheel', { deltaX: 370, bubbles: true, cancelable: true })),
+    )
+  expect(accepted).toBe(false)
+  await expect(app).not.toHaveClass(/space-sliding/)
+  await webGesture(d, 'end')
+  await d.scrollPhase('end')
+  await expect.poll(hash).toBe('#before')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
 })
