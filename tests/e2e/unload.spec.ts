@@ -164,6 +164,41 @@ test('changing Profile or deleting a Space cannot discard a canceled draft', asy
   expect(await questions(d)).toHaveLength(3)
 })
 
+test('changing or deleting the last Space of a Profile protects drafts in its Favorites', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await command(d, 'favorite')
+  await expect(p.locator('.favorite')).toHaveClass(/current/)
+  const before = await d.snapshot()
+  const [personal, studio] = before.profiles
+  await answer(d, [0, 0, 1])
+  await draft(d)
+  await command(d, 'profile')
+  const change = p.getByRole('dialog', { name: 'Change Profile' })
+  await change.getByRole('combobox').selectOption(studio.id)
+  await change.getByRole('button', { name: /Change Profile/ }).click()
+  await verify(d, 1)
+  expect((await d.snapshot()).spaces[0].profileId).toBe(personal.id)
+  await change.getByRole('button', { name: /Cancel/ }).click()
+  await pick(d, p.getByLabel('Switch to Personal', { exact: true }), ['Delete Space'])
+  const remove = p
+    .getByRole('dialog', { name: /Delete your .*Personal/ })
+    .getByRole('button', { name: /Delete/ })
+  await remove.click()
+  await verify(d, 2)
+  expect((await d.snapshot()).spaces[0].profileId).toBe(personal.id)
+  await remove.click()
+  await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(1)
+  expect(await questions(d)).toHaveLength(3)
+  expect((await d.snapshot()).profiles[0].favorites).toEqual(personal.favorites)
+  await expect(p.locator('.favorite')).toHaveCount(0)
+})
+
 test('a background document with an edited field stays protected from idle cleanup until the next navigation', async ({
   desktop: d,
 }) => {

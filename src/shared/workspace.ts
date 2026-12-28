@@ -978,6 +978,18 @@ export function sameTabPages(before: Tab, now: Tab) {
   )
 }
 
+// Removing a Space or changing its Profile also retires live Favorite
+// pages if no other Space uses that Profile. The saved tiles stay put.
+function departingFavorites(data: Workspace, space: Space) {
+  return data.spaces.some((s) => s.id !== space.id && s.profileId === space.profileId)
+    ? []
+    : profileFor(data, space).favorites
+}
+
+export function departingSpaceItems(data: Workspace, space: Space) {
+  return [...space.pinned, ...space.today, ...departingFavorites(data, space)]
+}
+
 // A leave prompt can outlive a sidebar edit from another window. Check
 // the whole tree again just before committing, including on conflict
 // retries. Loading a favicon or changing selection need not block an edit.
@@ -985,7 +997,7 @@ export function sameSpaceContents(before: Workspace, after: Workspace, id: ID) {
   const prior = before.spaces.find((s) => s.id === id)
   const next = after.spaces.find((s) => s.id === id)
   if (!prior || !next || prior.profileId !== next.profileId || prior.name !== next.name) return false
-  if (prior === next && before.items === after.items) return true
+  if (before === after) return true
   const same = (left: ID[], right: ID[]): boolean =>
     left.length === right.length &&
     left.every((child, i) => {
@@ -997,7 +1009,11 @@ export function sameSpaceContents(before: Workspace, after: Workspace, id: ID) {
         return b.kind === 'folder' && a.name === b.name && same(a.children, b.children)
       return b.kind === 'tab' && sameTabPages(a, b)
     })
-  return same(prior.pinned, next.pinned) && same(prior.today, next.today)
+  return (
+    same(prior.pinned, next.pinned) &&
+    same(prior.today, next.today) &&
+    same(departingFavorites(before, prior), departingFavorites(after, next))
+  )
 }
 
 // Follow the order the window showed before the deletion. A remote patch

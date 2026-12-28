@@ -1,6 +1,7 @@
 import { useLayoutEffect, useState, type FormEvent } from 'react'
 import {
   changeProfile,
+  departingSpaceItems,
   newProfile,
   numberUnnamedSpaces,
   spaceById,
@@ -84,7 +85,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
     if (
       !editing &&
       (removing || space.profileId !== destination?.profileId) &&
-      !(await canCloseTabs([...space.pinned, ...space.today]))
+      !(await canCloseTabs(departingSpaceItems(state.data, space)))
     ) {
       if (!unchanged()) setChanged(true)
       return
@@ -165,7 +166,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
     if (
       !settingsMode &&
       profileId !== space.profileId &&
-      !(await canCloseTabs([...space.pinned, ...space.today]))
+      !(await canCloseTabs(departingSpaceItems(s.data, space)))
     ) {
       if (!unchanged()) setChanged(true)
       return

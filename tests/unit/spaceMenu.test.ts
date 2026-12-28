@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { produce } from 'immer'
 import {
   createWorkspace,
+  departingSpaceItems,
+  newProfile,
   makeFolder,
   renameSpace,
   removeSpace,
@@ -136,6 +138,34 @@ test('Space deletion uses the closest surviving left neighbor or the first survi
   assert.ok(removeSpace(data, b.id))
   assert.equal(data.lastSpaceId, d.id)
   assert.ok(!removeSpace(data, d.id))
+})
+
+test('a Space confirmation includes only Favorites about to lose their last Space', () => {
+  const data = createWorkspace()
+  const [first] = data.spaces
+  const fav = openTab(data, 'https://mail.example/', { spaceId: first.id, zone: 'favorites' })
+  const closing = (snapshot: typeof data) => departingSpaceItems(snapshot, snapshot.spaces[0])
+  assert.ok(!closing(data).includes(fav.id))
+  const edit = (snapshot: typeof data) =>
+    produce(snapshot, (d) => {
+      const tab = tabById(d, fav.id)!
+      tab.pages[0].url += 'compose'
+    })
+  assert.ok(sameSpaceContents(data, edit(data), first.id))
+  const isolated = produce(data, (d) => {
+    const work = newProfile('Work')
+    d.profiles.push(work)
+    d.spaces[1].profileId = work.id
+  })
+  assert.equal(first, isolated.spaces[0])
+  assert.equal(data.items, isolated.items)
+  assert.ok(closing(isolated).includes(fav.id))
+  assert.ok(!sameSpaceContents(data, isolated, first.id))
+  assert.ok(!sameSpaceContents(isolated, edit(isolated), first.id))
+  const extra = produce(isolated, (d) => {
+    openTab(d, 'https://other.example/', { spaceId: first.id, zone: 'favorites' }, '', false)
+  })
+  assert.ok(!sameSpaceContents(isolated, extra, first.id))
 })
 
 test('a Space confirmation covers the original Profile, tree, panes and navigations', () => {
