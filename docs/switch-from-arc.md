@@ -71,6 +71,10 @@ You can cancel while the switch is copying. The existing sidebar stays available
 
 The preview takes Spaces and Favorites from the main sidebar. It excludes containers marked Incognito, standalone or Little Arc from the regular sidebar, even if the main copy is damaged. In that case, look for a dated backup in **Sidebar version**. Check the names and counts before copying.
 
+Check a muted tab, a split and an older pin before you switch over permanently. The switch reads saved mute choices and earlier versions of the page details. With **Website icons** selected, it checks the picture stored with the tab first, then looks for a local cached icon. It skips malformed, oversized and animated images without fetching new ones.
+
+Some 2023 versions of Arc kept Today separate in each window. If the selected sidebar has those separate lists, look for their tabs together in the corresponding Space. When a shared list exists, it takes precedence. The current window records can still reopen different tabs from that Space in each regular window.
+
 **Little Arc windows** appears separately when the current sidebar and window records agree on a saved web page and its Profile. Check it to keep those pages without opening any sites. This choice works even with **Archived tabs** off. After switching, choose a Space in the imported Profile, open **Library → Archived Tabs** and choose **Filter → Little Arc**. Right-click a title and choose **Restore in Little Arc**.
 
 This recovers the saved page, including its mute setting. Select **Website icons** to include available local favicons. With **Browsing history** selected, choose **Back and Forward** to include matching navigation, if available. It skips browser popups, Peek, private windows and uncertain matches. It does not resume a running document, a form or an authenticated session. Older backups and Markdown exports have no matching current window records.
