@@ -77,8 +77,18 @@ test('the floating Boost editor spans the window edge, edits the live site and g
     expect(flyBox.x).toBeGreaterThanOrEqual(0)
     expect(flyBox.x + flyBox.width).toBeLessThanOrEqual(250)
     await captureNative(handle, info.outputPath('boost-advanced.png'), true)
-    await fly.getByLabel('Brightness').press('ArrowRight')
-    await expect.poll(async () => (await brush()).brightness).toBe(102)
+    const light = fly.getByLabel('Brightness')
+    await light.press('ArrowRight')
+    await expect(light).toHaveValue('60')
+    await expect.poll(async () => (await brush()).brightness).toBe(120)
+    await light.press('ArrowDown')
+    await expect(light).toHaveValue('50')
+    await expect.poll(async () => (await brush()).brightness).toBe(100)
+    await light.press('End')
+    await light.press('ArrowUp')
+    await expect.poll(async () => (await brush()).brightness).toBe(200)
+    await panel.keyboard.press(mod + '+z')
+    await expect.poll(async () => (await brush()).brightness).toBe(100)
     await panel.keyboard.press('Escape')
     await expect(fly).toBeHidden()
     await expect.poll(bounds).toEqual(expected.frame)
@@ -341,5 +351,37 @@ test('a floating Boost editor at the lower right of the display leaves all three
     }
   } finally {
     await owner.dispose()
+  }
+})
+
+test('the Shadow color arrows cross the far side of the wheel in either direction', async ({
+  desktop: d,
+}) => {
+  const { panel, editor, handle } = await setup(d)
+  try {
+    const wheel = editor.getByLabel('Boost color wheel')
+    const box = (await wheel.boundingBox())!
+    const knob = wheel.getByLabel('Shadow color')
+    const from = (await knob.boundingBox())!
+    await panel.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await panel.mouse.down()
+    // Land two points below the negative horizontal axis, within a
+    // five-degree nudge of the other half of the orbit.
+    await panel.mouse.move(box.x + box.width / 2 - 50, box.y + box.height / 2 + 2, { steps: 6 })
+    await panel.mouse.up()
+    const offset = async () => (await d.snapshot()).boosts[0].darkOffset
+    await expect.poll(offset).toBeGreaterThan(175)
+    const start = (await offset())!
+    expect(start).toBeLessThan(180)
+    await knob.press('ArrowRight')
+    await expect.poll(offset, { timeout: 3500 }).toBeCloseTo(start + 5 - 360, 3)
+    await knob.press('ArrowLeft')
+    await expect.poll(offset).toBeCloseTo(start, 3)
+    await editor.getByLabel('Undo').click()
+    await expect.poll(offset).toBeCloseTo(start + 5 - 360, 3)
+    await editor.getByLabel('Done', { exact: true }).click()
+    await expect.poll(() => panel.isClosed()).toBe(true)
+  } finally {
+    await handle.dispose()
   }
 })

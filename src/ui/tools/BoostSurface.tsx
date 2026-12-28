@@ -195,6 +195,20 @@ export function BoostSurface({
     ['brightness', 'Brightness'],
     ['saturation', 'Original Saturation'],
   ] as const
+  function adjust(key: (typeof sliders)[number][0], amount: number) {
+    if (boost[key] === 2 * amount) return
+    edit(
+      {
+        ...(boost.strength === undefined && {
+          hue: 0,
+          darkOffset: undefined,
+          strength: restingStrength,
+        }),
+        [key]: 2 * amount,
+      },
+      false,
+    )
+  }
   const codes = code ? (
     <BoostCode
       model={model}
@@ -310,23 +324,21 @@ export function BoostSurface({
                         aria-label={title}
                         min={0}
                         max={100}
+                        step={0.5}
                         value={b[key] / 2}
                         onDoubleClick={() => edit({ [key]: 100 })}
                         onPointerDown={startGesture}
-                        onKeyDown={startGesture}
-                        onChange={(e) =>
-                          edit(
-                            {
-                              ...(b.strength === undefined && {
-                                hue: 0,
-                                darkOffset: undefined,
-                                strength: restingStrength,
-                              }),
-                              [key]: 2 * Number(e.target.value),
-                            },
-                            false,
-                          )
-                        }
+                        onKeyDown={(e) => {
+                          startGesture()
+                          // Match Arc's ten-point increments. Keep pointer input
+                          // precise and avoid snapping existing, imported values.
+                          if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+                          const up = e.key === 'ArrowUp' || e.key === 'ArrowRight'
+                          if (!up && e.key !== 'ArrowDown' && e.key !== 'ArrowLeft') return
+                          e.preventDefault()
+                          adjust(key, clamp(e.currentTarget.valueAsNumber + (up ? 10 : -10), 0, 100))
+                        }}
+                        onChange={(e) => adjust(key, e.target.valueAsNumber)}
                         style={{
                           background:
                             'linear-gradient(to right,#b5b5b6 ' +
