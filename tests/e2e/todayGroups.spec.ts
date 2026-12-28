@@ -7,7 +7,7 @@ import { optInMax } from './max'
 import { pick } from './nativeMenu'
 
 const names = ['Mars', 'Flights to Rome', 'Venus', 'Movie showtimes', 'Jupiter', 'Hotels in Rome']
-async function setup(d: Desktop, count = 6) {
+async function setup(d: Desktop, count = 6, titles = names) {
   const data = createWorkspace()
   const space = data.spaces[0]
   data.items = {}
@@ -17,7 +17,7 @@ async function setup(d: Desktop, count = 6) {
   data.settings.tidyTabs = count === 6
   space.theme = { ...THEMES.Graphite, material: 'dark', appearance: 'dark', colors: ['#262838'] }
   space.pinned = []
-  const ids = names.slice(0, count).map((name, index) => {
+  const ids = titles.slice(0, count).map((name, index) => {
     const tab = openTab(
       data,
       d.url + (index ? '?tab=' + index : ''),
@@ -265,4 +265,32 @@ test('a folded group keeps its tabs and returns folded after relaunch', async ({
   await header.press('Enter')
   await expect(header).toHaveAttribute('aria-expanded', 'true')
   await expect(d.page.locator('.today .side-row.tab')).toHaveCount(6)
+})
+
+test('Tidy separates interleaved projects and Undo restores all six positions and the active draft', async ({
+  desktop: d,
+}) => {
+  const titles = [
+    'Project Atlas notes',
+    'Project Beacon specs',
+    'Project Cove notes',
+    'Project Beacon notes',
+    'Project Cove specs',
+    'Project Atlas specs',
+  ]
+  const { p, button, rule, ids } = await setup(d, titles.length, titles)
+  await d.guest('window.liveDraft = "in progress"')
+  await rule.hover()
+  await button.click()
+  await expect(p.locator('.today-group')).toHaveText(['Project Atlas', 'Project Beacon', 'Project Cove'])
+  await expect(button).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].today).toEqual([ids[0], ids[5], ids[1], ids[3], ids[2], ids[4]])
+  await d.guestKey('Z', [primary])
+  await expect(p.locator('.today-group')).toHaveCount(0)
+  const restored = (await d.snapshot()).spaces[0]
+  expect(restored.today).toEqual(ids)
+  expect(restored.activeId).toBe(ids[0])
+  expect(await d.guest('window.liveDraft')).toBe('in progress')
+  await rule.hover()
+  await expect(button).toBeVisible()
 })

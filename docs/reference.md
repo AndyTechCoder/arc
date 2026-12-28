@@ -2973,3 +2973,9 @@ The saved `bag`, `musicalNote` and `code` names correspond to a basket, paired n
 The Space picker and tone strip in [item 21](https://github.com/crabrowser/cra/issues/2320) have a continuous outline around the pointer. [The same shape used for Site Settings](../src/ui/common/PopoverSurface.tsx) now draws and clips the backdrop under both. The pointer can face either way. The curve gets narrower next to the window edge so its tip can stay on the button. The dashed plus on Create a Space is a rounded square, 18 points across at y 239.5 in the 820-point window.
 
 The picker stays within the browser window. The Arc recording can extend beyond it. Its appearance also depends on the system accent and what is behind the panel.
+
+### 0.61.0 · Sorting Today tabs from different projects
+
+[A report of mixed-up Tidy groups](https://github.com/crabrowser/cra/issues/2974) prompted a test with three interleaved pairs of project tabs. The local fallback originally made one heading named **Project**. It now discounts generic words and keeps distinctive phrases together across sites. A model number can distinguish similar product names.
+
+The [grouping logic](../src/shared/todayGroups.ts) also checks for distinct project names repeated in titles, including repository names in GitHub issue titles. When it sees at least two such projects it checks whether the proposed groups split them or mix them together. It keeps consistent labels and uses the visible project name for conflicts. The [unit cases](../tests/unit/todayGroups.test.ts) exercise both local results and simulated device responses. [The browser test](../tests/e2e/todayGroups.spec.ts) checks that Undo restores all six positions and the live page. These are local heuristics. The original service is unavailable and results can differ.
