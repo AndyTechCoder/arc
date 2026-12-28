@@ -56,6 +56,20 @@ end tell
 
 The result keeps a list of tabs for each window in front-to-back order. An Incognito window contributes an empty list. Use `title of every tab of every space of front window` for one list per Space. A Favorite shared by two Spaces appears in both of their lists, and only once in the window’s flat tab list.
 
+## Reorder windows
+
+```applescript
+tell application "Arc Rebuilt"
+    if (count of windows) > 1 then
+        set windowID to id of front window
+        set index of window id windowID to 2
+        return index of window id windowID
+    end if
+end tell
+```
+
+Window positions count from 1 at the front. Use the window's ID to keep working with the same window after moving it. Setting an index outside the list returns error −1719. Settings and temporary panels don't occupy slots in the browser's window list.
+
 ## Open a separate window
 
 ```applescript
@@ -78,4 +92,4 @@ macOS manages the sending app's permission under **Privacy & Security → Automa
 
 **View → Developer → Allow JavaScript from Apple Events** is off at launch. Turning it on requires a separate confirmation and lets authorized apps run code on the selected, loaded website in a regular or Blank Window. Such code could read private page content or act with your signed-in permissions. Turn the switch off after use. Quitting resets it.
 
-The dictionary covers the browser commands above. Replacing a tab with an insertion command, changing an existing window's mode and moving tabs between Profiles are unsupported. Little Arc and Blank Windows do not accept pins or Favorites. Setting the window's index to 1 brings it to the front.
+The dictionary covers the browser commands above. Replacing a tab with an insertion command, changing an existing window's mode and moving tabs between Profiles are unsupported. Little Arc and Blank Windows do not accept pins or Favorites.

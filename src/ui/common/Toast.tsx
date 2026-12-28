@@ -4,7 +4,15 @@ import { shortcutText } from '../../shared/commands'
 import { themeStops } from '../../shared/themes'
 import { toastColors } from '../../shared/colors'
 import { webURL } from '../../shared/urls'
-import { current, dismissToast, update, useUI, type BrowserState, usesToolbar } from '../store'
+import {
+  current,
+  dismissToast,
+  finishToast,
+  update,
+  useUI,
+  type BrowserState,
+  usesToolbar,
+} from '../store'
 import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
 import { toastSwipe } from './toastSwipe'
@@ -35,7 +43,19 @@ export function Toast({
     // A nonmodal top-layer notice remains visible over a fullscreen
     // guest without pulling focus from video controls or its keyboard.
     if (floating && !el.matches(':popover-open')) el.showPopover()
-    return toastSwipe(el, () => dismissToast(note.sequence, true))
+    const off = toastSwipe(el, () => dismissToast(note.sequence, true))
+    function end(event: AnimationEvent) {
+      if (
+        event.target === el &&
+        (event.animationName === 'toast-out' || event.animationName === 'toast-swipe')
+      )
+        finishToast(note.sequence)
+    }
+    el.addEventListener('animationend', end)
+    return () => {
+      el.removeEventListener('animationend', end)
+      off()
+    }
   }, [note.sequence, floating])
   useLayoutEffect(() => {
     const el = ref.current

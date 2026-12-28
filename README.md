@@ -106,6 +106,8 @@ An extension can also open a page in Split View, pair adjacent live tabs or sepa
 
 Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. In this panel, ⌘-click opens an article in the background, ⇧⌘-click brings it forward and ⌥⌘-click opens a split. Use ↑ and ↓ for articles and ← and → for their controls. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.
 
+For a compatible screenshot extension, select a web page and invoke the extension. Check the extension name and site in the confirmation. **Allow Once** shares one image of the visible page. In Split View it includes only the selected pane. [Capture permissions](docs/privacy.md#extensions)
+
 To use an extension that reopens closed tabs, go to **Manage Extensions → Details → Allow access to recently closed tabs**. It can list and reopen up to 25 recent web tabs in that Profile. A split comes back together in its Space. [See which pages qualify](docs/privacy.md#extensions) before enabling it.
 
 For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.

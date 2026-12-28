@@ -2,6 +2,7 @@ import type { Session, WebContents } from 'electron'
 import type { Patch } from 'immer'
 import type { Requests } from '../shared/bridge'
 import { resetActionTab } from './extensionButtons'
+import { revokeCapture } from './extensionCapture'
 import { autoDiscardable } from './extensionRetention'
 import { backgroundFrozen } from './backgroundCPU'
 import { applyZoomMode, committedZoom } from './extensionZoom'
@@ -492,6 +493,7 @@ export function configureExtensionTab(guest: WebContents, settings: Requests['gu
   const { store } = host
   applyZoomMode(guest, settings)
   const { pinned, active, zoom } = settings
+  if (!active || !settings.visible) revokeCapture(guest)
   const prior = guestPreferences.get(guest.id)
   if (settings.language && prior?.language?.document !== settings.language.document) {
     slot.language = settings.language.code || 'und'

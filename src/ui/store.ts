@@ -1125,13 +1125,19 @@ export function dismissToast(expected: number, swiped = false) {
     s.toast.leaving = true
     if (swiped) s.toast.swiped = true
   })
-  timer = setTimeout(
-    () =>
-      update((s) => {
-        if (s.toast?.sequence === expected) s.toast = undefined
-      }),
-    swiped ? 134 : 82,
-  )
+  // CSS owns the exit timing. A busy renderer can miss the whole
+  // 82–134 ms interval before it even presents the first frame.
+  // Keep a fallback for windows hidden before animationend.
+  timer = setTimeout(() => finishToast(expected), 1200)
+}
+
+export function finishToast(expected: number) {
+  const note = get().toast
+  if (note?.sequence !== expected || !note.leaving) return
+  clearTimeout(timer)
+  update((s) => {
+    if (s.toast?.sequence === expected) s.toast = undefined
+  })
 }
 
 export function showToast(
