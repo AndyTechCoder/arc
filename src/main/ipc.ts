@@ -167,6 +167,7 @@ function activeReadingProfile(ctx: WindowContext, profileId: string) {
 // A hint carries only an AppKit change count. No automatic clipboard
 // reads for previews, search suggestions or history.
 const pasteOffers = new WeakMap<WindowContext, number>()
+const opaqueWindows = new WeakSet<WindowContext>()
 function pasteWindow(ctx: WindowContext) {
   return ctx.options.mode === 'browser' && !ctx.window.isDestroyed() && ctx.window.isFocused()
 }
@@ -449,6 +450,24 @@ export function serveIPC(
     firstPaint: (ctx, stage) => ctx.firstPaint?.(stage),
     endDim: (ctx) => {
       hideWelcome(ctx.window)
+    },
+    windowMaterial: (ctx, needed) => {
+      if (
+        process.platform !== 'darwin' ||
+        ctx.options.mode === 'settings' ||
+        ctx.options.mode === 'little' ||
+        typeof needed !== 'boolean' ||
+        ctx.window.isDestroyed() ||
+        closingControls(ctx.window.webContents)
+      )
+        return
+      // Browser windows start with under-window vibrancy. A translucent
+      // frame, including a blend, needs it back before the next paint.
+      const enabled = !opaqueWindows.has(ctx)
+      if (needed === enabled) return
+      ctx.window.setVibrancy(needed ? 'under-window' : null)
+      if (needed) opaqueWindows.delete(ctx)
+      else opaqueWindows.add(ctx)
     },
     trafficLights: (ctx, { visible, lightInk, intro }) => {
       if (process.platform === 'darwin') {
