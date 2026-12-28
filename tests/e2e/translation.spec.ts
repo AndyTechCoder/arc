@@ -1,7 +1,7 @@
 import { expect, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
-import { copyFile, mkdir } from 'node:fs/promises'
+import { copyFile, mkdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import models from '../../src/main/translation-models.json' with { type: 'json' }
 
@@ -380,6 +380,33 @@ test('Translate Selection keeps the page unchanged, switches language tabs and c
   desktop: d,
 }, info) => {
   const fixture = await prepareModel(d)
+  // Interrupt just the vocabulary file, as on a network handoff. Both
+  // modes still use a real verified language pack and translate offline.
+  const vocab = models['fr>en'].files[2]
+  if (fixture) await unlink(join(d.profile, 'Translation Models', vocab.hash))
+  const attempts = await d.app.evaluateHandle(
+    ({ net }, { path, source }) => {
+      const log: string[] = []
+      const interrupt =
+        (fetchFile: typeof fetch): typeof fetch =>
+        async (resource, options) => {
+          const url = String(resource)
+          if (!url.endsWith('/' + path)) return fetchFile(resource, options)
+          log.push(url)
+          if (log.length === 1) throw Error('net::ERR_NETWORK_CHANGED')
+          if (!source) return fetchFile(resource, options)
+          const bytes = process.getBuiltinModule('node:fs')!.readFileSync(source)
+          return new Response(new Uint8Array(process.getBuiltinModule('node:zlib')!.gzipSync(bytes)))
+        }
+      const electronFetch = net.fetch.bind(net)
+      net.fetch = interrupt((input, init) =>
+        electronFetch(input instanceof URL ? input.href : input, init),
+      )
+      globalThis.fetch = interrupt(globalThis.fetch)
+      return log
+    },
+    { path: vocab.path, source: fixture && join(fixture, vocab.hash) },
+  )
   await d.skip()
   await d.open(d.url + 'fr')
   await d.ready('Jardin de Paris')
@@ -390,6 +417,16 @@ test('Translate Selection keeps the page unchanged, switches language tabs and c
   const passage = bubble.getByRole('tabpanel')
   await expect(target).toHaveAttribute('aria-selected', 'true')
   await expect(passage).toHaveText('Life is beautiful.', { timeout: fixture ? 16000 : 125000 })
+  const downloads = await attempts.jsonValue()
+  await attempts.dispose()
+  expect(downloads.length).toBeGreaterThanOrEqual(2)
+  expect(downloads.length).toBeLessThanOrEqual(3)
+  expect(new Set(downloads)).toEqual(
+    new Set([
+      'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/' +
+        vocab.path,
+    ]),
+  )
   expect(await heading()).toBe('La vie est belle.')
   // Share Quote takes the sidebar label while the passage stays selected.
   await expect(d.page.locator('.translate-button.applied')).toHaveCount(0)
@@ -500,4 +537,53 @@ test('a same-language selection waits for a new target and lets you recover from
   await expect(panel).toBeHidden()
   expect(await d.guest('document.querySelector("h1").textContent')).toBe(phrase)
   expect((await d.snapshot()).profiles[0].translation?.target).toBeUndefined()
+})
+
+test('removing downloaded languages cancels a shared transfer, and a later request starts fresh', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const activity = await d.app.evaluateHandle(({ net }) => {
+    const log = { requests: 0, stopped: 0 }
+    const hold: typeof fetch = async (_url, init) => {
+      log.requests++
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            log.stopped++
+            reject(Error('net::ERR_CONNECTION_ABORTED'))
+          },
+          { once: true },
+        )
+      })
+    }
+    net.fetch = globalThis.fetch = hold
+    return log
+  })
+  const load = () =>
+    d.page.evaluate(async () => {
+      const pack = () =>
+        window.arc.request('translationPack', { from: 'fr', to: 'en' }).then(
+          () => true,
+          () => false,
+        )
+      return Promise.all([pack(), pack()])
+    })
+  const count = models['fr>en'].files.length
+  try {
+    for (let n = 1; n <= 2; n++) {
+      const loaded = load()
+      await expect
+        .poll(() => activity.jsonValue())
+        .toEqual({ requests: n * count, stopped: (n - 1) * count })
+      expect(
+        await d.page.evaluate(() => window.arc.request('translationStorage', { clear: true })),
+      ).toBe(0)
+      expect(await loaded).toEqual([false, false])
+      expect(await activity.jsonValue()).toEqual({ requests: n * count, stopped: n * count })
+    }
+  } finally {
+    await activity.dispose()
+  }
 })
