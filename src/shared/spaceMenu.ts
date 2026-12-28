@@ -2,6 +2,19 @@ import type { NativeMenuItem } from './bridge'
 import type { Space, Workspace } from './types'
 import { descendants, optionalSpaceHeader } from './workspace'
 
+const letters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+// Arc's menu shows six repetitions of "Home" and a single ellipsis.
+// Keep emoji sequences and accents together and never edit the saved name.
+export function spaceMenuTitle(name: string) {
+  const title = name.replace(/[\t\r\n]+/g, ' ')
+  let count = 0
+  for (const { index } of letters.segment(title)) {
+    if (count++ === 24) return title.slice(0, index) + '…'
+  }
+  return title
+}
+
 export type SpaceOrigin = 'header' | 'sidebar' | 'dock' | 'library'
 export function githubFolder(data: Workspace, space: Space) {
   for (const id of descendants(data, space.pinned)) {

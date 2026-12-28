@@ -715,7 +715,9 @@ export function execute(binding: string) {
   )
     return
   if (id.startsWith('space:')) {
-    const target = state.data.spaces[Number(id.slice(6)) - 1]
+    const target = id.startsWith('space:id:')
+      ? state.data.spaces.find((space) => space.id === id.slice(9))
+      : state.data.spaces[Number(id.slice(6)) - 1]
     if (target) focusSpace(target.id, 'switch')
     return
   }

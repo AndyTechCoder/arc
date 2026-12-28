@@ -545,6 +545,29 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
+// Inspect the installed Spaces submenu in this test process. Ask AppKit
+// to validate before reading the native key equivalents and checkmarks.
+static napi_value spaceProbe(napi_env env, napi_callback_info info) {
+  NSMenu *menu = [NSApp.mainMenu itemWithTitle:@"Spaces"].submenu;
+  [menu update];
+  NSMutableArray *rows = [NSMutableArray array];
+  for (NSMenuItem *item in menu.itemArray) {
+    if (item.isHidden) continue;
+    [rows addObject:@{
+      @"label": item.isSeparatorItem ? @"|" : item.title ?: @"",
+      @"key": item.keyEquivalent ?: @"",
+      @"control": @((BOOL)((item.keyEquivalentModifierMask & NSEventModifierFlagControl) != 0)),
+      @"width": @(item.image.size.width),
+      @"height": @(item.image.size.height),
+      @"checked": @((BOOL)(item.state == NSControlStateValueOn)),
+    }];
+  }
+  NSData *bytes = [NSJSONSerialization dataWithJSONObject:rows options:0 error:NULL];
+  napi_value value;
+  napi_create_string_utf8(env, (const char *)bytes.bytes, bytes.length, &value);
+  return value;
+}
+
 // Inspect the actual installed items and dispatch only the test's fixed
 // case transformation, to the fixture's own key window.
 static napi_value editProbe(napi_env env, napi_callback_info info) {
@@ -1005,6 +1028,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "browserQuestion", fn);
   napi_create_function(env, "pageQuestion", NAPI_AUTO_LENGTH, pageQuestion, NULL, &fn);
   napi_set_named_property(env, exports, "pageQuestion", fn);
+  napi_create_function(env, "spaceProbe", NAPI_AUTO_LENGTH, spaceProbe, NULL, &fn);
+  napi_set_named_property(env, exports, "spaceProbe", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);

@@ -19,7 +19,15 @@ import {
   validateWorkspace,
   activePage,
 } from '../../src/shared/workspace'
-import { spaceMenu } from '../../src/shared/spaceMenu'
+import { spaceMenu, spaceMenuTitle } from '../../src/shared/spaceMenu'
+
+test('Spaces menu truncation counts composed characters at the observed 24-character boundary', () => {
+  assert.equal(spaceMenuTitle('Home'.repeat(7)), 'Home'.repeat(6) + '…')
+  const name = '👩‍💻'.repeat(23) + 'e\u0301'
+  assert.equal(spaceMenuTitle(name), name)
+  assert.equal(spaceMenuTitle(name + '!'), name + '…')
+  assert.equal(spaceMenuTitle('Art\r\n&\tDesign'), 'Art & Design')
+})
 
 test('the native Space menus share order, checked state and disabled destinations', () => {
   const data = createWorkspace()

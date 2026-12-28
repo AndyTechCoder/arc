@@ -1,4 +1,5 @@
-import { readFile } from 'node:fs/promises'
+import { createWorkspace, newSpace } from '../../src/shared/workspace'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { buildFixture, editorArrows } from './macFixture'
@@ -23,6 +24,176 @@ const labels = (d: Desktop, name: string) =>
       .submenu!.items.filter((item) => item.visible)
       .map((item) => (item.type === 'separator' ? '|' : item.label))
   }, name)
+
+const spaceRows = (d: Desktop) =>
+  d.app.evaluate(({ Menu }) => {
+    const group = Menu.getApplicationMenu()!.items.find((item) => item.label === 'Spaces')!
+    return group
+      .submenu!.items.filter((entry) => entry.id?.startsWith('space:'))
+      .map((entry) => ({
+        label: entry.label,
+        checked: entry.checked,
+        key: entry.accelerator ?? null,
+        icon: !!entry.icon && typeof entry.icon !== 'string' && !entry.icon.isEmpty(),
+      }))
+  })
+
+test('the Spaces menu lists actual Spaces after the first nine and follows rename, order and custom keys', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const personal = data.spaces[0]
+  personal.icon = 'symbol:square'
+  personal.name = 'Home'.repeat(7)
+  const profile = data.profiles[0].id
+  for (let i = 3; i <= 10; i++)
+    data.spaces.push(newSpace('Desk ' + i, profile, undefined, 'symbol:grid'))
+  data.settings.shortcuts = { 'space:2': '', 'space:4': 'Mod+Alt+Shift+Y' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const title = p.locator('.space-name').first()
+  await expect(title).toHaveText(personal.name)
+  const rows = data.spaces.map((s, i) => ({
+    label: i ? s.name : 'Home'.repeat(6) + '…',
+    key:
+      i === 9 || i === 1
+        ? null
+        : i === 3
+          ? 'CommandOrControl+Alt+Shift+Y'
+          : (process.platform === 'darwin' ? 'Ctrl+' : 'Alt+') + (i + 1),
+    icon: i !== 1 || process.platform === 'darwin',
+    checked: i === 0,
+  }))
+  await expect.poll(() => spaceRows(d)).toEqual(rows)
+  const square = await d.app.evaluate(({ Menu }) => {
+    const icon = Menu.getApplicationMenu()!.getMenuItemById('space:1')!.icon
+    if (!icon || typeof icon === 'string') return
+    const scale = { scaleFactor: 2 }
+    const { width, height } = icon.getSize(2)
+    const bytes = icon.toBitmap(scale)
+    const center = 4 * (width * 2 * height + width)
+    const rgb = Array.from<number>(bytes.subarray(center, center + 3)).reverse()
+    return { width, height, size: bytes.length, color: '#' + Buffer.from(rgb).toString('hex') }
+  })
+  expect(square).toEqual({
+    width: 16,
+    height: 16,
+    size: 32 * 32 * 4,
+    color: personal.theme.accent.toLowerCase(),
+  })
+  const layout = [
+    'New Space…',
+    'Edit Theme…',
+    'Rename Space',
+    'Change Profile',
+    '|',
+    'Next Space',
+    'Previous Space',
+    '|',
+    ...rows.map((r) => r.label),
+    '|',
+    'Manage Spaces…',
+  ]
+  expect(await labels(d, 'Spaces')).toEqual(layout)
+  const fixture = process.platform === 'darwin' && buildFixture(d)
+  const nativeRows = (path: string) =>
+    d.app.evaluate((_e, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return JSON.parse(req(path).spaceProbe()) as Array<{
+        label: string
+        key: string
+        control: boolean
+        width: number
+        height: number
+        checked: boolean
+      }>
+    }, path)
+  if (fixture) {
+    const items = await nativeRows(fixture)
+    expect(items.map((r) => r.label)).toEqual(layout)
+    expect(items[8]).toMatchObject({ key: '1', control: true, checked: true, width: 16, height: 16 })
+    expect(items[9]).toMatchObject({ key: '', checked: false, width: 16, height: 16 })
+    expect(items[16]).toMatchObject({ key: '9', control: true })
+    expect(items[17].key).toBe('')
+  }
+  await menu(d, 'space:10')
+  await expect(title).toHaveText('Desk 10')
+  await expect.poll(async () => (await spaceRows(d)).find((r) => r.checked)?.label).toBe('Desk 10')
+  await menu(d, 'editSpace')
+  const name = p.getByRole('dialog').getByRole('textbox')
+  await name.fill('Projects')
+  await name.press('Enter')
+  await expect(title).toHaveText('Projects')
+  await expect
+    .poll(async () => (await spaceRows(d))[9])
+    .toMatchObject({ label: 'Projects', checked: true, key: null })
+  const tracked = await d.app.evaluateHandle(({ Menu }) =>
+    Menu.getApplicationMenu()!.getMenuItemById('space:9')!,
+  )
+  const dock = p.getByLabel('Switch to Projects', { exact: true })
+  await dock.press('Shift+ArrowLeft')
+  await expect
+    .poll(async () => (await spaceRows(d))[8])
+    .toMatchObject({ label: 'Projects', checked: true, key: rows[8].key })
+  // Tracking began before Projects moved into the ninth slot.
+  await tracked.evaluate((item) => Reflect.apply(item.click, item, [{}, null, undefined]))
+  await tracked.dispose()
+  await expect(title).toHaveText('Desk 9')
+  await expect.poll(async () => (await spaceRows(d))[9].checked).toBe(true)
+  if (fixture) {
+    const items = await nativeRows(fixture)
+    expect(items[16]).toMatchObject({ label: 'Projects', checked: false })
+    expect(items[17]).toMatchObject({ label: 'Desk 9', checked: true })
+  }
+  await menu(d, 'nextSpace')
+  await expect(title).toHaveText(personal.name)
+  await menu(d, 'previousSpace')
+  await expect(title).toHaveText('Desk 9')
+})
+
+test('Space checks follow each window and private windows never list regular Spaces', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const focused = async () => (await spaceRows(d)).filter((r) => r.checked).map((r) => r.label)
+  const focus = async (page: typeof d.page) => {
+    const target = await page.evaluate(
+      async () => (await window.arc.request('bootstrap', undefined)).windowId,
+    )
+    await focusNativeWindow(d, page)
+    // w.focus() may return before the incoming native focus event. Issue
+    // menu clicks only once Electron can route them to the new window.
+    await expect
+      .poll(() => d.app.evaluate(({ BaseWindow }) => BaseWindow.getFocusedWindow()?.id))
+      .toBe(target)
+  }
+  const openWindow = async (id: string) => {
+    const next = d.app.waitForEvent('window')
+    await menu(d, id)
+    const page = await next
+    await expect(page.locator('.command input')).toBeVisible()
+    await focus(page)
+    return page
+  }
+  await expect.poll(focused).toEqual(['Personal'])
+  const second = await openWindow('newWindow')
+  await menu(d, 'space:2')
+  await expect.poll(focused).toEqual(['Work'])
+  await focus(d.page)
+  await expect.poll(focused).toEqual(['Personal'])
+  const other = await openWindow('incognito')
+  await expect.poll(() => spaceRows(d)).toEqual([])
+  expect(await labels(d, 'Spaces')).not.toContain('Personal')
+  await focus(second)
+  await expect.poll(focused).toEqual(['Work'])
+  await focus(other)
+  await expect.poll(() => spaceRows(d)).toEqual([])
+  await focus(d.page)
+  await expect.poll(focused).toEqual(['Personal'])
+})
 
 test('File and Tabs match the visible Mac sections and follow pin, Peek and empty Space transitions', async ({
   desktop: d,
