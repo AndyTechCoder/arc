@@ -12,6 +12,7 @@ import {
   splitLayout,
   type TabIconReader,
   savedTab,
+  sidebarDetail,
   readArcTheme,
   readLocalTheme,
   windowContext,
@@ -550,8 +551,7 @@ export function readSidebar(
         reader.plan.skipped++
         continue
       }
-      const icon =
-        iconFor(entry) || iconFor(dict(unwrap(payload.tab ?? payload.list ?? payload.splitView)))
+      const icon = iconFor(entry) || iconFor(sidebarDetail(payload))
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
@@ -646,6 +646,7 @@ export function readSidebar(
           name: name || undefined,
           icon: icon || undefined,
           sourceIds: [key],
+          unread: entry.isUnread === true || undefined,
           pages: [switchDocument(payload, name)],
         })
       } else if (payload.tabGroup) {
@@ -685,6 +686,7 @@ export function readSidebar(
             name: name || undefined,
             icon: icon || undefined,
             sourceIds: [key, ...ids],
+            unread: entry.isUnread === true || undefined,
             ...splitLayout(dict(payload.splitView), ids),
           })
         else reader.plan.skipped++

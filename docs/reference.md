@@ -3262,3 +3262,9 @@ Chromium’s [extension preferences](https://chromium.googlesource.com/chromium/
 [Electron’s extension loader](https://www.electronjs.org/docs/latest/api/extensions) cannot apply those Chromium site limits. Affected packages added from the receipt therefore stay disabled from the outset. The first enable prompt names the Profile, package, version and requested permissions, including hosts supplied only by content scripts. It defaults to Keep Off. The separate store installer also checks the destination Profile’s warning list and identifies the change before allowing installation. Only IDs are needed for that check.
 
 The [switch fixture](../tests/e2e/arcSwitch.spec.ts) uses a local signed package, checks worker events across a restart and exercises both Keep Off and Turn On. The [store fixture](../tests/e2e/sheets.spec.ts) checks that the notice and action remain visible with a second warning and 50 permission rows in a 582 × 460 pt window.
+
+### 0.68.0 · Note and Easel tabs after Switch
+
+Arc 1.178.2’s `SidebarArcDocument` and `SidebarEasel` records have `timeLastActiveAt` and `customInfo` fields just as a web tab does. The [sidebar reader](../src/shared/arcFormat.ts) checks the associated value for a custom icon when the outer item has none. Activity dates participate in selection, including dates on children of a Split View. An explicit selection in the saved window still takes precedence. Document activity affects the tab, leaving the Note’s last edit date alone.
+
+The [fixture](../tests/unit/arcSwitch.test.ts) puts a Note ahead of a more recently created pin and an Easel in the second pane. It also checks unread marks and archived icons. The [browser test](../tests/e2e/arcSwitch.spec.ts) reconnects a Markdown file through the original tab and checks the icon in the sidebar again after a restart.

@@ -956,6 +956,84 @@ test('a document association needs one file, a matching Profile and an intact bl
   check(raw.arcDocument)
 })
 
+test('Switch keeps Note and Easel icons, activity and unread dots, including archived links', (t) => {
+  const { root, read } = fixture(t)
+  addDocumentFixture(root)
+  addArchivedDocuments(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const sec = base / 1000 - 978307200
+  const customInfo = (emoji_v2: string) => ({ iconType: { emoji_v2 } })
+  items.easel.data.easel.customInfo = customInfo('🎨')
+  items.easel.data.easel.timeLastActiveAt = sec + 93
+  items.easel.isUnread = true
+  items.text.data.arcDocument = {
+    _0: {
+      arcDocumentID: 'local-note',
+      customInfo: customInfo('🗒️'),
+      timeLastActiveAt: new Date(base + 102000).toISOString(),
+    },
+  }
+  items.text.createdAt = sec - 75
+  items.cloud.customInfo = customInfo('🌊')
+  items.cloud.data.arcDocument.customInfo = customInfo('🍎')
+  items.right.data.easel.timeLastActiveAt = { _0: sec + 96 }
+  items.duo.isUnread = true
+  items.duo.data.splitView.customInfo = customInfo('🌗')
+  writeFileSync(file, JSON.stringify(raw))
+  const archived = join(root, 'StorableArchiveItems.json')
+  const saved = JSON.parse(readFileSync(archived, 'utf8'))
+  for (const { sidebarItem: row } of saved.items) {
+    if (row.id === 'draft') row.data.arcDocument.customInfo = customInfo('✒️')
+    if (row.id === 'board') {
+      row.isUnread = true
+      row.data.easel.customInfo = customInfo('🧩')
+    }
+  }
+  writeFileSync(archived, JSON.stringify(saved))
+  const source = read()
+  const home = source.profiles[0]
+  const choice: SwitchChoice = {
+    ticket: source.preview.ticket,
+    profiles: [home.id],
+    categories: ['notes', 'archive'],
+    reopen: false,
+    archiveTargets: source.preview.archiveGroups.map(() => null),
+  }
+  const now = Date.now()
+  const { data } = prepareSwitch(source, choice, now)
+  validateWorkspace(data)
+  const tab = (name: string) => {
+    const row = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === name)
+    assert.ok(row?.kind === 'tab', name)
+    return row
+  }
+  const board = tab('Pinned moodboard'),
+    note = tab('Local draft'),
+    split = tab('Side by side')
+  assert.equal(board.icon, '🎨')
+  assert.equal(note.icon, '🗒️')
+  assert.equal(tab('Travel notes').icon, '🌊')
+  assert.equal(split.icon, '🌗')
+  assert.equal(board.unread, true)
+  assert.equal(split.unread, true)
+  assert.equal(board.lastActive, base + 93000)
+  assert.equal(split.lastActive, base + 96000)
+  assert.equal(note.lastActive, base + 102000)
+  assert.equal(note.receivedAt, now)
+  assert.ok(note.sleeping)
+  const child = (title: string) => data.archive.find((row) => row.tab.pages[0].title === title)?.tab
+  assert.equal(child('Travel notes')?.icon, '✒️')
+  assert.equal(child('Moodboard')?.icon, '🧩')
+  assert.equal(child('Moodboard')?.unread, true)
+  const reopened = prepareSwitch(source, { ...choice, reopen: true }, now).data
+  const current = tabById(reopened, reopened.spaces[0].activeId)!
+  assert.equal(current.name, 'Local draft')
+  assert.equal(current.sleeping, false)
+  assert.match(current.pages[0].url, /^arc:\/\/note\//)
+})
+
 test('local Notes keep their text, and reconnecting a ZIP Easel preserves nested and split links only inside the chosen Profile', (t) => {
   const { root, read } = fixture(t)
   addDocumentFixture(root)

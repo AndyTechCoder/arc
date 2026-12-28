@@ -539,6 +539,10 @@ test('the official collection picker reconnects board positions and imports a se
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addDocumentFixture(root)
+  const sidebar = join(root, 'StorableSidebar.json')
+  const saved = JSON.parse(await readFile(sidebar, 'utf8'))
+  saved.sidebar.containers[1].items.cloud.data.arcDocument.customInfo = { iconType: { emoji_v2: '🌊' } }
+  await writeFile(sidebar, JSON.stringify(saved))
   await folderPicker(d, root)
   await applicationAction(d, 'switchArc')
   await button(d, 'Choose Arc Folder…').click()
@@ -584,6 +588,9 @@ test('the official collection picker reconnects board positions and imports a se
   expect(Object.values(data.docs).find((v) => v.title === 'Local draft')).toMatchObject({
     body: 'First line\nSecond line',
   })
+  const noteIcon = () =>
+    d.page.locator('.side-row.tab').filter({ hasText: 'Travel notes' }).locator('.row-icon .item-emoji')
+  await expect(noteIcon()).toHaveText('🌊')
   await d.page.getByText('Travel notes', { exact: true }).first().click()
   const note = join(d.profile, 'Draft.md')
   await writeFile(note, '# Packing list\n- Camera')
@@ -594,6 +601,7 @@ test('the official collection picker reconnects board positions and imports a se
   await target.getByRole('button', { name: 'Import Note…' }).click()
   await expect(d.page.locator('.note-editor textarea')).toHaveValue('# Packing list\n- Camera')
   await d.restart()
+  await expect(noteIcon()).toHaveText('🌊')
   expect(Object.values((await d.snapshot()).docs).find((v) => v.title === 'Travel notes')).toMatchObject(
     { body: '# Packing list\n- Camera' },
   )

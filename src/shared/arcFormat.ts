@@ -24,6 +24,22 @@ export const string = (value: unknown) => (typeof value === 'string' ? value : '
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
 export type TabIconReader = (tab: Dict, ...ids: string[]) => string | undefined
 
+// Swift stores custom icons and activity on the associated value.
+// Older sidebars can hold those fields on the enclosing item instead.
+export function sidebarDetail(data: Dict) {
+  return dict(
+    unwrap(
+      data.tab ??
+        data.list ??
+        data.splitView ??
+        data.easel ??
+        data.arcDocument ??
+        data.sharedObject ??
+        data.welcomeToArc,
+    ),
+  )
+}
+
 // SidebarTab.MuteStatus has two cases, mute and allowAudio. Older
 // exports also used a boolean or the past tense. Keep the saved page
 // fields together when reading the older pageInfoWhenSaved record.
