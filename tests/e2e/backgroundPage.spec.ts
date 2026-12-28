@@ -1,4 +1,5 @@
 import { test, expect, fixtureArgs, type Desktop } from './browser'
+import { buildFixture } from './macFixture'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFile } from 'node:child_process'
@@ -19,6 +20,7 @@ async function backgroundFixture(d: Desktop, cpu = false) {
   if (cpu) data.profiles[0].activeSites = [d.url + 'keep']
   const executable = d.app.process().spawnfile
   await d.shutdown()
+  if (!cpu && process.platform === 'darwin') buildFixture(d)
   if (cpu) {
     const folder = join(d.profile, 'State reporter')
     await mkdir(folder)
@@ -60,6 +62,9 @@ test('leaving a tab pauses its visual updates until the tab returns', async ({ d
   expect(report.changes).toEqual(['hidden', 'visible'])
   expect(report.stopped).toBe(true)
   expect(report.refreshed).toBe(true)
+  if (process.platform === 'darwin') {
+    expect(report.sleep).toMatchObject({ changes: ['hidden', 'visible'], stopped: true, resumed: true })
+  }
 })
 
 test('sustained CPU pauses only an eligible background page and resumes its own scroll and live state', async ({

@@ -102,7 +102,10 @@ async function run() {
   await select(first)
   await until(async () => (await read()).frames > hidden.frames + 4, 'resumed animation')
   const { changes } = await read()
-  console.log('ARC-VISIBILITY ' + JSON.stringify({ changes, stopped, refreshed, shown, throttling }))
+  const sleep = process.platform === 'darwin' ? await displaySleep(read) : undefined
+  console.log(
+    'ARC-VISIBILITY ' + JSON.stringify({ changes, stopped, refreshed, shown, throttling, sleep }),
+  )
   app.quit()
 }
 app
@@ -112,6 +115,32 @@ app
     console.error(e)
     app.exit(1)
   })
+
+// Test the active, unobstructed document with Chromium's real Mac
+// occlusion detector. Hiding or minimizing its window would mask a
+// renderer that keeps painting through display sleep.
+async function displaySleep(read) {
+  const fixture = require(resolve(ARC_TEST_PROFILE, 'event_fixture.node'))
+  const start = await read()
+  let asleep, stopped
+  try {
+    if (!fixture.displaySleep(true)) throw Error('Could not simulate display sleep')
+    await until(async () => (await read()).changes.at(-1) === 'hidden', 'display sleep')
+    await pause(120)
+    asleep = await read()
+    await pause(360)
+    stopped = asleep.frames === (await read()).frames
+  } finally {
+    fixture.displaySleep(false)
+  }
+  await until(async () => (await read()).frames > asleep.frames + 4, 'display wake')
+  const awake = await read()
+  return {
+    changes: awake.changes.slice(start.changes.length),
+    stopped,
+    resumed: awake.frames > asleep.frames,
+  }
+}
 
 // Keep the actual browser clock, process ownership and lifecycle events.
 // Substitute only CPU samples to avoid burning a core for a minute in CI.
