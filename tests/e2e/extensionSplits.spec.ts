@@ -91,3 +91,102 @@ test('lastAccessed records real activation and stays still during background edi
   expect((await read(before.id!)).lastAccessed).toBeGreaterThan(before.lastAccessed!)
   expect((await read(next.id!)).lastAccessed).toBe(activated)
 })
+
+interface SplitMethods {
+  createSplit(ids: number[], cb?: (id?: number) => void): Promise<number>
+  unsplit(id: number, cb?: () => void): Promise<void>
+}
+
+test('a worker pairs tabs in strip order, retaining the selected pane and live form after separation', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(
+    d,
+    false,
+    `chrome.runtime.onMessage.addListener((message,_,reply)=>{
+    if (message.ids) chrome.tabs.createSplit(message.ids, id => reply({id,error:chrome.runtime.lastError?.message}))
+    else chrome.tabs.unsplit(message.split).then(()=>reply(true),()=>reply(false))
+    return true
+  })`,
+  )
+  await d.guest("document.querySelector('input').value='an unsent note'")
+  const [hotel] = await tabs(panel)
+  const gardens = await panel.evaluate(
+    (url) => chrome.tabs.create({ url, active: false }),
+    d.url + 'next',
+  )
+  const ids = (await tabs(panel)).map((t) => t.id)
+  expect(ids).toEqual([gardens.id, hotel.id])
+  const changes = await watch(panel)
+  const split = await panel.evaluate(
+    (ids) => chrome.runtime.sendMessage({ ids }),
+    [hotel.id, gardens.id],
+  )
+  expect(split.error).toBeUndefined()
+  expect(split.id).toBeGreaterThanOrEqual(0)
+  await expect(d.page.locator('.page-frame.visible')).toHaveCount(2)
+  await d.ready('Hotel de Russie')
+  expect((await tabs(panel, split.id)).map((t) => [t.id, t.active, t.highlighted])).toEqual([
+    [gardens.id, false, true],
+    [hotel.id, true, true],
+  ])
+  await expect.poll(changes).toHaveLength(2)
+  expect(await panel.evaluate((split) => chrome.runtime.sendMessage({ split }), split.id)).toBe(true)
+  await expect(d.page.locator('.page-frame.visible')).toHaveCount(1)
+  await d.ready('Hotel de Russie')
+  expect((await tabs(panel, -1)).map((t) => [t.id, t.active])).toEqual([
+    [gardens.id, false],
+    [hotel.id, true],
+  ])
+  expect(await d.guest("document.querySelector('input').value")).toBe('an unsent note')
+  expect(await panel.evaluate((split) => chrome.runtime.sendMessage({ split }), split.id)).toBe(false)
+  const again = await panel.evaluate((ids) => chrome.runtime.sendMessage({ ids }), ids)
+  expect(again.id).toBeGreaterThanOrEqual(0)
+  expect(again.id).not.toBe(split.id)
+  expect(await panel.evaluate((split) => chrome.runtime.sendMessage({ split }), split.id)).toBe(false)
+  expect((await tabs(panel, again.id)).map((t) => t.id)).toEqual(ids)
+})
+
+test('queued background pairs keep the current tab and reject invalid or conflicting requests without losing a page', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d)
+  const [hotel] = await tabs(panel)
+  await panel.evaluate(async (url) => {
+    await chrome.tabs.create({ url: url + 'next', active: false })
+    await chrome.tabs.create({ url: url + 'postcard', active: false })
+  }, d.url)
+  const ids = (await tabs(panel)).map((t) => t.id!)
+  const [a, b, c] = ids
+  expect(c).toBe(hotel.id)
+  const results = await panel.evaluate(async ([a, b, c]) => {
+    const api = chrome.tabs as unknown as SplitMethods
+    const requests = [[a], [b, b], [a, b, c], [c, -1], [a, c], [b, a], [b, c], [b, a]]
+    const edits = await Promise.allSettled(requests.map((ids) => api.createSplit(ids)))
+    return edits.map((r) => (r.status === 'fulfilled' ? r.value : 'rejected'))
+  }, ids)
+  expect(results).toEqual([
+    'rejected',
+    'rejected',
+    'rejected',
+    'rejected',
+    'rejected',
+    expect.any(Number),
+    'rejected',
+    'rejected',
+  ])
+  expect((await tabs(panel, +results[5])).map((t) => t.id)).toEqual([a, b])
+  expect((await tabs(panel, -1)).map((t) => [t.id, t.active])).toEqual([[c, true]])
+  await d.ready('Hotel de Russie')
+  expect(
+    await panel.evaluate(
+      (id) =>
+        new Promise((resolve) =>
+          (chrome.tabs as unknown as SplitMethods).unsplit(id, () => resolve(!chrome.runtime.lastError)),
+        ),
+      +results[5],
+    ),
+  ).toBe(true)
+  expect((await tabs(panel, -1)).map((t) => t.id)).toEqual(ids)
+  await d.ready('Hotel de Russie')
+})

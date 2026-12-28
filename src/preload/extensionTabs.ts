@@ -133,6 +133,8 @@ function install(api: {
   getZoomSettings: (id?: number) => Promise<chrome.tabs.ZoomSettings>
   setZoomSettings: (id: number | undefined, settings: chrome.tabs.ZoomSettings) => Promise<void>
   setZoom: (id: number | undefined, factor: number) => Promise<void>
+  createSplit: (ids: number[]) => Promise<number>
+  unsplit: (id: number) => Promise<void>
   duplicate: (id: number) => Promise<unknown>
   move: (ids: number | number[], options: chrome.tabs.MoveProperties) => Promise<unknown>
   moved: Signal
@@ -808,6 +810,8 @@ function install(api: {
   }
   Object.assign(tabs, {
     SPLIT_VIEW_ID_NONE: -1,
+    createSplit: method(api.createSplit),
+    unsplit: method(api.unsplit),
     detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
     getZoomSettings: read(api.getZoomSettings),
@@ -1095,6 +1099,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     detached: signal('tabs.onDetached'),
     move: (ids: number | number[], options: chrome.tabs.MoveProperties) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.move', ids, options),
+    createSplit: (ids: number[]) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.createSplit', ids),
+    unsplit: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.unsplit', id),
     duplicate: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.duplicate', id),
   }
   if (process.contextIsolated) contextBridge.executeInMainWorld({ func: install, args: [api] })

@@ -2,6 +2,7 @@ import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
 import { readArchive } from '../shared/archivePatches'
 import { recentEntries } from '../shared/extensionSessions'
+import { editExtensionSplit } from './browser/extensionSplits'
 import { applyGroup } from '../shared/extensionGroups'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
@@ -618,7 +619,11 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move, group, zoom, highlight }) => {
+  on('extensionTabState', ({ key, id, pinned, muted, move, group, zoom, highlight, split }) => {
+    if (split) {
+      if (!editExtensionSplit(split, key)) void request('cancelTabRequest', key).catch(notifyError)
+      return
+    }
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
