@@ -45,7 +45,9 @@ If Arc blocked third-party cookies, check **Review cookie settings** for that Pr
 
 If Arc saved a Secure DNS choice, check **Review Secure DNS after switching** to keep a reminder in the report. After the switch, expand **Review Secure DNS** and compare the two settings. To change it, check **Change DNS for all Profiles, including Incognito** and click the button for the setting you want. Closing the report leaves your current setting in place. Custom addresses can contain private information, so you’ll need to enter your own provider again at `arc://settings/security`.
 
-If **Membership card** appears, review its shape, color and title. Check it to use those choices on your local card. The title becomes the nickname when present. Your display name and date stay unchanged. After the switch, use **Settings → Account → Edit Name…** to enter the date printed on the old card. The design uses a local approximation of Arc’s palette. No Arc account details are needed.
+If **Membership card** appears, review its shape, color and title. Check it to use those choices on your local card. The title becomes the nickname when present. Your display name stays unchanged. The design uses a local approximation of Arc’s palette.
+
+**Date on your card** appears separately when Arc saved a local sign-up date in its preferences. This may differ from the date you joined. Check the day against your original card. Select it to print that day on your editable card, including copies you share. Leave it unchecked to keep your current date. You can also enter or change the day in **Settings → Account → Edit Name…**.
 
 For the original artwork, save your card as a PNG in Arc. In this browser, choose **Settings → Account → Edit Name… → Import PNG…**, select your file and check the preview. Click **Save** to use the image. Choose a portrait PNG up to 16 MB and 2160 × 3240 pixels. The image keeps the name, date and design shown in the file even when you change your display name. It takes precedence over the design selected in Switch. To use that editable design, choose **Use Editable Card** and then **Save**. Your source file stays where it is.
 

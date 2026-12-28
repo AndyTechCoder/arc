@@ -84,7 +84,12 @@ export const switchCategories = [
   [
     'card',
     'Membership card',
-    'Use this design and title on your local card. Your name and join date stay unchanged.',
+    'Use this design and title on your local card. Your display name stays unchanged.',
+  ],
+  [
+    'cardDate',
+    'Date on your card',
+    'Check this local sign-up date against your Arc card. It will appear on copies you share.',
   ],
   [
     'previews',
@@ -168,6 +173,7 @@ export interface SwitchPreview {
   setup: boolean
   settings: string[]
   card?: import('./cardDesign').SwitchedCard
+  cardDate?: string
   previews?: string[]
   optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]

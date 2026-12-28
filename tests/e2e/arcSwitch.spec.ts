@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { localDay, membership } from '../../src/shared/membership'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -2914,6 +2915,11 @@ test('Switch shows the saved membership cutout and title before consent and rest
     name: 'Original Name',
   })
   await writeFile(card, original)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const signup = '2023-06-12T01:07:23Z'
+  const day = localDay(new Date(signup))
+  const preferences = '<plist><dict><key>localSignupDate</key><date>' + signup + '</date></dict></plist>'
+  await writeFile(plist, preferences)
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -2925,11 +2931,20 @@ test('Switch shows the saved membership cutout and title before consent and rest
   await expect(pick).not.toBeChecked()
   await pick.click()
   await expect(dialog.locator('.switch-member')).toHaveText('Leaf · Pool · The Rambler')
+  const date = dialog.getByRole('checkbox', { name: /Date on your card/ })
+  await expect(date).not.toBeChecked()
+  const printed = membership(day).joined
+  await expect(dialog.locator('time[datetime="' + day + '"]')).toHaveText(printed)
+  await date.click()
+  await expect(date).toBeChecked()
   await d.snap(info.outputPath('switch-membership.png'))
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
   await expect(dialog.getByText('Membership card (1)', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Date on your card (1)', { exact: true })).toBeVisible()
+  await expect(dialog).not.toContainText(printed)
+  expect(await readFile(plist, 'utf8')).toBe(preferences)
   await button(d, 'Done').click()
   await expect(dialog).toHaveCount(0)
   expect(await readFile(card, 'utf8')).toBe(original)
@@ -2940,10 +2955,15 @@ test('Switch shows the saved membership cutout and title before consent and rest
   const face = page.getByRole('img', { name: /Membership Card, Arc Member, The Rambler/ })
   await expect(face).toBeVisible()
   await expect(face).not.toHaveAttribute('aria-label', /February 1, 2023/)
+  await expect(face).toHaveAttribute(
+    'aria-label',
+    'Membership Card, Arc Member, The Rambler, joined ' + printed,
+  )
   await expect(page.locator('.member-light.cutout')).toHaveCSS('width', '208px')
   const edit = page.getByRole('button', { name: 'Edit Name…' })
   await edit.click()
   await expect(page.getByLabel('Card design')).toHaveValue('Leaf')
+  await expect(page.getByLabel('Date joined')).toHaveValue(day)
   await expect(page.getByRole('button', { name: 'Pool' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Display Name', { exact: true }).fill('Mara Ito')
   await page.getByLabel('Date joined').fill('2023-02-01')

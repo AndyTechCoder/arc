@@ -35,6 +35,7 @@ import {
   type SwitchSpace,
 } from '../../shared/arcSwitch'
 import { drawCutout, cutoutColors } from '../settings/cardPatterns'
+import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
@@ -331,7 +332,18 @@ function Options({
                 label={
                   <>
                     <span>
-                      <strong>{title}</strong>
+                      <strong>
+                        {title}
+                        {id === 'cardDate' && preview.cardDate && (
+                          <>
+                            {' '}
+                            ·{' '}
+                            <time dateTime={preview.cardDate}>
+                              {membership(preview.cardDate).joined}
+                            </time>
+                          </>
+                        )}
+                      </strong>
                       <small>{body}</small>
                       {id === 'shortcuts' && preview.shortcutRemovals > 0 && (
                         <small>

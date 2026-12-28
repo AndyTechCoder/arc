@@ -3386,3 +3386,9 @@ Arc Rebuilt supports Manifest V3 actions, `event_rules` and `onPageChanged` from
 A [Foundation example](https://github.com/crabrowser/cra/pull/3019) shows a closing parenthesis cutting off the rest of a link. Percent-encoding a literal parenthesis can also change the address covered by a signature. The [copy command](../src/shared/urls.ts) uses the same cleaned URL for both formats. It wraps a Markdown destination containing either parenthesis in angle brackets as specified by [CommonMark](https://spec.commonmark.org/0.31.2/#link-destination). Existing escapes such as `%29` stay intact.
 
 [Notes](../tests/unit/noteMarkup.test.ts) and [Import](../tests/unit/transfer.test.ts) read these links, including a query with `[text](link)` in it. [The menu test](../tests/e2e/commandEditing.spec.ts) copies a page with `?n=item)&id=7&utm_source=mail` both ways and checks that both keep the second parameter.
+
+### 0.71.0 · Date on the membership card
+
+Arc 1.178.2 includes a `localSignupDate` preference. The [preference reader](../src/main/arcSwitch/preferences.ts) accepts a property list date from 2019 onward that is no later than the current time. This is a candidate for the printed date. The correspondence to the original card is unverified. A separate checkbox shows the calendar day on this Mac even when no design is available. It starts off. A saved PNG keeps its original pixels.
+
+The [tests](../tests/unit/arcSwitch.test.ts) use synthetic binary and XML preferences. They check that account data, strings, repeated keys, invalid dates and times of day stay out of the preview and that accepting the design alone leaves the local date unchanged. The [restart test](../tests/e2e/arcSwitch.spec.ts) checks the selected day in the editor and changes it.

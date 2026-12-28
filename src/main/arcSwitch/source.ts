@@ -648,10 +648,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     shortcuts: keys.labels.length,
     preferences: Object.keys(settings).length + device.labels.length,
     ...(card && { card: 1 }),
+    ...(prefs.cardDate && { cardDate: 1 }),
     previews: Object.keys(prefs.previews).length,
   }
   const defaults = switchCategories.flatMap(([k]) =>
     k === 'card' ||
+    k === 'cardDate' ||
     k === 'previews' ||
     k === 'pulls' ||
     k === 'littlePages' ||
@@ -718,6 +720,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     ...readBlockLists(files),
     dnsReview: dnsReview(localState),
     ...(card && { card }),
+    ...(prefs.cardDate && { cardDate: prefs.cardDate }),
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,

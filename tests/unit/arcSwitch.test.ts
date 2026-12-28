@@ -26,6 +26,7 @@ import {
   reconnectLocalFile,
 } from '../../src/shared/documentLinks'
 import { readCollection } from '../../src/shared/easelArchive'
+import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
 import { decodePreferences, dnsReview, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
@@ -3361,6 +3362,70 @@ test('Switch resolves bookmark-manager pins, panes and archived folders only ins
     }
     assert.deepEqual(hash(), before)
   }
+})
+
+test('Switch previews only a local calendar day and applies it independently of the card and preferences', (t) => {
+  const { root, read, hash } = fixture(t)
+  const date = '2023-06-12T01:07:23Z'
+  const day = localDay(new Date(date))
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const xml = (value: string) =>
+    Buffer.from(
+      '<plist><dict><key>localSignupDate</key>' +
+        value +
+        '<key>lastUserAuthenticationDate</key><date>2024-07-14T01:07:23Z</date>' +
+        '<key>account</key><dict><key>localSignupDate</key><date>2020-03-20T13:02:11Z</date></dict>' +
+        '</dict></plist>',
+    )
+  const binary = Buffer.from(
+    'YnBsaXN0MDDRAQJfEA9sb2NhbFNpZ251cERhdGUzQcUbU6WAAAAICx0AAAAAAAABAQAAAAAAAAADAAAAAAAAAAAAAAAAAAAAJg==',
+    'base64',
+  )
+  assert.equal(decodePreferences(binary).cardDate, day)
+  for (const value of [
+    '<string>' + date + '</string>',
+    '<real>711119243</real>',
+    '<date>2022-02-31T12:00:00Z</date>',
+    '<date>2024-05-01T12:00:00Z</date>',
+    '<date>1970-01-01T00:00:00Z</date>',
+    '<dict><key>date</key><date>' + date + '</date></dict>',
+  ])
+    assert.equal(decodePreferences(xml(value), Date.parse('2023-12-01')).cardDate, undefined)
+  assert.throws(
+    () =>
+      decodePreferences(
+        xml('<date>' + date + '</date><key>localSignupDate</key><date>' + date + '</date>'),
+      ),
+    /valid Arc preferences/,
+  )
+  writeFileSync(plist, xml('<date>' + date + '</date>'))
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.preview.card, undefined)
+  assert.equal(plan.preview.cardDate, day)
+  assert.equal(plan.preview.counts.cardDate, 1)
+  assert.equal(plan.preview.defaults.includes('cardDate'), false)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /01:07:23|2020-03-20|2024-07-14|Authentication/)
+  const stage = (on: boolean) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: on ? ['cardDate'] : ['preferences', 'card'],
+      reopen: false,
+    })
+  const original = createWorkspace()
+  original.settings.memberSince = '2021-08-03'
+  const off = stage(false)
+  assert.equal(combine(original, off).settings.memberSince, '2021-08-03')
+  assert.equal(off.report.counts.cardDate, undefined)
+  const on = stage(true)
+  const applied = combine(original, on)
+  assert.equal(applied.settings.memberSince, day)
+  assert.equal(applied.settings.memberDesign, undefined)
+  assert.equal(on.report.counts.cardDate, 1)
+  assert.equal(on.report.counts.preferences, undefined)
+  assert.ok(!JSON.stringify(on.report).includes(day))
+  assert.deepEqual(hash(), before)
 })
 
 test('Switch previews card art separately and accepts only known settings without any account identity', (t) => {
