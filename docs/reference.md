@@ -2786,3 +2786,25 @@ I measured the horizontal edges in the clear lower band of the card. From frames
 [Chrome's offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen) provides a hidden document to a Manifest V3 worker. [The test](../tests/e2e/extensionOffscreen.spec.ts) loads a packaged HTML file, asks its parser to read a local title, checks the worker’s context list, then disables and re-enables the extension. Electron 45.8.2 supplies the document itself. A separate extension with only the tabs permission has no such API.
 
 [Permission explanations](../src/shared/extensionCompatibility.ts) cover these documents, wake requests and system information. Installation, Switch, Details and updates use the same labels. Runtime requests now also use the labels and include the last site or fail closed. Previously the runtime sheet truncated the list at 1,400 characters.
+
+### 0.59.0 · Reading List in Switch
+
+Arc 1.178.2 includes the Chromium Reading List resources, with strings for Unread, Pages you've read, Add current tab and both status actions. I checked the [store keys](https://github.com/chromium/chromium/blob/156.0.8078.159/components/sync/model/blocking_data_type_store_impl.cc), [local record format](https://github.com/chromium/chromium/blob/156.0.8078.159/components/reading_list/core/proto/reading_list.proto) and [merge rules](https://github.com/chromium/chromium/blob/156.0.8078.159/components/reading_list/core/reading_list_entry.cc) against the Chromium source. A title edit and a change to the read state can come from different copies of the same article. Switch compares their original microsecond timestamps before converting to the millisecond dates used by the browser.
+
+For an independent check, I created a disposable Chrome for Testing 159 Profile and used an extension with `readingList` permission to add three invented URLs, edit titles and read states and remove one entry. After quitting Chrome, the two surviving entries recovered by Switch matched Chrome's final query on all five public fields. The automated tests also cover an account tombstone next to a live local copy, independent edits in different Profiles, unread versus unseen status, a truncated record and interrupted recovery. This checks compatibility with local Chromium data. It does not establish that every Arc installation contains a reading list.
+
+### 0.59.0 · Working with saved pages
+
+The **Reading List** and **Add to Reading List** commands and the button on the Switch receipt are entry points in this build. I could verify the bundled labels and Chromium's panel behavior. I could not verify an Arc menu shortcut for this panel. It uses the same resizable area as extension panels and closes on a change of Profile.
+
+I compared the empty and populated panels with a 360 × 640 Chrome for Testing window in light and dark modes. The card starts 8 px from the edge and uses a 12 px radius. Compact headings are 36 px high and rows are 48 px, with a 40 px icon area. The unread group opens initially and the read group starts collapsed. Chromium's [page handler](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/webui/side_panel/reading_list/reading_list_page_handler.cc) orders both groups by update time. The footer offers **Mark current tab as read** for an unread page. Adding a previously read page puts it back into Unread. Only an explicit status change updates the read date.
+
+The panel fetches at most 80 entries per request. Its keyboard test jumps to the end of 203 items, returns to the start, then checks that the next Profile has a separate empty list. A second test goes through Switch and relaunch with different titles for the same URL in two Profiles.
+
+### 0.59.0 · Reading List extensions
+
+The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/reading_list/reading_list_api.cc) returns results in URL order. I recorded separate events for adding an initially read page and changing its status. A combined change to title and status also produces two updates. A title-only edit leaves the public last update time unchanged. The page and worker tests check all five public fields, fragment sensitivity, duplicate rejection and the order of the three event types. They also compare a URL under the same extension ID in two Profiles, then check revocation and package replacement. The test extension only receives access after the appropriate switches in Details have been enabled.
+
+### 0.59.0 · Long Reading Lists
+
+Opening the panel records the highest article ID already present in that Profile. This lets the next lookup distinguish new entries even after restarting the browser, deleting a page and adding the same URL again. SQLite indexes the read state and last update time. With 30,000 synthetic articles on the local Linux test machine, the first 80-row lookup including the seen update took 4.3 ms, down from about 504 ms when every unseen entry had to be rewritten. These timings cover database work only. A complete extension query still reads the full list and is bounded by the Profile’s article and text limits.

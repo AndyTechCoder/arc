@@ -4,38 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { BinaryWriter, WireType } from '@bufbuild/protobuf/wire'
 import { compress } from 'snappyjs'
+import { u32, u64, put, blob, crc, log } from './levelLog'
 
-const u32 = (n: number) => {
-  const bytes = Buffer.alloc(4)
-  bytes.writeUInt32LE(n)
-  return bytes
-}
-const u64 = (n: number) => {
-  const bytes = Buffer.alloc(8)
-  bytes.writeBigUInt64LE(BigInt(n))
-  return bytes
-}
-const put = (value: number) => Buffer.from(new BinaryWriter().uint32(value).finish())
-const blob = (data: Uint8Array) => Buffer.concat([put(data.length), data])
-function crc(data: Buffer) {
-  let n = -1
-  for (const byte of data) {
-    n ^= byte
-    for (let i = 0; i < 8; i++) n = (n >>> 1) ^ (n & 1 ? 0x82f63b78 : 0)
-  }
-  return u32((((~n << 17) | (~n >>> 15)) + 0xa282ead8) >>> 0)
-}
-function log(record: Buffer) {
-  const blocks: Buffer[] = []
-  for (let offset = 0; offset < record.length; offset += 32761) {
-    const slice = record.subarray(offset, offset + 32761)
-    const last = offset + slice.length === record.length
-    const type = offset ? (last ? 4 : 3) : last ? 1 : 2
-    const part = Buffer.concat([Buffer.of(type), slice])
-    blocks.push(crc(part), Buffer.of(slice.length, slice.length >> 8), part)
-  }
-  return Buffer.concat(blocks)
-}
 const key = (id: string, collection = 'boosts') =>
   Buffer.from(
     '\x85remote_document\x00\x01\xbe' + collection + '\x00\x01\xbe' + id + '\x00\x01\x80',

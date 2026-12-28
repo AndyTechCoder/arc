@@ -200,6 +200,8 @@ const providers: Record<keyof typeof documentURLs, string> = {
 const hideOthers = action('hideOthers', 'Hide Other Windows', 'Mod+Alt+H')
 export const commandBarActions = [
   ...COMMANDS,
+  action('readingList', 'Reading List', undefined, 'show open reading list saved pages read later'),
+  action('saveReading', 'Add to Reading List', undefined, 'save current tab for later'),
   hideOthers,
   action('privacy', 'Privacy Policy'),
   ...Object.entries(providers).map(([name, aliases]) =>

@@ -1,4 +1,10 @@
-import type { SwitchProfile, SwitchProgress, SwitchPreview, SwitchCounts } from '../../shared/arcSwitch'
+import type {
+  SwitchProfile,
+  SwitchProgress,
+  SwitchPreview,
+  SwitchCounts,
+  SwitchCategory,
+} from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
 import { dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
 import {
@@ -33,6 +39,7 @@ import { calendarPins } from './calendars'
 import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
+import { readingLists } from './readingList'
 import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons, assignItemIcons } from './itemIcons'
@@ -324,6 +331,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const archived = indexArchivedDocuments(archive, order)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
+  const articles = readingLists(files)
   const found = [...groups].map(([directory, spaces]) => {
     const id = ids.get(directory)!
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
@@ -391,6 +399,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const documents = documentLinks(files, spaces, id, directory, archived)
     const cachedIcons = assignItemIcons(spaces, sidebarIcon)
     const bookmarks = profileBookmarks(files, directory)
+    const readingList = articles(directory)
     const urls = new Set<string>()
     pagesOf(spaces[0].favorites, urls)
     for (const space of spaces) {
@@ -428,18 +437,30 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (bookmarks) pagesOf(bookmarks.pinned, urls)
     // Temporary pages are optional even when the regular sidebar and
     // history are selected. Count their icons with them, like Archive rows.
-    const wanted = panels.length ? new Set([...urls, ...panels.map((p) => p.url)]) : urls
+    const articleURLs = new Set(readingList.map((item) => item.url))
+    const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
     const tables = profileTables(files, directory, id, wanted, history?.hasPage, downloadHints)
     includeDefaultSearch(tables.searches, profile.defaultSearch, tables.hasSearchList)
-    const optionalIcons = { bookmarks: 0, history: 0, both: 0 }
+    // One cached URL may belong to any combination of the optional
+    // categories. Send counts by combination to the review, never the URLs.
+    const iconGroups = new Map<string, { sources: SwitchCategory[]; count: number }>()
     for (const address of tables.icons.keys()) {
-      if (panels.length && !urls.has(address) && !history?.hasPage(address)) continue
+      if (pinned.has(address)) {
+        cachedIcons.add(address)
+        continue
+      }
+      const sources: SwitchCategory[] = []
+      if (urls.has(address)) sources.push('bookmarks')
+      if (articleURLs.has(address)) sources.push('readingList')
+      if (history?.hasPage(address)) sources.push('history')
+      if (!sources.length) continue
       cachedIcons.add(address)
-      if (pinned.has(address)) continue
-      if (urls.has(address) && history?.hasPage(address)) optionalIcons.both++
-      else if (urls.has(address)) optionalIcons.bookmarks++
-      else optionalIcons.history++
+      const key = sources.join()
+      const group = iconGroups.get(key)
+      if (group) group.count++
+      else iconGroups.set(key, { sources, count: 1 })
     }
+    const optionalIcons = [...iconGroups.values()]
     const ranking = commands?.sources.find((s) => s.name === directory)
     const choices = ranking?.choices ?? []
     const actions = ranking?.actions ?? []
@@ -487,6 +508,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         notes: documents.notes.size,
         profile: profile.count + Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
         bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
+        ...(readingList.length && { readingList: readingList.length }),
         commands: choices.length,
         actionUsage: actions.length,
         switches: switches.size,
@@ -513,6 +535,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       name,
       spaces,
       bookmarks,
+      readingList,
       documents,
       summary,
       choices,

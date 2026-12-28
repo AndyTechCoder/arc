@@ -25,6 +25,7 @@ import { failedCertificate } from './failedCertificate'
 import { groupLayoutChanged } from './extensionGroupIndex'
 import { extensionMembershipChanged, extensionSelectionChanged } from './extensionTabs'
 import { manageBookmarks } from './bookmarkManager'
+import { bookmarkPNG } from '../shared/bookmarks'
 import { cancelHistoryImport, chooseHistory, importHistory, stopHistoryWrites } from './historyImport'
 import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
@@ -152,6 +153,15 @@ type Handlers = {
     ctx: WindowContext,
     args: Requests[K][0],
   ) => Requests[K][1] | Promise<Requests[K][1]>
+}
+
+function activeReadingProfile(ctx: WindowContext, profileId: string) {
+  return (
+    !ctx.window.isDestroyed() &&
+    (ctx.options.mode === 'browser' || ctx.options.mode === 'blank') &&
+    ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId === profileId &&
+    ctx.shared.data.profiles.some((p) => p.id === profileId)
+  )
 }
 
 // A hint carries only an AppKit change count. No automatic clipboard
@@ -600,6 +610,30 @@ export function serveIPC(
     commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     bookmarks: manageBookmarks,
+    readingList: (ctx, { profileId, op }) => {
+      if (!activeReadingProfile(ctx, profileId))
+        throw Error('Return to this Profile to use its Reading List.')
+      const library = ctx.library
+      const model = library.readingList
+      model.changed ??= (owner, revision) => {
+        for (const window of windows.values()) {
+          if (window.library === library && activeReadingProfile(window, owner))
+            send(window, 'readingListChanged', { profileId: owner, revision })
+        }
+      }
+      const result = model.panel(profileId, op)
+      if (typeof result !== 'string') {
+        const missing = result.entries.filter((item) => !item.icon).map((item) => item.url)
+        if (missing.length) {
+          const saved = library.historyIcons(profileId, missing)
+          for (const row of result.entries) {
+            const icon = saved.get(row.url)
+            if (!row.icon && bookmarkPNG(icon)) row.icon = icon
+          }
+        }
+      }
+      return result
+    },
     visits: (ctx, query) => ctx.library.visits.list(query),
     forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
     history: (ctx, { profileId, query, limit, offset, ranked }) =>

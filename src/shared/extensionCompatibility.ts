@@ -14,6 +14,7 @@ export function permissionLabel(permission: string) {
     return 'management · See installed extensions in this Profile, including disabled ones'
   if (permission === 'notifications') return 'notifications · Show desktop notifications'
   if (permission === 'offscreen') return 'offscreen · Run a hidden extension page in the background'
+  if (permission === 'readingList') return 'readingList · Read and change entries in the Reading List'
   if (permission === 'power') return 'power · Keep your computer or display awake'
   if (permission === 'system.display')
     return 'system.display · See connected displays and their arrangement'

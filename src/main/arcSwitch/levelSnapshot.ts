@@ -1,4 +1,4 @@
-// Read the live files of a stopped Arc cache. Opening the directory with
+// Read the live files of a stopped Arc data store. Opening the directory with
 // LevelDB would acquire LOCK, replay writes and possibly compact the source.
 // See google/leveldb doc/{log,table}_format.md and db/version_edit.cc.
 import { lstatSync, readdirSync, type Stats } from 'node:fs'
@@ -7,7 +7,7 @@ import { MB, sameFile, SourceFolder, SwitchError } from './files'
 
 function requireValid(value: unknown): asserts value {
   if (!value)
-    throw new SwitchError('The local Boost cache is incomplete or changed. Quit Arc and try again.')
+    throw new SwitchError('The local database is incomplete or changed. Quit Arc and try again.')
 }
 
 class Cursor {
@@ -32,7 +32,7 @@ class Cursor {
         return n
       }
     }
-    throw new SwitchError('Unsupported Boost cache format.')
+    throw new SwitchError('Unsupported database format.')
   }
   slice() {
     return this.take(this.number())
@@ -108,7 +108,7 @@ function manifest(file: Buffer) {
         c.slice() // first and last internal keys
         c.slice()
       } else if (field === 9) previous = c.number()
-      else throw new SwitchError('Unsupported Boost cache manifest.')
+      else throw new SwitchError('Unsupported database manifest.')
     }
   }
   requireValid(log !== undefined)
@@ -201,7 +201,11 @@ function table(file: Buffer, accept: Accept, budget: ReadBudget) {
 
 // Keep only the newest version of matching keys. A later tombstone wins
 // over every old value, regardless of which table the manifest lists first.
-export function liveValues(folder: SourceFolder, identify: (key: Buffer) => string | undefined) {
+export function liveValues(
+  folder: SourceFolder,
+  identify: (key: Buffer) => string | undefined,
+  maxKeys = 5000,
+) {
   const stamps = new Map<string, Stats>([[folder.root, lstatSync(folder.root)]])
   let remaining = 128 * MB
   const read = (file: string, limit = 64 * MB) => {
@@ -219,6 +223,7 @@ export function liveValues(folder: SourceFolder, identify: (key: Buffer) => stri
   const names = new Set(readdirSync(folder.root))
   const active = new Map<string, { sequence: bigint; value?: Buffer }>()
   let retained = 0,
+    retainedKeys = 0,
     events = 0
   const accept: Accept = (key, sequence, value) => {
     requireValid(++events <= 1_000_000 && sequence < 1n << 56n)
@@ -230,11 +235,17 @@ export function liveValues(folder: SourceFolder, identify: (key: Buffer) => stri
         requireValid(seen.value ? value && seen.value.equals(value) : !value)
       return
     }
+    // A deletion still retains its key until all older tables have been
+    // checked. Bound that memory separately from the live value budget.
+    if (!seen) {
+      retainedKeys += Buffer.byteLength(id)
+      requireValid(retainedKeys <= 24 * MB)
+    }
     retained += (value?.length ?? 0) - (seen?.value?.length ?? 0)
     requireValid(retained <= 24 * MB && (!value || value.length <= 2 * MB))
     // Detach from the rest of the table or log as soon as possible.
     active.set(id, { sequence, value: value && Buffer.from(value) })
-    requireValid(active.size <= 5000)
+    requireValid(active.size <= maxKeys)
   }
   const budget = { left: 192 * MB, keyBytes: 128 * MB }
   for (const [id, size] of tables) {

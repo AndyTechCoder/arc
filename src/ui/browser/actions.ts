@@ -1,3 +1,4 @@
+import { saveArticle, showArticles } from './articles'
 import { visualBoost } from './boost'
 import { editableBoost, activeBoost, originalBoostEdits } from '../../shared/boost'
 import { selectedPages } from '../../shared/sidebarSelection'
@@ -1068,6 +1069,12 @@ export function execute(binding: string) {
       break
     case 'addExtension':
       openURL('https://chromewebstore.google.com/')
+      break
+    case 'readingList':
+      showArticles()
+      break
+    case 'saveReading':
+      void saveArticle()
       break
     case 'switchArc':
       if (state.options.mode === 'browser') present({ kind: 'switchArc' })

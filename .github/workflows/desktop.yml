@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Save Image As with the Mac chooser and measure Peek and Command Bar motion
+      - name: Verify Reading List migration and ownership and capture temporary controls on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test savePage.spec.ts pageMenu.spec.ts peek.spec.ts extensionOffscreen.spec.ts commandPaint.spec.ts -g 'Mac Save Image As sheet|Mac Save Page As sheet|Save Image As and Save Link As|Command Bar softens a striped page|a swipe on the area beside Peek|Peek follows the measured springs|hidden extension document|grant hidden document access' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts readingList.spec.ts extensionReadingList.spec.ts extensionBookmarks.spec.ts extensionPanel.spec.ts pulls.spec.ts media.spec.ts sidebarScroll.spec.ts favicon.spec.ts historySwipe.spec.ts -g 'Reading List|bookmark read and edit switches|the extension action opens a real panel|Live Folder menu shows|floating window controls travel|full-screen video keeps advancing|broken and oversized icons|late first wheel' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

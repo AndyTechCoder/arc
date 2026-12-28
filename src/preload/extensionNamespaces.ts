@@ -18,6 +18,11 @@ function reserve() {
     Object.assign(api, { fontSettings: {} })
   if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
     Object.assign(api, { contentSettings: {} })
+  if (
+    !Reflect.has(api, 'readingList') &&
+    (manifest.permissions as readonly string[] | undefined)?.includes('readingList')
+  )
+    Object.assign(api, { readingList: {} })
   if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
     Object.assign(api, { bookmarks: {} })
   if (!api.sessions && manifest.permissions?.includes('sessions')) Object.assign(api, { sessions: {} })

@@ -37,6 +37,7 @@ import {
   pixel,
 } from '../arcSwitch'
 import { boostFolder } from '../arcBoostCache'
+import { addReadingLists } from '../arcReadingList'
 import { base, chromiumTime, garden } from '../chromiumHistory'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
@@ -4126,4 +4127,63 @@ test('Little Arc site review restores the chosen Profile for an external link af
   await pick(d, indicator, ['Studio'], false, 'left')
   await expect(indicator).toHaveText('Studio')
   await d.ready('Italian Gardens')
+})
+
+test('Reading List opens in the chosen Switch Profile with its original titles and read state after restart', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(75_000)
+  const root = join(d.profile, 'Saved pages in Arc')
+  writeArcFolder(root)
+  addReadingLists(root)
+  const path = join(root, 'User Data/Default/Sync Data/LevelDB')
+  const files = await import('node:fs/promises')
+  const bytes = async () =>
+    Promise.all(
+      (await files.readdir(path)).sort().map(async (f) =>
+        createHash('sha256')
+          .update(await readFile(join(path, f)))
+          .digest('hex'),
+      ),
+    )
+  const before = await bytes()
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const receipt = modal(d)
+  const check = receipt.getByRole('checkbox', { name: /Reading List/ })
+  await expect(check).toBeChecked()
+  await check.uncheck()
+  await button(d, 'Back').click()
+  await button(d, 'Continue').click()
+  await expect(check).not.toBeChecked()
+  await check.check()
+  await button(d, 'Start Switch').click()
+  await expect(receipt.getByText('Your Spaces are ready')).toBeVisible()
+  await receipt.getByLabel('Destination Profile').selectOption({ label: 'Home · Default' })
+  await receipt.getByRole('button', { name: /Open Reading List/ }).click()
+  await expect(receipt).toHaveCount(0)
+  const list = () => d.page.locator('.reading-panel')
+  await expect(list().getByText('Sketches')).toBeVisible()
+  await list().getByRole('button', { name: "Expand Pages you've read" }).click()
+  await expect(list().getByText('Haru · 春')).toBeVisible()
+  await expect(list().getByText('Work copy')).toHaveCount(0)
+  await d.snap(info.outputPath('switch-reading-list.png'))
+  await d.restart()
+  await d.page.keyboard.press(mod + '+t')
+  await d.page.locator('.command input').fill('Reading List')
+  await d.page.locator('.result').filter({ hasText: 'Reading List' }).first().click()
+  await expect(list().getByText('Sketches')).toBeVisible()
+  await list().getByRole('button', { name: "Expand Pages you've read" }).click()
+  await expect(list().getByText('Haru · 春')).toBeVisible()
+  await d.page.evaluate(() => window.arc.request('command', { id: 'space:2' }))
+  await expect(list()).toHaveCount(0)
+  await d.page.keyboard.press(mod + '+t')
+  await d.page.locator('.command input').fill('Reading List')
+  await d.page.locator('.result').filter({ hasText: 'Reading List' }).first().click()
+  await expect(list().getByText('Work copy')).toBeVisible()
+  await expect(list().getByText('Sketches')).toHaveCount(0)
+  expect(await bytes()).toEqual(before)
 })

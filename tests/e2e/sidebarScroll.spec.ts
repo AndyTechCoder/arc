@@ -745,6 +745,9 @@ test('the floating window controls travel with the sidebar and light up as a gro
   await command(d, 'reveal')
   const lights = p.locator('.window-header .lights button')
   await expect(lights).toHaveCount(3)
+  // After three seconds a keyboard reveal retreats unless the pointer
+  // has entered it. Hold it in a neutral spot while capturing the window.
+  await p.locator('.sidebar').hover({ position: { x: 90, y: 24 } })
   await d.snap(info.outputPath('window-buttons-floating.png'))
   const buttons = () =>
     lights.evaluateAll((list) =>

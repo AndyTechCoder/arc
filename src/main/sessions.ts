@@ -8,6 +8,7 @@ import { isDeviceType } from '../shared/devices'
 import { storeUpdates } from './extensionSchedule'
 import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionBookmarks } from './extensionBookmarks'
+import { extensionReadingList } from './extensionReadingList'
 import { contentControls, extensionBlock } from './extensionLimits'
 import { extensionFonts } from './extensionFonts'
 import { extensionNotifications } from './extensionNotifications'
@@ -326,7 +327,36 @@ export async function extensions(
   ) {
     const access = extensionBookmarks(ses)
     if (!id || !access) throw Error('Choose an extension.')
-    access.change(id, op === 'revokeBookmarks' ? 'off' : op === 'grantBookmarkEdits' ? 'write' : 'read')
+    access.change(
+      id,
+      op === 'revokeBookmarks'
+        ? 'off'
+        : op === 'grantBookmarkEdits'
+          ? 'write'
+          : op === 'revokeBookmarkEdits'
+            ? 'limit'
+            : 'read',
+    )
+    broadcast(ctx.shared, 'extensionsChanged', profileId)
+  }
+  if (
+    op === 'grantReadingList' ||
+    op === 'revokeReadingList' ||
+    op === 'grantReadingEdits' ||
+    op === 'revokeReadingEdits'
+  ) {
+    const access = extensionReadingList(ses)
+    if (!id || !access) throw Error('Choose an extension.')
+    access.change(
+      id,
+      op === 'revokeReadingList'
+        ? 'off'
+        : op === 'grantReadingEdits'
+          ? 'write'
+          : op === 'revokeReadingEdits'
+            ? 'limit'
+            : 'read',
+    )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   if (
@@ -450,6 +480,7 @@ export async function extensions(
       extensionHistory(ses)?.change(id, false, 'topSites')
       extensionHistory(ses)?.change(id, false, 'sessions')
       extensionBookmarks(ses)?.change(id, 'off')
+      extensionReadingList(ses)?.change(id, 'off')
       forgetKeyword(ses, id)
       extensionRemoved(ses, id)
       if (wasInstalled) managementChange(ses, 'onUninstalled', id)
@@ -493,6 +524,8 @@ export async function extensions(
         const fontSettingCount = declaredFonts ? extensionFonts(ses)?.read(ext) : undefined
         const declaredRules = ext.permissions?.includes('contentSettings')
         const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
+        const declaredReading = ext.permissions?.includes('readingList')
+        const readingGrant = declaredReading ? extensionReadingList(ses)?.read(ext) : undefined
         const declaredBookmarks = ext.permissions?.includes('bookmarks')
         const bookmarkGrant = declaredBookmarks ? extensionBookmarks(ses)?.read(ext) : undefined
         const historyAccess = ext.permissions?.includes('history')
@@ -517,6 +550,8 @@ export async function extensions(
           fontSettingCount,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
+          readingListAccess: declaredReading ? !!readingGrant : undefined,
+          readingListEdit: declaredReading ? !!readingGrant?.edit : undefined,
           bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,
           bookmarksEdit: declaredBookmarks ? !!bookmarkGrant?.edit : undefined,
           updates: unpacked ? undefined : updates.status(ext.id),

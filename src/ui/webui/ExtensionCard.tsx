@@ -386,6 +386,42 @@ export function ExtensionDetails(props: ExtensionControls) {
           </p>
         </div>
       )}
+      {item.readingListAccess !== undefined && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow access to Reading List"
+            value={item.readingListAccess}
+            disabled={props.busy || (!!item.disabled && !item.readingListAccess)}
+            toggle={() =>
+              run(item.readingListAccess ? 'revokeReadingList' : 'grantReadingList', item.id)
+            }
+          >
+            Allow access to Reading List
+          </ExtensionSwitch>
+          <p>
+            Read saved titles, addresses, read status and dates in this Profile, including entries copied
+            from Arc.
+          </p>
+        </div>
+      )}
+      {item.readingListAccess && (
+        <div className="ex-detail-section">
+          <ExtensionSwitch
+            label="Allow changes to Reading List"
+            value={!!item.readingListEdit}
+            disabled={props.busy || !!item.disabled}
+            toggle={() =>
+              run(item.readingListEdit ? 'revokeReadingEdits' : 'grantReadingEdits', item.id)
+            }
+          >
+            Allow changes to Reading List
+          </ExtensionSwitch>
+          <p>
+            This extension can add, edit and permanently delete saved pages in this Profile without
+            asking each time.
+          </p>
+        </div>
+      )}
       {item.sessionsAccess !== undefined && (
         <div className="ex-detail-section">
           <ExtensionSwitch

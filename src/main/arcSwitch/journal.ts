@@ -125,7 +125,18 @@ export class SwitchTransaction {
       }
       if (kept) report.skipped.push('Existing Little Arc Profile choices kept · ' + kept)
     }
+    const articles = bundle.readingList
+    const total = [...articles.values()].reduce((sum, list) => sum + list.length, 0)
+    if (
+      total !== (report.counts.readingList ?? 0) ||
+      [...articles.keys()].some((id) => !this.marker.profiles.includes(id))
+    )
+      throw new SwitchError('The Reading List copy was incomplete. The import has been rolled back.')
     for (const profile of report.profiles) {
+      const rows = articles.get(profile.id)
+      if ((rows?.length ?? 0) !== (profile.counts.readingList ?? 0))
+        throw new SwitchError('The Reading List copy was incomplete. The import has been rolled back.')
+      if (rows) library.readingList.import(profile.id, rows)
       const collection = bundle.bookmarks.get(profile.id)
       if (collection || profile.counts.bookmarks) {
         if (!collection || !this.marker.profiles.includes(profile.id))
