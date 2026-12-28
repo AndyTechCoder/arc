@@ -1402,6 +1402,69 @@ test('window content maps, split focus and unique per-window bindings survive wi
   assert.equal(readLayout(raw).id, 'back')
 })
 
+test('Switch restores the visible pane of a shared Favorite before background selections', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  const {
+    items,
+    spaceIDs: [first, work, reading],
+  } = raw.sidebar.containers[1]
+  items.apps.childrenIds = ['duo']
+  items.inner.childrenIds = ['favorite']
+  writeFileSync(path, JSON.stringify(raw))
+  const visible = {
+    id: 'front',
+    focusedSpaceID: reading,
+    lastActiveTabsPerSpace: [first, 'right', reading, 'right'],
+    contents: {
+      splitViewState: { windowContentIDs: ['a', 'b'], focusedContentID: 'a' },
+      windowContentSidebarItemMap: { keysToValues: ['a', 'left', 'b', 'right'] },
+    },
+  }
+  const background = { id: 'back', focusedSpaceID: first, focusedItemID: 'right' }
+  function load(windows: object[]) {
+    writeFileSync(
+      join(root, 'StorableWindows.json'),
+      JSON.stringify({ focusedWindowID: 'front', windows }),
+    )
+    const source = read()
+    const { data, windows: frames } = prepareSwitch(source, {
+      ticket: source.preview.ticket,
+      profiles: source.profiles.map((p) => p.id),
+      categories: ['layout'],
+      reopen: true,
+      otherWindows: true,
+    })
+    validateWorkspace(data)
+    const favorite = tabById(
+      data,
+      data.profiles.find((p) => p.id === data.spaces[0].profileId)!.favorites[0],
+    )!
+    assert.equal(favorite.pages.length, 2)
+    return { data, frames, favorite }
+  }
+  for (const windows of [[background, visible], [visible], [visible, background]]) {
+    const { data, frames, favorite } = load(windows)
+    assert.equal(data.lastSpaceId, data.spaces[2].id)
+    assert.equal(frames[0].selection[data.spaces[0].id], favorite.id)
+    assert.equal(frames[0].selection[data.spaces[2].id], favorite.id)
+    assert.equal(favorite.activePage, favorite.pages[0].id)
+  }
+  // With the front window on a different Profile, the other visible
+  // window takes precedence over that front window's hidden Spaces.
+  const second = load([
+    {
+      id: 'front',
+      focusedSpaceID: work,
+      focusedItemID: 'task',
+      lastActiveTabsPerSpace: [reading, 'left'],
+    },
+    background,
+  ])
+  assert.equal(second.favorite.activePage, second.favorite.pages[1].id)
+})
+
 test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
   const { root, read } = fixture(t)
   multipleLayouts(root)

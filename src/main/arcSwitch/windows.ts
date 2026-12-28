@@ -41,7 +41,9 @@ export function restoreLayouts(
   todayGroups: Map<string, ID>,
 ) {
   const windows: SwitchWindow[] = []
-  const focusedPanes = new Set<ID>()
+  // A split Favorite has one live set of pages, even if several Spaces
+  // remember it. Rank visible Spaces front to back before hidden ones.
+  const panePriority = new Map<ID, number>()
   const eligible = new Map(data.spaces.map((s) => [s.id, new Set(tabsIn(data, s))]))
   for (const [index, frame] of frames.entries()) {
     const space = index
@@ -107,9 +109,10 @@ export function restoreLayouts(
         const tab = active && tabById(data, active)
         if (tab) {
           tab.sleeping = false
-          if (target?.page && !focusedPanes.has(tab.id)) {
+          const priority = s === space ? index : frames.length + index
+          if (target?.page && priority < (panePriority.get(tab.id) ?? Infinity)) {
             tab.activePage = target.page
-            focusedPanes.add(tab.id)
+            panePriority.set(tab.id, priority)
           }
         }
       }
