@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { BrowserWindow, nativeTheme, screen, type BaseWindow } from 'electron'
 import { join } from 'node:path'
 import { buildVersion } from './updates'
@@ -69,7 +70,7 @@ export function showAbout(owner: BaseWindow, icon: number, visit: Visit) {
   web.on('will-navigate', (event) => event.preventDefault())
   web.on('before-input-event', (event, key) => {
     if (key.type !== 'keyDown' || key.isComposing) return
-    if (key.key === 'Escape' || (key.code === 'KeyW' && (mac ? key.meta : key.control))) {
+    if (key.key === 'Escape' || (shortcutCode(key) === 'KeyW' && (mac ? key.meta : key.control))) {
       event.preventDefault()
       created.close()
     }

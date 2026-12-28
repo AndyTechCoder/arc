@@ -1,3 +1,4 @@
+import { shortcutCode } from '../../shared/shortcutCode'
 import { saveArticle, showArticles } from './articles'
 import { visualBoost } from './boost'
 import { editableBoost, activeBoost, originalBoostEdits } from '../../shared/boost'
@@ -1161,7 +1162,7 @@ export function handleKey(event: KeyboardEvent) {
   // default), independently of the shortcut bound to Archive Tab.
   if (
     panel?.kind === 'switcher' &&
-    (event.code === 'KeyW' || event.key.toLowerCase() === 'w') &&
+    shortcutCode(event) === 'KeyW' &&
     event.getModifierState(panel.modifier)
   ) {
     event.preventDefault()

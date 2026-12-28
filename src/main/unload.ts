@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { currentExtensionDocument } from './extensionDocuments'
 import { askApplicationSync } from './browserQuestions'
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
@@ -75,7 +76,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     const possibleEdit =
       input.isComposing ||
       (input.meta || (input.control && !input.alt)
-        ? input.code === 'KeyV' || input.code === 'KeyX'
+        ? shortcutCode(input) === 'KeyV' || shortcutCode(input) === 'KeyX'
         : input.key?.length === 1 ||
           input.code === 'Backspace' ||
           input.code === 'Delete' ||

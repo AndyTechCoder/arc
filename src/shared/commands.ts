@@ -1,3 +1,4 @@
+import { shortcutCode } from './shortcutCode'
 export interface Command {
   id: string
   title: string
@@ -386,7 +387,8 @@ export function modifiers(input: Pick<Stroke, 'control' | 'meta' | 'alt' | 'shif
 }
 
 export function keyStroke(input: Stroke, mac: boolean) {
-  const { code, key } = input
+  const { key } = input
+  const code = shortcutCode(input)
   if (['Control', 'Meta', 'Shift', 'Alt', 'AltGraph'].includes(key)) return ''
   const plain =
     punctuation[code] ??

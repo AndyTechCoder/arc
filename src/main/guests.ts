@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { webFontPreferences } from '../shared/pageFonts'
 import { extensionFonts } from './extensionFonts'
 import { backgroundVisibility } from './backgroundCPU'
@@ -595,13 +596,14 @@ export function allowGuests(ctx: WindowContext) {
   // page-key path as events delivered directly to that guest.
   if (mac)
     shell.on('before-input-event', (event, input) => {
+      const code = shortcutCode(input)
       if (
         ctx.shieldPages ||
         input.isComposing ||
         input.control ||
         input.alt ||
         !input.meta ||
-        (input.code !== 'ArrowLeft' && input.code !== 'ArrowRight' && input.code !== 'KeyZ') ||
+        (code !== 'ArrowLeft' && code !== 'ArrowRight' && code !== 'KeyZ') ||
         (input.type !== 'keyDown' && input.type !== 'keyUp')
       )
         return
@@ -615,7 +617,7 @@ export function allowGuests(ctx: WindowContext) {
       if (input.isAutoRepeat) modifiers.push('isautorepeat')
       target.sendInputEvent({
         type: input.type,
-        keyCode: input.code === 'KeyZ' ? 'Z' : input.code === 'ArrowLeft' ? 'Left' : 'Right',
+        keyCode: code === 'KeyZ' ? 'Z' : code === 'ArrowLeft' ? 'Left' : 'Right',
         modifiers,
       })
     })

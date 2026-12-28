@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'node:path'
 import { limitedBody } from '../shared/linkMetadata'
@@ -83,7 +84,7 @@ export function checkForUpdates(icon: number, open: (url: string) => void) {
   web.on('will-navigate', (e) => e.preventDefault())
   web.on('before-input-event', (event, key) => {
     if (key.type !== 'keyDown' || key.isComposing) return
-    if (key.key === 'Escape' || ((mac ? key.meta : key.control) && key.code === 'KeyW')) {
+    if (key.key === 'Escape' || ((mac ? key.meta : key.control) && shortcutCode(key) === 'KeyW')) {
       event.preventDefault()
       win.close()
     }

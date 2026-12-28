@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
 import { readLocalTheme } from '../shared/arcFormat'
@@ -185,7 +186,7 @@ export function themePanel(ctx: WindowContext, request: ThemePanelRequest) {
       }
     })
     web.on('before-input-event', (event, key) => {
-      if (key.type === 'keyDown' && key.code === 'KeyW' && (mac ? key.meta : key.control)) {
+      if (key.type === 'keyDown' && shortcutCode(key) === 'KeyW' && (mac ? key.meta : key.control)) {
         event.preventDefault()
         dismiss()
       }

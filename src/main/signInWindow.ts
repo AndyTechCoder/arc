@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { BrowserWindow, nativeTheme, screen, session, type BaseWindow } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -112,7 +113,7 @@ function signInModal<T>(
     web.on('will-attach-webview', (event) => event.preventDefault())
     web.on('before-input-event', (event, key) => {
       if (key.type !== 'keyDown' || key.isComposing) return
-      if (key.key === 'Escape' || ((key.control || key.meta) && key.code === 'KeyW')) {
+      if (key.key === 'Escape' || ((key.control || key.meta) && shortcutCode(key) === 'KeyW')) {
         event.preventDefault()
         cancel()
       }
