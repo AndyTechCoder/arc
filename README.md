@@ -102,6 +102,8 @@ Some extensions have a **Command Bar shortcut** under **Manage Extensions → De
 
 Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
+An extension can also open a page in Split View, pair adjacent live tabs or separate a split. Use tabs from the same Space and the same Today group or pinned folder. The browser refuses a merge that would discard a custom label, icon or Live Folder connection.
+
 Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. In this panel, ⌘-click opens an article in the background, ⇧⌘-click brings it forward and ⌥⌘-click opens a split. Use ↑ and ↓ for articles and ← and → for their controls. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.
 
 To use an extension that reopens closed tabs, go to **Manage Extensions → Details → Allow access to recently closed tabs**. It can list and reopen up to 25 recent web tabs in that Profile. A split comes back together in its Space. [See which pages qualify](docs/privacy.md#extensions) before enabling it.
@@ -116,7 +118,7 @@ In Little Arc, right-click a link and choose **Open Link in New Tab** to keep re
 
 Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 
-Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window.
+Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window. You can keep websites dark in a pastel Space. Choose **Dark**, then pick a swatch in **Edit Theme Color…**. The sun and moon buttons change the same app-wide setting as the View menu.
 
 Fresh installations ask before quitting after setup. Cancel with Escape or choose **Quit, and don’t ask again** to skip this warning next time. You can turn it back on in **Settings → General → Warn before quitting**. Download and unsaved-page checks work independently of this choice.
 

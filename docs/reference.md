@@ -3059,3 +3059,19 @@ Recent Tabs, folder previews, Memory Saver, automatic archiving and the tab sele
 [Sidebar order](../src/shared/sidebarOrder.ts) stays reusable only when the committed changes preserve the folder tree, Profile associations, group headings and pane identities. Each window can resume its own partially prepared search when the selection changes. Titles, addresses and renamed tabs use the latest revision. Moving a row or changing its Profile starts a new index.
 
 For common prefixes a tab’s saved name and live title can be the same. Their [ranking](../src/shared/ranking.ts) reuses the comparison. A small mask checks for required letters or digits before trying all the fields. Punctuation, spacing and non-Latin characters still go through the ordinary matcher. History results can arrive after the initial selection. The Command Bar keeps the leading tabs and matching URLs for that query and revision, including duplicate URLs below the visible cutoff. A different saved pick, active tab, pane limit, recent order, switch weight or title-grouped visit can require ranking again. The cache belongs to the open bar.
+
+### 0.63.0 · Split Views in extensions
+
+An extension sees one live tab per pane. The panes share a numeric `splitViewId` for the lifetime of the split in that window. An independent page reports `chrome.tabs.SPLIT_VIEW_ID_NONE` (−1). The browser refreshes the group before delivering `tabs.onUpdated` and filters `tabs.query` within the caller's Profile. A tab's `lastAccessed` time changes when it becomes active in its window. Reading it or muting a background page leaves it alone.
+
+The [Chromium 156 tab schema](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/tabs.json), [pairing rules](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/tabs/tabs_api.cc) and [new tab placement](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/open_tab_helper.cc) describe these extension operations. These methods target the engine in this build. Support in Arc’s extension host is unconfirmed.
+
+- `chrome.tabs.createSplit([a, b])` takes two adjacent, independent tabs and preserves sidebar order regardless of argument order.
+- `chrome.tabs.create({splitWithTabId: a})` places the new pane after its partner. Passing the partner's index puts it before. Both sides share a pin state. An explicit conflict rejects the request before creating a page.
+- `chrome.tabs.unsplit(id)` separates all the live panes and retires the ID. A later split in the same row gets a different ID.
+
+[Sidebar checks](../src/shared/extensionSplits.ts) prevent crossing a sleeping tab, folder, Space or group. Favorites and managed rows are excluded. Both sides must be live, and the edit must fit the row without displacing a custom label or icon. The renderer rechecks each participant and its position before editing. [Worker and extension page tests](../tests/e2e/extensionSplits.spec.ts) exercise selection, form state, invalid requests, callbacks, promises and competing edits.
+
+### 0.63.0 · Website appearance and sidebar ink
+
+[Arc's swatch observations](https://github.com/crabrowser/cra/issues/2363) distinguish the app-wide Appearance menu from the chosen Space color. A [comparison report](https://github.com/crabrowser/cra/issues/2979) describes the effect on websites. The [live page test](../tests/e2e/themeTexture.spec.ts) listens for changes to `prefers-color-scheme` through a pastel swatch in Dark and a dark swatch in Light. Only changing Appearance should signal the page. Automatic returns to the system preference.

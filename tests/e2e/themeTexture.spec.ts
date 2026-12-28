@@ -1,5 +1,5 @@
 import { test, expect, primary, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction as menu, pick } from './nativeMenu'
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
@@ -646,4 +646,43 @@ test('a saved Space with a missing accent still opens its tab, theme editor and 
   await expect(d.page.locator('.theme-editor')).toHaveCount(0)
   await d.restart()
   await check()
+})
+
+test('changing a Space swatch never overrides the website appearance or flashes the opposite scheme', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'palette')
+  await d.ready('Color sample')
+  const dark = () => d.guest<boolean>('matchMedia("(prefers-color-scheme: dark)").matches')
+  await menu(d, 'dark')
+  await expect.poll(dark).toBe(true)
+  await d.guest(`window.changes = []
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',event=>window.changes.push(event.matches))
+    document.querySelector('input').value = 'still typing'`)
+  async function swatch(preset: number, color: string) {
+    await openTheme(d)
+    for (let i = 0; i < 2; i++) await p.getByLabel('Next colors').click()
+    await p.getByLabel('Preset ' + preset).click()
+    await p.getByRole('slider', { name: 'Intensity' }).press('End')
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.theme-editor')).toHaveCount(0)
+    await expect.poll(async () => (await d.snapshot()).spaces[0].theme.colors).toEqual([color])
+  }
+  await swatch(3, '#f1d1ec')
+  await expect(p.locator('.app')).not.toHaveClass(/light-ink/)
+  expect(await dark()).toBe(true)
+  expect(await d.guest('window.changes')).toEqual([])
+  await menu(d, 'light')
+  await expect.poll(dark).toBe(false)
+  await swatch(8, '#1a1a1a')
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  expect(await dark()).toBe(false)
+  expect(await d.guest('window.changes')).toEqual([false])
+  expect(await d.guest('document.querySelector("input").value')).toBe('still typing')
+  await menu(d, 'auto')
+  await expect.poll(() => d.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system')
+  const system = await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
+  await expect.poll(dark).toBe(system)
 })
