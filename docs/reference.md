@@ -2933,3 +2933,9 @@ A site can [declare playback](https://developer.mozilla.org/en-US/docs/Web/API/M
 To check the [background polling concern](https://github.com/crabrowser/cra/issues/2962) here, I measured function calls on an isolated local page in Electron under Linux. With a paused audio card behind a hidden sidebar, a 5.6 s sample in Chromium’s precise coverage profiler showed six runs of the status function. All six enumerated the document tree and searched for audio and video. The same sample recorded zero runs after switching to events. Energy use was not measured.
 
 [The removal observer](../src/preload/mediaAttachment.ts) follows the player’s ancestors through same-origin frames. The test pauses a track, moves it into a new container, checks volume and removes the frame. Active calls and screen sharing keep a 450 ms fallback because a live track can change without an event.
+
+### 0.61.0 · Audio without a visible player
+
+A site can use [new Audio()](https://developer.mozilla.org/en-US/docs/Web/API/HTMLAudioElement/Audio) to play a track without adding a player to its page. The document never receives that player’s events. [The preload](../src/preload/mediaSession.ts) passes the native element to the isolated listener during Play using [Electron’s context bridge](https://www.electronjs.org/docs/latest/api/context-bridge#parameter--error--return-type-support). The site still receives its original playback promise.
+
+[The desktop tests](../tests/e2e/media.spec.ts) play a local 60-second recording, pause it from the sidebar, play a one-second notification and adjust the volume of the original track. Another test starts the recording inside a same-origin frame and closes the frame while paused. The listener tracks at most 32 off-page players with weak references. A cross-origin frame, a Web Audio graph or a player that never calls Play can still need a site-provided Media Session.

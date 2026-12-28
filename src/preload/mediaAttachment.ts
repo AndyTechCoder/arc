@@ -2,7 +2,7 @@
 // another media event. Follow just the branches holding the current
 // player. An unrelated subtree update shouldn't scan every frame.
 export function mediaAttachment(changed: () => void) {
-  let current: HTMLMediaElement | undefined
+  let current: Element | undefined
   const branch = new Set<Node>()
   function clear() {
     observer.disconnect()
@@ -20,7 +20,12 @@ export function mediaAttachment(changed: () => void) {
       }
     }
   })
-  return (element: HTMLMediaElement | undefined) => {
+  return (player: HTMLMediaElement | undefined) => {
+    // An off-page player has no ancestors, but its frame can still disappear.
+    const element =
+      player && player.getRootNode() !== player.ownerDocument
+        ? (player.ownerDocument.defaultView?.frameElement ?? undefined)
+        : player
     if (element === current) return
     clear()
     current = element
@@ -34,4 +39,41 @@ export function mediaAttachment(changed: () => void) {
       node = owner === document ? null : (owner.defaultView?.frameElement ?? null)
     }
   }
+}
+
+// A page can construct a fresh Audio for every sound it plays. Keep no
+// strong references to those elements and let the document listeners
+// take over when a player joins the page.
+export function detachedAudio(events: string[], changed: () => void) {
+  const players = new Set<WeakRef<HTMLAudioElement>>()
+  function forget(ref: WeakRef<HTMLAudioElement>) {
+    const item = ref.deref()
+    if (item) for (const event of events) item.removeEventListener(event, changed, true)
+    players.delete(ref)
+  }
+  function inDocuments(owners: Document[]) {
+    const items: HTMLAudioElement[] = []
+    for (const ref of players) {
+      const item = ref.deref()
+      if (
+        !item ||
+        item.ended ||
+        !owners.includes(item.ownerDocument) ||
+        item.getRootNode() === item.ownerDocument
+      )
+        forget(ref)
+      else items.push(item)
+    }
+    return items
+  }
+  function track(item: HTMLAudioElement, owners: Document[]) {
+    if (!owners.includes(item.ownerDocument) || inDocuments(owners).includes(item)) return
+    if (players.size >= 32) {
+      const oldest = players.values().next().value
+      if (oldest) forget(oldest)
+    }
+    players.add(new WeakRef(item))
+    for (const event of events) item.addEventListener(event, changed, true)
+  }
+  return { inDocuments, track }
 }

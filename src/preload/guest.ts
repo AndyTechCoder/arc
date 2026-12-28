@@ -20,7 +20,7 @@ import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
 import { mediaDocuments } from '../shared/mediaDocuments'
-import { mediaAttachment } from './mediaAttachment'
+import { detachedAudio, mediaAttachment } from './mediaAttachment'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
@@ -32,7 +32,7 @@ import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
-import { invokeSession, readSession, stopPresentation } from './mediaSession'
+import { invokeSession, readSession, startingAudio, stopPresentation } from './mediaSession'
 import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
 import type { Events, MediaStatus } from '../shared/bridge'
 
@@ -358,6 +358,7 @@ window.addEventListener(
 
 function currentMedia(owners = mediaDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
+  list.push(...audio.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
   const candidates = list.filter((item) => hasTransport(item.duration, session) && !item.ended)
   return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
@@ -433,6 +434,12 @@ const mediaEvents = [
   'enterpictureinpicture',
   'leavepictureinpicture',
 ]
+const audio = detachedAudio(mediaEvents, scheduleMedia)
+document.addEventListener('arc-audio-start', () => {
+  const item = startingAudio()
+  if (item) audio.track(item, mediaDocuments())
+})
+
 // Media events do not bubble out of an embedded document. Listen once on
 // each accessible document, including nested frames that navigate later.
 const listening = new WeakSet<Document>()

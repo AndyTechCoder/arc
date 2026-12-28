@@ -15,8 +15,8 @@ declare const MediaStreamTrackGenerator: {
 // The page owns its Media Session callbacks. Electron doesn't expose them
 // on WebContents. Observe registration in the page's world while leaving
 // the original browser API, return values and permission flow in place.
-// The only things coming back are booleans and a way to invoke an action
-// in this same document. No privileged functions are passed to the site.
+// Callbacks and media elements stay in this document. No privileged
+// functions are passed to the site.
 function sessionControls() {
   const session = navigator.mediaSession
   const callbacks = new Map<string, MediaSessionActionHandler>()
@@ -28,6 +28,34 @@ function sessionControls() {
   let microphone: boolean | undefined
   let camera: boolean | undefined
   const signal = () => document.dispatchEvent(new Event('arc-session-change'))
+  // A new Audio() can play without ever entering the document. Its
+  // events won't bubble to our document listeners. Give the isolated
+  // listener the native element during play, preserving the original
+  // promise, receiver checks and autoplay policy.
+  let starting: HTMLAudioElement | undefined
+  function observePlayback(doc: Document, view: Window & typeof globalThis) {
+    const proto = view.HTMLMediaElement.prototype
+    proto.play = new Proxy(proto.play, {
+      apply(target, self, args) {
+        const result = Reflect.apply(target, self, args)
+        try {
+          if (
+            self instanceof view.HTMLAudioElement &&
+            self.ownerDocument === doc &&
+            self.getRootNode() !== doc
+          ) {
+            starting = self
+            document.dispatchEvent(new Event('arc-audio-start'))
+          }
+        } catch {
+          // A page may override DOM helpers. Never interrupt playback.
+        } finally {
+          starting = undefined
+        }
+        return result
+      },
+    })
+  }
   if (session) {
     // A site may install its controls long before it begins playing.
     // These properties have no change event. Preserve Blink's accessor
@@ -78,6 +106,7 @@ function sessionControls() {
       })
     }
   }
+  let observeCapture: ((view: Window & typeof globalThis, owner?: FrameLifetime) => void) | undefined
   const devices = navigator.mediaDevices
   // Only track a capture the page started successfully. Do not enumerate
   // devices, open streams, or move media data between worlds.
@@ -107,41 +136,7 @@ function sessionControls() {
       const group = known.get(original)
       if (group && original.kind === copy.kind) follow(copy, group, embedded.get(original))
     }
-    const observed = new WeakSet<Document>()
-    // A site may run the call in a same-origin frame. Only observe that
-    // realm's camera/microphone API. The screen picker, PiP permission and
-    // Media Session actions remain tied to the top-level document.
-    function observe(doc: Document | null) {
-      const view = doc?.defaultView
-      if (!doc || !view || observed.has(doc) || view.origin !== window.origin) return
-      observed.add(doc)
-      const owner = doc === document ? undefined : { closed: false }
-      if (owner)
-        view.addEventListener('pagehide', (event) => {
-          if (!event.isTrusted) return
-          owner.closed = true
-          signal()
-        })
-      function visit(frame: HTMLIFrameElement | HTMLFrameElement) {
-        try {
-          observe(frame.contentDocument)
-        } catch {
-          // A frame may navigate or freeze its globals while loading.
-        }
-      }
-      doc.addEventListener(
-        'load',
-        (event) => {
-          const node = event.target
-          if (
-            event.isTrusted &&
-            (node instanceof view.HTMLIFrameElement || node instanceof view.HTMLFrameElement)
-          )
-            visit(node)
-        },
-        true,
-      )
-      doc.querySelectorAll<HTMLIFrameElement | HTMLFrameElement>('iframe,frame').forEach(visit)
+    observeCapture = (view, owner) => {
       const input = view.navigator.mediaDevices
       if (typeof input?.getUserMedia !== 'function') return
       const tracks = view.MediaStreamTrack.prototype
@@ -183,7 +178,6 @@ function sessionControls() {
         },
       })
     }
-    observe(document)
     // Only the data flows into this document. The browser owns the
     // capture, its source selection and its stop control.
     if (typeof devices.getDisplayMedia === 'function') {
@@ -300,8 +294,48 @@ function sessionControls() {
       }
     }
   }
+  const observed = new WeakSet<Document>()
+  // A site may run a player or call in a same-origin frame.
+  // The screen picker, PiP permission and
+  // Media Session actions remain tied to the top-level document.
+  function observe(doc: Document | null) {
+    const view = doc?.defaultView
+    if (!doc || !view || observed.has(doc) || view.origin !== window.origin) return
+    observed.add(doc)
+    const owner = doc === document ? undefined : { closed: false }
+    if (owner)
+      view.addEventListener('pagehide', (event) => {
+        if (!event.isTrusted) return
+        owner.closed = true
+        signal()
+      })
+    function visit(frame: HTMLIFrameElement | HTMLFrameElement) {
+      try {
+        observe(frame.contentDocument)
+      } catch {
+        // A frame may navigate or freeze its globals while loading.
+      }
+    }
+    doc.addEventListener(
+      'load',
+      (event) => {
+        const node = event.target
+        if (
+          event.isTrusted &&
+          (node instanceof view.HTMLIFrameElement || node instanceof view.HTMLFrameElement)
+        )
+          visit(node)
+      },
+      true,
+    )
+    doc.querySelectorAll<HTMLIFrameElement | HTMLFrameElement>('iframe,frame').forEach(visit)
+    observeCapture?.(view, owner)
+    observePlayback(doc, view)
+  }
+  observe(document)
   return {
     stopSharing,
+    startingAudio: () => starting,
     status() {
       for (const ref of display) {
         const track = ref.deref()
@@ -360,6 +394,18 @@ try {
     controls = contextBridge.executeInMainWorld({ func: sessionControls }) as Controls
 } catch {
   // Embedded documents and some browser-owned pages have no Media Session.
+}
+export function startingAudio() {
+  try {
+    const element = controls?.startingAudio()
+    // Electron wraps a native element in this isolated world even
+    // when it belongs to another frame. Check its document separately.
+    if (element instanceof HTMLAudioElement && element.getRootNode() !== element.ownerDocument)
+      return element
+  } catch {
+    // The element may have been adopted by another page.
+  }
+  return undefined
 }
 export function readSession(): Pick<MediaStatus, 'next' | 'previous' | 'call'> & {
   display?: boolean

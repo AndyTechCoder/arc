@@ -1606,3 +1606,62 @@ test('a paused player follows its moved container and disappears with the enclos
   await read('room.remove();true')
   await expect(card).toHaveCount(0)
 })
+
+test('an audio player created off the page still has working transport and volume', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const result = await d.guest(`window.song = new Audio('/long.wav')
+    song.volume = 0.6
+    const started = song.play()
+    started.then(() => [started instanceof Promise, song.isConnected, song.duration])`)
+  expect(result).toEqual([true, false, 60])
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read(`window.ding = new Audio('/ding.wav')
+    ding.play().then(() => true)`)
+  const play = card.getByRole('button', { name: 'Play', exact: true })
+  await expect(play).toBeVisible()
+  await card.hover()
+  await card.getByLabel('Adjust Tab Volume').click()
+  const volume = card.getByRole('slider')
+  await expect(volume).toHaveValue('0.6')
+  await volume.press('ArrowLeft')
+  await expect.poll(() => read('[song.volume,ding.volume]')).toEqual([0.59, 1])
+  await play.click()
+  await expect.poll(() => read('song.paused')).toBe(false)
+  await read('song.removeAttribute("src"); song.load(); true')
+  await expect(card).toHaveCount(0)
+})
+
+test('a same-origin frame can play its own detached audio until the frame is removed', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`new Promise(resolve => {
+    window.room = document.createElement('iframe')
+    room.src = '/next'
+    room.onload = () => resolve(true)
+    document.body.append(room)
+  })`)
+  await d.guest(`window.song = new room.contentWindow.Audio('/long.wav')
+    song.play().then(() => true)`)
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const card = d.page.locator('.mini-player')
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read('room.remove();true')
+  await expect(card).toHaveCount(0)
+})
