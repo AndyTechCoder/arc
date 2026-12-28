@@ -13,6 +13,7 @@ import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
 import { current, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/LittleArc'
+import { ReadingPanel } from './browser/ReadingPanel'
 import { ExtensionPanel } from './browser/ExtensionPanel'
 import { Panes } from './browser/Panes'
 import { DownloadFlights } from './sidebar/Downloads'
@@ -345,9 +346,16 @@ export function App() {
           )}
           {blend && <SpaceBlend key={space.id} {...blend} />}
           <Panes />
-          {state.extensionPanel?.profileId === profile.id && !player && !showingLibrary && !drafting && (
-            <ExtensionPanel key={state.extensionPanel.key} heading={state.extensionPanel} />
-          )}
+          {!player &&
+            !showingLibrary &&
+            !drafting &&
+            (state.readingProfile === profile.id ? (
+              <ReadingPanel key={profile.id} profileId={profile.id} dark={appearanceDark} />
+            ) : (
+              state.extensionPanel?.profileId === profile.id && (
+                <ExtensionPanel key={state.extensionPanel.key} heading={state.extensionPanel} />
+              )
+            ))}
           {hidden && !edge && <div className="edge-sensor" />}
           <DragPreview />
           <DownloadFlights />

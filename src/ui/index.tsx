@@ -322,6 +322,7 @@ async function start() {
   on('extensionPanel', (panel) =>
     update((s) => {
       s.extensionPanel = panel ?? undefined
+      if (panel?.profileId === s.readingProfile && panel) s.readingProfile = undefined
     }),
   )
   on('extensionAction', ({ id, profileId, pageId, guestId }) => {

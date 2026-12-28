@@ -1,0 +1,241 @@
+.reading-panel {
+  --reading-bg: #edf2fa;
+  --reading-paper: #fff;
+  --reading-text: #1f1f1f;
+  --reading-dim: #474747;
+  --reading-picture: #f2f2f2;
+  --reading-symbol: #5f6368;
+  --reading-active: #ededed;
+  --reading-press: rgb(31 31 31/8%);
+  --reading-add: #c2e7ff;
+  --reading-label: #001d35;
+  --reading-disabled: #e5e5e5;
+  --reading-focus: #0b57d0;
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--reading-text);
+  background: var(--reading-bg);
+  border-radius: 0 0 6px 6px;
+  color-scheme: light;
+  font:
+    400 13px/20px -apple-system,
+    BlinkMacSystemFont,
+    'Arc WebUI',
+    'Inter',
+    sans-serif;
+  letter-spacing: normal;
+}
+.reading-panel[data-dark='true'] {
+  --reading-bg: #282828;
+  --reading-paper: #3c3c3c;
+  --reading-text: #e3e3e3;
+  --reading-dim: #c7c7c7;
+  --reading-picture: #282828;
+  --reading-symbol: #9aa0a6;
+  --reading-active: #494949;
+  --reading-press: rgb(227 227 227/8%);
+  --reading-add: #004a77;
+  --reading-label: #c2e7ff;
+  --reading-disabled: #343434;
+  --reading-focus: #a8c7fa;
+  color-scheme: dark;
+}
+.reading-panel button {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.reading-panel button:focus-visible {
+  outline: 2px solid var(--reading-focus);
+  outline-offset: -2px;
+}
+.reading-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 8px;
+  scrollbar-width: thin;
+}
+.reading-card {
+  background: var(--reading-paper);
+  border-radius: 12px;
+  padding: 8px 0;
+}
+.reading-group {
+  padding-bottom: 12px;
+}
+.reading-group-heading {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px 0 20px;
+}
+.reading-group-heading h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font:
+    500 14px/20px -apple-system,
+    BlinkMacSystemFont,
+    'Arc WebUI',
+    'Inter',
+    sans-serif;
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.reading-group-heading button,
+.reading-actions button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--reading-dim);
+}
+.reading-group-heading button:hover,
+.reading-actions button:hover {
+  background: var(--reading-press);
+}
+.reading-items {
+  position: relative;
+}
+.reading-row {
+  position: absolute;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+}
+.reading-row:is(:hover, :focus-within) {
+  background: var(--reading-active);
+}
+.reading-open {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 12px 0 16px;
+  text-align: left;
+}
+.reading-picture {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--reading-symbol);
+  border-radius: 8px;
+  background: var(--reading-picture);
+}
+.reading-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.reading-meta > * {
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 500;
+}
+.reading-meta > span {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--reading-dim);
+}
+.reading-actions {
+  flex: none;
+  display: none;
+  margin-right: 12px;
+}
+.reading-row:is(:hover, :focus-within) .reading-actions {
+  display: flex;
+}
+.reading-row:is(:hover, :focus-within) .reading-open {
+  padding-right: 0;
+}
+.reading-empty {
+  padding: 8px 4px 0;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  text-align: center;
+}
+.reading-empty svg {
+  max-width: 100%;
+}
+/* Chromium leaves an 8px scrollbar gutter beside the empty copy. */
+.reading-empty > :is(h2, p) {
+  position: relative;
+  inset-inline-end: 4px;
+}
+.reading-empty h2 {
+  margin: 28px 0 0;
+  max-width: 240px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+  letter-spacing: normal;
+}
+.reading-empty p {
+  margin: 8px 0 0;
+  max-width: 229px;
+  color: var(--reading-dim);
+}
+.reading-empty button {
+  margin-top: 12px;
+  color: var(--reading-focus);
+}
+.reading-bottom {
+  padding: 8px;
+  flex: none;
+  display: flex;
+}
+.reading-bottom.empty {
+  justify-content: center;
+  padding-bottom: 0;
+}
+.reading-bottom button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 40px;
+  padding: 0 16px 0 12px;
+  gap: 8px;
+  border-radius: 8px;
+  font-weight: 500;
+  background: var(--reading-add);
+  color: var(--reading-label);
+}
+.reading-bottom button svg {
+  flex: none;
+}
+.reading-bottom button span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reading-bottom button:disabled {
+  color: color-mix(in srgb, var(--reading-text) 38%, transparent);
+  background: var(--reading-disabled);
+  opacity: 1;
+  cursor: default;
+}
+.reading-bottom button:enabled:hover {
+  box-shadow: inset 0 0 0 100px var(--reading-press);
+}
+.reading-bottom button:active {
+  transform: scale(0.985);
+}

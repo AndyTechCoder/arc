@@ -351,6 +351,8 @@ function actionTitle(args: Query, action: Command) {
   const mode = args.windowMode ?? 'browser'
   const little = mode === 'little'
   const peek = !!args.menu?.peek
+  if ((id === 'readingList' || id === 'saveReading') && mode !== 'browser' && mode !== 'blank') return
+  if (id === 'saveReading' && (peek || !tab || !webURL(activePage(tab).url))) return
   if (mode !== 'browser' && regularOnly.has(id)) return
   if (mode === 'incognito' && incognitoDisabled.has(id)) return
   if (mode === 'blank' && id === 'moveTo') return

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { X, Puzzle } from 'lucide-react'
 import {
   defaultPanelWidth,
@@ -23,6 +23,31 @@ export function ExtensionPanel({ heading }: { heading: PanelHeading }) {
   const { items } = useExtensions(heading.profileId)
   const icon = useActionIcons(heading.profileId, true, heading.tabId)
   const item = items.find((x) => x.id === heading.id)
+  return (
+    <SidePanel
+      name={heading.name}
+      hostKey={heading.key}
+      title={heading.title}
+      icon={item ? icon(item, 16) : <Puzzle size={16} />}
+      focus={() => void request('extensionPanel', { op: 'focus', key: heading.key })}
+      close={() => void request('extensionPanel', { op: 'close', key: heading.key })}
+    />
+  )
+}
+
+interface SidePanelProps {
+  name: string
+  title?: string
+  icon: ReactNode
+  hostKey?: string
+  focus: () => void
+  close: () => void
+  children?: ReactNode
+}
+
+// An extension hosts its own WebContentsView below the header. Built-in
+// panels render here and only need the space reserved beside the page.
+export function SidePanel({ name, title, icon, hostKey: key, focus, close, children }: SidePanelProps) {
   const preferred = useUI((s) => panelWidth(s.data.settings.extensionPanelWidth))
   const covered = useUI(
     (s) =>
@@ -42,13 +67,16 @@ export function ExtensionPanel({ heading }: { heading: PanelHeading }) {
   const moving = preview !== undefined
   const frame = useRef<HTMLElement>(null)
   const drag = useRef<{ x: number; width: number; id: number } | undefined>(undefined)
-  const key = heading.key
   const width = preview ?? preferred
 
   useLayoutEffect(() => {
     const panel = frame.current!
     const app = panel.closest<HTMLElement>('.app')!
     app.style.setProperty('--extension-width', width + 'px')
+    if (!key)
+      return () => {
+        app.style.removeProperty('--extension-width')
+      }
     const publish = () =>
       void request('extensionPanel', {
         op: 'layout',
@@ -75,7 +103,7 @@ export function ExtensionPanel({ heading }: { heading: PanelHeading }) {
   useLayoutEffect(
     () => () => {
       if (drag.current) document.body.classList.remove('resizing-sidebar')
-      void request('extensionPanel', { op: 'hide', key })
+      if (key) void request('extensionPanel', { op: 'hide', key })
     },
     [key],
   )
@@ -105,7 +133,7 @@ export function ExtensionPanel({ heading }: { heading: PanelHeading }) {
     }
   }, [moving])
   return (
-    <aside className="extension-panel" ref={frame} aria-label={heading.name + ' side panel'}>
+    <aside className="extension-panel" ref={frame} aria-label={name + ' side panel'}>
       <div
         role="separator"
         aria-label="Resize side panel"
@@ -148,21 +176,15 @@ export function ExtensionPanel({ heading }: { heading: PanelHeading }) {
         onLostPointerCapture={() => finish(false)}
       />
       <header style={{ height: panelTop }}>
-        {item ? icon(item, 16) : <Puzzle size={16} />}
-        <button
-          className="extension-panel-title"
-          title={heading.name}
-          onClick={() => void request('extensionPanel', { op: 'focus', key })}
-        >
-          <bdi>{heading.title || heading.name}</bdi>
+        {icon}
+        <button className="extension-panel-title" title={name} onClick={focus}>
+          <bdi>{title || name}</bdi>
         </button>
-        <IconButton
-          label="Close side panel"
-          onClick={() => void request('extensionPanel', { op: 'close', key })}
-        >
+        <IconButton label="Close side panel" onClick={close}>
           <X size={15} />
         </IconButton>
       </header>
+      {children}
     </aside>
   )
 }

@@ -136,3 +136,30 @@ test('the Actions scope describes a saved tab as closing, distinguishes Settings
   openTab(data, 'https://news.example/', { spaceId: space.id, zone: 'today' })
   assert.equal(commands().get('action:close'), 'Archive Tab')
 })
+
+test('Reading List actions belong to regular and blank windows and saving needs a web page', () => {
+  const { data, space } = actions()
+  openTab(data, 'https://docs.example/', { spaceId: space.id, zone: 'today' })
+  const entries = (windowMode: 'browser' | 'blank' | 'little' | 'incognito', active = false) =>
+    matches({
+      data,
+      space,
+      input: 'reading list',
+      mode: 'new',
+      windowMode,
+      actionsOnly: true,
+      currentId: active ? (space.activeId ?? undefined) : undefined,
+      history: [],
+      recent: [],
+      suggestions: [],
+    }).map(resultKey)
+  for (const windowMode of ['browser', 'blank'] as const) {
+    assert.ok(entries(windowMode).includes('action:readingList'))
+    assert.ok(!entries(windowMode).includes('action:saveReading'))
+    assert.ok(entries(windowMode, true).includes('action:saveReading'))
+  }
+  for (const windowMode of ['little', 'incognito'] as const)
+    assert.ok(
+      !entries(windowMode, true).some((k) => ['action:readingList', 'action:saveReading'].includes(k)),
+    )
+})

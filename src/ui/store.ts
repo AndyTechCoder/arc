@@ -210,6 +210,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   archiveEducation?: { profileId: ID; hours: number }
   sheet?: Events['sheet']
   extensionPanel?: NonNullable<Events['extensionPanel']>
+  readingProfile?: ID
   panel?: Panel
   library?: LibrarySection
   lastLibrary: LibrarySection
@@ -502,6 +503,7 @@ function reconcile(s: BrowserState) {
     if (!data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
   if (!data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = data.spaces[0].id
   const { space, profile } = selection(s, data)
+  if (s.readingProfile && s.readingProfile !== profile.id) s.readingProfile = undefined
   if (
     s.instant &&
     (!maxEnabled(s, 'instantLinks') ||

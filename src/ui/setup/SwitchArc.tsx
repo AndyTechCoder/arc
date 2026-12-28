@@ -51,6 +51,8 @@ import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
 import { ReviewExtensions } from './ReviewExtensions'
 import { locate } from '../../shared/workspace'
+import { focusSpace } from '../browser/navigation'
+import { showArticles } from '../browser/articles'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
@@ -651,6 +653,7 @@ function releaseNotes(ticket: string) {
 }
 function Receipt({
   report,
+  openReading,
   review,
   reviewNotes,
   reviewDownloads,
@@ -658,6 +661,7 @@ function Receipt({
   summary,
 }: {
   report: SwitchReport
+  openReading: (profileId: string) => void
   review: (value: EaselReview, profileId: string) => void
   reviewNotes: (plan: NotePreview) => void
   reviewDownloads: (plan: DownloadReview) => void
@@ -934,6 +938,21 @@ function Receipt({
         </p>
       )}
       <section className="switch-card switch-follow">
+        {!!p.counts.readingList && (
+          <button
+            disabled={busy || !data.spaces.some((s) => s.profileId === id)}
+            onClick={() => openReading(id)}
+          >
+            <BookOpen size={17} />
+            <span>
+              Open Reading List
+              <small>
+                {quantity(p.counts.readingList, 'saved page')} in <bdi>{p.name}</bdi>
+              </small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+        )}
         <button disabled={busy} onClick={() => follow('passwords')}>
           <KeyRound size={17} />
           <span>
@@ -1574,6 +1593,13 @@ export function SwitchArc() {
           <Receipt
             key={report.id}
             report={report}
+            openReading={(profileId) => {
+              const target = get().data.spaces.find((s) => s.profileId === profileId)
+              if (!target) return
+              close()
+              focusSpace(target.id)
+              showArticles(profileId)
+            }}
             summary={message}
             initialProfile={lastProfile}
             reviewNotes={(plan) => {
