@@ -175,15 +175,14 @@
   height: 36px;
   border-radius: var(--curve-12);
   corner-shape: var(--continuous);
-  background: var(--tile-fill);
   padding: 0 10px;
-  gap: 6px;
-  color: rgb(var(--rgb) / 0.56);
 }
 .library-tools label {
   flex: 1;
   gap: 14px;
   padding-left: 15px;
+  background: var(--tile-fill);
+  color: rgb(var(--rgb) / 0.4);
 }
 .library-tools label > svg {
   flex: none;
@@ -206,7 +205,8 @@
   opacity: 0;
 }
 .library-tools input::placeholder {
-  color: rgb(var(--rgb) / 0.4);
+  color: rgb(var(--rgb) / 0.68);
+  letter-spacing: 0.005em;
 }
 .filter-button {
   width: 73px;
@@ -214,9 +214,11 @@
   justify-content: flex-end;
   padding: 0 10px 0 4px;
   gap: 5px;
-  font-weight: 550;
+  background: rgb(var(--rgb) / 0.05);
+  color: rgb(var(--rgb) / 0.65);
+  font-weight: 600;
   font-size: 14px;
-  letter-spacing: -0.018em;
+  letter-spacing: -0.02em;
 }
 .filter-button:is(:hover, .filtering) {
   color: var(--ink);
@@ -337,10 +339,11 @@
 }
 .day-item h4 {
   padding: 8px 4px 4px;
-  color: rgb(var(--rgb) / 0.64);
+  color: rgb(var(--rgb) / 0.66);
   font-size: 12px;
   line-height: 15px;
-  font-weight: 600;
+  font-weight: 620;
+  letter-spacing: -0.005em;
 }
 .library-row {
   display: flex;
@@ -394,6 +397,17 @@
   font-weight: 460;
   opacity: 0.56;
   letter-spacing: -0.005em;
+}
+/* Above 500 the Mac system face switches to synthetic bold. Match
+   the lighter titles independently of the more legible addresses. */
+.archive-rows .row-info {
+  font-weight: 460;
+  letter-spacing: -0.01em;
+}
+.archive-rows .row-info small {
+  font-weight: 490;
+  letter-spacing: -0.01em;
+  opacity: 0.75;
 }
 .library-row .row-actions {
   display: none;
