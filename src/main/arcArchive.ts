@@ -5,10 +5,14 @@ import {
   unwrap,
   type TabIconReader,
   savedTab,
+  windowContext,
   iconFor,
   splitLayout,
   type Dict,
 } from '../shared/arcFormat'
+import { arcCollection } from '../shared/arcCollection'
+import { windowSidebar } from '../shared/arcContainers'
+import { collectionLink } from '../shared/sharing'
 import { originalSpace } from '../shared/arcRoutes'
 import { sourceURL, webURL } from '../shared/urls'
 import {
@@ -248,6 +252,27 @@ export function readArchivedTabs(
       icon: label(iconFor(item)) || label(iconFor(data.tab ? tab : split)) || undefined,
       auto: reason === 'auto',
       ...(cleared && { cleared: true }),
+    }
+    if (data.sharedObject) {
+      // Only a guided switch can introduce this local, read-only
+      // preview. A mixed sidebar enum is never a fallback web tab.
+      const collection =
+        guided &&
+        Object.keys(data).length === 1 &&
+        !windowSidebar(item) &&
+        !windowSidebar(entry) &&
+        !windowContext(entry.source)
+          ? arcCollection(data.sharedObject, meta.name ?? '', () => skipped++)
+          : undefined
+      const url = collection && collectionLink(collection)
+      if (!collection || !url) {
+        skipped++
+        continue
+      }
+      const page: ArchivedPage = { ...meta, url, title: collection.name, muted: false }
+      if (linked) linked.row = page
+      groupFor(key, info).rows.push(page)
+      continue
     }
     if (
       guided &&

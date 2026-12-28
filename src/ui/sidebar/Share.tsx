@@ -1,5 +1,14 @@
 import { useMemo, useState } from 'react'
-import { ArrowUpRight, Check, Columns2, Gift, Folder, Layers3, Share as ShareIcon } from 'lucide-react'
+import {
+  ArrowUpRight,
+  Check,
+  Columns2,
+  Gift,
+  Folder,
+  Layers3,
+  Rows2,
+  Share as ShareIcon,
+} from 'lucide-react'
 import type { ID } from '../../shared/types'
 import {
   collectLinks,
@@ -15,6 +24,7 @@ import { Modal } from '../common/Controls'
 import { copyText, projectURL, shareLink } from '../browser/actions'
 import { openURL } from '../browser/navigation'
 import { Favicon } from '../common/Icons'
+import { SymbolMark } from '../common/SymbolMark'
 
 export function GiftDialog() {
   return (
@@ -132,23 +142,31 @@ function SharedItems({ items }: { items: ImportItem[] }) {
         item.type === 'group' ? (
           <section key={i}>
             <h3>
-              <Folder size={18} />
+              {item.icon ? <SymbolMark icon={item.icon} size={18} /> : <Folder size={18} />}
               {item.name}
             </h3>
             <SharedItems items={item.children} />
           </section>
         ) : (
-          <div className="shared-links" key={i}>
-            {item.pages.map((page, j) => (
-              <button key={j} onClick={() => openURL(page.url)} title={page.url}>
-                <Favicon url={page.url} size={21} />
-                <span>
-                  <b className="truncate">{item.name || page.title}</b>
-                  <small className="truncate">{displayURL(page.url)}</small>
-                </span>
-                <ArrowUpRight size={16} />
-              </button>
-            ))}
+          <div key={i}>
+            {item.pages.length > 1 && item.name && (
+              <h3 className="shared-split-title">
+                {item.vertical ? <Rows2 size={16} /> : <Columns2 size={16} />}
+                {item.name}
+              </h3>
+            )}
+            <div className="shared-links">
+              {item.pages.map((page, j) => (
+                <button key={j} onClick={() => openURL(page.url)} title={page.url}>
+                  <Favicon url={page.url} size={21} />
+                  <span>
+                    <b className="truncate">{(item.pages.length === 1 && item.name) || page.title}</b>
+                    <small className="truncate">{displayURL(page.url)}</small>
+                  </span>
+                  <ArrowUpRight size={16} />
+                </button>
+              ))}
+            </div>
           </div>
         ),
       )}
@@ -169,7 +187,7 @@ export function SharedPage({ url }: { url: string }) {
         </main>
       </div>
     )
-  const { kind, name, items, pinnedCount } = collection
+  const { kind, name, items, pinnedCount, theme, icon } = collection
   const Icon = kind === 'Folder' ? Folder : kind === 'Split View' ? Columns2 : Layers3
   function add() {
     if (added) return
@@ -184,7 +202,8 @@ export function SharedPage({ url }: { url: string }) {
             spaces: [
               {
                 name,
-                icon: '',
+                icon: icon ?? '',
+                theme,
                 profile: '',
                 favorites: [],
                 pinned: items.slice(0, pinned),
@@ -207,10 +226,21 @@ export function SharedPage({ url }: { url: string }) {
     toast('Added to Sidebar', 'Undo', 'undo')
   }
   return (
-    <div className="internal shared-page">
+    <div
+      className="internal shared-page"
+      style={
+        theme?.colors[0] ? ({ '--shared-tint': theme.colors[0] } as React.CSSProperties) : undefined
+      }
+    >
       <main>
         <header>
-          <Icon size={28} />
+          {icon ? (
+            <span className="shared-icon" aria-hidden>
+              <SymbolMark icon={icon} size={28} />
+            </span>
+          ) : (
+            <Icon size={28} />
+          )}
           <span>Shared {kind}</span>
         </header>
         <h1>{name}</h1>
@@ -225,7 +255,15 @@ export function SharedPage({ url }: { url: string }) {
             )}
           </button>
         )}
-        <SharedItems items={items} />
+        {kind === 'Space' && pinnedCount !== undefined && pinnedCount < items.length ? (
+          <>
+            <SharedItems items={items.slice(0, pinnedCount)} />
+            <h3 className="shared-today">Today</h3>
+            <SharedItems items={items.slice(pinnedCount)} />
+          </>
+        ) : (
+          <SharedItems items={items} />
+        )}
       </main>
     </div>
   )

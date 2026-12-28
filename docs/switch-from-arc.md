@@ -75,6 +75,8 @@ The preview takes Spaces and Favorites from the main sidebar. It excludes contai
 
 Check a muted tab, a split and an older pin before you switch over permanently. The switch reads saved mute choices and earlier versions of the page details. With **Website icons** selected, it checks the picture stored with the tab first, then looks for a local cached icon. It skips malformed, oversized and animated images without fetching new ones.
 
+**Shared folders, splits and Spaces** can include a local snapshot of their links. The switch keeps a preview in the sidebar or Archive. Open it to review the links, then choose **Add to Sidebar** to make a local copy. A shared Space keeps its own icon, available colors and Today section in your current Profile. It has no connection to the original author. If a sidebar snapshot is too large for a preview link, the switch keeps its links in a local folder. Oversized Archive snapshots are skipped. A remote share ID alone cannot restore the contents.
+
 Some 2023 versions of Arc kept Today separate in each window. If the selected sidebar has those separate lists, look for their tabs together in the corresponding Space. When a shared list exists, it takes precedence. The current window records can still reopen different tabs from that Space in each regular window.
 
 **Little Arc windows** appears separately when the current sidebar and window records agree on a saved web page and its Profile. Check it to keep those pages without opening any sites. This choice works even with **Archived tabs** off. After switching, choose a Space in the imported Profile, open **Library → Archived Tabs** and choose **Filter → Little Arc**. Right-click a title and choose **Restore in Little Arc**.
