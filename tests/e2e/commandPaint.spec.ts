@@ -429,6 +429,29 @@ test('the Command Bar insertion point follows native character boundaries and yi
     })
   await expect.poll(atCaret).toBe(5)
   await d.snap(info.outputPath('command-caret.png'))
+  // A single edit can dispatch input, scrolling and selection changes
+  // before the next paint. Only the last insertion point will be visible.
+  const reads = await field.evaluate(async (el: HTMLInputElement) => {
+    const bounds = el.getBoundingClientRect
+    let layouts = 0
+    el.getBoundingClientRect = function () {
+      layouts++
+      return bounds.call(this)
+    }
+    try {
+      for (const pos of [4, 2, 0, 1, 5]) {
+        el.setSelectionRange(pos, pos)
+        el.dispatchEvent(new Event('selectionchange'))
+      }
+      el.dispatchEvent(new Event('scroll'))
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+      return layouts
+    } finally {
+      Reflect.deleteProperty(el, 'getBoundingClientRect')
+    }
+  })
+  expect(reads).toBe(1)
+  await expect.poll(atCaret).toBe(5)
   await field.press('ArrowLeft')
   await expect.poll(atCaret).toBe(4)
   await field.press('Shift+ArrowLeft')

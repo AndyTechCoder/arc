@@ -3284,3 +3284,9 @@ In the [Arc 1.178.2 Back observations](https://github.com/crabrowser/cra/blob/ma
 The [importer](../src/shared/importOpeners.ts) maps each source ID to a fresh tab and, when available, a specific page. A duplicate ID, a link to a different Profile or an opener outside the selection cannot create a connection. After separation, the [workspace](../src/shared/workspace.ts) finds the new row containing that page. It still checks that both tabs belong to the same Space. This local connection neither grants a site access to another document nor sends a referrer to a website.
 
 The [Mac and Linux fixture](../tests/e2e/arcSwitch.spec.ts) switches a postcard linked to the second of two panes and restarts the browser. The first Back opens the split on the second pane. Back there becomes available only after separation. It then returns to the first pane, the site that opened the second one.
+
+### 0.68.0 · Command Bar cursor and scrolling
+
+The [cursor](../src/ui/command/useInsertionPoint.ts) still uses Chromium's caret hit test, including when a long line scrolls. A single edit can report different selections and scroll positions before the next paint. The [browser fixture](../tests/e2e/commandPaint.spec.ts) changes the selection five times and sends a scroll notification. Measuring the field took seven layout reads before the change and one afterwards at both display scales. Composition and selected text hide the custom marker immediately.
+
+A query starting on the first row can leave the result list alone. The [scroll test](../tests/e2e/commandEditing.spec.ts) moves a list of fifteen completions 218 points while the keyboard highlight remains at the first one. Refining the query still gives fifteen results and reveals the top row again. Arrow keys wrap, scroll and retain the selection in the completed address.

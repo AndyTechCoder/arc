@@ -50,11 +50,16 @@ export function useInsertionPoint(
     const point = indicator.current
     if (!field || !point || !document.caretPositionFromPoint) return
     let composing = false
+    let frame = 0
+    const collapsed = () =>
+      !composing &&
+      document.hasFocus() &&
+      document.activeElement === field &&
+      field.selectionStart === field.selectionEnd
     const draw = () => {
-      const offset =
-        !composing && document.hasFocus() && document.activeElement === field
-          ? insertionX(field)
-          : undefined
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
+      const offset = collapsed() ? insertionX(field) : undefined
       if (offset === undefined) {
         point.hidden = true
         return
@@ -68,14 +73,25 @@ export function useInsertionPoint(
       point.style.left = offset + 'px'
       point.hidden = false
     }
-    refresh.current = draw
+    // The edit, its selection and the text control's scroll adjustment can
+    // all report a different caret in the same frame. Hit test the final
+    // position before paint. Give IME and selection their native caret
+    // immediately, even when the window is losing focus.
+    const refreshPoint = () => {
+      if (!collapsed()) {
+        if (frame) cancelAnimationFrame(frame)
+        frame = 0
+        point.hidden = true
+      } else if (!frame) frame = requestAnimationFrame(draw)
+    }
+    refresh.current = refreshPoint
     const controller = new AbortController()
     const options = { signal: controller.signal }
     field.addEventListener(
       'compositionstart',
       () => {
         composing = true
-        draw()
+        refreshPoint()
       },
       options,
     )
@@ -83,17 +99,18 @@ export function useInsertionPoint(
       'compositionend',
       () => {
         composing = false
-        draw()
+        refreshPoint()
       },
       options,
     )
     for (const event of ['focus', 'blur', 'scroll', 'selectionchange'])
-      field.addEventListener(event, draw, options)
-    window.addEventListener('focus', draw, options)
-    window.addEventListener('blur', draw, options)
+      field.addEventListener(event, refreshPoint, options)
+    window.addEventListener('focus', refreshPoint, options)
+    window.addEventListener('blur', refreshPoint, options)
     const observer = new ResizeObserver(draw)
     observer.observe(field)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       controller.abort()
       observer.disconnect()
       refresh.current = undefined
