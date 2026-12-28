@@ -2967,3 +2967,9 @@ In [the Arc recording from item 20](https://github.com/crabrowser/cra/issues/232
 [Items 20 and 21](https://github.com/crabrowser/cra/issues/2320) show the two grids, category controls and six skin tones. I measured the center and the total contrast above the local background of each symbol. Across 56 cells, Arc averages about 88 square points of white. The previous 18-point marks averaged 134 on Mac. Keeping the 31-point pitch and fitting a 14.3-point silhouette puts the first row at 63 points from the top. The darker category strip starts 227 points down. Its eight controls use the smile, sun, cup, medal, truck, gift, heart and flag.
 
 The saved `bag`, `musicalNote` and `code` names correspond to a basket, paired notes and plain angle brackets in these images. Ionicons outline paths normally get their stroke and fill from a web component stylesheet. The [mask renderer](../src/ui/common/SymbolMark.tsx) supplies both for Cloud Outline so the two clouds remain distinct. The [browser checks](../tests/e2e/icons.spec.ts) rasterize the marks, measure the first and last cells and check the endpoints and spacing of the tone strip.
+
+### 0.61.0 · The edge of the Space icon popover
+
+The Space picker and tone strip in [item 21](https://github.com/crabrowser/cra/issues/2320) have a continuous outline around the pointer. [The same shape used for Site Settings](../src/ui/common/PopoverSurface.tsx) now draws and clips the backdrop under both. The pointer can face either way. The curve gets narrower next to the window edge so its tip can stay on the button. The dashed plus on Create a Space is a rounded square, 18 points across at y 239.5 in the 820-point window.
+
+The picker stays within the browser window. The Arc recording can extend beyond it. Its appearance also depends on the system accent and what is behind the panel.

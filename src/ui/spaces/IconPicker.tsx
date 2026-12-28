@@ -36,6 +36,7 @@ import {
   symbolName,
   symbolTitle,
 } from '../../shared/symbols'
+import { PopoverSurface } from '../common/PopoverSurface'
 import { SymbolMark } from '../common/SymbolMark'
 import { dismiss, hidePanel, organize, useUI, type Anchor } from '../store'
 
@@ -109,7 +110,7 @@ export function IconPicker({
   const field = useRef<HTMLInputElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const motion = useIconMotion()
-  const tones = useEmojiTones(onPick, () => field.current?.focus())
+  const tones = useEmojiTones(onPick, () => field.current?.focus(), space)
   const all = useMemo(() => (symbols ? [] : supportedEmoji()), [symbols])
   const items = useMemo<IconEntry[]>(
     () => (symbols ? glyphs(folder) : searchEmoji(all, query)),
@@ -220,6 +221,16 @@ export function IconPicker({
         tabIndex={-1}
         onKeyDown={key}
       >
+        {space && (
+          <PopoverSurface
+            className="icon-surface"
+            width={w}
+            height={height}
+            tip={pivot}
+            above={above}
+            radius={26}
+          />
+        )}
         <header>
           {folder ? (
             <h3>Icon</h3>

@@ -342,12 +342,16 @@
 .draft-icon {
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px dashed rgb(var(--rgb) / 0.56);
+  border-radius: 4px;
+  border: 1px dashed rgb(var(--rgb) / 0.43);
   height: 18px;
   width: 18px;
   color: rgb(var(--rgb) / 0.58);
   flex: none;
+}
+.draft-fields > .draft-name {
+  padding-left: 7px;
+  gap: 12px;
 }
 .draft-icon.chosen {
   border: 0;
@@ -1273,13 +1277,37 @@
 }
 .icon-picker.space-icons {
   --active: var(--system-accent, #0879ff);
-  --glaze: rgb(246 246 249 / 0.87);
+  --glaze: rgb(246 246 249 / 0.8);
+  --surface-rim: #0002;
+  --surface-sheen: #ffffffa8;
+  --surface-filter: blur(16px) saturate(1.4);
   padding-top: 14px;
-  backdrop-filter: blur(26px) saturate(1.3);
+  background: transparent;
+  box-shadow:
+    0 5px 26px #0003,
+    0 14px 28px #14122220;
   border-radius: calc(20px * var(--continuous-scale));
 }
 .dark .icon-picker.space-icons {
-  --glaze: rgb(77 74 87 / 0.73);
+  --glaze: rgb(57 55 69 / 0.62);
+  --surface-rim: #000a;
+  --surface-sheen: #ffffff77;
+  --surface-filter: blur(16px) saturate(1.2) brightness(1.7);
+  box-shadow: 0 12px 30px #0005;
+}
+.space-icons.icon-picker::before,
+.space-icons .emoji-tones::before {
+  content: none;
+}
+.icon-surface > div {
+  background: var(--glaze);
+  backdrop-filter: var(--surface-filter);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .icon-surface > div {
+    background: var(--panel);
+    backdrop-filter: none;
+  }
 }
 .space-icons header {
   height: 24px;
@@ -1408,14 +1436,14 @@
 .space-icons .emoji-tones {
   padding: 3px 2px;
   border-radius: 17px;
+  background: transparent;
+  box-shadow: 0 5px 16px #0004;
+}
+.tone-surface > div {
   background: #f5f4f6;
 }
-.dark .space-icons .emoji-tones {
+.dark .tone-surface > div {
   background: #5a5869;
-  box-shadow:
-    inset 0 0 0 1px #fff2,
-    0 0 0 0.5px #000b,
-    0 5px 16px #0004;
 }
 .emoji-tones button[aria-checked='true'] {
   background: rgb(var(--rgb) / 0.09);

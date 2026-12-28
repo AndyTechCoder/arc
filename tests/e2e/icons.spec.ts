@@ -249,7 +249,7 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   expect(await origin('.symbol-search')).toEqual([12, 48, 248, 24])
   expect(await origin('.emoji-categories')).toEqual([12, 227, 248, 42])
   expect(await origin('.emoji-tones')).toEqual([0, 119, 196, 37])
-  expect(await origin('.emoji-tones button:first-child')).toEqual([2, 122, 32, 31])
+  expect(await origin('.emoji-tones button:first-of-type')).toEqual([2, 122, 32, 31])
   expect(await origin('.emoji-tones button:last-child')).toEqual([162, 122, 32, 31])
   await expect(tones.getByRole('menuitemradio')).toHaveText(['👍', '👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿'])
   expect((await tones.boundingBox())!.y).toBeGreaterThan(
@@ -276,12 +276,16 @@ test('the Create a Space form accepts a skin tone with a single press and return
 }, info) => {
   await d.skip()
   const p = d.page
+  const host = await d.app.browserWindow(p)
+  await host.evaluate((w) => w.setContentSize(1024, 820))
+  await host.dispose()
   await p.getByRole('button', { name: 'Create', exact: true }).click()
   await p.getByRole('menuitem', { name: 'New Space' }).click()
   const field = p.getByLabel('Space name', { exact: true })
   const icon = p.getByLabel('Choose a Space icon')
   await field.fill('Studio')
   await icon.click()
+  expect(await icon.boundingBox()).toMatchObject({ width: 18, height: 18, y: 239.5 })
   const search = p.getByLabel('Search emoji')
   await search.fill('thumbs')
   await p.getByRole('button', { name: 'thumbs up', exact: true }).click()
