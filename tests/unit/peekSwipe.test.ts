@@ -40,3 +40,21 @@ test('the card keeps yielding to a long swipe while the button column moves back
   assert.ok(Math.abs(1232 * reverse.scale - 1291) < 1)
   assert.ok(reverse.x < 0 && reverse.y < 0 && reverse.controls > 0)
 })
+
+test('a narrow Peek keeps its center travel through a swipe and reversal', () => {
+  // Arc for Mac, frames 3650, 3756 and 3731 of the 1086 × 1324 recording.
+  // Choose inputs by the observed scale, since it records no wheel deltas.
+  const forward = peekTransform(258, 657, 1270)
+  assert.ok(Math.abs(657 * forward.scale - 616) < 1)
+  assert.ok(Math.abs(345 + forward.x - 428) < 1)
+  assert.ok(Math.abs(42 + forward.y - 82) < 1)
+  const reverse = peekTransform(-71, 657, 1270)
+  assert.ok(Math.abs(657 * reverse.scale - 674) < 1)
+  assert.ok(Math.abs(345 + reverse.x - 310) < 1)
+  assert.ok(Math.abs(1032 + reverse.controls - 1049) < 2)
+  for (const width of [422, 657, 1128, 1232]) {
+    const { x, y, scale } = peekTransform(90, width, 621)
+    assert.ok(Math.abs(x + ((scale - 1) * width) / 2 - 1000 * (1 - scale)) < 0.001)
+    assert.ok(Math.abs(y + ((scale - 1) * 621) / 2) < 0.001)
+  }
+})
