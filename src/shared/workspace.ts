@@ -398,7 +398,10 @@ export function findPage(data: Workspace, id: ID) {
   const editing = isDraft(items)
   const base = editing ? original(items)! : items
   let index = owners.get(base)
-  if (!index && Object.isFrozen(base)) {
+  if (!index) {
+    // Checking that a large item map is frozen can visit every key.
+    // Try the previous owner first. We validate both IDs against this
+    // revision, so even a mutable draft can take this path safely.
     const profiles = isDraft(data.profiles) ? original(data.profiles)! : data.profiles
     const hint = recentOwners.get(profiles)?.get(id)
     const previous = hint && tabById(data, hint)
@@ -406,12 +409,14 @@ export function findPage(data: Workspace, id: ID) {
       const page = previous.pages.find((p) => p.id === id)
       if (page) return { tab: previous, page }
     }
-    index = new Map()
-    for (const tab of Object.values(base)) {
-      if (tab.kind === 'tab') for (const page of tab.pages) index.set(page.id, tab.id)
+    if (Object.isFrozen(base)) {
+      index = new Map()
+      for (const tab of Object.values(base)) {
+        if (tab.kind === 'tab') for (const page of tab.pages) index.set(page.id, tab.id)
+      }
+      owners.set(base, index)
+      recentOwners.set(profiles, index)
     }
-    owners.set(base, index)
-    recentOwners.set(profiles, index)
   }
   if (index) {
     const tab = tabById(data, index.get(id))
