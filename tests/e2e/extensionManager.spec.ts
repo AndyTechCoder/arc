@@ -863,6 +863,11 @@ test('global shortcut scope requires approval for a named command and never pass
   await p.evaluate((target) => window.arc.request('extensions', { ...target, op: 'options' }), target)
   const options = await next
   await expect(options).toHaveTitle('Ready to save')
+  // An AppKit child remains above its parent even after resigning key.
+  // Leave the listener running without covering the shortcut controls.
+  const listener = await d.app.browserWindow(options)
+  await listener.evaluate((win) => win.hide())
+  await listener.dispose()
   const host = await d.app.browserWindow(p)
   await host.evaluate((win) => win.focus())
   await expect.poll(() => host.evaluate((win) => win.isFocused())).toBe(true)
