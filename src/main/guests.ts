@@ -46,7 +46,7 @@ import { installed, selectGuest, trackGuest } from './extensions'
 import { tabReady } from './extensionWindows'
 import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu, windowAction } from './menus'
-import { watchMenuTarget, picture } from './pageMedia'
+import { watchPageMedia, picture } from './pageMedia'
 import { watchPlayer, exitPlayer } from './player'
 import { appLinkFocus, openAppLink, watchAppLinks } from './appLinks'
 import { profileSession } from './sessions'
@@ -777,7 +777,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     guest.on('dom-ready', () => {
       void guest.setVisualZoomLevelLimits(1, 4).catch(() => {})
     })
-  watchMenuTarget(guest)
+  watchPageMedia(guest)
   watchPlayer(ctx, guest)
   watchVideoPicture(guest)
   guest.on('will-navigate', (event, url) => {

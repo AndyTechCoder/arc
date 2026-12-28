@@ -436,7 +436,7 @@ async function inPicture(d: Desktop) {
     el.executeJavaScript('!!document.pictureInPictureElement', false),
   )
 }
-async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure') {
+async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure', shadow?: 'open' | 'closed') {
   await d.skip()
   const embedded = mode === 'secure' ? undefined : mode
   await d.open(mode === 'secure' ? await serveSites(d) : d.url)
@@ -461,7 +461,13 @@ async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure') {
     film.muted=true
     film.controls=true
     film.srcObject=c.captureStream(10)
-    doc.body.appendChild(film)
+    if (${!!shadow}) {
+      const host=window.shadowHost=doc.createElement('section')
+      const inner=doc.createElement('div')
+      doc.body.append(host)
+      host.attachShadow({mode:'${shadow}'}).append(inner)
+      inner.attachShadow({mode:'open'}).append(film)
+    } else doc.body.appendChild(film)
     setInterval(()=>context.fillRect(0,0,300,166),95)
     await film.play()
     return true
@@ -581,6 +587,84 @@ test('picture in picture follows a video two same-origin frames deep and comes b
   await d.ready('Hotel de Russie')
   await expect.poll(() => d.guest(pip)).toBe(false)
   expect(await d.guest('movie.paused')).toBe(false)
+})
+
+test('automatic picture in picture returns a video through nested open shadow roots', async ({
+  desktop: d,
+}) => {
+  await film(d, 'allowed', 'open')
+  const pip = 'movie.getRootNode().pictureInPictureElement === movie'
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await expect.poll(() => read(pip)).toBe(true)
+  await expect(d.page.locator('.mini-player')).toHaveCount(0)
+  if (process.platform === 'darwin') {
+    const controls = () => d.app.windows().find((w) => w.url().endsWith('/picture.html'))
+    await expect.poll(() => !!controls()).toBe(true)
+    await controls()!.getByRole('button', { name: 'Pause' }).click()
+    await expect.poll(() => read('movie.paused')).toBe(true)
+    await controls()!.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect.poll(() => read('movie.paused')).toBe(false)
+  }
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest(pip)).toBe(false)
+  expect(await d.guest('movie.paused')).toBe(false)
+})
+
+test('the Mini Player can pause an autoplaying song inside an open shadow root', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`window.holder=document.createElement('section')
+    document.body.append(holder)
+    window.song=document.createElement('audio')
+    holder.attachShadow({mode:'open'}).append(song)
+    song.autoplay=true
+    song.src='/long.wav'
+    true`)
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read('document.body.append(song);holder.remove();song.volume=0.4;true')
+  await card.hover()
+  await card.getByLabel('Adjust Tab Volume').click()
+  await expect(card.getByRole('slider')).toHaveValue('0.4')
+  await read('song.remove();true')
+  await expect(card).toHaveCount(0)
+})
+
+test('the picture command leaves a closed shadow root alone', async ({ desktop: d }) => {
+  await film(d, undefined, 'closed')
+  await applicationAction(d, 'pictureInPicture')
+  await expect(
+    d.page.getByText('Picture in Picture is unavailable on this page.', { exact: true }),
+  ).toBeVisible()
+  expect(await d.guest('!!movie.getRootNode().pictureInPictureElement')).toBe(false)
+  expect(await d.guest('movie.paused')).toBe(false)
+})
+
+test('the Mini Player follows an open shadow root without overriding a frame policy', async ({
+  desktop: d,
+}) => {
+  await film(d, 'denied', 'open')
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(card).toBeVisible()
+  await card.hover()
+  await expect(card.getByLabel('Open Picture in Picture')).toHaveCount(0)
+  expect(await read('!!movie.ownerDocument.pictureInPictureElement')).toBe(false)
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('movie.paused')).toBe(true)
+  await read('shadowHost.remove(); true')
+  await expect(card).toHaveCount(0)
 })
 
 test('a frame’s Picture in Picture policy stays in force while the Mini Player can still pause it', async ({

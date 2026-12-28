@@ -3238,3 +3238,9 @@ When the query grows, [the Command Bar](../src/ui/command/useResults.ts) keeps t
 The [article test](../tests/e2e/translation.spec.ts) jumps to paragraph 141 as the first results arrive and inserts a caption beside it. They used to arrive in positions 141 and 161. The [queue](../src/preload/translationQueue.ts) now tracks the parents of pending text until each batch leaves for translation. Scrolling can change which paragraphs come next. Use Original cancels the observation and restores both the article and the newly added caption.
 
 In three offline runs per setting with the French pack on Linux, lowering the background batch limit from 36 lines or 2,400 characters to 12 lines or 700 characters cut the median wait after the jump from 2,137 ms to 848 ms. On a separate 110-paragraph article the median time from translation request to the last change was 6,057 ms and 5,684 ms respectively. The tests check update order and restored content. Timing depends on the page, model and machine.
+
+### 0.67.0 · Media in web components
+
+A local fixture put a video inside two open shadow roots, two frames deep. Chromium announced playback, but the tab never showed a Mini Player and the automatic Picture in Picture request couldn't find the video. The [bounded search](../src/shared/shadowMedia.ts) follows open components in accessible documents. Chromium’s [playback event](https://www.electronjs.org/docs/latest/api/web-contents#event-media-started-playing) can trigger discovery without polling. A normal video playing directly in a page takes precedence.
+
+The document can report the component itself as the Picture in Picture element. The browser checks the video’s own root before operating on it or returning it inline. The [media tests](../tests/e2e/media.spec.ts) cover tab return, playback with Picture in Picture blocked in the frame, a closed root, removing a paused component and moving an autoplaying audio element into the main document.

@@ -1,11 +1,12 @@
 import { ipcRenderer } from 'electron'
+import { isFloating } from '../shared/shadowMedia'
 import { enforceTime, validVideoAction, type VideoStatus } from '../shared/picture'
 
 // Only the browser's own Picture-in-Picture events can create a controller.
 // The page keeps its original video, audio, buffering and Media Session.
-let watch: ((owner: Document) => void) | undefined
-export function watchVideoPicture(owner: Document) {
-  watch?.(owner)
+let watch: ((owner: Document, player?: HTMLVideoElement) => void) | undefined
+export function watchVideoPicture(owner: Document, player?: HTMLVideoElement) {
+  watch?.(owner, player)
 }
 if (process.platform === 'darwin' && window === window.top) {
   let current: { video: HTMLVideoElement; token: string; close: () => void } | undefined
@@ -28,7 +29,7 @@ if (process.platform === 'darwin' && window === window.top) {
     ]
     const update = () => {
       if (current?.token !== token) return
-      if (video.ownerDocument.pictureInPictureElement !== video) {
+      if (!isFloating(video)) {
         current.close()
         return
       }
@@ -58,7 +59,16 @@ if (process.platform === 'darwin' && window === window.top) {
     for (const type of events) video.addEventListener(type, update)
     update()
   }
-  watch = (owner) => {
+  const observed = new WeakSet<HTMLVideoElement>()
+  watch = (owner, player) => {
+    if (player) {
+      if (observed.has(player)) return
+      observed.add(player)
+      player.addEventListener('enterpictureinpicture', (event) => {
+        if (event.isTrusted && isFloating(player)) attach(player)
+      })
+      return
+    }
     owner.addEventListener(
       'enterpictureinpicture',
       (event) => {
@@ -75,7 +85,7 @@ if (process.platform === 'darwin' && window === window.top) {
   ipcRenderer.on('arc:video-control', (_, token: string, action: unknown) => {
     if (!current || token !== current.token || !validVideoAction(action)) return
     const { video } = current
-    if (video.ownerDocument.pictureInPictureElement !== video) return
+    if (!isFloating(video)) return
     if (action === 'back' || action === 'minimize' || action === 'close') {
       if (action === 'close') video.pause()
       void video.ownerDocument.exitPictureInPicture().catch(() => {})
