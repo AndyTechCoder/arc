@@ -1,6 +1,6 @@
 import { dismissTestPrompt, pageQuestion } from './pageQuestion'
 import { buildFixture } from './macFixture'
-import { focusNativeWindow } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, expect, type Desktop } from './browser'
@@ -237,6 +237,71 @@ test('a same-origin frame can confirm and navigating away closes a waiting confi
   await dialog.hidden()
   await d.ready('Italian Gardens')
 })
+
+// Use the dedicated Mac desktop. A first-use system notification can
+// take focus from Print on the hosted macOS 26 image.
+if (process.platform === 'darwin' && process.env.ARC_TEST_PRINT_DIALOG === '1') {
+  test('the page and File menu print only the focused pane with a full system panel', async ({
+    desktop: d,
+  }) => {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const events = `window.printEvents = []
+      window.onbeforeprint = () => printEvents.push('before')
+      window.onafterprint = () => printEvents.push('after')
+      void 0`
+    await d.guest(events)
+    await d.page.evaluate(() => window.arc.request('command', { id: 'splitRight' }))
+    await d.enter(d.url + 'next')
+    await d.ready('Italian Gardens')
+    const left = '.page-frame.split.visible:not(.active) webview'
+    expect(await d.guest('document.title', left)).toBe('Hotel de Russie')
+    const owner = await d.app.browserWindow(d.page)
+    const driver = buildFixture(d)
+    try {
+      for (const trigger of ['page', 'menu']) {
+        await focusNativeWindow(d, d.page)
+        await d.guest(events)
+        const armed = await owner.evaluate((win, path) => {
+          const local = process.getBuiltinModule('node:module')!.createRequire(path)
+          return local(path).printDialog(Number(win.getMediaSourceId().split(':')[1]))
+        }, driver)
+        expect(armed).toBe(true)
+        if (trigger === 'page') {
+          await d.guest(`const control = document.createElement('button')
+            control.textContent = 'Print'
+            control.onclick = () => window.print()
+            document.body.prepend(control)
+            setTimeout(() => control.click(), 50)
+            void 0`)
+        } else await applicationAction(d, 'print')
+        const sample = () =>
+          d.app.evaluate((_e, path) => {
+            const local = process.getBuiltinModule('node:module')!.createRequire(path)
+            const report = local(path).printDialog()
+            return report ? JSON.parse(report) : undefined
+          }, driver)
+        await expect.poll(sample, { timeout: 16000, message: trigger + ' print dialog' }).toBeTruthy()
+        const panel = await sample()
+        expect(panel, trigger + ' ' + JSON.stringify(panel)).toMatchObject({
+          key: true,
+          onscreen: true,
+          width: expect.any(Number),
+          height: expect.any(Number),
+        })
+        // The system can size its own dialog independently of a narrow pane.
+        expect(panel.width).toBeGreaterThan(300)
+        expect(panel.height).toBeGreaterThan(300)
+        await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(true)
+        await expect.poll(() => d.guest('window.printEvents')).toEqual(['before', 'after'])
+        expect(await d.guest('window.printEvents', left)).toEqual([])
+      }
+    } finally {
+      await owner.dispose()
+    }
+  })
+}
 
 if (process.platform === 'darwin') {
   test('the application panel honors Cancel defaults, Escape, scrolling, checkbox and app-modal Quit', async ({

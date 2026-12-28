@@ -930,8 +930,67 @@ static napi_value littleMotion(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Cancel only a print dialog owned by this test process. A system panel
+// can block the main loop, so schedule Escape before requesting the print.
+static NSDictionary *printFrame;
+static NSTimer *printTimer;
+static napi_value printDialog(napi_env env, napi_callback_info info) {
+  napi_value arg, result;
+  napi_get_null(env, &result);
+  size_t count = 1;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok) return result;
+  if (!count) {
+    if (!printFrame || printTimer.valid) return result;
+    NSData *value = [NSJSONSerialization dataWithJSONObject:printFrame options:0 error:NULL];
+    if (value) napi_create_string_utf8(env, value.bytes, value.length, &result);
+    return result;
+  }
+  int32_t number = 0;
+  if (napi_get_value_int32(env, arg, &number) != napi_ok) return result;
+  NSWindow *owner = [NSApp windowWithWindowNumber:number];
+  if (!owner || !owner.isVisible || !owner.isKeyWindow ||
+      owner.attachedSheet || NSApp.modalWindow || printTimer.valid) return result;
+  printFrame = nil;
+  __block int ticks = 0, shown = 0;
+  printTimer = [NSTimer timerWithTimeInterval:0.08 repeats:YES block:^(NSTimer *timer) {
+    NSWindow *sheet = owner.attachedSheet ?: NSApp.modalWindow;
+    if (sheet && sheet != owner && sheet.isVisible) {
+      // Wait for both the panel animation and AppKit handing keyboard
+      // focus to the dialog. Still dismiss on failure, so an unattended
+      // print panel cannot pin the test process in its modal loop.
+      if (++shown >= 12 && (sheet.isKeyWindow || shown >= 60)) {
+        if (!printFrame) {
+          NSRect content = sheet.contentView.bounds;
+          NSScreen *screen = sheet.screen ?: owner.screen;
+          printFrame = @{@"width": @(NSWidth(content)), @"height": @(NSHeight(content)),
+            @"key": @(sheet.isKeyWindow), @"onscreen": @(NSContainsRect(screen.frame, sheet.frame)),
+            @"active": @(NSApp.isActive), @"modal": @(NSApp.modalWindow == sheet),
+            @"appeared": @(ticks), @"class": NSStringFromClass(sheet.class),
+            @"focus": NSApp.keyWindow ? NSStringFromClass(NSApp.keyWindow.class) : @"none"};
+        }
+        NSEvent *escape = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint
+          modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+          windowNumber:sheet.windowNumber context:nil characters:@"\e"
+          charactersIgnoringModifiers:@"\e" isARepeat:NO keyCode:53];
+        if (![sheet performKeyEquivalent:escape]) [sheet cancelOperation:nil];
+        shown = 0;
+      }
+    } else if (printFrame) {
+      [timer invalidate];
+    }
+    if (++ticks >= 180) [timer invalidate];
+  }];
+  [NSRunLoop.mainRunLoop addTimer:printTimer forMode:NSDefaultRunLoopMode];
+  [NSRunLoop.mainRunLoop addTimer:printTimer forMode:NSModalPanelRunLoopMode];
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "printDialog", NAPI_AUTO_LENGTH, printDialog, NULL, &fn);
+  napi_set_named_property(env, exports, "printDialog", fn);
   napi_create_function(env, "littleMotion", NAPI_AUTO_LENGTH, littleMotion, NULL, &fn);
   napi_set_named_property(env, exports, "littleMotion", fn);
   napi_create_function(env, "moveBesideWindow", NAPI_AUTO_LENGTH, moveBesideWindow, NULL, &fn);

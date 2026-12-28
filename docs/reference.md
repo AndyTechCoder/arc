@@ -3290,3 +3290,22 @@ The [Mac and Linux fixture](../tests/e2e/arcSwitch.spec.ts) switches a postcard 
 The [cursor](../src/ui/command/useInsertionPoint.ts) still uses Chromium's caret hit test, including when a long line scrolls. A single edit can report different selections and scroll positions before the next paint. The [browser fixture](../tests/e2e/commandPaint.spec.ts) changes the selection five times and sends a scroll notification. Measuring the field took seven layout reads before the change and one afterwards at both display scales. Composition and selected text hide the custom marker immediately.
 
 A query starting on the first row can leave the result list alone. The [scroll test](../tests/e2e/commandEditing.spec.ts) moves a list of fifteen completions 218 points while the keyboard highlight remains at the first one. Refining the query still gives fifteen results and reveals the top row again. Arrow keys wrap, scroll and retain the selection in the completed address.
+
+### 0.68.0 · First letters in a large Space
+
+The [sidebar index](../src/shared/tabSearch.ts) prepares each of the 36 ASCII letter and digit keys in blocks of 64 rows during idle time for Spaces with at least 2,048 pages. That takes about 1.03 MiB at 30,000 pages. A renamed tab or a different active pane invalidates the affected block. Any unfinished rows still use the full text scorer. [Ranking](../src/shared/ranking.ts) applies recent selections by tab ID and checks only the specific addresses needed for incoming suggestions. A later word can still introduce a hostname alias or a match across the title and address. The [comparison tests](../tests/unit/tabSearch.test.ts) exercise partial preparation, changed split panes, repeated addresses and a late History response.
+
+[An Intel Mac running macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/52359429253) ran the [30,000-tab benchmark](../tests/e2e/largeSidebar.spec.ts) three times per workspace per build. Each cell below shows the median milliseconds from input capture to the second animation frame. First-letter measurements use three samples and all-input measurements use 21. The same test also reopens the browser to check the selected tab.
+
+| Workspace              | First letter on 0.67 | First letter after changes | All inputs on 0.67 | All inputs after changes |
+| ---------------------- | -------------------: | -------------------------: | -----------------: | -----------------------: |
+| Numbered titles        |                  143 |                         78 |                 72 |                       49 |
+| Mixed titles and hosts |                  107 |                         68 |                 66 |                       38 |
+
+[0.67.0](https://github.com/AndyTechCoder/arc/commit/ef9c2788e801266121f452a5a5f5647ad9d6a19f) ran first. The comparison includes the [ranking changes](../src/shared/ranking.ts) and the results list scroll change. The separate caret change followed this run. Timing varies with desktop load. The mixed set's “Post” took 39 and 40 ms respectively. The same input in the numbered set went from 67 to 51 ms.
+
+### 0.68.0 · Printing from one pane
+
+The [Mac print test](../tests/e2e/pageDialogs.spec.ts) requests printing first from a page in the right pane, then from the File menu. It checks that AppKit's keyboard focus moves to an onscreen system panel wider and taller than 300 points and returns to the browser on dismissal. Only the active pane receives the before and after events. The [test driver](../tests/mac/appleEvents.m) sends Escape to the test process's own modal window without printing a document.
+
+The [macOS 15 run](https://github.com/AndyTechCoder/arc/actions/runs/52359429253) passed both paths. On the [hosted macOS 26 machine](https://github.com/AndyTechCoder/arc/actions/runs/52357971695) the 533 × 608 pt panel was onscreen while User Notification Center held focus. The dedicated workflow runs this case on macOS 15. To request the same check on a Mac, set `ARC_TEST_PRINT_DIALOG=1` for `npm run test:e2e -- pageDialogs.spec.ts -g 'the page and File menu print'`.

@@ -449,6 +449,13 @@ jobs:
       - name: Repeat Profile confirmation and a fresh hover over Library
         if: ${{ inputs.mac_checks && !cancelled() }}
         run: node_modules/.bin/playwright test archiveActions.spec.ts downloadProgress.spec.ts -g 'Restore uses the explicit Space|a direct URL has' --repeat-each=3 --retries=0 --output=test-return
+      # User Notification Center takes keyboard focus from the first print
+      # dialog on hosted macOS 26. Leave system notifications alone.
+      - name: Check page and menu printing in a narrow split on macOS 15
+        if: ${{ !cancelled() && (!inputs.mac_checks || inputs.mac_runner == 'macos-15-intel') }}
+        env:
+          ARC_TEST_PRINT_DIALOG: '1'
+        run: node_modules/.bin/playwright test pageDialogs.spec.ts -g 'the page and File menu print' --retries=0 --output=test-print
       - name: Exercise the native Save Page As sheet
         id: save-sheet
         if: ${{ !cancelled() }}
