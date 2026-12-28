@@ -175,9 +175,12 @@ async function chooseField(d: Desktop, id = 'secret', label = 'Select password')
   const page = await wait
   page.setDefaultTimeout(6500)
   await expect(page.getByRole('heading')).toBeVisible()
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(true)
+  // Hidden native windows can have DOM focus before AppKit makes
+  // them key. A request at that point correctly returns a locked view.
+  await d.waitForWindowFocus(page)
   await page.getByLabel('Passphrase for this Profile').fill(phrase)
-  await page.getByRole('button', { name: 'Unlock', exact: true }).click()
+  await d.waitForWindowFocus(page)
+  await page.getByRole('button', { name: 'Unlock', exact: true }).click({ timeout: 15_000 })
   return page
 }
 async function fillSelection(page: Page, label = 'Fill Password') {
