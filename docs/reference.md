@@ -2880,3 +2880,9 @@ The [regression test](../tests/e2e/downloadPreview.spec.ts) puts 1,500 documents
 [Archive examples 1 and 4](https://github.com/crabrowser/cra/issues/2320) show an independent closure reason and source. Arc 1.178.2’s Library identifies one active page type, one source (all, a Space or Little Arc), and a single optional Profile in Downloads. The two pages share their filter header. Clicking a selected choice again clears just that part. The [desktop check](../tests/e2e/archiveActions.spec.ts) switches between Little Arc and a Space, preserves Manually Closed and the search text, and then changes the Downloads Profile.
 
 The ungrouped search results begin at y = 56, following the Downloads example in item 17. The same layout in Archived Tabs is inferred from the shared list and search states. An empty result quotes the original search term, including capitalization.
+
+### 0.60.0 · Archived page icons
+
+On the first and third rows of [item 3](https://github.com/crabrowser/cra/issues/2320), a site without an icon has a 24 pt rounded tile. Its center is 4.8–5.3% of the way from the neighboring dark background to white. A History icon occupies the middle 16 pt of the slot, and item 1 shows Settings.
+
+The [internal page map](../src/ui/common/webUIIcon.ts) uses the matching open-source [Chromium 156 artwork](https://github.com/chromium/chromium/blob/156.0.8078.159/components/resources/components_scaled_resources.grd) in both densities. The shared icon component retains assigned tab icons and saved favicons. The [desktop test](../tests/e2e/archiveActions.spec.ts) waits for the opening slide, checks the tile and History bounds, then decodes all six page icons and inspects the selected density. The authors and license appear in the application’s acknowledgements.

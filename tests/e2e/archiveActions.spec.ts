@@ -165,6 +165,64 @@ test('Library switches a single archive source or download Profile without losin
   await expect(by('Filter')).not.toHaveClass(/filtering/)
 })
 
+test('Archive draws native-size internal icons and a quiet tile for a missing site icon', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  const home = data.spaces[0]
+  const icons = ['history', 'settings', 'bookmarks', 'extensions', 'downloads', 'password-manager']
+  const addresses = [
+    d.url + 'rome',
+    'arc://history',
+    'arc://settings/content/siteDetails?site=https%3A%2F%2Fexample.test',
+    'arc://bookmarks',
+    'arc://extensions',
+    'arc://downloads',
+    'arc://password-manager/passwords',
+  ]
+  data.archive = addresses.map((url, index) => ({
+    id: 'tab-' + index,
+    when: Date.now() - index,
+    reason: 'closed',
+    profileId: home.profileId,
+    from: { spaceId: home.id, zone: 'today' },
+    tab: tabFor(
+      pageFor(
+        url,
+        ['Rome', 'History', 'Settings', 'Bookmarks', 'Extensions', 'Downloads', 'Password Manager'][
+          index
+        ],
+      ),
+    ),
+  }))
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const tile = p.locator('.archive-placeholder')
+  await expect(tile).toBeVisible()
+  await expect.poll(() => tile.boundingBox()).toMatchObject({ x: 130, y: 99, width: 24, height: 24 })
+  const iconsOnPage = p.locator('.archive-image .favicon')
+  await expect(iconsOnPage).toHaveCount(icons.length)
+  const scale = await p.evaluate(() => devicePixelRatio)
+  const filenames = await iconsOnPage.evaluateAll(async (images: HTMLImageElement[]) => {
+    await Promise.all(images.map((image) => image.decode()))
+    return images.map((image) => new URL(image.currentSrc).pathname.split('/').pop()!)
+  })
+  for (const [index, name] of icons.entries())
+    expect(filenames[index].startsWith(name + (scale > 1 ? '@2x-' : '-'))).toBe(true)
+  expect(await iconsOnPage.first().boundingBox()).toMatchObject({
+    x: 134,
+    y: 159,
+    width: 16,
+    height: 16,
+  })
+  await d.snap(info.outputPath('archive-icons.png'))
+})
+
 test('Archive title opens a live preview and preserves the filtered Library until expanded into the original Space', async ({
   desktop: d,
 }, info) => {

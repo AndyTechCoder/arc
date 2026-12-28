@@ -187,7 +187,11 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
             >
               <i className="archive-image">
                 {page ? (
-                  <Favicon {...page} icon={tab?.icon} />
+                  <Favicon
+                    {...page}
+                    icon={tab?.icon}
+                    fallback={<span aria-hidden className="archive-placeholder" />}
+                  />
                 ) : 'icon' in item && item.icon ? (
                   <SymbolMark icon={item.icon} size={16} />
                 ) : (
