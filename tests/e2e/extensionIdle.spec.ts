@@ -34,5 +34,33 @@ test('the tabs permission alone does not give a page or worker access to idle de
 }) => {
   const options = await notebook(d, false, worker, ['tabs'])
   expect(await options.evaluate(() => typeof chrome.idle?.queryState)).toBe('undefined')
+  expect(await options.evaluate(() => typeof chrome.power?.requestKeepAwake)).toBe('undefined')
   expect(await options.evaluate(() => chrome.runtime.sendMessage('test'))).toBe('absent')
+})
+
+test('only an extension that requests power can hold a wake lock in a page and a worker', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(
+    d,
+    false,
+    `
+chrome.runtime.onMessage.addListener((message,sender,send)=>{
+  if (!chrome.power?.requestKeepAwake){send(false);return}
+  try { chrome.power.requestKeepAwake('system');send(true) } finally { chrome.power.releaseKeepAwake() }
+})`,
+    ['power'],
+  )
+  expect(
+    await options.evaluate(() => {
+      if (!chrome.power?.requestKeepAwake) return false
+      try {
+        chrome.power.requestKeepAwake('display')
+        return true
+      } finally {
+        chrome.power.releaseKeepAwake()
+      }
+    }),
+  ).toBe(true)
+  expect(await options.evaluate(() => chrome.runtime.sendMessage('test'))).toBe(true)
 })

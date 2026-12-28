@@ -404,3 +404,25 @@ test('Tabs menu and shortcut pin and unpin a selection in one undoable move', as
   await expect.poll(async () => (await space()).today).toEqual(before.today)
   expect((await d.snapshot()).archive).toEqual([])
 })
+
+test('New Tab owns the highlight over a multiple selection and moves it to the submitted page', async ({
+  desktop: d,
+}) => {
+  const { p, row, hotel, trip, selected } = await itinerary(d)
+  await row(trip).click({ modifiers: [mod] })
+  await expect.poll(selected).toEqual([hotel, trip])
+  await p.keyboard.press(mod + '+t')
+  await expect(p.locator('.command')).toBeVisible()
+  await expect(p.locator('.side-row.current')).toHaveClass(/new-tab/)
+  await p.keyboard.press('Escape')
+  await expect(row(hotel)).toHaveClass(/current/)
+  await expect.poll(selected).toEqual([hotel, trip])
+  await p.keyboard.press(mod + '+t')
+  await d.enter(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await expect.poll(selected).toEqual([])
+  await expect(p.locator('.side-row.current')).toContainText('A postcard from Rome')
+  await p.keyboard.press(mod + '+w')
+  await expect(row(trip)).toBeVisible()
+  await expect(row(hotel)).toBeVisible()
+})

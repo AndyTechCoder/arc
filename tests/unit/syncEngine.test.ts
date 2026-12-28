@@ -28,7 +28,7 @@ function device(root: string, name: string) {
   const hooks: Hooks = {
     home,
     store,
-    loaded: (ids) => ids.filter((id) => loaded.has(id)),
+    loaded: (ids) => ({ ids: ids.filter((id) => loaded.has(id)), peeks: [] }),
     publish: (revision) => announcements.push(revision),
     confirm: async () => false,
   }
@@ -325,3 +325,46 @@ for (const mode of ['auto', 'closed', 'auto-first'] as const)
       })
     },
   )
+
+test('a replaced Peek invalidates review even without a loaded parent and never enters the sidebar', async (t) => {
+  const { a, b, first, second } = await pair(t)
+  const id = a.store.data.spaces[0].today[0]
+  a.edit((data) => {
+    closeItem(data, id, data.spaces[0].id)
+  })
+  await first.run()
+  let preview = 'local-preview-1'
+  b.hooks.loaded = (_ids, parents) => ({ ids: [], peeks: parents.includes(id) ? [preview] : [] })
+  const { review } = await second.run()
+  assert.deepEqual(review?.ids, [])
+  assert.equal(review?.peeks, 1)
+  assert.doesNotMatch(JSON.stringify(review), /local-preview/)
+  const confirmed: string[][] = []
+  b.hooks.confirm = async (ids) => {
+    confirmed.push(ids)
+    return true
+  }
+  preview = 'local-preview-2'
+  const updated = await second.run(true, review?.token)
+  assert.equal(updated.waiting, 1)
+  assert.notEqual(updated.review?.token, review?.token)
+  assert.equal(confirmed.length, 0)
+  assert.ok(tabById(b.store.data, id))
+  b.hooks.confirm = async (ids) => {
+    confirmed.push(ids)
+    preview = 'local-preview-3'
+    return true
+  }
+  await assert.rejects(second.run(true, updated.review?.token), /sidebar changed/i)
+  assert.deepEqual(confirmed, [['local-preview-2']])
+  assert.ok(tabById(b.store.data, id))
+  const final = await second.run(true)
+  b.hooks.confirm = async (ids) => {
+    confirmed.push(ids)
+    return true
+  }
+  assert.equal((await second.run(true, final.review?.token)).waiting, 0)
+  assert.deepEqual(confirmed.at(-1), ['local-preview-3'])
+  assert.equal(tabById(b.store.data, id), undefined)
+  assert.doesNotMatch(JSON.stringify(b.store.data), /local-preview/)
+})

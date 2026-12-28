@@ -242,8 +242,40 @@ test('a swipe on the area beside Peek can reverse, settle, or commit without cha
   const card = p.locator('.page-frame.visible.peek')
   const tools = p.locator('.peek-tools')
   await p.mouse.move(250, 315)
-  await d.snap(info.outputPath('peek-at-rest.png'))
+  const file = info.outputPath('peek-at-rest.png')
+  await expect(card).not.toHaveAttribute('data-peek-motion', '')
+  await expect(card.locator('.page-layer')).toHaveCount(0)
   const box = (await card.boundingBox())!
+  await expect(async () => {
+    await d.snap(file)
+    // Sample an unmarked strip of the backdrop well below the controls.
+    // Read ratios from the same row so Space tint, vibrancy and contrast
+    // do not set a particular absolute target for the background.
+    const profile = await d.app.evaluate(
+      ({ nativeImage }, { file, box, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / width
+        function strip(distance: number) {
+          const samples = image
+            .crop({
+              x: Math.round((box.x - distance) * scale),
+              y: Math.round((box.y + box.height - 145) * scale),
+              width: Math.round(scale),
+              height: Math.round(76 * scale),
+            })
+            .toBitmap()
+          let sum = 0
+          for (let i = 0; i < samples.length; i += 4) sum += samples[i] + samples[i + 1] + samples[i + 2]
+          return sum / samples.length
+        }
+        const base = (strip(48) + strip(49) + strip(50)) / 3
+        return [1, 3, 6, 9, 16, 24].map((offset) => Math.round(1000 * (1 - strip(offset) / base)) / 1000)
+      },
+      { file, box, width: await p.evaluate(() => innerWidth) },
+    )
+    for (const [i, target] of [0.14, 0.08, 0.025, 0.005, 0, 0].entries())
+      expect(Math.abs(profile[i] - target), JSON.stringify(profile)).toBeLessThan(0.02)
+  }).toPass({ timeout: 8000 })
   const column = (await tools.boundingBox())!
   const viewport = await d.guest('[innerWidth,innerHeight]')
   async function checkTravel() {
@@ -381,6 +413,15 @@ test('Peek follows the measured springs and returns to the exact link in the uns
   checkBounds(near)
   const over = await sample(245)
   expect((over.card.x - link.x) / (rest.card.x - link.x)).toBeCloseTo(1.0044, 3)
+  // The link photograph starts asynchronously. Its animation may
+  // finish a frame before the card removes it from the document.
+  await picture.evaluate((el) =>
+    el
+      .getAnimations()
+      .find((a) => a.id === 'peek-link')!
+      .finish(),
+  )
+  await expect(picture).toHaveCSS('opacity', '0')
   await finish()
   await expect(picture).toHaveCount(0)
   await d.ready('Italian Gardens')
@@ -877,4 +918,72 @@ test('Peek controls lift a point on hover, keep their fill and compress only on 
   await p.mouse.up()
   await expect.poll(() => close.boundingBox()).toEqual({ x: first.x, y: first.y, width: 34, height: 33 })
   await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
+})
+
+test('the native page stays clipped to an unfinished Peek even when the spring is near its resting size', async ({
+  desktop: d,
+}, info) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Native view composition')
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  // Near the end of the spring, the transformed viewport is less than
+  // a point from its layout size. Its clip and shadow are still moving.
+  await p.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (...args) {
+      const run = animate.apply(this, args)
+      if (run.id.startsWith('peek-')) {
+        run.pause()
+        run.currentTime = 340
+      }
+      return run
+    }
+  })
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const shadow = p.locator('.peek-motion-shadow')
+  const card = p.locator('.page-frame.visible.peek')
+  const page = card.locator('.page-layer.painted')
+  await expect(shadow).toBeAttached()
+  await expect(page.first()).toBeVisible()
+  // Paint a distinctive strip in just the child. Sample the composed
+  // window on both sides of the actual clip, clear of text and tools.
+  await d.guest("document.body.style.background='#2381af';true")
+  const file = info.outputPath('peek-composed.png')
+  const width = await p.evaluate(() => innerWidth)
+  const capture = async (small: boolean) => {
+    await d.snap(file)
+    const ink = await d.app.evaluate(
+      ({ nativeImage }, { file, width }) => {
+        const shot = nativeImage.createFromPath(file)
+        const scale = shot.getSize().width / width
+        function blue(y: number) {
+          const [b, g, r] = shot
+            .crop({ x: Math.round(width * 0.81 * scale), y: Math.round(y * scale), width: 1, height: 1 })
+            .toBitmap()
+          return b > 145 && g > 95 && r < 66
+        }
+        return [blue(132), blue(338), blue(502)]
+      },
+      { file, width },
+    )
+    expect(ink).toEqual([!small, true, !small])
+  }
+  await expect(() => capture(false)).toPass({ timeout: 8000 })
+  await p.evaluate(() => {
+    for (const run of document.getAnimations()) if (run.id.startsWith('peek-')) run.currentTime = 40
+  })
+  await expect.poll(async () => (await shadow.boundingBox())!.height).toBeLessThan(260)
+  await expect(page.first()).toBeVisible()
+  await expect(() => capture(true)).toPass({ timeout: 8000 })
+  await p.evaluate(() => {
+    for (const run of document.getAnimations()) if (run.id.startsWith('peek-')) run.finish()
+  })
+  await expect(shadow).toHaveCount(0)
+  await expect(page).toHaveCount(0)
+  await d.guestClick('input')
+  expect(await d.guest('document.activeElement.tagName')).toBe('INPUT')
 })
