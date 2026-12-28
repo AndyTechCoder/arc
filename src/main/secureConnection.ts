@@ -2,7 +2,7 @@ import type { WebContents } from 'electron'
 import type { Profile } from '../shared/types'
 import { mayLackHTTPS } from '../shared/networkFailure'
 import { secureDestination } from './httpsUpgrade'
-import { whenMainNavigation } from './windows'
+import { whenMainCommit, whenMainNavigation } from './windows'
 
 type Upgrade = { original: string; upgraded: string }
 type Warning = Upgrade & { code: number; index: number }
@@ -35,7 +35,7 @@ export function watchSecureConnection(guest: WebContents, forget?: (index: numbe
     delete state.visiting
     state.start = event.url.startsWith('http:') ? event.url : undefined
   })
-  guest.on('did-navigate', (_event, committed) => {
+  whenMainCommit(guest, (committed) => {
     const visit = state.visiting
     delete state.visiting
     delete state.previous

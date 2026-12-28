@@ -1,4 +1,4 @@
-import { whenDestroyed, whenMoved } from './windows'
+import { whenMainCommit, whenDestroyed, whenMoved } from './windows'
 import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
 import { browserFullScreen, presentationFrame } from './fullscreen'
@@ -60,7 +60,7 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
   guest.ipc.on('arc:player-left', (event) => {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame) clear()
   })
-  guest.on('did-navigate', clear)
+  whenMainCommit(guest, clear)
   whenDestroyed(guest, clear)
 }
 

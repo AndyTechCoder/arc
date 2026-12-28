@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { webURL } from '../shared/urls'
 import { askSheet } from './sheets'
 import { taskDocument } from './guestInfo'
-import { fromGuest, send, whenMainNavigation, type WindowContext } from './windows'
+import { whenMainCommit, fromGuest, send, whenMainNavigation, type WindowContext } from './windows'
 
 // Remember main-frame methods only until commit. Chromium owns the form
 // data. A POST followed by a GET can be reloaded by hand, but is never
@@ -31,7 +31,7 @@ export function watchSubmissions(guest: WebContents) {
     else submittedDocuments.delete(guest)
     pending.delete(guest)
   }
-  guest.on('did-navigate', () => commit())
+  whenMainCommit(guest, () => commit())
   guest.on('did-fail-load', (_, code, _description, url, main) => {
     if (!main || code === -3) return
     if (code === -106 && pending.get(guest)?.onlyGets && webURL(url)) {

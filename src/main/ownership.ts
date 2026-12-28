@@ -8,7 +8,7 @@ import { replayableEntries } from './sourceDocument'
 import { tabZoom } from './extensionZoom'
 import { autoDiscardable } from './extensionRetention'
 import { findPage, locate, spaceById } from '../shared/workspace'
-import { send, type WindowContext } from './windows'
+import { whenMainCommit, send, type WindowContext } from './windows'
 import { canFocusChild } from './desktopFrame'
 import { moveNativePage, nativeEnabled, prepareNativeMove } from './nativePage'
 import { confirmHandoff, resumeEdit } from './unload'
@@ -304,7 +304,7 @@ export function attachPage(context: WindowContext, source: Source, guest: WebCon
         resumePlayback(guest, source.url, playback)
       }
     })
-  guest.on('did-navigate', (_, url) => {
+  whenMainCommit(guest, (url) => {
     seat.played = undefined
     const edited = seat.handoff?.edited && url === source.url
     if (edited) resumeEdit(guest)

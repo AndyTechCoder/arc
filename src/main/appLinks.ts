@@ -9,7 +9,7 @@ import { watchProtocolHandlers } from './protocolHandlers'
 import { handlerLink, handleProtocol } from '../shared/protocolHandlers'
 import { askApplication } from './browserQuestions'
 import type { Requests } from '../shared/bridge'
-import { fromGuest, send, whenMoved, type WindowContext } from './windows'
+import { whenMainCommit, fromGuest, send, whenMoved, type WindowContext } from './windows'
 
 const active = new WeakSet<WebContents>()
 const clicks = new WeakMap<WebContents, { at: number; origin: string; href?: string }>()
@@ -118,7 +118,7 @@ export function watchAppLinks(guest: WebContents, profileId: string) {
         if (clicks.get(guest) === click) clicks.delete(guest)
       }, 1500).unref()
   })
-  guest.on('did-navigate', () => clicks.delete(guest))
+  whenMainCommit(guest, () => clicks.delete(guest))
   whenMoved(guest, () => appLinkFocus(guest, false))
 }
 

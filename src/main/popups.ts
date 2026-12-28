@@ -3,7 +3,7 @@ import type { MenuPosition, NativeMenuItem } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { guestPreferences, launches } from './guestInfo'
 import { nativeMenu } from './menus'
-import { hostOfGuest, send, whenMoved, type WindowContext } from './windows'
+import { whenMainCommit, hostOfGuest, send, whenMoved, type WindowContext } from './windows'
 
 type Entry = { label: string; url?: string }
 type Blocked = { origin: string; entries: Entry[]; overflow: boolean }
@@ -54,7 +54,7 @@ export function watchPopups(ctx: WindowContext, guest: WebContents) {
     if (blocked.delete(guest)) announce(ctx, guest)
   }
   // Fragment changes and history.pushState leave the same document active.
-  guest.on('did-navigate', reset)
+  whenMainCommit(guest, reset)
   guest.on('render-process-gone', reset)
   whenMoved(guest, (next) => {
     ctx = next

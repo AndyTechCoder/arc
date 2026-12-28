@@ -8,7 +8,7 @@ import {
   type Point,
 } from 'electron'
 import { join } from 'node:path'
-import { whenDestroyed, fromGuest, send } from './windows'
+import { whenMainCommit, whenDestroyed, fromGuest, send } from './windows'
 import { appKit } from './appKit'
 import { pictureMenu } from './pictureMenu'
 import { webURL } from '../shared/urls'
@@ -540,6 +540,6 @@ export function watchVideoPicture(guest: WebContents) {
     if (!guest.isDestroyed() && event.senderFrame === guest.mainFrame && active?.state.token === token)
       clear()
   })
-  guest.on('did-navigate', clear)
+  whenMainCommit(guest, clear)
   whenDestroyed(guest, clear)
 }

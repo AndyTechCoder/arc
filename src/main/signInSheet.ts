@@ -1,6 +1,6 @@
 import { powerMonitor, type BaseWindow, type Session, type WebContents } from 'electron'
 import { claimSignIn } from './sheets'
-import { hostOfGuest, whenDestroyed, whenMainNavigation, whenMoved, type WindowContext } from './windows'
+import { whenMainCommit, hostOfGuest, whenDestroyed, whenMainNavigation, whenMoved, type WindowContext } from './windows'
 
 type Request = { session: Session; origin: string; navigation: boolean; cancel: () => void }
 const active = new Map<WebContents, Request>()
@@ -22,7 +22,7 @@ export function cancelChallenge(guest: WebContents) {
 export function signInSheet(guest: WebContents, pageId: string, owner: () => WindowContext | undefined) {
   const stop = () => active.get(guest)?.cancel()
   whenMainNavigation(guest, stop)
-  guest.on('did-navigate', stop)
+  whenMainCommit(guest, stop)
   guest.on('render-process-gone', stop)
   whenDestroyed(guest, stop)
   whenMoved(guest, stop)
