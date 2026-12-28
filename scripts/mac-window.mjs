@@ -38,6 +38,7 @@ export async function buildMacWindow() {
         'UniformTypeIdentifiers',
         'src/mac/wallpaper.m',
         'src/mac/scroll.m',
+        'src/mac/edge.m',
         'src/mac/picture.m',
         'src/mac/media.m',
         'src/mac/little.m',

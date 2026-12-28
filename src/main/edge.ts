@@ -1,4 +1,6 @@
 import { screen } from 'electron'
+import { MAX_WIDTH } from '../shared/sidebar'
+import { appKit } from './appKit'
 import { send, type WindowContext } from './windows'
 
 export function pointer({ window }: WindowContext) {
@@ -18,14 +20,33 @@ export function trackEdge(ctx: WindowContext, enabled: boolean) {
   if (!enabled || win.isDestroyed() || !win.isFocused()) return
   let last = pointer(ctx)
   const near = (x: number) => x < ctx.state.layout.sidebarWidth + 90
-  const tick = setInterval(() => {
+  const id = win.id
+  function move(x: number, y: number) {
+    if (watches.get(ctx) !== stop) return
     if (win.isDestroyed() || !win.isFocused()) return stop()
-    const point = pointer(ctx)
-    if (point.x === last.x && point.y === last.y) return
-    if (near(point.x) || near(last.x)) send(ctx, 'edgePoint', point)
-    last = point
-  }, 24)
+    if (x === last.x && y === last.y) return
+    if (near(x) || near(last.x)) send(ctx, 'edgePoint', { x, y })
+    last = { x, y }
+  }
+  function sample() {
+    if (win.isDestroyed()) return stop()
+    const { x, y } = pointer(ctx)
+    move(x, y)
+  }
+  const native = appKit?.monitorEdge?.(id, win.getNativeWindowHandle(), MAX_WIDTH, move)
+  // Window geometry can change under a stationary pointer.
+  if (native) {
+    win.on('move', sample)
+    win.on('resize', sample)
+  }
+  const tick = native ? undefined : setInterval(sample, 24)
   function stop() {
+    if (watches.get(ctx) !== stop) return
+    if (native) {
+      appKit?.monitorEdge?.(id)
+      win.removeListener('move', sample)
+      win.removeListener('resize', sample)
+    }
     clearInterval(tick)
     watches.delete(ctx)
     win.removeListener('closed', stop)

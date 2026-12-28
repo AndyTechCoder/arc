@@ -748,6 +748,29 @@ static napi_value displaySleep(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Local mouse move in the test window, including a simulated throw past
+// its left edge. Do not move the hardware cursor or post a system event.
+static napi_value moveBesideWindow(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  napi_get_boolean(env, false, &result);
+  size_t count = 2;
+  double x, y;
+  NSWindow *win = NSApp.keyWindow;
+  NSView *view = win.contentView;
+  if (!NSThread.isMainThread || !view ||
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 2 ||
+      napi_get_value_double(env, args[0], &x) != napi_ok ||
+      napi_get_value_double(env, args[1], &y) != napi_ok) return result;
+  NSPoint p = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds) - y) toView:nil];
+  NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeMouseMoved location:p modifierFlags:0
+      timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:win.windowNumber
+      context:nil eventNumber:1 clickCount:0 pressure:0];
+  if (!event || event.window != win) return result;
+  [NSApp sendEvent:event];
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 // Inspect just the selected fixture window, including while it is behind
 // another browser window. No display capture or system window list.
 static napi_value surfaceProbe(napi_env env, napi_callback_info info) {
@@ -782,6 +805,8 @@ static napi_value surfaceProbe(napi_env env, napi_callback_info info) {
 
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "moveBesideWindow", NAPI_AUTO_LENGTH, moveBesideWindow, NULL, &fn);
+  napi_set_named_property(env, exports, "moveBesideWindow", fn);
   napi_create_function(env, "surfaceProbe", NAPI_AUTO_LENGTH, surfaceProbe, NULL, &fn);
   napi_set_named_property(env, exports, "surfaceProbe", fn);
   napi_create_function(env, "displaySleep", NAPI_AUTO_LENGTH, displaySleep, NULL, &fn);

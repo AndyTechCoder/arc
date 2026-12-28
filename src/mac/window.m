@@ -210,6 +210,7 @@ static napi_value copyCard(napi_env env, napi_callback_info info) {
 napi_value editMenu(napi_env env, napi_callback_info info);
 bool registerAppleEvents(napi_env env, napi_value exports);
 bool registerScrollPhases(napi_env env, napi_value exports);
+bool registerEdge(napi_env env, napi_value exports);
 bool registerDesktopPicture(napi_env env, napi_value exports);
 bool registerMedia(napi_env env, napi_value exports);
 bool registerSymbols(napi_env env, napi_value exports);
@@ -224,7 +225,7 @@ bool registerVideoPicture(napi_env env, napi_value exports);
 
 static napi_value init(napi_env env, napi_value exports) {
   if (!registerPageFocus(env, exports) || !registerPasteboard(env, exports) || !registerSitePrompt(env, exports) || !registerSavePage(env, exports) || !registerWindowButtons(env, exports) || !registerSymbols(env, exports) || !registerLittle(env, exports) || !registerAppleEvents(env, exports) || !registerDesktopPicture(env, exports) ||
-      !registerMedia(env, exports) || !registerThemeMaterial(env, exports) || !registerVideoPicture(env, exports) || !registerScrollPhases(env, exports)) return NULL;
+      !registerMedia(env, exports) || !registerThemeMaterial(env, exports) || !registerVideoPicture(env, exports) || !registerEdge(env, exports) || !registerScrollPhases(env, exports)) return NULL;
   napi_value handler;
   if (napi_create_function(env, "editMenu", NAPI_AUTO_LENGTH, editMenu, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "editMenu", handler) != napi_ok) return NULL;
