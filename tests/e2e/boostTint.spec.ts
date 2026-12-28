@@ -483,3 +483,96 @@ test('Boost lettering and fill crossfade together while the action changes immed
   expect(await layers()).toEqual([0, 0, 0, 0, 1])
   await expect(size).toHaveAccessibleName('90%')
 })
+
+test('Boost follows nested same-origin articles and document changes while respecting opaque frames', async ({
+  desktop: d,
+}) => {
+  const panel = await openEditor(
+    d,
+    `
+    return (async()=>{
+      document.body.innerHTML='<div style="background:white;color:black" id="guide">Guide</div>'
+      window.loadArticle=async (frame)=>{
+        await new Promise(resolve=>{
+          frame.onload=()=>resolve()
+          frame.srcdoc='<body><section tabindex="0">Article</section></body>'
+        })
+        const doc=frame.contentDocument
+        const local=new frame.contentWindow.CSSStyleSheet()
+        local.replaceSync('section{background:white;color:black} section:focus{background:black;color:white}')
+        doc.adoptedStyleSheets=[local]
+        window.article=doc.querySelector('section')
+      }
+      window.outer=document.body.appendChild(document.createElement('iframe'))
+      await new Promise(resolve=>{
+        outer.onload=()=>resolve()
+        outer.srcdoc='<body></body>'
+      })
+      const owner=outer.contentDocument
+      window.inner=owner.body.appendChild(owner.createElement('iframe'))
+      await loadArticle(inner)
+      const opaque=document.createElement('iframe')
+      opaque.setAttribute('sandbox','allow-scripts')
+      opaque.srcdoc='<body style="background:white"><script>onmessage=()=>parent.postMessage(getComputedStyle(document.body).backgroundColor,"*")</script>'
+      await new Promise(resolve=>{
+        opaque.onload=()=>resolve()
+        document.body.append(opaque)
+      })
+      window.sampleOpaque=()=>new Promise(resolve=>{
+        const reply=e=>{
+          if(e.source!==opaque.contentWindow)return
+          window.removeEventListener('message',reply)
+          resolve(e.data)
+        }
+        window.addEventListener('message',reply)
+        opaque.contentWindow.postMessage(true,'*')
+      })
+      return true
+    })()
+  `,
+  )
+  const sample = () =>
+    d.guest<{
+      base: string
+      dark: string
+      color: string
+      text: string
+      canvas: string
+      sheets: number
+      markers: number
+    }>(`(()=>{
+    const doc=article.ownerDocument
+    const site=getComputedStyle(document.querySelector('#guide')), style=getComputedStyle(article)
+    return {
+      base:site.backgroundColor,dark:site.color,color:style.backgroundColor,text:style.color,
+      canvas:getComputedStyle(doc.documentElement).backgroundColor,sheets:doc.adoptedStyleSheets.length,
+      markers:article.getAttributeNames().filter(key=>key.startsWith('data-arc-color-')).length,
+    }
+  })()`)
+  const original = await sample()
+  expect(original).toMatchObject({
+    base: 'rgb(255, 255, 255)',
+    color: 'rgb(255, 255, 255)',
+    canvas: 'rgba(0, 0, 0, 0)',
+    sheets: 1,
+    markers: 0,
+  })
+  const handle = panel.getByLabel('Highlight color')
+  await handle.press('ArrowUp')
+  await expect.poll(async () => (await sample()).base).not.toBe(original.base)
+  const { base, dark } = await sample()
+  await expect
+    .poll(sample, { timeout: 3500 })
+    .toMatchObject({ color: base, text: dark, canvas: original.canvas, sheets: 2, markers: 1 })
+  await d.guest('article.focus()')
+  await expect.poll(sample).toMatchObject({ color: dark, text: base })
+  await d.guest('loadArticle(inner)')
+  await expect.poll(sample).toMatchObject({ color: base, text: dark, sheets: 2, markers: 1 })
+  await handle.press('ArrowLeft')
+  await expect.poll(async () => (await sample()).base).not.toBe(base)
+  const next = await sample()
+  await expect.poll(sample).toMatchObject({ color: next.base, text: next.dark, sheets: 2, markers: 1 })
+  expect(await d.guest('sampleOpaque()')).toBe(original.base)
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(sample).toEqual(original)
+})

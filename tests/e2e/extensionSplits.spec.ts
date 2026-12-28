@@ -187,7 +187,15 @@ test('queued background pairs keep the current tab and reject invalid or conflic
       +results[5],
     ),
   ).toBe(true)
-  expect((await tabs(panel, -1)).map((t) => t.id)).toEqual(ids)
+  // All three original pages must survive the overlapping commands and
+  // finish in the correct slots. An ID alone could still be a blank tab.
+  await expect
+    .poll(async () => (await tabs(panel, -1)).map((t) => [t.id, t.status, t.title, t.active]))
+    .toEqual([
+      [a, 'complete', 'A postcard from Rome', false],
+      [b, 'complete', 'Italian Gardens', false],
+      [c, 'complete', 'Hotel de Russie', true],
+    ])
   await d.ready('Hotel de Russie')
 })
 

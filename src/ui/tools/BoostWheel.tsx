@@ -3,6 +3,10 @@ import { restingStrength } from '../../shared/boost'
 import { clamp } from '../../shared/colors'
 import type { Boost } from '../../shared/types'
 
+// The floating editor accepts a half-turn either side of the main
+// handle. Keyboard nudges and pointer drags must use the same orbit.
+const relativeHue = (degrees: number) => ((degrees + 540) % 360) - 180
+
 const toPoint = (hue: number, r: number) => ({
   x: 73.5 + Math.cos((hue * Math.PI) / 180) * r,
   y: 73.5 + Math.sin((hue * Math.PI) / 180) * r,
@@ -32,7 +36,7 @@ export function BoostWheel({
     const y = ((e.clientY - rect.top) * 147) / rect.height - 73.5
     const angle = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
     if (holding.current === 'dark') {
-      const delta = ((angle - hue + 540) % 360) - 180
+      const delta = relativeHue(angle - hue)
       edit({ darkOffset: delta, strength: strength ?? restingStrength }, false)
     } else edit({ hue: angle, strength: clamp(Math.hypot(x, y) / 56) }, false)
   }
@@ -103,7 +107,7 @@ export function BoostWheel({
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft' || e.key === 'ArrowRight')
             edit({
-              darkOffset: offset + (e.key === 'ArrowLeft' ? -5 : 5),
+              darkOffset: relativeHue(offset + (e.key === 'ArrowLeft' ? -5 : 5)),
               strength: strength ?? restingStrength,
             })
         }}

@@ -19,7 +19,7 @@ import type { JsonDisplay } from '../shared/jsonDocument'
 import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
-import { mediaDocuments } from '../shared/mediaDocuments'
+import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { detachedAudio, mediaAttachment } from './mediaAttachment'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
@@ -361,7 +361,7 @@ window.addEventListener(
   true,
 )
 
-function currentMedia(owners = mediaDocuments()) {
+function currentMedia(owners = sameOriginDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
   list.push(...audio.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
@@ -376,7 +376,7 @@ let sharing = false
 function mediaStatus() {
   scheduled = false
   clearTimeout(timer)
-  const owners = mediaDocuments()
+  const owners = sameOriginDocuments()
   const el = currentMedia(owners)
   followMedia(el)
   const video = el?.localName === 'video' ? (el as HTMLVideoElement) : null
@@ -442,32 +442,56 @@ const mediaEvents = [
 const audio = detachedAudio(mediaEvents, scheduleMedia)
 document.addEventListener('arc-audio-start', () => {
   const item = startingAudio()
-  if (item) audio.track(item, mediaDocuments())
+  if (item) audio.track(item, sameOriginDocuments())
 })
 
-// Media events do not bubble out of an embedded document. Listen once on
+// Only report that a trusted edit occurred. Field contents, names and
+// even the frame URL stay in the document. An input may be retargeted to
+// a custom element, and controls in a child frame have distinct prototypes.
+let lastEdit = 0
+function noteEdit(e: Event) {
+  if (!e.isTrusted) return
+  const target = e.composedPath()[0] as HTMLElement | undefined
+  const Input = target?.ownerDocument?.defaultView?.InputEvent
+  if (
+    !target ||
+    (!target.isContentEditable &&
+      target.localName !== 'textarea' &&
+      target.localName !== 'input' &&
+      target.localName !== 'select' &&
+      !(Input && e instanceof Input && e.inputType))
+  )
+    return
+  const now = Date.now()
+  if (now - lastEdit < 100) return
+  lastEdit = now
+  ipcRenderer.send('arc:edited')
+}
+
+// Media and input events do not bubble out of a frame. Listen once on
 // each accessible document, including nested frames that navigate later.
 const listening = new WeakSet<Document>()
-function watchMedia(root: Document) {
-  for (const owner of mediaDocuments(root)) {
+function watchDocuments(root: Document) {
+  for (const owner of sameOriginDocuments(root)) {
     if (listening.has(owner)) continue
     listening.add(owner)
     watchVideoPicture(owner)
     watchFocus(owner)
+    owner.addEventListener('input', noteEdit, true)
     for (const event of mediaEvents) owner.addEventListener(event, scheduleMedia, true)
     owner.addEventListener(
       'load',
       (event) => {
         const frame = event.target as HTMLIFrameElement | null
         if (!event.isTrusted || (frame?.localName !== 'iframe' && frame?.localName !== 'frame')) return
-        if (frame.contentDocument) watchMedia(frame.contentDocument)
+        if (frame.contentDocument) watchDocuments(frame.contentDocument)
         scheduleMedia()
       },
       true,
     )
   }
 }
-watchMedia(document)
+watchDocuments(document)
 
 ipcRenderer.on('configure', (_, next: typeof config) => {
   if (!next.visible) releaseFrame?.()
@@ -583,30 +607,6 @@ window.addEventListener(
     e.stopImmediatePropagation()
     window.getSelection()?.removeAllRanges()
     post('capture-gesture', viewportFraction(box, view))
-  },
-  true,
-)
-
-// Signal the time of a native form edit so a window handoff can wait for
-// Chromium's own history update. Never read or transmit the field value.
-let lastEdit = 0
-document.addEventListener(
-  'input',
-  (e) => {
-    if (
-      !e.isTrusted ||
-      !(
-        e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement ||
-        e.target instanceof HTMLSelectElement ||
-        (e.target instanceof HTMLElement && e.target.isContentEditable)
-      )
-    )
-      return
-    const now = Date.now()
-    if (now - lastEdit < 100) return
-    lastEdit = now
-    ipcRenderer.send('arc:edited')
   },
   true,
 )

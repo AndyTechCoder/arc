@@ -73,7 +73,7 @@ export class Desktop {
       const message = String(data)
       if (/Failed to save the sidebar|Uncaught exception/.test(message))
         this.errors.push(message.slice(0, 800))
-      if (/QUITSTEP|Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
+      if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
     this.app.on('window', (page) =>
@@ -169,7 +169,15 @@ export class Desktop {
   async shutdown() {
     const child = this.child
     if (!child || !this.running) return
-    const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()))
+    // Report which acknowledgement was missing on a timeout. Record no
+    // window titles, URLs or content from the application under test.
+    const pending = new Set(['quit request', 'close event', 'process exit'])
+    const exited = new Promise<void>((resolve) =>
+      child.once('exit', () => {
+        pending.delete('process exit')
+        resolve()
+      }),
+    )
     // An unhandled exception during quit can leave the Electron inspector
     // waiting forever. Fail this test with the original diagnostic and reap
     // only its temporary app before Playwright times out the entire worker.
@@ -177,7 +185,14 @@ export class Desktop {
     const deadline = new Promise<never>((_, reject) => {
       timeout = setTimeout(() => {
         const detail = this.errors.at(-1) ?? 'no exception reported'
-        reject(new Error('Electron test application did not quit within 12s: ' + detail))
+        reject(
+          new Error(
+            'Electron test application did not quit within 12s (waiting for ' +
+              [...pending].join(', ') +
+              '): ' +
+              detail,
+          ),
+        )
       }, 12_000)
     })
     try {
@@ -186,21 +201,10 @@ export class Desktop {
       // or clear a timer between Node checking and calling _onTimeout.
       // Deliver the normal quit request as an event-loop task, and still
       // require the child process to exit successfully within the deadline.
-      const close = this.app.waitForEvent('close')
+      const close = this.app.waitForEvent('close').then(() => pending.delete('close event'))
       const quit = this.app
-        .evaluate(({ app, webContents, BrowserWindow }) => {
-          setImmediate(() => {
-            const report = (stage: string) => {
-              console.error('QUITSTEP', stage, BrowserWindow.getAllWindows().length, webContents.getAllWebContents().map(w=>[w.id,w.getType(),w.isLoading()]))
-            }
-            report('before')
-            app.on('before-quit', (event)=>report('asking '+event.defaultPrevented))
-            app.once('will-quit', ()=>console.error('QUITSTEP leaving'))
-            app.once('quit', ()=>console.error('QUITSTEP exiting'))
-            setTimeout(()=>report('5s'),5000).unref()
-            app.quit()
-            report('returned')
-          })
+        .evaluate(({ app }) => {
+          setImmediate(() => app.quit())
         })
         .catch((error) => {
           // A fast Mac exit can destroy the inspector context before it
@@ -208,7 +212,8 @@ export class Desktop {
           // and an actual zero exit code from this exact child below.
           if (!String(error).includes('Execution context was destroyed')) throw error
         })
-      await Promise.race([Promise.all([quit.then(()=>console.log('quit action')),close.then(()=>console.log('saw close')),exited.then(()=>console.log('exited'))]), deadline])
+        .then(() => pending.delete('quit request'))
+      await Promise.race([Promise.all([quit, close, exited]), deadline])
       if (child.exitCode !== 0)
         throw new Error(
           'Electron exited with ' +

@@ -727,3 +727,189 @@ test('cancelling the Peek prompt on a Favorite double-click preserves the draft 
   expect(await questions(d)).toHaveLength(2)
   await expect(d.page.locator('.page-frame.visible.peek')).toHaveCount(0)
 })
+
+for (const kind of ['embedded', 'open', 'closed', 'embedded-closed']) {
+  const embedded = kind.startsWith('embedded')
+  const mode = kind === 'open' ? 'open' : 'closed'
+  test(
+    'a trusted edit keeps the tab awake until navigation in ' +
+      (kind === 'embedded'
+        ? 'nested frames'
+        : mode + ' shadow DOM' + (embedded ? ' inside a frame' : '')),
+    async ({ desktop: d }) => {
+      await d.skip()
+      await d.open()
+      await d.ready('Hotel de Russie')
+      const tab = (await d.snapshot()).spaces[0].activeId!
+      const kept = () => d.page.evaluate(() => window.arc.request('protectedTabs', undefined))
+      await d.guest(`(async()=>{
+      const frame=doc=>new Promise(resolve=>{
+        const item=doc.createElement('iframe')
+        item.onload=()=>resolve(item.contentDocument)
+        item.srcdoc='<body></body>'
+        doc.body.append(item)
+      })
+      const owner=${embedded ? 'await frame(await frame(document))' : 'document'}
+      const root=${kind === 'embedded' ? 'owner.body' : 'owner.body.appendChild(owner.createElement("section")).attachShadow({mode:"' + mode + '"})'}
+      window.field=owner.createElement('textarea')
+      root.append(field)
+      field.dispatchEvent(new Event('input',{bubbles:true,composed:true}))
+      return true
+    })()`)
+      const away = async () => {
+        await d.open(d.url + 'postcard')
+        await d.ready('A postcard from Rome')
+      }
+      const home = async () => {
+        await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+        await d.ready('Hotel de Russie')
+      }
+      await away()
+      await expect.poll(kept).not.toContain(tab)
+      await home()
+      expect(
+        await d.guest("field.focus();field.ownerDocument.execCommand('insertText',false,'unfinished')"),
+      ).toBe(true)
+      await away()
+      await expect.poll(kept, { timeout: 3500 }).toContain(tab)
+      await home()
+      expect(await d.guest('field.value')).toBe('unfinished')
+      await d.guestClick('#link')
+      await d.ready('Italian Gardens')
+      await away()
+      await expect.poll(kept).not.toContain(tab)
+    },
+  )
+}
+
+test('closing a tab honors a child form veto under its own visible origin and leaves a canceled draft alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`new Promise(resolve=>{
+    const f=document.createElement('iframe')
+    f.id='form'
+    f.srcdoc='<body style="margin:0"><textarea style="width:100%;height:100%">unfinished</textarea>'
+    f.onload=()=>{
+      window.asks=0
+      f.contentWindow.onbeforeunload=()=>{window.asks++;return 'Untrusted message'}
+      resolve(true)
+    }
+    document.body.prepend(f)
+  })`)
+  await answer(d, [0, 1])
+  await d.guestClick('#form')
+  await d.guestKey('W', [primary])
+  await expect.poll(async () => (await questions(d)).length).toBe(1)
+  const [dialog] = await questions(d)
+  expect(dialog.message).toBe('Leave site?')
+  expect(dialog.detail).toContain(new URL(d.url).origin)
+  expect(dialog.detail).not.toContain('Untrusted message')
+  expect(await d.guest('asks')).toBe(1)
+  expect(await d.guest('form.contentDocument.querySelector("textarea").value')).toBe('unfinished')
+  await d.guestKey('W', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
+  expect(await questions(d)).toHaveLength(2)
+})
+
+test('typing inside an inaccessible frame protects the tab without granting the page access to the field', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const tab = (await d.snapshot()).spaces[0].activeId!
+  const protectedTabs = () => d.page.evaluate(() => window.arc.request('protectedTabs', undefined))
+  const away = async () => {
+    await d.open(d.url + 'postcard')
+    await d.ready('A postcard from Rome')
+  }
+  const home = async () => {
+    await d.page.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+    await d.ready('Hotel de Russie')
+  }
+  expect(
+    await d.guest(`new Promise(resolve=>{
+    const f=document.createElement('iframe')
+    f.id='sandboxed'
+    f.setAttribute('sandbox','allow-scripts')
+    f.srcdoc='<body><textarea></textarea><script>window.onmessage=()=>document.querySelector("textarea").focus(); document.oninput=()=>parent.postMessage(true,"*")</script>'
+    f.onload=()=>resolve(f.contentDocument===null)
+    window.changed=false
+    window.addEventListener('message',e=>{
+      if(e.source===f.contentWindow && e.data===true) window.changed=true
+    })
+    document.body.prepend(f)
+  })`),
+  ).toBe(true)
+  const focus = async () => {
+    await d.guest('sandboxed.contentWindow.postMessage(true,"*")')
+    await expect.poll(() => d.guest('document.activeElement.id')).toBe('sandboxed')
+  }
+  await focus()
+  await d.guestKey('Right')
+  await away()
+  await expect.poll(protectedTabs).not.toContain(tab)
+  await home()
+  await focus()
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  await expect
+    .poll(() =>
+      d.app.evaluate(({ webContents }, id) => {
+        const view = webContents.fromId(id)!
+        return !!view.focusedFrame && view.focusedFrame !== view.mainFrame
+      }, id),
+    )
+    .toBe(true)
+  await d.app.evaluate(async ({ webContents }, id) => {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    const view = webContents.fromId(id)!
+    view.focus()
+    view.sendInputEvent({ type: 'keyDown', keyCode: 'A' })
+    view.sendInputEvent({ type: 'keyUp', keyCode: 'A' })
+    view.debugger.attach()
+    try {
+      await view.debugger.sendCommand('Input.insertText', { text: 'a' })
+    } finally {
+      view.debugger.detach()
+    }
+  }, id)
+  await expect.poll(() => d.guest('changed')).toBe(true)
+  await away()
+  await expect.poll(protectedTabs, { timeout: 3500 }).toContain(tab)
+  await home()
+  expect(await d.guest('sandboxed.contentDocument===null')).toBe(true)
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await away()
+  await expect.poll(protectedTabs).not.toContain(tab)
+})
+
+test('a top-level close handler can retire a form without asking about its old document', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`new Promise(resolve=>{
+    const f=document.createElement('iframe')
+    f.id='discarded'
+    f.srcdoc='<body><textarea>old form</textarea>'
+    f.onload=()=>{
+      f.contentWindow.onbeforeunload=()=>'obsolete veto'
+      window.onbeforeunload=()=>{f.remove()}
+      resolve(true)
+    }
+    document.body.prepend(f)
+  })`)
+  await answer(d, [1])
+  await d.guestClick('#discarded')
+  await d.guestKey('W', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
+  expect(await questions(d)).toHaveLength(0)
+})

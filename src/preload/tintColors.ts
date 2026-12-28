@@ -46,9 +46,11 @@ const transparent = 'rgba(0, 0, 0, 0)'
 // Use only the destination and leave the site's animations running.
 function destinations(el: Element, style: CSSStyleDeclaration, pseudo?: string) {
   if (style.transitionDuration === '0s' && style.transitionDelay === '0s') return
+  const view = el.ownerDocument.defaultView
+  if (!view) return
   const values = new Map<string, string>()
   for (const anim of el.getAnimations()) {
-    if (!(anim instanceof CSSTransition) || !(anim.effect instanceof KeyframeEffect)) continue
+    if (!(anim instanceof view.CSSTransition) || !(anim.effect instanceof view.KeyframeEffect)) continue
     if ((anim.effect.pseudoElement || '') !== (pseudo || '')) continue
     const property = anim.transitionProperty
     if (!/(?:color|shadow)$/.test(property)) continue
