@@ -28,7 +28,7 @@ import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
 import { localProfiles, orderedProfiles, profileInfo, readProfile } from './profiles'
-import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
+import { readLayout, readShortcuts, arcMillis, itemKey, excludedWindows } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
 import { readDownloadHints } from './downloadHints'
@@ -98,7 +98,11 @@ function sidebarInput(
   function parse(raw: ReturnType<typeof dict>) {
     const container = fullSidebar(dict(raw.sidebar ?? raw))
     if (!container.spaces) return
-    const plan = readSidebar(raw, true, (directory) => profileNames.get(directory), sidebarIcon)
+    const plan = readSidebar(raw, {
+      spaceForFavorites: (directory) => profileNames.get(directory),
+      readIcon: sidebarIcon,
+      excludeWindow: excludedWindows(windows),
+    })
     for (const row of records(container.items)) {
       const child = dict(row.data)
       const source = dict(unwrap(child.tab ?? child.splitView))

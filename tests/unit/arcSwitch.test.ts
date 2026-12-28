@@ -1614,6 +1614,65 @@ test('website icons prefer the local 32 px bitmap, stay with their Profile, and 
   const visible = start(['icons']).data
   assert.equal(tabById(visible, visible.profiles[0].favorites[0])?.pages[0].favicon, saved)
 })
+test('an older Space keeps Today tabs from its regular windows without borrowing private or stale tabs', (t) => {
+  const { root, hash, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  const space = container.spaces[5]
+  const id = container.spaces[4]
+  const items = container.items
+  const windows = ['first', 'private', 'second', 'little', 'ambiguous', 'cross', 'standalone']
+  space.newContainerIDs = windows.flatMap((name) => {
+    const desktop = { machineID: 'local', windowID: { rawValue: name } }
+    items[name] = {
+      data: {
+        itemContainer: { containerType: { spaceItems: { _0: name === 'cross' ? otherId : id } } },
+      },
+      childrenIds: [name + '-page'],
+    }
+    items[name + '-page'] = { data: { tab: { savedURL: url + name } } }
+    return [{ unpinned: { _0: { desktop } } }, name]
+  })
+  const windowRows = windows.map((name) => ({
+    id: { rawValue: name },
+    focusedSpaceID: id,
+    focusedItemID: name + '-page',
+    isPrivate: name === 'private',
+    style:
+      name === 'little'
+        ? { little: {} }
+        : name === 'standalone'
+          ? { standard: { sidebarContext: { standalone: {} } } }
+          : { standard: {} },
+  }))
+  const windowFile = join(root, 'StorableWindows.json')
+  writeFileSync(
+    windowFile,
+    JSON.stringify({
+      focusedWindowID: 'second',
+      windows: [...windowRows, { id: 'ambiguous', isIncognito: true, focusedSpaceID: id }],
+    }),
+  )
+  const today = () => {
+    writeFileSync(file, JSON.stringify(sidebar))
+    const before = hash()
+    const plan = read()
+    const { data } = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: ['layout'],
+      reopen: true,
+    })
+    assert.deepEqual(hash(), before)
+    return data.spaces[0].today.map((key) => tabById(data, key)?.pages[0].url)
+  }
+  assert.deepEqual(today(), [url + 'first', url + 'second'])
+  // A modern snapshot can still contain stale per-window sections.
+  space.newContainerIDs.push({ unpinned: { _0: { shared: {} } } }, 'today')
+  assert.deepEqual(today(), [url + 'child', url + 'parent'])
+})
+
 test('embedded Arc icons and mute tags stay with their own pane, archived tab and Little Arc page', (t) => {
   const { root, read, hash } = fixture(t)
   const raw = pixel.toString('base64')

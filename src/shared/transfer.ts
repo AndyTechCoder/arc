@@ -393,13 +393,62 @@ function readBookmarkJson(data: Dict) {
   return reader.finish()
 }
 
-function sectionID(raw: Dict, zone: 'pinned' | 'unpinned') {
-  for (const sections of [raw.newContainerIDs, raw.containerIDs]) {
-    for (const [key, id] of pairs(sections)) {
-      if ((key === zone || Object.hasOwn(dict(key), zone)) && string(id)) return string(id)
+// In 2023 each regular desktop window had its own unpinned collection.
+// A newer shared collection replaces them, even when it is empty. Follow
+// only one generation of IDs and retain the saved order within each.
+function sectionIDs(
+  space: Dict,
+  zone: 'pinned' | 'unpinned',
+  items: Map<string, Dict>,
+  excludeWindow?: (id: string) => boolean,
+) {
+  for (const sections of [space.newContainerIDs, space.containerIDs, space.legacyContainerIDs]) {
+    const desktop = new Set<string>()
+    const forbidden = new Set<string>()
+    let shared: string | undefined
+    for (const [key, value] of pairs(sections)) {
+      if (key !== zone && !Object.hasOwn(dict(key), zone)) continue
+      const id = string(unwrap(value))
+      if (!id) continue
+      const kind = unwrap(dict(key)[zone])
+      const tag = dict(kind)
+      if (Object.hasOwn(tag, 'desktop')) {
+        const scope = dict(unwrap(tag.desktop))
+        const raw = unwrap(scope.windowID)
+        const window = string(raw) || string(dict(raw).rawValue)
+        if (
+          zone !== 'unpinned' ||
+          !window ||
+          windowSidebar(scope) ||
+          excludeWindow?.(window) ||
+          Object.keys(tag).length !== 1
+        )
+          forbidden.add(id)
+        else desktop.add(id)
+      } else if (
+        kind == null ||
+        kind === true ||
+        kind === 'shared' ||
+        (!Object.keys(tag).length && typeof kind === 'object') ||
+        (Object.keys(tag).length === 1 && Object.hasOwn(tag, 'shared'))
+      ) {
+        shared ??= id
+      } else forbidden.add(id)
     }
+    if (!shared && !desktop.size && !forbidden.size) continue
+    return (shared ? [shared] : [...desktop]).filter((id) => {
+      const row = items.get(id)
+      if (!row || forbidden.has(id) || windowSidebar(row)) return false
+      const group = dict(unwrap(dict(row.data).itemContainer))
+      const owner = dict(group.containerType)
+      if (windowSidebar(group) || Object.hasOwn(owner, 'topApps')) return false
+      if (!Object.hasOwn(owner, 'spaceItems')) return true
+      const raw = unwrap(owner.spaceItems)
+      const parent = string(raw) || string(dict(raw).rawValue)
+      return !!parent && parent.toLowerCase() === string(space.id).toLowerCase()
+    })
   }
-  return ''
+  return []
 }
 
 function windowSidebar(row: Dict) {
@@ -506,10 +555,14 @@ function liveDetails(entry: Dict) {
 }
 export function readSidebar(
   data: Dict,
-  switchDetails = false,
-  spaceForFavorites?: (directory: string) => string | undefined,
-  readIcon?: TabIconReader,
+  options?: {
+    spaceForFavorites: (directory: string) => string | undefined
+    readIcon: TabIconReader
+    excludeWindow: (id: string) => boolean
+  },
 ) {
+  const { spaceForFavorites, readIcon, excludeWindow } = options ?? {}
+  const switchDetails = !!options
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
   const container = fullSidebar(sidebar)
@@ -533,7 +586,7 @@ export function readSidebar(
     favorites.set(directory === 'Default' ? '' : directory, id)
   }
   for (const [id, item] of items) {
-    const type = dict(dict(dict(item.data).itemContainer).containerType)
+    const type = dict(dict(unwrap(dict(item.data).itemContainer)).containerType)
     if (Object.hasOwn(type, 'topApps')) addFavorites(type.topApps, id)
   }
   for (const [profile, id] of pairs(container.topAppsContainerIDs))
@@ -547,7 +600,7 @@ export function readSidebar(
     for (const child of list(item.childrenIds ?? item.childrenIDs)) {
       const key = string(child)
       const entry = items.get(key)
-      if (!entry || visited.has(key) || depth === MAX_DEPTH) {
+      if (!entry || windowSidebar(entry) || visited.has(key) || depth === MAX_DEPTH) {
         reader.plan.skipped++
         continue
       }
@@ -671,8 +724,8 @@ export function readSidebar(
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
     space.favorites = sharedFavorites.get(profile)!
-    space.pinned = children(sectionID(value, 'pinned'))
-    space.today = children(sectionID(value, 'unpinned'))
+    space.pinned = sectionIDs(value, 'pinned', items, excludeWindow).flatMap((key) => children(key))
+    space.today = sectionIDs(value, 'unpinned', items, excludeWindow).flatMap((key) => children(key))
   }
   // Arc keeps Favorites at Profile level. A local Profile may have lost
   // its last Space. Only the folder switch knows which Profiles still
