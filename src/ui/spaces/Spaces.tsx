@@ -11,8 +11,9 @@ import {
   renameSpace,
   spaceIntoFolder,
 } from '../../shared/workspace'
-import type { ID } from '../../shared/types'
+import type { ID, Profile } from '../../shared/types'
 import {
+  current,
   dismiss,
   get,
   hidePanel,
@@ -21,6 +22,7 @@ import {
   showToast,
   toast,
   useUI,
+  type BrowserState,
   type Panel,
 } from '../store'
 import { canCloseTabs } from '../browser/navigation'
@@ -150,6 +152,24 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
   )
 }
 
+function setSpaceProfile(s: BrowserState, id: ID, to: Profile) {
+  const space = s.data.spaces.find((sp) => sp.id === id)
+  if (!space || space.profileId === to.id) return
+  const { profile, tab } = current(s)
+  changeProfile(s.data, id, to.id)
+  if (s.spaceId !== id) return
+  // Only remember which tile was selected. Never move a Favorite or
+  // mount its page under a different Profile.
+  const prior = s.favoriteOnReturn
+  if (prior?.spaceId === id && prior.profileId === to.id && to.favorites.includes(prior.tabId)) {
+    space.activeId = prior.tabId
+    selectInWindow(s, prior.tabId, id)
+    delete s.favoriteOnReturn
+  } else if (tab && profile.favorites.includes(tab.id)) {
+    s.favoriteOnReturn = { spaceId: id, profileId: profile.id, tabId: tab.id, fallback: space.activeId }
+  }
+}
+
 export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolean; initial?: ID }) {
   const s = useUI()
   const space = spaceById(s.data, id)
@@ -176,7 +196,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
       const chosen = creating ? newProfile(name.trim()) : d.data.profiles.find((p) => p.id === profileId)
       if (!chosen) return
       if (creating) d.data.profiles.push(chosen)
-      if (!settingsMode && d.data.spaces.some((sp) => sp.id === id)) changeProfile(d.data, id, chosen.id)
+      if (!settingsMode) setSpaceProfile(d, id, chosen)
       hidePanel(d)
     })
     if (get().panel === s.panel && !unchanged()) setChanged(true)

@@ -155,6 +155,51 @@ test('shared Favorites keep each Space’s own selection through the menu, dock 
   await check(personal)
 })
 
+test('changing a Space back to a Profile restores its selected Favorite without exposing it in the other Profile', async ({
+  desktop: d,
+}) => {
+  const tiles = await favorite(d)
+  const p = d.page
+  const personal = (await d.snapshot()).profiles[0]
+  const [id] = personal.favorites
+  await d.guest(
+    "document.querySelector('input').value = 'First Profile';localStorage.setItem('test','Home')",
+  )
+  const change = async (target: string) => {
+    await command(d, 'profile')
+    const dialog = p.getByRole('dialog', { name: 'Change Profile' })
+    await dialog.getByRole('combobox').selectOption(target)
+    await dialog.getByRole('button', { name: /Change Profile/ }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect.poll(async () => (await d.snapshot()).spaces[0].profileId).toBe(target)
+  }
+  await command(d, 'newProfile')
+  const create = p.getByRole('dialog', { name: 'New Profile' })
+  await create.getByLabel('Profile name').fill('Studio')
+  await create.getByRole('button', { name: /Create Profile/ }).click()
+  await expect(create).toHaveCount(0)
+  await expect(tiles).toHaveCount(0)
+  await expect(p.locator('.page-frame.active webview')).toHaveCount(0)
+  const studio = (await d.snapshot()).profiles[1]
+  expect(studio.favorites).toEqual([])
+  await change(personal.id)
+  await expect(tiles).toHaveClass(/current/)
+  await expect(tiles).toHaveAttribute('data-item', id)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('First Profile')
+  expect(await d.guest("localStorage.getItem('test')")).toBe('Home')
+  await change(studio.id)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("localStorage.getItem('test')")).toBeNull()
+  const other = (await d.snapshot()).spaces[0].activeId
+  await change(personal.id)
+  await expect(tiles).not.toHaveClass(/current/)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(other)
+  expect((await d.snapshot()).profiles[0].favorites).toEqual([id])
+})
+
 test('closing a quiet Favorite keeps it live, while Close Tab in its own menu unloads it even in the background', async ({
   desktop: d,
 }) => {
