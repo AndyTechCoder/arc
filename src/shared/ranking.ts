@@ -160,10 +160,11 @@ export function actionQuery(input: string, mode: ResultMode) {
 }
 
 // During a single keystroke the extension list, remembered choice,
-// history and remote suggestions can arrive independently. Cache only
-// text comparisons. Each update still applies the current eligibility,
-// grouping and ranking rules. The Command Bar owns and drops this cache.
+// history and remote suggestions can arrive independently. The Command
+// Bar owns and drops the results of a single query. Never share them
+// between revisions or mutable previews.
 export class TabScores {
+  readonly leaders = new WeakMap<Workspace, TabLeaders>()
   private results = new WeakMap<
     object,
     { query: string; typed: string | null; score: Float64Array; named: Uint8Array }
@@ -492,6 +493,28 @@ interface Candidate {
   group?: string
 }
 
+interface TabLeaders {
+  space: Space
+  currentId?: ID
+  query: string
+  typed: string | null
+  phrase: boolean
+  split: boolean
+  recent: ID[]
+  weights: Map<ID, number>
+  choice?: string
+  urls: string[]
+  best: Candidate[]
+}
+
+// URL membership is needed for just a handful of local completions and
+// history rows. Appending references is cheap even for a common initial.
+// Switch to a set for a long list of incoming visits.
+function markTabURLs(urls: string[], needed: Set<string>, used: Set<string>) {
+  const set = needed.size > 8 ? new Set(urls) : undefined
+  for (const url of needed) if (set ? set.has(url) : urls.includes(url)) used.add(url)
+}
+
 // Only the first five (or fifteen) distinct tabs can survive the final
 // ranking. Preserve stable ties and an extra representative per matching
 // history group. A low-scoring open document can still supersede a recent
@@ -520,6 +543,37 @@ function bestTabs(
     const key = groupKey(hostOf(row.url), row.title || displayURL(row.url))
     if (key) historyGroups.add(key)
   }
+  // A second pass after the history arrives usually needs just the
+  // leading tabs and URL membership, including matches below the cutoff.
+  // Title-grouped visits can promote an otherwise hidden row. Rerank
+  // those, and any change to pane eligibility, weights or a saved pick.
+  const reuse =
+    args.comparisons &&
+    !historyGroups.size &&
+    Object.isFrozen(data) &&
+    Object.isFrozen(space) &&
+    tabIndex(data, space).rows.length >= 256
+      ? args.comparisons.leaders
+      : undefined
+  const previous = reuse?.get(data)
+  if (
+    previous &&
+    previous.space === space &&
+    previous.currentId === currentId &&
+    previous.query === q &&
+    previous.typed === typed &&
+    previous.phrase === phrase &&
+    previous.split === split &&
+    (q
+      ? previous.choice === memory?.choice &&
+        previous.weights.size === (args.switchWeights?.size ?? 0) &&
+        [...previous.weights].every(([id, w]) => args.switchWeights?.get(id) === w)
+      : recent.length === previous.recent.length && recent.every((id, i) => previous.recent[i] === id))
+  ) {
+    markTabURLs(previous.urls, needed, used)
+    return previous.best.map((row) => ({ ...row, item: { ...row.item } }))
+  }
+  const collected: string[] | undefined = reuse && []
   const also: Candidate[] = []
   for (const target of [
     space,
@@ -563,7 +617,8 @@ function bestTabs(
         }
       }
       if (!rank) continue
-      if (needed.has(page.url)) used.add(page.url)
+      if (collected) collected.push(page.url)
+      else if (needed.has(page.url)) used.add(page.url)
       if (rank < 0) continue
       if (phrase && !byName && !multiple && i >= favorites && /^https?:/i.test(page.url))
         rank = phraseRank(rank)
@@ -614,6 +669,22 @@ function bestTabs(
     }
   }
   for (const row of also) if (!best.includes(row)) best.push(row)
+  if (collected && reuse) {
+    markTabURLs(collected, needed, used)
+    reuse.set(data, {
+      space,
+      currentId,
+      query: q,
+      typed,
+      phrase,
+      split,
+      recent: q ? [] : recent.slice(),
+      weights: new Map(args.switchWeights),
+      choice: memory?.choice,
+      urls: collected,
+      best: best.map((row) => ({ ...row, item: { ...row.item } })),
+    })
+  }
   return best
 }
 

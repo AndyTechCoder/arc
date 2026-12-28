@@ -155,6 +155,67 @@ test('late suggestions reuse text comparisons without losing a choice, pane or c
   }
 })
 
+test('late history and suggestions reuse the same tab ranking only while every ranking input agrees', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const ids: string[] = []
+  for (let i = 0; i < 320; i++) {
+    const url = i === 317 ? 'https://figma.com/file/live' : 'https://reading.test/book/' + i
+    const t = tabFor(pageFor(url, 'Study ' + i))
+    if (i === 316) {
+      t.pages.push(pageFor('https://reading.test/other', 'Study pane'))
+      t.weights = [0.5, 0.5]
+    }
+    ids.push(t.id)
+    data.items[t.id] = t
+    space.today.push(t.id)
+  }
+  freeze(data, true)
+  const comparisons = new TabScores()
+  const weights = new Map<string, number>()
+  const recent = [ids[13], ids[41]]
+  const history: HistoryEntry[] = []
+  const base = {
+    data,
+    space,
+    history,
+    recent,
+    switchWeights: weights,
+    mode: 'new' as const,
+    input: 'study',
+    suggestions: [],
+    actionsOnly: false,
+  }
+  function check(overrides: Partial<Parameters<typeof matches>[0]> = {}) {
+    const args = { ...base, ...overrides }
+    const result = matches({ ...args, comparisons })
+    assert.deepEqual(result, matches(args))
+    return result
+  }
+  check()
+  history.push({ url: 'https://reading.test/book/307', title: 'Study', visits: 20, lastVisit: 10 })
+  const rows = check({ suggestions: ['study books'] })
+  assert.ok(!rows.some((row) => row.kind === 'history'))
+  rows[0].title = 'Do not retain my edit'
+  check()
+  weights.set(ids[312], 4)
+  check()
+  weights.set(ids[312], 1)
+  check()
+  const memory = { choice: 'https://reading.test/other', usage: {} }
+  check({ memory })
+  check({ memory, mode: 'vertical', currentId: ids[316] })
+  check({ memory, mode: 'split', currentId: ids[315] })
+  check()
+  history.push({ url: 'https://figma.com/file/visit', title: 'Study 317', visits: 20, lastVisit: 20 })
+  check()
+  history.pop()
+  check({ input: '' })
+  recent.reverse()
+  check({ input: '' })
+  check({ input: '', currentId: ids[13] })
+})
+
 test('recently selected tabs break text ties without changing the order for an empty field or a previous choice', () => {
   const data = createWorkspace()
   const space = data.spaces[0]

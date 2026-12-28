@@ -59,9 +59,14 @@ export function useInsertionPoint(
         point.hidden = true
         return
       }
+      // Blink has already laid out the line for insertionX. Fetching
+      // animations after moving the marker would force a second layout.
+      // Showing a hidden marker starts its CSS animation at zero.
+      if (!point.hidden) {
+        for (const animation of point.getAnimations()) animation.currentTime = 0
+      }
       point.style.left = offset + 'px'
       point.hidden = false
-      for (const animation of point.getAnimations()) animation.currentTime = 0
     }
     refresh.current = draw
     const controller = new AbortController()

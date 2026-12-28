@@ -282,7 +282,7 @@ if (process.env.ARC_BENCHMARK_TABS)
     await profiler?.send('Profiler.start')
     await p.keyboard.press(mod + '+t')
     const field = p.locator('.command input')
-    if (profiler) {
+    if (profiler || process.env.ARC_BENCHMARK_QUERIES) {
       for (const q of ['P', 'Po', 'Post', 'Postc', 'Postcard', 'Postcard 2', 'Postcard 29']) {
         const begin = performance.now()
         await field.fill(q)
