@@ -388,7 +388,7 @@ export function pageMenuState(s: BrowserState): PageMenu {
     back:
       !!status?.back ||
       !!stack?.index ||
-      !!(tab?.referrerId && page && backToReferrer(s.data, page.id, s.spaceId)),
+      !!(page && (tab?.referrerId || page.referrerPageId) && backToReferrer(s.data, page.id, s.spaceId)),
     forward: !!status?.forward || (!!stack && stack.index < stack.entries.length - 1),
   }
 }

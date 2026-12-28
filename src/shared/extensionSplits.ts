@@ -8,6 +8,7 @@ import {
   locate,
   paneLabel,
   restorePaneLabel,
+  retainPaneOpener,
   spaceById,
   tabById,
 } from './workspace'
@@ -119,6 +120,7 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
       }
     }
   } else {
+    retainPaneOpener(data, left)
     if (left.name || left.icon) left.pages[0].pane = paneLabel(left)
     if (incoming) {
       if (action === 'before') {
@@ -129,6 +131,7 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
       left.pages.splice(action === 'before' ? 0 : 1, 0, incoming)
     } else {
       const right = tabById(data, rows[1])!
+      retainPaneOpener(data, right)
       if (right.name || right.icon) right.pages[0].pane = paneLabel(right)
       left.pages.push(right.pages[0])
       if (selected === right.id || (selected !== left.id && space.activeId === right.id))
@@ -138,7 +141,6 @@ export function applySplit(data: Workspace, edit: SplitEdit, selected: ID | null
       left.lastActive = Math.max(lastActive(data, left), lastActive(data, right))
       if (right.receivedAt) left.receivedAt = Math.max(left.receivedAt ?? 0, right.receivedAt)
       if (!right.unread) delete left.unread
-      if (left.referrerId === right.id) delete left.referrerId
       listAt(data, position)!.splice(position.index! + 1, 1)
       forgetVisit(data, left.id)
       forgetVisit(data, right.id)

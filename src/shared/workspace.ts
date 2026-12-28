@@ -435,6 +435,30 @@ export function findPage(data: Workspace, id: ID) {
   return undefined
 }
 
+// The page, unlike its current sidebar row, survives joining or leaving a
+// split. A missing page must not turn a different pane into the opener.
+export function referrerRow(data: Workspace, tab: Tab) {
+  const pageId = tab.pages.length === 1 && tab.pages[0].referrerPageId
+  if (!pageId) return tab.referrerId
+  if (tabById(data, tab.referrerId)?.pages.some((p) => p.id === pageId)) return tab.referrerId
+  return findPage(data, pageId)?.tab.id
+}
+
+export function linkFrom(tab: Tab | undefined, parent: Tab) {
+  if (!tab || tab.id === parent.id) return false
+  const pageId = tab.pages.length === 1 && tab.pages[0].referrerPageId
+  return pageId ? parent.pages.some((p) => p.id === pageId) : tab.referrerId === parent.id
+}
+
+// Upgrade a row-only reference before it could be inherited by a
+// different child. Previously saved splits have no per-pane reference.
+export function retainPaneOpener(data: Workspace, tab: Tab) {
+  if (tab.pages.length !== 1 || !tab.referrerId) return
+  const parent = tabById(data, tab.referrerId)
+  if (parent && parent.id !== tab.id) tab.pages[0].referrerPageId ??= parent.activePage
+  delete tab.referrerId
+}
+
 // Successive links grow a contiguous run below their opener in click order.
 // A link can open links of its own. A pin starts its run at the head of
 // Today, and starts a new one when an unrelated tab takes that spot.
@@ -446,7 +470,7 @@ export function nextLinkIndex(data: Workspace, space: Space, opener: ID) {
   while (index < list.length) {
     const id = list[index]
     const next = tabById(data, id)
-    const source = next?.referrerId
+    const source = next && referrerRow(data, next)
     if (!source || !family.has(source) || next.todayGroup?.id !== group) break
     family.add(id)
     index++
@@ -462,12 +486,12 @@ export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
   if (
     !space ||
     !source ||
-    !source.referrerId ||
+    (!source.referrerId && !source.pages[0]?.referrerPageId) ||
     source.pages.length !== 1 ||
     !space.today.includes(source.id)
   )
     return
-  const parent = tabById(data, source.referrerId)
+  const parent = tabById(data, referrerRow(data, source))
   if (!parent || parent.id === source.id || locate(data, parent.id, spaceId)?.spaceId !== spaceId) return
   return parent
 }
@@ -660,7 +684,11 @@ export function makeFolder(data: Workspace, pos: Position, name = 'Untitled', ch
 }
 
 function copyPages(item: Tab) {
-  const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
+  const pages = item.pages.map((p) => {
+    const page = { ...p, id: uid(), home: p.home ? { ...p.home } : undefined }
+    delete page.referrerPageId
+    return page
+  })
   const activePage = pages[item.pages.findIndex((p) => p.id === item.activePage)]?.id ?? pages[0].id
   return { pages, activePage }
 }
@@ -1093,6 +1121,7 @@ export function combine(
     // page ID. No page is closed, archived or reloaded by an exchange.
     if (source.pages.length !== 1 || target.pages.length < 2 || index >= target.pages.length)
       return false
+    retainPaneOpener(data, source)
     const incoming = source.pages[0]
     const previous = target.pages[index]
     if (source.name || source.icon) incoming.pane = paneLabel(source)
@@ -1115,13 +1144,15 @@ export function combine(
   const inRow = placement?.surface === 'row' && dest.zone !== 'favorites'
   const copy = inRow && placement?.copy
   const move = !copy && (src.zone === 'today' || (inRow && src.zone === 'pinned'))
+  const inPlace = inRow || dest.zone === 'today'
+  if (inPlace) retainPaneOpener(data, target)
+  if (move) retainPaneOpener(data, source)
   const incoming = copy ? copyPages(source) : move ? source : borrowPin(data, source, src.spaceId)
   if (move) {
     listAt(data, src)!.splice(src.index!, 1)
     forgetVisit(data, source.id)
     delete data.items[source.id]
   }
-  const inPlace = inRow || dest.zone === 'today'
   const split = inPlace ? target : borrowPin(data, target, dest.spaceId)
   if (split.pages.length === 1 && (split.name || split.icon)) split.pages[0].pane = paneLabel(split)
   if ((move || copy) && incoming.pages.length === 1 && (source.name || source.icon))
@@ -1211,6 +1242,7 @@ export function validateTab(item: Tab, pages = new Set<ID>()) {
     if (
       !page.id ||
       pages.has(page.id) ||
+      (page.referrerPageId !== undefined && typeof page.referrerPageId !== 'string') ||
       (page.pane !== undefined &&
         (!page.pane ||
           typeof page.pane !== 'object' ||

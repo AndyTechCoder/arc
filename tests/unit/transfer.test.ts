@@ -9,6 +9,9 @@ import {
 } from '../../src/shared/transfer'
 import {
   createWorkspace,
+  backToReferrer,
+  combine,
+  splitApart,
   MAX_FAVORITES,
   selectTab,
   duplicate,
@@ -323,6 +326,86 @@ test('invalid split children never move the focus to a different pane and sparse
   const tile = tabById(model, model.spaces[2].today[0])!
   assert.equal(tile.activePage, tile.pages[1].id)
   assert.deepEqual(tile.weights, [0.25, 0.75])
+  validateWorkspace(model)
+})
+
+test('Back follows the original pane after separating a split, including nested saved IDs', () => {
+  const model = createWorkspace('blank')
+  const tab = (id: string, referrerID?: unknown) => ({
+    id,
+    data: { tab: { savedURL: 'https://routes.test/' + id, referrerID } },
+  })
+  const plan = parseImport(
+    JSON.stringify({
+      spaces: [{ id: 'one', containerIDs: { unpinned: 'today' } }],
+      items: [
+        { id: 'today', childrenIDs: ['child', 'pair', 'unrelated'] },
+        tab('child', { rawValue: 'route' }),
+        { id: 'pair', childrenIDs: ['map', 'route'], data: { splitView: {} } },
+        tab('map'),
+        tab('route', { _0: { rawValue: 'map' } }),
+        { ...tab('unrelated'), activeTabBeforeCreationID: 'route' },
+      ],
+    }),
+  )
+  const {
+    inserted: [spaceId],
+  } = importPlan(model, plan, model.profiles[0].id, [0])
+  const [child, pair, unrelated] = model.spaces.find((s) => s.id === spaceId)!.today
+  const back = (id: string) => backToReferrer(model, id, spaceId)
+  const childPage = tabById(model, child)!.pages[0]
+  const [map, route] = tabById(model, pair)!.pages
+  assert.equal(back(childPage.id)?.id, pair)
+  assert.equal(back(route.id), undefined)
+  assert.equal(back(tabById(model, unrelated)!.pages[0].id), undefined)
+  splitApart(model, pair, spaceId)
+  const next = back(childPage.id)!
+  assert.equal(next.pages[0].id, route.id)
+  assert.equal(back(route.id)?.pages[0].id, map.id)
+  const duplicateId = duplicate(model, next.id)!
+  assert.equal(back(tabById(model, duplicateId)!.pages[0].id), undefined)
+  // Reversing the row order cannot attach the opener to the wrong pane.
+  combine(model, pair, next.id, 'horizontal', true, spaceId)
+  assert.equal(back(childPage.id)?.id, pair)
+  splitApart(model, pair, spaceId)
+  assert.equal(back(route.id)?.pages[0].id, map.id)
+  assert.equal(back(childPage.id)?.pages[0].id, route.id)
+  validateWorkspace(model)
+})
+
+test('Back never binds a link to a different Profile or an ambiguous source item', () => {
+  const model = createWorkspace('blank')
+  const tab = (id: string, referrer?: string) => ({
+    type: 'tab' as const,
+    sourceIds: [id],
+    referrer,
+    pages: [{ url: 'https://links.test/' + id, title: id }],
+  })
+  const common = { pinned: [], favorites: [], icon: '' }
+  const { inserted } = importPlan(
+    model,
+    {
+      source: 'Arc sidebar',
+      skipped: 0,
+      spaces: [
+        {
+          ...common,
+          name: 'Home',
+          profile: 'Personal',
+          today: [tab('child', 'work'), tab('conflict', 'shared'), tab('shared'), tab('shared')],
+        },
+        { ...common, name: 'Studio', profile: 'Work', today: [tab('work')] },
+      ],
+    },
+    model.profiles[0].id,
+    [0, 1],
+  )
+  const first = model.spaces.find((s) => s.id === inserted[0])!
+  for (const id of first.today.slice(0, 2)) {
+    const child = tabById(model, id)!
+    assert.equal(child.referrerId, undefined)
+    assert.equal(child.pages[0].referrerPageId, undefined)
+  }
   validateWorkspace(model)
 })
 

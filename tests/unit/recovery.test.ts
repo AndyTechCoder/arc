@@ -49,6 +49,7 @@ test('checkpoints refresh page identities, preserve folder and split order and k
   const favorite = openTab(data, 'https://example.org/paris', { spaceId, zone: 'favorites' })
   const sibling = openTab(data, 'https://example.org/lyon', { spaceId, zone: 'today' })
   sibling.referrerId = saved.id
+  sibling.pages[0].referrerPageId = other.id
   const snapshot = structuredClone(sidebarCopy(data))
   closeItem(data, saved.id, spaceId, 'removed')
   closeItem(data, sibling.id, spaceId)
@@ -70,6 +71,7 @@ test('checkpoints refresh page identities, preserve folder and split order and k
   assert.deepEqual(recovered.profiles[0].favorites, [favorite.id])
   const tab = tabById(recovered, recovered.spaces[0].activeId)!
   assert.equal(tab.referrerId, pin.id)
+  assert.equal(tab.pages[0].referrerPageId, pin.pages[1].id)
   assert.equal(tab.lastActive, now)
   assert.notEqual(tab.id, sibling.id)
   assert.equal(restore(recovered, recovered.archive[0].id), sibling.id)
@@ -239,6 +241,7 @@ test('importing a sidebar file rebuilds inert links and new tab IDs from a split
   child.pages.push({ ...pageFor('https://example.org/guide'), muted: true })
   child.weights = [0, 1]
   child.activePage = child.pages[1].id
+  child.pages[1].referrerPageId = pin.pages[0].id
   original.profiles[0].sites['https://example.org'] = { permissions: { camera: 'allow' } }
   for (const source of [original, sidebarCopy(original)]) {
     const plan = parseImport(JSON.stringify(source))
@@ -258,6 +261,7 @@ test('importing a sidebar file rebuilds inert links and new tab IDs from a split
     assert.equal(split.activePage, split.pages[1].id)
     const parent = tabById(w, split.referrerId)!
     assert.notEqual(parent.id, pin.id)
+    assert.equal(split.pages[1].referrerPageId, parent.pages[0].id)
     assert.equal(parent.pages[0].url, 'https://example.org/louvre')
     assert.equal(
       Object.values(w.items).every((i) => i.kind !== 'tab' || i.sleeping),

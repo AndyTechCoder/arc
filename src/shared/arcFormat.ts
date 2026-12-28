@@ -258,14 +258,14 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   }
 }
 
-function splitItemId(raw: unknown) {
+export function sidebarItemId(raw: unknown) {
   const value = unwrap(raw)
   return string(value) || string(dict(value).rawValue)
 }
 export function splitLayout(raw: Dict, children: string[]) {
   const source = dict(unwrap(raw))
   const factors = new Map<string, unknown>()
-  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(splitItemId(id), unwrap(width))
+  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(sidebarItemId(id), unwrap(width))
   const values = children.map((id) => {
     const value = factors.get(id)
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
@@ -282,7 +282,7 @@ export function splitLayout(raw: Dict, children: string[]) {
   return {
     vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
     weights: normalise(filled),
-    focused: Math.max(0, children.indexOf(splitItemId(source.focusItemID))),
+    focused: Math.max(0, children.indexOf(sidebarItemId(source.focusItemID))),
   }
 }
 

@@ -21,8 +21,11 @@ import { MAX_PANES, paneLabel } from './workspace'
 export function splitPages(tabs: ImportItem[]) {
   return tabs.flatMap((item) => {
     if (item.type !== 'tab') return []
-    if (item.pages.length !== 1 || (!item.name && !item.icon)) return item.pages
-    return [{ ...item.pages[0], pane: paneLabel(item) }]
+    if (item.pages.length !== 1 || (!item.name && !item.icon && !item.referrer)) return item.pages
+    const pane = paneLabel(item)
+    return [
+      { ...item.pages[0], ...(pane && { pane }), ...(item.referrer && { referrer: item.referrer }) },
+    ]
   })
 }
 

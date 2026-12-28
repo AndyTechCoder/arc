@@ -1,5 +1,6 @@
 import { arcCollection, splitPages } from './arcCollection'
 import { collectionLink } from './sharing'
+import { importOpeners } from './importOpeners'
 import { sectionIDs, windowSidebar } from './arcContainers'
 import {
   dict,
@@ -13,6 +14,7 @@ import {
   type TabIconReader,
   savedTab,
   sidebarDetail,
+  sidebarItemId,
   readArcTheme,
   readLocalTheme,
   windowContext,
@@ -96,7 +98,12 @@ export type ImportItem =
       livePull?: string
       referrer?: string
       unread?: boolean
-      pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink; pane?: PaneLabel })[]
+      pages: (Bookmark & {
+        muted?: boolean
+        document?: ArcDocumentLink
+        pane?: PaneLabel
+        referrer?: string
+      })[]
       name?: string
       icon?: string
       vertical?: boolean
@@ -591,7 +598,7 @@ export function readSidebar(
             name: switchPageName(link.pages[0], name, saved.url),
             icon: icon || undefined,
             sourceIds: [key],
-            referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
+            referrer: sidebarItemId(source.referrerID ?? entry.referrerID) || undefined,
             unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
@@ -814,7 +821,13 @@ function readLocalSidebar(data: Dict) {
         const key = string(page.id) || String(index)
         const child = dict(page.pane)
         const pane = paneLabel({ name: title(child.name), icon: icon(child.icon) })
-        pages.push({ ...safe.pages[0], muted: page.muted === true, ...(pane && { pane }) })
+        const referrer = string(page.referrerPageId)
+        pages.push({
+          ...safe.pages[0],
+          muted: page.muted === true,
+          ...(pane && { pane }),
+          ...(referrer && { referrer }),
+        })
         factors.push([key, weights[index]])
         ids.push(key)
       }
@@ -828,7 +841,7 @@ function readLocalSidebar(data: Dict) {
           pages,
           name: title(item.name) || undefined,
           icon: icon(item.icon),
-          sourceIds: [id],
+          sourceIds: [id, ...ids],
           ...(groupName && groupId
             ? {
                 todayGroup: {
@@ -1005,8 +1018,7 @@ export function importPlan(
   const profiles = new Map<string, Profile>([['', current]])
   const inserted: ID[] = []
   const shared = new Set<string>()
-  const mapped = new Map<string, ID>()
-  const links = new Map<ID, string>()
+  const openers = importOpeners()
   let imported = 0
   for (const index of selected) {
     const source = plan.spaces[index]
@@ -1028,8 +1040,7 @@ export function importPlan(
     data.spaces.push(space)
     inserted.push(space.id)
     const { add, count } = importInto(data, space.id, (tab, id) => {
-      for (const original of tab.sourceIds ?? []) mapped.set(original, id)
-      if (tab.referrer) links.set(id, tab.referrer)
+      openers.record(tab, tabById(data, id)!, space.profileId)
     })
     const markdown = plan.source === 'Markdown'
     if (plan.source !== 'Arc sidebar' || !shared.has(source.profile)) {
@@ -1040,13 +1051,7 @@ export function importPlan(
     for (const item of source.today) add(item, 'today')
     imported += count()
   }
-  // A child can precede its opener in an Arc sidebar. Only resolve
-  // IDs through this import, never against existing tabs or another file.
-  for (const [id, original] of links) {
-    const target = mapped.get(original)
-    const tab = tabById(data, id)
-    if (tab && target && target !== id) tab.referrerId = target
-  }
+  openers.resolve()
   numberUnnamedSpaces(data.spaces)
   return { inserted, imported }
 }

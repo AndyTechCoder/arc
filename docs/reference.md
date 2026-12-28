@@ -3276,3 +3276,11 @@ Arc 1.178.2 stores a sidebar item’s title separately from the custom informati
 The [reader](../src/shared/arcCollection.ts) keeps each child’s custom name and icon separate from the page title and pinned destination. A saved split may also have its own label. The [workspace](../src/shared/workspace.ts) carries the child label with the page through a swap, a copy or a move. When a child becomes a standalone tab its label becomes the sidebar label again. Ordinary page titles still update on navigation. A site, an extension reading the document title and the History list still see the original title.
 
 The [Switch tests](../tests/e2e/arcSwitch.spec.ts) cover both a pair of named web tabs and an archived Note inside a named split. Other checks exercise a [worker joining two live tabs](../tests/e2e/extensionSplits.spec.ts), [a duplicate in Recent Tabs](../tests/e2e/switcher.spec.ts) and [the encrypted sidebar’s local representation](../tests/unit/syncSidebar.test.ts). A private destination visited inside a pin stays out of that representation.
+
+### 0.68.0 · Back after separating a split
+
+In the [Arc 1.178.2 Back observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#back-closes-a-links-tab-and-history-outlasts-a-relaunch-arc-11721-9-nov-2026-github-273), a Today tab can go back to the tab that opened it. An explicit `referrerID` supplies this connection. The previously selected tab alone does not. A saved pin and an intact split only go back through their own page history.
+
+The [importer](../src/shared/importOpeners.ts) maps each source ID to a fresh tab and, when available, a specific page. A duplicate ID, a link to a different Profile or an opener outside the selection cannot create a connection. After separation, the [workspace](../src/shared/workspace.ts) finds the new row containing that page. It still checks that both tabs belong to the same Space. This local connection neither grants a site access to another document nor sends a referrer to a website.
+
+The [Mac and Linux fixture](../tests/e2e/arcSwitch.spec.ts) switches a postcard linked to the second of two panes and restarts the browser. The first Back opens the split on the second pane. Back there becomes available only after separation. It then returns to the first pane, the site that opened the second one.

@@ -50,6 +50,9 @@ export interface Page extends Bookmark {
   // A Split View and its individual sidebar items can each be renamed.
   // Keep the child label separate from the page title and pinned address.
   pane?: PaneLabel
+  // Local page ID only. A link can outlive a Split View or move with a
+  // pane, independently of the current sidebar row.
+  referrerPageId?: ID
   toolbarColor?: string
   // Navigating a pinned tab never overwrites its original destination.
   home?: Bookmark

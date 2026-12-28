@@ -583,6 +583,56 @@ test('the names and icons of switched panes remain searchable after a restart an
   expect(tab?.kind === 'tab' && tab.pages[0].home?.title).toBe('Journal b')
 })
 
+test('Back after switching returns to the pane that opened the page even after a restart and separation', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.inner.childrenIds = []
+  items.today.childrenIds = ['duo', 'child']
+  delete items.duo.title
+  items.duo.data.splitView.focusItemID = 'left'
+  items.left.title = 'Garden map'
+  items.left.data.tab.savedURL = d.url
+  items.right.title = 'Garden route'
+  items.right.data.tab.savedURL = d.url + 'next'
+  items.right.data.tab.referrerID = { rawValue: 'left' }
+  items.child.title = 'Garden postcard'
+  items.child.data.tab.savedURL = d.url + 'postcard'
+  items.child.referrerID = 'right'
+  await writeFile(file, JSON.stringify(raw))
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  const chips = p.locator('.side-row.tab .pane-chip')
+  const back = p.getByRole('button', { name: 'Back', exact: true })
+  await chips.first().click()
+  await d.ready('Hotel de Russie')
+  await p.locator('.side-row.tab').filter({ hasText: 'Garden postcard' }).click()
+  await d.ready('A postcard from Rome')
+  await back.click()
+  await expect(chips.last()).toHaveClass(/active/)
+  await d.ready('Italian Gardens')
+  await expect(back).toBeDisabled()
+  await p.evaluate(() => window.arc.request('command', { id: 'unsplit' }))
+  await expect(chips).toHaveCount(0)
+  await expect(back).toBeEnabled()
+  await back.click()
+  await d.ready('Hotel de Russie')
+  await expect(p.locator('.side-row.tab').filter({ hasText: 'Garden route' })).toHaveCount(0)
+  await expect(back).toBeDisabled()
+})
+
 test('the official collection picker reconnects board positions and imports a separate Markdown Note on request', async ({
   desktop: d,
 }, info) => {
