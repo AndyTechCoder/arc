@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openSiteCard, secureSite, serveSites } from './siteOrigin'
 import { createWorkspace } from '../../src/shared/workspace'
+import { originalBoostEdits } from '../../src/shared/boost'
 import { THEMES } from '../../src/shared/themes'
 import { test, expect } from './browser'
 import { pick } from './nativeMenu'
@@ -477,4 +478,75 @@ test('a site pattern blocks an entire host family and an exact site can opt back
   await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toHaveCount(0)
   expect((await d.snapshot()).profiles[0].blockedSitePatterns).toBeUndefined()
   await check(url, true)
+})
+
+test('Site Control follows Peek Boosts, previews a disabled design and returns to the underlying host', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const profileId = data.profiles[0].id
+  data.boosts = ['Hotel reader', 'Studio print', 'Studio reading'].map((name, i) => ({
+    ...originalBoostEdits(),
+    id: 'design-' + i,
+    profileId,
+    host: i ? 'studio.example' : 'hotel.example',
+    enabled: i !== 2,
+    name,
+    css: 'body { --my-design: ' + i + ' !important }',
+  }))
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open(await serveSites(d))
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const design = (target = '.page-frame.active webview') =>
+    d.guest("getComputedStyle(document.body).getPropertyValue('--my-design').trim()", target)
+  await expect.poll(() => design()).toBe('0')
+  await d.guest(
+    `document.body.insertAdjacentHTML('beforeend','<a id="studio" href="https://studio.example/?preview">Preview Studio</a>');true`,
+  )
+  await d.guestClick('#studio', ['shift'])
+  await d.ready('A postcard from Rome')
+  const preview = p.locator('.page-frame.peek')
+  await expect(preview).toBeVisible()
+  await expect.poll(() => design()).toBe('1')
+  await openSiteCard(d)
+  const card = p.locator('.site-card:not(.site-departure)')
+  const studio = card.locator('.boost-site-row')
+  await expect(studio.locator('strong span')).toHaveText(['Studio print', 'Studio reading'])
+  await expect(p.locator('.sidebar .boosted-site')).toBeVisible()
+  await d.snap(info.outputPath('site-boost-peek.png'))
+  await studio.first().getByRole('switch').click()
+  await expect.poll(() => design()).toBe('')
+  await expect(p.locator('.sidebar .boosted-site')).toHaveCount(0)
+  await studio.first().getByRole('switch').click()
+  await expect.poll(() => design()).toBe('1')
+  await studio.last().hover()
+  await card.getByLabel('Edit Studio reading').click()
+  await expect(p.locator('.boost-title')).toContainText('Studio reading')
+  const tools = p.locator('.peek-tools')
+  const column = (await tools.boundingBox())!
+  const editor = p.locator('.boost-editor')
+  const position = (await editor.boundingBox())!
+  expect(position.x + position.width).toBeLessThan(column.x - 8)
+  await expect(editor.getByRole('button', { name: 'Code', exact: true })).toBeInViewport({ ratio: 1 })
+  for (const button of await tools.getByRole('button').all()) await button.click({ trial: true })
+  await expect.poll(() => design()).toBe('2')
+  await expect.poll(() => design('.page-frame:not(.peek).visible webview')).toBe('0')
+  await d.snap(info.outputPath('studio-preview-boost.png'))
+  await editor.getByLabel('Advanced color controls').click()
+  await expect(editor.locator('.advanced-colors')).toBeInViewport({ ratio: 1 })
+  await p.keyboard.press('Escape')
+  await expect(editor.locator('.advanced-colors')).toBeHidden()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.boost-editor')).toBeHidden()
+  await expect.poll(() => design()).toBe('1')
+  await p.keyboard.press('Escape')
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => design()).toBe('0')
+  await openSiteCard(d)
+  await expect(studio.locator('strong span')).toHaveText(['Hotel reader'])
+  expect((await d.snapshot()).boosts.map((b) => b.enabled)).toEqual([true, true, false])
 })

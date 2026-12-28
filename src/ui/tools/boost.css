@@ -710,26 +710,32 @@
 /* The editor shares the top-right corner with Close and Expand Peek.
    In a short window close up the gaps before scrolling any controls. */
 .boost-editor.over-peek {
-  --room: calc(100vh - 116px);
+  container: boost-tools / size;
+  --room: calc(100vh - var(--peek-clearance) - 6px);
   max-height: var(--room);
 }
 .boost-editor.over-peek.zapping {
-  --room: calc(100vh - 190px);
+  --room: calc(100vh - var(--peek-clearance) - 80px);
   max-height: var(--room);
 }
 .boost-editor.over-peek .boost-body {
   gap: clamp(8px, calc((var(--room) - 495px) / 5), 15px);
 }
-@media (max-height: 652px) {
-  .boost-editor.over-peek .boost-body {
+@container boost-tools (max-height: 536px) {
+  .boost-body {
     overflow: auto;
     scrollbar-width: none;
   }
-}
-@media (max-height: 726px) {
-  .boost-editor.over-peek.zapping .boost-body {
-    overflow: auto;
-    scrollbar-width: none;
+  /* A scrolling editor clips the full-width popover at both edges. */
+  .boost-flyout.advanced-colors {
+    margin-left: 0;
+    width: 167px;
+    left: 50%;
+    right: auto;
+    translate: -50% 0;
+  }
+  .boost-flyout.advanced-colors::before {
+    left: 50%;
   }
 }
 @media (max-height: 600px) {

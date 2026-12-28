@@ -40,6 +40,12 @@ test('a saved Boost opens its own live Peek and editor over the filtered Library
   await p.getByLabel('Close Peek', { exact: true }).click({ trial: true })
   const code = (await editor.getByRole('button', { name: 'Code', exact: true }).boundingBox())!
   expect(code.y + code.height).toBeLessThan(rect.y + rect.height)
+  await editor.getByLabel('Advanced color controls').click()
+  const advanced = editor.locator('.advanced-colors')
+  await expect(advanced).toBeInViewport({ ratio: 1 })
+  await d.snap(info.outputPath('library-boost-colors.png'))
+  await editor.getByLabel('Advanced color controls').click()
+  await expect(advanced).toBeHidden()
   expect((await preview.boundingBox())!.width).toBeCloseTo((await p.evaluate(() => innerWidth)) * 0.8, 1)
   await tile.click()
   await expect(tile).toHaveAttribute('aria-pressed', 'false')

@@ -77,3 +77,25 @@ test('ordinary editor patches cannot change a Profile, origin, activation, saved
   ])
     assert.equal(validBrush(patch), false)
 })
+
+test('an automatic palette clears Peek even if the display pushes it up into the tool column', () => {
+  const area = { x: -1280, y: 20, width: 1280, height: 780 }
+  const owner = { x: -844, y: 210, width: 830, height: 570 }
+  const at = boostPosition(owner)
+  const peek = { owner, tools: 3 as const }
+  const ordinary = boostFrame(area, at, 'palette')!
+  const clear = boostFrame(area, at, 'palette', peek)!
+  assert.equal(ordinary.at.top, 202)
+  assert.equal(clear.at.top, ordinary.at.top)
+  assert.ok(clear.at.right < owner.x + owner.width - 100)
+  for (const layout of ['palette', 'advanced', 'code'] as const) {
+    const changed = boostFrame(area, clear.at, layout, peek)!
+    assert.equal(changed.at.right, clear.at.right)
+    assert.ok(changed.frame.x + changed.frame.width <= owner.x + owner.width - 100)
+    assert.ok(changed.frame.x >= area.x + 10)
+  }
+  assert.deepEqual(
+    boostFrame(screen, boostPosition(browser), 'palette', { owner: browser, tools: 3 }),
+    boostFrame(screen, boostPosition(browser), 'palette'),
+  )
+})

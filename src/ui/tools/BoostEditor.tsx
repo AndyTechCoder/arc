@@ -145,6 +145,11 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
   const receive = useRef(send)
   receive.current = send
   const initial = useRef(model)
+  const peekTools = s.peek
+    ? s.libraryPreview || s.peek.url.startsWith('arc://easel/')
+      ? 2
+      : 3
+    : undefined
   useEffect(() => {
     if (!valid) dismiss()
   }, [valid])
@@ -156,7 +161,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
       receive.current(event.action)
       ack(event.sequence)
     })
-    void request('boostPanel', { kind: 'open', token, model: initial.current }).then(
+    void request('boostPanel', { kind: 'open', token, model: initial.current, peekTools }).then(
       (ok) => {
         if (mounted && !ok) fallback(true)
       },
@@ -169,7 +174,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
       unsubscribe()
       void request('boostPanel', { kind: 'dispose', token }).catch(() => {})
     }
-  }, [token, inline])
+  }, [token, inline, peekTools])
   useLayoutEffect(() => {
     if (!inline && model && (sequence || model !== initial.current))
       void request('boostPanel', { kind: 'update', token, model, sequence }).catch(() => {})
@@ -179,7 +184,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
   return (
     <BoostSurface
       model={model}
-      overPeek={s.libraryPreview?.section === 'boosts'}
+      overPeek={peekTools}
       masks={s.systemMasks}
       send={send}
       menu={(saved, edited) => request('menu', { items: editorMenu(saved, edited) })}

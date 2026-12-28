@@ -290,3 +290,56 @@ test('Boost Code completes CSS locally, changes a color on the live page and kee
     await handle.dispose()
   }
 })
+
+test('a floating Boost editor at the lower right of the display leaves all three Peek controls usable', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+  const owner = await d.app.browserWindow(p)
+  try {
+    await owner.evaluate(
+      (win, work) =>
+        win.setBounds({
+          x: work.x + work.width - 812,
+          y: work.y + work.height - 577,
+          width: 800,
+          height: 564,
+        }),
+      area,
+    )
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guestClick('#link', ['shift'])
+    await d.ready('Italian Gardens')
+    const buttons = p.locator('.peek-tools')
+    await expect(buttons.getByRole('button')).toHaveCount(3)
+    const col = (await buttons.boundingBox())!
+    const opening = d.app.waitForEvent('window')
+    await p.evaluate(() => window.arc.request('command', { id: 'boost' }))
+    const panel = await opening
+    const editor = panel.getByRole('dialog', { name: 'Boost Editor' })
+    await expect(editor).toBeVisible()
+    const frame = await d.app.browserWindow(panel)
+    try {
+      const host = await owner.evaluate((w) => w.getContentBounds())
+      const right = () =>
+        frame.evaluate((w) => {
+          const { x, width } = w.getContentBounds()
+          return x + width
+        })
+      await expect.poll(right).toBeLessThan(host.x + col.x)
+      await editor.getByRole('button', { name: 'Code', exact: true }).click()
+      await expect(editor.getByLabel('Boost CSS')).toBeVisible()
+      await expect.poll(right).toBeLessThan(host.x + col.x)
+      await p.getByLabel('Close Peek', { exact: true }).click()
+      await expect.poll(() => panel.isClosed()).toBe(true)
+      await d.ready('Hotel de Russie')
+    } finally {
+      await frame.dispose()
+    }
+  } finally {
+    await owner.dispose()
+  }
+})

@@ -52,7 +52,7 @@ export type EditorAction =
 
 export type BoostPanelEvent = { token: string; action: EditorAction; sequence: number }
 export type BoostPanelRequest =
-  | { kind: 'open'; token: string; model: EditorModel }
+  | { kind: 'open'; token: string; model: EditorModel; peekTools?: 2 | 3 }
   | { kind: 'update'; token: string; model: EditorModel; sequence: number }
   | { kind: 'dispose'; token: string }
 
@@ -114,7 +114,16 @@ export function boostPosition(owner: Box): BoostPosition {
   return { right: Math.round(owner.x + owner.width + 91.5), top: owner.y + 215 }
 }
 
-export function boostFrame(work: Box, at: BoostPosition, layout: BoostLayout) {
+// Peek's controls begin 19pt below the window edge. Each adds a
+// 33pt button and a 10.5pt gap. Leave the last button's shadow clear.
+export const peekClearance = (count: 2 | 3) => (count === 3 ? 154 : 110)
+export const peekInset = (width: number) => Math.max(100, Math.ceil(width / 10) + 10) + 34
+export function boostFrame(
+  work: Box,
+  at: BoostPosition,
+  layout: BoostLayout,
+  peek?: { owner: Box; tools: 2 | 3 },
+) {
   const width = layout === 'code' ? 480 : 183
   const height = 588
   if (
@@ -125,8 +134,21 @@ export function boostFrame(work: Box, at: BoostPosition, layout: BoostLayout) {
   )
     return
   const fit = (n: number, min: number, max: number) => Math.min(max, Math.max(min, Math.round(n)))
-  const right = fit(at.right, work.x + 10 + width, work.x + work.width - 10)
+  let right = fit(at.right, work.x + 10 + width, work.x + work.width - 10)
   const top = fit(at.top, work.y + 10, work.y + work.height - 10 - height)
+  if (peek && top < peek.owner.y + peekClearance(peek.tools) && top + height > peek.owner.y + 9) {
+    // When the display pushes the panel up, clear the entire tool column
+    // including the wider confirmation button and Advanced's side inset.
+    const edge = peek.owner.x + peek.owner.width
+    const before = edge - peekInset(peek.owner.width)
+    if (right > before && right - width < edge + 10) {
+      const after = edge + 44 + width
+      right =
+        before < work.x + 10 + width && after <= work.x + work.width - 10
+          ? after
+          : fit(before, work.x + 10 + width, work.x + work.width - 10)
+    }
+  }
   const expanded = layout === 'advanced'
   const windowWidth = expanded ? 250 : width
   const x = fit(right - width - (expanded ? 34 : 0), work.x, work.x + work.width - windowWidth)

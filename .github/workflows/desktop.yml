@@ -406,14 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare native page colors with both transparency preferences
+      - name: Keep sidebar gestures and Boost controls separate from the page
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          sed -i '' '/const media = await p.context().newCDPSession(p)/a\
-            console.log("Compositing",await d.app.evaluate(({app}) => app.getGPUFeatureStatus().gpu_compositing),await p.evaluate(() => matchMedia("(prefers-reduced-transparency: reduce)").matches))' tests/e2e/themeTexture.spec.ts
-          node_modules/.bin/playwright test themeTexture.spec.ts paging.spec.ts edgeCalibration.spec.ts nativePages.spec.ts -g 'floating dark sidebar|dark swatch|Space color follows|missing accent|saturated colors aligned|passive link label|scaled page behind Peek' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test historySwipe.spec.ts paging.spec.ts boostLibrary.spec.ts boostPanel.spec.ts siteDetails.spec.ts -g 'holding a floating sidebar swipe|a Space swipe|trackpad history|a late first|follows Peek Boosts|three Peek controls|short Library Peek|saved Boost opens|floating Boost editor spans' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
