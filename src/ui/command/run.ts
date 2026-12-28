@@ -2,7 +2,7 @@ import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { pasteAndGo } from '../browser/pasteURL'
 import { resultKey, type Result } from '../../shared/ranking'
-import { asAddress, isShareURL, linkDestination, navigateTo } from '../../shared/urls'
+import { asAddress, isShareURL, linkDestination, navigateTo, searchURL } from '../../shared/urls'
 import { currentSite } from '../../shared/search'
 import { typedLink } from '../../shared/typedLink'
 import type { SiteSearch } from '../../shared/types'
@@ -134,6 +134,8 @@ export function runResult(
     void pasteAndGo(result.pasteChange, background)
     return
   }
+  if (result.kind === 'search' && result.previousURLs && searchURL(result.title, profile) !== result.url)
+    return
   const choice = resultKey(result)
   if (
     choice &&

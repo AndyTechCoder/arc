@@ -68,7 +68,7 @@ function ResultIcon({
   if (r.kind === 'search' && r.chat) return <ChatGlyph size={size} />
   if (r.kind === 'bookmark' && !field && !r.favicon)
     return <Star aria-hidden="true" size={size} strokeWidth={2} />
-  if (r.kind === 'history' && !field && !r.favicon)
+  if ((r.kind === 'history' || (r.kind === 'search' && r.previousURLs)) && !field && !r.favicon)
     return (
       // History uses a small four-o’clock dial. The system clock glyph
       // points left and its silhouette changes with the OS version.
@@ -524,6 +524,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }
   function remove(row: Result, i: number) {
     if (row.kind === 'history') forget(row.url)
+    else if (row.kind === 'search' && row.previousURLs) forget(row.previousURLs)
     else if (row.kind === 'keyword' && row.content && row.deletable) extension.forget(row.content)
     else return
     pick(undefined)
@@ -852,7 +853,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       <span className="result-trailing">{result.trailing}</span>
                     )
                   )}
-                  {(result.kind === 'history' || (result.kind === 'keyword' && result.deletable)) && (
+                  {(result.kind === 'history' ||
+                    (result.kind === 'search' && result.previousURLs) ||
+                    (result.kind === 'keyword' && result.deletable)) && (
                     <button
                       className="delete-suggestion"
                       aria-label="Delete Suggestion"

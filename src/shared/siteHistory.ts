@@ -7,7 +7,7 @@ export type SiteVisit = { term: string; title: string; last: number; count: numb
 // Only extract a term in the precise slot in the active search shortcut.
 // A page on the same host, redirects, unrelated parameters and templates
 // that place user input in the hostname are not a source of suggestions.
-function termReader(template: string) {
+export function termReader(template: string) {
   const marker = 'arcsearchslot51e6'
   const origin = searchOrigin(template)
   const canonical = webURL(template.replaceAll('%s', marker))

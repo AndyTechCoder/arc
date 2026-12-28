@@ -528,8 +528,15 @@ export class LibraryDB {
     this.reader?.bookmarks({ profile, used: id })
   }
 
-  commandPages(windowId: number, profileId: ID, query: string) {
-    return this.pages(windowId, { profileId, query, limit: 30, ranked: true, withBookmarks: true })
+  commandPages(windowId: number, profileId: ID, query: string, searchTemplate?: string) {
+    return this.pages(windowId, {
+      profileId,
+      query,
+      limit: 30,
+      ranked: true,
+      withBookmarks: true,
+      searchTemplate,
+    })
   }
 
   search(windowId: number, args: SearchQuery) {

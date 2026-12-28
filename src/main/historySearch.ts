@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { historyRank as rank } from './historyWords'
+import { termReader } from '../shared/siteHistory'
 import { nonASCII, searchText } from '../shared/searchTerms'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
@@ -9,7 +10,11 @@ import type { HistoryEntry } from '../shared/types'
 
 export type APIQuery = HistoryRequest | TopSitesRequest
 export type APIResult = HistoryAnswer | TopSitesAnswer
-export type SearchQuery = Requests['history'][0] & { keywordOrigin?: string; withBookmarks?: boolean }
+export type SearchQuery = Requests['history'][0] & {
+  keywordOrigin?: string
+  withBookmarks?: boolean
+  searchTemplate?: string
+}
 export type SearchTask = { id: number } & (
   { api?: false; args: SearchQuery } | { api: true; args: APIQuery }
 )
@@ -26,11 +31,53 @@ export function prepareSearch(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
 }
 
+// Only GENERATED visits can supply past queries. Ordinary links, submitted
+// forms, extension history edits and site keywords have separate transitions.
+// Keep the original URL solely for deletion. Never copy terms to another store.
+function pastSearches(
+  db: DatabaseSync,
+  profile: string,
+  query: string,
+  template?: string,
+): CommandPages['searches'] {
+  if (!template || !query.trim() || query.length > 512) return
+  const read = termReader(template)
+  if (!read) return
+  const prefix = searchText(query.trim())
+  const found = new Map<string, { term: string; urls: string[] }>()
+  const seen = new Set<string>()
+  const rows = db.prepare(`SELECT url FROM visitTypes t
+    WHERE profile=? AND kind=5 AND length(url)<=8192
+      AND NOT EXISTS (SELECT 1 FROM visitFailures f
+        WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
+    ORDER BY visited DESC LIMIT 512`)
+  for (const row of rows.iterate(profile)) {
+    const url = String(row.url)
+    if (seen.has(url)) continue
+    seen.add(url)
+    const term = read(url)
+    if (!term) continue
+    const key = searchText(term)
+    if (!key.startsWith(prefix)) continue
+    // A space may be stored as + or %20. Preserve all the spellings
+    // contributing to this suggestion for deduplication and deletion.
+    const previous = found.get(key)
+    if (previous) previous.urls.push(url)
+    else if (found.size < 6) found.set(key, { term, urls: [url] })
+  }
+  return found.size ? { template, visits: [...found.values()] } : undefined
+}
+
 export type BookmarkUpdate = { profile: string; used?: string; warm?: boolean }
 export function searchPages(db: DatabaseSync, args: SearchQuery, index?: BookmarkIndex): CommandPages {
   const history = historySearch(db, args)
   if (!args.withBookmarks) return { history }
-  return { history, bookmarks: matchingBookmarks(db, args.profileId, args.query ?? '', index) }
+  const { profileId, query = '', searchTemplate } = args
+  return {
+    history,
+    bookmarks: matchingBookmarks(db, profileId, query, index),
+    searches: pastSearches(db, profileId, query, searchTemplate),
+  }
 }
 
 export function historySearch(

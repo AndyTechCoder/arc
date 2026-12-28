@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { searchProvider } from '../../shared/urls'
 import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
 import { useExtensions } from '../browser/Utility'
@@ -121,6 +122,7 @@ export function useResults(
       !text,
   )
   const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
+  const searchTemplate = searchProvider(profile)?.template
   const savedPages = state.options.mode === 'browser' || state.options.mode === 'blank'
   const unavailable = !!site && !currentSite(profile, site)
   const siteVisits = useSiteVisits(
@@ -172,7 +174,7 @@ export function useResults(
       stop()
       stopBookmarks?.()
     }
-  }, [query, profile.id, site, actions, moving, keyword, savedPages])
+  }, [query, profile.id, site, actions, moving, keyword, savedPages, searchTemplate])
   useEffect(() => {
     if (!remoteEnabled || fixed || site || moving || actions || !suggestionText(query)) return
     let stale = false
@@ -208,6 +210,7 @@ export function useResults(
       extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
       history: currentProfile?.query === query ? currentProfile.history : [],
       bookmarks: currentProfile?.query === query ? currentProfile.bookmarks : undefined,
+      searches: currentProfile?.query === query ? currentProfile.searches : undefined,
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
         usage: currentProfile.usage,
@@ -290,10 +293,29 @@ export function useResults(
     remoteEnabled,
     fixed,
   ])
-  function forget(url: string) {
-    void request('forget', { profileId: profile.id, url })
+  function forget(url: string | string[]) {
+    const removed = new Set(Array.isArray(url) ? url : [url])
+    if (typeof url === 'string') void request('forget', { profileId: profile.id, url })
+    else
+      void request('forgetVisits', {
+        profileId: profile.id,
+        searchesOnly: true,
+        rows: url.map((address) => ({
+          url: address,
+          firstVisit: 0,
+          lastVisit: Number.MAX_SAFE_INTEGER,
+        })),
+      })
     if (local)
-      cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
+      cache({
+        ...local,
+        choice: undefined,
+        history: local.history.filter((row) => !removed.has(row.url)),
+        searches: local.searches && {
+          ...local.searches,
+          visits: local.searches.visits.filter((row) => !row.urls.some((item) => removed.has(item))),
+        },
+      })
   }
   return { results, forget, remoteEnabled, extensions, fixed, unavailable }
 }

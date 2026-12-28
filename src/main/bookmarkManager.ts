@@ -1,3 +1,4 @@
+import { searchProvider } from '../shared/urls'
 import { dialog } from 'electron'
 import { open } from 'node:fs/promises'
 import type { BookmarkReply, BookmarkSnapshot } from '../shared/bookmarks'
@@ -43,8 +44,14 @@ export async function commandPages(
 ): Promise<CommandPages> {
   if (typeof query !== 'string' || !query.trim() || !available(ctx, profileId)) return { history: [] }
   active(ctx, profileId)
-  const pages = await ctx.library.commandPages(ctx.window.id, profileId, query)
-  return available(ctx, profileId) ? pages : { history: [] }
+  const template = () => {
+    const profile = ctx.shared.data.profiles.find((p) => p.id === profileId)
+    return profile && searchProvider(profile)?.template
+  }
+  const pages = await ctx.library.commandPages(ctx.window.id, profileId, query, template())
+  if (!available(ctx, profileId)) return { history: [] }
+  if (pages.searches && pages.searches.template !== template()) delete pages.searches
+  return pages
 }
 
 async function choose(ctx: WindowContext) {

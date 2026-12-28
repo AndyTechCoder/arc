@@ -380,6 +380,7 @@ export type CommandBookmark = Bookmark & { id: string }
 export interface CommandPages {
   history: HistoryEntry[]
   bookmarks?: CommandBookmark[]
+  searches?: { template: string; visits: { term: string; urls: string[] }[] }
 }
 
 export interface CommandMemory {
@@ -484,7 +485,7 @@ export interface Requests {
     import('./bookmarks').BookmarkReply,
   ]
   visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
-  forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[] }, void]
+  forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[]; searchesOnly?: boolean }, void]
   history: [
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
     HistoryEntry[],

@@ -48,6 +48,8 @@ export class VisitLog {
         PRIMARY KEY (profile,url,visited),
         FOREIGN KEY (profile,url,visited) REFERENCES visitLog(profile,url,visited) ON DELETE CASCADE
       ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS generated_visits ON visitTypes(profile,visited DESC,url)
+        WHERE kind=5;
       CREATE INDEX IF NOT EXISTS keyword_visits ON visitTypes(profile,url,visited)
         WHERE kind IN (9,10);
       CREATE INDEX IF NOT EXISTS typed_visits ON visitTypes(profile,url) WHERE kind=1;
@@ -253,12 +255,16 @@ export class VisitLog {
     return deleted
   }
 
-  forget(profile: ID, ranges: VisitRange[]) {
+  forget(profile: ID, ranges: VisitRange[], searchesOnly = false) {
     const urls = new Set<string>()
     let deleted: string[] = []
     this.transaction(() => {
       const remove = this.db.prepare(
-        'DELETE FROM visitLog WHERE profile=? AND url=? AND visited BETWEEN ? AND ?',
+        'DELETE FROM visitLog WHERE profile=? AND url=? AND visited BETWEEN ? AND ?' +
+          (searchesOnly
+            ? ` AND EXISTS (SELECT 1 FROM visitTypes t
+          WHERE t.profile=visitLog.profile AND t.url=visitLog.url AND t.visited=visitLog.visited AND t.kind=5)`
+            : ''),
       )
       for (const { url, firstVisit, lastVisit } of ranges) {
         if (!webURL(url) || !Number.isSafeInteger(firstVisit) || !Number.isSafeInteger(lastVisit))

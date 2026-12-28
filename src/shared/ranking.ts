@@ -6,7 +6,7 @@ import { letterMask, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
-import type { CommandBookmark, CommandMemory, ExtensionInfo } from './bridge'
+import type { CommandBookmark, CommandMemory, CommandPages, ExtensionInfo } from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
 import { historyPriorities } from './historyPriority'
@@ -59,6 +59,7 @@ export type Result = Base &
         favicon?: string
         chat?: boolean
         siteTerm?: string
+        previousURLs?: string[]
         currentTitles?: string[]
       }
     | { kind: 'folder'; id: ID; spaceId: ID; pin: boolean; folderName: string }
@@ -201,6 +202,7 @@ interface Query {
   mode: ResultMode
   history: HistoryEntry[]
   bookmarks?: CommandBookmark[]
+  searches?: CommandPages['searches']
   recent: ID[]
   switchWeights?: ReadonlyMap<ID, number>
   suggestions: string[]
@@ -240,7 +242,7 @@ export function resultKey(result: Result) {
     case 'address':
       return result.url
     case 'search':
-      return result.chat ? '' : 'search'
+      return result.chat || result.previousURLs ? '' : 'search'
     default:
       return ''
   }
@@ -1008,11 +1010,13 @@ export function matches(args: Query): Result[] {
   }
   const address = asAddress(q)
   const used = new Set<string>()
-  const saved =
-    q && (!args.windowMode || args.windowMode === 'browser' || args.windowMode === 'blank')
-      ? (args.bookmarks ?? [])
-      : []
+  const regular = !args.windowMode || args.windowMode === 'browser' || args.windowMode === 'blank'
+  const saved = q && regular ? (args.bookmarks ?? []) : []
+  const provider = typed && !address ? searchProvider(profile) : undefined
+  const previous =
+    regular && provider && args.searches?.template === provider.template ? args.searches.visits : []
   const needed = new Set(history.map((row) => row.url))
+  for (const entry of previous) for (const url of entry.urls) needed.add(url)
   for (const row of saved) needed.add(row.url)
   if (typed) needed.add(typed)
   for (const { host, url } of sites) {
@@ -1049,6 +1053,32 @@ export function matches(args: Query): Result[] {
       trailing: 'Bookmark',
     })
   }
+  // A previous search can have a page title unrelated to its query. Only
+  // offer the term under the same template, below the literal search. Use
+  // the active provider to rebuild the URL and skip duplicate suggestions.
+  const offered = new Set<string>()
+  let exactSearch: string[] | undefined
+  for (const entry of previous) {
+    const key = searchText(entry.term)
+    if (!key.startsWith(historyQuery) || entry.urls.some((url) => used.has(url)) || offered.has(key))
+      continue
+    const url = searchURL(entry.term, profile)
+    if (!url || used.has(url)) continue
+    offered.add(key)
+    for (const address of entry.urls) used.add(address)
+    used.add(url)
+    if (key === historyQuery) {
+      exactSearch = entry.urls
+      continue
+    }
+    add(80 - offered.size, {
+      kind: 'search',
+      title: entry.term,
+      url,
+      previousURLs: entry.urls,
+      trailing: provider?.name,
+    })
+  }
   const visits = q
     ? historyPriorities(history)
     : history.map((row) => ({ row, bonus: Math.min(7, row.visits) }))
@@ -1082,9 +1112,15 @@ export function matches(args: Query): Result[] {
   if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
     add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
   else if (typed && !address) {
-    add(84, { kind: 'search', url: typed, title: q, trailing: searchProvider(profile)?.name })
+    add(84, {
+      kind: 'search',
+      url: typed,
+      title: q,
+      trailing: provider?.name,
+      ...(exactSearch && { previousURLs: exactSearch }),
+    })
     for (const [i, word] of suggestions.entries()) {
-      if (word.toLowerCase() === q.toLowerCase()) continue
+      if (word.toLowerCase() === q.toLowerCase() || offered.has(searchText(word))) continue
       const url = navigateTo(word, profile)
       if (url) add(64 - i, { kind: 'search', title: word, url })
     }

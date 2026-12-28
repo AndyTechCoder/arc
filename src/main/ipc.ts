@@ -662,7 +662,8 @@ export function serveIPC(
       return result
     },
     visits: (ctx, query) => ctx.library.visits.list(query),
-    forgetVisits: (ctx, { profileId, rows }) => forgetHistory(ctx, profileId, { rows }),
+    forgetVisits: (ctx, { profileId, rows, searchesOnly }) =>
+      forgetHistory(ctx, profileId, { rows, searchesOnly }),
     history: (ctx, { profileId, query, limit, offset, ranked }) =>
       ctx.library.search(ctx.window.id, { profileId, query, limit, offset, ranked }),
     visit: (ctx, arg) => {
