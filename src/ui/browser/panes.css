@@ -424,16 +424,26 @@ webview {
   height: calc(100% - 4px);
   transform-origin: top left;
   --frame-radius: 8px;
-  box-shadow: 0 12px 36px rgb(0 0 0 / 30%);
+  /* Use the same short falloff during the spring and after the
+     temporary shadow layer hands the card back to Chromium. */
+  --peek-shadow: 0 1px 8px;
+  box-shadow: var(--peek-shadow) rgb(0 0 0 / 30%);
+}
+.page-frame.peek {
+  /* Keep the same compositor layer while the spring's transform clears. */
+  will-change: transform;
 }
 .peek-motion-shadow {
   background: transparent;
   pointer-events: none;
   border-radius: var(--frame-radius);
-  box-shadow: 0 12px 36px black;
+  box-shadow: var(--peek-shadow) black;
   opacity: 0;
 }
 .peek-picture {
+  /* The asynchronous link can finish one frame before the card.
+     Never reveal the untransformed image between finish and cleanup. */
+  opacity: 0;
   position: fixed;
   object-fit: fill;
   z-index: 80;

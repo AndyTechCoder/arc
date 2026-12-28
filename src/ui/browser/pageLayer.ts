@@ -7,6 +7,22 @@ type WithoutKey<T> = T extends PageKey ? Omit<T, keyof PageKey> : never
 export type PageCommand = WithoutKey<PageRequest>
 type Send = (query: PageCommand) => Promise<unknown>
 
+// For a resting Peek the native page covers the whole card. Give its
+// replacement a chance to paint before starting the return spring. A
+// stalled tab or background window must never prevent dismissal.
+const preparing = new WeakMap<HTMLElement, () => void>()
+export function preparePeekClose(view: HTMLElement) {
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      clearTimeout(timer)
+      if (preparing.get(view) === finish) preparing.delete(view)
+      resolve()
+    }
+    const timer = setTimeout(finish, 100)
+    preparing.set(view, finish)
+  })
+}
+
 // Most overlays draw directly above the native page. A moving card or
 // a partially covered page that needs native hit testing has to be clipped
 // by the shell instead. For those cases use the same tab's video-only
@@ -19,7 +35,15 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
   function present(signal: AbortSignal) {
     if (signal.aborted || painted) return
     painted = true
-    void send({ op: 'present' })
+    const ready = preparing.get(view)
+    if (!ready) return void send({ op: 'present' })
+    // A decoded frame and a composited frame can be a paint apart.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!signal.aborted) void send({ op: 'present' })
+        ready()
+      }),
+    )
   }
   // One decoded frame lets a Peek start scaling the source before its
   // live surface delivers video. Discard unused frames after a quick

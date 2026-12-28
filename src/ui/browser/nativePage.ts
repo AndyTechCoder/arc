@@ -160,6 +160,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
       view.clientHeight < 36 ||
       moving ||
       scaled ||
+      frame.hasAttribute('data-peek-motion') ||
       state.panel ||
       state.library ||
       (state.drag && !state.drag.external) ||
@@ -264,7 +265,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     attributes: true,
     childList: true,
     subtree: true,
-    attributeFilter: ['class', 'style', 'data-side'],
+    attributeFilter: ['class', 'style', 'data-side', 'data-peek-motion'],
   })
   watcher.observe(document.querySelector('.app')!, {
     attributes: true,

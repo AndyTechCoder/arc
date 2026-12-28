@@ -1,5 +1,6 @@
 import { get, liveViews, request, type Anchor } from '../store'
 import { peekAperture, peekClose, peekOpen, peekProgress } from '../../shared/peekMotion'
+import { preparePeekClose } from './pageLayer'
 import type { ID } from '../../shared/types'
 
 type Source = { rect: Anchor; image?: Promise<string | null> }
@@ -98,6 +99,7 @@ const lerp = (a: number, b: number, value: number) => a + (b - a) * value
 const clamp = (v: number) => Math.max(0, Math.min(1, v))
 
 const active = new WeakMap<HTMLElement, { stop: () => void; visible: () => Anchor }>()
+const presenting = new WeakMap<HTMLElement, Animation>()
 export function stopPeekMotion(area: HTMLElement) {
   active.get(area)?.stop()
 }
@@ -108,6 +110,16 @@ export async function animatePeek(id: ID, closing = false) {
   const buttons = document.querySelector<HTMLElement>('.peek-tools')
   if (!card || !buttons || card.dataset.page !== id || !card.parentElement) return
   const area = card.parentElement
+  const view = liveViews.get(id)
+  if (closing && view?.hasAttribute('data-surface') && !active.has(area)) {
+    const painted = preparePeekClose(view)
+    card.setAttribute('data-peek-motion', 'preparing')
+    await painted
+    if (card.getAttribute('data-peek-motion') !== 'preparing') return
+    card.removeAttribute('data-peek-motion')
+    if (!card.isConnected || get().peek?.id !== id || !card.matches('.visible.peek') || !motionEnabled())
+      return
+  }
   const { rect: link, image } = origin(id, area.getBoundingClientRect())
   const timing = closing ? peekClose : peekOpen
 
@@ -182,6 +194,10 @@ export async function animatePeek(id: ID, closing = false) {
     fill: closing ? 'forwards' : 'none',
   }
   const motion = card.animate(frames, options)
+  // A native child view cannot follow the spring's clip. Even a paused
+  // spring with a subpixel transform still owns the aperture.
+  presenting.set(card, motion)
+  card.setAttribute('data-peek-motion', '')
   const runs = [motion, buttons.animate(controls, options)]
   // The clip on the website also clips its box shadow. Draw the moving
   // shadow just underneath, in the exact bounds of the visible aperture.
@@ -213,6 +229,15 @@ export async function animatePeek(id: ID, closing = false) {
     overlay?.remove()
     shadow.remove()
     for (const run of runs) run.cancel()
+    const release = () => {
+      if (presenting.get(card) !== motion) return
+      presenting.delete(card)
+      card.removeAttribute('data-peek-motion')
+    }
+    // Let the compositor receive the unclipped frame before restoring
+    // native hit testing. A reversal may already own the same card.
+    if (closing || !card.isConnected || get().peek?.id !== id) release()
+    else requestAnimationFrame(release)
   }
   active.set(area, {
     stop,
