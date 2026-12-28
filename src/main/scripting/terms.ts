@@ -165,8 +165,16 @@ export async function handleEvent(root: Item, event: EventBody, run: Run) {
     if (spec.$ === 'insl') return resolve(spec.kobj, candidate)
     if (spec.$ !== 'obj ') return unsupported()
     const owner = resolve(spec.from, candidate)
-    if (Array.isArray(owner)) return owner.map((n) => child(item(n), spec))
-    return child(item(owner), spec)
+    // A chain like "URL of tabs of windows" projects over a list
+    // of lists. Preserve the groups, including Incognito's empty list.
+    const project = (group: Result): Result => {
+      if (Array.isArray(group)) {
+        step()
+        return group.map(project)
+      }
+      return group === null ? null : child(item(group), spec)
+    }
+    return Array.isArray(owner) ? owner.map(project) : child(item(owner), spec)
   }
   const direct = event['----'] ?? event.subj
   switch (event.command) {

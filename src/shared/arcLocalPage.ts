@@ -1,5 +1,6 @@
 import type { ArcDocumentLink } from './types'
 import { dict, string, unwrap, type Dict } from './arcFormat'
+import { windowSidebar } from './arcContainers'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
 import { webDocumentURL, webUIEntry } from './webUI'
@@ -7,11 +8,29 @@ import { uid } from './workspace'
 
 export type ArcLocalPage = { url: string; title: string; document?: ArcDocumentLink }
 
+function tourPage(): ArcLocalPage {
+  return { url: 'arc://welcome', title: 'Getting Started' }
+}
+
+// Both SidebarWelcomeToArc variants are local tours. Do not follow a
+// supplied URL or carry over launch state from the old installation.
+export function switchWelcomePage(raw: unknown): ArcLocalPage | undefined {
+  const page = dict(unwrap(raw))
+  if (windowSidebar(dict(raw)) || windowSidebar(page)) return
+  const type = unwrap(page.tabType)
+  const [key, ...other] = Object.keys(dict(type))
+  if (other.length) return
+  const kind = string(type) || (key === 'rawValue' ? string(dict(type).rawValue) : key)
+  if (kind === 'legacy' || kind === 'modernGetStarted') return tourPage()
+  return
+}
+
 // Only the guided switch has a receiving Profile and owns the follow-up
 // picker. Never grant a path, restore an arbitrary arc:// URL or dispatch an
 // action from a sidebar or archive.
 export function switchLocalPage(address: string): ArcLocalPage | undefined {
   if (address.length > 32_768 || /[\p{Cc}\p{Bidi_Control}]/u.test(address)) return
+  if (/^arc:\/\/welcome\/?$/i.test(address)) return tourPage()
   const url = address.replace(/^chrome:/i, 'arc:')
   if (
     /^arc:\/\/(?:about|acknowledgements|bookmarks|chrome-urls|credits|history|password-manager|settings|version)(?:[/?]|$)/i.test(

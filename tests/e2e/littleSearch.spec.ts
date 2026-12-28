@@ -1,4 +1,5 @@
 import { expect, mod, test, type Desktop } from './browser'
+import { transfers } from './transfers'
 import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { littleSearchFrame, expandedLittleFrame } from '../../src/shared/littleFrame'
 
@@ -152,4 +153,31 @@ test('View History from Incognito focuses an existing regular History without op
   await expect(privateWindow.locator('.web-history')).toHaveCount(0)
   await expect(privateWindow.locator('.side-row.current')).toContainText('Italian Gardens')
   await expect(main.locator('.web-history')).not.toContainText('Italian Gardens')
+})
+test('Little Arc accepts a shortcut and stays focused while another window downloads', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const main = d.page
+    const download = main.locator('.download-bin')
+    await d.guestClick('#file')
+    await expect(download).toHaveAttribute('data-state', 'progressing')
+    const field = await openSearch(d)
+    try {
+      await field.fill(d.url + 'next')
+      await field.press('Enter')
+      await d.ready('Italian Gardens')
+      await d.guestClick('input')
+      await d.guest("document.querySelector('input').value = 'Lunch in Rome'")
+      await expect(download).toHaveAttribute('data-state', 'progressing')
+      finish()
+      await expect(download).toHaveAttribute('data-file', 'Guide.txt', { timeout: 25000 })
+      expect(requests()).toBe(1)
+      await expect.poll(() => d.guest('document.hasFocus()')).toBe(true)
+      expect(await d.guest('document.activeElement.value')).toBe('Lunch in Rome')
+      expect(await d.guest('location.href')).toBe(d.url + 'next')
+    } finally {
+      d.page = main
+    }
+  })
 })

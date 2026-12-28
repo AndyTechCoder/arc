@@ -1,3 +1,5 @@
+import { app } from 'electron'
+import { pageLabels } from './pageLabels'
 import { whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import type {
@@ -93,7 +95,10 @@ export function trackField(
       })
     const action: FillTarget = { destination, send, live }
     return {
-      label: field === 'password' ? 'Select password' : 'Fill ' + fieldNames[field] + '…',
+      label:
+        field === 'password'
+          ? pageLabels(app.getLocale()).text('Select password')
+          : 'Fill ' + fieldNames[field] + '…',
       click: () => {
         if (live() && ctx.window.isFocused()) openManager(ctx, { profileId, section }, action)
       },

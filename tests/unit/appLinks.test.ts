@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { appLink, appGrant, appGrantLabel, incomingEmail } from '../../src/shared/appLinks'
+import {
+  appLink,
+  appGrant,
+  appGrantLabel,
+  emailAddressToCopy,
+  incomingEmail,
+} from '../../src/shared/appLinks'
 
 test('communication and music links preserve the original destination and escaped message', () => {
   for (const href of [
@@ -88,4 +94,28 @@ test('links from outside the browser cannot pass attachments, controls or unrela
   ]) {
     assert.equal(incomingEmail(text), undefined, text.slice(0, 40))
   }
+})
+test('email clipboard text comes only from the path and is decoded once', () => {
+  for (const [source, address] of [
+    ['MAILTO:studio+rome%40example.test?cc=ignored&subject=ignored', 'studio+rome@example.test'],
+    [
+      'mailto:field%2Btest@example.test,team@example.test?bcc=ignored&body=Private%0Atext',
+      'field+test@example.test,team@example.test',
+    ],
+    ['mailto:contact%2540@example.test', 'contact%40@example.test'],
+    ['mailto:jos%C3%A9@example.test', 'josé@example.test'],
+  ])
+    assert.equal(emailAddressToCopy(source), address)
+  for (const source of [
+    'mailto:?to=hidden@example.test',
+    'mailto://elsewhere.test/one',
+    'mailto:local%0d%0ABcc:two@example.test',
+    'mailto:%E2%80%AEevil@example.test',
+    'mailto:%E2%80%A9second@example.test',
+    'mailto:%ZZ@host.test',
+    'mailto:alice@example.test#fragment',
+    'https://example.test/mailto:x@example.test',
+    'mailto:' + 'x'.repeat(32768),
+  ])
+    assert.equal(emailAddressToCopy(source), undefined)
 })

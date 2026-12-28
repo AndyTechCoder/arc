@@ -219,6 +219,13 @@ test('scripts reject unsafe destinations and unapproved page code, hide Incognit
   expect(await get(d, prop('inco', privateWindow))).toBe(true)
   expect(await get(d, prop('pnam', privateWindow))).toBe('Incognito')
   expect(await get(d, prop('acTa', privateWindow))).toBeNull()
+  const windows = spec('WiND', 'all ')
+  const urls = prop('URL ', spec('tAbB', 'all ', windows))
+  expect(await get(d, urls)).toEqual([[], await get(d, prop('URL ', spec('tAbB', 'all ', home)))])
+  expect(await get(d, prop('URL ', prop('acTa', windows)))).toEqual([null, d.url])
+  await expect(get(d, prop('URL ', prop('acTa', privateWindow)))).rejects.toThrow(
+    'No matching browser object',
+  )
   expect(await get(d, all)).toEqual([])
   expect(await send(d, 'corecnte', null, { kocl: 'WiND' })).toEqual({ value: 2 })
   expect(await send(d, 'coresetd', prop('mode', privateWindow), { data: 'normal' })).toMatchObject({

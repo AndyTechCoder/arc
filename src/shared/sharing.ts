@@ -1,4 +1,7 @@
-import type { Bookmark, ID, Workspace } from './types'
+import { readLocalTheme } from './arcFormat'
+import { normalise } from './splitLayout'
+import { macSymbolName, symbolName } from './symbols'
+import type { Bookmark, ID, Theme, Workspace } from './types'
 import type { ImportItem } from './transfer'
 import { cleanURL, displayURL, isShareURL, SHARE_PREFIX, webURL } from './urls'
 import { MAX_PANES, selectionRoots } from './workspace'
@@ -8,9 +11,19 @@ export type Collection = {
   name: string
   items: ImportItem[]
   pinnedCount?: number
+  theme?: Theme
+  icon?: string
 }
 
-function safeTitle(value: unknown) {
+export function collectionIcon(value: unknown) {
+  if (typeof value !== 'string' || !value) return
+  if (symbolName(value) || macSymbolName(value)) return value
+  if (value.length <= 32 && /^[\p{Emoji}\u200d\ufe0f\u20e3\u{e0020}-\u{e007f}]+$/u.test(value))
+    return value
+  return undefined
+}
+
+export function safeTitle(value: unknown) {
   return typeof value === 'string'
     ? value
         .replace(/[\x00-\x1F\x7F\u202A-\u202E\u2066-\u2069]/g, ' ')
@@ -91,8 +104,14 @@ export function readCollection(url: string): Collection | undefined {
       if (!Array.isArray(entries) || depth > 32 || !entries.length) throw Error('Invalid folder')
       return entries.map((item) => {
         const name = safeTitle(item?.name)
+        const icon = collectionIcon(item?.icon)
         if (item?.type === 'group')
-          return { type: 'group', name: name || 'Folder', children: read(item.children, depth + 1) }
+          return {
+            type: 'group',
+            name: name || 'Folder',
+            icon,
+            children: read(item.children, depth + 1),
+          }
         if (
           item?.type !== 'tab' ||
           !Array.isArray(item.pages) ||
@@ -105,7 +124,24 @@ export function readCollection(url: string): Collection | undefined {
           if (!url) throw Error('Invalid URL')
           return { url: url.href, title: safeTitle(page.title) || displayURL(url.href) }
         })
-        return { type: 'tab', pages, vertical: item.vertical === true, name: name || undefined }
+        const { weights, focused } = item
+        const sizes =
+          pages.length > 1 &&
+          Array.isArray(weights) &&
+          weights.length === pages.length &&
+          weights.every((n: unknown) => typeof n === 'number' && n >= 0 && n <= 1)
+            ? normalise(weights)
+            : undefined
+        return {
+          type: 'tab',
+          pages,
+          icon,
+          vertical: item.vertical === true,
+          name: name || undefined,
+          weights: sizes,
+          focused:
+            Number.isInteger(focused) && focused >= 0 && focused < pages.length ? focused : undefined,
+        }
       })
     }
     const items = read(data.items, 0)
@@ -116,7 +152,16 @@ export function readCollection(url: string): Collection | undefined {
       data.pinnedCount <= items.length
         ? data.pinnedCount
         : undefined
-    return { kind: data.kind, name: safeTitle(data.name) || data.kind, items, pinnedCount }
+    return {
+      kind: data.kind,
+      name: safeTitle(data.name) || data.kind,
+      items,
+      pinnedCount,
+      ...(data.kind === 'Space' && {
+        theme: readLocalTheme(data.theme),
+        icon: collectionIcon(data.icon),
+      }),
+    }
   } catch {
     return
   }

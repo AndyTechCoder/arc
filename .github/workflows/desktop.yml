@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native Mac window order and tab control
+      - name: Check Apple Events and native menus with the switch and protected dialog
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test appleEvents.spec.ts -g 'a native Apple Event|window indices|scripts reject|scripts read' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appleEvents.spec.ts littleSearch.spec.ts savedData.spec.ts pageMenu.spec.ts arcSwitch.spec.ts -g 'a native Apple Event|window indices|scripts reject|scripts read|stays focused while another window downloads|trusted field selection|a replaced or opaque frame|Copy Email Address keeps|Copy Link Text is|View Frame Source and Reload|shared Space in the switch|Chromium uses the Mac language' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

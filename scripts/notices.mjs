@@ -72,6 +72,8 @@ export async function writeNotices(results) {
     'Gemoji emoji catalogue\nhttps://github.com/github/gemoji/tree/fadaeaf1f1a9be82b321316a6c5502e43138b2f6\n' +
       (await readFile('assets/emoji/LICENSE', 'utf8')),
     await readFile('assets/filters/NOTICE.txt', 'utf8'),
+    'Chromium page menu translations\nhttps://chromium.googlesource.com/chromium/src/+/156.0.8078.159/\n' +
+      (await readFile('assets/page-menu/LICENSE', 'utf8')),
     'JSON Formatter styles\nhttps://github.com/callumlocke/json-formatter/tree/0e71cdcf4c0d6eb32b83374160822f245568a014\n' +
       (await readFile('assets/json-formatter/LICENSE', 'utf8')),
     'Open Screen Cast, Eureka and Cast CRL public root certificates\nhttps://chromium.googlesource.com/openscreen/+/refs/heads/main/cast/common/certificate/\n' +

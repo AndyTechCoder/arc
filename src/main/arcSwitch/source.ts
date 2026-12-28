@@ -105,7 +105,9 @@ function sidebarInput(
     })
     for (const row of records(container.items)) {
       const child = dict(row.data)
-      const source = dict(unwrap(child.tab ?? child.splitView))
+      const source = dict(
+        unwrap(child.tab ?? child.splitView ?? child.sharedObject ?? child.welcomeToArc),
+      )
       const when = arcMillis(source.timeLastActiveAt ?? row.timeLastActiveAt) || arcMillis(row.createdAt)
       if (when) times.set(itemKey(string(row.id)), when)
       if (isLiveFolder(row)) folders.add(string(row.id))
@@ -178,6 +180,12 @@ function sidebarInput(
       'Some Profile identifiers were invalid or inconsistent. Their Spaces or Favorites were left out. To recover Space links, choose Import from Another Browser… and select the sidebar file.',
     )
   if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
+  if (plan.expandedShares)
+    files.problem(
+      'Shared collections too large for a preview will appear as local folders (' +
+        plan.expandedShares +
+        ').',
+    )
   if (folders.size)
     files.problem(
       folders.size +

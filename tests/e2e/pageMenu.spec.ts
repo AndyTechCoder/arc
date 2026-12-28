@@ -181,7 +181,7 @@ test('links insert after the clicked split pane, preserve its orientation and st
   }
 })
 
-async function labels(d: Desktop, selector: string) {
+async function labels(d: Desktop, selector: string | (() => Promise<void>)) {
   await d.app.evaluate(({ Menu }) => {
     const native = Menu as typeof Menu & { labels?: string[] }
     delete native.labels
@@ -194,11 +194,49 @@ async function labels(d: Desktop, selector: string) {
       options?.callback?.()
     }
   })
-  await d.guestClick(selector, [], undefined, 'right')
+  if (typeof selector === 'string') await d.guestClick(selector, [], undefined, 'right')
+  else await selector()
   const read = () => d.app.evaluate(({ Menu }) => (Menu as typeof Menu & { labels?: string[] }).labels)
   await expect.poll(read).toBeDefined()
   return (await read())!
 }
+
+test('Chromium uses the Mac language in page menus alongside Arc link commands', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  // Only the language returned by Electron is varied. No change to
+  // the test Mac's language or the languages offered to the website.
+  await d.app.evaluate(({ app }) => {
+    app.getLocale = () => 'ru-RU'
+  })
+  const link = await labels(d, '#link')
+  expect(link.slice(0, 8)).toEqual([
+    'Открыть ссылку в новой вкладке',
+    'Открыть ссылку в новом окне',
+    'Open Link in Split View',
+    'Open Link in Little Arc',
+    'Открыть ссылку в режиме инкогнито',
+    '|',
+    'Сохранить ссылку как…',
+    'Скопировать адрес ссылки',
+  ])
+  expect(link).toContain('Найти "Explore the gardens" в Google')
+  expect(link.at(-1)).toBe('Просмотреть код')
+  await choose(d, '#link', 'Открыть ссылку в новой вкладке')
+  await expect(d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(1)
+  await d.ready('Hotel de Russie')
+  await d.app.evaluate(({ app }) => {
+    app.getLocale = () => 'zh-Hant-HK'
+  })
+  expect((await labels(d, '#link'))[0]).toBe('在新分頁中開啟連結')
+  const field = await labels(d, 'input')
+  expect(field).toContain('文字方向')
+  await choose(d, 'input', '文字方向', '由右至左')
+  await expect.poll(() => d.guest('document.querySelector("input").dir')).toBe('rtl')
+})
 
 test('native page menus put selected text and link actions in their own order', async ({
   desktop: d,
@@ -568,4 +606,200 @@ test('Save Image As and Save Link As each keep their chooser when a redirected l
     server.closeAllConnections()
     server.close()
   }
+})
+test('Copy Email Address keeps literal plus signs and leaves the message and hidden recipients behind', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const mailto =
+    'mailto:local%2Bfield%40example.test,desk+tag@example.test?bcc=hidden@example.test&body=Do%20not%20copy%0AThanks&subject=Field%20notes'
+  await d.guest('document.querySelector("#link").href=' + JSON.stringify(mailto))
+  const menu = await labels(d, '#link')
+  expect(menu).toContain('Copy Email Address')
+  expect(menu).not.toContain('Copy Link Address')
+  expect(menu).not.toContain('Copy Link Text')
+  await choose(d, '#link', 'Copy Email Address')
+  await expect
+    .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe('local+field@example.test,desk+tag@example.test')
+  await d.ready('Hotel de Russie')
+  await d.guest(
+    'document.querySelector("#link").href="mailto:one%40example.test%0Abcc:other@example.test"',
+  )
+  expect(await labels(d, '#link')).not.toContain('Copy Email Address')
+  await d.guest('document.querySelector("#link").href="mailto:hello@example.test"')
+  await d.app.evaluate(({ app }) => {
+    app.getLocale = () => 'ru-RU'
+  })
+  expect(await labels(d, '#link')).toContain('Скопировать адрес электронной почты')
+})
+
+test('View Frame Source and Reload Frame target the clicked child while the top-level draft stays put', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.querySelector('input').value = 'Notes for today'
+    window.frameCount=0
+    const garden = document.createElement('iframe')
+    garden.id = 'garden'
+    garden.style = 'position:fixed;inset:30px auto auto 50px;width:460px;height:370px;border:0;z-index:10'
+    garden.src = '/next'
+    garden.onload = () => window.frameCount++
+    document.body.append(garden)`)
+  const count = () => d.guest('window.frameCount')
+  await expect.poll(count).toBe(1)
+  await d.guest(
+    `document.querySelector('#garden').contentDocument.body.innerHTML='<p>Temporary text</p>'`,
+  )
+  expect((await labels(d, '#garden')).slice(-4)).toEqual([
+    '|',
+    'View Frame Source',
+    'Reload Frame',
+    'Inspect',
+  ])
+  await choose(d, '#garden', 'Reload Frame')
+  await expect.poll(count).toBe(2)
+  await expect
+    .poll(() => d.guest("document.querySelector('#garden').contentDocument.body.innerText"))
+    .toContain('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Notes for today')
+  await d.guest(
+    "document.querySelector('#garden').contentDocument.body.innerHTML='<p>Temporary text</p>'",
+  )
+  await choose(d, '#garden', 'View Frame Source')
+  await expect
+    .poll(() => d.guest<string>('document.body.innerText').catch(() => ''))
+    .toContain('<title>Italian Gardens</title>')
+  const data = await d.snapshot()
+  expect(data.items[data.spaces[0].activeId!]).toMatchObject({
+    kind: 'tab',
+    pages: [{ url: 'view-source:' + d.url + 'next' }],
+  })
+  await d.page.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Notes for today')
+})
+test('a replaced or opaque frame cannot redirect a pending native frame command to the page', async ({
+  desktop: d,
+}) => {
+  const server = createServer((_, res) => {
+    res.setHeader('content-type', 'text/html')
+    res.end('<!doctype html><title>Garden overview</title><p>Garden overview</p>')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    await d.skip()
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const { port } = server.address() as { port: number }
+    const src = 'http://127.0.0.1:' + port + '/garden'
+    await d.guest(`window.frameCount=0
+      const garden = document.createElement('iframe')
+      garden.id = 'garden'
+      garden.style = 'position:fixed;inset:30px auto auto 50px;width:460px;height:370px;border:0;z-index:10'
+      garden.src = ${JSON.stringify(src)}
+      garden.onload = () => window.frameCount++
+      document.body.append(garden)`)
+    const count = () => d.guest('window.frameCount')
+    await expect.poll(count).toBe(1)
+    await choose(d, '#garden', 'Reload Frame')
+    await expect.poll(count).toBe(2)
+    type Held = typeof Electron.Menu & { held?: Electron.MenuItem[] }
+    await d.app.evaluate(({ Menu }) => {
+      const original = Menu.prototype.popup
+      Menu.prototype.popup = function (options) {
+        Menu.prototype.popup = original
+        ;(Menu as Held).held = this.items.filter(
+          (item) => item.label === 'View Frame Source' || item.label === 'Reload Frame',
+        )
+        options?.callback?.()
+      }
+    })
+    await d.guestClick('#garden', [], undefined, 'right')
+    await expect.poll(() => d.app.evaluate(({ Menu }) => (Menu as Held).held?.length)).toBe(2)
+    const before = (await d.snapshot()).spaces[0].today
+    await d.guest("document.querySelector('#garden').src='/elsewhere'")
+    await expect.poll(count).toBe(3)
+    await d.app.evaluate(({ Menu }) => {
+      for (const action of (Menu as Held).held!)
+        Reflect.apply(action.click, action, [{}, null, undefined])
+      delete (Menu as Held).held
+    })
+    // Wait for a second real menu on the replacement. Both retained
+    // actions must be inert even after the original host has gone away.
+    expect(await labels(d, '#garden')).toContain('View Frame Source')
+    expect(await count()).toBe(3)
+    expect((await d.snapshot()).spaces[0].today).toEqual(before)
+    await d.guest("document.querySelector('#garden').srcdoc='<p>Inline document</p>'")
+    await expect.poll(count).toBe(4)
+    expect((await labels(d, '#garden')).slice(-2)).toEqual(['|', 'Inspect'])
+    await d.guest(`const inline = document.querySelector('#garden')
+        inline.setAttribute('sandbox','')
+        inline.removeAttribute('srcdoc')`)
+    await expect.poll(count).toBe(5)
+    // An opaque document can run in another renderer. Route a real
+    // press through Chromium's hit testing. WebContents.sendInputEvent
+    // would send it directly to the top frame's renderer.
+    const id = await d.page
+      .locator('.page-frame.active webview')
+      .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+    const point = await d.guest<{ x: number; y: number }>(`(()=>{
+      const r = document.querySelector('#garden').getBoundingClientRect()
+      return {x:r.x+r.width/2, y:r.y+r.height/2}
+    })()`)
+    const rightClick = () =>
+      d.app.evaluate(
+        async ({ webContents }, { id, point }) => {
+          const guest = webContents.fromId(id)!
+          guest.focus()
+          const protocol = guest.debugger
+          const attach = !protocol.isAttached()
+          if (attach) protocol.attach()
+          try {
+            for (const type of ['mousePressed', 'mouseReleased'])
+              await protocol.sendCommand('Input.dispatchMouseEvent', {
+                type,
+                ...point,
+                button: 'right',
+                clickCount: 1,
+              })
+          } finally {
+            if (attach) protocol.detach()
+          }
+        },
+        { id, point },
+      )
+    expect((await labels(d, rightClick)).slice(-2)).toEqual(['|', 'Inspect'])
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
+test('Copy Link Text is a touch-only choice distinct from Copy Link Address', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+  expect(await labels(d, '#link')).not.toContain('Copy Link Text')
+  // Playwright's secondary click is a mouse gesture. Exercise the
+  // touch branch with the rest of Chromium's actual hit test intact.
+  await d.app.evaluate(({ webContents }, id) => {
+    webContents
+      .fromId(id)!
+      .prependOnceListener('context-menu', (_, params: Electron.ContextMenuParams) => {
+        params.menuSourceType = 'touch'
+      })
+  }, id)
+  await choose(d, '#link', 'Copy Link Text')
+  await expect
+    .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
+    .toBe('Explore the gardens')
 })

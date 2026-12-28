@@ -44,6 +44,24 @@ export function appGrantLabel(key: string) {
   return 'Open ' + schemes[result[1]] + ' links in ' + result[2]
 }
 
+// Chromium's Copy Email Address removes the query before decoding the
+// recipient path. Neither a copied address nor its message is a request
+// to launch an application. In particular, keep literal '+' characters.
+export function emailAddressToCopy(text: string) {
+  if (!/^mailto:/i.test(text) || /^mailto:[/\\]/i.test(text)) return
+  const link = parseAppLink(text)
+  if (link?.scheme !== 'mailto:') return
+  const url = new URL(link.href)
+  if (url.host || url.hash) return
+  try {
+    const recipient = decodeURIComponent(url.pathname)
+    if (!recipient.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(recipient)) return
+    return recipient
+  } catch {
+    return
+  }
+}
+
 // An email link from another application is not a request from a trusted
 // page. Only handle ordinary compose fields. In particular do not pass
 // file or attachment directives to a desktop mail application.

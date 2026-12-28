@@ -1,7 +1,7 @@
 import { copyPageLink } from './pageClipboard'
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
-import { openLittleTab, openMenuLink, openSourceTab } from './childLinks'
+import { frameMenuActions, openLittleTab, openMenuLink, openSourceTab } from './childLinks'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
@@ -32,7 +32,9 @@ import {
   sidebarCommand,
 } from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
-import { languageName, maxSelectionText, targetLanguage } from '../shared/languages'
+import { emailAddressToCopy } from '../shared/appLinks'
+import { pageLabels, type PageCaption } from './pageLabels'
+import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
 import { MAX_PANES, hasArchive, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
 import { downloadAs } from './downloads'
@@ -568,22 +570,27 @@ export function pageMenu(
       if (where === 'background' && openLittleTab(ctx, url)) return
       send(ctx, 'link', { where, url, id: guest.id })
     }
-  const command = (label: string, id: string, enabled = true): MenuEntry => ({
-    label,
+  const locale = app.getLocale()
+  const { text: caption, language } = pageLabels(locale)
+  const command = (label: PageCaption, id: string, enabled = true): MenuEntry => ({
+    label: caption(label),
     click: action(id),
     enabled,
   })
   const url = guest.getURL()
   const operate = mediaAction(ctx, guest, p)
   const link = webURL(p.linkURL)
+  const email = emailAddressToCopy(p.linkURL)
+  const isLink = !!(link || email)
   const source = webURL(p.srcURL)
   const profile = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId), ctx.options)
   const engine = searchProvider(profile)
   const selection = p.selectionText.trim()
-  const targetCode = targetLanguage(ctx.store.data.settings, app.getLocale(), profile)
+  const targetCode = targetLanguage(ctx.store.data.settings, locale, profile)
+  const targetName = language(targetCode)
   const main = guest.mainFrame
   const translatePage: MenuEntry = {
-    label: 'Translate to ' + languageName(targetCode),
+    label: caption('Translate to $1', targetName),
     enabled: !!webURL(url),
     click: () => {
       if (!guest.isDestroyed() && guest.getURL() === url && !main.detached && guest.mainFrame === main)
@@ -592,49 +599,61 @@ export function pageMenu(
   }
   // Some platforms leave the link outside the DOM selection on a
   // secondary click. Use Chromium's hit-tested text for the link actions.
-  const linkedText = link && p.mediaType === 'none' ? p.linkText.trim() : ''
+  const linkedText = isLink && p.mediaType === 'none' ? p.linkText.trim() : ''
   const selected = selection || linkedText
   const short =
     selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
-  const label = short.replaceAll('&', '&&')
   const result = searchURL(selected.slice(0, 8000), profile)
   const search: MenuEntry = {
-    label: 'Search ' + (engine?.name ?? 'the web').replaceAll('&', '&&') + ' for "' + label + '"',
+    label: caption('Search $1 for "$2"', engine?.name ?? 'the web', short),
     enabled: !!result,
     click: result ? open('foreground', result) : undefined,
   }
-  const print: MenuEntry = { label: 'Print…', click: () => guest.print() }
+  const print: MenuEntry = { label: caption('Print…'), click: () => guest.print() }
   if (link) {
     items.push(
-      { label: 'Open Link in New Tab', click: open('background') },
-      { label: 'Open Link in New Window', click: open('window') },
+      { label: caption('Open Link in New Tab'), click: open('background') },
+      { label: caption('Open Link in New Window'), click: open('window') },
       ...(ctx.options.mode !== 'little' && !peek
         ? [{ label: 'Open Link in Split View', click: open('split') }]
         : []),
       { label: 'Open Link in Little Arc', click: open('little') },
-      { label: 'Open Link in Incognito Window', click: open('private') },
+      { label: caption('Open Link in Incognito Window'), click: open('private') },
       divider,
-      { label: 'Save Link As…', click: () => downloadAs(guest, p.linkURL) },
-      { label: 'Copy Link Address', click: () => copyPageLink(ctx, guest, p.linkURL, 'Link copied') },
-      divider,
+      { label: caption('Save Link As…'), click: () => downloadAs(guest, p.linkURL) },
+      {
+        label: caption('Copy Link Address'),
+        click: () => copyPageLink(ctx, guest, p.linkURL, 'Link copied'),
+      },
     )
+  } else if (email) {
+    items.push({ label: caption('Copy Email Address'), click: () => copyPageLink(ctx, guest, email) })
+  }
+  if (isLink) {
+    if (p.menuSourceType === 'touch' && p.mediaType !== 'image' && p.linkText)
+      items.push({ label: caption('Copy Link Text'), click: () => copyPageLink(ctx, guest, p.linkText) })
+    items.push(divider)
   }
   if (p.mediaType === 'image' || p.mediaType === 'canvas') {
-    if (source) items.push({ label: 'Open Image in New Tab', click: open('background', p.srcURL) })
+    if (source)
+      items.push({ label: caption('Open Image in New Tab'), click: open('background', p.srcURL) })
     items.push(
       {
-        label: 'Save Image As…',
+        label: caption('Save Image As…'),
         enabled: !!source || p.hasImageContents,
         click: source ? () => downloadAs(guest, p.srcURL) : operate('saveImage'),
       },
       { label: 'Capture Image…', enabled: p.hasImageContents, click: operate('capture') },
-      { label: 'Copy Image', enabled: p.hasImageContents, click: operate('copyImage') },
+      { label: caption('Copy Image'), enabled: p.hasImageContents, click: operate('copyImage') },
     )
     if (source) {
-      items.push({ label: 'Copy Image Address', click: () => copyPageLink(ctx, guest, p.srcURL) })
+      items.push({
+        label: caption('Copy Image Address'),
+        click: () => copyPageLink(ctx, guest, p.srcURL),
+      })
       if (engine?.site === undefined && engine?.name === 'Google')
         items.push({
-          label: 'Search Google for Image',
+          label: caption('Search $1 for Image', 'Google'),
           click: open(
             'foreground',
             'https://lens.google.com/uploadbyurl?url=' + encodeURIComponent(p.srcURL),
@@ -644,44 +663,55 @@ export function pageMenu(
     items.push(divider)
   } else if (p.mediaType === 'video' || p.mediaType === 'audio') {
     const video = p.mediaType === 'video'
-    const media = video ? 'Video' : 'Audio'
     const f = p.mediaFlags
     items.push(
       {
-        label: 'Loop',
+        label: caption('Loop'),
         type: 'checkbox',
         checked: f.isLooping,
         enabled: f.canLoop,
         click: operate('loop'),
       },
       {
-        label: 'Show all controls',
+        label: caption('Show all controls'),
         type: 'checkbox',
         checked: f.isControlsVisible,
         enabled: f.canToggleControls,
         click: operate('controls'),
       },
       divider,
-      { label: 'Open ' + media + ' in New Tab', enabled: !!source, click: open('background', p.srcURL) },
+      {
+        label: caption(video ? 'Open Video in New Tab' : 'Open Audio in New Tab'),
+        enabled: !!source,
+        click: open('background', p.srcURL),
+      },
     )
     if (video)
-      items.push({ label: 'Save Video Frame As…', enabled: !f.inError, click: operate('saveFrame') })
+      items.push({
+        label: caption('Save Video Frame As…'),
+        enabled: !f.inError,
+        click: operate('saveFrame'),
+      })
     items.push({
-      label: 'Save ' + media + ' As…',
+      label: caption(video ? 'Save Video As…' : 'Save Audio As…'),
       enabled: !!source && f.canSave,
       click: () => downloadAs(guest, p.srcURL),
     })
     if (video)
-      items.push({ label: 'Copy Video Frame', enabled: !f.inError, click: operate('copyFrame') })
+      items.push({
+        label: caption('Copy Video Frame'),
+        enabled: !f.inError,
+        click: operate('copyFrame'),
+      })
     items.push({
-      label: 'Copy ' + media + ' Address',
+      label: caption(video ? 'Copy Video Address' : 'Copy Audio Address'),
       enabled: !!source,
       click: () => copyPageLink(ctx, guest, p.srcURL),
     })
     if (video)
       items.push(
         {
-          label: 'Picture-in-Picture',
+          label: caption('Picture-in-Picture'),
           type: 'checkbox',
           enabled: f.canShowPictureInPicture,
           checked: f.isShowingPictureInPicture,
@@ -699,60 +729,64 @@ export function pageMenu(
           click: () => guest.replaceMisspelling(text),
         })),
         {
-          label: 'Add to Dictionary',
+          label: caption('Add to Dictionary'),
           click: () => guest.session.addWordToSpellCheckerDictionary(p.misspelledWord),
         },
         divider,
       )
     }
     if ((mac || process.platform === 'win32') && app.isEmojiPanelSupported())
-      items.push({ label: 'Emoji and symbols', click: () => app.showEmojiPanel() }, divider)
+      items.push({ label: caption('Emoji and symbols'), click: () => app.showEmojiPanel() }, divider)
     items.push(
       ...(fill ? [fill, divider] : []),
-      { label: 'Undo', enabled: p.editFlags.canUndo, click: () => guest.undo() },
-      { label: 'Redo', enabled: p.editFlags.canRedo, click: () => guest.redo() },
+      { label: caption('Undo'), enabled: p.editFlags.canUndo, click: () => guest.undo() },
+      { label: caption('Redo'), enabled: p.editFlags.canRedo, click: () => guest.redo() },
       divider,
-      { label: 'Cut', enabled: p.editFlags.canCut, click: () => guest.cut() },
-      { label: 'Copy', enabled: p.editFlags.canCopy, click: () => guest.copy() },
-      { label: 'Paste', enabled: p.editFlags.canPaste, click: () => guest.paste() },
+      { label: caption('Cut'), enabled: p.editFlags.canCut, click: () => guest.cut() },
+      { label: caption('Copy'), enabled: p.editFlags.canCopy, click: () => guest.copy() },
+      { label: caption('Paste'), enabled: p.editFlags.canPaste, click: () => guest.paste() },
       {
-        label: 'Paste and Match Style',
+        label: caption('Paste and Match Style'),
         enabled: p.editFlags.canPaste,
         click: () => guest.pasteAndMatchStyle(),
       },
-      { label: 'Select All', enabled: p.editFlags.canSelectAll, click: () => guest.selectAll() },
+      {
+        label: caption('Select All'),
+        enabled: p.editFlags.canSelectAll,
+        click: () => guest.selectAll(),
+      },
       divider,
       command('Language Settings', 'settings:Advanced/Languages'),
       {
-        label: 'Writing direction',
+        label: caption('Writing direction'),
         submenu: [
-          { label: 'Default', click: operate('auto') },
-          { label: 'Left to right', click: operate('ltr') },
-          { label: 'Right to left', click: operate('rtl') },
+          { label: caption('Default'), click: operate('auto') },
+          { label: caption('Left to right'), click: operate('ltr') },
+          { label: caption('Right to left'), click: operate('rtl') },
         ],
       },
       divider,
     )
   } else if (selected) {
-    if (!link) {
+    if (!isLink) {
       if (mac)
         items.push(
-          { label: "Look up '" + label + "'", click: () => guest.showDefinitionForSelection() },
+          { label: caption("Look up '$1'", short), click: () => guest.showDefinitionForSelection() },
           divider,
         )
       items.push(search)
     }
     items.push({
-      label: 'Copy',
+      label: caption('Copy'),
       click: () => (selection ? guest.copy() : copyPageLink(ctx, guest, linkedText)),
     })
     const target = quoteURL(url, selected)
     if (target)
       items.push({
-        label: 'Copy link to highlight',
+        label: caption('Copy link to highlight'),
         click: () => copyPageLink(ctx, guest, target, 'Link copied to highlight'),
       })
-    if (link) items.push(search)
+    if (isLink) items.push(search)
     // Only the native selection can open the translation panel. Link
     // labels, form controls and editable text have separate menu paths.
     if (
@@ -766,7 +800,7 @@ export function pageMenu(
       if (selection.length > maxSelectionText) items.push(translatePage)
       else if (frame && webURL(frame.url))
         items.push({
-          label: 'Translate Selection to ' + languageName(targetCode),
+          label: caption('Translate Selection to $1', targetName),
           click: () => {
             if (
               guest.isDestroyed() ||
@@ -820,13 +854,19 @@ export function pageMenu(
   const extensions = extensionMenu(guest, p)
   for (const entry of extensions) menu.append(entry)
   if (extensions.length) menu.append(new MenuItem(divider))
-  if (plainPage && webURL(url))
+  if (plainPage && p.frame !== main) {
+    const frame = frameMenuActions(ctx, guest, p)
+    if (frame) {
+      menu.append(new MenuItem({ label: caption('View Frame Source'), click: frame.source }))
+      menu.append(new MenuItem({ label: caption('Reload Frame'), click: frame.reload }))
+    }
+  } else if (plainPage && webURL(url))
     menu.append(
       new MenuItem({
-        label: 'View Page Source',
+        label: caption('View Page Source'),
         click: () => openSourceTab(ctx, guest, url),
       }),
     )
-  menu.append(new MenuItem({ label: 'Inspect', click: operate('inspect') }))
+  menu.append(new MenuItem({ label: caption('Inspect'), click: operate('inspect') }))
   menu.popup({ window: ctx.window })
 }

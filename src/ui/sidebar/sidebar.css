@@ -2538,7 +2538,11 @@
 }
 .internal.shared-page {
   color: var(--ui);
-  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 14%, var(--paper)), var(--paper));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--shared-tint, var(--accent)) 14%, var(--paper)),
+    var(--paper)
+  );
   overflow: auto;
   user-select: text;
 }
@@ -2559,6 +2563,12 @@
 .shared-page header {
   color: var(--muted);
 }
+.shared-icon {
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  line-height: 1;
+}
 .shared-page h1 {
   margin: 20px 0 20px;
   font-size: clamp(30px, 5vw, 54px);
@@ -2577,6 +2587,20 @@
   margin: 0 0 18px 8px;
   padding: 0 0 0 18px;
   border-left: 2px solid #8883;
+}
+.shared-page .shared-split-title,
+.shared-page .shared-today {
+  margin: 15px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: -0.01em;
+}
+.shared-page .shared-today::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.21;
 }
 .shared-page .primary {
   border-radius: 12px;

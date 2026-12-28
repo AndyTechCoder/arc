@@ -1,4 +1,6 @@
 import test from 'node:test'
+import { localShare } from '../arcShared'
+import { linksIn, readCollection } from '../../src/shared/sharing'
 import assert from 'node:assert/strict'
 import { archivedFolderToReopen, restoreArchivedFolder } from '../../src/shared/closedFolders'
 import { archiveSourceSummary, readArchivedTabs, mergeArchive } from '../../src/main/arcArchive'
@@ -507,4 +509,60 @@ test('Source reopens with its original scheme and rejects nested or local target
   assert.equal(data.items[id].kind, 'tab')
   assert.equal(tabById(data, id)?.pages[0].url, source)
   validateWorkspace(data)
+})
+test('Switch restores archived shared previews without importing the remote author or IDs', () => {
+  const example = tab(url, 802000000)
+  const shared = { ...example, sidebarItem: { ...localShare(), id: 'old-share' } }
+  const mixed = {
+    ...example,
+    sidebarItem: { ...example.sidebarItem, data: { ...example.sidebarItem.data, ...localShare().data } },
+  }
+  const incognito = { ...shared, sidebarItem: { ...shared.sidebarItem, isIncognito: true } }
+  const body = JSON.stringify({ items: [shared, mixed, incognito] })
+  const plan = readArchivedTabs(body, later, undefined, true)
+  assert.equal(plan.skipped, 2)
+  const data = createWorkspace()
+  const out = mergeArchive(data, plan, [data.lastSpaceId])
+  assert.equal(out.archive.length, 1)
+  const preview = out.archive[0].tab
+  assert.equal(preview.name, 'Trip notes')
+  const collection = readCollection(preview.pages[0].url)!
+  assert.equal(collection.kind, 'Space')
+  assert.equal(collection.icon, '🪲')
+  assert.equal(linksIn(collection.items).length, 3)
+  assert.throws(() => read(shared))
+})
+test('Switch restores the archived guide as a local page only for known tab types', () => {
+  const example = tab(url, 802000000)
+  const guide = {
+    ...example,
+    sidebarItem: {
+      id: 'help',
+      title: 'The basics',
+      data: { welcomeToArc: { _0: { tabType: { modernGetStarted: {} } } } },
+    },
+  }
+  const mixed = {
+    ...example,
+    sidebarItem: {
+      ...example.sidebarItem,
+      data: { ...example.sidebarItem.data, ...guide.sidebarItem.data },
+    },
+  }
+  const hidden = { ...guide, sidebarItem: { ...guide.sidebarItem, isPrivate: true } }
+  const plan = readArchivedTabs(
+    JSON.stringify({ items: [guide, mixed, hidden] }),
+    later,
+    undefined,
+    true,
+  )
+  assert.equal(plan.skipped, 2)
+  const data = createWorkspace()
+  const out = mergeArchive(data, plan, [data.lastSpaceId])
+  assert.equal(out.archive.length, 1)
+  const tabItem = out.archive[0].tab
+  assert.equal(tabItem.name, 'The basics')
+  assert.equal(tabItem.pages[0].url, 'arc://welcome')
+  assert.equal(tabItem.pages[0].title, 'Getting Started')
+  assert.throws(() => read(guide))
 })

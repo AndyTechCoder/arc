@@ -46,6 +46,16 @@ end tell
 
 Use `before` or `after` a specific tab to keep the new tab beside it, including inside a folder or Today group. An explicit `location` in the properties must agree with the neighbor. Use `at end of tabs of active space` or `at beginning of tabs of active space` for the edges of Today. Set `location` to `"pinned"` or `"topApp"` to target the pinned section or the Profile's Favorites instead. The limit of 12 Favorites applies. Changing a location keeps the page running and can be undone in the browser.
 
+## Read tabs in multiple windows
+
+```applescript
+tell application "Arc Rebuilt"
+    return URL of every tab of every window
+end tell
+```
+
+The result keeps a list of tabs for each window in front-to-back order. An Incognito window contributes an empty list. Use `title of every tab of every space of front window` for one list per Space. A Favorite shared by two Spaces appears in both of their lists, and only once in the window’s flat tab list.
+
 ## Open a separate window
 
 ```applescript

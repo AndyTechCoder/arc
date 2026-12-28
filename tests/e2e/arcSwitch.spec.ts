@@ -38,6 +38,7 @@ import {
   addCalendarFixture,
   pixel,
 } from '../arcSwitch'
+import { localShare } from '../arcShared'
 import { boostFolder } from '../arcBoostCache'
 import { addReadingLists } from '../arcReadingList'
 import { base, chromiumTime, garden } from '../chromiumHistory'
@@ -1301,6 +1302,92 @@ test('a separate sidebar backup restores missing Spaces against the selected Use
   expect((await readFile(backup)).equals(original)).toBe(true)
   expect(JSON.stringify(state)).not.toContain(backup)
   expect((await readFile(join(d.profile, 'Library.sqlite'))).includes(backup)).toBe(false)
+})
+
+test('a shared Space in the switch remains a local preview until Add to Sidebar', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(75000)
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  items.pin.childrenIds.unshift('share', 'guide')
+  items.share = { id: 'share', ...localShare() }
+  items.guide = {
+    id: 'guide',
+    title: 'Arc guide',
+    data: {
+      welcomeToArc: { _0: { tabType: { modernGetStarted: {} }, url: 'https://ignored.example/' } },
+    },
+  }
+  const original = JSON.stringify(raw)
+  await writeFile(file, original)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  const pin = p.locator('.side-row').filter({ hasText: 'Trip notes' })
+  await expect(pin).toBeVisible()
+  const before = await d.snapshot()
+  expect(before.spaces.some((s) => s.name === 'Field Guide')).toBe(false)
+  const parent = before.spaces.find((s) =>
+    s.pinned.some((id) => before.items[id].name === 'Trip notes'),
+  )!
+  expect(parent).toBeDefined()
+  await p.locator('.side-row').filter({ hasText: 'Arc guide' }).click()
+  const tour = p.locator('.page-frame.active .arc-tour')
+  await expect(tour.locator('.lesson-preview')).toBeVisible()
+  await expect(tour.locator('.lesson')).toHaveCount(4)
+  await expect(p.locator('.page-frame.active webview')).toHaveCount(0)
+  await d.snap(info.outputPath('switch-tour.png'))
+  await pin.click()
+  const preview = p.locator('.page-frame.active .shared-page')
+  await expect(preview.locator('h1')).toHaveText('Field Guide')
+  await expect(preview.locator('h3')).toHaveText(['Observations', 'Map and photos', 'Today'])
+  await expect(preview.locator('.shared-links b')).toHaveText(['first', 'second', 'third'])
+  await expect(preview.locator('.shared-links button')).toHaveCount(3)
+  await expect(p.locator('.page-frame.active webview')).toHaveCount(0)
+  await d.snap(info.outputPath('switch-shared-space.png'))
+  await preview.getByRole('button', { name: 'Add to Sidebar' }).click()
+  await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(before.spaces.length + 1)
+  const data = await d.snapshot()
+  expect(data.profiles.map((p) => p.id)).toEqual(before.profiles.map((p) => p.id))
+  const space = data.spaces.find((s) => s.name === 'Field Guide')!
+  expect(space.profileId).toBe(parent.profileId)
+  expect(space.icon).toBe('🪲')
+  expect(space.theme.colors).toEqual(['#ff0033'])
+  expect(space.today).toHaveLength(1)
+  expect(space.pinned).toHaveLength(1)
+  const folder = data.items[space.pinned[0]]
+  expect(folder.name).toBe('Observations')
+  if (folder.kind !== 'folder') throw Error('Missing shared folder')
+  const split = data.items[folder.children[0]]
+  if (split.kind !== 'tab') throw Error('Missing shared split')
+  expect(split).toMatchObject({
+    name: 'Map and photos',
+    sleeping: true,
+    axis: 'vertical',
+    weights: [0.32, 0.68],
+  })
+  expect(split.activePage).toBe(split.pages[1].id)
+  expect(split.pages.map((p) => p.url)).toEqual([
+    'https://one.example/path?keep=yes',
+    'https://two.example/visit',
+  ])
+  expect(JSON.stringify(data)).not.toMatch(/Remote Author|remote-share-id|Profile 99|ignored\.example/)
+  await d.restart()
+  expect((await d.snapshot()).items[split.id]).toMatchObject({
+    axis: 'vertical',
+    activePage: split.activePage,
+  })
+  expect(await readFile(file, 'utf8')).toBe(original)
 })
 
 test('a switched Site Settings pin reopens the original origin without visiting the site', async ({

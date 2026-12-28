@@ -158,6 +158,29 @@ test('whose filters apply only to scriptable properties and reject arbitrary obj
   await assert.rejects(read(root, { $: 'file', name: 'unknown' }), EventError)
 })
 
+test('properties of tabs keep separate lists for each window and Space', async () => {
+  const { root, fave, selected, other } = sample()
+  const windows = spec('WiND', 'indx', 'all ')
+  const spaces = spec('sPaC', 'indx', 'all ', windows)
+  const tabs = spec('tAbB', 'indx', 'all ', spaces)
+  const workspace = await read(
+    root,
+    attribute('ID  ', spec('tAbB', 'indx', 'all ', spec('sPaC', 'name', 'Work', first))),
+  )
+  const personal = await read(
+    root,
+    attribute('ID  ', spec('tAbB', 'indx', 'all ', spec('sPaC', 'name', 'Personal', first))),
+  )
+  const ids = await read(root, attribute('ID  ', tabs))
+  assert.deepEqual(ids, [[personal, workspace]])
+  assert.equal((personal as string[])[0], fave.id)
+  assert.equal((personal as string[]).at(-1), other.id)
+  assert.equal((workspace as string[]).at(-1), selected.id)
+  assert.deepEqual(await read(root, attribute('pnam', spec('tAbB', 'indx', 'all ', windows))), [
+    await read(root, attribute('pnam', all)),
+  ])
+})
+
 test('relative objects stay within their owner, reject out-of-range neighbors and retain IDs', async () => {
   const { root, fave, selected } = sample()
   const current = attribute('acTa', first)

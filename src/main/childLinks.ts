@@ -4,7 +4,7 @@ import { webURL } from '../shared/urls'
 import { littleSpace } from '../shared/workspace'
 import { guestPreferences } from './guestInfo'
 import { nativeEnabled } from './nativePage'
-import { send, whenMainNavigation, whenMoved, type WindowContext } from './windows'
+import { fromGuest, send, whenMainNavigation, whenMoved, type WindowContext } from './windows'
 
 type Placement = 'peek' | 'foreground' | 'background' | 'split' | 'window' | 'little'
 interface Intent {
@@ -54,6 +54,48 @@ export function openSourceTab(ctx: WindowContext, guest: WebContents, expected?:
   if (expected !== undefined && expected !== address) return
   const page = webURL(address)
   if (!page) return
+  showSource(ctx, guest, page)
+}
+
+// Use the frame Chromium actually hit, including an out-of-process
+// child. Never let a delayed menu command fall through to the parent
+// or a replacement document after navigation.
+export function frameMenuActions(ctx: WindowContext, guest: WebContents, params: ContextMenuParams) {
+  const frame = params.frame
+  if (!frame) return
+  const main = guest.mainFrame
+  const address = guest.getURL()
+  if (!webURL(address) || frame === main || frame.isDestroyed() || frame.detached || frame.top !== main)
+    return
+  const target = frame.url
+  const page = webURL(target)
+  if (!page || page.origin !== frame.origin || params.pageURL !== address || params.frameURL !== target)
+    return
+  const current = () =>
+    !guest.isDestroyed() &&
+    fromGuest(guest) === ctx &&
+    guestPreferences.get(guest.id)?.visible &&
+    guest.getURL() === address &&
+    !main.isDestroyed() &&
+    !main.detached &&
+    guest.mainFrame === main &&
+    !frame.isDestroyed() &&
+    !frame.detached &&
+    frame.top === main &&
+    params.frame === frame &&
+    frame.url === target &&
+    frame.origin === page.origin
+  return {
+    source: () => {
+      if (current()) showSource(ctx, guest, page)
+    },
+    reload: () => {
+      if (current()) frame.reload()
+    },
+  }
+}
+
+function showSource(ctx: WindowContext, guest: WebContents, page: URL) {
   const url = 'view-source:' + page.href
   if (ctx.options.mode !== 'little') {
     send(ctx, 'link', { where: 'foreground', id: guest.id, url })
