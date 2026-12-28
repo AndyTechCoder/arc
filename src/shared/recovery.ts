@@ -1,5 +1,7 @@
 import type { ID, Profile, Workspace } from './types'
 import { uid, validateWorkspace } from './workspace'
+import { dict, readLocalTheme } from './arcFormat'
+import { cloneTheme, emptyTheme, usableTheme } from './themes'
 
 export type BackupReason = 'automatic' | 'manual' | 'restore' | 'sync'
 export type SidebarCopy = {
@@ -43,6 +45,34 @@ export function sidebarCopy(data: Workspace): SidebarCopy {
   }
 }
 
+// Only run on a private copy read from disk. A missing accent must not
+// discard a newer sidebar in favor of the previous backup. Keep every
+// usable theme untouched, including extended colors and future fields.
+export function repairSpaceThemes(spaces: Workspace['spaces']) {
+  let repaired = false
+  for (const space of spaces) {
+    if (usableTheme(space.theme)) continue
+    const raw = dict(space.theme)
+    // An invalid light fill can still have a valid dark fill and palette.
+    const decoded =
+      readLocalTheme(raw) ??
+      (Object.keys(raw).length ? readLocalTheme({ ...raw, colors: [] }) : undefined) ??
+      cloneTheme(emptyTheme)
+    // When just an accent is missing, avoid normalizing any other field.
+    const patched = {
+      ...space.theme,
+      accent: decoded.accent,
+      ...(decoded.darkFill &&
+        space.theme?.darkFill && {
+          darkFill: { ...space.theme.darkFill, accent: decoded.darkFill.accent },
+        }),
+    }
+    space.theme = usableTheme(patched) ? patched : decoded
+    repaired = true
+  }
+  return repaired
+}
+
 export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = Date.now()): Workspace {
   if (
     copy?.format !== 'arc-rebuilt-sidebar-v1' ||
@@ -51,6 +81,7 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
   )
     throw Error('The selected backup is not a sidebar.')
   const { spaces, items, profiles, lastSpaceId } = structuredClone(copy)
+  repairSpaceThemes(spaces)
   const live = new Map(current.profiles.map((p) => [p.id, p]))
   const entries = new Map(profiles.map((p) => [p.id, p]))
   for (const { id } of profiles)

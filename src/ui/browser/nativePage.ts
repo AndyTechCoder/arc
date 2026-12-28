@@ -236,7 +236,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     last = next
     backdrop(view, value)
     void send({ op: 'move', value })
-    layer.cover(value.covered, moving || scaled || !!state.peek || inspector)
+    layer.cover(value, moving || scaled || !!state.peek || inspector)
   }
   let pending = 0
   const queue = () => {

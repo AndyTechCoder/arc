@@ -1,4 +1,5 @@
 import {
+  app,
   WebContentsView,
   View,
   type WebPreferences,
@@ -617,7 +618,9 @@ async function pageUnderlay(ctx: WindowContext, action: Extract<PageRequest, { o
     })`,
       true,
     )
-    return page.layer === frame && !!target(ctx, action) && !frame.isDestroyed() && !frame.detached
+    if (page.layer !== frame || !target(ctx, action) || frame.isDestroyed() || frame.detached)
+      return false
+    return app.getGPUFeatureStatus().gpu_compositing?.endsWith('_software') ? 'software' : true
   } catch {
     return false
   } finally {

@@ -1,6 +1,7 @@
 import type { RGB, Theme, ThemeFill } from './types'
 import {
   semanticNames,
+  readRGB,
   readRGBA,
   semanticColor,
   type SemanticPalette,
@@ -59,6 +60,42 @@ export function textureStyle(value: ThemeFill['overlay']) {
     default:
       return 'var(--space-grain-image)'
   }
+}
+
+const swatch = (value: string) => typeof value === 'string' && /^#[\da-f]{6}$/i.test(value)
+function usableFill(fill: ThemeFill) {
+  return (
+    !!fill &&
+    Array.isArray(fill.colors) &&
+    fill.colors.length <= 3 &&
+    fill.colors.every(swatch) &&
+    swatch(fill.accent) &&
+    Number.isFinite(fill.angle) &&
+    [fill.intensity, fill.grain].every((x) => Number.isFinite(x) && x >= 0 && x <= 1) &&
+    (fill.extended === undefined || (Array.isArray(fill.extended) && fill.extended.every(readRGB)))
+  )
+}
+
+// The painter needs both appearances, and copying a Space also walks its
+// high-precision color arrays. Check these before sending a tree to a window.
+export function usableTheme(theme: Theme) {
+  if (!usableFill(theme) || (theme.darkFill !== undefined && !usableFill(theme.darkFill))) return false
+  if (!['auto', 'light', 'dark'].includes(theme.appearance)) return false
+  const p = theme.palette
+  if (p !== undefined) {
+    if (!p || ![p.shadedDark, p.shaded, p.midTone, p.tintedLight].every(swatch)) return false
+    for (const hover of [p.lightHover, p.darkHover])
+      if (hover !== undefined && (typeof hover !== 'string' || !/^#[\da-f]{8}$/i.test(hover)))
+        return false
+    if (p.extended !== undefined && (!p.extended || !Object.values(p.extended).every(readRGB)))
+      return false
+  }
+  for (const mode of ['light', 'dark'] as const) {
+    const source = theme.semantic?.[mode]
+    if (source && semanticNames.some((key) => source[key] !== undefined && !readRGBA(source[key])))
+      return false
+  }
+  return true
 }
 
 function copiedFill(theme: ThemeFill) {

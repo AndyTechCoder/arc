@@ -1,6 +1,7 @@
 import { get, subscribe } from '../store'
 import { savingPower } from '../../shared/battery'
-import type { PageKey, PageRequest } from '../../shared/nativePage'
+import { softwarePage } from './softwarePage'
+import type { PageKey, PageRequest, PageLocation } from '../../shared/nativePage'
 
 type WithoutKey<T> = T extends PageKey ? Omit<T, keyof PageKey> : never
 export type PageCommand = WithoutKey<PageRequest>
@@ -12,6 +13,7 @@ type Send = (query: PageCommand) => Promise<unknown>
 // surface in its DOM slot. Never capture a display or the host window.
 export function pageLayer(view: Electron.WebviewTag, send: Send) {
   let current: AbortController | undefined
+  let region: PageLocation | undefined
   let painted = false
   let stopped = false
   function present(signal: AbortSignal) {
@@ -125,6 +127,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
       if (signal.aborted) return
       ready()
       video.classList.add('painted')
+      if (granted === 'software') softwarePage(video, signal, () => region)
       view.querySelector('.page-layer.still')?.remove()
       present(signal)
     })
@@ -190,8 +193,10 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     cancelRefresh = cancel
   }
   view.addEventListener('ipc-message', layout)
-  function cover(value: boolean, motion = false) {
+  function cover(bounds?: PageLocation, motion = false) {
     if (stopped) return
+    region = bounds
+    const value = !!bounds?.covered
     if (value === !!current) {
       if (motion && current) void fallback(current.signal, true)
       return
@@ -212,7 +217,7 @@ export function pageLayer(view: Electron.WebviewTag, send: Send) {
     if (motion) void fallback(signal, true)
   }
   function release() {
-    cover(false)
+    cover()
     primed = undefined
     stopped = true
     view.removeEventListener('ipc-message', layout)

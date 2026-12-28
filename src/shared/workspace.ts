@@ -23,7 +23,7 @@ import { pageLabel } from './tabTitles'
 import { groupColor } from './groupColors'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
-import { THEMES, cloneTheme, incognitoBase } from './themes'
+import { THEMES, cloneTheme, incognitoBase, usableTheme } from './themes'
 import { displayURL, internalURL, documentURL, webURL } from './urls'
 
 export const uid = () => crypto.randomUUID() as ID
@@ -1172,6 +1172,7 @@ export function validateWorkspace(data: Workspace) {
   }
   for (const s of data.spaces) {
     if (!data.profiles.some((p) => p.id === s.profileId)) throw Error('Invalid profile reference')
+    if (!usableTheme(s.theme)) throw Error('Invalid Space theme')
     s.pinned.forEach((id) => visit(id, true))
     s.today.forEach((id) => visit(id, false))
     if (s.activeId && !tabInSpace(data, s, s.activeId)) throw Error('Invalid selection')

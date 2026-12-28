@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { readArcTheme } from '../../src/shared/arcFormat'
-import { arrangeFill, padPoint } from '../../src/shared/colors'
+import { arrangeFill, padPoint, paletteAccent } from '../../src/shared/colors'
 
 async function openTheme(d: Desktop) {
   const p = d.page
@@ -517,6 +517,12 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   await d.guestKey('s', [primary])
   const sidebar = p.locator('.sidebar').first()
   await expect(sidebar).toHaveCSS('visibility', 'hidden')
+  const media = await p.context().newCDPSession(p)
+  const transparency = (value: 'no-preference' | 'reduce') =>
+    media.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }],
+    })
+  await transparency('no-preference')
   const frame = (await p.locator('.page-frame.active webview').boundingBox())!
   const split = 505
   const blue = '#1126a1',
@@ -533,6 +539,8 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
   await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5, width: 228 })
   await p.mouse.move(148, 410)
+  await expect(p.locator('.app')).toHaveClass(/live-sidebar/)
+  await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '0.87')
   async function sample(name: string) {
     const file = info.outputPath('sidebar-under-' + name + '.png')
     await d.snap(file)
@@ -599,4 +607,43 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
       detail,
     ).toHaveLength(result.scale)
   }
+  await transparency('reduce')
+  await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '1')
+  const flat = await sample('reduced')
+  expect(
+    Math.max(...flat.paper.map((rgb) => error(rgb, [29, 29, 29]))),
+    JSON.stringify(flat),
+  ).toBeLessThan(4)
+  await media.detach()
+})
+
+test('a saved Space with a missing accent still opens its tab, theme editor and restored sidebar', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  space.name = 'City Guides'
+  space.theme = { ...space.theme, colors: ['#80303c'], material: 'light', grain: 0.22, overlay: 'denim' }
+  const tab = openTab(data, d.url, { zone: 'pinned', spaceId: space.id }, 'Hotel de Russie')
+  const stored = JSON.parse(JSON.stringify(data))
+  delete stored.spaces[0].theme.accent
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(stored))
+  await d.launch()
+  const check = async () => {
+    await d.ready('Hotel de Russie')
+    await expect(d.page.locator('.space-name')).toHaveText('City Guides')
+    await expect(d.page.locator('.app')).toHaveCSS('--key', '#80303c')
+    const after = await d.snapshot()
+    expect(after.spaces[0].id).toBe(space.id)
+    expect(after.spaces[0].pinned).toContain(tab.id)
+    expect(after.spaces[0].theme).toEqual({ ...space.theme, accent: paletteAccent('#80303c') })
+  }
+  await check()
+  await openTheme(d)
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.theme-editor')).toHaveCount(0)
+  await d.restart()
+  await check()
 })
