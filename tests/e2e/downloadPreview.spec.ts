@@ -84,6 +84,16 @@ test('Downloads preview navigates just the filtered images, restores focus and l
   await button('Next Image').click()
   await expect(image).toHaveJSProperty('naturalWidth', 320)
   await expect(button('Next Image')).toBeDisabled()
+  await p.keyboard.press('Tab')
+  await expect(button('More')).toBeFocused()
+  await p.keyboard.press('Shift+Tab')
+  await expect(button('Previous Image')).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(button('Previous Image')).toBeDisabled()
+  await p.keyboard.press('Shift+Tab')
+  await expect(button('Close Preview')).toBeFocused()
+  await p.keyboard.press('ArrowRight')
+  await expect(image).toHaveJSProperty('naturalWidth', 320)
   await p.keyboard.press('ArrowLeft')
   await expect(image).toHaveJSProperty('naturalWidth', 720)
   await p.keyboard.press('ArrowRight')
@@ -353,7 +363,17 @@ test('image navigation crosses older download pages in the same Profile and sear
   await next.click()
   await expect(current).toHaveText('Leaf.png', { timeout: count > 1500 ? 20_000 : 7000 })
   const elapsed = Math.round(performance.now() - start)
-  if (count > 1500) console.log('Next Image across', count, 'documents in', elapsed, 'ms')
+  await expect(preview(d).locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 720)
+  if (count > 1500)
+    console.log(
+      'Next Image across',
+      count,
+      'documents in',
+      elapsed,
+      'ms, decoded by',
+      Math.round(performance.now() - start),
+      'ms',
+    )
   await expect(next).toBeDisabled()
   await p.keyboard.press('ArrowLeft')
   await expect(current).toHaveText('Leaflet.png')
@@ -361,7 +381,15 @@ test('image navigation crosses older download pages in the same Profile and sear
   await expect(current).toHaveText('Leaf.png')
   await p.keyboard.press('Escape')
   await expect(picture('Leaf')).toBeFocused()
+  const top = (await picture('Leaf').boundingBox())!.y
+  await expect(p.locator('.archive-rows [role="listitem"]').first()).toHaveAttribute(
+    'aria-setsize',
+    String(count + 3),
+    { timeout: count > 1500 ? 20_000 : 7000 },
+  )
+  await expect(picture('Leaf')).toBeFocused()
   await expect(picture('Leaf')).toBeInViewport()
+  expect((await picture('Leaf').boundingBox())!.y).toBe(top)
   await expect(p.getByLabel('Search Downloads')).toHaveValue('Leaf')
   expect(await p.locator('.download-row').count()).toBeLessThan(60)
 })

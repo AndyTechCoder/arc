@@ -3,10 +3,9 @@ import { littleArchivePage } from '../../shared/urls'
 import { SymbolMark } from '../common/SymbolMark'
 import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
-import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { memo, useMemo, useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
 import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
-import { imageDownload, downloadMatches, type DownloadCursor } from '../../shared/downloads'
-import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
+import type { ArchiveEntry, ArchiveFolder } from '../../shared/types'
 import { activePage, hasArchive, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -23,7 +22,7 @@ import { libraryPages as pages } from '../../shared/libraryPages'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadRow } from './DownloadRow'
-import { useMediaPreview } from './MediaPreview'
+import { useDownloadHistory } from './useDownloadHistory'
 import { execute } from '../browser/actions'
 import { focusContent, previewArchive, restoreEntry } from '../browser/navigation'
 import { ArchiveRows } from './ArchiveRows'
@@ -214,138 +213,16 @@ function Downloads(props: Filter) {
   return <DownloadList key={JSON.stringify([props.query, props.choices, profiles])} {...props} />
 }
 
-// The shelf only holds recent downloads. Keep older records in this
-// Library view and ask SQLite for more when the scroll edge approaches.
 function DownloadList({ query, choices }: Filter) {
-  const s = useUI()
-  const [older, append] = useState<Download[]>([])
-  // Keep the cursor even after Hide from Arc removes the last recent
-  // row. Its timestamp and ID still describe the page boundary in SQLite.
-  const [before, advance] = useState<DownloadCursor | null | undefined>(() => s.downloads.at(-1))
-  const end = before === null
-  const edge = useRef<HTMLDivElement>(null)
-  const [failed, fail] = useState(false)
-  const removed = useRef(new Set<string>())
-  const items = useMemo(() => {
-    const recent = s.downloads.filter(
-      (item) => (!choices.length || choices.includes(item.profileId)) && downloadMatches(item, query),
-    )
-    const seen = new Set(recent.map((d) => d.id))
-    return [...recent, ...older.filter((d) => !seen.has(d.id) && downloadMatches(d, query))]
-  }, [s.downloads, choices, query, older])
-  const images = useMemo(() => items.filter(imageDownload), [items])
-  const [moreFor, found] = useState<string>()
-  const { selected, select, preview, origin, last, seeking } = useMediaPreview(
-    images,
-    (item) => void request('downloadMenu', item.id).catch(notifyError),
-    ({ id, profileId }, op) => {
-      if (op === 'drag') void request('download', { id, op }).catch(notifyError)
-      else void request('previewDownload', { id, profileId, open: true }).catch(notifyError)
-    },
-    moreFor,
+  const { items, end, failed, edge, retry, selected, select, origin, preview } = useDownloadHistory(
+    query,
+    choices,
   )
-  useEffect(
-    () =>
-      window.arc.on('downloadLinks', (updates) => {
-        const byId = new Map(updates.map((item) => [item.id, item]))
-        append((rows) => rows.map((row) => byId.get(row.id) ?? row))
-      }),
-    [],
-  )
-  useEffect(
-    () =>
-      window.arc.on('removeDownload', (ids) => {
-        for (const id of Array.isArray(ids) ? ids : [ids]) removed.current.add(id)
-        append((rows) => rows.filter((d) => !removed.current.has(d.id)))
-      }),
-    [],
-  )
-  // Only inspect metadata for the next image in this Profile. Never
-  // open a file or append intervening pages just to enable the button.
-  useEffect(() => {
-    if (!last || !before || failed) {
-      found(undefined)
-      return
-    }
-    let disposed = false
-    async function check(cursor: DownloadCursor, current: Download) {
-      for (;;) {
-        const page = await request('downloadPage', {
-          profiles: [current.profileId],
-          query,
-          firstImage: true,
-          before: { id: cursor.id, started: cursor.started },
-        })
-        if (disposed) return
-        const hit = page.items[0]
-        if (hit && !removed.current.has(hit.id)) return found(current.id)
-        if (!page.next) return found(undefined)
-        cursor = page.next
-      }
-    }
-    void check(before, last).catch(() => {
-      if (!disposed) found(undefined)
-    })
-    return () => {
-      disposed = true
-    }
-  }, [before, query, last, failed, older])
-
   const empty = !items.length
-  const seekProfile = seeking ? last?.profileId : undefined
-  useEffect(() => {
-    const holder = edge.current
-    if (!holder || end || failed) return
-    let disposed = false
-    async function load() {
-      let cursor = before
-      const rows: Download[] = []
-      do {
-        const { items: batch, next } = await request('downloadPage', {
-          profiles: choices,
-          query,
-          before: cursor ? { id: cursor.id, started: cursor.started } : undefined,
-        })
-        if (disposed) return
-        rows.push(...batch)
-        cursor = next
-        // Load one page for a scroll. For an explicit Next Image,
-        // render once after reaching the requested picture.
-        if (
-          !seekProfile ||
-          batch.some(
-            (d) => d.profileId === seekProfile && !removed.current.has(d.id) && imageDownload(d),
-          )
-        )
-          break
-      } while (cursor)
-      advance(cursor ?? null)
-      append((list) => list.concat(rows.filter((d) => !removed.current.has(d.id))))
-    }
-    const start = () =>
-      void load().catch(() => {
-        if (!disposed) fail(true)
-      })
-    const observer = new IntersectionObserver(
-      (events) => {
-        // Chromium can deliver both sides of a crossing together.
-        if (!events.at(-1)?.isIntersecting || disposed) return
-        observer.disconnect()
-        start()
-      },
-      { root: holder.closest('.library-scroll'), rootMargin: '500px' },
-    )
-    if (seekProfile) start()
-    else observer.observe(holder)
-    return () => {
-      disposed = true
-      observer.disconnect()
-    }
-  }, [before, query, choices, end, failed, empty, seekProfile])
   const more = !end && (
     <div ref={edge} className="downloads-more">
       {failed ? (
-        <button onClick={() => fail(false)}>Try loading older downloads again</button>
+        <button onClick={retry}>Try loading older downloads again</button>
       ) : (
         <span role="status">Loading older downloads…</span>
       )}

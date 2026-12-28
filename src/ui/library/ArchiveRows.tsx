@@ -12,9 +12,8 @@ function positions<T extends Row>(items: T[], groupByDay: boolean) {
   let height = 0
   let previous: number | undefined
   const rows = items.map((entry, index) => {
-    const instant = new Date(date(entry))
-    const localDate = instant.setHours(0, 0, 0, 0)
-    const header = groupByDay && previous !== localDate
+    const localDate = groupByDay ? new Date(date(entry)).setHours(0, 0, 0, 0) : undefined
+    const header = previous !== localDate
     previous = localDate
     const top = height
     height += row + (header ? heading : 0)
@@ -53,6 +52,10 @@ export function ArchiveRows<T extends Row>({
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()
   const anchor = useRef<{ id: string; offset: number; y: number } | undefined>(undefined)
+  // Mount the selected thumbnail before flying back to it. While it
+  // remains visible, anchor it across pages inserted above the picture.
+  const held = selected ?? focus
+  const focused = useMemo(() => (held ? items.findIndex((item) => item.id === held) : -1), [items, held])
 
   useLayoutEffect(() => {
     const scroll = list.current!.parentElement!
@@ -68,7 +71,9 @@ export function ArchiveRows<T extends Row>({
     function measure() {
       const y = scroll.scrollTop
       const height = scroll.clientHeight
-      const first = layout.rows[layout.at(y)]
+      const active = layout.rows[focused]
+      const first =
+        active && active.top >= y && active.top < y + height ? active : layout.rows[layout.at(y)]
       anchor.current = first && {
         id: first.entry.id,
         offset: y - first.top - (first.header ? heading : 0),
@@ -86,12 +91,8 @@ export function ArchiveRows<T extends Row>({
       scroll.removeEventListener('scroll', measure)
       resize.disconnect()
     }
-  }, [items, layout])
+  }, [items, layout, focused])
 
-  // Keyboard navigation between distant image downloads needs the next
-  // thumbnail mounted before the preview can scroll to it and fly back.
-  const held = selected ?? focus
-  const focused = useMemo(() => (held ? items.findIndex((item) => item.id === held) : -1), [items, held])
   const visible = layout.rows.slice(range.start, range.end)
   // With keyboard focus on a row the user may still scroll by trackpad.
   // Retain the actual buttons and the adjacent Tab destinations.
