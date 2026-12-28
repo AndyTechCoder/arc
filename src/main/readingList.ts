@@ -15,6 +15,12 @@ import {
 export type StagedArticle = SavedArticle & { icon?: string }
 export type EntryChange = { kind: 'added' | 'updated' | 'removed'; entry: ReadingEntry }
 type ChangeListener = (change: EntryChange) => void
+// A granted extension can request all public entries in one call. Bound
+// the aggregate size as well as the number of records in such a reply.
+const textBudget = 48 * 1024 * 1024
+function textBytes(row: SavedArticle) {
+  return Buffer.byteLength(row.url) + Buffer.byteLength(row.title)
+}
 type Match = Partial<Pick<ReadingEntry, 'title' | 'url' | 'hasBeenRead'>>
 
 function checkEntry(entry: SavedArticle) {
@@ -50,36 +56,71 @@ export class ReadingLists {
   changed?: (profile: string, revision: number) => void
   private watchers = new Map<string, Set<ChangeListener>>()
   private versions = new Map<string, number>()
+  private usage = new Map<string, { rows: number; bytes: number }>()
   constructor(private readonly db: DatabaseSync) {
-    db.exec(
-      'CREATE TABLE IF NOT EXISTS readingList(profile TEXT NOT NULL, url TEXT NOT NULL, entry TEXT NOT NULL, icon TEXT, PRIMARY KEY(profile,url)) WITHOUT ROWID',
+    db.exec(`CREATE TABLE IF NOT EXISTS readingList(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, profile TEXT NOT NULL,
+      url TEXT NOT NULL, entry TEXT NOT NULL, icon TEXT,
+      read INTEGER GENERATED ALWAYS AS (json_extract(entry,'$.hasBeenRead')) STORED,
+      updated INTEGER GENERATED ALWAYS AS (json_extract(entry,'$.lastUpdateTime')) STORED,
+      bytes INTEGER GENERATED ALWAYS AS (octet_length(url)+octet_length(json_extract(entry,'$.title'))) STORED,
+      UNIQUE(profile,url)
+    );
+    CREATE INDEX IF NOT EXISTS readingStatus ON readingList(profile, read, updated DESC);
+    CREATE INDEX IF NOT EXISTS readingOrder ON readingList(profile,id);
+    CREATE TABLE IF NOT EXISTS readingSeen(profile TEXT PRIMARY KEY, through INTEGER NOT NULL) WITHOUT ROWID`)
+  }
+  // The sidebar marks all existing entries seen at once. Store a per-Profile
+  // boundary so opening a long list does not rewrite every unread article.
+  // AUTOINCREMENT prevents the next add from inheriting a deleted row's ID.
+  private seenThrough(profile: string) {
+    return Number(
+      this.db.prepare('SELECT through FROM readingSeen WHERE profile=?').get(profile)?.through ?? 0,
     )
-    db.exec(`CREATE INDEX IF NOT EXISTS readingStatus ON readingList(
-      profile, json_extract(entry,'$.hasBeenRead'), json_extract(entry,'$.lastUpdateTime') DESC, url
-    )`)
+  }
+  private markSeen(profile: string) {
+    this.db
+      .prepare(
+        `INSERT INTO readingSeen(profile,through)
+      SELECT profile,id FROM readingList WHERE profile=? ORDER BY id DESC LIMIT 1
+      ON CONFLICT(profile) DO UPDATE SET through=excluded.through WHERE through<excluded.through`,
+      )
+      .run(profile)
   }
   clear(profile: string) {
     this.db.prepare('DELETE FROM readingList WHERE profile=?').run(profile)
+    this.db.prepare('DELETE FROM readingSeen WHERE profile=?').run(profile)
     this.watchers.delete(profile)
     this.versions.delete(profile)
+    this.usage.delete(profile)
   }
-  private count(profile: string) {
-    return Number(
-      this.db.prepare('SELECT count(*) AS n FROM readingList WHERE profile=?').get(profile)!.n,
-    )
+  private size(profile: string) {
+    let size = this.usage.get(profile)
+    if (!size) {
+      const values = this.db
+        .prepare('SELECT count(*) AS n, sum(bytes) AS total FROM readingList WHERE profile=?')
+        .get(profile)!
+      size = { rows: Number(values.n), bytes: Number(values.total ?? 0) }
+      this.usage.set(profile, size)
+    }
+    return size
   }
   import(profile: string, rows: StagedArticle[]) {
     if (!rows.length) return
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      if (rows.length > articleLimit || this.count(profile))
+      if (rows.length > articleLimit || this.size(profile).rows)
         throw Error('Expected an empty reading list.')
       const add = this.db.prepare('INSERT INTO readingList(profile,url,entry,icon) VALUES(?,?,?,?)')
+      let bytes = 0
       for (const { icon, ...row } of rows) {
         checkEntry(row)
+        bytes += textBytes(row)
+        if (bytes > textBudget) throw Error('Reading list is full.')
         add.run(profile, row.url, JSON.stringify(row), bookmarkPNG(icon) ? icon : null)
       }
       this.db.exec('COMMIT')
+      this.usage.set(profile, { rows: rows.length, bytes })
     } catch (error) {
       this.db.exec('ROLLBACK')
       throw error
@@ -116,39 +157,51 @@ export class ReadingLists {
   }
   get(profile: string, url: string): SavedArticle | undefined {
     const row = this.db
-      .prepare('SELECT entry FROM readingList WHERE profile=? AND url=?')
+      .prepare('SELECT id,entry FROM readingList WHERE profile=? AND url=?')
       .get(profile, articleURL(url))
-    return row ? JSON.parse(String(row.entry)) : undefined
+    if (!row) return
+    const saved = JSON.parse(String(row.entry)) as SavedArticle
+    if (!saved.seen && Number(row.id) <= this.seenThrough(profile)) saved.seen = true
+    return saved
   }
   query(profile: string, query: Match = {}): SavedArticle[] {
-    const possible =
-      query.url !== undefined
-        ? [this.get(profile, query.url)]
-        : this.db
-            .prepare('SELECT entry FROM readingList WHERE profile=? ORDER BY url')
-            .all(profile)
-            .map((row) => JSON.parse(String(row.entry)) as SavedArticle)
-    return possible.filter(
-      (item): item is SavedArticle =>
-        !!item &&
-        (query.title === undefined || item.title === query.title) &&
-        (query.hasBeenRead === undefined || item.hasBeenRead === query.hasBeenRead),
-    )
+    const matches = (item: SavedArticle) =>
+      (query.title === undefined || item.title === query.title) &&
+      (query.hasBeenRead === undefined || item.hasBeenRead === query.hasBeenRead)
+    if (query.url !== undefined) {
+      const row = this.get(profile, query.url)
+      return row && matches(row) ? [row] : []
+    }
+    const through = this.seenThrough(profile)
+    const result: SavedArticle[] = []
+    for (const row of this.db
+      .prepare('SELECT id,entry FROM readingList WHERE profile=? ORDER BY url')
+      .iterate(profile)) {
+      const item = JSON.parse(String(row.entry)) as SavedArticle
+      if (!matches(item)) continue
+      if (Number(row.id) <= through) item.seen = true
+      result.push(item)
+    }
+    return result
   }
-  private write(profile: string, row: SavedArticle, icon?: string) {
+  private write(profile: string, row: SavedArticle, old?: SavedArticle, icon?: string) {
     checkEntry(row)
+    const size = this.size(profile)
+    const bytes = size.bytes + textBytes(row) - (old ? textBytes(old) : 0)
+    if (bytes > textBudget || (!old && size.rows >= articleLimit)) throw Error('Reading list is full.')
     this.db
       .prepare(
         'INSERT INTO readingList(profile,url,entry,icon) VALUES(?,?,?,?) ON CONFLICT(profile,url) DO UPDATE SET entry=excluded.entry',
       )
       .run(profile, row.url, JSON.stringify(row), bookmarkPNG(icon) ? icon : null)
+    size.bytes = bytes
+    if (!old) size.rows++
   }
   add(profile: string, input: Required<Match>, icon?: string) {
     const url = articleURL(input.url)
     const title = articleTitle(input.title)
     if (typeof input.hasBeenRead !== 'boolean') throw Error('Invalid read status.')
     if (this.get(profile, url)) throw Error('Duplicate URL.')
-    if (this.count(profile) >= articleLimit) throw Error('Reading list is full.')
     const now = Date.now()
     const entry: SavedArticle = {
       url,
@@ -164,7 +217,7 @@ export class ReadingLists {
     const result = input.hasBeenRead
       ? { ...entry, hasBeenRead: true, seen: true, firstReadTime: now }
       : entry
-    this.write(profile, result, icon)
+    this.write(profile, result, undefined, icon)
     this.notify(profile, 'added', entry)
     if (input.hasBeenRead) this.notify(profile, 'updated', result)
   }
@@ -179,24 +232,14 @@ export class ReadingLists {
       offset >= articleLimit
     )
       throw Error('Invalid reading list offset.')
-    if (op.markSeen === true)
-      this.db
-        .prepare(
-          `UPDATE readingList SET entry=json_replace(entry,'$.seen',json('true'))
-        WHERE profile=? AND json_extract(entry,'$.seen')=0`,
-        )
-        .run(profile)
+    if (op.markSeen === true) this.markSeen(profile)
     const totals = this.db
-      .prepare(
-        `SELECT json_extract(entry,'$.hasBeenRead') AS status, count(*) AS n
-      FROM readingList WHERE profile=? GROUP BY json_extract(entry,'$.hasBeenRead')`,
-      )
+      .prepare('SELECT read AS status,count(*) AS n FROM readingList WHERE profile=? GROUP BY read')
       .all(profile)
     const data = this.db
       .prepare(
         `SELECT entry,icon FROM readingList
-      WHERE profile=? AND json_extract(entry,'$.hasBeenRead')=?
-      ORDER BY json_extract(entry,'$.lastUpdateTime') DESC, url LIMIT ? OFFSET ?`,
+      WHERE profile=? AND read=? ORDER BY updated DESC,id LIMIT ? OFFSET ?`,
       )
       .all(profile, +hasBeenRead, articlePageSize, offset)
     const current = op.current ? this.get(profile, op.current) : undefined
@@ -259,13 +302,18 @@ export class ReadingLists {
       changed.push(item)
     }
     if (!changed.length) return
-    this.write(profile, item)
+    this.write(profile, item, old)
     for (const next of changed) this.notify(profile, 'updated', next)
   }
   remove(profile: string, url: string) {
     const row = this.get(profile, url)
     if (!row) throw Error('URL not found.')
     this.db.prepare('DELETE FROM readingList WHERE profile=? AND url=?').run(profile, row.url)
+    const size = this.usage.get(profile)
+    if (size) {
+      size.bytes -= textBytes(row)
+      size.rows--
+    }
     this.notify(profile, 'removed', row)
   }
 }

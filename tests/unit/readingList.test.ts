@@ -1,4 +1,7 @@
 import test from 'node:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { LibraryDB } from '../../src/main/storage'
 import { type EntryChange, publicEntry } from '../../src/main/readingList'
@@ -206,4 +209,36 @@ test('Reading List panel slices by status and change time and ignores stale edit
   assert.throws(() => get(-1), /offset/)
   assert.throws(() => get(30000), /offset/)
   assert.throws(() => get(1.1), /offset/)
+})
+
+test('opening a Reading List only marks existing rows seen, even across restart and ID reuse', (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'reading-list-'))
+  let db = new LibraryDB(home)
+  t.after(() => {
+    db.close()
+    rmSync(home, { recursive: true, force: true })
+  })
+  const add = (profile: string, url: string) =>
+    db.readingList.add(profile, { url, title: 'Poetry · 春', hasBeenRead: false })
+  add('a', first)
+  add('b', first)
+  db.readingList.panel('a', { kind: 'page', offset: 0, markSeen: true, hasBeenRead: false })
+  db.close()
+  db = new LibraryDB(home)
+  assert.equal(db.readingList.get('a', first)?.seen, true)
+  assert.equal(db.readingList.query('b')[0].seen, false)
+  db.readingList.update('a', { url: first, title: 'Verse' })
+  assert.equal(db.readingList.get('a', first)?.hasBeenRead, false)
+  assert.equal(db.readingList.query('a')[0].seen, true)
+  db.readingList.remove('a', first)
+  db.clearProfile('b')
+  add('a', first)
+  assert.equal(db.readingList.get('a', first)?.seen, false)
+  db.readingList.panel('a', { kind: 'page', offset: 0, markSeen: true, hasBeenRead: false })
+  add('a', last)
+  assert.equal(db.readingList.get('a', last)?.seen, false)
+  assert.equal(db.readingList.get('a', first)?.seen, true)
+  db.clearProfile('a')
+  add('a', blank)
+  assert.equal(db.readingList.get('a', blank)?.seen, false)
 })

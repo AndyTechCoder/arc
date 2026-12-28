@@ -2804,3 +2804,7 @@ The panel fetches at most 80 entries per request. Its keyboard test jumps to the
 ### 0.59.0 · Reading List extensions
 
 The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/reading_list/reading_list_api.cc) returns results in URL order. I recorded separate events for adding an initially read page and changing its status. A combined change to title and status also produces two updates. A title-only edit leaves the public last update time unchanged. The page and worker tests check all five public fields, fragment sensitivity, duplicate rejection and the order of the three event types. They also compare a URL under the same extension ID in two Profiles, then check revocation and package replacement. The test extension only receives access after the appropriate switches in Details have been enabled.
+
+### 0.59.0 · Long Reading Lists
+
+Opening the panel records the highest article ID already present in that Profile. This lets the next lookup distinguish new entries even after restarting the browser, deleting a page and adding the same URL again. SQLite indexes the read state and last update time. With 30,000 synthetic articles on the local Linux test machine, the first 80-row lookup including the seen update took 4.3 ms, down from about 504 ms when every unseen entry had to be rewritten. These timings cover database work only. A complete extension query still reads the full list and is bounded by the Profile’s article and text limits.
