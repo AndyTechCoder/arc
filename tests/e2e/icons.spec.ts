@@ -257,3 +257,66 @@ test('the Create a Space form accepts a skin tone with a single press and return
   await expect(p.locator('.space-name')).toHaveText('Studio')
   await expect(p.locator('.space-heading .space-icon')).toHaveText('👍🏽')
 })
+
+test('a Space keeps its icon header still while the two grids slide and can reverse', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Create', exact: true }).click()
+  await p.getByRole('menuitem', { name: 'New Space' }).click()
+  await p.getByLabel('Choose a Space icon').click()
+  const box = p.getByRole('dialog', { name: 'Change Icon' })
+  const field = box.getByLabel('Search emoji')
+  await field.fill('thumbs')
+  const icon = box.getByRole('tab', { name: 'Icon', exact: true })
+  await expect(icon).toBeVisible()
+  await box.evaluate((node) => node.getAnimations().forEach((a) => a.finish()))
+  const measure = (label: string, time: number) =>
+    box.evaluate(
+      async (root, { label, time }) => {
+        const tabs = Array.from(root.querySelectorAll<HTMLButtonElement>('[role=tab]'))
+        const tab = tabs.find((b) => b.textContent === label)!
+        const start = tab.getBoundingClientRect().x
+        tab.click()
+        await Promise.resolve()
+        const animations = root
+          .getAnimations({ subtree: true })
+          .filter((a) => a.id.startsWith('space-icon-'))
+        const columns: Record<string, number> = {}
+        for (const a of animations) {
+          a.pause()
+          a.currentTime = time
+          const pane = (a.effect as KeyframeEffect).target as HTMLElement
+          columns[a.id] = new DOMMatrix(getComputedStyle(pane).transform).m41
+        }
+        return { moved: tab.getBoundingClientRect().x - start, columns }
+      },
+      { label, time },
+    )
+  const mid = await measure('Icon', 200 / 3)
+  expect(mid.moved).toBe(0)
+  expect(mid.columns['space-icon-emoji']).toBeCloseTo(-121.4, 0)
+  expect(mid.columns['space-icon-symbols']).toBeCloseTo(133.9, 0)
+  await expect(box.getByRole('button', { name: 'thumbs up', exact: true })).toHaveCount(0)
+  await d.snap(info.outputPath('space-icon-slide.png'))
+  const reversed = await measure('Emoji', 0)
+  expect(reversed.moved).toBe(0)
+  expect(reversed.columns['space-icon-emoji']).toBeCloseTo(mid.columns['space-icon-emoji'], 1)
+  expect(reversed.columns['space-icon-symbols']).toBeCloseTo(mid.columns['space-icon-symbols'], 1)
+  await box.evaluate((root) =>
+    root
+      .getAnimations({ subtree: true })
+      .filter((a) => a.id.startsWith('space-icon-'))
+      .forEach((a) => a.finish()),
+  )
+  await expect(box.locator('[inert]')).toHaveCount(0)
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('thumbs')
+  await expect(box.getByRole('button', { name: 'thumbs up', exact: true })).toBeVisible()
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  expect((await measure('Icon', 0)).columns).toEqual({})
+  await expect(field).toHaveCount(0)
+  await expect(box.getByRole('button', { name: 'Star', exact: true })).toBeVisible()
+})

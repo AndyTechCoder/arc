@@ -2955,3 +2955,9 @@ The [local French page test](../tests/e2e/translation.spec.ts) changes a paragra
 The [local document test](../tests/e2e/translation.spec.ts) swaps in a new body without navigating. The original implementation kept watching the old one. [Translation](../src/preload/translation.ts) now observes the document and collects eligible text from the current body. Revealing a hidden paragraph or enabling translation on a heading makes it eligible.
 
 Use Original also accounts for sections that a site collapses or removes for reuse. Detached sections recover their original text when removed. The browser only restores a translation if that text is unchanged. The test checks a page edit, a hidden paragraph, a new heading and a saved copy of the old body.
+
+### 0.61.0 · Switching the Space icon grid
+
+In [the Arc recording from item 20](https://github.com/crabrowser/cra/issues/2320), Emoji and Icon slide under a stationary header. The search field and category controls move with the emoji. Comparing the interior of each frame with the resting grids gives 65, 130, 211 and 252 pixels of leftward travel in frames 32, 33, 34 and 36. At the same four instants the icons have 204, 143, 67 and 29 pixels still to travel. The popover is about 291 pixels wide in this recording.
+
+[The slide](../src/ui/spaces/iconMotion.ts) fits two distances to that sequence at 272 points wide. The emoji move 264 points and the icons move 248. The intermediate curve and the behavior when switching back in midair are approximations. [The picker test](../tests/e2e/icons.spec.ts) freezes both pages after two frames at 30 fps, reverses direction, checks that the search comes back with focus and checks that Reduce Motion skips the animation. The outgoing page is inert and leaves the accessibility tree immediately.

@@ -1185,6 +1185,30 @@
   border-radius: 100%;
   color: var(--glaze);
 }
+.symbol-pages,
+.symbol-page {
+  display: contents;
+}
+.space-icons .symbol-pages {
+  display: block;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: -5px -9px -9px;
+  overflow: clip;
+  border-radius: 0 0 calc(20px * var(--continuous-scale)) calc(20px * var(--continuous-scale));
+  corner-shape: var(--continuous);
+}
+.space-icons .symbol-page {
+  display: flex;
+  flex-direction: column;
+  position: absolute;
+  inset: 0;
+  padding: 5px 9px 9px;
+}
+.space-icons .symbol-page[inert] {
+  pointer-events: none;
+}
 .symbol-scroll {
   flex: 1;
   min-height: 0;
@@ -1293,6 +1317,7 @@
   background: rgb(23 23 25 / 0.91);
   box-shadow: 0 0 0 1px #fff2;
 }
+.space-icons .symbol-page[data-ring] .symbol-search,
 .icon-picker.space-icons .symbol-search:focus-within {
   outline: 2.5px solid color-mix(in srgb, var(--active) 70%, transparent);
 }
