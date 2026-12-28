@@ -49,7 +49,11 @@ if [[ "$kind" = packaged ]]; then
   node_modules/.bin/electron scripts/verify-switch.cjs "$bundle/Contents/Resources/app.asar"
 fi
 swiftc scripts/window-check.swift -o "$stage/window-check"
-"$bundle/Contents/MacOS/$app" >"$stage/launch.log" 2>&1 &
+if [[ "$kind" = reference ]]; then
+  "$bundle/Contents/MacOS/$app" -AppleInterfaceStyle Dark >"$stage/launch.log" 2>&1 &
+else
+  "$bundle/Contents/MacOS/$app" >"$stage/launch.log" 2>&1 &
+fi
 pid=$!
 if ! "$stage/window-check" "$pid" >"$stage/window"; then
   tail -c 2000 "$stage/launch.log"
@@ -79,10 +83,11 @@ if [[ "$window" =~ ^[1-9][0-9]*$ ]]; then
     fi
     about=""
     if [[ "$valid" = true && "$kind" = reference ]]; then
-      swiftc scripts/inspect-about.swift -o "$stage/about"
+      swiftc scripts/inspect-settings.swift -o "$stage/about"
       about="$("$stage/about" "$pid" "$window" "$bundle/Contents/MacOS/$app")"
+      if [[ -z "$about" ]]; then about=unavailable; fi
       if [[ "$about" =~ ^[1-9][0-9]*$ ]]; then
-        screencapture -x -o -l "$about" "test-results/reference-about.png"
+        screencapture -x -o -l "$about" "test-results/reference-settings.png"
       fi
     fi
     # Leave an open About window alone. The introduction check is only
