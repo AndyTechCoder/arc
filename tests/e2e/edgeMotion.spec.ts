@@ -1,5 +1,6 @@
 import { test, expect, primary } from './browser'
 import { buildFixture } from './macFixture'
+import { applicationAction, dockAction } from './nativeMenu'
 
 test.skip(process.platform !== 'darwin', 'AppKit pointer motion')
 test('the Mac sidebar tracks a throw past the window without polling the resting pointer', async ({
@@ -95,5 +96,65 @@ test('the Mac sidebar tracks a throw past the window without polling the resting
     await motion.evaluate(({ off }) => off())
     await probe.dispose()
     await motion.dispose()
+  }
+})
+
+test('clicking the exposed Mac border activates that window and its Command Bar still dismisses over the page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const b = buildFixture(d)
+  const p = d.page
+  const root = p.locator('.app')
+  const host = await d.app.browserWindow(p)
+  const session = await p.context().newCDPSession(p)
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("window.hits=0;document.addEventListener('pointerdown',()=>hits++,true);true")
+  const opened = d.app.waitForEvent('window')
+  await dockAction(d, 'incognito')
+  const other = await opened
+  await expect(other.locator('.command input')).toBeVisible()
+  const front = await d.app.browserWindow(other)
+  try {
+    const bounds = await host.evaluate((win) => win.getContentBounds())
+    await front.evaluate(async (win, bounds) => {
+      await new Promise<void>((done) => setImmediate(done))
+      win.setBounds({ x: bounds.x, y: bounds.y, width: 640, height: 450 })
+      win.focus()
+    }, bounds)
+    await expect.poll(() => front.evaluate((win) => win.isFocused())).toBe(true)
+    await expect(root).toContainClass('inactive')
+    const page = await p.locator('.page-frame.active.visible').boundingBox()
+    expect(page!.x + page!.width).toBeLessThan(bounds.width - 7)
+    const click = async (x: number, y: number) => {
+      const sent = await host.evaluate(
+        async (win, { b, x, y }) => {
+          await new Promise<void>((done) => setImmediate(done))
+          const req = process.getBuiltinModule('node:module')!.createRequire(b)
+          const id = Number(/^window:([1-9]\d*):/.exec(win.getMediaSourceId())?.[1])
+          return req(b).editorClick(x, y, false, id)
+        },
+        { b, x, y },
+      )
+      expect(sent).toBe(true)
+    }
+    await click(bounds.width - 7, 270)
+    await expect.poll(() => host.evaluate((win) => win.isFocused())).toBe(true)
+    await expect(root).not.toContainClass('inactive')
+    await applicationAction(d, 'newTab')
+    const bar = p.locator('.command input')
+    await expect(bar).toBeFocused()
+    await click(bounds.width - 52, 380)
+    await expect(bar).toHaveCount(0)
+    await expect(root).not.toContainClass('inactive')
+    expect(await d.guest('hits')).toBe(0)
+    await click(bounds.width - 52, 380)
+    await expect.poll(() => d.guest('hits')).toBe(1)
+  } finally {
+    await session.detach()
+    await front.dispose()
+    await host.dispose()
   }
 })

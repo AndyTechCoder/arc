@@ -289,8 +289,8 @@ static napi_value headerHover(napi_env env, napi_callback_info info) {
 }
 
 static napi_value editorClick(napi_env env, napi_callback_info info) {
-  napi_value args[3], result;
-  size_t argc = 3;
+  napi_value args[4], result;
+  size_t argc = 4;
   bool middle = false;
   double x, y;
   NSWindow *window = NSApp.keyWindow;
@@ -301,6 +301,18 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
       (argc > 2 && napi_get_value_bool(env, args[2], &middle) != napi_ok)) {
     napi_get_boolean(env, false, &result);
     return result;
+  }
+  if (argc > 3) {
+    // Let AppKit decide whether a click on an exposed edge activates the
+    // other window. Only address a visible window in this fixture process.
+    int32_t number = 0;
+    if (middle || napi_get_value_int32(env, args[3], &number) != napi_ok || number < 1 ||
+        !(window = [NSApp windowWithWindowNumber:number]) || !window.isVisible ||
+        !window.canBecomeKeyWindow || window.isMiniaturized ||
+        !NSPointInRect(NSMakePoint(x, y), window.contentView.bounds)) {
+      napi_get_boolean(env, false, &result);
+      return result;
+    }
   }
   NSView *view = window.contentView;
   NSPoint point = [view convertPoint:NSMakePoint(x, view.isFlipped ? y : NSHeight(view.bounds)-y) toView:nil];
