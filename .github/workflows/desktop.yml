@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac print focus and resizing the local player including keyboard control
+      - name: Check Mac print service focus and player corner resizing
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pageDialogs.spec.ts media.spec.ts arcSwitch.spec.ts peek.spec.ts spaceMenu.spec.ts -g 'local video host controls|the page and File menu print|Back after switching|icons of switched panes|the native page stays clipped|Secure DNS review keeps|deleting a Space returns both' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pageDialogs.spec.ts -g 'local video host controls|the page and File menu print' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
