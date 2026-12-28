@@ -934,7 +934,8 @@ static napi_value littleMotion(napi_env env, napi_callback_info info) {
 // created for our synthetic canvas, and undo the move before closing.
 static __weak NSWindow *probePanel, *probeVideo;
 static __weak NSView *probeControls;
-static NSUInteger savedResize;
+static NSUInteger savedResize, savedLayerResize;
+static __weak NSView *probeSurface, *probeMount;
 static void viewTree(NSView *view, NSMutableArray *out, int depth) {
   if (!view || depth>9 || out.count>=32) return;
   [out addObject:[NSString stringWithFormat:@"%d %@ %@ isHidden=%d layer=%@",depth,
@@ -956,7 +957,8 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
       || movie.level!=NSFloatingWindowLevel || panel.hasShadow) return value;
   if (op==1 && !probePanel && movie==panel.parentWindow) {
     NSView *source=panel.contentView;
-    NSView *top=nil;
+    NSView *top=nil, *layer=nil;
+    for(NSView *v in source.subviews) if ([NSStringFromClass(v.class) isEqualToString:@"ViewsCompositorSuperview"]) layer=v;
     for (NSView *child in source.subviews) {
       if (![NSStringFromClass(child.class) isEqualToString:@"WebContentsViewCocoa"]) continue;
       if (child.isHidden || child.frame.size.width<source.bounds.size.width-1 ||
@@ -964,13 +966,24 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
       if (top) { top=nil; break; }
       top=child;
     }
-    if (top && movie.contentView) {
+    if (top && movie.contentView.superview && layer) {
       savedResize=top.autoresizingMask;
       probePanel=panel; probeVideo=movie; probeControls=top;
       BOOL shouldFocus=panel.isKeyWindow;
       [movie removeChildWindow:panel];
       [panel orderOut:nil];
-      [movie.contentView addSubview:top positioned:NSWindowAbove relativeTo:nil];
+      NSView *mount=[[NSView alloc] initWithFrame:movie.contentView.frame];
+      mount.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+      mount.wantsLayer=YES;
+      [movie.contentView.superview addSubview:mount positioned:NSWindowAbove relativeTo:movie.contentView];
+      probeMount=mount;
+      probeSurface=layer;
+      savedLayerResize=layer.autoresizingMask;
+      [mount addSubview:layer];
+      layer.frame=mount.bounds;
+      layer.autoresizingMask=mount.autoresizingMask;
+      layer.hidden=NO;
+      [mount addSubview:top positioned:NSWindowAbove relativeTo:nil];
       top.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       top.frame=movie.contentView.bounds;
       top.hidden=NO;
@@ -978,9 +991,13 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
       if (shouldFocus) [movie makeKeyAndOrderFront:nil];
     }
   } else if (op==2 && probePanel==panel && probeControls.window==movie) {
+    [panel.contentView addSubview:probeSurface positioned:NSWindowAbove relativeTo:nil];
+    probeSurface.autoresizingMask=savedLayerResize;
+    probeSurface.frame=panel.contentView.bounds;
     [panel.contentView addSubview:probeControls positioned:NSWindowAbove relativeTo:nil];
     probeControls.frame=panel.contentView.bounds;
     probeControls.autoresizingMask=savedResize;
+    [probeMount removeFromSuperview];
     [movie addChildWindow:panel ordered:NSWindowAbove];
     [panel orderFront:nil];
     probePanel=nil; probeVideo=nil; probeControls=nil;
@@ -1003,7 +1020,8 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     if (win.frame.size.width<50 || win.frame.size.height<25) continue;
     NSMutableArray *tree=[NSMutableArray array];
     if (win==movie || win==panel) viewTree(win.contentView,tree,0);
-    NSView *root=win.contentView;
+    if (win==movie && probeMount) viewTree(probeMount,tree,0);
+    NSView *root=win==movie && probeMount ? probeMount.superview : win.contentView;
     NSPoint middle=NSMakePoint(NSMidX(root.frame),NSMidY(root.frame));
     NSView *hit=[root hitTest:middle];
     id<NSAccessibility> ax=(id<NSAccessibility>)win;
@@ -1018,68 +1036,6 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
   NSData *data=[NSJSONSerialization dataWithJSONObject:rows options:0 error:NULL];
   napi_create_string_utf8(env, (const char *)data.bytes, data.length, &value);
   return value;
-}
-
-// Diagnostic fixture — only cancel a sheet in the test app above a
-// synthetic page. No page is ever submitted to a printer.
-static NSDictionary *lastPrint;
-static NSTimer *printStudy;
-static napi_value studyPrint(napi_env env, napi_callback_info info) {
-  napi_value arg,result;
-  size_t count = 1;
-  napi_get_null(env,&result);
-  if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,&arg,NULL,NULL)!=napi_ok) return result;
-  if (!count) {
-    if (!lastPrint) return result;
-    NSData *value = [NSJSONSerialization dataWithJSONObject:lastPrint options:0 error:NULL];
-    if (value) napi_create_string_utf8(env,value.bytes,value.length,&result);
-    return result;
-  }
-  int32_t number = 0;
-  if (napi_get_value_int32(env,arg,&number)!=napi_ok) return result;
-  NSWindow *owner = [NSApp windowWithWindowNumber:number];
-  if (!owner || !owner.isVisible || !owner.isKeyWindow || owner.attachedSheet) return result;
-  lastPrint=nil;
-  __block int ticks=0, shown=0;
-  [printStudy invalidate];
-  printStudy = [NSTimer timerWithTimeInterval:0.08 repeats:YES block:^(NSTimer *timer) {
-    ticks++;
-    NSWindow *sheet = owner.attachedSheet;
-    if (!sheet) sheet = NSApp.modalWindow;
-    if (sheet == owner) sheet=nil;
-    if (!sheet) for (NSWindow *window in NSApp.windows) {
-      if (window==owner || !window.isVisible || !window.isKeyWindow) continue;
-      if ([NSStringFromClass(window.class) localizedCaseInsensitiveContainsString:@"print"] ||
-          [window.title isEqualToString:@"Print"]) {
-        sheet=window;
-        break;
-      }
-    }
-    if (sheet.isVisible) shown++;
-    if (shown>=12 && sheet.isVisible) {
-      if (!lastPrint) {
-        lastPrint=@{@"sheet": NSStringFromClass(sheet.class),
-          @"owner": NSStringFromRect(owner.frame),@"parent":@(sheet.sheetParent==owner),
-          @"modal":@(sheet==NSApp.modalWindow),
-          @"key":@(sheet.isKeyWindow),@"screen":NSStringFromRect(owner.screen.visibleFrame),
-          @"window":NSStringFromRect(sheet.frame),@"content":NSStringFromRect(sheet.contentView.bounds)};
-      }
-      NSEvent *event=[NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:0
-          timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
-          context:nil characters:@"\e" charactersIgnoringModifiers:@"\e" isARepeat:NO keyCode:53];
-      if (![sheet performKeyEquivalent:event]) [sheet cancelOperation:nil];
-      shown=0;
-    }
-    if (lastPrint && !sheet.isVisible) [timer invalidate];
-    if (ticks>=110) {
-      [timer invalidate];
-      if (!lastPrint) lastPrint=@{@"missing":@YES};
-    }
-  }];
-  [NSRunLoop.mainRunLoop addTimer:printStudy forMode:NSDefaultRunLoopMode];
-  [NSRunLoop.mainRunLoop addTimer:printStudy forMode:NSModalPanelRunLoopMode];
-  napi_get_boolean(env,true,&result);
-  return result;
 }
 
 static napi_value init(napi_env env, napi_value exports) {
@@ -1102,8 +1058,6 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "studyControls", NAPI_AUTO_LENGTH, studyControls, NULL, &fn);
   napi_set_named_property(env, exports, "studyControls", fn);
-  napi_create_function(env, "studyPrint", NAPI_AUTO_LENGTH, studyPrint, NULL, &fn);
-  napi_set_named_property(env, exports, "studyPrint", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);
