@@ -128,9 +128,18 @@ function control(id: ID, action: PlaybackAction, value?: number) {
     ?.send('playback', action, value)
     .catch(() => {})
 }
+function setMuted(id: string, muted: boolean) {
+  update((s) => {
+    const page = pageById(s, id)
+    if (!page) return
+    if (muted) page.muted = true
+    else delete page.muted
+  })
+}
+
 function VolumeDrawer({ page, media }: { page: Page; media: MediaStatus }) {
   const [sliding, slide] = useState<number>()
-  const value = sliding ?? (page.muted || media.muted ? 0 : media.volume)
+  const value = sliding ?? (page.muted || media.muted ? 0 : (media.volume ?? 1))
   return (
     <div className="volume-drawer">
       <input
@@ -157,11 +166,7 @@ function VolumeDrawer({ page, media }: { page: Page; media: MediaStatus }) {
         onChange={(e) => {
           const volume = Number(e.currentTarget.value)
           if (sliding !== undefined) slide(volume)
-          if (page.muted && volume > 0)
-            update((s) => {
-              const p = pageById(s, page.id)
-              if (p) p.muted = false
-            })
+          if (page.muted && volume > 0) setMuted(page.id, false)
           control(page.id, 'volume', volume)
         }}
       />
@@ -212,13 +217,15 @@ function PlaybackButtons({
     )
   }
   const muted = page.muted || m.muted
+  const adjustable = m.volume !== undefined
+  const level = m.volume ?? 1
   const volume = muted
     ? 'playerMuted'
-    : m.volume === 0
+    : level === 0
       ? 'playerSilent'
-      : m.volume < 0.5
+      : level < 0.5
         ? 'playerLow'
-        : m.volume < 0.75
+        : level < 0.75
           ? 'playerMedium'
           : 'playerHigh'
   return (
@@ -235,6 +242,8 @@ function PlaybackButtons({
       </IconButton>
       <IconButton
         label={m.playing ? 'Pause' : 'Play'}
+        disabled={!m.canToggle}
+        data-tip={m.canToggle ? (m.playing ? 'Pause' : 'Play') : undefined}
         onClick={() => control(id, m.playing ? 'pause' : 'play')}
       >
         <SystemSymbol name={m.playing ? 'playerPause' : 'playerPlay'}>
@@ -251,7 +260,11 @@ function PlaybackButtons({
           <Track />
         </SystemSymbol>
       </IconButton>
-      <IconButton label="Adjust Tab Volume" aria-expanded={drawer} onClick={toggle}>
+      <IconButton
+        label={adjustable ? 'Adjust Tab Volume' : page.muted ? 'Unmute Tab' : 'Mute Tab'}
+        aria-expanded={adjustable ? drawer : undefined}
+        onClick={adjustable ? toggle : () => setMuted(id, !page.muted)}
+      >
         <SystemSymbol name={volume}>
           <Speaker muted={muted} volume={m.volume} />
         </SystemSymbol>
@@ -342,7 +355,7 @@ export function NowPlaying({ players }: { players: Player[] }) {
   const [drawer, setDrawer] = useState<ID>()
   const { height, frames } = playerStack(
     open,
-    players.map((p) => p.page.id === drawer && !p.media.call),
+    players.map((p) => p.page.id === drawer && !p.media.call && p.media.volume !== undefined),
   )
   const collapse = () => {
     setOpen(false)
@@ -378,13 +391,13 @@ export function NowPlaying({ players }: { players: Player[] }) {
     >
       {players.map(({ page, media }, i) => {
         const { id } = page
-        const volume = open && drawer === id && !media.call
+        const volume = open && drawer === id && !media.call && media.volume !== undefined
         const show = () => {
           const match = findPage(get().data, id)
           if (match) focusTab(match.tab.id, id)
         }
         function close() {
-          if (media.playing && !media.call) control(id, 'pause')
+          if (media.playing && !media.call && media.canToggle) control(id, 'pause')
           update((s) => {
             if (s.awake[id]) s.awake[id].playerDismissed = true
           })

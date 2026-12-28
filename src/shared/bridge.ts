@@ -249,7 +249,10 @@ export interface MediaStatus {
   artist: string
   artwork?: string
   pip: boolean
-  volume: number
+  // A site may declare a session without exposing a volume control
+  // or handlers for both directions of the Play/Pause button.
+  volume?: number
+  canToggle: boolean
   muted: boolean
   next: boolean
   previous: boolean

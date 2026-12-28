@@ -398,7 +398,8 @@ function mediaStatus() {
           next,
           previous,
           call,
-          volume: el?.volume ?? 1,
+          volume: el?.volume,
+          canToggle: !!el || (session?.playbackState === 'playing' ? pause : play),
           muted: el?.muted ?? false,
         }
       : null
