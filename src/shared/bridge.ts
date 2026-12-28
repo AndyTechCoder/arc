@@ -376,6 +376,7 @@ export interface TabChange {
   group?: import('./extensionGroups').GroupEdit
 }
 
+export type SearchSuggestion = string | { url: string; title?: string }
 export type CommandBookmark = Bookmark & { id: string }
 export interface CommandPages {
   history: HistoryEntry[]
@@ -569,7 +570,7 @@ export interface Requests {
     },
     boolean | undefined,
   ]
-  suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
+  suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, SearchSuggestion[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   downloadMenu: [ID, void]
   reconnectDownloads: [import('./arcSwitch').DownloadChoice, import('./arcSwitch').DownloadResult]

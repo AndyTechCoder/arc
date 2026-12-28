@@ -6,7 +6,13 @@ import { letterMask, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
-import type { CommandBookmark, CommandMemory, CommandPages, ExtensionInfo } from './bridge'
+import type {
+  CommandBookmark,
+  CommandMemory,
+  CommandPages,
+  ExtensionInfo,
+  SearchSuggestion,
+} from './bridge'
 import { fileHint, localFile } from './localFile'
 import { phraseScore } from './commandPhrases'
 import { historyPriorities } from './historyPriority'
@@ -205,7 +211,7 @@ interface Query {
   searches?: CommandPages['searches']
   recent: ID[]
   switchWeights?: ReadonlyMap<ID, number>
-  suggestions: string[]
+  suggestions: SearchSuggestion[]
   extensions?: ExtensionInfo[]
   site?: SiteSearch
   siteVisits?: SiteVisit[]
@@ -1018,6 +1024,7 @@ export function matches(args: Query): Result[] {
   const needed = new Set(history.map((row) => row.url))
   for (const entry of previous) for (const url of entry.urls) needed.add(url)
   for (const row of saved) needed.add(row.url)
+  for (const item of suggestions) if (typeof item !== 'string') needed.add(item.url)
   if (typed) needed.add(typed)
   for (const { host, url } of sites) {
     needed.add(url)
@@ -1101,6 +1108,7 @@ export function matches(args: Query): Result[] {
   // URL intact, even when the root was visited on the www subdomain.
   for (const [i, site] of sites.entries()) {
     if (used.has(site.url) || used.has('https://www.' + site.host + '/')) continue
+    used.add(site.url)
     add(i ? 81 - i : 87, {
       kind: 'address',
       url: site.url,
@@ -1120,9 +1128,24 @@ export function matches(args: Query): Result[] {
       ...(exactSearch && { previousURLs: exactSearch }),
     })
     for (const [i, word] of suggestions.entries()) {
-      if (word.toLowerCase() === q.toLowerCase() || offered.has(searchText(word))) continue
-      const url = navigateTo(word, profile)
-      if (url) add(64 - i, { kind: 'search', title: word, url })
+      if (typeof word !== 'string') {
+        const { url, title } = word
+        if (used.has(url) || !webURL(url)) continue
+        used.add(url)
+        add(64 - i, {
+          kind: 'address',
+          title: suggestionAddress(url),
+          url,
+          subtitle: title,
+          trailing: 'Go to URL',
+        })
+        continue
+      }
+      const key = searchText(word)
+      if (key === historyQuery || offered.has(key)) continue
+      offered.add(key)
+      const url = searchURL(word, profile)
+      if (url) add(64 - i, { kind: 'search', title: word, url, trailing: provider?.name })
     }
   }
   const result = distinctPages(ranked(), memory?.choice)

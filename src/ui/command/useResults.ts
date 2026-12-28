@@ -8,7 +8,7 @@ import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
 import { matches, TabScores } from '../../shared/ranking'
-import type { CommandMemory, CommandPages } from '../../shared/bridge'
+import type { CommandMemory, CommandPages, SearchSuggestion } from '../../shared/bridge'
 import type { SiteSearch } from '../../shared/types'
 import {
   chatSite,
@@ -87,7 +87,7 @@ export function useResults(
     profileId: string
     query: string
     engine: string
-    items: string[]
+    items: SearchSuggestion[]
   }>()
   // A selected address is the starting value of the editor. Do not rank
   // it as a new query or send it to the suggestions provider.

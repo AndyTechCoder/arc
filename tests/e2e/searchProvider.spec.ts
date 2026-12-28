@@ -526,3 +526,67 @@ test('a submitted search comes back with a clock and the shortcut removes only t
   await expect(field).toHaveValue('mahonia gar')
   await expect.poll(history).toEqual([])
 })
+
+test('opt-in suggestions keep query text distinct from an explicit web destination', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/search')
+  const toggle = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await toggle.isChecked())) await toggle.click()
+  const { id, engine } = (await d.snapshot()).profiles[0]
+  expect(engine).toBe('Google')
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const requests: string[] = []
+    Reflect.set(ses, 'testProviderVisits', requests)
+    ses.protocol.handle('https', (req) => {
+      const url = new URL(req.url)
+      if (url.hostname === 'suggestqueries.google.com') {
+        const q = url.searchParams.get('q')
+        return Response.json([
+          q,
+          ['lilac.example.com', 'https://plants.example.com/guide', 'arc://settings', 'lilac guide'],
+          ['', 'Flower guide', '', ''],
+          [],
+          { 'google:suggesttype': ['QUERY', 'NAVIGATION', 'NAVIGATION', 'QUERY'] },
+        ])
+      }
+      requests.push(req.url)
+      return new Response('<title>Local test destination</title>', {
+        headers: { 'content-type': 'text/html' },
+      })
+    })
+  }, id)
+  const visits = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'testProviderVisits') as string[],
+      id,
+    )
+  const field = p.locator('.command input')
+  const rows = p.locator('.command .result')
+  await p.keyboard.press(mod + '+t')
+  await field.fill('lilac')
+  const target = rows.filter({ hasText: 'plants.example.com/guide' })
+  await expect(target).toHaveCount(1)
+  await expect(target.locator('.result-address')).toHaveCount(1)
+  await expect(target).toContainText('Flower guide')
+  await expect(target).toContainText('Go to URL')
+  await expect(rows.filter({ hasText: 'arc://settings' })).toHaveCount(0)
+  await expect(rows.first().locator('strong')).toHaveText('lilac')
+  expect(await visits()).toEqual([])
+  await d.snap(info.outputPath('navigation-result.png'))
+  await rows.filter({ hasText: 'lilac.example.com' }).click()
+  await d.ready('Local test destination')
+  await expect
+    .poll(() => d.guest('location.href'))
+    .toBe('https://www.google.com/search?q=lilac.example.com')
+  await d.guestKey('T', [primary])
+  await field.fill('lilac')
+  await target.click()
+  await d.ready('Local test destination')
+  await expect.poll(() => d.guest('location.href')).toBe('https://plants.example.com/guide')
+  expect(await visits()).not.toContain('https://lilac.example.com/')
+})

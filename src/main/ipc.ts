@@ -1,3 +1,4 @@
+import { fetchSuggestions } from './searchSuggestions'
 import { askApplication } from './browserQuestions'
 import { syncCommandScopes } from './extensionScope'
 import { openTypedLink } from './appLinks'
@@ -156,7 +157,7 @@ type Handlers = {
   ) => Requests[K][1] | Promise<Requests[K][1]>
 }
 
-function activeReadingProfile(ctx: WindowContext, profileId: string) {
+function activeRegularProfile(ctx: WindowContext, profileId: string) {
   return (
     !ctx.window.isDestroyed() &&
     (ctx.options.mode === 'browser' || ctx.options.mode === 'blank') &&
@@ -216,6 +217,7 @@ export function serveIPC(
   showUpdates: () => void,
 ) {
   allowDisplayRequests()
+  const suggestions = new WeakMap<WindowContext, AbortController>()
   const handlers: Handlers = {
     switchArc: (ctx, action) =>
       switchArc(
@@ -638,13 +640,13 @@ export function serveIPC(
     commandPages,
     bookmarks: manageBookmarks,
     readingList: (ctx, { profileId, op }) => {
-      if (!activeReadingProfile(ctx, profileId))
+      if (!activeRegularProfile(ctx, profileId))
         throw Error('Return to this Profile to use its Reading List.')
       const library = ctx.library
       const model = library.readingList
       model.changed ??= (owner, revision) => {
         for (const window of windows.values()) {
-          if (window.library === library && activeReadingProfile(window, owner))
+          if (window.library === library && activeRegularProfile(window, owner))
             send(window, 'readingListChanged', { profileId: owner, revision })
         }
       }
@@ -852,36 +854,41 @@ export function serveIPC(
     },
     favicon: (ctx, { id, url }) => fetchIcon(ctx, id, url),
     suggestion: async (ctx, { profileId, query, engine }) => {
-      const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
-      if (
-        !profile ||
-        profile.engine !== engine ||
-        !offersSuggestions(profile) ||
-        !(profile.suggest ?? ctx.store.data.settings.suggest) ||
-        ctx.options.mode === 'incognito' ||
-        !suggestionText(query) ||
-        fixedShortcut(profile.searches, query.trim())
-      )
-        return []
-      const ses = profileSession(ctx, profileId)
-      const endpoints: Record<string, string> = {
-        Google: 'https://suggestqueries.google.com/complete/search?client=firefox&q=',
-        Bing: 'https://api.bing.com/osjson.aspx?query=',
-        DuckDuckGo: 'https://duckduckgo.com/ac/?type=list&q=',
+      const allowed = () => {
+        const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+        if (
+          !profile ||
+          profile.engine !== engine ||
+          !offersSuggestions(profile) ||
+          !(profile.suggest ?? ctx.store.data.settings.suggest) ||
+          !suggestionText(query) ||
+          fixedShortcut(profile.searches, query.trim())
+        )
+          return false
+        if (ctx.options.mode === 'little')
+          return (
+            !ctx.window.isDestroyed() &&
+            profileId ===
+              (ctx.options.profileId ??
+                ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId)
+          )
+        return activeRegularProfile(ctx, profileId)
       }
-      const endpoint = endpoints[profile.engine]
-      if (!endpoint) return []
+      if (!allowed()) return []
+      suggestions.get(ctx)?.abort()
+      const current = new AbortController()
+      suggestions.set(ctx, current)
       try {
-        const response = await ses.fetch(endpoint + encodeURIComponent(query), {
-          credentials: 'omit',
-          signal: AbortSignal.timeout(1700),
-        })
-        const body = (await response.json()) as unknown[]
-        if (Array.isArray(body[1])) return body[1].filter((item) => typeof item === 'string').slice(0, 5)
-      } catch {
-        /* Offline search keeps local history and the typed query. */
+        const results = await fetchSuggestions(
+          profileSession(ctx, profileId),
+          engine,
+          query,
+          current.signal,
+        )
+        return suggestions.get(ctx) === current && allowed() ? results : []
+      } finally {
+        if (suggestions.get(ctx) === current) suggestions.delete(ctx)
       }
-      return []
     },
     downloadPage: (ctx, input) => {
       if (!input || !Array.isArray(input.profiles)) return { items: [] }
