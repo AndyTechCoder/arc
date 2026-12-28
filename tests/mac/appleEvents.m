@@ -599,6 +599,7 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
     if ((!win.isVisible && !(win.styleMask & NSWindowStyleMaskNonactivatingPanel)) ||
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
+        @"occluded": @(!(win.occlusionState & NSWindowOcclusionStateVisible)),
         @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)), @"active": @(NSApp.isActive),
         @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
         @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",

@@ -571,16 +571,46 @@ function coverWithAnotherApp(d: Desktop, bounds: Electron.Rectangle) {
   }
 }
 
+function frameReader(d: Desktop, path = buildFixture(d)) {
+  return async () =>
+    d.app.evaluate((_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return JSON.parse(req(path).videoFrames()) as Array<{
+        kind: string
+        id: number
+        level: number
+        parent: number
+        shadow: boolean
+        nonactivating: boolean
+        visible: boolean
+        occluded: boolean
+        hosted: boolean
+        active: boolean
+        role: string
+        key: boolean
+        main: boolean
+        x: number
+        y: number
+        width: number
+        height: number
+      }>
+    }, path)
+}
+
 test('window Picture in Picture stays over an outside link in Little Arc until the movie window returns', async ({
   desktop: d,
 }) => {
   const { win, floating } = await openWindowVideo(d)
   const main = d.page
   let uncover: (() => Promise<void>) | undefined
+  let covered = () => win.evaluate((w) => !w.isVisible())
   try {
     if (process.platform === 'darwin') {
       // A regular window from another app can be raised independently of
       // our panels. The movie window stays ordered in, but fully occluded.
+      const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+      const frames = frameReader(d)
+      covered = async () => (await frames()).some((w) => w.id === id && w.visible && w.occluded)
       uncover = coverWithAnotherApp(d, await win.evaluate((w) => w.getBounds()))
     } else {
       await win.evaluate((w) => w.hide())
@@ -588,20 +618,7 @@ test('window Picture in Picture stays over an outside link in Little Arc until t
     }
     await expect.poll(floating).toBe(true)
     await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
-    await win.evaluate((w)=>{
-      const marks:string[]=[]
-      ;(w as any).orderMarks=marks
-      const start=performance.now()
-      const mark=(event:string)=>marks.push([Math.round(performance.now()-start),event,w.isFocused(),w.isVisible()].join(' '))
-      for(const event of ['focus','blur','show','hide','restore']) (w as any).on(event,()=>mark(event))
-      mark('before-open')
-    })
-    await d.app.evaluate(({app})=>{
-      const marks: string[]=[]
-      ;(app as any).videoMarks=marks
-      const start=performance.now()
-      for(const event of ['did-become-active','activate','browser-window-focus','browser-window-blur','browser-window-created','did-resign-active']) (app as any).on(event,()=>marks.push([Math.round(performance.now()-start),event].join(' ')))
-    })
+    await expect.poll(covered).toBe(true)
     const little = () => d.app.windows().find((w) => w !== main && w.url().endsWith('/index.html'))
     await d.app.evaluate(
       ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
@@ -613,17 +630,14 @@ test('window Picture in Picture stays over an outside link in Little Arc until t
     d.page = page
     await d.ready('Italian Gardens')
     d.page = main
-    console.log("Movie ordering",JSON.stringify({
-      frames:await win.evaluate(w=>(w as any).orderMarks), app:await d.app.evaluate(({app})=>(app as any).videoMarks),
-      visible:await win.evaluate(w=>w.isVisible()),floating:await floating(),entries:await d.guest('entries')
-    }))
-    expect(await win.evaluate((w) => w.isVisible())).toBe(false)
+    expect(await covered()).toBe(true)
     expect(await floating()).toBe(true)
     expect(await d.guest('entries')).toBe(1)
     expect(await d.guest('movie.paused')).toBe(false)
     const reveal = uncover
     uncover = undefined
     await reveal()
+    await expect.poll(covered).toBe(false)
     await expect.poll(floating).toBe(false)
     expect(await d.guest('entries')).toBe(1)
     expect(await d.guest('movie.paused')).toBe(false)
@@ -1260,31 +1274,6 @@ if (process.platform === 'darwin') {
     await exitVia(overlay, 'Minimize')
     await expect.poll(() => inPicture(d)).toBe(false)
   })
-
-  function frameReader(d: Desktop, path = buildFixture(d)) {
-    return async () =>
-      d.app.evaluate((_electron, path) => {
-        const req = process.getBuiltinModule('node:module')!.createRequire(path)
-        return JSON.parse(req(path).videoFrames()) as Array<{
-          kind: string
-          id: number
-          level: number
-          parent: number
-          shadow: boolean
-          nonactivating: boolean
-          visible: boolean
-          hosted: boolean
-          active: boolean
-          role: string
-          key: boolean
-          main: boolean
-          x: number
-          y: number
-          width: number
-          height: number
-        }>
-      }, path)
-  }
 
   test('the AppKit video controls receive native clicks and keys in one floating player while minimized', async ({
     desktop: d,

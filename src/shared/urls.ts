@@ -255,7 +255,10 @@ export function cleanURL(input: string) {
 
 export function markdownLink(item: Bookmark) {
   const title = (item.title || displayURL(item.url)).replace(/[\r\n]+/g, ' ').replace(/[\\[\]]/g, '\\$&')
-  return '[' + title + '](' + cleanURL(item.url).replaceAll('(', '%28').replaceAll(')', '%29') + ')'
+  // Re-encoding literal parentheses changes some signed links. Delimit
+  // the destination instead, including when a parenthesis is unmatched.
+  const url = cleanURL(item.url)
+  return '[' + title + '](' + (/[()]/.test(url) ? '<' + url + '>' : url) + ')'
 }
 
 // Chromium serializes incoming international domains as ASCII and paths

@@ -34,8 +34,21 @@ function readLink(line: string, start: number) {
   }
   if (i === start + 1 || line[i + 1] !== '(') return
   const label = line.slice(start + 1, i)
-  const from = i + 2
+  const angled = line[i + 2] === '<'
+  const from = i + (angled ? 3 : 2)
   if (!/^https?:\/\//i.test(line.slice(from, from + 8))) return
+  const text = label.replace(/\\([\\[\]])/g, '$1')
+  if (angled) {
+    for (i = from; i < line.length && i - from <= 8192; ++i) {
+      if (line[i] === '<' || /\s/.test(line[i])) return
+      if (line[i] === '>') {
+        if (line[i + 1] !== ')') return
+        const url = destination(line.slice(from, i))
+        return url ? { text, url, end: i + 2 } : undefined
+      }
+    }
+    return
+  }
   let depth = 1
   for (i = from; i < line.length && i - from <= 16384; ++i) {
     if (line[i] === ']' && line[i + 1] === '(') return
@@ -44,7 +57,7 @@ function readLink(line: string, start: number) {
     else if (line[i] === ')' && !--depth) {
       const url = destination(line.slice(from, i).replace(/\\([()])/g, '$1'))
       if (!url) return
-      return { text: label.replace(/\\([\\[\]])/g, '$1'), url, end: i + 1 }
+      return { text, url, end: i + 1 }
     } else if (/\s/.test(line[i])) return
   }
   return
