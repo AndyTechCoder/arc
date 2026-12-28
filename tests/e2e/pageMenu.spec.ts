@@ -23,21 +23,17 @@ test('real guest link menus open a background tab and a separate private session
   expect(items[child]).toMatchObject({ referrerId: source, pages: [{ url: d.url + 'next' }] })
   expect(await d.guest('document.title')).toBe('Hotel de Russie')
   await expect(d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(1)
-  const next = d.app.waitForEvent('window', {
-    predicate: async (win) => {
-      try {
-        await win.locator('.app').waitFor({ timeout: 5000 })
-        return await win.evaluate(
-          async () => (await window.arc.request('bootstrap', undefined)).options.mode === 'incognito',
-        )
-      } catch {
-        return false
-      }
-    },
-    timeout: 12000,
-  })
+  const before = d.app.windows()
   await choose(d, '#new', 'Open Link in Incognito Window')
-  const win = await next
+  // Playwright announces a new target before the shell is necessarily
+  // attached. Keep following that target while it navigates and mounts.
+  const opened = () => d.app.windows().find((w) => !before.includes(w) && w.url() === d.page.url())
+  await expect.poll(() => !!opened(), { timeout: 12000 }).toBe(true)
+  const win = opened()!
+  await expect(win.locator('.private-badge')).toHaveText('Incognito')
+  expect(
+    await win.evaluate(async () => (await window.arc.request('bootstrap', undefined)).options.mode),
+  ).toBe('incognito')
   await expect(win.locator('.page-frame.active.visible webview')).toHaveCount(1)
   await expect
     .poll(() =>
