@@ -958,6 +958,7 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     NSView *source=panel.contentView;
     NSView *top=nil;
     for (NSView *child in source.subviews) {
+      if (![NSStringFromClass(child.class) isEqualToString:@"WebContentsViewCocoa"]) continue;
       if (child.isHidden || child.frame.size.width<source.bounds.size.width-1 ||
           child.frame.size.height<source.bounds.size.height-1) continue;
       if (top) { top=nil; break; }
@@ -966,11 +967,14 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     if (top && movie.contentView) {
       savedResize=top.autoresizingMask;
       probePanel=panel; probeVideo=movie; probeControls=top;
+      BOOL shouldFocus=panel.isKeyWindow;
       [movie removeChildWindow:panel];
       [panel orderOut:nil];
       [movie.contentView addSubview:top positioned:NSWindowAbove relativeTo:nil];
       top.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       top.frame=movie.contentView.bounds;
+      if ([movie respondsToSelector:@selector(setAccessibilitySubrole:)]) [(id)movie setAccessibilitySubrole:@"AXSystemDialog"];
+      if (shouldFocus) [movie makeKeyAndOrderFront:nil];
     }
   } else if (op==2 && probePanel==panel && probeControls.window==movie) {
     [panel.contentView addSubview:probeControls positioned:NSWindowAbove relativeTo:nil];

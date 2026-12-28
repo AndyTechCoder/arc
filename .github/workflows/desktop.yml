@@ -406,7 +406,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure the player window count and control hosting in AppKit
+      - name: Inspect interactive native controls inside the video player
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
