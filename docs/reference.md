@@ -3189,3 +3189,22 @@ The [desktop checks](../tests/e2e/extensionCapture.spec.ts) load a local Manifes
 The 1.178.2 scripting dictionary maps the writable `pidx` window property to AppKit’s `orderedIndex`. A [Mac check](https://github.com/AndyTechCoder/arc/actions/runs/52311546282/job/161783153976) sent a real Apple Event to move the front browser window to third position, queried by stable ID and moved it between the others. All five scripting checks passed. The same run exercised the shared Space preview and tour, Little Arc during an active transfer and the new menu actions. Its final saved-data fixture reached a locked dialog, so that test now waits for native and document focus before unlocking with a synthetic passphrase.
 
 A [Mac swipe test](https://github.com/AndyTechCoder/arc/actions/runs/52300683384/job/161746525204) failed once before passing on retry. I could reproduce the missed notification by delaying its first exit frame 235 ms. The prior 134 ms removal timer could discard the element before any outgoing frame. [The test](../tests/e2e/copy.spec.ts) now includes that delay. Dismissal listens for completion of the current notice’s own animation, including a zero-duration exit when Reduce Motion is on. A hidden window still has a fallback timer.
+
+### 0.67.0 · Command Bar input after switching
+
+A first keystroke can arrive before all the imported titles are ready. When Chromium reports at least 12 ms of idle time, [preparation](../src/ui/App.tsx) now takes up to 7 ms before yielding. The usual 3 ms budget still applies to shorter gaps. Both paths check the time between batches. [Matching](../src/shared/ranking.ts) skips impossible address comparisons but still checks for a word in the title and another in the URL. A named pin prefix can lose to an exact host or the full original page title.
+
+[One Intel macOS 15 machine](https://github.com/AndyTechCoder/arc/actions/runs/52318525727) ran [the same benchmark](../tests/e2e/largeSidebar.spec.ts) three times per workspace per build. One workspace had 30,000 numbered postcards. The other mixed custom names, repeated hosts with different paths and international titles. Each run selected a distant Today tab, reopened the app and checked the selected ID. The table shows median milliseconds from input capture to the second animation frame. The first letter has three samples per build. The last column combines seven inputs across three runs.
+
+| Build                                                                                           | Workspace | First letter | All inputs |
+| ----------------------------------------------------------------------------------------------- | --------- | -----------: | ---------: |
+| [0.66.0](https://github.com/AndyTechCoder/arc/commit/b441ab226f2ecbe9a960f1332594b312406e5fd2)  | Numbered  |          289 |        103 |
+| [Updated](https://github.com/AndyTechCoder/arc/commit/60e29fb04c90f83ce8d26985207a3b8836f894eb) | Numbered  |          127 |         81 |
+| 0.66.0                                                                                          | Mixed     |          348 |        110 |
+| Updated                                                                                         | Mixed     |          180 |         72 |
+
+The earlier build ran first. These synthetic timings include other work on the desktop and vary with the scheduler. Some individual inputs took longer. For example, “Post” in the numbered set rose from 52 to 60 ms.
+
+### 0.67.0 · Typed addresses and bookmark choices
+
+Arc 1.178.2 defines a top-level `navigateWhatYouTyped` case with an associated `url`, and `chromiumBookmark` inside `chromiumArchetype` with `title` and `url`. [The importer](../src/main/commandChoices.ts) keeps only the web destination, time and digest of the prefix for these choices. [Tests](../tests/unit/commandImport.test.ts) cover both shapes and check that calculator answers, other engines, search records, malformed values, embedded credentials and internal pages do not become destinations. These examples use synthetic data.
