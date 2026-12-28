@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from '../extensionEvents'
 import type {
   Extension,
   Session,
@@ -73,8 +74,8 @@ class Controller {
     private ctx: WindowContext,
     private profile: string,
   ) {
-    ses.extensions.on('extension-loaded', (_event, ext) => this.load(ext))
-    ses.extensions.on('extension-unloaded', (_event, ext) => this.drop(ext.id))
+    whenExtensionLoads(ses, (ext) => this.load(ext))
+    whenExtensionUnloads(ses, (ext) => this.drop(ext.id))
     addExtensionMethod(ses, 'arc.requestRules', (ext, op, input) => this.update(ext, op, input))
   }
   private start() {

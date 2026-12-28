@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import {
   extensionCaller,
@@ -260,12 +261,12 @@ async function presentExtension(
   const close = () => {
     if (!win.isDestroyed()) win.destroy()
   }
-  const unloaded = (_: Electron.Event, ext: Electron.Extension) => {
+  const unloaded = (ext: Electron.Extension) => {
     if (ext.id === id) close()
   }
-  ses.extensions.on('extension-unloaded', unloaded)
+  const unsubscribe = whenExtensionUnloads(ses, unloaded)
   win.once('closed', () => {
-    ses.extensions.off('extension-unloaded', unloaded)
+    unsubscribe()
     if (!popup && options?.get(id) === win) options.delete(id)
   })
   function open(href: string) {

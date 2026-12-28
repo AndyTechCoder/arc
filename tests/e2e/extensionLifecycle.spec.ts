@@ -133,6 +133,15 @@ test('a disabled worker stays asleep and a developer reload gets one update with
   await d.restart()
   expect((await change('list')).find((e) => e.id === id)).toMatchObject({ disabled: true })
   await change('enable')
+  const subscriptions = () =>
+    d.app.evaluate(({ session }, id) => {
+      const ext = session.fromPartition('persist:arc-' + id).extensions
+      return {
+        load: ext.listenerCount('extension-loaded'),
+        unload: ext.listenerCount('extension-unloaded'),
+      }
+    }, profile.id)
+  const initial = await subscriptions()
   const resumed = await options(d, profile.id, id)
   expect(await worker(resumed, {})).toEqual({ present: false, events: [] })
   await resumed.close()
@@ -147,4 +156,7 @@ test('a disabled worker stays asleep and a developer reload gets one update with
   await unchanged.close()
   await change('remove')
   expect(await change('list')).toHaveLength(0)
+  await expect.poll(subscriptions).toEqual(initial)
+  expect(initial.unload).toBeLessThanOrEqual(10)
+  expect(initial.load).toBeLessThanOrEqual(10)
 })

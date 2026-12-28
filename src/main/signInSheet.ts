@@ -1,6 +1,13 @@
 import { powerMonitor, type BaseWindow, type Session, type WebContents } from 'electron'
 import { claimSignIn } from './sheets'
-import { whenMainCommit, hostOfGuest, whenDestroyed, whenMainNavigation, whenMoved, type WindowContext } from './windows'
+import {
+  whenMainCommit,
+  hostOfGuest,
+  whenDestroyed,
+  whenMainNavigation,
+  whenMoved,
+  type WindowContext,
+} from './windows'
 
 type Request = { session: Session; origin: string; navigation: boolean; cancel: () => void }
 const active = new Map<WebContents, Request>()

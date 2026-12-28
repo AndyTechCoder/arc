@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { WebContents, Session } from 'electron'
 import { extensionHost } from './extensionHost'
 import { fromGuest, send } from './windows'
@@ -18,7 +19,7 @@ export function setDiscardable(guest: WebContents, owner: string, value: boolean
   guest.emit('tab-updated')
 }
 export function watchRetention(ses: Session) {
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
     for (const guest of store.tabs) {

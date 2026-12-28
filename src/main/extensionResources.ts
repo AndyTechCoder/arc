@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { Session } from 'electron'
 import { packageAddress, packageId } from '../shared/extensionOptions'
 import { panelURL } from '../shared/extensionPanel'
@@ -24,7 +25,7 @@ export function resources(ses: Session) {
 export function bindResources(ses: Session, library: LibraryDB, profile: string) {
   const registry = new ExtensionResources(library, profile)
   registries.set(ses, registry)
-  ses.extensions.on('extension-unloaded', (_event, ext) => registry.cancel(ext.id))
+  whenExtensionUnloads(ses, (ext) => registry.cancel(ext.id))
   return registry
 }
 

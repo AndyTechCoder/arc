@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { WebContents, Session } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { displayedZoom, type TabZoom } from '../shared/extensionZoom'
@@ -27,7 +28,7 @@ export function committedZoom(guest: WebContents) {
   if (local && (local.mode !== 'disabled' || !zoomHost(guest))) clear(guest, local)
 }
 export function watchZoomOwners(ses: Session) {
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
     for (const guest of store.tabs) {

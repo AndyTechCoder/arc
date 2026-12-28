@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
@@ -64,8 +65,8 @@ export function bindExtensionDownloads(
     }
   }
   const subscribe = () => library.watchDownloads(profile, allowed().length ? changed : undefined)
-  ses.extensions.on('extension-loaded', subscribe)
-  ses.extensions.on('extension-unloaded', subscribe)
+  whenExtensionLoads(ses, subscribe)
+  whenExtensionUnloads(ses, subscribe)
   subscribe()
 
   const requirePermission = (ext: Extension) => {
@@ -90,7 +91,7 @@ export function bindExtensionDownloads(
     const focused = () => extensionFocused(ctx, ses, ext.id)
     if (!focused()) throw Error('Use an active window to request a download.')
     let unloaded = false
-    const invalidate = (_: unknown, other: Extension) => {
+    const invalidate = (other: Extension) => {
       if (other.id === ext.id) unloaded = true
     }
     const current = () =>
@@ -98,7 +99,7 @@ export function bindExtensionDownloads(
       selectedExtensionProfile(ctx, profile) &&
       permitted(ses.extensions.getExtension(ext.id))
     requesting = true
-    ses.extensions.on('extension-unloaded', invalidate)
+    const unsubscribe = whenExtensionUnloads(ses, invalidate)
     try {
       const by =
         ext.name
@@ -124,7 +125,7 @@ export function bindExtensionDownloads(
       // Do not surface local pathnames or filesystem errors to the caller.
       throw Error('The download was cancelled or could not be started.')
     } finally {
-      ses.extensions.off('extension-unloaded', invalidate)
+      unsubscribe()
       requesting = false
     }
   })
