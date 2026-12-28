@@ -2943,3 +2943,9 @@ A site can use [new Audio()](https://developer.mozilla.org/en-US/docs/Web/API/HT
 ### 0.61.0 · Media Session controls without a volume slider
 
 A page can offer Play and Pause through a Media Session without exposing an audio or video element. Electron can [mute that tab](https://www.electronjs.org/docs/latest/api/web-contents#contentssetaudiomutedmuted) but offers no continuous volume API for it. In this case the speaker toggles **Mute Tab** and **Unmute Tab**. The test checks the actual WebContents mute flag in both directions. If the site removes its only Pause handler during playback, that control becomes unavailable.
+
+### 0.61.0 · Returning to an already translated page
+
+I checked [the request to switch back from a context menu](https://github.com/crabrowser/cra/issues/2895) against [Arc’s translation controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#page-translation-arc-117x-10-nov-2026-github-310-strings--offline-arc-dark-mode-1x-ax), Chromium 156’s [Translate menu item](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/renderer_context_menu/render_view_context_menu.cc#L5640) and its [handling of a completed translation](https://github.com/chromium/chromium/blob/156.0.8078.159/components/translate/core/browser/translate_manager.cc#L321). The menu keeps the name of the target language. Choosing the same language again opens the translated state with **Use Original**. This follows Chromium for the repeat action. The Arc captures show the popover and the menu separately.
+
+The [local French page test](../tests/e2e/translation.spec.ts) changes a paragraph and inserts another after translation. It opens the completed translation from the context menu and goes back to French, keeping the site’s change. A second request while a job is still running leaves it alone.

@@ -9,7 +9,17 @@ import {
   type TranslationTask,
 } from '../../shared/languages'
 import { webURL } from '../../shared/urls'
-import { current, dismiss, get, liveViews, request, toast, update, type BrowserState } from '../store'
+import {
+  current,
+  dismiss,
+  get,
+  liveViews,
+  present,
+  request,
+  toast,
+  update,
+  type BrowserState,
+} from '../store'
 import type { Page } from '../../shared/types'
 
 type Session = {
@@ -178,6 +188,36 @@ export function considerTranslation(id: string, document: string) {
   set(id, document, { checked: true })
   if (!lang.pending && !lang.translated && choice?.automatic && s.options.mode !== 'incognito')
     void translate(page, choice.target, true)
+}
+
+// The page menu always names the target language. Invoking it on
+// an already translated page should offer Use Original without first
+// restoring, retranslating or losing changes that the site made.
+export function translateFromMenu(page: Page, to: string) {
+  const { page: active, status } = current()
+  if (active?.id !== page.id || status?.language?.pending) return
+  if (status?.language?.translated !== to) {
+    void translate(page, to)
+    return
+  }
+  const pane = document.querySelector('.page-frame.visible[data-page="' + CSS.escape(page.id) + '"]')
+  const toolbar = pane?.querySelector('.translate-button')
+  const sidebar = document.querySelector('.sidebar .translation-available')
+  const button = [toolbar, sidebar].find((item) => {
+    if (!item || !item.checkVisibility({ visibilityProperty: true })) return false
+    const box = item.getBoundingClientRect()
+    return box.width > 0 && box.left >= 0 && box.right <= innerWidth
+  })
+  const box = pane?.querySelector('.web-container')?.getBoundingClientRect()
+  present(
+    { kind: 'translate', id: page.id },
+    button ?? {
+      x: box?.left ?? 0,
+      y: box?.top ?? 30,
+      width: box?.width ?? innerWidth,
+      height: 0,
+    },
+  )
 }
 
 export async function translate(page: Page, to = defaultLanguage(get(), page), automatic = false) {

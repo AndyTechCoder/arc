@@ -800,7 +800,8 @@ export interface Events {
   shortcutRelease: string
   cancelSwitcher: undefined
   context:
-    | { id: number; link: string; action: 'quote' | 'translate' }
+    | { id: number; link: string; action: 'quote' }
+    | { id: number; link: string; action: 'translate'; target: string }
     | { id: number; link: string; action: 'translateSelection'; text: string; target: string }
     | {
         id: number
