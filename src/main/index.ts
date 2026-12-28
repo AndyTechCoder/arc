@@ -435,6 +435,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     send(ctx, 'focus', true)
   })
   window.on('blur', () => {
+    activateMenu()
     syncFocusChanged()
     send(ctx, 'focus', false)
   })

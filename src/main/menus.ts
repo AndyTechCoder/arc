@@ -3,7 +3,8 @@ import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
 import { frameMenuActions, openLittleTab, openMenuLink, openSourceTab } from './childLinks'
 import { macEditing } from './editMenu'
-import { showSpaceImage } from './spaceIcon'
+import { spaceMenuTitle } from '../shared/spaceMenu'
+import { showSpaceImage, spaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
 import { hostOfGuest, partition } from './windows'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
@@ -77,27 +78,51 @@ function focusedBrowser() {
   return win ? windows.get(win.webContents.id) : undefined
 }
 
+// The application menu is shared by every window. Keep only the fields
+// printed by AppKit and replace its rows when that list changes. Tab
+// activity, switching between Spaces and other edits just update checks.
+function menuSpaces(ctx?: WindowContext) {
+  return ctx?.options.mode === 'browser' ? ctx.store.data.spaces : []
+}
+let boundSpaces: Array<{ id: string; name: string; icon: string; accent: string }> = []
+
+function sameSpaces(ctx: WindowContext) {
+  const spaces = menuSpaces(ctx)
+  return (
+    spaces.length === boundSpaces.length &&
+    spaces.every((space, index) => {
+      const row = boundSpaces[index]
+      return (
+        row.id === space.id &&
+        row.name === space.name &&
+        row.icon === space.icon &&
+        row.accent === space.theme.accent
+      )
+    })
+  )
+}
+
 let focusUpdate: NodeJS.Immediate | undefined
 
-// AppKit can signal focus before the window reports it is key. Preserve
-// the immediate update, then let focusedFrameState check the same frame
-// after activation. During handoff two windows can report focus at once.
-// Only the latest activation gets a second turn.
-export function activateMenu(ctx: WindowContext) {
+// AppKit can signal focus before the new window reports that it is key.
+// Focus and blur can also arrive in either order. Update immediately on
+// activation and resolve the owner again after the last event in a handoff.
+export function activateMenu(ctx?: WindowContext) {
   if (focusUpdate) clearImmediate(focusUpdate)
   focusUpdate = setImmediate(() => {
     focusUpdate = undefined
-    syncViewMenu(ctx)
+    const owner = focusedBrowser()
+    if (owner) syncViewMenu(owner)
   })
-  syncViewMenu(ctx)
+  if (ctx) syncViewMenu(ctx)
 }
 
 export function syncViewMenu(ctx: WindowContext) {
   const menu = Menu.getApplicationMenu()
   const frame = menu && focusedFrameState(ctx)
-  if (!menu || !frame) return
+  if (!menu || !frame || focusedBrowser() !== ctx) return
   const { fullscreen, floating } = frame
-  if (rebind && currentExtensions(ctx) !== bound && focusedBrowser() === ctx) return rebind()
+  if (rebind && (currentExtensions(ctx) !== bound || !sameSpaces(ctx))) return rebind()
   const { layout, paneCount = 0, menu: active, little } = ctx.state
   const { mode } = ctx.options
   const main = mode !== 'little' && mode !== 'settings'
@@ -180,6 +205,8 @@ export function syncViewMenu(ctx: WindowContext) {
   // Electron's native radio setter selects the receiver even for false.
   // Selecting just the desired row clears the others as a group.
   check(ctx.store.data.settings.appearance, true)
+  const position = browser ? boundSpaces.findIndex((s) => s.id === space.id) : -1
+  if (position !== -1) check('space:' + (position + 1), true)
   command('fullscreen', mode !== 'settings', fullscreen ? 'Exit Full Screen' : 'Enter Full Screen')
   command('stayOnTop', mode !== 'settings')
   check('stayOnTop', floating)
@@ -237,6 +264,30 @@ export function installMenu(
   const actions = (...ids: string[]) => ids.map((id) => (id === '-' ? divider : cmd(id)))
   const browser = focusedBrowser()
   bound = currentExtensions(browser)
+  boundSpaces = menuSpaces(browser).map(({ id, name, icon, theme }) => ({
+    id,
+    name,
+    icon,
+    accent: theme.accent,
+  }))
+  const spaceRows = boundSpaces.map(({ id, name, icon, accent }, index): MenuEntry => {
+    const slot = 'space:' + (index + 1)
+    return {
+      id: slot,
+      label: spaceMenuTitle(name).replaceAll('&', '&&'),
+      type: 'radio',
+      checked: browser?.state.spaceId === id,
+      icon: spaceImage(icon, accent),
+      accelerator: index < 9 ? menuShortcut(slot, keys, mac) : undefined,
+      click: () => {
+        // A second window can reorder or remove a Space during tracking.
+        // The key belongs to a position, the chosen menu row to its Space.
+        const ctx = focusedBrowser()
+        if (ctx?.options.mode === 'browser' && ctx.store.data.spaces.some((s) => s.id === id))
+          send(ctx, 'command', 'space:id:' + id)
+      },
+    }
+  })
   rebind = () => installMenu(show, keys, showUpdates)
   refreshWhenChanged(() => {
     const active = focusedBrowser()
@@ -431,17 +482,12 @@ export function installMenu(
     },
     {
       label: 'Spaces',
-      submenu: actions(
-        'newSpace',
-        'theme',
-        'editSpace',
-        'profile',
-        '-',
-        'nextSpace',
-        'previousSpace',
-        '-',
-        'manageSpaces',
-      ),
+      submenu: [
+        ...actions('newSpace', 'theme', 'editSpace', 'profile', '-', 'nextSpace', 'previousSpace', '-'),
+        ...spaceRows,
+        ...(spaceRows.length ? [divider] : []),
+        cmd('manageSpaces'),
+      ],
     },
     {
       label: 'Tabs',

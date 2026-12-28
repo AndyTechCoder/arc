@@ -14,7 +14,7 @@ const foregrounds = new WeakMap<BaseWindow, WebContentsView>()
 // Some window systems deliver FocusIn on the new frame a few milliseconds
 // before FocusOut on the previous one. Both isFocused() checks can succeed.
 // Only the last activated desktop frame may give keyboard focus to a child.
-let activeFrame: BaseWindow | undefined
+let activeFrame: DesktopFrame | undefined
 const closing = new WeakSet<Electron.WebContents>()
 export const closingControls = (sender: Electron.WebContents) => closing.has(sender)
 
@@ -50,8 +50,24 @@ export function deferDuringFocus(close: () => void) {
   return true
 }
 export const foreground = (win: BaseWindow) => foregrounds.get(win)
+// Settings and the webview renderer use BrowserWindow. Include them in
+// activation order without treating popups or utility panels as frames.
+const frames = new WeakSet<BaseWindow>()
+function trackFrame(frame: DesktopFrame) {
+  frames.add(frame)
+  const clear = () => {
+    if (activeFrame === frame) activeFrame = undefined
+  }
+  frame.on('focus', () => {
+    if (!closingControls(frame.webContents)) activeFrame = frame
+  })
+  frame.on('blur', clear)
+  frame.once('closed', clear)
+  return frame
+}
+
 export function desktopFrame(options: BrowserWindowConstructorOptions, move: boolean): DesktopFrame {
-  if (!move) return new BrowserWindow(options)
+  if (!move) return trackFrame(new BrowserWindow(options))
   const { webPreferences, ...windowOptions } = options
   const base = new BaseWindow(windowOptions)
   const controls = new WebContentsView({ webPreferences })
@@ -62,6 +78,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
     webContents: wc,
     capturePage: wc.capturePage.bind(wc),
   })
+  trackFrame(host)
   foregrounds.set(base, controls)
   base.contentView.addChildView(controls)
   const layout = () => {
@@ -81,14 +98,9 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
     if (refocus) clearImmediate(refocus)
     refocus = undefined
   }
-  const deactivate = () => {
-    if (activeFrame === base) activeFrame = undefined
-    cancelRefocus()
-  }
-  base.on('blur', deactivate)
+  base.on('blur', cancelRefocus)
   base.on('focus', () => {
     if (closingControls(wc)) return
-    activeFrame = base
     cancelRefocus()
     refocus = setImmediate(() => {
       refocus = undefined
@@ -97,7 +109,7 @@ export function desktopFrame(options: BrowserWindowConstructorOptions, move: boo
     })
   })
   base.once('closed', () => {
-    deactivate()
+    cancelRefocus()
     foregrounds.delete(base)
     // Unloading the controls and detaching WebContentsViews can enqueue
     // final layout IPC after the native window has already gone away.
@@ -119,6 +131,11 @@ function isDesktopFrame(window: BaseWindow): window is DesktopFrame {
 }
 export function focusedHost() {
   const win = BaseWindow.getFocusedWindow()
+  // During a handoff getFocusedWindow can return the outgoing frame
+  // until its blur arrives. Both frames report isFocused() in that
+  // interval. Use the same winner for menu commands and child focus.
+  if (win && frames.has(win) && activeFrame && activeFrame !== win && canFocusChild(activeFrame))
+    return activeFrame
   if (win && isDesktopFrame(win)) return win
   return null
 }

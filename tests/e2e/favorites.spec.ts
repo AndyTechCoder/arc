@@ -1,4 +1,4 @@
-import { pick } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
 
@@ -112,6 +112,48 @@ async function favorite(d: Desktop, url = d.url, title = 'Hotel de Russie') {
   return tile
 }
 const hidden = '.page-frame.sleep webview'
+
+test('shared Favorites keep each Space’s own selection through the menu, dock and sidebar swipe', async ({
+  desktop: d,
+}) => {
+  const tiles = await favorite(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const title = p.locator('.space-name').first()
+  await d.guest("document.querySelector('input').value = 'Personal draft'")
+  const personal = (await d.snapshot()).spaces[0].activeId!
+  const current = p.locator('.favorite.current')
+  await applicationAction(d, 'space:2')
+  await expect(title).toHaveText('Work')
+  await expect(tiles).toHaveCount(1)
+  await expect(current).toHaveCount(0)
+  expect((await d.snapshot()).spaces[1].activeId).toBeNull()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await command(d, 'favorite')
+  await expect(tiles).toHaveCount(2)
+  const work = (await d.snapshot()).spaces[1].activeId!
+  expect(work).not.toEqual(personal)
+  await expect(current).toHaveAttribute('data-item', work)
+  const check = async (id: string) => {
+    await expect(current).toHaveAttribute('data-item', id)
+    if (id === personal) {
+      await d.ready('Hotel de Russie')
+      expect(await d.guest("document.querySelector('input').value")).toBe('Personal draft')
+    } else await d.ready('A postcard from Rome')
+    const after = await d.snapshot()
+    expect(after.spaces.map((s) => s.activeId)).toEqual([personal, work])
+    expect(after.profiles[0].favorites).toHaveLength(2)
+  }
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await check(personal)
+  const win = await d.app.browserWindow(p)
+  await win.evaluate((w) => w.webContents.send('arc:notice:swipe', { x: 40, y: 165, direction: 'left' }))
+  await win.dispose()
+  await check(work)
+  await applicationAction(d, 'space:1')
+  await check(personal)
+})
 
 test('closing a quiet Favorite keeps it live, while Close Tab in its own menu unloads it even in the background', async ({
   desktop: d,
