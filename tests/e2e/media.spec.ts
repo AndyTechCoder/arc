@@ -1625,8 +1625,11 @@ test('an audio player created off the page still has working transport and volum
   await expect(card).toBeVisible()
   await card.getByLabel('Pause').click()
   await expect.poll(() => read('song.paused')).toBe(true)
-  await read(`window.ding = new Audio('/ding.wav')
+  await read(`navigator.mediaSession.playbackState = 'paused'
+    window.ding = new Audio('/ding.wav')
+    ding.loop = true
     ding.play().then(() => true)`)
+  await expect.poll(() => read('ding.currentTime')).toBeGreaterThan(0.1)
   const play = card.getByRole('button', { name: 'Play', exact: true })
   await expect(play).toBeVisible()
   await card.hover()
@@ -1635,6 +1638,18 @@ test('an audio player created off the page still has working transport and volum
   await expect(volume).toHaveValue('0.6')
   await volume.press('ArrowLeft')
   await expect.poll(() => read('[song.volume,ding.volume]')).toEqual([0.59, 1])
+  // A burst of players that never load must not evict the song.
+  await read(`navigator.mediaSession.playbackState = 'none'
+    ding.pause()
+    window.others = Array.from({length: 35}, () => {
+      const idle = new Audio()
+      idle.play().catch(() => {})
+      idle.pause()
+      return idle
+    })
+    song.volume = 0.4
+    true`)
+  await expect(volume).toHaveValue('0.4')
   await play.click()
   await expect.poll(() => read('song.paused')).toBe(false)
   await read('song.removeAttribute("src"); song.load(); true')

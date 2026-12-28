@@ -1,3 +1,5 @@
+import { isPlayer } from '../shared/nowPlaying'
+
 // Removing a paused <audio>, its container, or its frame doesn't emit
 // another media event. Follow just the branches holding the current
 // player. An unrelated subtree update shouldn't scan every frame.
@@ -69,8 +71,12 @@ export function detachedAudio(events: string[], changed: () => void) {
   function track(item: HTMLAudioElement, owners: Document[]) {
     if (!owners.includes(item.ownerDocument) || inDocuments(owners).includes(item)) return
     if (players.size >= 32) {
-      const oldest = players.values().next().value
-      if (oldest) forget(oldest)
+      const idle = [...players].find((ref) => {
+        const item = ref.deref()
+        return !item || !isPlayer(item, 'none')
+      })
+      const discard = idle ?? players.values().next().value
+      if (discard) forget(discard)
     }
     players.add(new WeakRef(item))
     for (const event of events) item.addEventListener(event, changed, true)

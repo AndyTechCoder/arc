@@ -33,7 +33,7 @@ import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
 import { invokeSession, readSession, startingAudio, stopPresentation } from './mediaSession'
-import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
+import { selectPlayer, type PlaybackAction } from '../shared/nowPlaying'
 import type { Events, MediaStatus } from '../shared/bridge'
 
 installPresentation()
@@ -360,8 +360,7 @@ function currentMedia(owners = mediaDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
   list.push(...audio.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
-  const candidates = list.filter((item) => hasTransport(item.duration, session) && !item.ended)
-  return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
+  return selectPlayer(list, session)
 }
 
 const followMedia = mediaAttachment(scheduleMedia)

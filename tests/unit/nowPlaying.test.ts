@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { hasTransport, playerStack } from '../../src/shared/nowPlaying'
+import { hasTransport, playerStack, selectPlayer } from '../../src/shared/nowPlaying'
 
 test('short effects contribute to audibility without creating permanent player cards', () => {
   for (const duration of [1, 4.99, 5]) assert.equal(hasTransport(duration, 'none'), false)
@@ -8,6 +8,20 @@ test('short effects contribute to audibility without creating permanent player c
   assert.equal(hasTransport(3, 'playing'), true)
   assert.equal(hasTransport(1, 'paused'), true)
 })
+
+test('a session can promote a short track without letting a notification replace paused music', () => {
+  const song = { paused: true, ended: false, readyState: 4, duration: 60, currentTime: 3 }
+  const alert = { ...song, paused: false, duration: 1, currentTime: 0.2 }
+  const stream = { ...alert, duration: Infinity, currentTime: 0 }
+  const loading = { ...stream, readyState: 0, duration: Number.NaN }
+  assert.equal(selectPlayer([loading], 'playing'), undefined)
+  assert.equal(selectPlayer([loading, alert, song], 'paused'), song)
+  assert.equal(selectPlayer([song, alert], 'playing'), song)
+  assert.equal(selectPlayer([alert, song, stream], 'none'), stream)
+  assert.equal(selectPlayer([alert, { ...song, ended: true }], 'playing'), alert)
+  assert.equal(selectPlayer([alert, { ...song, currentTime: 0 }], 'none'), undefined)
+})
+
 test('closing the stack leaves two seven-point reveals and opening a volume drawer keeps the bottom edge', () => {
   const stack = playerStack(false, [false, true, false, true])
   assert.equal(stack.height, 47)
