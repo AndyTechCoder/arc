@@ -2925,3 +2925,11 @@ In the same 1024 × 640 Mac fixture [before](https://github.com/AndyTechCoder/ar
 | `arc://history` |   −31% | −2.4% |
 
 The Downloads recording shows a colored caret. The search field follows the Mac accent. Clearing text by click or Return leaves focus in the editor so the next keystroke starts the new query.
+
+### 0.61.0 · Media Session changes and idle players
+
+A site can [declare playback](https://developer.mozilla.org/en-US/docs/Web/API/MediaSession/playbackState) long after it registers Play and Pause. No media element is required. The [test page](../tests/e2e/media.spec.ts) switches into the background before it starts a session. Its card now appears on playback, sends both actions to the site and disappears when the session becomes inactive.
+
+To check the [background polling concern](https://github.com/crabrowser/cra/issues/2962) here, I measured function calls on an isolated local page in Electron under Linux. With a paused audio card behind a hidden sidebar, a 5.6 s sample in Chromium’s precise coverage profiler showed six runs of the status function. All six enumerated the document tree and searched for audio and video. The same sample recorded zero runs after switching to events. Energy use was not measured.
+
+[The removal observer](../src/preload/mediaAttachment.ts) follows the player’s ancestors through same-origin frames. The test pauses a track, moves it into a new container, checks volume and removes the frame. Active calls and screen sharing keep a 450 ms fallback because a live track can change without an event.

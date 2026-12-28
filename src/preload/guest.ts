@@ -20,6 +20,7 @@ import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
 import { mediaDocuments } from '../shared/mediaDocuments'
+import { mediaAttachment } from './mediaAttachment'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
@@ -362,6 +363,7 @@ function currentMedia(owners = mediaDocuments()) {
   return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
 }
 
+const followMedia = mediaAttachment(scheduleMedia)
 let timer: ReturnType<typeof setTimeout> | undefined
 let scheduled = false
 let prior = ''
@@ -371,6 +373,7 @@ function mediaStatus() {
   clearTimeout(timer)
   const owners = mediaDocuments()
   const el = currentMedia(owners)
+  followMedia(el)
   const video = el?.localName === 'video' ? (el as HTMLVideoElement) : null
   const { next, previous, play, pause, call, display, callPicture } = readSession()
   reportCallPicture(!!call, !!callPicture)
@@ -406,7 +409,9 @@ function mediaStatus() {
     prior = signature
     post('media', state)
   }
-  if (state || el || explicit || sharing) timer = setTimeout(mediaStatus, call || sharing ? 450 : 1000)
+  // Playback, session changes and removals are event-driven. Live
+  // capture can still change track.enabled without an event.
+  if (call || sharing) timer = setTimeout(mediaStatus, 450)
 }
 function scheduleMedia() {
   if (scheduled) return
@@ -416,8 +421,10 @@ function scheduleMedia() {
 const mediaEvents = [
   'arc-session-change',
   'play',
+  'playing',
   'pause',
   'ended',
+  'resize',
   'emptied',
   'seeked',
   'loadedmetadata',
