@@ -1307,6 +1307,33 @@ test('a saved Space and global sidebar supply defaults only where window setting
   assert.equal(readLayout({}).count, 0)
 })
 
+test('noChrome keeps a floating sidebar after switching, including when saved as the window default', () => {
+  for (const mode of ['noChrome', { noChrome: {} }, { _0: 'noChrome' }, { rawValue: 'noChrome' }]) {
+    const source = { sidebarViewPreferences: { sidebarMode: mode } }
+    assert.deepEqual(readLayout(source).layout, { sidebarHidden: true })
+    const frames = readLayout({
+      ...source,
+      windows: [
+        { id: 'front', focusedSpaceID: 'project', sidebarMode: 'anchored' },
+        { id: 'back', focusedSpaceID: 'project' },
+        { id: 'private', focusedSpaceID: 'project', style: { incognito: {} }, sidebarMode: mode },
+      ],
+    })
+    assert.deepEqual(
+      frames.windows.map((w) => w.layout.sidebarHidden),
+      [false, true],
+    )
+    assert.deepEqual(readLayout({ windows: [{ id: 'one', sidebarMode: mode }] }).layout, {
+      sidebarHidden: true,
+    })
+  }
+  for (const mode of [{ noChrome: {}, anchored: {} }, 'unrecognized', {}])
+    assert.deepEqual(
+      readLayout({ windows: [{ focusedSpaceID: 'project', sidebarMode: mode }] }).layout,
+      {},
+    )
+})
+
 test('window content maps, split focus and unique per-window bindings survive without importing History', (t) => {
   const { root, read } = fixture(t)
   contentLayouts(root)

@@ -3315,3 +3315,9 @@ The [macOS 15 run](https://github.com/AndyTechCoder/arc/actions/runs/52359429253
 A [report about opening another window from a Peek](https://github.com/crabrowser/cra/issues/3020) describes a ticket form that refreshes its opener, closes and leaves a blank tab. The [first fixture](../tests/e2e/childTabs.spec.ts) confirmed that Arc Rebuilt already retains the Chromium opener, reloads the card in place and preserves the pin's draft. Ordinary links with `noopener` keep their separate behavior.
 
 A second case exposed a different problem. When a permitted background window opened after switching Profiles, the child of a parked Peek went into the new Space. [Link handling](../src/ui/browser/navigation.ts) now finds the parked card's owner, leaves the current selection alone and checks the [original Profile](../src/main/guests.ts) before adding the tab. The test visits the same URL with two different Profile storage values. Returning to the original Space finds an unread tab with its own site's data and a working opener. Its Close restores the same Peek.
+
+### 0.68.0 · Hidden sidebars after Switch
+
+Arc 1.178.2 identifies two cases on `BaseModels.SidebarMode`, `anchored` and `noChrome`. The latter was missing from [window restoration](../src/main/arcSwitch/layout.ts). A per-window mode takes priority over the shared sidebar preferences in `StorableWindows.json`.
+
+The [two-window fixture](../tests/e2e/arcSwitch.spec.ts) switches a shared Space with the front sidebar hidden at 246 points and the other sidebar docked at 315 points. Previously the front sidebar stayed open. Both windows now keep the intended visibility and width through restart. The [layout tests](../tests/unit/arcSwitch.test.ts) cover global preferences, window overrides, private windows and ambiguous tags.

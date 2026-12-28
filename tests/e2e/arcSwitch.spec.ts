@@ -906,6 +906,8 @@ test('Switch resolves content IDs and older window bindings to different active 
   await expect(dialog).toHaveCount(0)
   await expect(d.page.locator('.app')).toHaveCSS('--sidebar-width', '246px')
   await expect(back.locator('.app')).toHaveCSS('--sidebar-width', '315px')
+  await expect(d.page.locator('.app')).toContainClass('sidebar-hidden')
+  await expect(back.locator('.app')).not.toContainClass('sidebar-hidden')
   await d.ready('Hotel de Russie')
   const front = d.page
   d.page = back
@@ -922,7 +924,10 @@ test('Switch resolves content IDs and older window bindings to different active 
             const width = await page
               .locator('.app')
               .evaluate((el) => getComputedStyle(el).getPropertyValue('--sidebar-width').trim())
-            return width + ':' + (await win.evaluate((w) => w.isAlwaysOnTop()))
+            const hidden = await page
+              .locator('.app')
+              .evaluate((el) => el.classList.contains('sidebar-hidden'))
+            return width + ':' + (await win.evaluate((w) => w.isAlwaysOnTop())) + ':' + hidden
           } finally {
             await win.dispose()
           }
@@ -930,7 +935,7 @@ test('Switch resolves content IDs and older window bindings to different active 
       )
     ).sort()
   }
-  const before = ['246px:true', '315px:false']
+  const before = ['246px:true:true', '315px:false:false']
   await expect.poll(tops).toEqual(before)
   await d.restart()
   await expect.poll(tops).toEqual(before)

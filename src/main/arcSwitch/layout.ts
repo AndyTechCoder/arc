@@ -87,6 +87,18 @@ export function activeItem(row: Dict) {
   return found ?? ''
 }
 
+// Arc 1.178.2's SidebarMode has two cases, anchored and noChrome.
+// Accept the saved string and its Swift wrappers. An ambiguous object
+// must not change the destination window's current preference.
+function sidebarHidden(value: unknown) {
+  const raw = unwrap(value)
+  const token = enumCase(raw)
+  const mode = token === 'rawValue' ? string(dict(raw).rawValue) : token
+  if (mode === 'anchored') return false
+  if (['noChrome', 'hidden', 'floating', 'collapsed'].includes(mode)) return true
+  return undefined
+}
+
 function regularWindow(row: Dict) {
   if (row.isIncognito === true || row.isPrivate === true) return false
   const style = dict(unwrap(row.style))
@@ -103,7 +115,13 @@ function regularWindow(row: Dict) {
     ].some(windowContext)
   )
     return false
-  return !!(row.focusedSpaceID || row.lastFocusedSpaceID || row.sidebarWidth || row.expandedItems)
+  return !!(
+    row.focusedSpaceID ||
+    row.lastFocusedSpaceID ||
+    row.sidebarWidth ||
+    row.expandedItems ||
+    sidebarHidden(row.sidebarMode) !== undefined
+  )
 }
 
 // A dated sidebar can outlive the windows that created it. Unknown IDs
@@ -133,9 +151,8 @@ function windowData(row: Dict) {
   const width = row.sidebarWidth
   if (typeof width === 'number' && Number.isFinite(width) && width > 0)
     layout.sidebarWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, width))
-  const mode = string(row.sidebarMode) || Object.keys(dict(row.sidebarMode))[0]
-  if (['anchored', 'hidden', 'floating', 'collapsed'].includes(mode))
-    layout.sidebarHidden = mode !== 'anchored'
+  const hidden = sidebarHidden(row.sidebarMode)
+  if (hidden !== undefined) layout.sidebarHidden = hidden
   const toolbar = row.toolbarVisible ?? row.isToolbarVisible ?? row.topBarDisplayedPreference
   if (typeof toolbar === 'boolean') layout.toolbar = toolbar
   const flat = list(row.expandedItems)
