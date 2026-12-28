@@ -78,7 +78,9 @@ export function DownloadFlights() {
               'px,' +
               f.y +
               'px,0) scale(' +
-              Math.max(0, f.diameter / 48) +
+              f.diameter / 48 +
+              ',' +
+              f.height / 48 +
               ') rotate(' +
               f.angle +
               'deg)',

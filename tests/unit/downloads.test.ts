@@ -72,7 +72,7 @@ test('a low click follows the observed high arc and rebounds onto the floating L
   const { frame, duration, apex } = flightGeometry({ x: 983, y: 612 }, 1200, 840, true)
   const contact = duration - 400
   assert.ok(Math.abs(contact - 1100) < 10)
-  assert.ok(Math.abs(frame(apex).y - 300) < 10)
+  assert.ok(Math.abs(frame(apex).y - 300) < 1)
   // Measured positions in logical points. Compare heights at a fixed
   // x so skipped/repeated frames in the 30 Hz recording have no weight.
   for (const [x, bottom] of [
@@ -84,7 +84,7 @@ test('a low click follows the observed high arc and rebounds onto the floating L
     [116, 160],
   ]) {
     const actual = frame((contact * (983 - x)) / (983 - 53))
-    assert.ok(Math.abs(actual.y - (840 - bottom)) < 8, x + ' at ' + actual.y)
+    assert.ok(Math.abs(actual.y - (840 - bottom)) < 5, x + ' at ' + actual.y)
   }
   close(frame(contact).x, 53)
   close(frame(contact).y, 787)
@@ -214,4 +214,44 @@ test('only an individual document or media transfer can be set to open when done
   ])
     assert.ok(!openableDownload({ path }))
   assert.ok(!openableDownload({ imported: true, path: 'report.pdf' }))
+})
+
+test('a steep download launch stretches, turns through vertical and settles without a size jump', () => {
+  const hidden = flightGeometry({ x: 983, y: 612 }, 1200, 840, true)
+  // Inner diameters from the 30 Hz recording, measured independently
+  // on each axis. The CSS disc has a 3.5 pt ring on each side at 48 pt.
+  for (const [x, opacity, w, h, angle] of [
+    [910, 0.55, 26.2, 34.1, -31.8],
+    [819, 0.93, 28.4, 34.1, -24.4],
+    [734.4, 1, 32.2, 36, -16.9],
+    [614.3, 1, 37.9, 38.8, -8.7],
+    [558.1, 1, 39.2, 39.2, -6.1],
+    [410.3, 1, 32.2, 31.9, -0.4],
+    [227.2, 1, 24.6, 24.6, 3.2],
+    [86.4, 1, 18.4, 18.4, 3.8],
+  ]) {
+    const f = hidden.frame(((983 - x) / 930) * hidden.contact)
+    assert.ok(Math.abs(f.opacity - opacity) < 0.025, 'opacity at ' + x)
+    assert.ok(Math.abs((f.diameter * 41) / 48 - w) < 1.3, 'width at ' + x)
+    assert.ok(Math.abs((f.height * 41) / 48 - h) < 1.3, 'height at ' + x)
+    assert.ok(Math.abs(f.angle - angle) < 3.2, 'tilt at ' + x)
+  }
+  const short = flightGeometry({ x: 323, y: 537 }, 502, 592)
+  for (const [x, w, h] of [
+    [283.3, 30.8, 38.7],
+    [255.3, 35.1, 40.8],
+    [203.6, 42.8, 44.7],
+    [146.5, 38.5, 38.5],
+  ]) {
+    const f = short.frame(((323 - x) / 290) * short.contact)
+    assert.ok(Math.abs(f.diameter - w) < 2, 'width at ' + x)
+    assert.ok(Math.abs(f.height - h) < 2, 'height at ' + x)
+  }
+  for (const flight of [hidden, short]) {
+    const top = flight.frame(flight.apex)
+    close(top.height, top.diameter)
+    close(top.opacity, 1)
+  }
+  close(hidden.frame(hidden.duration).angle, 0)
+  close(hidden.frame(hidden.duration).height, 21)
 })

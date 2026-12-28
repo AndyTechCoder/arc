@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, openTab, combine } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { test, expect, primary } from './browser'
+import { test, expect, mod, primary } from './browser'
 
 test('Return in the current address refreshes the same pinned pane without appending a history entry', async ({
   desktop: d,
@@ -143,4 +143,83 @@ test('a configured search URL opens as a title, then an edited prefix finds the 
   expect((await panel.boundingBox())!.width).toBe(350)
   await d.snap(info.outputPath('current-compact.png'))
   expect((await requests()).filter((link) => !link.endsWith('favicon.ico'))).toEqual([url])
+})
+
+test('accepting a local address keeps its origin while editing the path and never suggests the completed host online', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace('blank')
+  const profile = data.profiles[0]
+  profile.engine = 'DuckDuckGo'
+  profile.suggest = true
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const fixtures = ['http://demohost/', 'http://printer.local:8123/setup?mode=demo#panel']
+  await p.evaluate(
+    async ({ profileId, fixtures }) => {
+      for (const url of fixtures)
+        await window.arc.request('visit', {
+          profileId,
+          page: { title: 'Local page', url },
+          count: true,
+        })
+    },
+    { profileId: profile.id, fixtures },
+  )
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const hits: string[] = []
+    Object.assign(ses, { addressRequests: hits })
+    for (const scheme of ['http', 'https']) {
+      ses.protocol.handle(scheme, (req) => {
+        hits.push(req.url)
+        return new Response('<!doctype html><title>Local page</title>', {
+          headers: { 'Content-Type': 'text/html' },
+        })
+      })
+    }
+  }, profile.id)
+  const requests = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'addressRequests') as string[],
+      profile.id,
+    )
+  const input = p.locator('.command [role="combobox"]')
+  await p.keyboard.press(mod + '+t')
+  await input.pressSequentially('demoh')
+  await expect(input).toHaveValue('demohost')
+  await input.press('ArrowRight')
+  await input.pressSequentially('/jobs')
+  await input.press('Enter')
+  await d.ready('Local page')
+  expect(await d.guest('location.href')).toBe('http://demohost/jobs')
+  await d.guestKey('T', [primary])
+  await input.pressSequentially('printe')
+  await expect(input).toHaveValue('printer.local:8123/setup')
+  await input.press('ArrowRight')
+  await input.press('Enter')
+  await d.ready('Local page')
+  expect(await d.guest('location.href')).toBe('http://printer.local:8123/setup')
+  // Jumping to the end with native text navigation keeps the
+  // abbreviated label until the first edit. Don't change origin then.
+  await d.guestKey('T', [primary])
+  await input.pressSequentially('printe')
+  await expect(input).toHaveValue('printer.local:8123/setup')
+  await input.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End')
+  await input.pressSequentially('/more')
+  await input.press('Enter')
+  await d.ready('Local page')
+  expect(await d.guest('location.href')).toBe('http://printer.local:8123/setup/more')
+  expect(
+    (await requests()).filter(
+      (link) => /demohost|printer\.local/i.test(link) && !link.endsWith('favicon.ico'),
+    ),
+  ).toEqual([
+    'http://demohost/jobs',
+    'http://printer.local:8123/setup',
+    'http://printer.local:8123/setup/more',
+  ])
 })

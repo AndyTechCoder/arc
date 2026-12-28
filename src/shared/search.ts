@@ -176,6 +176,21 @@ export function completeAddress(input: string, url?: string) {
   return value?.slice(input.length) ?? ''
 }
 
+// Suggestions abbreviate the host for display. Before turning one into
+// editable text, restore any prefix needed to keep the same origin. Only
+// prepend to the visible text. An inline suffix deliberately omits the
+// visit's query and fragment, even when the stored URL contains both.
+export function editableAddress(value: string, url?: string) {
+  const saved = url && webURL(url)
+  if (!saved || webURL(value)) return value
+  const inferred = asAddress(value)
+  if (inferred && webURL(inferred)?.origin === saved.origin) return value
+  const host = value.split(/[/?#]/, 1)[0].toLowerCase()
+  if (saved.host === host) return saved.protocol + '//' + value
+  if (saved.host === 'www.' + host) return saved.protocol + '//www.' + value
+  return value
+}
+
 export function validateSearch(profile: Profile, draft: SiteSearch) {
   const result = {
     ...draft,

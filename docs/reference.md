@@ -2830,3 +2830,19 @@ The [tests](../tests/e2e/location.spec.ts) change the selected pane and refresh 
 ### 0.59.0 · Keeping Zap aligned after a late frame
 
 A page can deliver a final callback for its old position after the selection has already moved. The [stalled page test](../tests/e2e/boosts.spec.ts) changes the background, moves a link by 16 pt, and delivers a callback timestamped before the move. With the earlier check the window stayed green for the entire seven-second test. The browser now checks the frame's capture time. When only presentation time is available it allows one video interval for a queued frame. A stale callback keeps the 180 ms refresh armed. The test samples the blue background and then checks that the temporary image disappears when live updates resume.
+
+### 0.59.0 · Editing a completed address
+
+[Short hostnames](https://github.com/crabrowser/cra/issues/2957) and [local HTTP devices](https://github.com/crabrowser/cra/issues/2958) suggested a way to test what happens after accepting a completion. In the [local fixture](../tests/e2e/location.spec.ts), pressing → after **demoh** completed to **demohost** and appending **/jobs** produced a DuckDuckGo search. Jumping to the end of a saved printer address with native text navigation and typing **/more** changed HTTP to HTTPS. The fixture handled both schemes locally.
+
+The editor now checks whether the shortened label still represents the visited origin. On acceptance it restores the scheme and any missing www prefix when needed, offsetting the insertion point by the same amount. This applies to inline completions and keyboard previews. Only the text visible in a completion becomes editable. A stored query or fragment stays out of an inline completion. New dotted addresses without a saved selection keep their existing HTTPS default.
+
+### 0.59.0 · The Reading List fallback icon
+
+When an article has no saved icon, its globe sits in the middle of a 40 pt tile. Comparing the 16 pt square with the built-in panel in Chrome for Testing 159 showed two differences. The lighter continents met at the wrong point and the opening on the right was too narrow. The revised outline uses one path with a cutout. At 1× the mean absolute RGB error dropped from 28.1 to 2.4 levels out of 255. The corresponding 2× capture averaged 1.8. The comparison used the dark panel and the same empty icon slot at both scales.
+
+### 0.59.0 · Download arrow shape, opacity and tilt
+
+The [hidden Sidebar recording, item 16](https://github.com/crabrowser/cra/issues/2320) has 29 distinct centers on the main path before the bounce. In the first 200 ms, the dark area grows to roughly 28 × 34 pt and reaches 93% opacity. It becomes a circle at the top. The shaft continues through vertical by a few degrees on the way down. The light rim has a thin dark outline and the shadow extends further below it. A [shorter throw with the Sidebar open](https://github.com/crabrowser/cra/issues/1747) shows the same initial stretch.
+
+The [animation](../src/shared/downloads.ts) now scales each axis separately and turns the arrow inside that transform. Measurements compare frames at matching horizontal positions to avoid counting repeated video frames. The mean absolute height error in the first recording fell from 3.91 to 1.63 pt. The predicted inner width error fell from 2.45 to 0.53 pt. On 56 positions from the second recording, mean height error stayed at 0.23 pt and the outer width error fell from 2.24 to 0.43 pt. These are fitted estimates from compressed footage. The [browser checks](../tests/e2e/downloads.spec.ts) freeze an animation at the recorded launch point, check the transform and opacity, and sample the composited disc and white shaft above a live page.

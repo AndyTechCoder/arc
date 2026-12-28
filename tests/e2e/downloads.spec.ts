@@ -92,7 +92,7 @@ test('the completed file travels to the Library and lands under the thumbnail', 
   const frames = await flight.evaluate((el) =>
     (el.getAnimations()[0].effect as KeyframeEffect).getKeyframes().map((f) => {
       const matrix = new DOMMatrix(String(f.transform))
-      return { x: matrix.e, y: matrix.f, diameter: Math.hypot(matrix.a, matrix.b) * 48 }
+      return { x: matrix.e, y: matrix.f, diameter: Math.hypot(matrix.a, matrix.c) * 48 }
     }),
   )
   expect(frames.length).toBeGreaterThan(40)
@@ -650,4 +650,79 @@ test('the Downloads tray fans out from the Library on one spring, then drops its
   await p.clock.runFor(300)
   await expect(rows).toHaveCount(0)
   await p.clock.resume()
+})
+
+test('a low download starts tall, reaches full brightness on the way up and turns through vertical', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  try {
+    await win.evaluate((w) => w.setContentSize(1200, 840))
+    await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1200, 840])
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await d.guestKey('S', [primary])
+    await expect(p.locator('.app.sidebar-hidden')).toBeVisible()
+    await d.guest("document.body.innerHTML=''; document.body.style.backgroundColor='#eaf0fb'")
+    await pauseFlight(d)
+    // Keep the launch point reproducible, independently of the real
+    // desktop pointer. The adjacent tests use actual download events.
+    await win.evaluate(
+      (w, profileId) =>
+        w.webContents.send('arc:notice:downloadStarted', {
+          profileId,
+          id: 'low-download',
+          point: { x: 983, y: 612 },
+        }),
+      (await d.snapshot()).profiles[0].id,
+    )
+    const flight = p.locator('.download-flight')
+    const measure = (t: number) =>
+      flight.evaluate((el, t) => {
+        const animation = el.getAnimations()[0]
+        animation.currentTime = t
+        const style = getComputedStyle(el)
+        const m = new DOMMatrix(style.transform)
+        return {
+          x: m.e,
+          y: m.f,
+          width: 48 * Math.hypot(m.a, m.c),
+          height: 48 * Math.hypot(m.b, m.d),
+          opacity: Number(style.opacity),
+          angle: (Math.atan2(-m.c, m.a) * 180) / Math.PI,
+        }
+      }, t)
+    const early = await measure(195)
+    expect(early.width).toBeCloseTo(33, 0)
+    expect(early.height).toBeCloseTo(40, 0)
+    expect(early.angle).toBeCloseTo(-24.6, 0)
+    expect(early.opacity).toBeCloseTo(0.93, 1)
+    await d.snap(info.outputPath('download-rise.png'))
+    const high = await measure(490)
+    expect(high.y).toBeCloseTo(300, 0)
+    expect(high.width).toBeCloseTo(high.height, 0)
+    expect(high.opacity).toBe(1)
+    // A clipped layer or a missing arrow would still report the same
+    // transform. Sample the rounded white shaft and the dark disc.
+    await expect
+      .poll(async () => Math.max(...(await windowPixel(d, high.x + 14, high.y))))
+      .toBeLessThan(80)
+    await expect
+      .poll(async () => Math.min(...(await windowPixel(d, high.x, high.y))))
+      .toBeGreaterThan(200)
+    await d.snap(info.outputPath('download-apex.png'))
+    const late = await measure(890)
+    expect(late.angle).toBeGreaterThan(2)
+    expect(late.angle).toBeLessThan(5)
+    expect(late.width).toBeCloseTo(late.height, 1)
+    const end = await measure(1500)
+    expect(end.x).toBeCloseTo(71, 0)
+    expect(end.y).toBeCloseTo(769, 0)
+    expect(end.angle).toBeCloseTo(0, 0)
+    await flight.evaluate((el) => el.getAnimations()[0].finish())
+    await expect(flight).toHaveCount(0)
+  } finally {
+    await win.dispose()
+  }
 })

@@ -163,10 +163,9 @@ function Articles({
               <img src={icon} width={16} height={16} alt="" draggable={false} />
             ) : (
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
-                <circle cx="8" cy="8" r="7" />
                 <path
-                  fill="var(--reading-picture)"
-                  d="M7.3 2.8 5 5.2V7h1.7L8 8.3l1-1V5.8l1.5-1.6-1-1.2a5 5 0 0 0-2.2-.2ZM3 8h3l1 1h2l.8 1.1-.8 1H8v2.1A5.2 5.2 0 0 1 3 8Zm8-1 1.2-1.5A5.3 5.3 0 0 1 13 10l-1-.8V8h-1Z"
+                  fillRule="evenodd"
+                  d="M8 1C4.07 1 1 4.07 1 8S4.07 15 8 15 15 11.93 15 8 11.93 1 8 1ZM2.7 8a5.3 5.3 0 0 1 6.08-5.24q.16.87-.32 1.36A2 2 0 0 0 6.7 6.1v.57h2.08c.64 0 .58 2 2.62 2 .79 0 1.45-.34 1.89-1.09a5.3 5.3 0 0 1-6.96 5.45v-1.61H8.6A3 3 0 0 0 5.63 8Z"
                 />
               </svg>
             )}

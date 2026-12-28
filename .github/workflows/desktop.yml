@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the opening address and panel controls on Mac
+      - name: Check download motion and accepted local addresses on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test location.spec.ts splitLayout.spec.ts commandPaint.spec.ts readingList.spec.ts boosts.spec.ts -g 'the split address editor|untouched addresses|configured search URL|Reading List|Zap inspects|Zap updates a stalled|Command Bar shadow|selected autocomplete' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test location.spec.ts readingList.spec.ts downloads.spec.ts commandEditing.spec.ts savedData.spec.ts -g 'accepting a local address|a tucked sidebar|a low download starts|the completed file travels|follows the current web tab|fifteen matches cycle|offline host suggestions|native editor undo|trusted field selection' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
