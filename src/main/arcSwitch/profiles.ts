@@ -172,6 +172,11 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   const muted = new Set(
     [prefs, secure].flatMap((data) => list(dict(data.message_center).disabled_extension_ids)),
   )
+  // Chromium records both an extension's on-click / specific-sites mode
+  // and a separate Profile-wide exclusion list. Remember only that a
+  // restriction exists. Never copy site lists or runtime grants.
+  const inputs = [prefs, secure].map((data) => dict(data.extensions))
+  const restricted = inputs.some((data) => list(dict(data.user_permissions).restricted_sites).length > 0)
   const result: SwitchExtension[] = []
   for (const [id, value] of Object.entries(settings)) {
     const row = dict(value)
@@ -185,6 +190,8 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     if ((!row.path && !manifest.name) || manifest.theme) continue
     const version = label(manifest.version, 40)
     const name = extLabel(files, directory, id, label(manifest.name), manifest, version)
+    const limitedSites =
+      restricted || inputs.some((data) => dict(dict(data.settings)[id]).withholding_permissions === true)
     const enabled =
       row.state !== 0 &&
       row.state !== 2 &&
@@ -208,6 +215,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
       ...(muted.has(id) && { notificationsOff: true }),
+      ...(limitedSites && { limitedSites }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.
       ...(searchOverride(manifest) && { offeredSearch: true }),

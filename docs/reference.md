@@ -3254,3 +3254,11 @@ The [Settings test](../tests/e2e/settings.spec.ts) switches between both treatme
 ### 0.67.0 · Printing from the page and the menu
 
 In a [Mac test of both entry points](https://github.com/AndyTechCoder/arc/actions/runs/52336001657), a local page called `window.print()` from a button. A second run chose Print in the application menu. Both opened a 531 × 492 pt system panel with 531 × 464 pt of content on a 1920 pt wide screen. The browser window stayed 980 × 700 pt. Each panel took focus, accepted Escape and returned focus to the browser. The page received one beforeprint and one afterprint event. This tested the Mac dialog on a machine without a configured printer. No page was printed.
+
+### 0.68.0 · Extension site access after switching
+
+Chromium’s [extension preferences](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.159/extensions/browser/extension_prefs.cc) store `withholding_permissions` per extension. Its [permissions manager](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.159/extensions/browser/permissions_manager.cc) also reads a Profile-wide `restricted_sites` list under [extensions.user_permissions](https://chromium.googlesource.com/chromium/src/+/refs/tags/156.0.8078.159/extensions/browser/pref_types.cc). Switch checks both Preferences files. An active extension can have limited access. A list of permitted sites by itself does not indicate a restriction.
+
+[Electron’s extension loader](https://www.electronjs.org/docs/latest/api/extensions) cannot apply those Chromium site limits. Affected packages added from the receipt therefore stay disabled from the outset. The first enable prompt names the Profile, package, version and requested permissions, including hosts supplied only by content scripts. It defaults to Keep Off. The separate store installer also checks the destination Profile’s warning list and identifies the change before allowing installation. Only IDs are needed for that check.
+
+The [switch fixture](../tests/e2e/arcSwitch.spec.ts) uses a local signed package, checks worker events across a restart and exercises both Keep Off and Turn On. The [store fixture](../tests/e2e/sheets.spec.ts) checks that the notice and action remain visible with a second warning and 50 permission rows in a 582 × 460 pt window.

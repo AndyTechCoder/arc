@@ -180,6 +180,7 @@ export interface StoreUpdateStatus {
 }
 export interface ExtensionInfo {
   pendingInstall?: boolean
+  limitedSites?: boolean
   searchOverride?: { name: string; template: string }
   nativeMessaging?: boolean
   keyword?: string
@@ -340,6 +341,7 @@ export type SheetRequest =
   | {
       id: string
       kind: 'install'
+      limitedSites?: boolean
       name: string
       icon?: string
       access: string[]

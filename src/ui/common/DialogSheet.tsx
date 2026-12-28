@@ -455,12 +455,25 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
             ? 'Relaunch Arc?'
             : 'Quit Arc?'
       }
-      action={extension ? 'Add Extension' : relaunch ? 'Relaunch' : 'Quit'}
+      action={
+        extension
+          ? extension.limitedSites
+            ? 'Add and Turn On'
+            : 'Add Extension'
+          : relaunch
+            ? 'Relaunch'
+            : 'Quit'
+      }
       disabled={!armed}
       onCancel={() => answer('cancel')}
       onConfirm={(suppress) => answer(suppress ? 'suppress' : 'accept')}
       extension={extension}
     >
+      {extension?.limitedSites && (
+        <p className="sheet-site-warning">
+          Adding this extension gives it the requested access without Arc’s site limits.
+        </p>
+      )}
       {extension?.nativeMessaging && <p>{nativeMessagingNotice}</p>}
       {extension &&
         (extension.access.length ? (
@@ -475,7 +488,8 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
             </ul>
           </section>
         ) : (
-          !extension.nativeMessaging && <p>This extension requires no special permissions.</p>
+          !extension.nativeMessaging &&
+          !extension.limitedSites && <p>This extension requires no special permissions.</p>
         ))}
     </DialogSheet>
   )

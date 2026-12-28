@@ -1,6 +1,10 @@
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
-import { permissionRequest, requestsNativeMessaging } from '../shared/extensionCompatibility'
-import { shortcutAccess } from './extensionAccess'
+import {
+  limitedSitesNotice,
+  permissionRequest,
+  requestsNativeMessaging,
+} from '../shared/extensionCompatibility'
+import { extensionLabel, manifestAccess, shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
 import { bindExtensionNotifications } from './extensionNotifications'
@@ -194,10 +198,12 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       const name = clean(localizedName || manifest.name)
       if (!name || name.length > 256 || [...access].some((p) => typeof p !== 'string' || !clean(p)))
         return { action: 'deny' }
+      const limited = library.get<string[]>('extension-site-limits-' + profileId, [])
       const choice = await askSheet(
         owner,
         {
           kind: 'install',
+          limitedSites: Array.isArray(limited) && limited.includes(id),
           id: uid(),
           name,
           guestId: guest.id,
@@ -291,6 +297,55 @@ export function disabledExtensions(ctx: WindowContext, profileId: string) {
     )
 }
 
+// A fresh managed package is staged disabled if Arc withheld site
+// permissions. Only approve the exact copy in the original Profile.
+// This note survives a restart and does not depend on retaining a receipt.
+const reviewingSites = new WeakSet<Session>()
+export async function reviewExtensionSites(
+  ctx: WindowContext,
+  profileId: string,
+  ses: Session,
+  inactive: ExtensionInfo,
+) {
+  const { id, path, version } = inactive
+  const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+  const current = () => {
+    if (
+      ctx.window.isDestroyed() ||
+      !ctx.window.isFocused() ||
+      ses.extensions.getExtension(id) ||
+      !ctx.store.data.profiles.some((p) => p.id === profileId && p.name === profile?.name)
+    )
+      return false
+    const saved = disabledExtensions(ctx, profileId).find((e) => e.id === id)
+    return (
+      !!saved?.limitedSites && saved.pendingInstall && saved.path === path && saved.version === version
+    )
+  }
+  if (!profile || !current() || !storeExtension(ses, path) || reviewingSites.has(ses)) return false
+  const access = permissionRequest(inactive.permissions, inactive.hosts)
+  if (access === undefined) throw Error('Review this extension in Manage Extensions.')
+  reviewingSites.add(ses)
+  try {
+    const { response } = await askApplication(ctx.window, {
+      type: 'warning',
+      message: 'Turn on “' + extensionLabel(inactive.name) + '” without Arc’s site limits?',
+      detail: [
+        'Profile · ' + extensionLabel(profile.name),
+        'Chrome Web Store · ' + id + ' · ' + extensionLabel(version),
+        limitedSitesNotice,
+        access || 'No additional site or API access declared.',
+      ].join('\n\n'),
+      buttons: ['Keep Off', 'Turn On'],
+      cancelId: 0,
+      defaultId: 0,
+    })
+    return response === 1 && current()
+  } finally {
+    reviewingSites.delete(ses)
+  }
+}
+
 export async function enableExtension(ses: Session, inactive: ExtensionInfo) {
   const api = ses.extensions
   const { path, id } = inactive
@@ -298,12 +353,22 @@ export async function enableExtension(ses: Session, inactive: ExtensionInfo) {
   // Every store package carries its identity in the manifest. Check this
   // before letting a replacement package start its background worker.
   const raw = await readFile(join(path, 'manifest.json'), 'utf8')
-  let key
+  let manifest
   try {
-    key = JSON.parse(raw.replace(/^\uFEFF/, ''))?.key
+    manifest = JSON.parse(raw.replace(/^\uFEFF/, ''))
   } catch {
     // Unpacked developer folders can contain comments in their manifests.
   }
+  if (inactive.limitedSites) {
+    if (!manifest || manifest.version !== inactive.version) throw changed
+    const { permissions, hosts } = manifestAccess(manifest)
+    if (
+      JSON.stringify(permissions) !== JSON.stringify(inactive.permissions) ||
+      JSON.stringify(hosts) !== JSON.stringify(inactive.hosts)
+    )
+      throw changed
+  }
+  const key = manifest?.key
   if (typeof key === 'string') {
     const computed = createHash('sha256')
       .update(key, 'base64')

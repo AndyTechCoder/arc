@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 
@@ -322,6 +324,39 @@ test('a local store page shows the full permission list, delays Add and drops a 
     card.getByText('Arc Rebuilt doesn’t support native messaging', { exact: false }),
   ).toBeInViewport({ ratio: 1 })
   await d.snap(info.outputPath('install-short.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await expect.poll(() => d.guest('window.result')).toBe('user_cancelled')
+
+  // An ID from a completed Switch can also be installed straight from
+  // the store. Its site-access warning must fit beside the other notices.
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  try {
+    db.prepare('INSERT OR REPLACE INTO prefs VALUES(?,?)').run(
+      'extension-site-limits-' + profileId,
+      JSON.stringify(['a'.repeat(32)]),
+    )
+  } finally {
+    db.close()
+  }
+  await attempt(true)
+  const enable = card.getByRole('button', { name: 'Add and Turn On' })
+  await expect(enable).toBeEnabled()
+  await expect(card.getByText('without Arc’s site limits', { exact: false })).toBeInViewport({
+    ratio: 1,
+  })
+  await expect(
+    card.getByText('Arc Rebuilt doesn’t support native messaging', { exact: false }),
+  ).toBeInViewport({ ratio: 1 })
+  await expect(access).toHaveCount(50)
+  await expect(enable).toBeInViewport({ ratio: 1 })
+  const pad = await enable.evaluate(
+    (button) =>
+      button.getBoundingClientRect().right - button.querySelector('kbd')!.getBoundingClientRect().right,
+  )
+  expect(pad).toBeGreaterThanOrEqual(11)
+  await expect.poll(() => card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  await d.snap(info.outputPath('install-limited.png'))
   await d.guest("location.href='/detail/left';true")
   await expect(card).toHaveCount(0)
   await expect.poll(() => d.guest('location.pathname')).toBe('/detail/left')

@@ -225,6 +225,7 @@ export interface SwitchExtension {
   store: boolean
   openPanel?: boolean
   notificationsOff?: boolean
+  limitedSites?: boolean
   offeredSearch?: boolean
   nativeMessaging?: boolean
 }

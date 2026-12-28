@@ -1560,6 +1560,130 @@ test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Sp
   expect(data.items[trails.pinned[0]]).toMatchObject({ kind: 'folder', name: 'Favorites' })
   expect(data.archive.some((r) => r.from.spaceId === trails.id)).toBe(true)
 })
+test('Switch keeps an enabled extension with limited site access off until a separate review', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const id = publisherID(pair.publicKey.export({ type: 'spki', format: 'der' }))
+  const manifest = {
+    manifest_version: 3,
+    name: 'Site reader',
+    version: '2.0',
+    permissions: ['storage'],
+    content_scripts: [{ matches: ['https://*.example.com/*'], js: ['read.js'] }],
+    background: { service_worker: 'worker.js' },
+  }
+  const bytes = signedExtension(
+    zipSync({
+      'manifest.json': strToU8(JSON.stringify(manifest)),
+      'worker.js': reportWorker,
+      'read.js': strToU8("document.body.dataset.loaded='yes'"),
+    }),
+    pair.privateKey,
+  )
+  const folder = join(root, 'User Data', 'Profile 2')
+  await writeFile(
+    join(folder, 'Secure Preferences'),
+    JSON.stringify({
+      extensions: {
+        settings: {
+          [id]: {
+            location: 1,
+            from_webstore: true,
+            state: 1,
+            withholding_permissions: true,
+            runtime_granted_permissions: { explicit_host: ['https://private.example.com/*'] },
+            manifest: { ...manifest, version: '1.0' },
+          },
+        },
+      },
+    }),
+  )
+  type Runtime = typeof globalThis & { accessDialogs: string[]; loadedExtensions: string[] }
+  const observe = () =>
+    d.app.evaluate(({ dialog, app }, body) => {
+      const state = globalThis as Runtime
+      state.accessDialogs = []
+      state.loadedExtensions = []
+      const listen = (ses: Electron.Session) =>
+        ses.extensions.on('extension-loaded', (_, ext) => state.loadedExtensions.push(ext.id))
+      app.on('session-created', listen)
+      const original = globalThis.fetch
+      globalThis.fetch = async (input, init) =>
+        new URL(String(input)).hostname === 'clients2.google.com'
+          ? new Response(Buffer.from(body, 'base64'))
+          : original(input, init)
+      dialog.showMessageBox = async (...args: unknown[]) => {
+        const o = args.at(-1) as Electron.MessageBoxOptions
+        state.accessDialogs.push([o.message, o.detail, o.buttons?.join(' ')].join(' '))
+        // Accept adding a disabled copy, cancel the first enable, then approve.
+        return {
+          response: o.buttons?.includes('Add and Keep Off') || state.accessDialogs.length > 1 ? 1 : 0,
+          checkboxChecked: false,
+        }
+      }
+    }, bytes.toString('base64'))
+  const prompts = () => d.app.evaluate(() => (globalThis as Runtime).accessDialogs)
+  await observe()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  await report.locator('summary').filter({ hasText: 'Extensions (1)' }).click()
+  await expect(report).toContainText('Limited site access in Arc')
+  await expect(report).not.toContainText('Was disabled')
+  await expect(report).not.toContainText('private.example.com')
+  const profileId = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!.id
+  await button(d, 'Review…').click()
+  await expect(report.getByLabel('Installed and off')).toBeVisible()
+  expect((await prompts())[0]).toContain('Add and Keep Off')
+  expect((await prompts())[0]).toContain('https://*.example.com/*')
+  expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
+  await button(d, 'Done').click()
+  await d.restart()
+  await observe()
+  await focusNativeWindow(d, d.page)
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    const row = db
+      .prepare('SELECT value FROM prefs WHERE key=?')
+      .get('extension-site-limits-' + profileId)
+    expect(row?.value).toBe(JSON.stringify([id]))
+  } finally {
+    db.close()
+  }
+  const workers = await watchWorkers(d, profileId)
+  const manage = (op: 'enable' | 'list') =>
+    d.page.evaluate((args) => window.arc.request('extensions', args), {
+      op,
+      profileId,
+      id,
+      manager: true,
+    })
+  const disabled = { id, disabled: true, limitedSites: true, hosts: ['https://*.example.com/*'] }
+  expect(await manage('list')).toMatchObject([disabled])
+  expect(await manage('enable')).toMatchObject([disabled])
+  expect(await workers()).toEqual([])
+  const [detail] = await prompts()
+  expect(detail).toContain('Studio')
+  expect(detail).toContain('https://*.example.com/*')
+  expect(detail).not.toContain('private.example.com')
+  expect(detail).toContain('Keep Off')
+  expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
+  const [on] = await manage('enable')
+  expect(on.id).toBe(id)
+  expect(on.disabled).toBeFalsy()
+  expect(on.limitedSites).toBeUndefined()
+  await expect.poll(workers).toEqual([id + ' install'])
+  expect(await prompts()).toHaveLength(2)
+})
+
 test('Review in order stops at Cancel and installs a previously disabled extension without starting it', async ({
   desktop: d,
 }, info) => {

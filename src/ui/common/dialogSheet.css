@@ -323,6 +323,10 @@
 .dialog-sheet.install .sheet-submit {
   width: 146px;
 }
+.dialog-sheet.install:has(.sheet-site-warning) .sheet-submit {
+  width: max-content;
+  min-width: 146px;
+}
 .dialog-sheet.delete .sheet-submit {
   --sheet-primary: #e2492c;
   --sheet-primary-lip: #b03d2a;

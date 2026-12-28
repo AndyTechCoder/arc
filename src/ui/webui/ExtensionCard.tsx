@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
-import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
+import {
+  limitedSitesNotice,
+  nativeMessagingNotice,
+  permissionLabel,
+} from '../../shared/extensionCompatibility'
 import { searchOrigin } from '../../shared/urls'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { Profile } from '../../shared/types'
@@ -248,6 +252,7 @@ export function ExtensionDetails(props: ExtensionControls) {
         <span>{item.disabled ? 'Off' : 'On'}</span>
         <Enable {...props} />
       </div>
+      {item.limitedSites && <Info label="Site limits in Arc">{limitedSitesNotice}</Info>}
       {item.description && (
         <Info label="Description">
           <p dir="auto">{item.description}</p>
