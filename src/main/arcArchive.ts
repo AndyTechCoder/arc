@@ -12,9 +12,8 @@ import {
   type Dict,
 } from '../shared/arcFormat'
 import { arcCollection } from '../shared/arcCollection'
-import { windowSidebar } from '../shared/arcContainers'
+import { archiveRecords, sourceID } from './arcArchiveRecords'
 import { collectionLink } from '../shared/sharing'
-import { originalSpace } from '../shared/arcRoutes'
 import { sourceURL, webURL } from '../shared/urls'
 import {
   switchDocument,
@@ -71,31 +70,6 @@ function label(value: unknown) {
     .replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
     .trim()
     .slice(0, 512)
-}
-
-function location(raw: unknown) {
-  const source = dict(raw)
-  const space = unwrap(source.space)
-  const id = string(unwrap(dict(space).id ?? dict(space).spaceID ?? space))
-  const original = originalSpace(id)
-  if (original) return { key: original, original, name: 'Space ' + original.slice(0, 8) }
-  if (/^[\w-]{1,64}$/.test(id)) return { key: 'other:' + id, name: id }
-  if (raw === 'littleArc' || Object.hasOwn(source, 'littleArc'))
-    return { key: 'littleArc', name: 'Little Arc', little: true }
-  if (raw === 'standaloneSidebar' || Object.hasOwn(source, 'standaloneSidebar'))
-    return { key: 'standaloneSidebar', name: 'Blank Window' }
-  return { key: 'unknown', name: 'Other tabs' }
-}
-
-function sourceID(value: unknown) {
-  const id = string(unwrap(value))
-  return /^[\w-]{1,128}$/.test(id) ? id : ''
-}
-
-function destination(entry: Dict) {
-  if (entry.source != null) return location(entry.source)
-  const legacy = entry.spaceID_legacy ?? entry.spaceID
-  return location(legacy ? { space: legacy } : undefined)
 }
 
 type LinkedItem = {
@@ -201,15 +175,13 @@ export function archiveIcons(row: ImportedRow) {
 // Original IDs can connect folder children, split panes and approved icons during
 // the read. The plan retains no item IDs, sessions or executable fields.
 export function readArchivedTabs(
-  body: string,
+  body: string | Dict,
   now = Date.now(),
   findIcon?: TabIconReader,
   guided = false,
 ): ArchivePlan {
-  const root = dict(JSON.parse(body.trim()))
-  const rows = list(root.items)
-  if (!rows.length || rows.length > 120_000)
-    throw Error('Choose an Arc archive with up to 120,000 entries.')
+  const root = typeof body === 'string' ? dict(JSON.parse(body.trim())) : body
+  const { rows, link, skipped: omitted } = archiveRecords(root)
   const groups = new Map<string, Source>()
   function groupFor(key: string, info: Omit<Source, 'rows'>) {
     const known = groups.get(key)
@@ -219,18 +191,11 @@ export function readArchivedTabs(
     groups.set(key, group)
     return group
   }
-  // A normal archive of independent tabs needs no cross-reference table.
-  const link = rows.some((raw) => {
-    const data = dict(dict(unwrap(dict(raw).sidebarItem)).data)
-    return !!(data.splitView || data.list)
-  })
   const links = new Map<string, LinkedItem | null>()
   const splits: Split[] = []
   const folders: FolderLink[] = []
-  let skipped = 0
-  for (const raw of rows) {
-    const entry = dict(raw)
-    const item = dict(unwrap(entry.sidebarItem))
+  let skipped = omitted
+  for (const { entry, item, source } of rows) {
     const data = dict(item.data)
     const id = link ? sourceID(item.id) : ''
     const linked: LinkedItem | undefined = id ? { source: '' } : undefined
@@ -249,7 +214,7 @@ export function readArchivedTabs(
       skipped++
       continue
     }
-    const { key, ...info } = destination(entry)
+    const { key, ...info } = source
     if (linked) {
       linked.source = key
       const parent = item.parentID ?? item.parentId
@@ -268,13 +233,7 @@ export function readArchivedTabs(
     if (Object.hasOwn(data, 'sharedObject') || Object.hasOwn(data, 'welcomeToArc')) {
       // Only a guided switch can introduce local pages. A mixed
       // sidebar enum is never a fallback web tab.
-      if (
-        !guided ||
-        Object.keys(data).length !== 1 ||
-        windowSidebar(item) ||
-        windowSidebar(entry) ||
-        windowContext(entry.source)
-      ) {
+      if (!guided || Object.keys(data).length !== 1 || windowContext(entry.source)) {
         skipped++
         continue
       }

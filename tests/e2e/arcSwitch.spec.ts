@@ -4782,6 +4782,21 @@ test('Switch follows the recorded Profile in a damaged sidebar before and after 
   items.project.parentID = { _0: { rawValue: 'board' } }
   items.pin.childrenIds.unshift('project')
   items.project.data.tab.savedURL = d.url + 'one'
+  const path = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(await readFile(path, 'utf8'))
+  const hidden = {
+    ...archive.items[0],
+    sidebarItem: {
+      id: 'masked',
+      data: { tab: { _0: { isPrivate: true, savedURL: 'https://private-archive.invalid/' } } },
+    },
+  }
+  const entries = [hidden, ...archive.items].flatMap((record, i) => {
+    const id = { rawValue: 'arc-' + i }
+    return [id, { ...record, sidebarItem: { ...record.sidebarItem, id } }]
+  })
+  const before = JSON.stringify({ items: entries })
+  await writeFile(path, before)
   const source = JSON.stringify(raw)
   await writeFile(file, source)
   await folderPicker(d, root)
@@ -4790,6 +4805,8 @@ test('Switch follows the recorded Profile in a damaged sidebar before and after 
   const notes = modal(d).locator('summary').filter({ hasText: 'Review before switching' })
   await notes.click()
   await expect(modal(d).getByText(/conflicting locations/)).toBeVisible()
+  await expect(modal(d).getByText(/1 archive entry could not be transferred/)).toBeVisible()
+  await expect(modal(d)).not.toContainText('private-archive.invalid')
   await expect(modal(d)).not.toContainText('private-favorite.invalid')
   await button(d, 'Continue').click()
   await button(d, 'Start Switch').click()
@@ -4798,6 +4815,9 @@ test('Switch follows the recorded Profile in a damaged sidebar before and after 
   const verify = async () => {
     const data = await d.snapshot()
     expect(JSON.stringify(data.items)).not.toContain('private-favorite.invalid')
+    expect(data.archive).toHaveLength(2)
+    expect(JSON.stringify(data)).not.toContain('private-archive.invalid')
+    expect(await readFile(path, 'utf8')).toBe(before)
     const project = Object.values(data.items).filter(
       (t) => t.kind === 'tab' && t.name === 'Campaign brief',
     )

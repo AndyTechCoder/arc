@@ -566,3 +566,120 @@ test('Switch restores the archived guide as a local page only for known tab type
   assert.equal(tabItem.pages[0].title, 'Getting Started')
   assert.throws(() => read(guide))
 })
+
+test('Private archive records never enter a preview or request a favicon', () => {
+  const hidden = tab('https://private.example/closed', 802000000)
+  const item = hidden.sidebarItem
+  const masked = [
+    { ...hidden, isPrivate: true },
+    { ...hidden, source: { incognito: {} } },
+    { ...hidden, source: { space: { id }, private: {} } },
+    { ...hidden, source: { space: { _0: id, isIncognito: true } } },
+    { ...hidden, sidebarItem: { ...item, isIncognito: true } },
+    { ...hidden, sidebarItem: { _0: item, isPrivate: true } },
+    {
+      ...hidden,
+      sidebarItem: { ...item, data: { tab: { _0: { ...item.data.tab, isPrivate: true } } } },
+    },
+    { ...hidden, sidebarItem: { ...item, data: { tab: { _0: item.data.tab, isIncognito: true } } } },
+    { ...hidden, sidebarContext: { _0: { incognito: {} } } },
+  ]
+  const visible = { ...left, sidebarItem: { ...left.sidebarItem, parentID: undefined } }
+  for (const guided of [false, true]) {
+    const icons: string[] = []
+    const find = (_tab: unknown, _archiveID: string, id: string) => {
+      icons.push(id)
+      return undefined
+    }
+    const plan = readArchivedTabs(JSON.stringify({ items: [visible, ...masked] }), later, find, guided)
+    assert.equal(plan.skipped, masked.length)
+    assert.deepEqual(icons, ['first-pane'])
+    assert.equal(plan.sources.length, 1)
+    assert.equal(plan.sources[0].rows.length, 1)
+    assert.ok(!JSON.stringify(plan).includes('private.example'))
+    assert.throws(() =>
+      readArchivedTabs(JSON.stringify({ isPrivate: true, items: [visible] }), later, find, guided),
+    )
+    assert.deepEqual(icons, ['first-pane'])
+  }
+})
+
+test('A private group protects nested archived panes in either order', () => {
+  const privateGroup = { ...folderRow('nested', ['pair']), isPrivate: true }
+  const group = { ...split, sidebarItem: { ...split.sidebarItem, parentID: 'nested' } }
+  const hidden = [privateGroup, group, left, right]
+  for (const records of [hidden, [...hidden].reverse()]) {
+    const plan = read(...records, tab(url, 4))
+    assert.equal(plan.skipped, 4)
+    assert.equal(plan.sources[0].rows.length, 1)
+    assert.ok(!JSON.stringify(plan).includes('orchard.example'))
+  }
+})
+
+test('Ordered archive IDs reconnect their Space, folder and split geometry without counting keys as tabs', () => {
+  const wrap = (rawValue: string) => ({ _0: { rawValue } })
+  const folder = folderRow('nested', ['pair'])
+  const rows = [folder, split, left, right].map((row) => {
+    const item = row.sidebarItem
+    const children = 'childrenIds' in item ? item.childrenIds.map(wrap) : undefined
+    return {
+      ...row,
+      source: { space: wrap(id) },
+      sidebarItem: {
+        ...item,
+        id: wrap(item.id),
+        childrenIds: children,
+        ...('parentID' in item && { parentID: wrap(item.parentID) }),
+      },
+    }
+  })
+  const entries = rows.flatMap((row) => [row.sidebarItem.id, row])
+  const miskeyed = { ...tab(url, 4), sidebarItem: { ...left.sidebarItem, id: 'unrelated' } }
+  for (const items of [
+    entries,
+    [...entries, wrap('mismatch'), miskeyed],
+    Object.fromEntries(rows.map((row) => [row.sidebarItem.id._0.rawValue, row])),
+  ]) {
+    const plan = readArchivedTabs(JSON.stringify({ items }), later)
+    assert.equal(plan.skipped, Array.isArray(items) && items.length > 8 ? 1 : 0)
+    assert.deepEqual(
+      plan.sources.map((s) => s.original),
+      [id.toLowerCase()],
+    )
+    assert.equal(plan.sources[0].rows.length, 2)
+    const page = plan.sources[0].rows.find((r) => r.split)
+    assert.equal(page?.split?.focused, 1)
+    assert.equal(page?.split?.vertical, true)
+    assert.deepEqual(page?.split?.weights, [0.25, 0.75])
+    assert.equal(page?.parent?.index, 0)
+    assert.equal(page?.split?.panes.length, 2)
+  }
+})
+
+test('Damaged paired keys reject their own payload and private IDs never serve as icon keys', () => {
+  const clean = tab(url, 4)
+  const hidden = tab('https://private.example/', 3)
+  const invalid = tab('https://bad.example/', 5)
+  const icons: string[][] = []
+  const plan = readArchivedTabs(
+    JSON.stringify({
+      items: [
+        { rawValue: 'old-id', isPrivate: true },
+        invalid,
+        { ...hidden, isPrivate: true },
+        { ...clean, id: 'old-id' },
+      ],
+    }),
+    later,
+    (_tab, ...names) => {
+      icons.push(names)
+      return undefined
+    },
+  )
+  assert.equal(plan.skipped, 2)
+  assert.deepEqual(icons, [['', '']])
+  assert.equal(plan.sources[0].rows.length, 1)
+  const restored = plan.sources[0].rows[0]
+  assert.ok(!('folder' in restored))
+  assert.equal(restored.url, url)
+})

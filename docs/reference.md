@@ -3337,3 +3337,11 @@ The [Arc icon measurements](https://github.com/crabrowser/cra/blob/main/docs/arc
 Chromium [tracks counts by document](https://github.com/chromium/chromium/blob/156.0.8078.159/extensions/browser/api/declarative_net_request/action_tracker.cc#L153-L187). A main-frame action follows the pending navigation when it commits. Allow rules contribute nothing. A single rule that adds two response policies counts once. The browser [masks reads without feedback permission or an activeTab grant](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/extension_action/extension_action_api.cc#L442-L462), even at zero. Explicit text for that tab takes priority.
 
 The [extension checks](../tests/e2e/extensionCompatibility.spec.ts) run a local package against a test site. They exercise service worker adjustments, redirects, header changes, history updates, two origins, two Profiles and a restart.
+
+### 0.69.0 · Archived folders and split panes
+
+The [Archive observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#archive-storablearchiveitemsjson) and Arc 1.178.2’s `ArchiveDataStoreClient.ArchivedItemSource` describe four cases. A record can belong to a Space, Little Arc, a Blank Window or an unknown source. A private or mixed tag is never a fifth destination.
+
+The Mac build describes the collection as an ordered dictionary keyed by sidebar item ID. The [reader](../src/main/arcArchiveRecords.ts) accepts plain records, keyed records and alternating ID and payload pairs. It checks the source, both layers of the tab and the folder tree before looking up local icons. The [tests](../tests/unit/arcArchive.test.ts) exercise a reversed private tree, a stale ID and a wrapped two-pane split. The [desktop tests](../tests/e2e/arcSwitch.spec.ts) check the review message, both original files and the saved Archive after restart.
+
+Run `npm run test:switch -- limits --review --keyed` to exercise 120,000 ordered records, including 12,000 folders, while changing between the current sidebar and a dated copy.

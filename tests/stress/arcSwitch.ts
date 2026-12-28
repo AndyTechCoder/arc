@@ -88,7 +88,8 @@ async function main() {
     }
     writeFileSync(path, JSON.stringify(sidebar))
     const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
-    const lists = process.argv.includes('--folders')
+    const keyed = process.argv.includes('--keyed')
+    const lists = keyed || process.argv.includes('--folders')
     const review = process.argv.includes('--review')
     const cancel = process.argv.includes('--cancel')
     if (review) writeFileSync(join(root, older), JSON.stringify(sidebar))
@@ -109,8 +110,9 @@ async function main() {
                   childrenIds: Array.from({ length: 9 }, (_, j) => 'archived-' + (i + j + 1)),
                   data: { list: {} },
                 }
-          return { ...entry, sidebarItem }
-        }),
+          const row = { ...entry, sidebarItem }
+          return keyed ? [{ rawValue: id }, row] : row
+        }).flat(),
       }),
     )
     const hash = () =>

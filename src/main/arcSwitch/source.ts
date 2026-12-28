@@ -309,11 +309,20 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const raw =
       files.text(['StorableArchiveItems.json'], 96 * MB) ?? files.text(['StorableArchive.json'], 96 * MB)
     if (!raw) return
-    const items = dict(JSON.parse(raw)).items
+    // Parse a large ordered archive only once. Even an empty Archive
+    // file can be present in an otherwise complete Arc workspace.
+    const archiveFile = dict(JSON.parse(raw))
+    const { items } = archiveFile
     if (Array.isArray(items) && !items.length) return
-    return readArchivedTabs(raw, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'), true)
+    if (items === dict(items) && !Object.keys(items).length) return
+    return readArchivedTabs(archiveFile, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'), true)
   })
-  if (archive?.skipped) files.problem(archive.skipped + ' archive entries could not be transferred.')
+  if (archive?.skipped)
+    files.problem(
+      archive.skipped === 1
+        ? '1 archive entry could not be transferred.'
+        : archive.skipped + ' archive entries could not be transferred.',
+    )
   const routes = files.optional('Air Traffic Control', () => {
     const raw = files.text(['StorableLinkRouting.json'])
     return raw === undefined ? undefined : readArcRoutes(dict(JSON.parse(raw)))
