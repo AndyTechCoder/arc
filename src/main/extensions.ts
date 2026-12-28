@@ -1,4 +1,4 @@
-import { requestsNativeMessaging } from '../shared/extensionCompatibility'
+import { permissionRequest, requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
 import { resources } from './extensionResources'
@@ -92,12 +92,9 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
     requestPermissions: async (ext, { permissions, origins }) => {
       const c = owner()
-      return c
-        ? ask(
-            c.window,
-            'Allow additional access for “' + ext.name + '”?',
-            [...(permissions ?? []), ...(origins ?? [])].join('\n').slice(0, 1400),
-          )
+      const detail = permissionRequest(permissions, origins)
+      return c && detail
+        ? ask(c.window, 'Allow additional access for “' + ext.name + '”?', detail)
         : false
     },
   })

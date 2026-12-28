@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { permissionRequest } from '../../src/shared/extensionCompatibility'
 import { disabledEntry, disabledListing } from '../../src/main/extensionListing'
 import assert from 'node:assert/strict'
 import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
@@ -230,4 +231,24 @@ test('old disabled items omit unknown hosts and never return filesystem paths or
     JSON.stringify([info, legacy]),
     /private|unsafe|siteRuleCount|historyAccess|shortcut/,
   )
+})
+
+test('native extension capabilities have the same explanation when updating or asking at runtime', () => {
+  for (const [permission, description] of [
+    ['offscreen', 'Run a hidden extension page in the background'],
+    ['power', 'Keep your computer or display awake'],
+    ['system.display', 'See connected displays and their arrangement'],
+    ['system.cpu', 'Read processor details and usage'],
+    ['system.memory', 'Read installed and available memory'],
+    ['system.storage', 'See attached storage devices and their capacity'],
+  ]) {
+    const text = permission + ' · ' + description
+    assert.deepEqual(additionalAccess({}, { permissions: [permission] }), ['Permission · ' + text])
+    assert.equal(permissionRequest([permission], [site]), text + '\n' + site)
+  }
+  const hosts = Array.from({ length: 80 }, (_, i) => 'https://domain-' + i + '.example/*')
+  assert.equal(permissionRequest([], hosts), hosts.join('\n'))
+  assert.equal(permissionRequest(['power'], [...hosts, ...hosts]), undefined)
+  assert.equal(permissionRequest(['power'], [site + '\n' + another]), undefined)
+  assert.equal(permissionRequest(['power'], ['https://abc\u202e.example/*']), undefined)
 })

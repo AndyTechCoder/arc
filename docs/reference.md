@@ -2780,3 +2780,9 @@ The [native palette](../src/shared/boostPanel.ts) now leaves room for the tool c
 [Arc's swipe in the 1086 × 1324 recording](https://github.com/crabrowser/cra/issues/2363) starts with a tall card spanning x = 345…1002 and y = 42…1312. At 93.58 s, reversing the swipe puts its left edge near 310. At 94.29 s it reaches 428. The top moves with half the change in height. The controls remain on their own path behind the page.
 
 I measured the horizontal edges in the clear lower band of the card. From frames 3649–3757 with Arc active in the menu bar, 84 frames moved the center by more than 3 pt. For each frame I estimated the scale from the width. [Using 10 pt of center travel per percent of scale](../src/shared/peekSwipe.ts) in narrow windows as well as wide ones reduced the mean absolute position error from 9.93 to 0.54 pt. This measures the relation between size and position. The physical trackpad distance and release threshold are still estimates. [The browser test](../tests/e2e/peek.spec.ts) measures the moving center in both directions and checks that the page keeps its viewport.
+
+### 0.58.0 · Offscreen extension documents
+
+[Chrome's offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen) provides a hidden document to a Manifest V3 worker. [The test](../tests/e2e/extensionOffscreen.spec.ts) loads a packaged HTML file, asks its parser to read a local title, checks the worker’s context list, then disables and re-enables the extension. Electron 45.8.2 supplies the document itself. A separate extension with only the tabs permission has no such API.
+
+[Permission explanations](../src/shared/extensionCompatibility.ts) cover these documents, wake requests and system information. Installation, Switch, Details and updates use the same labels. Runtime requests now also use the labels and include the last site or fail closed. Previously the runtime sheet truncated the list at 1,400 characters.
