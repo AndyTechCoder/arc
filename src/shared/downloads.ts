@@ -1,6 +1,7 @@
 import type { Download } from './types'
 import { hostOf } from './urls'
 import { imageFormats } from './libraryMedia'
+import { spring } from './spring'
 export interface DownloadFile {
   image?: string
   unavailable?: 'missing' | 'changed'
@@ -24,6 +25,10 @@ export type Point = { x: number; y: number }
 // Lower clicks get a longer upswing. Seven short throws in the
 // 502 × 592 pt recording cross the bin at about 1.19 seconds.
 const longDropTime = Math.sqrt(180 / 2630) + Math.sqrt(1860 / 2630)
+// A low launch fades in well before the apex. The arrow tilts a few
+// degrees past vertical, then comes to rest on the floating button.
+const reveal = spring(0.31, 0.92)
+const turn = spring(2.88, 0.81, -45, 0, 126)
 export const binHold = 30_000
 export const trayPitch = 56
 export const trayWait = 125
@@ -40,9 +45,11 @@ export const trayMask = 170
 // rise so the disc does not spend the flight above the window.
 export function downloadPath(origin: Point, destination: Point, detached = false) {
   const fall = destination.y - origin.y
-  // Interpolate up to the 175 pt drop measured with the sidebar tucked.
+  // Interpolate between the tall window, the floating button and the
+  // short throw into the open Library. Only the last has extra air time.
+  const lower = Math.max(0, Math.min(1, (840 - fall) / (840 - 175)))
   const low = detached ? 0 : Math.max(0, Math.min(1, (175 - fall) / (175 - 18)))
-  const gravity = 2630 - 50 * low
+  const gravity = 2630 - 30 * lower - 20 * low
   const airtime = longDropTime + (1.19 - longDropTime) * low
   const speed = (gravity * airtime) / 2 - fall / airtime
   const rise = Math.max(90, Math.min(origin.y - 24, Math.max(0, speed) ** 2 / (2 * gravity)))
@@ -51,17 +58,27 @@ export function downloadPath(origin: Point, destination: Point, detached = false
   // In the open sidebar, the disc passes through the file and keeps
   // falling at the same velocity until its trailing edge clears the window.
   const end = detached ? contact : apex + Math.sqrt((2 * (rise + fall + 43)) / gravity)
-  const peak = detached ? 44 : 48
+  const stretch = Math.max(0, Math.min(1, (rise - 90) / (310 - 90)))
+  const peak = detached ? 46.5 : 48 - 0.75 * stretch
   function frame(ms: number) {
     const t = Math.max(0, Math.min(end, ms / 1000))
     const ascent = Math.min(1, t / apex)
     const descent = Math.max(0, (t - apex) / (contact - apex))
+    const fade = t >= Math.min(apex, 0.31) ? 1 : Math.min(1, reveal(t * 1000)[0])
+    const opacity = ascent + (fade - ascent) * stretch
+    const straight = -45 * Math.max(0, 1 - (2 * t) / contact)
+    const size = Math.max(8, 32 + (peak - 32) * ascent - (peak - (detached ? 21 : 10)) * descent)
+    // The first frames of a steep throw are taller than they are wide.
+    // Once visible, the two edges grow linearly from half and three
+    // quarters of the peak size. They meet at the top and fall together.
+    const extra = Math.max(0, fade - ascent) * stretch
     return {
       x: origin.x + ((destination.x - origin.x) * t) / contact,
       y: origin.y - rise + (gravity * (t - apex) ** 2) / 2,
-      diameter: Math.max(8, 32 + (peak - 32) * ascent - (peak - (detached ? 21 : 10)) * descent),
-      opacity: ascent,
-      angle: -45 * Math.max(0, 1 - (2 * t) / contact),
+      diameter: size - (32 - peak * 0.5) * extra,
+      height: size + (peak * 0.75 - 32) * extra + 10 * (1 - fade) * stretch,
+      opacity,
+      angle: straight + (turn(t * 1000)[0] - straight) * stretch,
     }
   }
   return { apex: apex * 1000, contact: contact * 1000, duration: end * 1000, frame }
@@ -100,7 +117,12 @@ export function flightGeometry(source: Point, width: number, height: number, hid
     const index = Math.min(rebound.length - 2, Math.floor(position))
     const offset = (axis: number) =>
       rebound[index][axis] + (rebound[index + 1][axis] - rebound[index][axis]) * (position - index)
-    return { ...arrival, x: target.x + offset(0), y: target.y + offset(1) }
+    return {
+      ...arrival,
+      x: target.x + offset(0),
+      y: target.y + offset(1),
+      angle: arrival.angle * (1 - position / (rebound.length - 1)),
+    }
   }
   return { ...path, frame, start, end, duration: path.duration + (rebound.length - 1) / 0.03 }
 }

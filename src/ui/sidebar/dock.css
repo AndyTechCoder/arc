@@ -133,12 +133,11 @@
   left: -24px;
   width: 48px;
   height: 48px;
-  background: #04072a;
-  border: 2.5px solid #efefff;
+  background: radial-gradient(circle, #04072a 20.25px, #efefff 20.75px);
   border-radius: 50%;
   box-shadow:
-    0 0 14px 4px #666eff5c,
-    0 1px 5px #0003;
+    0 0 0 1px rgb(4 7 42 / 0.21),
+    0 6px 16px 3px rgb(82 114 255 / 0.115);
   display: grid;
   place-items: center;
   will-change: transform, opacity;
@@ -146,10 +145,10 @@
 .download-flight::after,
 .landed-arrow::after {
   content: '';
-  width: 23px;
-  height: 25px;
-  background: white;
-  clip-path: polygon(42% 0, 58% 0, 58% 72%, 89% 43%, 100% 55%, 50% 100%, 0 55%, 11% 43%, 42% 72%);
+  width: 24px;
+  height: 26px;
+  background: center / contain no-repeat
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 26'%3E%3Cpath d='M12 3v20M4 15l8 8 8-8' fill='none' stroke='white' stroke-width='3.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .download-bin,
 .recent-thumbnail,
@@ -382,8 +381,7 @@
   inset: -13.5px;
   width: 48px;
   height: 48px;
-  background: #04072a;
-  border: 3.5px solid #efefff;
+  background: radial-gradient(circle, #04072a 20.25px, #efefff 20.75px);
   border-radius: 50%;
   display: grid;
   place-items: center;
