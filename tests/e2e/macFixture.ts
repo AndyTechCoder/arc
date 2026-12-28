@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { Desktop } from './browser'
 
 // Outside app.asar, compiled only for the isolated fixture. The only
-// permitted recipients are the fixture's own PID and current key window.
+// permitted recipients are the fixture's own PID and its own windows.
 export function buildFixture(d: Desktop) {
   const headers = createRequire(import.meta.url)('node-api-headers').include_dir
   const fixture = join(d.profile, 'event_fixture.node')

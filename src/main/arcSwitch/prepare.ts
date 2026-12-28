@@ -725,14 +725,25 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
   if (appliedSettings) report.counts.preferences = appliedSettings
   if (keys) {
     // A global action is bound separately in macOS. Leave it unchanged.
-    const incoming = { ...keys, shortcuts: { ...keys.shortcuts } }
-    if ((current.settings.globalLittle || next.settings.globalLittle) && incoming.shortcuts.little) {
+    let expected = keys.labels.length
+    const incoming = { ...keys, shortcuts: { ...keys.shortcuts }, priorities: { ...keys.priorities } }
+    if (
+      (current.settings.globalLittle || next.settings.globalLittle) &&
+      Object.hasOwn(incoming.shortcuts, 'little')
+    ) {
       delete incoming.shortcuts.little
+      delete incoming.priorities.little
+      expected--
       report.skipped.push('Little Arc uses a global shortcut. Change its key in Settings.')
     }
     report.counts.shortcuts = applyShortcuts(next.settings, incoming)
-    const skipped = keys.labels.length - report.counts.shortcuts
-    if (skipped > 0) report.skipped.push(skipped + ' shortcuts conflict with existing shortcuts.')
+    const skipped = expected - report.counts.shortcuts
+    if (skipped > 0)
+      report.skipped.push(
+        skipped === 1
+          ? '1 shortcut conflicts with an existing shortcut.'
+          : skipped + ' shortcuts conflict with existing shortcuts.',
+      )
   }
   if (routes) {
     // Match only the newly created Spaces. Earlier imports may share

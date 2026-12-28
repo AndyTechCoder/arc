@@ -63,6 +63,8 @@ Expand **Arc preferences to apply** to see the last Library page, the sources un
 
 An imported `view-source:` tab keeps its source view in the sidebar and Archive. Only HTTP and HTTPS pages with no sign-in details in the address qualify. This also applies to a source pane in a split.
 
+Under **Keyboard shortcuts**, expand **Review shortcuts** to see each action, its Mac keys and its priority. **Remove shortcut** means Arc left the action unassigned. If any shortcut would be removed, the checkbox starts off. You can apply the full list or leave it off and use **Settings → Shortcuts** to make individual changes later. A removal can clear a default key. It leaves keys you customized here and the global Little Arc shortcut alone. Extension shortcuts have a separate checkbox and always start **In Arc**.
+
 **Recent tab switches** appears when Arc’s current sidebar and Command Bar data identify the same tabs in a Profile. It keeps recent tabs in order and helps the Command Bar pick between similar matches. A Split counts as one tab. Today tabs get a full auto-archive interval from the time of the switch. Control-Tab shows tabs you open in this window, including background tabs.
 
 Choose **Command Bar choices** for web addresses and **Command Bar actions** for frequently used commands. Either can be switched off independently. The second keeps the count and up to 15 recent times for each recognized command. After the switch, press ⌘T and then Tab to see **Actions** in that Profile. Commands only run when you select one. The switch leaves out ambiguous Profiles and commands that specify a private target.

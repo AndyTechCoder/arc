@@ -40,10 +40,11 @@ export function ExtensionShortcuts({
       {visible.map((item) => {
         const commands = [
           ...(item.action
-            ? [{ id: item.id, description: 'Activate the extension', label: item.name }]
+            ? [{ id: item.id, name: undefined, description: 'Activate the extension', label: item.name }]
             : []),
-          ...namedExtensionCommands(item).map(({ id, description }) => ({
+          ...namedExtensionCommands(item).map(({ id, name, description }) => ({
             id,
+            name,
             description,
             label: item.name + ' ' + description,
           })),
@@ -58,6 +59,8 @@ export function ExtensionShortcuts({
               <ShortcutRow
                 key={command.id}
                 command={command}
+                item={item}
+                profileId={profile.id}
                 currentKey={keys.get(command.id) ?? ''}
                 assign={(key) => {
                   if (key && (!validExtensionStroke(key, isMac()) || actionFor(key, custom, isMac())))
@@ -82,11 +85,15 @@ export function ExtensionShortcuts({
 }
 
 function ShortcutRow({
+  item,
+  profileId,
   command,
   currentKey,
   assign,
 }: {
-  command: { id: string; description: string; label: string }
+  item: ExtensionInfo
+  profileId: string
+  command: { id: string; name?: string; description: string; label: string }
   currentKey: string
   assign: (key: string) => string
 }) {
@@ -94,6 +101,26 @@ function ShortcutRow({
   const [error, warn] = useState('')
   const [editing, edit] = useState(false)
   const id = 'extension:' + command.id
+  const [pending, setPending] = useState(false)
+  const global = !!command.name && item.globalCommands?.includes(command.name)
+  async function changeScope(enabled: boolean) {
+    if (!command.name || !currentKey || pending) return
+    setPending(true)
+    warn('')
+    try {
+      await request('extensions', {
+        op: 'commandScope',
+        profileId,
+        id: item.id,
+        manager: true,
+        scope: { name: command.name, stroke: currentKey, global: enabled },
+      })
+    } catch (e) {
+      warn(e instanceof Error ? e.message : 'Could not change the shortcut scope.')
+    } finally {
+      setPending(false)
+    }
+  }
   function release() {
     if (get().shortcutRecording !== id) return
     update((s) => {
@@ -173,8 +200,14 @@ function ShortcutRow({
       </div>
       <label>
         Scope
-        <select disabled defaultValue="in">
+        <select
+          aria-label={'Scope of ' + command.description + ' for ' + item.name}
+          disabled={!command.name || !currentKey || pending}
+          value={global ? 'global' : 'in'}
+          onChange={(e) => void changeScope(e.target.value === 'global')}
+        >
           <option value="in">In Arc</option>
+          <option value="global">Global</option>
         </select>
       </label>
       {error && <p role="alert">{error}</p>}

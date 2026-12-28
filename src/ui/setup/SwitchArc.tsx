@@ -89,10 +89,28 @@ function Story({ complete = false }: { complete?: boolean }) {
     </div>
   )
 }
+// Opening a disclosure near the edge can leave its first item under the
+// footer or push the checkbox above the viewport. Keep the two together,
+// with the first entries visible when the list is taller than the dialog.
+function revealNotes(list: HTMLDetailsElement) {
+  const panel = list.closest('.switch-body')
+  if (!list.open || !panel) return
+  const previous = list.previousElementSibling
+  const header = previous?.matches('.checkbox') ? previous : list
+  const bounds = panel.getBoundingClientRect()
+  const above = header.getBoundingClientRect().top - bounds.top - 10
+  const below = list.getBoundingClientRect().bottom - bounds.bottom + 10
+  const top = Math.min(above, Math.max(0, below))
+  if (Math.abs(top) < 1) return
+  const smooth =
+    get().data.settings.animations && !matchMedia('(prefers-reduced-motion: reduce)').matches
+  panel.scrollBy({ top, behavior: smooth ? 'smooth' : 'instant' })
+}
+
 function Notes({ items, summary = 'Review before switching' }: { items: string[]; summary?: string }) {
   if (!items.length) return null
   return (
-    <details className="switch-notes">
+    <details className="switch-notes" onToggle={(e) => revealNotes(e.currentTarget)}>
       <summary>
         <ChevronRight size={13} />
         {summary} ({items.length})
@@ -304,6 +322,12 @@ function Options({
                     <span>
                       <strong>{title}</strong>
                       <small>{body}</small>
+                      {id === 'shortcuts' && preview.shortcutRemovals > 0 && (
+                        <small>
+                          Includes {quantity(preview.shortcutRemovals, 'removed shortcut')}. Only default
+                          keys can be cleared.
+                        </small>
+                      )}
                       {id === 'card' && preview.card && <MembershipPreview card={preview.card} />}
                       {id === 'previews' && preview.previews?.length ? (
                         <small>{preview.previews.join('  /  ')}</small>
@@ -313,6 +337,7 @@ function Options({
                   </>
                 }
               />
+              {id === 'shortcuts' && <Notes items={preview.shortcuts} summary="Review shortcuts" />}
               {id === 'bookmarks' && choice.categories.includes(id) && (
                 <CheckBox
                   checked={choice.pinBookmarks !== false}
@@ -487,9 +512,6 @@ function Options({
       )}
       {choice.categories.includes('preferences') && (
         <Notes items={preview.settings} summary="Arc preferences to apply" />
-      )}
-      {choice.categories.includes('shortcuts') && (
-        <Notes items={preview.shortcuts} summary="Custom shortcuts to apply" />
       )}
       {preview.archiveGroups.length > 0 && choice.categories.includes('archive') && (
         <>

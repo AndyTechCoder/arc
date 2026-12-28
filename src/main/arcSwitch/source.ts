@@ -285,7 +285,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       'Only the first 20 regular window layouts are supported. All Spaces will still be included.',
     )
   const keys = readShortcuts(files.json(['StorableKeyBindings.json']))
-  if (keys.skipped) files.problem(keys.skipped + ' custom keyboard shortcuts weren’t recognized.')
+  const shortcutRemovals = Object.values(keys.shortcuts).filter((value) => value === '').length
+  if (keys.skipped)
+    files.problem(
+      keys.skipped === 1
+        ? '1 custom keyboard shortcut was invalid, conflicting or unsupported.'
+        : keys.skipped + ' custom keyboard shortcuts were invalid, conflicting or unsupported.',
+    )
   const archive = files.optional('Archived tabs', () => {
     const raw =
       files.text(['StorableArchiveItems.json'], 96 * MB) ?? files.text(['StorableArchive.json'], 96 * MB)
@@ -584,6 +590,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'previews' ||
     k === 'pulls' ||
     k === 'littlePages' ||
+    (k === 'shortcuts' && shortcutRemovals > 0) ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
       : [k],
@@ -648,6 +655,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     previews: preferenceLabels(prefs.previews),
     ...(prefs.optional && { optional: prefs.optional }),
     shortcuts: keys.labels,
+    shortcutRemovals,
     defaults,
   }
   return {

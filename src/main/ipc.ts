@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { syncCommandScopes } from './extensionScope'
 import { openTypedLink } from './appLinks'
 import { cancelSignIn } from './signInSheet'
 import { appIconFile, appIcons } from '../shared/appIcons'
@@ -1076,6 +1077,12 @@ export function serveIPC(
         )
       )
         syncLittleShortcut()
+      if (
+        patches.some(
+          (p) => p.path[0] === 'profiles' && (!p.path[2] || p.path[2] === 'extensionShortcuts'),
+        )
+      )
+        syncCommandScopes()
       if (patches.some((p) => p.path[0] === 'settings' && p.path[1] === 'appearance'))
         applyAppearance(ctx.store.data.settings.appearance)
       if (

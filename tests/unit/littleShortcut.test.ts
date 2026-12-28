@@ -50,6 +50,9 @@ test('recording, editing, and disabling unregister the right key and queued even
   assert.equal(keys.size, 0)
   old()
   assert.equal(count(), 1)
+  assert.equal(service.set(true, {}), true)
+  old()
+  assert.equal(count(), 1)
   const custom = { little: 'Mod+Ctrl+Alt+Shift+N' }
   assert.equal(service.set(true, custom), true)
   assert.deepEqual([...keys.keys()], ['CommandOrControl+Ctrl+Alt+Shift+N'])

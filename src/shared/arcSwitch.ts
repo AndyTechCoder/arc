@@ -171,6 +171,7 @@ export interface SwitchPreview {
   previews?: string[]
   optional?: Omit<import('./arcPreferences').ArcSettingsPreview, 'ticket'>
   shortcuts: string[]
+  shortcutRemovals: number
   archiveGroups: {
     index: number
     label: string

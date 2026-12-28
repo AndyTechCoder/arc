@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import type { ExtensionInfo } from '../shared/bridge'
 import { extensionKeyword } from '../shared/extensionOmnibox'
 import { extensionStroke } from '../shared/extensionActions'
+import { commandScopes } from './extensionScope'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
 import { manifestAccess, searchOverride } from './extensionAccess'
@@ -82,6 +83,7 @@ export function refreshExtensions(ses: Session, profileId: string, excluding?: s
     if (lists.get(ses) !== fresh) return
     if (items.length) rows.set(profileId, items)
     else rows.delete(profileId)
+    commandScopes(ses)?.refresh(items)
     updated?.()
   })
 }

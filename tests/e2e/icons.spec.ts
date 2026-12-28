@@ -243,8 +243,25 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   await search.fill('  SCARED  ')
   await expect(grid.getByRole('button')).toHaveText('😨')
   await search.fill('Thumbs')
+  // Read the first layout in the insertion task. A one-millisecond spring
+  // can still paint its transparent, scaled-down start for a whole frame.
+  const measurement = await picker.evaluateHandle((root) => {
+    const first: number[] = []
+    const observer = new MutationObserver(() => {
+      const row = root.querySelector('.emoji-tones')
+      if (!row) return
+      observer.disconnect()
+      const box = row.getBoundingClientRect()
+      first.push(box.width, box.height, Number(getComputedStyle(row).opacity))
+    })
+    observer.observe(root, { subtree: true, childList: true })
+    return first
+  })
   await control('thumbs up').click()
   const tones = picker.getByRole('menu')
+  await expect(tones).toBeAttached()
+  expect(await measurement.jsonValue()).toEqual([196, 37, 1])
+  await measurement.dispose()
   await expect(tones).toBeVisible()
   expect(await origin('.symbol-search')).toEqual([12, 48, 248, 24])
   expect(await origin('.emoji-categories')).toEqual([12, 227, 248, 42])

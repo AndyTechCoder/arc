@@ -25,6 +25,7 @@ import { type BaseWindow, session, webContents, type Session, type WebContents }
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
+import { startCommandScopes } from './extensionScope'
 import { reconcileSearch } from './extensionSearch'
 import { join, isAbsolute } from 'node:path'
 import { extensionPath, storeRootFor } from './extensionPaths'
@@ -101,6 +102,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   bindExtensionListeners(ses)
+  startCommandScopes(ctx, ses, profileId)
   bindExtensionManagement(ses, () => disabledExtensions(ctx, profileId))
   bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()

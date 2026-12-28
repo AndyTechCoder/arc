@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { commandScopes } from './extensionScope'
 import { networkLanguages } from '../shared/webLanguages'
 import { browserAgent } from './browserInfo'
 import { noteCallPermission } from './documentPicture'
@@ -287,6 +288,11 @@ export async function extensions(
     replacement = await reviewSearch(ctx, profileId, ses, id, args.replacement)
     op = replacement ? 'disable' : 'list'
   }
+  if (op === 'commandScope') {
+    const commands = commandScopes(ses)
+    if (!commands || !id || !args.scope) throw Error('Choose an active extension shortcut.')
+    await commands.change(ctx, id, args.scope)
+  }
   if (op === 'grantSearch' && id) await reviewSearch(ctx, profileId, ses, id)
   if (op === 'revokeSearch' && id) revokeSearch(ctx, profileId, id)
   const disabledKey = 'disabled-extensions-' + profileId
@@ -474,6 +480,7 @@ export async function extensions(
     if (!api.getExtension(id)) {
       reconcileSearch(ctx, profileId, ses)
       changeExtensionPin(ctx, profileId, id, false)
+      commandScopes(ses)?.forget(id)
       panelController(ses)?.forget(id)
       extensionNotifications(ses)?.forget(id)
       extensionHistory(ses)?.change(id, false)
@@ -540,6 +547,7 @@ export async function extensions(
         return {
           ...ext,
           unpacked,
+          globalCommands: commandScopes(ses)?.names(ext.id),
           historyAccess,
           topSitesAccess,
           notificationAccess: ext.permissions?.includes('notifications')

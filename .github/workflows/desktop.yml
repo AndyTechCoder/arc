@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac frame edits archives Boost colors and controls
+      - name: Check Mac reduced motion edge clicks and switching shortcuts
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionSplits.spec.ts unload.spec.ts idlePages.spec.ts boostPanel.spec.ts boostTint.spec.ts -g 'Shadow color arrows|floating Boost editor spans|nested same-origin articles|typing inside an inaccessible|a top-level close handler|child form veto|macOS Dock restores|trusted edit keeps|replacement frame|queued background pairs' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test icons.spec.ts spaceMenu.spec.ts arcSwitch.spec.ts edgeMotion.spec.ts extensionManager.spec.ts settings.spec.ts extensionSplits.spec.ts -g 'Library Space picker|Library Space cards shade|Mac shortcut states|edgeMotion.spec.ts|global shortcut scope|named shortcut|Little Arc releases|queued background pairs' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
