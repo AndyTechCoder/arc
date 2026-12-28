@@ -643,12 +643,17 @@
 .export-all:hover {
   background: var(--pressed-fill);
 }
+@property --media-reveal {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
 .media-layer {
   position: fixed;
   inset: 0;
   display: grid;
   place-items: center;
-  background: #000b;
+  background: rgb(0 0 0 / 70%);
   z-index: 84;
   app-region: no-drag;
 }
@@ -662,16 +667,20 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 12px 64px #0007;
+  box-shadow: 0 12px 64px rgb(0 0 0 / calc(0.44 * var(--media-reveal)));
   border-radius: calc(16px * var(--continuous-scale));
   corner-shape: var(--continuous);
   outline: none;
-  background: #f8f8f8a8;
-  backdrop-filter: blur(27px);
+  /* The thumbnail stays bright at both ends of the flight. Its frame
+     and toolbar fade in separately, with a brief blend in between. */
+  opacity: calc(1 - var(--media-reveal) * (1 - var(--media-reveal)));
+  background: rgb(248 248 248 / calc(0.66 * var(--media-reveal)));
+  backdrop-filter: blur(calc(27px * var(--media-reveal)));
   color: var(--ui);
   --rgb: var(--panel-rgb);
 }
 .media-layer header {
+  opacity: var(--media-reveal);
   background: #f8f8f8a8;
   position: relative;
   z-index: 1;
@@ -740,7 +749,7 @@
   filter: blur(30px);
   object-fit: cover;
   pointer-events: none;
-  opacity: 0.91;
+  opacity: calc(0.91 * var(--media-reveal));
 }
 .boost-list {
   padding: 0 8px 10px;
@@ -1333,7 +1342,7 @@
   line-height: 17px;
 }
 .dark .media-layer article {
-  background: #000000a8;
+  background: rgb(0 0 0 / calc(0.66 * var(--media-reveal)));
 }
 .media-layer header .secondary {
   white-space: nowrap;
@@ -1351,7 +1360,7 @@
   filter: brightness(1.08);
 }
 .media-layer article > div {
-  background: #0003;
+  background: rgb(0 0 0 / calc(0.2 * var(--media-reveal)));
 }
 .movie-play {
   position: relative;

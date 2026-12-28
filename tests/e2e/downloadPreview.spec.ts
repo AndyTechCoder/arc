@@ -179,3 +179,110 @@ test('the preview is bound to the finished image, Profile and version and never 
   await p.mouse.click(10, 10)
   await expect(preview(d)).toHaveCount(0)
 })
+
+test('the preview and shade travel together, including an Escape before the picture settles', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const p = d.page
+  await save(d, 'Portrait.png', 320)
+  await save(d, 'Lagoon.png')
+  await library(d)
+  const row = p.getByRole('button', { name: 'Lagoon.png Image' })
+  const thumbnail = row.locator('img')
+  await expect(thumbnail).toBeVisible()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    const start = Element.prototype.animate
+    Element.prototype.animate = function (keyframes, timing) {
+      const animation = start.call(this, keyframes, timing)
+      if (this.closest('.media-layer')) {
+        animation.pause()
+        animation.currentTime = 0
+      }
+      return animation
+    }
+  })
+  const panel = preview(d)
+  const sample = (ms: number) =>
+    panel.evaluate((node, time) => {
+      const layer = node.parentElement!
+      for (const a of layer.getAnimations({ subtree: true })) {
+        if (a.id.startsWith('media-preview-')) a.currentTime = time
+      }
+      const { x, y, width, height } = node.getBoundingClientRect()
+      const shade = getComputedStyle(layer).backgroundColor
+      const alpha = shade.startsWith('rgba(') ? parseFloat(shade.split(',')[3]) : 1
+      const opacity = parseFloat(getComputedStyle(node).opacity)
+      return { x, y, width, height, alpha, opacity }
+    }, ms)
+  const finish = () =>
+    panel.evaluate((node) => {
+      for (const a of node.parentElement!.getAnimations({ subtree: true }))
+        if (a.id.startsWith('media-preview-')) a.finish()
+    })
+  await row.click()
+  await expect(panel.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 720)
+  const photo = panel.locator('img:not(.blurred)')
+  const aspect = () =>
+    photo.evaluate((img) => {
+      const rect = img.getBoundingClientRect()
+      return rect.width / rect.height
+    })
+  const start = await sample(0)
+  expect(await aspect()).toBeCloseTo(1.5, 2)
+  const full = await sample(209.9)
+  const progress = (width: number) => (width - start.width) / (full.width - start.width)
+  const halfway = await sample(43.33)
+  const blue = async (frame: typeof start) => {
+    const x = Math.round(frame.x + frame.width * 0.3)
+    const y = Math.round(frame.y + frame.height * 0.44)
+    const [red, , blue] = await windowPixel(d, x, y)
+    return blue - red
+  }
+  await expect.poll(() => blue(halfway)).toBeGreaterThan(55)
+  await d.snap(info.outputPath('preview-launch.png'))
+  expect(Math.abs(progress(halfway.width) - 0.499)).toBeLessThan(0.018)
+  expect(Math.abs(halfway.alpha - 0.35)).toBeLessThan(0.014)
+  await p.keyboard.press('Escape')
+  const reversed = await sample(0)
+  for (const key of ['x', 'y', 'width', 'height', 'alpha', 'opacity'] as const)
+    expect(reversed[key]).toBeCloseTo(halfway[key], 2)
+  await finish()
+  await expect(panel).toHaveCount(0)
+  await expect(row).toBeFocused()
+  await row.click()
+  await expect(panel.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 720)
+  await finish()
+  await p.keyboard.press('Escape')
+  const returning = await sample(28)
+  expect(Math.abs(progress(returning.width) - 0.639)).toBeLessThan(0.01)
+  expect(Math.abs(returning.alpha - 0.448)).toBeLessThan(0.01)
+  const last = await sample(94.67)
+  await expect.poll(async () => (await windowPixel(d, 650, 129))[0]).toBeGreaterThan(180)
+  await expect.poll(() => blue(last)).toBeGreaterThan(65)
+  await d.snap(info.outputPath('preview-return.png'))
+  expect(Math.abs(last.alpha - 0.051)).toBeLessThan(0.008)
+  expect(last.opacity).toBeGreaterThan(0.9)
+  expect(await aspect()).toBeCloseTo(1.5, 2)
+  await finish()
+  await expect(panel).toHaveCount(0)
+  await expect(row).toBeFocused()
+
+  await row.click()
+  await finish()
+  await p.keyboard.press('ArrowRight')
+  await expect(photo).toHaveJSProperty('naturalWidth', 320)
+  await p.keyboard.press('Escape')
+  await sample(94.67)
+  expect(await aspect()).toBeCloseTo(2 / 3, 2)
+  await sample(159.99)
+  const image = (await photo.boundingBox())!
+  const portrait = p.getByRole('button', { name: 'Portrait.png Image' })
+  const destination = (await portrait.locator('.archive-image').boundingBox())!
+  expect(image.x + image.width / 2).toBeCloseTo(destination.x + destination.width / 2, 1)
+  expect(image.y + image.height / 2).toBeCloseTo(destination.y + destination.height / 2, 1)
+  expect(image.height).toBeCloseTo(24, 1)
+  await finish()
+  await expect(portrait).toBeFocused()
+})

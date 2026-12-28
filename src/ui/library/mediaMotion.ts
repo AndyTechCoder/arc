@@ -1,4 +1,20 @@
+import { spring } from '../../shared/spring'
 import { get } from '../store'
+
+// The shade and the outside edge move together, with a faster return.
+// Normalize the last fraction of travel so returning to a distant
+// thumbnail never finishes with a several-point jump.
+function previewTiming(duration: number, frequency: number) {
+  const step = spring((2 * Math.PI) / frequency, 1)
+  const steps = Math.ceil(duration / 4)
+  const total = step(duration)[0]
+  const stops = Array.from({ length: steps + 1 }, (_, i) =>
+    Number((step((duration * i) / steps)[0] / total).toFixed(6)),
+  )
+  return { duration, easing: 'linear(' + stops.join(',') + ')' }
+}
+const openTiming = previewTiming(210, 38)
+const closeTiming = previewTiming(160, 45)
 
 export function animateMedia(
   panel: HTMLElement,
@@ -10,7 +26,7 @@ export function animateMedia(
   // An early Escape should reverse from the current presentation, even if
   // the opening animation has barely started. Read before removing effects.
   const old = getComputedStyle(panel)
-  const current = { transform: old.transform, opacity: old.opacity }
+  const current = { transform: old.transform, '--media-reveal': old.getPropertyValue('--media-reveal') }
   const shade = getComputedStyle(cover).backgroundColor
   for (const a of [...panel.getAnimations(), ...cover.getAnimations()]) {
     if (a.id.startsWith('media-preview-')) {
@@ -26,29 +42,42 @@ export function animateMedia(
   const art = tile.querySelector<HTMLElement>('img,video')
   const settled = panel.getBoundingClientRect()
   const thumb = art?.getBoundingClientRect()
-  const target = thumb && thumb.width > 8 && thumb.height > 8 ? thumb : tile.getBoundingClientRect()
+  const slot = tile.querySelector('.archive-image')?.getBoundingClientRect()
+  const target =
+    slot ?? (thumb && thumb.width > 8 && thumb.height > 8 ? thumb : tile.getBoundingClientRect())
   const x = target.x + target.width / 2 - settled.x - settled.width / 2
-  const y = target.y + target.height / 2 - settled.y - settled.height / 2
+  let y = target.y + target.height / 2 - settled.y - settled.height / 2
+  let sx = target.width / settled.width
+  let sy = target.height / settled.height
+  const body = panel.querySelector<HTMLElement>(':scope > div')
+  if (slot && body) {
+    // The Downloads slot is square but the photo is aspect-fit. Center
+    // the picture (below the toolbar) on it and scale uniformly. The
+    // full image can still be decoding when the thumbnail is clicked.
+    const picture = panel.querySelector<HTMLImageElement>('img:not(.blurred)')
+    const source = picture?.naturalHeight ? picture : art
+    const ratio =
+      source instanceof HTMLImageElement && source.naturalHeight
+        ? source.naturalWidth / source.naturalHeight
+        : 1
+    const bounds = body.getBoundingClientRect()
+    const style = getComputedStyle(body)
+    const w = Math.max(1, bounds.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+    const h = Math.max(1, bounds.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom))
+    const scale = Math.min(slot.width / Math.min(w, h * ratio), slot.height / Math.min(h, w / ratio))
+    sx = sy = scale
+    y -= scale * (bounds.y + bounds.height / 2 - settled.y - settled.height / 2)
+  }
   const small = {
-    transform:
-      'translate(' +
-      x +
-      'px,' +
-      y +
-      'px) scale(' +
-      target.width / settled.width +
-      ',' +
-      target.height / settled.height +
-      ')',
-    opacity: 0.27,
+    transform: 'translate(' + x + 'px,' + y + 'px) scale(' + sx + ',' + sy + ')',
+    '--media-reveal': '0',
   }
   const timing: KeyframeAnimationOptions = {
-    duration: closing ? 160 : 210,
-    easing: closing ? 'cubic-bezier(.42,.05,.68,1)' : 'cubic-bezier(.2,.8,.23,1)',
+    ...(closing ? closeTiming : openTiming),
     fill: closing ? 'forwards' : 'none',
   }
   const movement = panel.animate(
-    closing ? [current, small] : [small, { transform: 'none', opacity: 1 }],
+    closing ? [current, small] : [small, { transform: 'none', '--media-reveal': '1' }],
     timing,
   )
   movement.id = closing ? 'media-preview-return' : 'media-preview-open'
