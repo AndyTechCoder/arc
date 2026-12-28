@@ -203,6 +203,40 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   await expect(work.locator('[data-symbol=grid]')).toBeVisible()
   await expect(control('Remove Icon')).toBeEnabled()
   expect(await grid.boundingBox()).toEqual(positions)
+  const frame = (await picker.boundingBox())!
+  const origin = async (selector: string) => {
+    const { x, y, width, height } = (await picker.locator(selector).boundingBox())!
+    return [x - frame.x, y - frame.y, width, height]
+  }
+  expect(await origin('[role=tablist]')).toEqual([63, 14, 114, 24])
+  for (const [index, cx, cy] of [
+    [0, 27.5, 63],
+    [55, 244.5, 249],
+  ]) {
+    const [x, y, w, h] = await origin('[data-cell="' + index + '"] .symbol-mark')
+    expect(x + w / 2).toBeCloseTo(cx, 1)
+    expect(y + h / 2).toBeCloseTo(cy, 1)
+    expect(w).toBeCloseTo(14.3, 1)
+    expect(h).toBeCloseTo(14.3, 1)
+  }
+  await expect(control('Basket').locator('[data-symbol="bag"]')).toBeVisible()
+  const interior = async (label: string) =>
+    control(label)
+      .locator('.symbol-mark')
+      .evaluate(async (node) => {
+        const image = new Image()
+        image.src = getComputedStyle(node).maskImage.slice(5, -2)
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = canvas.height = 64
+        const context = canvas.getContext('2d')!
+        context.drawImage(image, 0, 0, 64, 64)
+        const alpha = context.getImageData(32, 0, 1, 64).data
+        return [alpha[32 * 4 + 3], alpha.some((a, i) => i % 4 === 3 && a > 200)]
+      })
+  expect(await interior('Cloud')).toEqual([255, true])
+  expect(await interior('Cloud Outline')).toEqual([0, true])
+  expect(await interior('Code')).toEqual([0, false])
   await d.snap(info.outputPath('space-live-icons.png'))
   await picker.getByRole('tab', { name: 'Emoji', exact: true }).click()
   const search = picker.getByLabel('Search emoji')
@@ -212,6 +246,11 @@ test('the Library Space picker stays in place to try symbols and tones until an 
   await control('thumbs up').click()
   const tones = picker.getByRole('menu')
   await expect(tones).toBeVisible()
+  expect(await origin('.symbol-search')).toEqual([12, 48, 248, 24])
+  expect(await origin('.emoji-categories')).toEqual([12, 227, 248, 42])
+  expect(await origin('.emoji-tones')).toEqual([0, 119, 196, 37])
+  expect(await origin('.emoji-tones button:first-child')).toEqual([2, 122, 32, 31])
+  expect(await origin('.emoji-tones button:last-child')).toEqual([162, 122, 32, 31])
   await expect(tones.getByRole('menuitemradio')).toHaveText(['👍', '👍🏻', '👍🏼', '👍🏽', '👍🏾', '👍🏿'])
   expect((await tones.boundingBox())!.y).toBeGreaterThan(
     (await control('thumbs up').boundingBox())!.y + 29,
@@ -249,6 +288,11 @@ test('the Create a Space form accepts a skin tone with a single press and return
   const tone = p.getByRole('menuitemradio', { name: 'Medium skin tone', exact: true })
   await expect(tone).toBeVisible()
   await d.snap(info.outputPath('space-new-tone.png'))
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await expect(p.locator('.app.dark')).toBeVisible()
+  await d.snap(info.outputPath('space-new-tone-dark.png'))
   await tone.click()
   await expect(search).toHaveCount(0)
   await expect(icon).toHaveText('👍🏽')

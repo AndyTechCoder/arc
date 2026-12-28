@@ -1274,7 +1274,7 @@
 .icon-picker.space-icons {
   --active: var(--system-accent, #0879ff);
   --glaze: rgb(246 246 249 / 0.87);
-  padding-top: 13px;
+  padding-top: 14px;
   backdrop-filter: blur(26px) saturate(1.3);
   border-radius: calc(20px * var(--continuous-scale));
 }
@@ -1282,11 +1282,13 @@
   --glaze: rgb(77 74 87 / 0.73);
 }
 .space-icons header {
-  gap: 6px;
+  height: 24px;
+  gap: 8px;
   margin-bottom: 10px;
 }
 .space-icons [role='tablist'] {
   width: 114px;
+  height: 24px;
   padding: 0;
   gap: 0;
   background: rgb(var(--rgb) / 0.15);
@@ -1304,10 +1306,16 @@
 .space-icons .remove-symbol:disabled {
   display: none;
 }
+.space-icons .symbol-scroll.icon-list {
+  margin-top: -1px;
+  padding-top: 0;
+}
 .space-icons .symbol-search {
   align-self: center;
   width: 248px;
-  height: 25px;
+  height: 24px;
+  margin-bottom: 3px;
+  padding-inline: 7px 5px;
   gap: 4px;
   border-radius: 20px;
   background: rgb(255 255 255 / 0.8);
@@ -1321,9 +1329,26 @@
 .icon-picker.space-icons .symbol-search:focus-within {
   outline: 2.5px solid color-mix(in srgb, var(--active) 70%, transparent);
 }
-.space-icons .symbol-grid > button:is([aria-pressed='true'], [aria-expanded='true']) {
-  background: rgb(var(--rgb) / 0.2);
+.space-icons .symbol-grid > button {
+  font-size: 18px;
   border-radius: 5px;
+}
+.space-icons .symbol-mark {
+  /* A 14.3pt silhouette on half-point centers in the 31pt grid. */
+  transform: translateY(0.5px) scale(calc(14.3 / 15));
+}
+.dark .space-icons .symbol-mark {
+  color: #fff;
+}
+.space-icons .symbol-grid > button[aria-expanded='true'] {
+  background: rgb(var(--rgb) / 0.09);
+}
+.space-icons .symbol-grid > button[aria-pressed='true'] {
+  background: rgb(var(--rgb) / 0.2);
+}
+.space-icons .symbol-search button {
+  color: #242328;
+  background: #aaa9ad;
 }
 .space-icons .symbol-grid > button[aria-haspopup='menu']::after {
   display: none;
@@ -1376,8 +1401,12 @@
   letter-spacing: normal;
   border-radius: 7px;
 }
+.space-icons .emoji-tones button {
+  font-size: 18px;
+  width: 32px;
+}
 .space-icons .emoji-tones {
-  padding: 3px 5px;
+  padding: 3px 2px;
   border-radius: 17px;
   background: #f5f4f6;
 }
@@ -1394,6 +1423,12 @@
 .emoji-tones button:focus {
   background: rgb(var(--rgb) / 0.14);
   outline: none;
+}
+.space-icons .emoji-tones button:not(:hover, :focus-visible) {
+  background: transparent;
+}
+.space-icons .emoji-tones button:hover {
+  background: rgb(var(--rgb) / 0.1);
 }
 .emoji-tones button:focus-visible {
   outline: 2px solid var(--system-accent, #007aff);
@@ -1417,6 +1452,21 @@
   width: 27px;
   opacity: 0.76;
   border-radius: 6px;
+}
+
+.space-icons .emoji-categories {
+  margin: 0 3px -6px;
+  height: 42px;
+  padding: 7px 0 10px;
+}
+.space-icons .emoji-categories button {
+  opacity: 0.48;
+}
+.space-icons .emoji-categories button[aria-pressed='true']:not(:hover) {
+  background: transparent;
+}
+.space-icons .emoji-categories button:is(:hover, :focus-visible) {
+  opacity: 1;
 }
 
 .github-folder {

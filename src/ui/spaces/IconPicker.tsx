@@ -8,15 +8,22 @@ import {
 } from 'react'
 import {
   Apple,
+  Award,
   CarFront,
+  Coffee,
   Flag,
+  Gift,
   Hash,
+  Heart,
   Lightbulb,
   PawPrint,
   Search,
   Smile,
-  Trophy,
+  Sun,
+  Trash,
   Trash2,
+  Trophy,
+  Truck,
   X,
 } from 'lucide-react'
 import { catalog, emojiGroups, sameEmoji, searchEmoji, type EmojiEntry, type IconEntry } from './emoji'
@@ -32,11 +39,8 @@ import {
 import { SymbolMark } from '../common/SymbolMark'
 import { dismiss, hidePanel, organize, useUI, type Anchor } from '../store'
 
-const groups = [Smile, PawPrint, Apple, Trophy, CarFront, Lightbulb, Hash, Flag].map((glyph, index) => ({
-  glyph,
-  name: emojiGroups[index],
-  index,
-}))
+const tabCategories = [Smile, PawPrint, Apple, Trophy, CarFront, Lightbulb, Hash, Flag]
+const spaceCategories = [Smile, Sun, Coffee, Award, Truck, Gift, Heart, Flag]
 // The Unicode data can be newer than the installed emoji font. Do this
 // once when the picker is first used. Reject split sequences and fallback
 // boxes without shipping a competing, platform-independent emoji font.
@@ -250,7 +254,7 @@ export function IconPicker({
             title="Remove Icon"
             onClick={() => onPick('')}
           >
-            <Trash2 size={14} />
+            {space ? <Trash size={16} /> : <Trash2 size={14} />}
           </button>
         </header>
         <div className="symbol-pages">
@@ -310,7 +314,7 @@ export function IconPicker({
                       onClick={(e) => choose(idx, e.currentTarget, e.altKey)}
                       style={{ left: (idx % cols) * pitch, top: topRow(idx) * pitch }}
                     >
-                      <SymbolMark icon={mark} size={18} />
+                      <SymbolMark icon={mark} size={space ? 15 : 18} />
                     </button>
                   )
                 })}
@@ -319,12 +323,12 @@ export function IconPicker({
             </div>
             {!symbols && (
               <div className="emoji-categories">
-                {groups.map(({ glyph: Glyph, name, index }, i) => (
+                {(space ? spaceCategories : tabCategories).map((Glyph, index) => (
                   <button
-                    aria-label={name}
-                    title={name}
+                    aria-label={emojiGroups[index]}
+                    title={emojiGroups[index]}
                     type="button"
-                    aria-pressed={!query && category === i}
+                    aria-pressed={!query && category === index}
                     key={index}
                     onClick={() => {
                       select(-1)
