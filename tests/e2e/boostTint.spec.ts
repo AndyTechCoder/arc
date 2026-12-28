@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises'
 import { expect, test, mod, primary, type Desktop } from './browser'
 
 async function openEditor(d: Desktop, fixture: string) {
@@ -367,4 +368,118 @@ test('Boost zoom follows the site, honors a later manual choice and previews whe
   await site().click()
   await toggle().click()
   await zoom(1.75)
+})
+
+test('Boost lettering and fill crossfade together while the action changes immediately', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(d, '')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const size = panel.locator('[data-size]')
+  await panel.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((anim) => anim.finished))
+  })
+  await size.hover()
+  const initial = await size.boundingBox()
+  expect(initial).toMatchObject({ width: 69.5, height: 38 })
+  await size.evaluate((button) => {
+    button.addEventListener(
+      'transitionrun',
+      () => {
+        for (const effect of button.getAnimations({ subtree: true })) {
+          effect.pause()
+          effect.currentTime = 100
+        }
+      },
+      { once: true },
+    )
+  })
+  await size.click()
+  await expect(size).toHaveAccessibleName('110%')
+  await expect(size).toHaveText('110%')
+  const layers = () =>
+    size.evaluate((button) =>
+      Array.from(button.children).map((layer) => Number(getComputedStyle(layer).opacity)),
+    )
+  await expect.poll(async () => (await layers()).filter((v) => v > 0 && v < 1).length).toBe(2)
+  const [leaving, entering] = await layers()
+  expect(entering).toBeCloseTo(0.685, 2)
+  expect(leaving + entering).toBeCloseTo(1, 4)
+  expect(await size.boundingBox()).toEqual(initial)
+  expect(await size.locator('[aria-hidden="false"]').boundingBox()).toEqual(initial)
+  await d.snap(info.outputPath('boost-half-cycle.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1' && process.env.ARC_DETAIL_SAMPLES === '1') {
+    // Keep the fill and both captions paused at the same instant.
+    const session = await p.context().newCDPSession(p)
+    try {
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        width: 1024,
+        height: 640,
+        mobile: false,
+        deviceScaleFactor: 2,
+      })
+      await p.waitForFunction(() => devicePixelRatio === 2)
+      const { data } = await session.send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+      const image = Buffer.from(data, 'base64')
+      expect([image.readUInt32BE(16), image.readUInt32BE(20)]).toEqual([2048, 1280])
+      await writeFile(info.outputPath('boost-half-cycle-2x.png'), image)
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  }
+  // Retarget the running animation. A rapid third press should not
+  // flash the initial label or wait for the previous value to settle.
+  await size.evaluate((button) => {
+    for (const animation of button.getAnimations({ subtree: true })) animation.play()
+  })
+  await size.click()
+  await size.click()
+  await expect(size).toHaveAccessibleName('150%')
+  await expect.poll(layers).toEqual([0, 0, 0, 1, 0])
+  const file = info.outputPath('boost-red-cycle.png')
+  // CSS can finish before the last composited frame is visible, in
+  // particular when several animations retarget under load at 2x.
+  await expect(async () => {
+    await d.snap(file)
+    const ramp = await d.app.evaluate(
+      ({ nativeImage }, { file, rect, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const stride = image.getSize().width
+        const scale = stride / width
+        const pixels = image.toBitmap()
+        const sample = (y: number) => {
+          const x = Math.floor((rect.x + 10) * scale)
+          const row = Math.floor((rect.y + y) * scale)
+          const i = 4 * (stride * row + x)
+          return [pixels[i + 2], pixels[i + 1], pixels[i]]
+        }
+        return [sample(5), sample(32)]
+      },
+      { file, rect: initial!, width: await p.evaluate(() => innerWidth) },
+    )
+    for (const [red, green, blue] of ramp) {
+      expect(red).toBeGreaterThan(180)
+      expect(red).toBeLessThan(214)
+      expect(green).toBeLessThan(47)
+      expect(blue).toBeLessThan(50)
+    }
+    expect(ramp[0][1] - ramp[1][1]).toBeGreaterThan(8)
+    expect(ramp[0][2] - ramp[1][2]).toBeGreaterThan(8)
+  }).toPass({ timeout: 6000 })
+  const invert = panel.getByRole('button', { name: 'Invert lightness' })
+  await expect(invert).toHaveAttribute('aria-pressed', 'false')
+  await invert.click()
+  await expect(invert).toHaveAttribute('aria-pressed', 'true')
+  await expect(invert).toHaveCSS('transition-duration', '0.2s, 0.2s')
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const letterCase = panel.locator('[data-case]')
+  await letterCase.click()
+  await expect(letterCase).toHaveAccessibleName('Case: uppercase')
+  await expect(letterCase).toHaveText('AA')
+  expect(await letterCase.evaluate((button) => button.getAnimations({ subtree: true }).length)).toBe(0)
+  await size.click()
+  expect(await layers()).toEqual([0, 0, 0, 0, 1])
+  await expect(size).toHaveAccessibleName('90%')
 })
