@@ -142,12 +142,10 @@ test('a shared split accepts its rootID only, never another window or a stale re
           rootID: 'both',
           items: [
             items[0],
-            ...items
-              .slice(1)
-              .map((item) => ({
-                ...item,
-                data: { tab: { _0: { savedURL: 'https://private.example/' }, isPrivate: true } },
-              })),
+            ...items.slice(1).map((item) => ({
+              ...item,
+              data: { tab: { _0: { savedURL: 'https://private.example/' }, isPrivate: true } },
+            })),
           ],
         },
       },
@@ -243,4 +241,32 @@ test('a shared Space omits window-only, private and differently owned sections',
     Object.assign(copy.items[0], guard)
     assert.equal(sidebar(sharedObject({ space: { _0: copy } }, 'space')).spaces[0].pinned.length, 0)
   }
+})
+test('the legacy and modern Arc guide pins reopen the local tour only', () => {
+  for (const tabType of ['legacy', { modernGetStarted: {} }, { rawValue: 'legacy' }]) {
+    const plan = sidebar({
+      title: 'Learn Arc',
+      isUnread: true,
+      data: { welcomeToArc: { _0: { tabType, url: 'https://ignored.example/' } } },
+    })
+    const [item] = plan.spaces[0].pinned
+    assert.ok(item?.type === 'tab')
+    assert.deepEqual(item.sourceIds, ['snapshot'])
+    assert.equal(item.name, 'Learn Arc')
+    assert.equal(item.unread, true)
+    assert.deepEqual(item.pages, [{ url: 'arc://welcome', title: 'Getting Started' }])
+  }
+  for (const record of [
+    { welcomeToArc: { tabType: 'future' } },
+    { welcomeToArc: { tabType: { modernGetStarted: {}, legacy: {} } } },
+    { welcomeToArc: { _0: { tabType: 'legacy' }, isPrivate: true } },
+    { welcomeToArc: { tabType: 'legacy', isIncognito: true } },
+    { welcomeToArc: { tabType: 'legacy' }, tab: { savedURL: 'https://ignored.example/' } },
+    { tab: { savedURL: 'arc://welcome/?action=import' } },
+  ])
+    assert.equal(sidebar({ data: record }).spaces[0].pinned.length, 0)
+  const pin = sidebar({ data: { tab: { savedURL: 'arc://welcome/', savedTitle: 'Not the title' } } })
+    .spaces[0].pinned[0]
+  assert.ok(pin?.type === 'tab')
+  assert.deepEqual(pin.pages, [{ url: 'arc://welcome', title: 'Getting Started' }])
 })

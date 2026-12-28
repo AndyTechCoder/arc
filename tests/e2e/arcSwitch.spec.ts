@@ -1314,8 +1314,15 @@ test('a shared Space in the switch remains a local preview until Add to Sidebar'
   const file = join(root, 'StorableSidebar.json')
   const raw = JSON.parse(await readFile(file, 'utf8'))
   const items = raw.sidebar.containers[1].items
-  items.pin.childrenIds.unshift('share')
+  items.pin.childrenIds.unshift('share', 'guide')
   items.share = { id: 'share', ...localShare() }
+  items.guide = {
+    id: 'guide',
+    title: 'Arc guide',
+    data: {
+      welcomeToArc: { _0: { tabType: { modernGetStarted: {} }, url: 'https://ignored.example/' } },
+    },
+  }
   const original = JSON.stringify(raw)
   await writeFile(file, original)
   await folderPicker(d, root)
@@ -1334,6 +1341,12 @@ test('a shared Space in the switch remains a local preview until Add to Sidebar'
     s.pinned.some((id) => before.items[id].name === 'Trip notes'),
   )!
   expect(parent).toBeDefined()
+  await p.locator('.side-row').filter({ hasText: 'Arc guide' }).click()
+  const tour = p.locator('.page-frame.active .arc-tour')
+  await expect(tour.locator('.lesson-preview')).toBeVisible()
+  await expect(tour.locator('.lesson')).toHaveCount(4)
+  await expect(p.locator('.page-frame.active webview')).toHaveCount(0)
+  await d.snap(info.outputPath('switch-tour.png'))
   await pin.click()
   const preview = p.locator('.page-frame.active .shared-page')
   await expect(preview.locator('h1')).toHaveText('Field Guide')

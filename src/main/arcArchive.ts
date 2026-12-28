@@ -19,6 +19,7 @@ import {
   switchDocument,
   switchLocalPage,
   switchPageName,
+  switchWelcomePage,
   type ArcLocalPage,
 } from '../shared/arcLocalPage'
 import type { ArchiveEntry, ArchiveFolder, ID, Page, Position, Space, Workspace } from '../shared/types'
@@ -253,23 +254,35 @@ export function readArchivedTabs(
       auto: reason === 'auto',
       ...(cleared && { cleared: true }),
     }
-    if (data.sharedObject) {
-      // Only a guided switch can introduce this local, read-only
-      // preview. A mixed sidebar enum is never a fallback web tab.
-      const collection =
-        guided &&
-        Object.keys(data).length === 1 &&
-        !windowSidebar(item) &&
-        !windowSidebar(entry) &&
-        !windowContext(entry.source)
-          ? arcCollection(data.sharedObject, meta.name ?? '', () => skipped++)
-          : undefined
-      const url = collection && collectionLink(collection)
-      if (!collection || !url) {
+    if (Object.hasOwn(data, 'sharedObject') || Object.hasOwn(data, 'welcomeToArc')) {
+      // Only a guided switch can introduce local pages. A mixed
+      // sidebar enum is never a fallback web tab.
+      if (
+        !guided ||
+        Object.keys(data).length !== 1 ||
+        windowSidebar(item) ||
+        windowSidebar(entry) ||
+        windowContext(entry.source)
+      ) {
         skipped++
         continue
       }
-      const page: ArchivedPage = { ...meta, url, title: collection.name, muted: false }
+      const collection = data.sharedObject
+        ? arcCollection(data.sharedObject, meta.name ?? '', () => skipped++)
+        : undefined
+      const url = collection && collectionLink(collection)
+      const local =
+        collection && url ? { url, title: collection.name } : switchWelcomePage(data.welcomeToArc)
+      if (!local) {
+        skipped++
+        continue
+      }
+      const page: ArchivedPage = {
+        ...meta,
+        ...local,
+        name: switchPageName(local, meta.name),
+        muted: false,
+      }
       if (linked) linked.row = page
       groupFor(key, info).rows.push(page)
       continue

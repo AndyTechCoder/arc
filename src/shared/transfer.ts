@@ -41,7 +41,7 @@ import {
 } from './workspace'
 
 import type { ArcDocumentLink, GitHubFilters } from './types'
-import { switchLocalPage, switchDocument, switchPageName } from './arcLocalPage'
+import { switchLocalPage, switchDocument, switchPageName, switchWelcomePage } from './arcLocalPage'
 import {
   bookmarkLimit,
   bookmarkKey,
@@ -543,7 +543,10 @@ export function readSidebar(
       }
       visited.add(key)
       const payload = dict(entry.data)
-      if (payload.sharedObject && Object.keys(payload).length !== 1) {
+      if (
+        (Object.hasOwn(payload, 'sharedObject') || Object.hasOwn(payload, 'welcomeToArc')) &&
+        Object.keys(payload).length !== 1
+      ) {
         reader.plan.skipped++
         continue
       }
@@ -580,6 +583,22 @@ export function readSidebar(
             unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
+      } else if (switchDetails && payload.welcomeToArc) {
+        const page = switchWelcomePage(payload.welcomeToArc)
+        if (!page) {
+          reader.plan.skipped++
+          continue
+        }
+        reader.reserveDocument()
+        paneIDs?.push(key)
+        output.push({
+          type: 'tab',
+          name: switchPageName(page, name),
+          icon: icon || undefined,
+          sourceIds: [key],
+          unread: entry.isUnread === true || undefined,
+          pages: [page],
+        })
       } else if (switchDetails && payload.sharedObject) {
         const collection = arcCollection(
           payload.sharedObject,

@@ -105,7 +105,9 @@ function sidebarInput(
     })
     for (const row of records(container.items)) {
       const child = dict(row.data)
-      const source = dict(unwrap(child.tab ?? child.splitView ?? child.sharedObject))
+      const source = dict(
+        unwrap(child.tab ?? child.splitView ?? child.sharedObject ?? child.welcomeToArc),
+      )
       const when = arcMillis(source.timeLastActiveAt ?? row.timeLastActiveAt) || arcMillis(row.createdAt)
       if (when) times.set(itemKey(string(row.id)), when)
       if (isLiveFolder(row)) folders.add(string(row.id))

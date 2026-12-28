@@ -532,3 +532,37 @@ test('Switch restores archived shared previews without importing the remote auth
   assert.equal(linksIn(collection.items).length, 3)
   assert.throws(() => read(shared))
 })
+test('Switch restores the archived guide as a local page only for known tab types', () => {
+  const example = tab(url, 802000000)
+  const guide = {
+    ...example,
+    sidebarItem: {
+      id: 'help',
+      title: 'The basics',
+      data: { welcomeToArc: { _0: { tabType: { modernGetStarted: {} } } } },
+    },
+  }
+  const mixed = {
+    ...example,
+    sidebarItem: {
+      ...example.sidebarItem,
+      data: { ...example.sidebarItem.data, ...guide.sidebarItem.data },
+    },
+  }
+  const hidden = { ...guide, sidebarItem: { ...guide.sidebarItem, isPrivate: true } }
+  const plan = readArchivedTabs(
+    JSON.stringify({ items: [guide, mixed, hidden] }),
+    later,
+    undefined,
+    true,
+  )
+  assert.equal(plan.skipped, 2)
+  const data = createWorkspace()
+  const out = mergeArchive(data, plan, [data.lastSpaceId])
+  assert.equal(out.archive.length, 1)
+  const tabItem = out.archive[0].tab
+  assert.equal(tabItem.name, 'The basics')
+  assert.equal(tabItem.pages[0].url, 'arc://welcome')
+  assert.equal(tabItem.pages[0].title, 'Getting Started')
+  assert.throws(() => read(guide))
+})
