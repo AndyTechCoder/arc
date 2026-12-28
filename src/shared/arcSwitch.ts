@@ -25,6 +25,11 @@ export const switchCategories = [
     'Bookmarks',
     'Keep links and folders, including empty folders, in each Profile’s bookmark manager.',
   ],
+  [
+    'readingList',
+    'Reading List',
+    'Keep saved webpages, titles, dates and read status in each Profile. Pages stay closed.',
+  ],
   ['history', 'Browsing history', 'Visits, dates, page titles and local address suggestions.'],
   [
     'navigation',

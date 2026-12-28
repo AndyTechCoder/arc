@@ -52,6 +52,7 @@ import {
   arcAddon,
 } from '../arcSwitch'
 import { garden, base } from '../chromiumHistory'
+import { addReadingLists, savedStory, nextStory, savedTime } from '../arcReadingList'
 import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
@@ -4116,4 +4117,123 @@ test('an unpublished Switch discards Little Arc picks and leaves the local promp
   await tx.cancel()
   assert.equal(lib.profileForLink('https://approved.example/'), undefined)
   assert.equal(lib.askLittleProfile, false)
+})
+
+test('Reading List copies only live entries and merges title and read edits within one Profile', (t) => {
+  const { root, home, lib, store, hash, read } = fixture(t)
+  addReadingLists(root, true)
+  const before = hash()
+  const plan = read()
+  const [homeProfile, studio] = plan.profiles
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.readingList),
+    [2, 2],
+  )
+  assert.ok(plan.preview.defaults.includes('readingList'))
+  assert.match(plan.preview.problems.join(' '), /Reading List entries skipped · 4/)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /reading\.example|Haru|offline-content/)
+  const options = { profiles: [homeProfile.id, studio.id], ticket: plan.preview.ticket, reopen: false }
+  const bookmarks = prepareSwitch(plan, { ...options, categories: ['bookmarks'] })
+  assert.equal(bookmarks.readingList.size, 0)
+  assert.equal(bookmarks.report.counts.readingList, undefined)
+  const one = prepareSwitch(plan, { ...options, profiles: [studio.id], categories: ['readingList'] })
+  assert.deepEqual([...one.readingList.keys()], [studio.id])
+  assert.equal(one.report.counts.readingList, 2)
+  const bundle = prepareSwitch(plan, { ...options, categories: ['readingList'] })
+  assert.equal(bundle.bookmarks.size, 0)
+  assert.equal(bundle.report.counts.readingList, 4)
+  assert.doesNotMatch(JSON.stringify(bundle.data), /reading\.example/)
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  tx.finish()
+  const saved = lib.readingList.query(homeProfile.id)
+  assert.deepEqual(
+    saved.map((item) => item.url),
+    [savedStory, nextStory],
+  )
+  assert.deepEqual(saved[0], {
+    url: savedStory,
+    title: 'Haru · 春',
+    hasBeenRead: true,
+    seen: true,
+    creationTime: savedTime,
+    lastUpdateTime: savedTime + 2,
+    firstReadTime: savedTime + 2,
+    titleUpdateTime: savedTime + 3,
+    estimatedReadSeconds: 130,
+  })
+  assert.equal(saved[1].title, 'Sketches')
+  assert.equal(saved[1].seen, false)
+  assert.doesNotMatch(JSON.stringify(saved), /offline-content|Removed|Unrelated|Invalid state/)
+  const other = lib.readingList.get(studio.id, savedStory)!
+  assert.equal(other.hasBeenRead, false)
+  assert.equal(other.title, 'Work copy')
+  assert.equal(lib.history(homeProfile.id).length, 0)
+  assert.equal(readReport(lib, store.data)?.counts.readingList, 4)
+  lib.clearProfile(studio.id)
+  assert.deepEqual(lib.readingList.query(studio.id), [])
+  assert.deepEqual(lib.readingList.query(homeProfile.id), saved)
+  assert.deepEqual(hash(), before)
+})
+
+test('incomplete or interrupted Reading List staging cannot replace a live Profile’s articles', async (t) => {
+  const { root, home, store, lib, read } = fixture(t)
+  addReadingLists(root)
+  const keep = store.data.profiles[0].id
+  lib.readingList.add(keep, { url: savedStory, title: 'My copy', hasBeenRead: false })
+  const plan = read()
+  const id = plan.profiles[0].id
+  for (const fail of ['different-count', 'publish', 'resume']) {
+    const bundle = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [id],
+      categories: ['readingList'],
+      reopen: false,
+    })
+    const tx = new SwitchTransaction(home, store, lib, bundle)
+    if (fail === 'different-count') {
+      bundle.readingList.get(id)!.pop()
+      assert.equal(plan.profiles[0].readingList.length, 2)
+      assert.throws(() => tx.finish(), /Reading List/)
+    } else {
+      const publish = store.publishSwitch
+      store.publishSwitch = () => {
+        throw Error('No more storage')
+      }
+      try {
+        assert.throws(() => tx.finish(), /No more storage/)
+      } finally {
+        store.publishSwitch = publish
+      }
+      assert.equal(lib.readingList.query(id).length, 2)
+    }
+    if (fail === 'resume') recoverSwitch(home, store, lib)
+    else await tx.cancel()
+    assert.equal(lib.readingList.query(id).length, 0)
+    assert.equal(lib.readingList.get(keep, savedStory)?.title, 'My copy')
+    assert.ok(!store.data.profiles.some((p) => p.id === id))
+  }
+})
+
+test('a damaged or linked Reading List cannot hide a valid sidebar or another Profile’s list', (t) => {
+  const { root, read, temp } = fixture(t)
+  const where = addReadingLists(root)
+  const path = join(where, '000003.log')
+  const good = readFileSync(path)
+  const corrupt = Buffer.from(good)
+  corrupt[22] ^= 17
+  writeFileSync(path, corrupt)
+  const damaged = read()
+  assert.deepEqual(
+    damaged.profiles.map((p) => p.readingList.length),
+    [0, 2],
+  )
+  assert.match(damaged.preview.problems.join(' '), /Reading List.*database/)
+  assert.equal(damaged.profiles[0].summary.counts.bookmarks, 1)
+  const other = join(temp, 'other.log')
+  writeFileSync(other, good)
+  rmSync(path)
+  symlinkSync(other, path)
+  const linked = read()
+  assert.equal(linked.profiles[0].readingList.length, 0)
+  assert.match(linked.preview.problems.join(' '), /Reading List.*links and special files/)
 })

@@ -33,6 +33,7 @@ import { calendarPins } from './calendars'
 import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
 import { readTabVisits } from './tabVisits'
+import { readingLists } from './readingList'
 import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons, assignItemIcons } from './itemIcons'
@@ -324,6 +325,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const archived = indexArchivedDocuments(archive, order)
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
+  const articles = readingLists(files)
   const found = [...groups].map(([directory, spaces]) => {
     const id = ids.get(directory)!
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
@@ -391,6 +393,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const documents = documentLinks(files, spaces, id, directory, archived)
     const cachedIcons = assignItemIcons(spaces, sidebarIcon)
     const bookmarks = profileBookmarks(files, directory)
+    const readingList = articles(directory)
     const urls = new Set<string>()
     pagesOf(spaces[0].favorites, urls)
     for (const space of spaces) {
@@ -487,6 +490,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         notes: documents.notes.size,
         profile: profile.count + Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
         bookmarks: bookmarks ? bookmarkItemCount(bookmarks.pinned) : 0,
+        ...(readingList.length && { readingList: readingList.length }),
         commands: choices.length,
         actionUsage: actions.length,
         switches: switches.size,
@@ -513,6 +517,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       name,
       spaces,
       bookmarks,
+      readingList,
       documents,
       summary,
       choices,
