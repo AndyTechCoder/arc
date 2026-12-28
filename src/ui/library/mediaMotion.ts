@@ -76,8 +76,12 @@ export function animateMedia(
     ...(closing ? closeTiming : openTiming),
     fill: closing ? 'forwards' : 'none',
   }
+  // On macOS, sampling a backdrop through a shrinking transform can
+  // repeat pixels from the thumbnail above the picture. Keep the
+  // photo's own blurred copy and sample the page only at rest.
+  const path = closing ? [current, small] : [small, { transform: 'none', '--media-reveal': '1' }]
   const movement = panel.animate(
-    closing ? [current, small] : [small, { transform: 'none', '--media-reveal': '1' }],
+    path.map((frame) => ({ ...frame, backdropFilter: 'none' })),
     timing,
   )
   movement.id = closing ? 'media-preview-return' : 'media-preview-open'

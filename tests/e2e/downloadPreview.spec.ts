@@ -266,6 +266,7 @@ test('the preview and shade travel together, including an Escape before the pict
   await row.click()
   await expect(panel.locator('img:not(.blurred)')).toHaveJSProperty('naturalWidth', 720)
   await finish()
+  await expect(panel).toHaveCSS('backdrop-filter', 'blur(27px)')
   await p.keyboard.press('Escape')
   const returning = await sample(28)
   expect(Math.abs(progress(returning.width) - 0.639)).toBeLessThan(0.01)
@@ -273,7 +274,33 @@ test('the preview and shade travel together, including an Escape before the pict
   const last = await sample(94.67)
   await expect.poll(async () => (await windowPixel(d, 650, 129))[0]).toBeGreaterThan(180)
   await expect.poll(() => blue(last)).toBeGreaterThan(65)
-  await d.snap(info.outputPath('preview-return.png'))
+  // No blue pixels from the left edge of the thumbnail should be
+  // repeated across the strip just above the returning photo.
+  const path = info.outputPath('preview-return.png')
+  await d.snap(path)
+  const { x, y, width } = (await photo.boundingBox())!
+  const screenWidth = await p.evaluate(() => innerWidth)
+  const spill = await d.app.evaluate(
+    ({ nativeImage }, { path, screenWidth, x, y, width }) => {
+      const capture = nativeImage.createFromPath(path)
+      const scale = capture.getSize().width / screenWidth
+      const strip = capture
+        .crop({
+          x: Math.ceil((x + width * 0.55) * scale),
+          y: Math.floor((y - 5) * scale),
+          width: Math.floor(width * 0.4 * scale),
+          height: Math.floor(4 * scale),
+        })
+        .toBitmap()
+      let count = 0
+      for (let i = 0; i < strip.length; i += 4)
+        if (strip[i] - strip[i + 2] > 80 && strip[i + 1] - strip[i + 2] > 14) count++
+      return { count, size: strip.length }
+    },
+    { path, screenWidth, x, y, width },
+  )
+  expect(spill.size).toBeGreaterThan(0)
+  expect(spill.count).toBe(0)
   expect(Math.abs(last.alpha - 0.051)).toBeLessThan(0.008)
   expect(last.opacity).toBeGreaterThan(0.9)
   expect(await aspect()).toBeCloseTo(1.5, 2)
