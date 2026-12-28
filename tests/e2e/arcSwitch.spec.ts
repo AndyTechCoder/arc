@@ -1005,13 +1005,43 @@ test('download history scrolls past the recent shelf and searches older records 
   const list = p.getByRole('list', { name: 'Downloads' })
   const size = () => list.getByRole('listitem').first().getAttribute('aria-setsize')
   await expect.poll(size).toBe('500')
-  await p.locator('.library-scroll').evaluate((el) => {
+  const scroll = p.locator('.library-scroll')
+  const bottom = await scroll.evaluate((el) => {
+    // A scroll can already be visible when the next page arrives before
+    // Chromium delivers the scroll event to the virtual list.
+    el.addEventListener('scroll', (event) => event.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    })
     el.scrollTop = el.scrollHeight
+    return el.scrollTop
   })
   await expect.poll(size).toBe('660')
+  expect(bottom).toBeGreaterThan(26000)
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(bottom)
+  const seam = list.locator('[aria-posinset="500"]')
+  await expect(seam).toBeInViewport()
+  const after = list.locator('[aria-posinset="501"] .row-info').first()
+  const next = await after.textContent()
+  await pick(d, seam.locator('.download-row'), ['Hide from Arc'])
+  await expect.poll(size).toBe('659')
+  await expect(seam).toBeInViewport()
+  expect(await seam.locator('.row-info').textContent()).toBe(next)
+  // Scrolling normally should fetch one additional page at a time,
+  // without following the loading indicator down to the last row.
+  for (const count of [819, 979, 1139, 1299, 1400]) {
+    const top = await scroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight
+      return el.scrollTop
+    })
+    await expect.poll(size).toBe(String(count))
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBe(top)
+  }
+  await expect(p.locator('.downloads-more')).toHaveCount(0)
   await p.getByLabel('Search Downloads').fill('Study 1398')
   const old = p.locator('.download-row')
   await expect(old).toContainText('Study 1398.pdf')
+  expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0)
   await expect(old).toContainText('From Arc')
   await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
   await expect(old.locator('.row-info')).toHaveAttribute(

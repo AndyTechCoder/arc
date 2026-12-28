@@ -1371,6 +1371,9 @@
 }
 
 .downloads-more {
+  /* Otherwise Chromium follows this label as it moves down a page,
+     skipping all the new rows and triggering another fetch. */
+  overflow-anchor: none;
   padding: 8px 14px 14px;
   text-align: center;
   font-size: 12px;
