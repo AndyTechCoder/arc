@@ -93,15 +93,19 @@ class SidebarSync {
       store,
       home,
       publish: (revision, patches) => broadcast(store, 'patch', { revision, patches }),
-      loaded: (ids) => {
-        if (!ids.length) return []
+      loaded: (ids, parents) => {
+        if (!ids.length && !parents.length) return { ids: [], peeks: [] }
         const open = new Set<string>()
+        const peeks = new Set<string>()
+        const closing = new Set(parents)
         for (const w of windows.values()) {
           if (w.store !== store || w.options.mode !== 'browser' || w.window.isDestroyed()) continue
           const pages = liveDocuments(w)
           for (const id of ids) if (pages.has(id)) open.add(id)
+          for (const [id, parent] of Object.entries(w.state.peekOwners ?? {}))
+            if (closing.has(parent) && pages.has(id)) peeks.add(id)
         }
-        return [...open]
+        return { ids: [...open], peeks: [...peeks] }
       },
       confirm: async (ids) => {
         const browser = [...windows.values()].find(

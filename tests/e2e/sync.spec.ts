@@ -145,6 +145,8 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
   await d.skip()
   await d.open()
   await d.ready('Hotel de Russie')
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
   const temp = await mkdtemp(join(tmpdir(), 'arc-pair-'))
   const folder = join(temp, 'Drive')
   const other = new Desktop(join(temp, 'peer'), d.url)
@@ -186,7 +188,9 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
     await focus(d, first)
     await button(first, 'Manage…').click()
     await button(first, 'Review Changes…').click()
-    await expect(first.getByRole('dialog')).toContainText('1 open tab')
+    await expect(first.getByRole('dialog')).toContainText('1 open tab and 1 Peek')
+    await expect(first.getByRole('dialog')).not.toContainText('Italian Gardens')
+    await expect(other.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(0)
     await expect(first.getByRole('listitem')).toContainText('Hotel de Russie')
     await button(first, 'Cancel').click()
     await expect(active).toBeVisible()
@@ -210,6 +214,33 @@ test('two encrypted sidebars merge and stop for review when a remote deletion af
     expect(refreshed.status.phase).toBe('waiting')
     await button(first, 'Update List').click()
     await expect(first.getByRole('listitem')).toContainText('Hotel de Russie')
+    await focus(d, d.page)
+    await d.guestClick('input')
+    await d.guest(`document.querySelector('input').value='Only on this device'
+        window.asked=0
+        window.onbeforeunload=()=>{window.asked++;return 'Stay'}
+        true`)
+    await d.app.evaluate(({ dialog }) => {
+      let cancel = true
+      dialog.showMessageBoxSync = () => {
+        if (cancel) {
+          cancel = false
+          return 0
+        }
+        return 1
+      }
+    })
+    await focus(d, first)
+    const result = await first.evaluate(
+      (token) => window.arc.request('sidebarSync', { op: 'apply', token }),
+      refreshed.status.review!.token,
+    )
+    expect(result.status.phase).toBe('waiting')
+    expect(await d.guest("[window.asked, document.querySelector('input').value]")).toEqual([
+      1,
+      'Only on this device',
+    ])
+    await expect(active).toBeVisible()
     await button(first, 'Apply Changes').click()
     await expect(status(first)).toContainText('Sync is on')
     await expect(active).toHaveCount(0)

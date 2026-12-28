@@ -321,14 +321,17 @@ export function materialize(current: Workspace, rows: Sidebar, now = Date.now())
 }
 
 function pagesIn(data: Workspace) {
-  const result = new Map<ID, ID>()
+  const pages = new Map<ID, ID>()
+  const parents = new Map<ID, ID>()
   for (const space of data.spaces) {
     for (const id of tabsIn(data, space, false, false)) {
       const t = data.items[id]
-      if (t.kind === 'tab') for (const p of t.pages) result.set(p.id, space.profileId)
+      if (t.kind !== 'tab') continue
+      if (!t.sleeping) parents.set(t.id, space.profileId)
+      for (const p of t.pages) pages.set(p.id, space.profileId)
     }
   }
-  return result
+  return { pages, parents }
 }
 export function changes(current: Workspace, next: Workspace) {
   const patches: Patch[] = []
@@ -336,7 +339,11 @@ export function changes(current: Workspace, next: Workspace) {
     if (current[key] !== next[key] && !same(current[key], next[key]))
       patches.push({ op: 'replace', path: [key], value: next[key] })
   }
+  const before = pagesIn(current)
   const after = pagesIn(next)
-  const removed = [...pagesIn(current)].filter(([id, p]) => after.get(id) !== p).map(([id]) => id)
-  return { patches, removed }
+  const removed = [...before.pages].filter(([id, p]) => after.pages.get(id) !== p).map(([id]) => id)
+  // A pane can survive in a new split even as its old parent disappears.
+  // Local Peeks belong to the tab, not a particular pane.
+  const parents = [...before.parents].filter(([id, p]) => after.parents.get(id) !== p).map(([id]) => id)
+  return { patches, removed, parents }
 }

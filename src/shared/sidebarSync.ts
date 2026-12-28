@@ -1,5 +1,5 @@
 export type SyncTotals = { spaces: number; tabs: number; folders: number }
-export type SyncReview = { token: string; ids: string[] }
+export type SyncReview = { token: string; ids: string[]; peeks: number }
 export type SyncStatus = {
   phase: 'off' | 'on' | 'paused' | 'locked' | 'waiting' | 'error'
   folder?: string

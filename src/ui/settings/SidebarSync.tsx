@@ -44,9 +44,16 @@ const phases = {
   waiting: 'Review changes',
   error: 'Sync interrupted',
 }
+function affected(review?: SyncReview) {
+  const peeks = review?.peeks ?? 0
+  const pages = review?.ids.length ?? 0
+  return [pages || !peeks ? plural(pages, 'open tab') : '', peeks ? plural(peeks, 'Peek') : '']
+    .filter(Boolean)
+    .join(' and ')
+}
 function describe({ phase, counts, review, message }: SyncStatus) {
   if (phase === 'locked') return 'Use your Recovery Card'
-  if (phase === 'waiting') return plural(review?.ids.length ?? 0, 'open tab') + ' affected'
+  if (phase === 'waiting') return affected(review) + ' affected'
   if (phase === 'error') return message
   if (counts) return plural(counts.tabs, 'synced tab') + ' · ' + plural(counts.devices, 'device')
   return 'Use an encrypted folder to keep Spaces and tabs up to date.'
@@ -465,10 +472,10 @@ export function SidebarSync() {
               ) : review && review.token === status.review?.token ? (
                 <>
                   <p>
-                    Sync will close or replace {plural(review.ids.length, 'open tab')}. Save any edits
-                    before applying these changes.
+                    Sync will close or replace {affected(review)}. Save any edits before applying these
+                    changes.
                   </p>
-                  <ReviewPages ids={review.ids} />
+                  {!!review.ids.length && <ReviewPages ids={review.ids} />}
                 </>
               ) : (
                 !error && (

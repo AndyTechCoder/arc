@@ -3110,3 +3110,19 @@ The [Intel Mac test](https://github.com/AndyTechCoder/arc/actions/runs/522718780
 ### 0.64.0 · Undo on AZERTY
 
 On a French keyboard, the Z key produces the letter Z with physical code `KeyW`. The [disposable X11 test](../tests/e2e/keyboardLayout.spec.ts) reproduced a close instead of Undo in a focused textarea. It now checks typing, Undo, Close Tab and recording and using a shortcut with A in the US Q position. The [shortcut resolver](../src/shared/shortcutCode.ts) uses the Latin letter the layout produces and preserves the physical code for non-Latin input and Option symbols. Keyboard probes still pair the original physical events in the guest. The resolver does not request the keyboard layout or retain typed text.
+
+### 0.65.0 · Deleting a Space in two windows
+
+[The Mac behavior report](https://github.com/crabrowser/cra/issues/1943) describes choosing the Space on the left after deletion. If it was the first Space, choose the next one on the right. Every affected window uses its previous order to find the closest surviving neighbor. With a single tab selected in two windows, the active window gets the live page. With different selections, each window keeps its own page and edits.
+
+The [Intel Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52286879919/job/161700448434) checked both cases and Undo, including typed values after focus returns. It also checked a regular tab, a visible Peek and a parked Peek in the other window. Previously the latter two could close without a leave prompt. The owning window now reports temporary page and tab IDs so a destructive action can check both. If a new tab arrives during confirmation, the Space stays intact and the sheet asks for another review.
+
+### 0.65.0 · Local Peeks and Sidebar Sync
+
+A remote edit can remove the tab behind a local Peek. [Sync review](../src/ui/settings/SidebarSync.tsx) shows how many Peeks would close. Their IDs stay local and their contents never enter the shared sidebar. The [two-browser test](../tests/e2e/sync.spec.ts) cancels from the preview, checks the unsent form, and applies the edit a second time. Replacing a preview during review also invalidates the approval.
+
+### 0.65.0 · New Tab and extension preferences
+
+[New Tab after a multiple selection](https://github.com/crabrowser/cra/issues/1931) and [clicking a blank page](https://github.com/crabrowser/cra/issues/2278) have dedicated tests. Escape restores the prior selection. Choosing a destination highlights the new page alone. A blank page takes one click to dismiss the Command Bar and a double-click to reopen it.
+
+[The extension preference report](https://github.com/crabrowser/cra/issues/2402) prompted a [storage check](../tests/e2e/extensionLifecycle.spec.ts) using synthetic preferences in four places. Local and sync extension storage, localStorage and IndexedDB retain the choices through restart and through relaunch while disabled. This covers an installed extension’s own settings. The Arc importer continues to require a fresh package and does not copy an extension’s private data.

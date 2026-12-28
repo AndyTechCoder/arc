@@ -35,7 +35,7 @@ export interface Hooks {
   home: string
   store: WorkspaceStore
   publish: (revision: number, patches: Patch[]) => void
-  loaded: (ids: string[]) => string[]
+  loaded: (ids: string[], parents: string[]) => { ids: string[]; peeks: string[] }
   confirm: (ids: string[]) => Promise<boolean>
 }
 export type Identity = Folder & { writer: string }
@@ -215,19 +215,24 @@ export class SyncEngine {
       document,
       dest.writer,
     )
-    const { patches, removed } = changes(current, next)
-    const ids = this.hooks.loaded(removed).sort()
-    const waiting = ids.length
+    const { patches, removed, parents } = changes(current, next)
+    function sorted({ ids, peeks }: ReturnType<Hooks['loaded']>) {
+      return { ids: ids.sort(), peeks: peeks.sort() }
+    }
+    const affected = () => sorted(this.hooks.loaded(removed, parents))
+    const pending = affected()
+    const { ids, peeks } = pending
+    const waiting = ids.length + peeks.length
     if (waiting) {
       // A review grants consent only for the visible list and the remote
       // version that produced it. A second incoming edit requires review.
       const token = createHash('sha256')
-        .update(JSON.stringify([ids, remote.stamp]))
+        .update(JSON.stringify([ids, peeks, remote.stamp]))
         .digest('hex')
-      if (approval !== token || !(await this.hooks.confirm(ids)))
-        return { waiting, review: { token, ids }, changed: false }
+      if (approval !== token || !(await this.hooks.confirm([...ids, ...peeks])))
+        return { waiting, review: { token, ids, peeks: peeks.length }, changed: false }
       this.verify()
-      if (store.revision !== revision || !same(this.hooks.loaded(removed).sort(), ids))
+      if (store.revision !== revision || !same(affected(), pending))
         throw Error('Your sidebar changed. Review the new changes before applying.')
     }
     const checkpoint: Checkpoint = {
