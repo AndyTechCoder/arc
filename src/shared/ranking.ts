@@ -2,7 +2,7 @@ import { typedLink } from './typedLink'
 import { recentSearches, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
-import { letterMask, searchFields, tabIndex } from './tabSearch'
+import { firstKey, letterMask, searchFields, tabIndex } from './tabSearch'
 import { folderSearch } from './folderSearch'
 import { pageCaption, pageLabel } from './tabTitles'
 import { activeBoost } from './boost'
@@ -209,7 +209,8 @@ export class TabScores {
       previous.query.length >= 3 &&
       query.startsWith(previous.query) &&
       !/[\ud800-\udfff]/.test(query)
-    for (let i = 0; i < rows.length; i++) {
+    const first = firstKey(index, query, typed, score, named)
+    for (let i = first; i < rows.length; i++) {
       const row = rows[i]
       if (row.page.url === typed) {
         score[i] = 140
@@ -578,16 +579,95 @@ interface TabLeaders {
   recent: ID[]
   weights: Map<ID, number>
   choice?: string
-  urls: string[]
+  matches: TabMatches[]
   best: Candidate[]
 }
 
-// URL membership is needed for just a handful of local completions and
-// history rows. Appending references is cheap even for a common initial.
-// Switch to a set for a long list of incoming visits.
-function markTabURLs(urls: string[], needed: Set<string>, used: Set<string>) {
-  const set = needed.size > 8 ? new Set(urls) : undefined
-  for (const url of needed) if (set ? set.has(url) : urls.includes(url)) used.add(url)
+interface TabMatches {
+  urls: string[]
+  ranks: Float64Array
+}
+
+// A short history response only needs a few URL lookups. A larger one
+// takes one pass over the matching links, without allocating a set of
+// the entire sidebar. Repeated addresses can have different scores.
+function markTabURLs(matches: TabMatches[], needed: Set<string>, used: Set<string>) {
+  for (const { urls, ranks } of matches) {
+    if (needed.size > 8) {
+      for (let i = 0; i < ranks.length; i++) {
+        if (ranks[i] && needed.has(urls[i])) used.add(urls[i])
+      }
+    } else
+      for (const url of needed) {
+        if (used.has(url)) continue
+        for (let i = urls.indexOf(url); i >= 0; i = urls.indexOf(url, i + 1)) {
+          if (ranks[i]) {
+            used.add(url)
+            break
+          }
+        }
+      }
+  }
+}
+
+// Only a few rows get a recent-tab bonus. Look those up by offset instead
+// of looking up every tab in the recent list. Work on a private copy:
+// extending the query reuses its unweighted text scores.
+function tabRanks(
+  index: ReturnType<typeof tabIndex>,
+  comparisons: ReturnType<TabScores['forSpace']> | undefined,
+  here: boolean,
+  currentId: ID | undefined,
+  splitCapacity: number | undefined,
+  phrase: boolean,
+  recency: ReadonlyMap<ID, number>,
+  weights?: ReadonlyMap<ID, number>,
+  choice?: string,
+) {
+  const { rows, offsets, favorites, urls } = index
+  const ranks = comparisons ? comparisons.score.slice() : new Float64Array(index.initial)
+  if (comparisons) {
+    for (let i = 0; i < ranks.length; i++) {
+      if (!ranks[i]) continue
+      if (
+        phrase &&
+        i >= favorites &&
+        !comparisons.named[i] &&
+        rows[i].tab.pages.length === 1 &&
+        /^https?:/i.test(urls[i])
+      )
+        ranks[i] = phraseRank(ranks[i])
+      ranks[i] += 5
+    }
+    if (weights)
+      for (const [id, bonus] of weights) {
+        const first = offsets.get(id)
+        if (first === undefined) continue
+        const end = first + rows[first].tab.pages.length
+        for (let i = first; i < end; i++) if (ranks[i]) ranks[i] += bonus
+      }
+    if (choice)
+      for (let i = urls.indexOf(choice); i >= 0; i = urls.indexOf(choice, i + 1))
+        if (ranks[i]) ranks[i] += 155
+  } else {
+    for (const [id, rank] of recency) {
+      const first = offsets.get(id)
+      if (first === undefined) continue
+      const end = first + rows[first].tab.pages.length
+      for (let i = first; i < end; i++) if (rows[i].primary) ranks[i] = rank
+    }
+  }
+  if (!here) ranks.fill(0, 0, favorites)
+  if (splitCapacity !== undefined) {
+    for (let i = 0; i < rows.length; i++)
+      if (ranks[i] && rows[i].tab.pages.length > splitCapacity) ranks[i] = 0
+  }
+  const current = currentId ? offsets.get(currentId) : undefined
+  if (current !== undefined) {
+    const end = current + rows[current].tab.pages.length
+    for (let i = current; i < end; i++) if (rows[i].primary || splitCapacity !== undefined) ranks[i] = 0
+  }
+  return ranks
 }
 
 // Only the first five (or fifteen) distinct tabs can survive the final
@@ -648,11 +728,12 @@ function bestTabs(
         [...previous.weights].every(([id, w]) => args.switchWeights?.get(id) === w)
       : recent.length === previous.recent.length && recent.every((id, i) => previous.recent[i] === id))
   ) {
-    markTabURLs(previous.urls, needed, used)
+    markTabURLs(previous.matches, needed, used)
     return previous.best.map((row) => ({ ...row, item: { ...row.item } }))
   }
   const scores = args.comparisons ?? new TabScores()
-  const collected: string[] | undefined = reuse && []
+  const collected: TabMatches[] = []
+  const splitCapacity = split ? MAX_PANES - (active?.pages.length ?? 1) : undefined
   const also: Candidate[] = []
   for (const target of [
     space,
@@ -664,24 +745,27 @@ function bestTabs(
     const index = tabIndex(data, target)
     const { rows, favorites } = index
     const comparisons = q ? scores.forSpace(index, q, typed, tokens, word, letters) : undefined
+    const ranks = tabRanks(
+      index,
+      comparisons,
+      here,
+      currentId,
+      splitCapacity,
+      phrase,
+      recency,
+      weights,
+      choice,
+    )
+    collected.push({ urls: index.urls, ranks })
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
-      if (comparisons && !comparisons.score[i]) continue
-      const { tab, page, primary } = rows[i]
-      const { id } = tab
-      const multiple = tab.pages.length > 1
-      if (primary ? id === currentId : !q || (id === currentId && split)) continue
-      if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
-      const byName = !!comparisons?.named[i]
-      let rank = comparisons ? comparisons.score[i] : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
+      const rank = ranks[i]
       if (!rank) continue
-      if (collected) collected.push(page.url)
-      else if (needed.has(page.url)) used.add(page.url)
-      if (rank < 0) continue
-      if (phrase && !byName && !multiple && i >= favorites && /^https?:/i.test(page.url))
-        rank = phraseRank(rank)
-      if (q) rank += 5 + (weights?.get(id) ?? 0) + (choice === page.url ? 155 : 0)
       const eligible = best.length < limit || rank > best[limit - 1].score
       if (!eligible && !historyGroups.size) continue
+      const { tab, page } = rows[i]
+      const { id } = tab
+      const multiple = tab.pages.length > 1
+      const byName = !!comparisons?.named[i]
       const caption = pageCaption(page)
       if (!eligible && !groupByTitle.has(caption.host)) continue
       const asRow = !multiple || byName || !q
@@ -726,8 +810,8 @@ function bestTabs(
     }
   }
   for (const row of also) if (!best.includes(row)) best.push(row)
-  if (collected && reuse) {
-    markTabURLs(collected, needed, used)
+  markTabURLs(collected, needed, used)
+  if (reuse) {
     reuse.set(data, {
       space,
       currentId,
@@ -738,7 +822,7 @@ function bestTabs(
       recent: q ? [] : recent.slice(),
       weights: new Map(args.switchWeights),
       choice: memory?.choice,
-      urls: collected,
+      matches: collected,
       best: best.map((row) => ({ ...row, item: { ...row.item } })),
     })
   }
