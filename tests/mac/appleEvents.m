@@ -446,6 +446,36 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Reproduce a delayed opacity tick on the test video's native parent.
+// The controls must already be attached. Leave the visible window as found.
+static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
+  napi_value input, result;
+  napi_get_null(env, &result);
+  size_t argc = 1;
+  int32_t number = 0;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return result;
+  NSWindow *child = [NSApp windowWithWindowNumber:number];
+  NSWindow *win = child.parentWindow;
+  if (!child.isVisible || !win.isVisible || win.parentWindow ||
+      win.level != NSFloatingWindowLevel ||
+      ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) return result;
+  CGFloat prior = win.alphaValue;
+  win.alphaValue = 0;
+  CGFloat hidden = win.alphaValue;
+  win.alphaValue = 0.08711384236812592;
+  CGFloat visible = win.alphaValue;
+  win.alphaValue = prior;
+  napi_value value;
+  napi_create_array_with_length(env, 2, &result);
+  napi_create_double(env, hidden, &value);
+  napi_set_element(env, result, 0, value);
+  napi_create_double(env, visible, &value);
+  napi_set_element(env, result, 1, value);
+  return result;
+}
+
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
@@ -821,6 +851,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "editProbe", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);
   napi_set_named_property(env, exports, "videoFrames", fn);
+  napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);
+  napi_set_named_property(env, exports, "lateVideoFade", fn);
   napi_create_function(env, "videoPinch", NAPI_AUTO_LENGTH, videoPinch, NULL, &fn);
   napi_set_named_property(env, exports, "videoPinch", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);

@@ -1001,6 +1001,7 @@ if (process.platform === 'darwin') {
         },
       ])
     })
+    const probe = buildFixture(d)
     // Inspect the native video before the transparent controller even
     // starts to load. A final check alone misses a jump across the screen.
     await d.app.evaluate(({ app, screen }, path) => {
@@ -1052,7 +1053,7 @@ if (process.platform === 'darwin') {
           Object.assign(overlay, { loadTime: Math.round(performance.now() - started) })
         })
       })
-    }, buildFixture(d))
+    }, probe)
     await start(d)
     await expect.poll(() => inPicture(d)).toBe(true)
     const control = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
@@ -1075,6 +1076,15 @@ if (process.platform === 'darwin') {
         (win) => Reflect.get(win, 'videoOpacity') as Promise<number[]>,
       )
       expect(opacity).toEqual([1])
+      // A loaded Mac presented a partial fade after full-strength frames.
+      // Delay this tick until the old one-second observation would be over.
+      const late = await holder.evaluate(async (win, path) => {
+        await new Promise<void>((resolve) => setTimeout(resolve, 1100))
+        const req = process.getBuiltinModule('node:module')!.createRequire(path)
+        const id = Number(/^window:([1-9]\d*):/.exec(win.getMediaSourceId())?.[1])
+        return req(path).lateVideoFade(id) as number[] | null
+      }, probe)
+      expect(late).toEqual([0, 1])
     } finally {
       await holder.dispose()
     }
