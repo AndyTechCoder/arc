@@ -2,11 +2,12 @@ import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
-import { captureNative, nativeCaptureAvailable, windowPixel } from './windowCapture'
+import { nativeCaptureAvailable, windowPixel } from './windowCapture'
 import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -1189,6 +1190,7 @@ if (process.platform === 'darwin') {
           nonactivating: boolean
           visible: boolean
           hosted: boolean
+          active: boolean
           role: string
           key: boolean
           main: boolean
@@ -1252,6 +1254,52 @@ if (process.platform === 'darwin') {
     await expect.poll(paused).toBe(false)
   })
 
+  test('the AppKit video controls can pause without activating the browser in another app', async ({
+    desktop: d,
+  }) => {
+    const path = buildFixture(d)
+    const frames = frameReader(d, path)
+    await film(d)
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!player()).toBe(true)
+    const controls = player()!
+    await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+    const holder = await d.app.browserWindow(controls)
+    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    await holder.dispose()
+    const pair = async () => (await frames()).filter((w) => w.visible && w.level === 3)
+    const paused = () =>
+      background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
+    await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
+    await d.app.evaluate((_e, path) => {
+      const local = process.getBuiltinModule('node:module')!.createRequire(path)
+      local(path).leaveVideoApp()
+    }, path)
+    await expect
+      .poll(async () => (await pair()).find((w) => w.id === id))
+      .toMatchObject({ nonactivating: true, active: false })
+    expect(await paused()).toBe(false)
+    expect(
+      await d.app.evaluate(
+        (_e, { id, path }) => {
+          const local = process.getBuiltinModule('node:module')!.createRequire(path)
+          return local(path).playerInput(id, false)
+        },
+        { id, path },
+      ),
+    ).toBe(true)
+    await expect.poll(paused).toBe(true)
+    expect((await pair()).find((w) => w.id === id)).toMatchObject({ nonactivating: true, active: false })
+    await d.app.evaluate(({ app }) => app.focus({ steal: true }))
+    await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
+    await controls.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect.poll(paused).toBe(false)
+    await exitVia(controls, 'Minimize')
+    await expect.poll(() => inPicture(d)).toBe(false)
+  })
+
   test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
     desktop: d,
   }) => {
@@ -1281,9 +1329,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find(
-        (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
-      )!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
     }
     const [[, , right, top]] = await pair()
@@ -1356,9 +1402,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find(
-        (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
-      )!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       // AppKit's origin is the lower left. Keep the opposite top right
       // corner fixed through every change in size.
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
@@ -1420,12 +1464,9 @@ if (process.platform === 'darwin') {
     const visible = await frames()
     console.log('Video window geometry', JSON.stringify(visible))
     const child = visible.find((row) => row.id === id)!
-    const parent = visible.find(
-      (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
-    )!
-    expect(child.visible).toBe(true)
-    expect(child.hosted).toBe(true)
-    expect(child.role).toBe('AXSystemDialog')
+    const parent = visible.find((row) => row.hosted && row.visible)!
+    expect(child.visible).toBe(false)
+    expect(parent.role).toBe('AXSystemDialog')
     expect(child.nonactivating).toBe(true)
     expect(parent.level).toBe(3)
     expect(parent.width).toBeGreaterThanOrEqual(224)
@@ -1446,33 +1487,31 @@ if (process.platform === 'darwin') {
     const picture = async (name: string, tint: 'blue' | 'orange') => {
       if (!nativeCaptureAvailable) return
       const file = info.outputPath('pip-' + name + '.png')
-      const panel = await d.app.browserWindow(controls)
-      try {
-        await expect
-          .poll(
-            async () => {
-              if (!(await captureNative(panel, file, true))) return false
-              return d.app.evaluate(
-                ({ nativeImage }, { file, tint }) => {
-                  const image = nativeImage.createFromPath(file)
-                  if (image.isEmpty()) return false
-                  const { width, height } = image.getSize()
-                  const pixels = image.toBitmap()
-                  return [0.09, 0.91].every((x) => {
-                    const offset = (Math.floor(height * 0.75) * width + Math.floor(x * width)) * 4
-                    const difference = pixels[offset] - pixels[offset + 2]
-                    return tint === 'blue' ? difference > 12 : difference < -12
-                  })
-                },
-                { file, tint },
-              )
-            },
-            { message: 'Video should reach both edges in ' + name },
-          )
-          .toBe(true)
-      } finally {
-        await panel.dispose()
-      }
+
+      await expect
+        .poll(
+          async () => {
+            if (!(await frames()).some((row) => row.visible && row.hosted && row.id === parent.id))
+              return false
+            execFileSync('screencapture', ['-x', '-o', '-l', String(parent.id), file])
+            return d.app.evaluate(
+              ({ nativeImage }, { file, tint }) => {
+                const image = nativeImage.createFromPath(file)
+                if (image.isEmpty()) return false
+                const { width, height } = image.getSize()
+                const pixels = image.toBitmap()
+                return [0.09, 0.91].every((x) => {
+                  const offset = (Math.floor(height * 0.75) * width + Math.floor(x * width)) * 4
+                  const difference = pixels[offset] - pixels[offset + 2]
+                  return tint === 'blue' ? difference > 12 : difference < -12
+                })
+              },
+              { file, tint },
+            )
+          },
+          { message: 'Video should reach both edges in ' + name },
+        )
+        .toBe(true)
     }
     await picture('host', 'blue')
     await background(d).evaluate((v: Electron.WebviewTag) =>

@@ -35,6 +35,36 @@ async function start(d: Desktop, priority: 'both' | 'web' | 'browser') {
     true`)
 }
 
+test('a numbered Space keeps website priority even when it has a native menu shortcut', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const space = d.page.locator('.space-name').first()
+  await d.guest(`
+    window.switches = 0
+    addEventListener('keydown', event => {
+      if(event.code !== 'Digit2' && event.key !== '2') return
+      window.switches++
+      if(window.switches === 1) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+      }
+    }, true)
+    true
+  `)
+  const modifier = process.platform === 'darwin' ? 'control' : 'alt'
+  await d.guestKey('2', [modifier])
+  await expect.poll(() => d.guest('window.switches')).toBe(1)
+  await expect(space).toHaveText('Personal')
+  await d.guestKey('2', [modifier])
+  await expect(space).toHaveText('Work')
+  await d.page.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('window.switches')).toBe(2)
+})
+
 test('Use Both waits for a page and offers a second press, intercepted before the site', async ({
   desktop: d,
 }, info) => {

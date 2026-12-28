@@ -460,14 +460,36 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 - (id)forwardingTargetForSelector:(SEL)selector { return self.base; }
 @end
 
-// The nonactivating panel should contain the movie below its controls.
+// Resolve the exact video window paired with the fixture's renderer.
+// In single-window mode the backing NSPanel is ordered out, with only
+// the compositor and mouse target in the movie's content hierarchy.
 static BOOL hostsControls(NSWindow *window) {
   NSView *root = window.contentView;
-  return !!(window.styleMask & NSWindowStyleMaskNonactivatingPanel) &&
+  return [NSStringFromClass(root.class) isEqualToString:@"ArcVideoHost"] &&
       root.subviews.count == 3 &&
-      [NSStringFromClass(root.subviews.firstObject.class) isEqualToString:@"ArcVideoHost"] &&
       [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
 }
+static NSWindow *testVideoWindow(NSWindow *panel) {
+  if (!(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
+  if (panel.isVisible) return panel.parentWindow;
+  NSWindow *result = nil;
+  for (NSWindow *window in NSApp.windows) {
+    if (!window.isVisible || !hostsControls(window) || !NSEqualRects(panel.frame,window.frame)) continue;
+    if (result) return nil;
+    result = window;
+  }
+  return result;
+}
+
+// Relinquish this test application's foreground status without addressing
+// or activating a specific external window.
+static napi_value leaveVideoApp(napi_env env, napi_callback_info info) {
+  napi_value result;
+  napi_get_undefined(env,&result);
+  if (NSThread.isMainThread && NSApp.isActive) [NSApp deactivate];
+  return result;
+}
+
 // Local input only: no synthetic events are posted to another application.
 static napi_value playerInput(napi_env env, napi_callback_info info) {
   size_t count = 2;
@@ -478,8 +500,12 @@ static napi_value playerInput(napi_env env, napi_callback_info info) {
   if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,args,NULL,NULL) != napi_ok ||
       count != 2 || napi_get_value_int32(env,args[0],&number) != napi_ok ||
       napi_get_value_bool(env,args[1],&key) != napi_ok) return result;
-  NSWindow *movie = [NSApp windowWithWindowNumber:number];
-  if (!movie.isVisible || !hostsControls(movie) || movie.level != NSFloatingWindowLevel) return result;
+  NSWindow *panel = [NSApp windowWithWindowNumber:number];
+  NSWindow *widget = testVideoWindow(panel);
+  if (!widget.isVisible || widget.level != NSFloatingWindowLevel ||
+      ![NSStringFromClass(widget.class) containsString:@"NativeWidgetMac"]) return result;
+  NSWindow *movie = hostsControls(widget) ? widget : panel;
+  if (!movie.isVisible || movie.level != NSFloatingWindowLevel) return result;
   NSRect frame = movie.contentView.bounds;
   NSPoint center = NSMakePoint(NSMidX(frame),NSMidY(frame));
   NSView *hit = [movie.contentView hitTest:center];
@@ -516,12 +542,15 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
   if (!NSThread.isMainThread || napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
       count != 2 || napi_get_value_int32(env, args[0], &number) != napi_ok ||
       napi_get_value_double(env, args[1], &delta) != napi_ok || !isfinite(delta) || fabs(delta) > .5) return result;
-  NSWindow *target = [NSApp windowWithWindowNumber:number];
-  if (!target.isVisible || !hostsControls(target)) return result;
+  NSWindow *child = [NSApp windowWithWindowNumber:number];
+  NSWindow *video = testVideoWindow(child);
+  if (!video.isVisible ||
+      ![NSStringFromClass(video.class) containsString:@"NativeWidgetMac"]) return result;
   // A scroll can start before macOS recognizes the pinch. Neither its
   // final delta nor the later momentum should throw the resized window.
   @try {
     for (int step=0; step<6; step++) {
+      NSWindow *target = step == 2 || !child.isVisible ? video : child;
       NSPoint point = NSMakePoint(NSWidth(target.frame)*.4, NSHeight(target.frame)*.7);
       ArcTestVideoGesture *e = [ArcTestVideoGesture new];
       e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
@@ -554,14 +583,8 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
       napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
       napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return result;
   NSWindow *child = [NSApp windowWithWindowNumber:number];
-  if (!child.isVisible || !hostsControls(child)) return result;
-  NSWindow *win = nil;
-  for (NSWindow *v in NSApp.windows) {
-    if (v.isVisible || !NSEqualRects(child.frame,v.frame) || ![NSStringFromClass(v.class) containsString:@"NativeWidgetMac"]) continue;
-    if (win) return result;
-    win = v;
-  }
-  if (!win || win.parentWindow ||
+  NSWindow *win = testVideoWindow(child);
+  if (!win.isVisible || win.parentWindow ||
       win.level != NSFloatingWindowLevel ||
       ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) return result;
   CGFloat prior = win.alphaValue;
@@ -582,10 +605,10 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
-    if ((!win.isVisible && ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) ||
+    if ((!win.isVisible && !(win.styleMask & NSWindowStyleMaskNonactivatingPanel)) ||
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
-        @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)),
+        @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)), @"active": @(NSApp.isActive),
         @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
         @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
@@ -599,11 +622,16 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
-// Inspect the installed Spaces submenu in this test process. Ask AppKit
-// to validate before reading the native key equivalents and checkmarks.
+// Inspect the installed Spaces submenu in this test process. Electron
+// disables AppKit auto-validation and applies the current model in the
+// menuNeedsUpdate: callback that AppKit sends before showing a menu.
 static napi_value spaceProbe(napi_env env, napi_callback_info info) {
   NSMenu *menu = [NSApp.mainMenu itemWithTitle:@"Spaces"].submenu;
-  [menu update];
+  id<NSMenuDelegate> delegate = menu.delegate;
+  if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)])
+    [delegate menuNeedsUpdate:menu];
+  else
+    [menu update];
   NSMutableArray *rows = [NSMutableArray array];
   for (NSMenuItem *item in menu.itemArray) {
     if (item.isHidden) continue;
@@ -1086,6 +1114,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "spaceProbe", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
+  napi_create_function(env, "leaveVideoApp", NAPI_AUTO_LENGTH, leaveVideoApp, NULL, &fn);
+  napi_set_named_property(env, exports, "leaveVideoApp", fn);
   napi_create_function(env, "playerInput", NAPI_AUTO_LENGTH, playerInput, NULL, &fn);
   napi_set_named_property(env, exports, "playerInput", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);

@@ -22,7 +22,7 @@ static char videoAlphaContext;
     return;
   }
   NSWindow *window = self.window;
-  if (window == object && window.alphaValue > 0 && window.alphaValue < 1)
+  if (window == object && window.isVisible && window.alphaValue > 0 && window.alphaValue < 1)
     window.alphaValue = 1;
 }
 @end
@@ -48,19 +48,23 @@ static void presentVideo(NSWindow *window) {
 
 static __weak NSWindow *video;
 static __weak NSWindow *controls;
-static id closeObserver;
+static id closeObserver, resignObserver, activateObserver;
 static __weak NSWindow *documentPanel;
 static uint32_t panelOwner;
 static CGFloat panelHeader;
 
-// Reuse the nonactivating panel to avoid bringing the whole browser
-// to the foreground on click. Only move Chromium’s drawing surface when
-// both hierarchies match. Otherwise the child panel continues to work.
+// The native video widget owns the video and the site indicator. Keep
+// both in the original window. Move only our sandboxed controls and their
+// transparent compositor into the same hit-testing hierarchy. Retain the
+// unmodified two-window path if Electron changes either view hierarchy.
 @interface ArcVideoHost : NSView
 @property(nonatomic, strong) NSView *movie;
-@property(nonatomic, strong) NSView *placeholder;
+@property(nonatomic, strong) NSView *surface;
+@property(nonatomic, strong) NSView *input;
 @property(nonatomic, copy) NSString *previousRole;
 @property(nonatomic) NSAutoresizingMaskOptions movieMask;
+@property(nonatomic) NSAutoresizingMaskOptions surfaceMask;
+@property(nonatomic) NSAutoresizingMaskOptions inputMask;
 @end
 @implementation ArcVideoHost
 @end
@@ -74,7 +78,7 @@ static BOOL viewKind(NSView *view, NSString *kind, NSRect bounds) {
 static void joinVideo(void) {
   NSWindow *window = video, *panel = controls;
   NSView *movie = window.contentView, *source = panel.contentView;
-  if (host || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
+  if (host || !NSApp.isActive || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
       ![NSStringFromClass(panel.class) isEqualToString:@"ElectronNSPanel"] ||
       !(panel.styleMask & NSWindowStyleMaskNonactivatingPanel) || !movie.superview || !source.superview ||
       !NSEqualRects(window.frame, panel.frame) || !NSEqualRects(movie.bounds,source.bounds) ||
@@ -86,53 +90,88 @@ static void joinVideo(void) {
   if (!viewKind(surface,@"ViewsCompositorSuperview",source.bounds) ||
       !viewKind(input,@"WebContentsViewCocoa",source.bounds) || input.subviews.count != 1 ||
       !viewKind(input.subviews.firstObject,@"RenderWidgetHostViewCocoa",input.bounds)) return;
-  ArcVideoHost *mount = [[ArcVideoHost alloc] initWithFrame:source.bounds];
-  // Keep the compositor inside the view Chromium observes for resizing.
+  ArcVideoHost *mount = [[ArcVideoHost alloc] initWithFrame:movie.frame];
   mount.movie = movie;
-  mount.placeholder = [[NSView alloc] initWithFrame:movie.frame];
-  mount.movieMask = mount.movie.autoresizingMask;
+  mount.surface = surface;
+  mount.input = input;
+  mount.movieMask = movie.autoresizingMask;
+  mount.surfaceMask = surface.autoresizingMask;
+  mount.inputMask = input.autoresizingMask;
   mount.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
   mount.wantsLayer = YES;
   mount.layer.cornerCurve = kCACornerCurveContinuous;
   mount.layer.cornerRadius = 6;
   mount.layer.masksToBounds = YES;
+  BOOL hadFocus = panel.isKeyWindow;
   [window removeChildWindow:panel];
+  [panel orderOut:nil];
   host = mount;
-  [source addSubview:mount positioned:NSWindowBelow relativeTo:surface];
-  window.contentView = mount.placeholder;
-  [mount addSubview:movie];
-  movie.hidden = NO;
-  mount.movie.frame = mount.bounds;
-  mount.movie.autoresizingMask = mount.autoresizingMask;
-  panel.hasShadow = YES;
-  if ([panel respondsToSelector:@selector(setAccessibilitySubrole:)]) {
-    mount.previousRole = [(id<NSAccessibility>)panel accessibilitySubrole];
-    [(id)panel setAccessibilitySubrole:@"AXSystemDialog"];
+  window.contentView = mount;
+  for (NSView *view in @[movie, surface, input]) {
+    [mount addSubview:view];
+    view.frame = mount.bounds;
+    view.autoresizingMask = mount.autoresizingMask;
+    view.hidden = NO;
   }
-  // Keep the native widget alive at the same size for Chromium’s
-  // compositor and its trusted origin strip. It still owns the video.
-  [window orderOut:nil];
+  if ([window respondsToSelector:@selector(setAccessibilitySubrole:)]) {
+    mount.previousRole = [(id<NSAccessibility>)window accessibilitySubrole];
+    [(id)window setAccessibilitySubrole:@"AXSystemDialog"];
+  }
+  if (hadFocus) [window makeKeyAndOrderFront:nil];
 }
 
 static void unjoinVideo(NSWindow *window, NSWindow *panel) {
   ArcVideoHost *mount = host;
   host = nil;
   if (!mount) return;
-  if (mount.movie.superview == mount && window.contentView == mount.placeholder) {
-    NSRect frame = mount.placeholder.frame;
-    window.contentView = mount.movie;
-    mount.movie.autoresizingMask = mount.movieMask;
-    mount.movie.frame = frame;
+  // Restore both hierarchies before either window releases its views.
+  NSView *source = panel.contentView;
+  if (source) {
+    for (NSView *view in @[mount.surface, mount.input]) {
+      if (view.superview != mount) continue;
+      [source addSubview:view];
+      view.autoresizingMask = view == mount.input ? mount.inputMask : mount.surfaceMask;
+      view.frame = source.bounds;
+    }
   }
-  [mount removeFromSuperview];
-  panel.hasShadow = NO;
-  if (mount.previousRole) [(id)panel setAccessibilitySubrole:mount.previousRole];
+  if (window.contentView == mount) {
+    NSView *movie = mount.movie;
+    window.contentView = movie;
+    movie.autoresizingMask = mount.movieMask;
+    movie.frame = mount.bounds;
+    if (mount.previousRole) [(id)window setAccessibilitySubrole:mount.previousRole];
+  }
+}
+
+// A Chromium NSWindow can activate the application on click. As the user
+// switches to another app, give mouse input back to the nonactivating
+// panel so a click on the video cannot raise all our browser windows.
+static void withdrawControls(void) {
+  NSWindow *window = video, *panel = controls;
+  if (!host || !window.isVisible || !panel) return;
+  unjoinVideo(window,panel);
+  if (window != video || panel != controls || !window.isVisible) return;
+  [panel setFrame:window.frame display:NO];
+  [window addChildWindow:panel ordered:NSWindowAbove];
+  [panel orderFront:nil];
+}
+static void watchActivation(void) {
+  if (activateObserver || resignObserver) return;
+  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  resignObserver = [center addObserverForName:NSApplicationWillResignActiveNotification
+      object:NSApp queue:nil usingBlock:^(NSNotification *notification) {
+        withdrawControls();
+      }];
+  activateObserver = [center addObserverForName:NSApplicationDidBecomeActiveNotification
+      object:NSApp queue:nil usingBlock:^(NSNotification *notification) {
+        joinVideo();
+      }];
 }
 
 static BOOL attachedControls(void) {
-  if (!controls.isVisible || !video) return NO;
-  if (host) return host.window == controls && host.movie.window == controls && !video.isVisible;
-  return video.isVisible && controls.parentWindow == video;
+  if (!video.isVisible || !controls) return NO;
+  if (host) return video.contentView == host && host.input.window == video && host.surface.window == video;
+  return controls.isVisible && controls.parentWindow == video;
 }
 
 uint32_t arcVideoTarget(NSWindow *window) {
@@ -144,6 +183,10 @@ uint32_t arcVideoTarget(NSWindow *window) {
 }
 
 static void detach(void) {
+  if (activateObserver) [NSNotificationCenter.defaultCenter removeObserver:activateObserver];
+  if (resignObserver) [NSNotificationCenter.defaultCenter removeObserver:resignObserver];
+  activateObserver = nil;
+  resignObserver = nil;
   if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
   closeObserver = nil;
   NSWindow *child = controls, *parent = video;
@@ -258,7 +301,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
   }
   NSWindow *parent = number && video.windowNumber == number ? video : candidate(number);
   NSScreen *primary = NSScreen.screens.firstObject;
-  if (!parent || !primary || (!parent.isVisible && (parent != video || !host || !attachedControls()))) return empty;
+  if (!parent || !parent.isVisible || !primary) return empty;
   if (op == 0 && !number) presentVideo(parent);
   const CGFloat top = NSMaxY(primary.frame);
   if (op == 1) {
@@ -291,6 +334,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       }];
   } else if (op == 7) {
     if (argc != 2 || !number || parent != video || !controls) return empty;
+    watchActivation();
     joinVideo();
   } else if (op == 5 || op == 6) {
     // Change the video and the transparent controls as a pair, only
@@ -324,10 +368,6 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       [parent setFrame:frame display:NO];
       if (child && (host || child.parentWindow == parent) && !NSEqualRects(child.frame,parent.frame))
         [child setFrame:parent.frame display:NO];
-      if (host && child && !NSEqualRects(host.bounds,child.contentView.bounds)) {
-        host.frame = child.contentView.bounds;
-        host.movie.frame = host.bounds;
-      }
       [parent displayIfNeeded];
       [child displayIfNeeded];
       [CATransaction commit];

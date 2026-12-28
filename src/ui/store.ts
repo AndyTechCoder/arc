@@ -188,6 +188,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   pendingTabs: ID[]
   tabActivity: TabActivity[]
   previousTabs: { spaceId: ID; id?: ID }[]
+  favoriteOnReturn?: { spaceId: ID; profileId: ID; tabId: ID; fallback: ID | null }
   awake: Record<ID, GuestState>
   webUIHistory: Record<ID, PageHistory & { reload?: number; typedAt?: number; profileId?: ID }>
   multi: ID[]
@@ -538,6 +539,18 @@ function reconcile(s: BrowserState, previous?: Workspace) {
   if (selectedId && (!tabInSpace(data, space, selectedId) || tabById(data, selectedId)?.sleeping))
     s.selected[space.id] = space.activeId
   const { tab } = selection(s, data)
+  // A Profile swap can temporarily take a Favorite out of this window.
+  // Any subsequent choice supersedes that selection, as does removing
+  // the Favorite, putting it to sleep or restoring a different sidebar.
+  const prior = s.favoriteOnReturn
+  if (
+    prior &&
+    (prior.spaceId !== space.id ||
+      (tab?.id ?? null) !== prior.fallback ||
+      !data.profiles.some((p) => p.id === prior.profileId && p.favorites.includes(prior.tabId)) ||
+      tabById(data, prior.tabId)?.sleeping)
+  )
+    delete s.favoriteOnReturn
   if (s.pendingTabs.length) {
     const pending = s.pendingTabs.filter((id) => id !== tab?.id && tabById(data, id))
     if (pending.length !== s.pendingTabs.length) s.pendingTabs = pending
@@ -916,6 +929,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.pendingTabs = []
       s.tabActivity = []
       s.previousTabs = []
+      delete s.favoriteOnReturn
       s.multi = []
       s.closedPins = []
       s.closedFolders = []

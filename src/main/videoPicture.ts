@@ -297,6 +297,9 @@ class FloatingVideo {
         sandbox: true,
         contextIsolation: true,
         webviewTag: false,
+        // On macOS the controls can live in the video widget while
+        // their backing BrowserWindow is ordered out.
+        backgroundThrottling: false,
         partition: 'arc-picture-controls',
         preload: join(__dirname, 'picture.cjs'),
       },
@@ -328,7 +331,6 @@ class FloatingVideo {
       screen.on('display-metrics-changed', this.adjust)
       screen.on('display-removed', this.adjust)
       window.showInactive()
-      // Join only after AppKit has realized the controls and their input view.
       videoWindow?.(7, this.id)
       this.showState()
       clearInterval(this.poller)
