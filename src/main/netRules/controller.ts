@@ -14,6 +14,7 @@ import type { Resource } from './lists'
 import type { FramePolicy } from './policy'
 import type { RequestFacts } from './match'
 import type { Work, Reply, Instruction } from './messages'
+import { RuleBadges, type BadgeSource } from './badges'
 import { changeLists, declarations, skipRules, type Selection } from './config'
 
 type NetworkResult = Electron.CallbackResponse & { policies?: FramePolicy[] }
@@ -31,7 +32,7 @@ const resources: Record<string, string> = {
   cspReport: 'csp_report',
   webSocket: 'websocket',
 }
-type Source = {
+type Source = BadgeSource & {
   key: number
   version: string
   path: string
@@ -56,6 +57,7 @@ const website = (url: string) => {
 // extension proxy. Keep the built-in checks in place. The local matcher
 // can restrict a page further but cannot relax a browser or site policy.
 class Controller {
+  readonly badges: RuleBadges
   readonly headers = new Map<string, boolean>()
   private updateHeaders() {
     const watched = this.headers.size > 0
@@ -74,6 +76,7 @@ class Controller {
     private ctx: WindowContext,
     private profile: string,
   ) {
+    this.badges = new RuleBadges(ses, profile, this.sources)
     whenExtensionLoads(ses, (ext) => this.load(ext))
     whenExtensionUnloads(ses, (ext) => this.drop(ext.id))
     addExtensionMethod(ses, 'arc.requestRules', (ext, op, input) => this.update(ext, op, input))
@@ -148,7 +151,15 @@ class Controller {
     )
     if (!lists) return
     if (this.sources.has(id)) this.drop(id)
-    const source: Source = { key: ++this.sequence, version, path, sets: lists.sets, size: 0, busy: 0 }
+    const source: Source = {
+      key: ++this.sequence,
+      version,
+      path,
+      sets: lists.sets,
+      size: 0,
+      busy: 0,
+      displayCount: saved?.displayCount === true,
+    }
     this.sources.set(id, source)
     try {
       if (!this.worker) this.start()
@@ -186,13 +197,25 @@ class Controller {
     )
       throw Error('This extension cannot change network rules.')
     const { path, version, sets } = source
+    const save = () => {
+      const lists = sets.map(({ id, enabled, disabled }) => ({ id, enabled, disabled }))
+      this.ctx.library.put(this.pref(ext.id), {
+        path,
+        version,
+        lists,
+        displayCount: source.displayCount,
+      })
+    }
+    if (op === 'badge') {
+      if (this.badges.update(ext, source, input)) save()
+      return
+    }
     if (op === 'enabled') return sets.filter((s) => s.enabled).map((s) => s.id)
     let instruction: Instruction
     if (op === 'select' || op === 'skip') {
       if (op === 'select') changeLists(sets, input)
       else skipRules(sets, input)
-      const lists = sets.map(({ id, enabled, disabled }) => ({ id, enabled, disabled }))
-      this.ctx.library.put(this.pref(ext.id), { path, version, lists })
+      save()
       instruction = { op: 'static', sets }
     } else if (op === 'dynamic') instruction = { op }
     else if (op === 'session' && Array.isArray(input) && input.length <= 5000)
@@ -201,6 +224,11 @@ class Controller {
     if (!(await this.send(source, instruction))) throw Error('Network rules are unavailable.')
     return undefined
   }
+  private enabled(key: number) {
+    for (const source of this.sources.values()) if (source.key === key) return source
+    return undefined
+  }
+
   apply(details: NetworkDetails, done: (result: NetworkResult) => void) {
     const guest = details.webContents
     if (
@@ -260,20 +288,37 @@ class Controller {
         /* a navigating frame may already have gone away */
       }
     }
+    const credit = this.badges.request(guest, type === 'main_frame')
     void this.ask({ request, frames }).then((reply) => {
       // A late decision from a disabled or reloaded package expires with it.
-      const enabled = (key: number) => [...this.sources.values()].some((source) => source.key === key)
-      if (reply?.blocked?.some(enabled)) return done({ cancel: true })
+      // Credit the winning action only, never a suppressed or allowed rule.
+      if (reply?.blocked)
+        for (let i = reply.blocked.length - 1; i >= 0; i--) {
+          const source = this.enabled(reply.blocked[i])
+          if (!source) continue
+          credit(source)
+          return done({ cancel: true })
+        }
       if (reply?.additions && 'statusCode' in details) {
-        const policies = reply.additions
-          .filter((entry) => enabled(entry.key))
-          .flatMap((entry) => entry.policies)
+        const policies = reply.additions.flatMap((entry) => {
+          const source = this.enabled(entry.key)
+          if (!source) return []
+          credit(source, entry.count)
+          return entry.policies
+        })
         return done({ policies })
       }
       // A block in any package takes priority over an upgrade or redirect.
       // Otherwise prefer the most recently loaded matching package.
-      const redirect = reply?.redirects?.findLast((rule) => enabled(rule.key))
-      done(redirect ? { redirectURL: redirect.url } : {})
+      if (reply?.redirects)
+        for (let i = reply.redirects.length - 1; i >= 0; i--) {
+          const redirect = reply.redirects[i]
+          const source = this.enabled(redirect.key)
+          if (!source) continue
+          credit(source)
+          return done({ redirectURL: redirect.url })
+        }
+      done({})
     })
     return true
   }
@@ -281,6 +326,9 @@ class Controller {
 
 export function bindRequestRules(ses: Session, ctx: WindowContext, profile: string) {
   active.set(ses, new Controller(ses, ctx, profile))
+}
+export function actionCountText(ses: Session, ext: Extension, tabId?: number) {
+  return active.get(ses)?.badges.read(ext, tabId)
 }
 export function initialRequestRules(ses: Session) {
   return active.get(ses)?.ready()

@@ -404,6 +404,17 @@ test('frame restrictions require a site grant and higher priority than current o
   assert.equal(list.action(requestFacts({ ...frame, url: 'https://outside.test' })!, []), undefined)
   assert.equal(list.action(requestFacts({ ...frame, headers: undefined })!, []), undefined)
   assert.equal(list.action(requestFacts({ ...frame, type: 'script' })!, []), undefined)
+  for (const [i, rules] of [
+    [{ ...policy, action: append(csp, deny) }],
+    [policy, { ...policy, id: 5, action: append(deny) }],
+  ].entries()) {
+    list.temporary(rules)
+    assert.deepEqual(list.action(request, [parent]), {
+      action: 'modifyHeaders',
+      count: i + 1,
+      policies: additionalPolicies(append(csp, deny)),
+    })
+  }
   list.temporary([policy, allow])
   assert.equal(list.action(request, [parent]), undefined)
   list.temporary([policy, { ...rule({}, 'allow'), id: 3 }])
@@ -411,6 +422,7 @@ test('frame restrictions require a site grant and higher priority than current o
   list.temporary([policy, allow, { ...policy, priority: 2, id: 4, action: append(deny) }])
   assert.deepEqual(list.action(request, [parent]), {
     action: 'modifyHeaders',
+    count: 1,
     policies: additionalPolicies(append(deny)),
   })
   list.temporary([])

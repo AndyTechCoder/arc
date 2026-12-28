@@ -2,12 +2,17 @@ import type { Page } from 'playwright'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { addStudioProfile } from './studio'
-import { focusNativeWindow } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 
-async function install(d: Desktop, studio = false, replacements = false) {
+async function install(
+  d: Desktop,
+  studio = false,
+  replacements = false,
+  badge?: 'feedback' | 'private' | 'activeTab',
+) {
   await d.skip()
   if (studio) await addStudioProfile(d)
   const profileId = (await d.snapshot()).profiles[0].id
@@ -19,7 +24,15 @@ async function install(d: Desktop, studio = false, replacements = false) {
       manifest_version: 3,
       name: 'Quiet pages',
       version: '1.0',
-      permissions: ['declarativeNetRequest', 'declarativeNetRequestFeedback'],
+      permissions: [
+        'declarativeNetRequest',
+        ...(!badge || badge === 'feedback'
+          ? ['declarativeNetRequestFeedback']
+          : badge === 'activeTab'
+            ? ['activeTab']
+            : []),
+      ],
+      action: badge ? {} : undefined,
       host_permissions: ['http://127.0.0.1/*'],
       web_accessible_resources: replacements
         ? [
@@ -80,6 +93,10 @@ async function install(d: Desktop, studio = false, replacements = false) {
   await writeFile(
     join(path, 'worker.js'),
     `chrome.runtime.onMessage.addListener((message,s,r)=>{
+    if (message.badge) {
+      chrome.declarativeNetRequest.setExtensionActionOptions(message.badge,()=>r(chrome.runtime.lastError?.message || 'done'))
+      return true
+    }
     chrome.declarativeNetRequest.updateSessionRules({addRules:[message]},()=>r(chrome.runtime.lastError?.message || 'done'))
     return true
   })`,
@@ -116,7 +133,7 @@ async function install(d: Desktop, studio = false, replacements = false) {
         JSON.stringify(name) +
         ',{cache:"no-store"}).then(r=>r.status,()=>0)',
     )
-  return { change, options, fetch, block }
+  return { id, change, options, fetch, block }
 }
 
 test('extension rules apply to real page requests and are removed with the package', async ({
@@ -322,7 +339,7 @@ test('response-only decisions check the headers after a request and never swallo
 test('an extension removes matching query fields before the server sees them and preserves the page anchor', async ({
   desktop: d,
 }) => {
-  const { options, change } = await install(d)
+  const { options, change } = await install(d, false, false, 'feedback')
   const hits: string[] = []
   const server = createServer((req, res) => {
     hits.push(req.url!)
@@ -339,6 +356,8 @@ test('an extension removes matching query fields before the server sees them and
     const fetch = (path: string) =>
       d.guest('fetch(' + JSON.stringify(origin + path) + ').then(r=>r.status,()=>0)')
     const page = await options()
+    await showCount(page)
+    const tabId = await badgeTab(page)
     await page.evaluate(async () => {
       const api = chrome.declarativeNetRequest
       await api.updateSessionRules({
@@ -380,9 +399,11 @@ test('an extension removes matching query fields before the server sees them and
       '/forget-all',
       '/keep?campaign=fall',
     ])
+    expect(await readBadge(page, tabId)).toBe('2')
     await focusNativeWindow(d, d.page)
     await d.open(origin + '/clean-link?campaign=spring&item=20#section')
     await d.ready('Clean links')
+    expect(await readBadge(page, await badgeTab(page))).toBe('1')
     expect(await d.guest('location.href')).toBe(origin + '/clean-link?item=20#section')
     expect(hits.filter((path) => path.startsWith('/clean-link?') && path.includes('item'))).toEqual([
       '/clean-link?item=20',
@@ -399,7 +420,7 @@ test('an extension removes matching query fields before the server sees them and
 test('extension policies can restrict a frame while the site keeps its own policy and an allow exception restores scripts', async ({
   desktop: d,
 }) => {
-  const { options, change } = await install(d)
+  const { options, change } = await install(d, false, false, 'feedback')
   const hits: string[] = []
   const server = createServer((req, res) => {
     hits.push(req.url!)
@@ -452,6 +473,7 @@ test('extension policies can restrict a frame while the site keeps its own polic
       })
     })
     await focusNativeWindow(d, d.page)
+    await showCount(page)
     const open = async (path: string) => {
       await d.open(origin + path)
       await d.ready('Frame policies')
@@ -460,7 +482,10 @@ test('extension policies can restrict a frame while the site keeps its own polic
       )
     }
     expect(await open('/policy-demo')).toEqual(['off', false, false])
+    // Two policy fields from the same matching rule count only once.
+    expect(await readBadge(page, await badgeTab(page))).toBe('1')
     expect(await open('/policy-demo/exception')).toEqual(['ran', true, false])
+    expect(await readBadge(page, await badgeTab(page))).toBe('')
     await change('disable')
     expect(await open('/policy-demo/disabled')).toEqual(['ran', true, false])
     expect(hits).not.toContain('/picture')
@@ -533,6 +558,174 @@ test('only packaged public replacements reach a tab and their temporary URLs rot
     expect(await targets.evaluate((a) => a.at(-1))).toEqual(next[1])
     await targets.dispose()
     expect(hits).toEqual(['/replacement/dynamic.txt'])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
+async function badgeTab(options: Page) {
+  return options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].id!)
+}
+function readBadge(options: Page, tabId?: number) {
+  return options.evaluate(
+    (tabId) => chrome.action.getBadgeText(tabId === undefined ? {} : { tabId }),
+    tabId,
+  )
+}
+function showCount(options: Page, enabled = true) {
+  return options.evaluate(
+    (displayActionCountAsBadgeText) =>
+      chrome.declarativeNetRequest.setExtensionActionOptions({ displayActionCountAsBadgeText }),
+    enabled,
+  )
+}
+
+test('Request counts follow the document, yield to explicit badges and survive a restart as a preference only', async ({
+  desktop: d,
+}) => {
+  const { options, fetch } = await install(d, false, false, 'feedback')
+  const page = await options()
+  const tabId = await badgeTab(page)
+  expect(tabId).toBeGreaterThan(0)
+  await page.evaluate(() => chrome.action.setBadgeText({ text: 'off' }))
+  expect(await fetch('yellow')).toBe(0)
+  expect(await fetch('peach')).toBe(0)
+  expect(await fetch('olive')).toBe(200)
+  expect(await readBadge(page, tabId)).toBe('off')
+  await showCount(page)
+  expect(await readBadge(page, tabId)).toBe('2')
+  expect(await readBadge(page)).toBe('off')
+  const text = (value: string | null) =>
+    page.evaluate(({ tabId, value }) => chrome.action.setBadgeText({ tabId, text: value as string }), {
+      tabId,
+      value,
+    })
+  await text('OK')
+  expect(await fetch('yellow')).toBe(0)
+  expect(await readBadge(page, tabId)).toBe('OK')
+  await text('')
+  expect(await readBadge(page, tabId)).toBe('')
+  await text(null)
+  expect(await readBadge(page, tabId)).toBe('3')
+  const change = (increment: number) =>
+    page.evaluate(
+      ({ tabId, increment }) =>
+        chrome.runtime.sendMessage({ badge: { tabUpdate: { tabId, increment } } }),
+      { tabId, increment },
+    )
+  expect(await change(1.5)).toMatch(/Invalid badge/)
+  expect(await change(2147483648)).toMatch(/Invalid badge/)
+  expect(await readBadge(page, tabId)).toBe('3')
+  expect(await change(-9)).toBe('done')
+  expect(await readBadge(page, tabId)).toBe('off')
+  expect(await change(14)).toBe('done')
+  expect(await readBadge(page, tabId)).toBe('14')
+  await d.guest("history.pushState(null,'','#section')")
+  expect(await readBadge(page, tabId)).toBe('14')
+  await showCount(page, false)
+  expect(await readBadge(page, tabId)).toBe('off')
+  expect(await change(1)).toMatch(/unless displaying action count/)
+  await showCount(page)
+  expect(await readBadge(page, tabId)).toBe('14')
+  await d.guest("location.assign('/next')")
+  await d.ready('Italian Gardens')
+  expect(await readBadge(page, tabId)).toBe('off')
+  expect(await fetch('yellow')).toBe(0)
+  expect(await readBadge(page, tabId)).toBe('1')
+  await d.restart()
+  await d.ready('Italian Gardens')
+  const next = await options()
+  const id = await badgeTab(next)
+  expect(await readBadge(next, id)).toBe('')
+  expect(await fetch('peach')).toBe(0)
+  expect(await readBadge(next, id)).toBe('1')
+})
+
+test('Request counts are visible on the tile and pin without exposing them to a package without feedback access', async ({
+  desktop: d,
+}, info) => {
+  const { options, fetch } = await install(d, false, false, 'private')
+  const page = await options()
+  const tabId = await badgeTab(page)
+  const hidden = '<<declarativeNetRequestActionCount>>'
+  await showCount(page)
+  expect(await readBadge(page, tabId)).toBe(hidden)
+  expect(await fetch('yellow')).toBe(0)
+  expect(await readBadge(page, tabId)).toBe(hidden)
+  await focusNativeWindow(d, d.page)
+  const field = d.page.locator('.sidebar .address')
+  await field.hover()
+  await field.locator('.site-trigger').click()
+  const tile = d.page.locator('.site-ext .action-badge')
+  await expect(tile).toHaveText('1')
+  await d.page.locator('.site-ext .icon-btn').hover()
+  await d.page.getByRole('button', { name: 'Pin Quiet pages' }).click()
+  await d.page.keyboard.press('Escape')
+  const pin = field.locator('.extension-pin .action-badge')
+  await field.hover()
+  await expect(pin).toHaveText('1')
+  await d.guest(
+    "Promise.all(Array.from({length:11},()=>fetch('/content-sample?yellow',{cache:'no-store'}).then(()=>1,()=>0)))",
+  )
+  await expect(pin).toHaveText('12')
+  await d.snap(info.outputPath('request-count.png'))
+  expect(await readBadge(page, tabId)).toBe(hidden)
+  await page.evaluate((tabId) => chrome.action.setBadgeText({ tabId, text: 'Mine' }), tabId)
+  expect(await readBadge(page, tabId)).toBe('Mine')
+  await expect(pin).toHaveText('Mine')
+  await page.evaluate(
+    (tabId) => chrome.action.setBadgeText({ tabId, text: null as unknown as string }),
+    tabId,
+  )
+  await expect(pin).toHaveText('12')
+  await showCount(page, false)
+  await expect(pin).toHaveCount(0)
+  expect(await readBadge(page, tabId)).toBe('')
+})
+
+test('Reading a count with activeTab needs a click on this origin and cannot cross Profiles', async ({
+  desktop: d,
+}) => {
+  const { id, options, fetch } = await install(d, true, false, 'activeTab')
+  const page = await options()
+  const tabId = await badgeTab(page)
+  const hidden = '<<declarativeNetRequestActionCount>>'
+  await showCount(page)
+  expect(await fetch('yellow')).toBe(0)
+  expect(await readBadge(page, tabId)).toBe(hidden)
+  await focusNativeWindow(d, d.page)
+  await applicationAction(d, 'extension:' + id)
+  await expect.poll(() => readBadge(page, tabId)).toBe('1')
+  await d.guest("location.assign('/next')")
+  await d.ready('Italian Gardens')
+  expect(await readBadge(page, tabId)).toBe('')
+  expect(await fetch('peach')).toBe(0)
+  expect(await readBadge(page, tabId)).toBe('1')
+
+  const server = createServer((_req, res) => res.end('<title>Another site</title>'))
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    await d.guest('location.assign(' + JSON.stringify(origin) + ')')
+    await d.ready('Another site')
+    expect(await fetch('yellow')).toBe(0)
+    expect(await readBadge(page, tabId)).toBe(hidden)
+    await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+    await expect(d.page.locator('.space-sliding')).toHaveCount(0)
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const workId = await d.page
+      .locator('.page-frame.active webview')
+      .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+    expect(await fetch('yellow')).toBe(200)
+    await expect(readBadge(page, workId)).rejects.toThrow(/No such tab in this Profile/)
+    expect(
+      await page.evaluate(
+        (tabId) => chrome.runtime.sendMessage({ badge: { tabUpdate: { tabId, increment: 1 } } }),
+        workId,
+      ),
+    ).toMatch(/No such tab in this Profile/)
   } finally {
     server.closeAllConnections()
     server.close()

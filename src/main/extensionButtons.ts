@@ -1,3 +1,4 @@
+import { actionCountText } from './netRules/controller'
 import { whenExtensionLoads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import type { WorkspaceStore } from './storage'
@@ -119,7 +120,8 @@ export function bindExtensionButtons(ses: Session, workspace: WorkspaceStore, pr
       case 'getUserSettings':
         return { isOnToolbar: pins().includes(ext.id) }
       case 'getBadgeText':
-        return local?.text ?? main.text ?? ''
+        if (tabId === undefined && main.text !== undefined) return main.text
+        return local?.text ?? actionCountText(ses, ext, tabId) ?? main.text ?? ''
       case 'getBadgeTextColor':
         return local?.textColor ?? main.textColor ?? [0, 0, 0, 0]
       case 'getBadgeBackgroundColor':

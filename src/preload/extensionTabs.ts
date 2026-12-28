@@ -613,6 +613,14 @@ function install(api: {
     const session = dnr.getSessionRules.bind(dnr)
     const disabled = dnr.getDisabledRuleIds?.bind(dnr)
     Object.assign(dnr, {
+      setExtensionActionOptions: (
+        options: chrome.declarativeNetRequest.ExtensionActionOptions,
+        callback?: () => void,
+      ) =>
+        invoke(
+          api.networkRules('badge', options).then(() => undefined),
+          callback,
+        ),
       getEnabledRulesets: (callback?: (v: unknown) => void) =>
         invoke(api.networkRules('enabled'), callback),
       updateDynamicRules: update(dnr.updateDynamicRules.bind(dnr), () => api.networkRules('dynamic')),

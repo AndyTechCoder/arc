@@ -3329,3 +3329,11 @@ Arc 1.178.2 stores both `SidebarItem.parentID` and a parent’s ordered `childre
 [Switch tests](../tests/e2e/arcSwitch.spec.ts) put the same project in a personal folder and a work folder, with the work folder recorded on the project itself. They check the preview, the resulting Profile, the original file and a restart. [Reader tests](../tests/unit/transfer.test.ts) reverse the Space order and restore the width and focus of a split using wrapped identifiers. [Shared previews](../tests/unit/arcShared.test.ts) resolve those identifiers only inside the embedded collection.
 
 A separate pane-label test checks the saved titles before the first visit and the live title afterwards. Loading the pinned URL can change its page title while its custom sidebar name and icon stay put.
+
+### 0.69.0 · Extension request counts
+
+The [Arc icon measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L4325-L4337) put the same badge on the address bar pin and the Site Control Center tile. Both now show counts requested with `declarativeNetRequest.setExtensionActionOptions`.
+
+Chromium [tracks counts by document](https://github.com/chromium/chromium/blob/156.0.8078.159/extensions/browser/api/declarative_net_request/action_tracker.cc#L153-L187). A main-frame action follows the pending navigation when it commits. Allow rules contribute nothing. A single rule that adds two response policies counts once. The browser [masks reads without feedback permission or an activeTab grant](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/extension_action/extension_action_api.cc#L442-L462), even at zero. Explicit text for that tab takes priority.
+
+The [extension checks](../tests/e2e/extensionCompatibility.spec.ts) run a local package against a test site. They exercise service worker adjustments, redirects, header changes, history updates, two origins, two Profiles and a restart.

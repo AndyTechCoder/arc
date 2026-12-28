@@ -282,6 +282,8 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can substitute public resources from their own package and add restrictions on scripts, frames and browser features. External redirects and other header changes from those lists are unsupported.
 
+Some extensions show how many requests they changed or blocked on the current page. Open **Site Control Center** to see the count on the extension icon. Pin the extension to keep the count beside the address.
+
 During **Switch from Arc**, extensions with limited site access stay off. [Review the change in access](docs/switch-from-arc.md#finish-setting-up) before enabling them. To bring over filter lists, choose **Review ad blocker lists after switching**. Compare active lists in the report. Confirm the publishers of any missing downloads before applying the selection. To pause built-in blocking on individual sites in the new Profiles, select those sites separately under **Ad blocker exceptions**.
 
 When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.

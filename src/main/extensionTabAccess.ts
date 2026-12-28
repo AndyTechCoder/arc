@@ -39,6 +39,11 @@ export function grantActiveTab(id: string, guest: WebContents) {
   grants.set(id, new URL(url).origin)
 }
 
+export function hasActiveTabGrant(ext: Extension, guest: WebContents) {
+  const grant = clicked.get(guest)?.get(ext.id)
+  return !!grant && !guest.isDestroyed() && grant === URL.parse(guest.getURL())?.origin
+}
+
 export function readable(ext: Extension, url: string, guest?: WebContents) {
   const permissions = strings(ext.manifest.permissions)
   if (permissions.includes('tabs') || url.startsWith('chrome-extension://' + ext.id + '/')) return true

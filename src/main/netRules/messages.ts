@@ -13,7 +13,7 @@ export type Reply = {
   size?: number
   headers?: [string, boolean][]
   editsFrames?: boolean
-  additions?: { key: number; policies: FramePolicy[] }[]
+  additions?: { key: number; count: number; policies: FramePolicy[] }[]
   blocked?: number[]
   redirects?: { key: number; url: string }[]
 }

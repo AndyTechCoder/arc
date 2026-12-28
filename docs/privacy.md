@@ -560,7 +560,11 @@ The browser can load compatible Manifest V3 extensions from the Chrome Web Store
 
 An extension with `offscreen` can run a hidden document. For example, an extension can use it to parse an article while its toolbar menu is closed. **Disable** unloads that extension’s documents and worker. The `power` permission can keep the computer or display awake. System permissions can expose details of the displays, storage, memory or processor. Review each permission before enabling an extension. A runtime request that cannot be shown in full is refused.
 
-An enabled Manifest V3 extension with declarative request permission can block web requests from tabs in its Profile. A local worker matches rules from the installed package, the Profile’s Chromium dynamic rule file and the current session. No request URLs or match results are sent to the extension by this worker. Other permissions may let an extension read a page or its address.
+An enabled Manifest V3 extension with declarative request permission can block web requests from tabs in its Profile. A local worker matches rules from the installed package, the Profile’s Chromium dynamic rule file and the current session. This worker keeps request URLs and individual matches private. Other permissions may let an extension read a page or its address.
+
+An extension can ask the browser to show a count on its icon. Each page has its own count. A new document starts fresh. The Profile remembers the display setting across restarts. Counts stay in memory while you browse.
+
+To read that count, an extension needs `declarativeNetRequestFeedback` or a current `activeTab` grant for that tab. Invoking an extension with `activeTab` grants access until you leave the origin or close the tab. Site access by itself does not reveal the count. An extension can still read text it set on the icon.
 
 A package’s exceptions apply only to its own rules. Host-limited packages need declared access to the site, and to the initiator for subresources. Matching response metadata also requires declared site access. A response rule can stop a page from reading a reply after the server has already received a request. Sensitive headers such as cookies and authorization are excluded. The browser remembers which packaged lists and individual rules you switched off for this version. Disabling an extension stops its rules.
 
