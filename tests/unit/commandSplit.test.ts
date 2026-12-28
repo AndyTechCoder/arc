@@ -93,3 +93,89 @@ test('Add to Split excludes the active split and rows that cannot fit', () => {
   }
   assert.equal(results(input, work, 'new')[0].kind, 'tab')
 })
+
+test('the opening address row uses the active pane but describes the full split in display order', () => {
+  const { data, work: space, tab } = example()
+  const [left, right] = tab.pages
+  tab.activePage = right.id
+  const visit = { url: 'https://elm.test/chapter', title: 'Elm', visits: 2, lastVisit: 2026 }
+  const args = {
+    data,
+    space,
+    input: '',
+    mode: 'location' as const,
+    openingPage: right.id,
+    currentId: tab.id,
+    actionsOnly: false,
+    suggestions: [],
+    recent: [tab.id],
+    history: [{ ...visit, url: right.url }, { ...visit, url: left.url }, visit],
+  }
+  const rows = matches(args)
+  const first = rows[0]
+  assert.ok(first.kind === 'address')
+  assert.deepEqual(first.currentTitles, ['Library of Ferns', 'Library of Oaks'])
+  assert.equal(first.trailing, undefined)
+  assert.equal(resultKey(first), right.url)
+  assert.equal(resultPreview(first), right.url)
+  assert.equal(rows.filter((row) => [left.url, right.url].includes(resultKey(row))).length, 1)
+  const elm = rows.find((row) => resultKey(row) === visit.url)!
+  assert.equal(elm.kind, 'history')
+  assert.equal(elm.title, 'Elm')
+  assert.equal(rows.length, 5)
+  tab.name = 'Botany'
+  const renamed = matches(args)[0]
+  assert.equal(renamed.title, 'Botany')
+  assert.equal(resultPreview(renamed), right.url)
+  tab.activePage = left.id
+  assert.ok(!matches(args).some((row) => row.kind === 'address' && row.currentTitles))
+})
+
+test('the starter list fills unused places after the current address, existing tabs and history', () => {
+  const data = createWorkspace('blank')
+  const space = data.spaces[0]
+  const pos = { spaceId: space.id, zone: 'today' as const }
+  const args = {
+    data,
+    space,
+    mode: 'new' as const,
+    actionsOnly: false,
+    input: '',
+    suggestions: [],
+    history: [],
+    recent: [],
+  }
+  const defaults = matches(args)
+  assert.deepEqual(
+    defaults.map((row) => row.title),
+    [
+      'Contact the Team',
+      'The Browser Company',
+      'Air Traffic Control',
+      'Tips for Organizing',
+      'Help Center',
+    ],
+  )
+  assert.equal(defaults[1].subtitle, 'youtube.com/c/thebrowsercompany')
+  assert.equal(defaults[2].subtitle, 'resources.arc.net/…stinct-browsing-areas')
+  assert.equal(defaults[3].subtitle, 'resources.arc.net/…5255982103-features')
+  assert.ok(!defaults.some((row) => row.kind === 'history'))
+  const youtube = openTab(data, resultKey(defaults[1]), pos, 'Video')
+  const active = openTab(data, 'https://reader.example/?q=page#1', pos, 'Book')
+  const args2 = {
+    ...args,
+    mode: 'location' as const,
+    openingPage: active.pages[0].id,
+    currentId: active.id,
+    recent: [active.id, youtube.id],
+    history: [{ url: 'https://elm.test/read', title: 'Elm', visits: 1, lastVisit: 100 }],
+  }
+  assert.deepEqual(
+    matches(args2).map((row) => row.title),
+    ['Book', 'Video', 'Elm', 'Contact the Team', 'Air Traffic Control'],
+  )
+  assert.deepEqual(
+    matches({ ...args2, input: 'https://reader.example/?q=pag' }).map((row) => row.title),
+    ['https://reader.example/?q=pag'],
+  )
+})

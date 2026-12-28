@@ -1,5 +1,5 @@
 import { logoGithub } from 'ionicons/icons'
-import { useId, type SVGProps } from 'react'
+import { useId, type ReactNode, type SVGProps } from 'react'
 import { FileText, Globe, NotebookPen, SquarePlay } from 'lucide-react'
 import { MacMark, SymbolMark, glyphImage } from './SymbolMark'
 import { macSymbolName, symbolName } from '../../shared/symbols'
@@ -405,12 +405,14 @@ export function AppMark({ size = 20 }: { size?: number }) {
 
 export function Favicon({
   placeholder,
+  fallback,
   url,
   favicon,
   icon,
   size = 16,
 }: {
   placeholder?: boolean
+  fallback?: ReactNode
   url: string
   favicon?: string
   icon?: string
@@ -495,5 +497,5 @@ export function Favicon({
     const edge = size * 0.875
     return <span aria-hidden className="favicon-placeholder" style={{ width: edge, height: edge }} />
   }
-  return <Globe size={size} strokeWidth={1.7} opacity={0.74} />
+  return fallback ?? <Globe size={size} strokeWidth={1.7} opacity={0.74} />
 }

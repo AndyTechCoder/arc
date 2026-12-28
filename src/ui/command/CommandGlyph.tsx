@@ -29,7 +29,7 @@ import {
   Code,
   Columns2,
   Command,
-  Contact,
+  MessageCircleMore,
   Copy,
   CopyPlus,
   Crop,
@@ -242,7 +242,7 @@ const glyphs: Record<string, LucideIcon> = {
   copyInfo: Copy,
   helpCenter: CircleHelp,
   releaseNotes: Bell,
-  contact: Contact,
+  contact: MessageCircleMore,
   about: BadgeInfo,
 }
 // In Actions the arrows represent movement between tabs, independently
@@ -273,6 +273,7 @@ const symbols: Record<string, SystemSymbolName> = {
   restoreData: 'commandRestore',
   help: 'commandHelp',
   helpCenter: 'commandSupport',
+  contact: 'commandContact',
   shortcuts: 'commandKeyboard',
   settings: 'commandGear',
   'create:Repl': 'commandTerminal',
