@@ -56,28 +56,39 @@ export function Empty({
   children,
 }: {
   icon: ReactNode
-  title?: string
+  title?: string | null
   children?: ReactNode
 }) {
   return (
     <div className="empty-library">
       {icon}
-      <strong>{title}</strong>
+      {title && <strong>{title}</strong>}
       <p>{children}</p>
     </div>
   )
 }
 
-type Filter = { query: string; choices: string[] }
+// Arc has one source per page. The Archive can narrow that source
+// independently by how the tab was closed.
+type Selection = { reason?: 'auto' | 'manual'; source?: string }
+type Filter = { search: string; choices: Selection }
 
-function EmptyArchive({ query }: { query: string }) {
+function NoResults({ search }: { search: string }) {
+  return (
+    <>
+      No results found for “<bdi>{search}</bdi>”
+    </>
+  )
+}
+
+function EmptyArchive({ search }: { search: string }) {
   const [more, explain] = useState(false)
   const close = () => explain(false)
   return (
     <>
-      <Empty icon={<ArchiveMark size={60} />} title={query ? 'No matching tabs' : undefined}>
-        {query ? (
-          'Try another search or filter.'
+      <Empty icon={<ArchiveMark size={60} />} title={search ? null : undefined}>
+        {search ? (
+          <NoResults search={search} />
         ) : (
           <>
             Hover your mouse over a tab and press the × to archive it.
@@ -105,7 +116,8 @@ function EmptyArchive({ query }: { query: string }) {
   )
 }
 
-const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
+const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
+  const query = search.toLowerCase()
   const archive = useUI((s) => s.data.archive)
   const folders = useUI((s) => s.data.archiveFolders)
   const rows = useMemo(
@@ -114,14 +126,12 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
   )
   const profile = useUI((s) => current(s).profile.id)
   const items = useMemo(() => {
-    const auto = choices.includes('auto')
-    const manual = choices.includes('manual')
-    const spaces = choices.filter((v) => v !== 'auto' && v !== 'manual')
+    const { reason, source } = choices
     return rows.filter((entry) => {
       if (entry.profileId !== profile) return false
-      if (auto !== manual && auto !== (entry.reason === 'auto')) return false
+      if (reason && (reason === 'auto') !== (entry.reason === 'auto')) return false
       const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
-      if (spaces.length && !spaces.includes(place)) return false
+      if (source && source !== place) return false
       if (!query) return true
       if (!('tab' in entry)) return entry.name.toLowerCase().includes(query)
       return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.title + ' ' + p.url).join(' '))
@@ -148,9 +158,14 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
     if (answer === 'little') restoreEntry(entry.id, 'little')
     if (answer === 'remove') remove(entry)
   }
-  if (!items.length) return <EmptyArchive query={query} />
+  if (!items.length) return <EmptyArchive search={search} />
   return (
-    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} day={day}>
+    <ArchiveRows
+      key={JSON.stringify([profile, query, choices])}
+      items={items}
+      day={day}
+      groupByDay={!query}
+    >
       {(item) => {
         const tab = 'tab' in item ? item.tab : undefined
         const page = tab && activePage(tab)
@@ -210,13 +225,19 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
 
 function Downloads(props: Filter) {
   const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join(','))
-  return <DownloadList key={JSON.stringify([props.query, props.choices, profiles])} {...props} />
+  return (
+    <DownloadList
+      key={JSON.stringify([props.search.toLowerCase(), props.choices.source, profiles])}
+      {...props}
+    />
+  )
 }
 
-function DownloadList({ query, choices }: Filter) {
+function DownloadList({ search, choices }: Filter) {
+  const query = search.toLowerCase()
   const { items, end, failed, edge, retry, selected, select, origin, preview } = useDownloadHistory(
     query,
-    choices,
+    choices.source,
   )
   const empty = !items.length
   const more = !end && (
@@ -251,9 +272,9 @@ function DownloadList({ query, choices }: Filter) {
             </SystemSymbol>
           </span>
         }
-        title={query ? 'No matching downloads' : 'Nothing here yet!'}
+        title={query ? null : undefined}
       >
-        {query ? 'Try another search.' : 'Come back after you’ve found some cool stuff to save.'}
+        {query ? <NoResults search={search} /> : 'Come back after you’ve found some cool stuff to save.'}
       </Empty>
     )
   return (
@@ -276,23 +297,24 @@ function Filters({
   close,
 }: {
   archive: boolean
-  choices: string[]
-  change: (values: string[]) => void
+  choices: Selection
+  change: (values: Selection) => void
   close: () => void
 }) {
   const state = useUI()
-  function chip(id: string, label: string, icon?: string) {
-    const active = choices.includes(id)
+  function chip<K extends keyof Selection>(
+    field: K,
+    id: Selection[K] & string,
+    label: string,
+    icon?: string,
+  ) {
+    const active = choices[field] === id
     return (
       <button
         key={id}
         aria-pressed={active}
         className="filter-chip"
-        onClick={() => {
-          if (active) return change(choices.filter((c) => c !== id))
-          const opposite = archive && (id === 'auto' ? 'manual' : id === 'manual' ? 'auto' : undefined)
-          change([...choices.filter((c) => c !== opposite), id])
-        }}
+        onClick={() => change({ ...choices, [field]: active ? undefined : id })}
       >
         {icon && <SymbolMark icon={icon} size={13} />}
         <span className="truncate">{label}</span>
@@ -304,12 +326,12 @@ function Filters({
       <div className="row">
         <strong>{archive ? 'Filter Archived Tabs' : 'Filter Downloads…'}</strong>
         <i className="spacer" />
-        {!!choices.length && archive && (
-          <button className="clear-choices" onClick={() => change([])}>
+        {(choices.reason || choices.source) && (
+          <button className="clear-choices" onClick={() => change({})}>
             Reset Filters
           </button>
         )}
-        <button className="filters-done" onClick={close}>
+        <button className="filters-done" autoFocus onClick={close}>
           Done
         </button>
       </div>
@@ -317,29 +339,24 @@ function Filters({
         <>
           <p>How was the tab closed?</p>
           <div className="chips">
-            {chip('auto', 'Auto-Closed')}
-            {chip('manual', 'Manually Closed')}
+            {chip('reason', 'auto', 'Auto-Closed')}
+            {chip('reason', 'manual', 'Manually Closed')}
           </div>
           <p>Where was the tab?</p>
           <div className="chips">
-            {chip('little', 'Little Arc')}
+            {chip('source', 'little', 'Little Arc')}
             {state.data.spaces
               .filter((space) => space.profileId === current(state).profile.id)
-              .map((sp) => chip(sp.id, sp.name, sp.icon))}
+              .map((sp) => chip('source', sp.id, sp.name, sp.icon))}
           </div>
         </>
       ) : (
         <>
           <p>Profiles</p>
           <div className="chips">
-            {state.data.profiles.map((profile) => chip(profile.id, profile.name))}
+            {state.data.profiles.map((profile) => chip('source', profile.id, profile.name))}
           </div>
         </>
-      )}
-      {!!choices.length && !archive && (
-        <button className="filter-reset" onClick={() => change([])}>
-          Reset Filters
-        </button>
       )}
     </div>
   )
@@ -348,9 +365,10 @@ function Filters({
 function Collection({ section }: { section: LibrarySection }) {
   const [text, change] = useState('')
   const [filters, toggle] = useState(false)
-  const [choices, select] = useState<string[]>([])
+  const [choices, select] = useState<Selection>({})
   const canFilter = ['archive', 'downloads'].includes(section)
-  const query = text.trim().toLowerCase()
+  const search = text.trim()
+  const query = search.toLowerCase()
   const name = section === 'archive' ? 'Archive' : (pages.find(([id]) => section === id)?.[1] ?? '')
   return (
     <div className="library-collection">
@@ -380,6 +398,7 @@ function Collection({ section }: { section: LibrarySection }) {
               </svg>
             </SystemSymbol>
             <input
+              autoFocus
               placeholder={'Search ' + name + '…'}
               aria-label={'Search ' + name}
               value={text}
@@ -393,7 +412,7 @@ function Collection({ section }: { section: LibrarySection }) {
           </label>
           {canFilter && (
             <button
-              className={'filter-button' + (choices.length ? ' filtering' : '')}
+              className={'filter-button' + (choices.reason || choices.source ? ' filtering' : '')}
               onClick={() => toggle(true)}
             >
               <SystemSymbol name="libraryFilter">
@@ -417,8 +436,8 @@ function Collection({ section }: { section: LibrarySection }) {
         </div>
       )}
       <div className="library-scroll">
-        {section === 'archive' && <ArchiveList query={query} choices={choices} />}
-        {section === 'downloads' && <Downloads query={query} choices={choices} />}
+        {section === 'archive' && <ArchiveList search={search} choices={choices} />}
+        {section === 'downloads' && <Downloads search={search} choices={choices} />}
         {section === 'media' && <Media query={query} />}
         {section === 'boosts' && <BoostList query={query} />}
         {section === 'documents' && <Documents query={query} />}

@@ -202,7 +202,7 @@
   font-weight: 500;
   letter-spacing: -0.015em;
 }
-.library-downloads .library-tools label:not(:hover) > button:not(:focus-visible) {
+.library-tools label:not(:hover) > button:not(:focus-visible) {
   opacity: 0;
 }
 .library-tools input::placeholder {
@@ -224,52 +224,6 @@
 }
 .filter-button.filtering {
   box-shadow: inset 0 0 0 1px currentColor;
-}
-.library-filters {
-  margin: 10px 8px 0 7px;
-  border-radius: 13px;
-  background: var(--tile-fill);
-  padding: 13px 12px;
-  animation: arrive 0.2s var(--ease);
-  flex: none;
-  overflow: auto;
-  max-height: 57%;
-}
-.library-filters strong {
-  font-size: 14px;
-  letter-spacing: -0.02em;
-}
-.library-filters .row button {
-  font-weight: 630;
-}
-.library-filters p {
-  margin: 13px 0 7px;
-  font-size: 12px;
-  color: rgb(var(--rgb) / 0.64);
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
-.filter-chip {
-  display: block;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  background: rgb(var(--rgb) / 0.09);
-  border-radius: 16px;
-  padding: 6px 9px;
-}
-.filter-chip[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--base);
-}
-.filter-reset {
-  margin-top: 12px;
-  font-size: 12px;
 }
 .library-scroll {
   margin-top: 10px;
@@ -298,6 +252,13 @@
   margin: 0 0 15px;
   opacity: 0.65;
   stroke-width: 1.6;
+}
+.empty-library p:has(bdi) {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .empty-library strong {
   font-size: 15px;
@@ -1398,27 +1359,29 @@
   color: var(--blue);
 }
 
-/* Archived Tabs has an unboxed header. Its controls share the same 8 pt
-   leading inset as the rows below. */
-.library-archive .library-filters {
+/* The filter controls share the 8 pt leading inset of the rows. */
+.library-filters {
+  flex: none;
+  overflow: auto;
+  max-height: 57%;
+  animation: arrive 0.2s var(--ease);
   margin: 10px 12px 0 8px;
-  padding: 0;
-  background: none;
-  border-radius: 0;
   scrollbar-width: none;
 }
-.library-archive .library-filters .row {
+.library-filters .row {
   gap: 4px;
   white-space: nowrap;
 }
-.library-archive .library-filters strong {
+.library-filters strong {
+  font-size: 14px;
+  letter-spacing: -0.02em;
   margin-left: 4px;
   opacity: 0.63;
   font-weight: 680;
 }
-.library-archive .filters-done,
+.library-filters .filters-done,
 .library-archive .archive-learn,
-.library-archive .filter-chip {
+.library-filters .filter-chip {
   background: rgb(var(--rgb) / 0.05);
   color: rgb(var(--rgb) / 0.62);
   border-radius: var(--curve-12);
@@ -1426,43 +1389,49 @@
   font-size: 14px;
   padding: 0 12px;
 }
-.library-archive .filters-done {
+.library-filters .filters-done {
   height: 36px;
   font-weight: 530;
 }
-.library-archive .library-filters .clear-choices {
+.library-filters .clear-choices {
   font-size: 10.5px;
   opacity: 0;
   transition: opacity 115ms;
 }
-.library-archive .library-filters .row:hover .clear-choices,
-.library-archive .library-filters .row:focus-within .clear-choices {
+.library-filters .row:hover .clear-choices,
+.library-filters .row:focus-within .clear-choices {
   opacity: 0.6;
 }
-.library-archive .library-filters p {
+.library-filters p {
+  color: rgb(var(--rgb) / 0.64);
   margin: 15px 0 6px 4px;
   font-size: 12.5px;
   font-weight: 590;
   line-height: 15px;
 }
-.library-archive .chips {
+.library-filters .chips {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
-.library-archive .filter-chip {
+.library-filters .filter-chip {
+  white-space: nowrap;
+  max-width: 100%;
   height: 32px;
   display: flex;
   align-items: center;
   gap: 4px;
   font-weight: 510;
 }
-.library-archive :is(.filters-done, .archive-learn, .filter-chip):hover {
+.library-archive .archive-learn:hover,
+.library-filters :is(.filters-done, .filter-chip):hover {
   background: rgb(var(--rgb) / 0.095);
 }
-.library-archive .filter-chip[aria-pressed='true'] {
+.library-filters .filter-chip[aria-pressed='true'] {
   background: rgb(var(--rgb) / 0.6);
   color: var(--base);
 }
-.library-archive .filter-chip[aria-pressed='true']:hover {
+.library-filters .filter-chip[aria-pressed='true']:hover {
   background: rgb(var(--rgb) / 0.46);
 }
 .library-archive .empty-library {

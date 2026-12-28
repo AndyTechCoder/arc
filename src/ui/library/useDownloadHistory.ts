@@ -6,7 +6,7 @@ import { useMediaPreview } from './MediaPreview'
 
 // The shelf only holds recent downloads. Keep older records in this
 // Library view and ask SQLite for more when the scroll edge approaches.
-export function useDownloadHistory(query: string, choices: string[]) {
+export function useDownloadHistory(query: string, profile?: string) {
   const shelf = useUI((s) => s.downloads)
   const [older, append] = useState<Download[]>([])
   // A far-away picture can be ready before the pages between it and
@@ -21,11 +21,11 @@ export function useDownloadHistory(query: string, choices: string[]) {
   const removed = useRef(new Set<string>())
   const items = useMemo(() => {
     const recent = shelf.filter(
-      (item) => (!choices.length || choices.includes(item.profileId)) && downloadMatches(item, query),
+      (item) => (!profile || profile === item.profileId) && downloadMatches(item, query),
     )
     const seen = new Set(recent.map((d) => d.id))
     return [...recent, ...older.filter((d) => !seen.has(d.id) && downloadMatches(d, query)), ...ahead]
-  }, [shelf, choices, query, older, ahead])
+  }, [shelf, profile, query, older, ahead])
   const images = useMemo(() => items.filter(imageDownload), [items])
   const [nextImage, found] = useState<{ from: string; item: Download }>()
   const { selected, select, preview, origin, last } = useMediaPreview(
@@ -114,7 +114,7 @@ export function useDownloadHistory(query: string, choices: string[]) {
       const rows: Download[] = []
       do {
         const { items: batch, next } = await request('downloadPage', {
-          profiles: choices,
+          profiles: profile ? [profile] : [],
           query,
           before: cursor ? { id: cursor.id, started: cursor.started } : undefined,
         })
@@ -149,6 +149,6 @@ export function useDownloadHistory(query: string, choices: string[]) {
       disposed = true
       observer.disconnect()
     }
-  }, [before, query, choices, end, failed, empty, target, older])
+  }, [before, query, profile, end, failed, empty, target, older])
   return { items, end, failed, edge, retry: () => fail(false), selected, select, origin, preview }
 }
