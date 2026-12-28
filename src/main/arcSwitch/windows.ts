@@ -77,6 +77,7 @@ export function restoreLayouts(
     }
     pruneListings(data, listing)
     const selection: SwitchWindow['selection'] = {}
+    const selectedPanes: Record<ID, ID> = {}
     const dates = new Map<ID, number>()
     if (reopen)
       for (const [k, v] of frame.dates) {
@@ -109,6 +110,7 @@ export function restoreLayouts(
         const tab = active && tabById(data, active)
         if (tab) {
           tab.sleeping = false
+          if (tab.pages.length > 1 && target?.page) selectedPanes[s.id] = target.page
           const priority = s === space ? index : frames.length + index
           if (target?.page && priority < (panePriority.get(tab.id) ?? Infinity)) {
             tab.activePage = target.page
@@ -122,6 +124,7 @@ export function restoreLayouts(
       spaceId: space.id,
       stayOnTop: frame.stayOnTop,
       selection,
+      ...(Object.keys(selectedPanes).length ? { selectedPanes } : {}),
       layout: { ...frame.layout, ...listing },
     })
   }

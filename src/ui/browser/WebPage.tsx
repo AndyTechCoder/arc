@@ -588,6 +588,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
               p?.url !== url
             )
               return
+            const tab = current(s).tab
+            const pane = s.selectedPanes[s.spaceId]
+            if (pane && tab?.pages.some((p) => p.id === id)) changeActivePage(s, tab, pane)
             s.awake[id] = { ...guestState(p, profileId), waitingForFrame: true }
           })
         })

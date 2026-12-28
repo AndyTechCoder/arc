@@ -4,7 +4,7 @@ import type { WindowContext } from '../../src/main/windows'
 import { EventEmitter } from 'node:events'
 import { focusedFrameState } from '../../src/main/fullscreen'
 import { WindowSession, restoreFrame, restoreWindows } from '../../src/main/windowSession'
-import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { createWorkspace, openTab, pageFor } from '../../src/shared/workspace'
 
 const screen = { x: 0, y: 33, width: 1440, height: 810 }
 const external = { x: -1910, y: -48, width: 1910, height: 1020 }
@@ -22,6 +22,37 @@ test('a left-hand screen retains negative positions and a missing one makes room
   assert.equal(restoreFrame({ ...frame, x: NaN }, [screen]), undefined)
   assert.equal(restoreFrame({ ...frame, height: -19 }, [screen]), undefined)
 })
+test('a saved pane must belong to that window’s selected split in the same Space', () => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const [first, second] = data.spaces
+  const split = openTab(data, 'https://example.org', { spaceId: first.id, zone: 'favorites' })
+  split.pages.push(pageFor('https://example.com'))
+  const [left, right] = split.pages.map((p) => p.id)
+  const raw = {
+    frame,
+    spaceId: first.id,
+    layout: {},
+    selected: { [first.id]: split.id, [second.id]: split.id },
+    selectedPanes: { [first.id]: left, [second.id]: right, stale: left },
+  }
+  const windows = restoreWindows(
+    [
+      raw,
+      { ...raw, selectedPanes: { [first.id]: right, [second.id]: 'other' } },
+      { ...raw, selected: { [first.id]: null } },
+    ],
+    data,
+    [screen],
+  )
+  assert.deepEqual(
+    windows.map((w) => w.selectedPanes),
+    [{ [first.id]: left, [second.id]: right }, { [first.id]: right }, undefined],
+  )
+  split.pages.pop()
+  assert.equal(restoreWindows([raw], data, [screen])[0].selectedPanes, undefined)
+})
+
 test('only valid selections survive a moved tab and at most one reopened window owns its panes', () => {
   const data = createWorkspace()
   data.onboarded = true

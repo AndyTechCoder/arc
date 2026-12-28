@@ -145,7 +145,7 @@ export function focusSpace(id: ID, source?: 'switch' | 'drag') {
     const tabId = s.selected[id] === undefined ? space.activeId : s.selected[id]
     s.data.lastSpaceId = id
     selectInWindow(s, tabId, id)
-    if (tabId) selectTab(s.data, tabId, id)
+    if (tabId) selectTab(s.data, tabId, id, s.selectedPanes[id])
     s.editing = undefined
     if (!keepBar) hidePanel(s)
     else if (space.profileId !== current(state).profile.id) {

@@ -43,6 +43,7 @@ export interface WindowState {
   activePageId?: ID
   highlighted?: ID[]
   selected?: WindowSelections
+  selectedPanes?: Record<ID, ID>
   layout: WindowLayout
   spaceId: ID
   protectedIds: ID[]
@@ -103,6 +104,7 @@ export interface Bootstrap extends Snapshot {
   restoredMuted?: boolean
   initialChildId?: ID
   selected?: WindowSelections
+  selectedPanes?: Record<ID, ID>
   inactive?: boolean
   sharedTab?: boolean
   buildNotice?: BuildNotice

@@ -155,6 +155,36 @@ test('shared Favorites keep each Space’s own selection through the menu, dock 
   await check(personal)
 })
 
+test('a shared split Favorite remembers the active pane in each Space through quit', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await command(d, 'favorite')
+  const tiles = d.page.locator('.favorite.split .favorite-panes button')
+  await expect(tiles).toHaveCount(2)
+  await applicationAction(d, 'space:2')
+  await expect(d.page.locator('.space-name').first()).toHaveText('Work')
+  await tiles.first().click()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value = 'Space draft'")
+  await applicationAction(d, 'space:1')
+  await d.ready('Italian Gardens')
+  await applicationAction(d, 'space:2')
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Space draft')
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  await applicationAction(d, 'space:1')
+  await d.ready('Italian Gardens')
+  await applicationAction(d, 'space:2')
+  await d.ready('Hotel de Russie')
+})
+
 test('changing a Space back to a Profile restores its selected Favorite without exposing it in the other Profile', async ({
   desktop: d,
 }) => {

@@ -900,6 +900,68 @@ test('a switch can open additional regular windows with the same Space and diffe
   expect(d.app.windows().filter((w) => w.url() === d.page.url()).length).toBe(2)
 })
 
+test('Switch restores each window’s focused pane of one shared split Favorite', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const container = raw.sidebar.containers[1]
+  const [first, , reading] = container.spaceIDs
+  const items = container.items
+  items.apps.childrenIds = ['duo']
+  items.inner.childrenIds = ['favorite']
+  items.left.data.tab.savedURL = d.url
+  items.right.data.tab.savedURL = d.url + 'next'
+  await writeFile(file, JSON.stringify(raw))
+  const frame = (windowID: string, focusedSpaceID: string, focusedContentID: string) => ({
+    windowID,
+    focusedSpaceID,
+    windowContentsState: {
+      splitViewState: { windowContentIDs: ['one', 'two'], focusedContentID },
+      windowContentSidebarItemMap: { keysToValues: ['one', 'left', 'two', 'right'] },
+    },
+  })
+  await writeFile(
+    join(root, 'StorableWindows.json'),
+    JSON.stringify({
+      lastFocusedSpaceID: reading,
+      windows: [frame('back', first, 'two'), frame('front', reading, 'one')],
+    }),
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const front = d.page
+  await front.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Restore other windows/ }).check()
+  await dialog.getByRole('checkbox', { name: /Reopen active/ }).check()
+  await button(d, 'Start Switch').click()
+  const back = await restoredBrowser(d)
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const row = '.favorite.split.current .favorite-panes button'
+  const active = '.page-frame.active.visible'
+  for (const [page, space, index, title] of [
+    [front, 'Reading', 0, 'Hotel de Russie'],
+    [back, 'Fieldwork', 1, 'Italian Gardens'],
+    [front, 'Reading', 0, 'Hotel de Russie'],
+  ] as const) {
+    await focusNativeWindow(d, page)
+    d.page = page
+    await expect(page.locator('.space-name').first()).toHaveText(space)
+    await expect(page.locator(row)).toHaveCount(2)
+    const pane = await page.locator(row).nth(index).getAttribute('data-part')
+    await expect(page.locator(active)).toHaveAttribute('data-page', pane!)
+    await d.ready(title)
+    await expect(page.locator('.page-frame.visible webview')).toHaveCount(2)
+  }
+})
+
 test('Switch resolves content IDs and older window bindings to different active pages in a shared Space', async ({
   desktop: d,
 }) => {

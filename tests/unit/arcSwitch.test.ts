@@ -1449,6 +1449,12 @@ test('Switch restores the visible pane of a shared Favorite before background se
     assert.equal(data.lastSpaceId, data.spaces[2].id)
     assert.equal(frames[0].selection[data.spaces[0].id], favorite.id)
     assert.equal(frames[0].selection[data.spaces[2].id], favorite.id)
+    assert.deepEqual(frames[0].selectedPanes, {
+      [data.spaces[0].id]: favorite.pages[1].id,
+      [data.spaces[2].id]: favorite.pages[0].id,
+    })
+    if (frames.length > 1)
+      assert.equal(frames[1].selectedPanes?.[data.spaces[0].id], favorite.pages[1].id)
     assert.equal(favorite.activePage, favorite.pages[0].id)
   }
   // With the front window on a different Profile, the other visible

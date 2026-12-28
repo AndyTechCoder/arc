@@ -726,7 +726,7 @@ function Row({
   today?: boolean
 }) {
   const s = useUI()
-  const { tab, space } = useListSelection()
+  const { tab, space, primary } = useListSelection()
   const folder = item.kind === 'folder'
   const open = folder && (s.layout.folders[item.id] ?? item.open)
   const page = !folder && activePage(item)
@@ -838,7 +838,9 @@ function Row({
             <button
               key={p.id}
               data-page={p.id}
-              className={'pane-chip' + (p.id === item.activePage ? ' active' : '')}
+              className={
+                'pane-chip' + (p.id === (selected ? primary?.id : item.activePage) ? ' active' : '')
+              }
               data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
               onClick={(e) => select(e, item.id, p.id)}
               data-tip={pageLabel(p)}

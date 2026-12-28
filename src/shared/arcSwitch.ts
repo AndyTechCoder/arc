@@ -250,6 +250,7 @@ export interface SwitchWindow {
   stayOnTop?: boolean
   spaceId: ID
   selection: Record<ID, ID | null>
+  selectedPanes?: Record<ID, ID>
   layout: Partial<import('./bridge').WindowLayout>
 }
 export interface SwitchDeviceChoices {
