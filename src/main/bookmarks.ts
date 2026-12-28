@@ -149,6 +149,9 @@ export class BookmarkModel {
       this.listeners.delete(callback)
     }
   }
+  hasURL(url: string) {
+    return !!this.sql('SELECT 1 FROM bookmarks WHERE profile=? AND url=? LIMIT 1').get(this.profile, url)
+  }
   get revision() {
     return this.sql('SELECT revision FROM bookmarkState WHERE profile=?').get(this.profile)!
       .revision as number

@@ -654,6 +654,10 @@ Update checks send the extension ID, its version and the Chromium version to `cl
 
 An extension can retain settings in its own local storage, IndexedDB or the browser’s extension storage. The name `chrome.storage.sync` does not mean these settings travel between devices. The browser does not connect extensions to a Google account or copy their data into Sidebar Sync. Switch installs fresh packages without importing Arc’s private extension databases.
 
+With `declarativeContent`, an extension can ask the browser to enable its button or change the icon on pages that meet certain conditions. The browser checks web addresses and displayed elements in the page and its same-origin frames. A bookmark condition also requires **Allow access to bookmarks** in this Profile. Revoking access stops both positive and negative bookmark checks. The browser sends the extension its rule definitions without any record of which sites matched. Clicking the button can separately grant access to the page if the extension requests `activeTab`.
+
+The browser saves added rules locally for the installed version in this Profile. Disabling the extension stops those rules. Removing it forgets them. The package can also include fixed rules. These run again when you enable the extension.
+
 Disabling an extension removes its buttons and stops loading it for that Profile. Reload any open pages to discard changes an extension has already made. Pin order, installed files and extension data remain available. The local library remembers extension IDs, paths and display details, including those of disabled extensions. Removal deletes the installed store package or forgets a developer folder. Your original developer files stay on disk. Removal does not guarantee erasure of all site data or data that an extension sent elsewhere.
 
 ## Saved passwords and cards

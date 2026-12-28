@@ -22,6 +22,8 @@ export async function installNotebook(
     search = false,
     hosts,
     popup,
+    disabled,
+    eventRules,
     openPage,
   }: {
     name?: string
@@ -29,6 +31,8 @@ export async function installNotebook(
     search?: boolean | 'groups' | string[]
     hosts?: string[]
     popup?: boolean
+    disabled?: boolean
+    eventRules?: object[]
     openPage?: boolean
   },
 ) {
@@ -45,7 +49,10 @@ export async function installNotebook(
       manifest_version: 3,
       name,
       host_permissions: hosts,
-      action: popup ? { default_popup: 'options.html' } : undefined,
+      event_rules: eventRules,
+      action: popup
+        ? { default_popup: 'options.html', default_state: disabled ? 'disabled' : undefined }
+        : undefined,
       version: '1.0',
       permissions: Array.isArray(search)
         ? search

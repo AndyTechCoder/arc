@@ -19,6 +19,7 @@ function install(api: {
   networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
+  pageRules: (op: string, value: unknown) => Promise<unknown>
   buttonIcon: (details: unknown) => Promise<void>
   buttonPopup: (options?: chrome.action.OpenPopupOptions) => Promise<void>
   buttonChanged: Signal
@@ -544,6 +545,67 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (
+    chrome.declarativeContent &&
+    manifest.permissions?.includes('declarativeContent') &&
+    !chrome.declarativeContent.onPageChanged
+  ) {
+    // These constructors run in the extension's own world. Only rule
+    // definitions cross the bridge. Images are bounded raw RGBA samples.
+    class PageStateMatcher {
+      constructor(options: chrome.declarativeContent.PageStateMatcherProperties) {
+        if (
+          !options ||
+          typeof options !== 'object' ||
+          Object.keys(options).some((k) => !['pageUrl', 'css', 'isBookmarked'].includes(k))
+        )
+          throw new TypeError('Expected page state conditions.')
+        Object.assign(this, options)
+      }
+      instanceType = 'declarativeContent.PageStateMatcher'
+    }
+    class ShowAction {
+      instanceType = 'declarativeContent.ShowAction'
+    }
+    class ShowPageAction {
+      instanceType = 'declarativeContent.ShowPageAction'
+    }
+    class SetIcon {
+      instanceType = 'declarativeContent.SetIcon'
+      imageData: Record<string, string> = {}
+      constructor({ imageData }: { imageData: ImageData | Record<string, ImageData> }) {
+        const entries = imageData instanceof ImageData ? { [imageData.width]: imageData } : imageData
+        for (const [k, picture] of Object.entries(entries)) {
+          if (
+            !(picture instanceof ImageData) ||
+            picture.width !== picture.height ||
+            picture.width > 128 ||
+            k !== String(picture.width)
+          )
+            throw new TypeError('Expected square ImageData.')
+          let raw = ''
+          for (let i = 0; i < picture.data.length; i += 4096)
+            raw += String.fromCharCode(...picture.data.subarray(i, i + 4096))
+          this.imageData[k] = btoa(raw)
+        }
+      }
+    }
+    const change =
+      (method: string) =>
+      (...args: unknown[]) => {
+        const callback = typeof args.at(-1) === 'function' ? (args.pop() as Listener) : undefined
+        if (args.length > 1)
+          throw new TypeError('Expected rules or identifiers and an optional callback.')
+        return invoke(api.pageRules(method, args[0]), callback)
+      }
+    Object.assign(chrome.declarativeContent, {
+      PageStateMatcher,
+      ShowAction,
+      ShowPageAction,
+      SetIcon,
+      onPageChanged: { addRules: change('add'), getRules: change('get'), removeRules: change('remove') },
+    })
+  }
   if (chrome.notifications) {
     if (manifest.permissions?.includes('notifications')) {
       for (const [name, fn] of Object.entries(api.notifications)) {
@@ -931,6 +993,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     frame: (details: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
     navigation: navigationSignals(signal),
+    pageRules: (op: string, value: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'arc.pageRules', op, value),
     lifecycle:
       process.type === 'service-worker'
         ? (listen: (version: string, events: LoadEvents) => void) => {

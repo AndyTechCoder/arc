@@ -412,9 +412,10 @@ test('deleting a Profile removes every extension rule including disabled package
   try {
     const ids = ['a', 'p'].map((c) => c.repeat(32))
     const profiles = ['a_%', 'a_%' + '-two', 'abb']
-    const key = (profile: string, id: string) => 'extension-content-' + profile + '-' + id
+    const keys = (profile: string, id: string) =>
+      ['content', 'rules', 'page-rules'].map((kind) => 'extension-' + kind + '-' + profile + '-' + id)
     for (const profile of profiles) {
-      for (const id of ids) library.put(key(profile, id), { profile })
+      for (const id of ids) for (const key of keys(profile, id)) library.put(key, { profile })
       library.put('extension-versions-' + profile, { [ids[0]]: { version: '1.0', chromium: '150' } })
       library.put('extension-fonts-' + profile, [{ id: ids[1], values: { DefaultFontSize: 18 } }])
     }
@@ -429,10 +430,8 @@ test('deleting a Profile removes every extension rule including disabled package
     })
     for (const profile of profiles)
       for (const id of ids)
-        assert.deepEqual(
-          library.get(key(profile, id), null),
-          profile === profiles[0] ? null : { profile },
-        )
+        for (const key of keys(profile, id))
+          assert.deepEqual(library.get(key, null), profile === profiles[0] ? null : { profile })
   } finally {
     library.close()
   }

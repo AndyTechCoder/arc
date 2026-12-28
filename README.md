@@ -92,6 +92,8 @@ Open **Extensions → Manage Extensions…** to search, disable, pin or remove e
 
 In **Details → Site permissions**, see what the enabled extensions in this Profile request. Choose **See extension permissions for other sites** to group website patterns by domain. Press ⌘F to find a site or an extension. Select an extension to see its settings or turn it off across the Profile.
 
+A pinned extension can light up or change its icon when the page offers something it can use. For example, a travel extension might light up when a booking form appears. With `declarativeContent` alone, the browser checks those conditions locally and keeps the address and page contents private from the extension.
+
 Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
 
 To silence a reminder extension for just one Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.

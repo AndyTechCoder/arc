@@ -155,7 +155,7 @@ export function bindActionPopups(ses: Session, profileId: string) {
     if (!ctx) throw Error('No active window in this Profile.')
     if (openPopups.has(ctx.window)) throw Error('An extension popup is already open.')
     const tab = activeExtensionTab(ses, ctx)
-    if (!tab || !actionEnabled(ses, id, tab.id))
+    if (!tab || !actionEnabled(ses, id, tab.id, false))
       throw Error('The extension action is disabled on this tab.')
     const action = extensionHost(ses)?.api?.browserAction?.actionMap.get(id)
     const popup = action?.tabs[tab.id]?.popup ?? action?.popup
@@ -166,7 +166,7 @@ export function bindActionPopups(ses: Session, profileId: string) {
       ses,
       ext,
       { op: 'open', profileId, id, tabId, popup },
-      () => focused(ctx) && activeExtensionTab(ses, ctx) === tab && actionEnabled(ses, id, tabId),
+      () => focused(ctx) && activeExtensionTab(ses, ctx) === tab && actionEnabled(ses, id, tabId, false),
     )
   })
 }

@@ -1,3 +1,4 @@
+import { extensionPageRules } from './extensionPageRules'
 import { actionCountText } from './netRules/controller'
 import { whenExtensionLoads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
@@ -23,9 +24,14 @@ export function activeExtensionTab(ses: Session, ctx: WindowContext) {
 function declares(ext?: Extension | null) {
   return ext?.manifest.manifest_version === 3 && !!ext.manifest.action
 }
-export function actionEnabled(ses: Session, id: string, tabId?: number) {
+export function actionEnabled(ses: Session, id: string, tabId?: number, user = true) {
   const button = extensionHost(ses)?.api?.browserAction?.actionMap.get(id)
-  return (tabId !== undefined ? button?.tabs[tabId]?.enabled : undefined) ?? button?.enabled ?? true
+  if (tabId !== undefined) {
+    const local = button?.tabs[tabId]?.enabled
+    if (local !== undefined) return local
+    if (user && extensionPageRules(ses)?.shown(id, tabId)) return true
+  }
+  return button?.enabled ?? true
 }
 
 // Like a closed tab, a different document starts with the global action.

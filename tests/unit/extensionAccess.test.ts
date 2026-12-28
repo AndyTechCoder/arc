@@ -203,6 +203,9 @@ test('management lists public package details and host permissions separately fr
     type: 'extension',
     installType: 'development',
   })
+  assert.deepEqual(additionalAccess({}, { permissions: ['declarativeContent'] }), [
+    'Permission · declarativeContent · Change the toolbar button on matching pages',
+  ])
   assert.deepEqual(additionalAccess({}, { permissions: ['management'] }), [
     'Permission · management · See installed extensions in this Profile, including disabled ones',
   ])
