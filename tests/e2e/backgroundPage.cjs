@@ -27,28 +27,38 @@ app.on('web-contents-created', (_event, contents) => {
 })
 require(resolve('dist/main.cjs'))
 
-async function until(get, label) {
-  for (let i = 0; i < 200; i++) {
+async function until(get, label, timeout = 5000) {
+  for (let i = 0; i < timeout / 25; i++) {
     const value = await get()
     if (value) return value
     await pause(25)
   }
-  throw Error('Timed out waiting for ' + label)
+  const states = webContents
+    .getAllWebContents()
+    .map((w) => [
+      w.getType(),
+      w.getURL().startsWith(url) ? w.getURL() : w.getURL().split(':')[0],
+      w.isLoadingMainFrame(),
+    ])
+  throw Error('Timed out waiting for ' + label + ' ' + JSON.stringify(states))
 }
 
 async function run() {
+  // A cold GPU process can take several seconds to fall back to software
+  // rendering. The show-time assertion still starts at the shell's load event.
   const opening = until(
     () => BaseWindow.getAllWindows().some((w) => w.isVisible()),
     'window visibility',
+    15_000,
   ).then(() => Math.round(performance.now() - loadedShell))
   const loaded = (address) =>
     until(
       () =>
         webContents.getAllWebContents().find((w) => w.getURL() === address && !w.isLoadingMainFrame()),
       address,
+      address === url ? 15_000 : 5000,
     )
-  const guest = await loaded(url)
-  const shown = await opening
+  const [guest, shown] = await Promise.all([loaded(url), opening])
   const shell = BaseWindow.getAllWindows().find(
     (w) => w.isVisible() && w.webContents?.getURL().includes('dist/index.html'),
   ).webContents

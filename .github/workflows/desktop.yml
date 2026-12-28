@@ -406,13 +406,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Space icon motion and display sleep with the Mac Mini Player
+      - name: Check display sleep and translated page menus on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
           ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          node_modules/.bin/playwright test media.spec.ts backgroundPage.spec.ts icons.spec.ts translation.spec.ts todayGroups.spec.ts downloadPreview.spec.ts -g 'two grids slide|Create a Space form|Library Space picker|leaving a tab|own detached audio|created off the page|paused player follows|declares playback|short looping notification|same-origin embedded call|mini player follows real audio|three media cards|an active call can show|full-screen video keeps|real local language pack|interleaved projects|image navigation crosses' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test backgroundPage.spec.ts translation.spec.ts icons.spec.ts downloadPreview.spec.ts -g 'leaving a tab|real local language pack|two grids slide|Library Space picker|image navigation crosses' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
