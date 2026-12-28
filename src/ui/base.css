@@ -698,11 +698,15 @@ body.grabbing * {
 .resizing-sidebar * {
   cursor: col-resize !important;
 }
-/* A non-zero duration on * would also animate the implicit transition-property: all on every element, delaying the first frame of direct manipulation. */
+/* Even a 1 ms CSS animation paints its initial transform until the next
+   frame. At zero duration the first layout has the final size, and CSS
+   still delivers animationend for components that clean up on completion.
+   Remove delays too, so backwards fill can't hold a hidden first frame. */
 .reduce-motion *,
 .reduce-motion *::after,
 .reduce-motion *::before {
-  animation-duration: 1ms !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
   transition: none !important;
   animation-iteration-count: 1 !important;
 }
@@ -710,7 +714,8 @@ body.grabbing * {
   *,
   *::after,
   *::before {
-    animation-duration: 1ms !important;
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
     transition: none !important;
     animation-iteration-count: 1 !important;
   }

@@ -681,7 +681,8 @@ test('Library Space cards shade the whole header, keep controls in the corners a
   expect(await plus.evaluate((node) => node.getAnimations().length)).toBe(0)
   await p.emulateMedia({ reducedMotion: 'reduce' })
   await plus.hover()
-  await expect(plus).toHaveCSS('animation-duration', '0.001s')
+  await expect(plus).toHaveCSS('animation-duration', '0s')
+  expect((await plus.boundingBox())!.width).toBe(30)
 })
 
 test('Space card close controls distinguish folders, sleeping pins and tabs in other Spaces', async ({
