@@ -81,6 +81,7 @@ export const DownloadRow = memo(function DownloadRow({
   const active = runningDownload(d)
   const available = d.state === 'completed' && !!d.path && !d.imported && !file?.unavailable
   const canSchedule = active && openableDownload(d)
+  const filenameTip = available && !d.arcDownload
   function failed(error: unknown) {
     refresh()
     notifyError(error)
@@ -112,7 +113,9 @@ export const DownloadRow = memo(function DownloadRow({
         aria-haspopup={
           available && imageDownload(d) ? 'dialog' : !available && !canSchedule ? 'menu' : undefined
         }
-        title={canSchedule ? 'Open when done' : d.path || d.source}
+        title={canSchedule ? 'Open when done' : filenameTip ? undefined : d.path || d.source}
+        data-tip={filenameTip ? d.name : undefined}
+        data-tip-cursor={filenameTip ? '' : undefined}
         aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
         draggable={available}
         onDragStart={(e) => {

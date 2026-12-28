@@ -329,7 +329,7 @@ function DownloadList({ query, choices }: Filter) {
     )
   return (
     <>
-      <ArchiveRows items={items} day={day} label="Downloads" selected={selected}>
+      <ArchiveRows items={items} day={day} label="Downloads" groupByDay={!query} selected={selected}>
         {(item) => (
           <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
         )}

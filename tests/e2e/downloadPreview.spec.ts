@@ -91,6 +91,26 @@ test('Downloads preview navigates just the filtered images, restores focus and l
   await expect(beach).toBeFocused()
   await search.fill('Lagoon')
   await expect(beach).toHaveCount(0)
+  await expect(p.locator('.archive-rows h4')).toHaveCount(0)
+  expect((await lagoon.boundingBox())!.y).toBe(56)
+  const thumbnail = lagoon.locator('img')
+  if (process.platform === 'darwin') {
+    await expect(thumbnail).toHaveJSProperty('naturalWidth', 96)
+    await expect(thumbnail).toHaveJSProperty('naturalHeight', 64)
+    await expect(thumbnail).toHaveCSS('object-fit', 'contain')
+  }
+  await lagoon.hover({ position: { x: 70, y: 20 } })
+  const filename = p.getByRole('tooltip').filter({ hasText: 'Lagoon.png' })
+  await expect(filename).toBeVisible()
+  const clear = p.getByRole('button', { name: 'Clear search' })
+  await expect(clear).toHaveCSS('opacity', '0')
+  const row = (await lagoon.boundingBox())!
+  const label = (await filename.boundingBox())!
+  expect(label.x - row.x).toBeCloseTo(100, 0)
+  expect(label.y - row.y).toBeCloseTo(40, 0)
+  await d.snap(info.outputPath('download-search.png'))
+  await search.hover()
+  await expect(clear).toHaveCSS('opacity', '1')
   await d.app.evaluate(({ nativeTheme }) => {
     nativeTheme.themeSource = 'dark'
   })
@@ -100,6 +120,7 @@ test('Downloads preview navigates just the filtered images, restores focus and l
   await expect(button('Previous Image')).toBeDisabled()
   await expect(button('Next Image')).toBeDisabled()
   await expect.poll(async () => Math.round((await image.boundingBox())!.width)).toBe(579)
+  await expect(filename).toHaveCount(0)
   await d.snap(info.outputPath('download-preview-dark.png'))
   await button('Close Preview').click()
   await expect(panel).toHaveCount(0)

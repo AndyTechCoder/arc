@@ -8,13 +8,13 @@ function date(item: Row) {
 // Both lists have 56-point rows. Download progress overlays the row.
 const row = 56
 const heading = 27
-function positions<T extends Row>(items: T[]) {
+function positions<T extends Row>(items: T[], groupByDay: boolean) {
   let height = 0
   let previous: number | undefined
   const rows = items.map((entry, index) => {
     const instant = new Date(date(entry))
     const localDate = instant.setHours(0, 0, 0, 0)
-    const header = previous !== localDate
+    const header = groupByDay && previous !== localDate
     previous = localDate
     const top = height
     height += row + (header ? heading : 0)
@@ -35,6 +35,7 @@ function positions<T extends Row>(items: T[]) {
 
 export function ArchiveRows<T extends Row>({
   label = 'Archived Tabs',
+  groupByDay = true,
   items,
   selected,
   day,
@@ -42,11 +43,12 @@ export function ArchiveRows<T extends Row>({
 }: {
   items: T[]
   label?: string
+  groupByDay?: boolean
   selected?: string
   day: (ms: number) => string
   children: (item: T) => ReactNode
 }) {
-  const layout = useMemo(() => positions(items), [items])
+  const layout = useMemo(() => positions(items, groupByDay), [items, groupByDay])
   const list = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()

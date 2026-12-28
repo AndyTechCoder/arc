@@ -202,6 +202,9 @@
   font-weight: 500;
   letter-spacing: -0.015em;
 }
+.library-downloads .library-tools label:not(:hover) > button:not(:focus-visible) {
+  opacity: 0;
+}
 .library-tools input::placeholder {
   color: rgb(var(--rgb) / 0.4);
 }
@@ -401,6 +404,9 @@
   color: inherit;
   flex: none;
   position: relative;
+}
+.download-row .archive-image img {
+  object-fit: contain;
 }
 .library-row .row-info {
   display: flex;
