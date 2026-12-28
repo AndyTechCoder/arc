@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, Ellipsis, X } from 'lucide-react'
 import type { Download, MediaItem } from '../../shared/types'
 import { mediaUrl, type LocalMedia } from '../../shared/libraryMedia'
@@ -82,6 +82,11 @@ export function useMediaPreview<T extends Item | Download>(
   const panel = useRef<HTMLElement>(null)
   const closing = useRef(false)
   const restoreFocus = useRef(false)
+  const editor = useRef<HTMLInputElement | undefined>(undefined)
+  const show = useCallback((id: string, search?: HTMLInputElement) => {
+    editor.current = search
+    select(id)
+  }, [])
   const control = useRef<HTMLElement | null>(null)
   const stopEffect = useRef<(() => void) | undefined>(undefined)
   const picked = selected ? all.find((item) => item.id === selected) : undefined
@@ -96,9 +101,9 @@ export function useMediaPreview<T extends Item | Download>(
   const canLoad = more && last?.id === more.from
   function move(delta: number) {
     if (closing.current) return
-    const to = items[index + delta]
-    if (to) select(to.id)
-    else if (delta > 0 && canLoad) select(more.load())
+    const id = items[index + delta]?.id ?? (delta > 0 && canLoad ? more.load() : undefined)
+    // Once the user navigates, return to that image in the list.
+    if (id) show(id)
   }
   function close() {
     if (closing.current || !panel.current) return
@@ -118,8 +123,9 @@ export function useMediaPreview<T extends Item | Download>(
       // Restore focus after React finishes removing the overlay. During
       // cleanup it suppresses focus events, so the virtual list cannot
       // learn which row must survive a later page insertion.
-      if (restoreFocus.current && origin.current?.isConnected)
-        origin.current.focus({ preventScroll: true })
+      const target = editor.current?.isConnected ? editor.current : origin.current
+      if (restoreFocus.current && target?.isConnected) target.focus({ preventScroll: true })
+      editor.current = undefined
       restoreFocus.current = false
       control.current = null
       origin.current = null
@@ -259,5 +265,5 @@ export function useMediaPreview<T extends Item | Download>(
       </article>
     </div>
   )
-  return { selected, select, origin, preview, last }
+  return { selected, select: show, origin, preview, last }
 }

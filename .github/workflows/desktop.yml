@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Mac return frame and compare Archive labels
+      - name: Verify search focus and the Archive on Mac after weight and tracking changes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test downloadPreview.spec.ts archiveActions.spec.ts libraryMedia.spec.ts -g 'preview and shade|native-size internal|Show Media is opt|Archive headings|Library switches' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test downloadPreview.spec.ts archiveActions.spec.ts command.spec.ts favicon.spec.ts -g 'preview and shade|Downloads preview navigates|image navigation crosses|native-size internal|Archive closure filters|click during the floating|oversized icons' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

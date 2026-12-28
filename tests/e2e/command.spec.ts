@@ -271,10 +271,14 @@ test('a click during the floating sidebar entrance keeps the compact Command Bar
   await side.evaluate((el) => {
     const start = (event: Event) => {
       if (event.target !== el || (event as TransitionEvent).propertyName !== 'transform') return
-      el.removeEventListener('transitionrun', start)
+      // Switching from the docked frame to the floating inset can move
+      // the hidden sidebar half a point. Only freeze the actual reveal.
+      if (!el.closest('.app.edge')) return
       const motion = el
         .getAnimations()
-        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')!
+        .find((a) => a instanceof CSSTransition && a.transitionProperty === 'transform')
+      if (!motion) return
+      el.removeEventListener('transitionrun', start)
       motion.pause()
       motion.currentTime = 85
     }
