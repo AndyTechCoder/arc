@@ -75,13 +75,25 @@ static napi_value littleEntrance(napi_env env, napi_callback_info info) {
   // case, the middle of the small, scaled layer belongs at the link.
   CGFloat dx = x - width * (scale / 2 + root.anchorPoint.x * (1 - scale));
   CGFloat dy = y - height * (scale / 2 + root.anchorPoint.y * (1 - scale));
-  CATransform3D start = CATransform3DMakeTranslation(dx, dy, 0);
-  start = CATransform3DScale(start, scale, scale, 1);
-  CABasicAnimation *grow = [CABasicAnimation animationWithKeyPath:@"transform"];
-  grow.fromValue = [NSValue valueWithCATransform3D:start];
-  grow.toValue = [NSValue valueWithCATransform3D:root.transform];
-  grow.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.20 :0.78 :0.34 :1.00];
-  grow.duration = 0.12;
+  // Critically damped expansion fitted to the measured widths of Little
+  // Arc. Translate and scale together around the link. AppKit keeps one
+  // real window frame throughout, including for a live WebContentsView.
+  const NSInteger steps = 17;
+  const double rate = 45.25 / 120.0;
+  const double end = 1 - (1 + steps * rate) * exp(-steps * rate);
+  NSMutableArray<NSValue *> *frames = [NSMutableArray arrayWithCapacity:steps + 1];
+  for (NSInteger i = 0; i <= steps; i++) {
+    double u = i * rate;
+    double remaining = 1 - (1 - (1 + u) * exp(-u)) / end;
+    CGFloat size = 1 - (1 - scale) * remaining;
+    CATransform3D position = CATransform3DMakeTranslation(dx * remaining, dy * remaining, 0);
+    CATransform3D frame = CATransform3DScale(position, size, size, 1);
+    [frames addObject:[NSValue valueWithCATransform3D:CATransform3DConcat(frame, root.transform)]];
+  }
+  CAKeyframeAnimation *grow = [CAKeyframeAnimation animationWithKeyPath:@"transform"];
+  grow.values = frames;
+  grow.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear];
+  grow.duration = steps / 120.0;
   BOOL shadow = window.hasShadow;
   BOOL opaque = window.opaque;
   NSColor *color = window.backgroundColor;
