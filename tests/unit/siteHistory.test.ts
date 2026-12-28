@@ -237,3 +237,41 @@ test('deleting a previous search removes equivalent queries together and preserv
     [[pages[0].url, 8, 1]],
   )
 })
+
+test('Google recalls only the submitted term in a Chromium default-engine address', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const template = 'https://www.google.com/search?q=%s'
+  const page = (suffix: string) => ({ title: 'Search', url: template.replace('%s', suffix) })
+  const find = async (engine = template) =>
+    (await db.commandPages(1, 'me', 'lyre', engine)).searches?.visits
+  const source = '&sourceid=chrome&ie=UTF-8'
+  const old = page('lyre+birds&oq=lyreb&gs_lcrp=AB-cd_123%3D' + source)
+  const plain = page('lyre%20birds')
+  db.visit('me', old, true, 1, 'generated')
+  db.visit('me', plain, true, 2, 'generated')
+  db.visit('me', page('lyre+link' + source), true, 3, 'link')
+  db.visit('me', page('lyre+keyboard' + source), true, 4, 'keyword')
+  db.visit('me', page('lyre+failed' + source), true, 5, 'generated', true)
+  let stamp = 10
+  for (const suffix of [
+    '&oq=other',
+    '&sourceid=unknown&ie=UTF-8',
+    '&private=yes' + source,
+    '&q=other' + source,
+    '&hl=fr&hl=de' + source,
+    '&oq=cat#' + source,
+    '&gs_lcrp=bird?' + source,
+    '&gs_lcrp=bird%0D' + source,
+    '&hl=xx%AG' + source,
+    source + '&original=extra',
+    source + '#different',
+    '&sourceid=chrome&ie=Shift_JIS',
+    '&sourceid=chrome&ie=UTF-8&ie=UTF-8',
+  ])
+    db.visit('me', page('lyre+' + stamp + suffix), true, stamp++, 'generated')
+  assert.deepEqual(await find(), [{ term: 'lyre birds', urls: [plain.url, old.url] }])
+  assert.equal(await find('https://www.bing.com/search?q=%s'), undefined)
+  assert.equal((await db.commandPages(1, 'me', 'lyreb', template)).searches, undefined)
+  assert.deepEqual(siteVisits(template, [{ ...old, lastVisit: 1, visits: 1 }]), [])
+})

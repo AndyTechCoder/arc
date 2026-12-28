@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { historyRank as rank } from './historyWords'
 import { termReader } from '../shared/siteHistory'
+import { ENGINES } from '../shared/urls'
 import { nonASCII, searchText } from '../shared/searchTerms'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
@@ -31,6 +32,29 @@ export function prepareSearch(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
 }
 
+// Chromium's Google template places original input, suggestion statistics
+// and client metadata after q. Recognize the desktop form only, discard
+// that entire suffix when reading the query and never replay it.
+const googleQuery = ENGINES.Google.slice(0, -2)
+const googleFields = new Set(['rlz', 'oq', 'gs_lcrp', 'aqs', 'hl', 'pf', 'client', 'source', 'ctxs'])
+function chromiumGoogleSearch(url: string) {
+  if (!url.startsWith(googleQuery) || !url.endsWith('&ie=UTF-8')) return url
+  const fields = url.split('&', googleFields.size + 4)
+  const address = fields.shift()!
+  if (fields.pop() !== 'ie=UTF-8' || fields.length > googleFields.size + 1) return
+  const seen = new Set<string>()
+  for (const field of fields) {
+    const split = field.indexOf('=')
+    const name = field.slice(0, split)
+    if (split < 1 || seen.has(name)) return
+    if (name === 'sourceid') {
+      if (field !== 'sourceid=chrome') return
+    } else if (!googleFields.has(name) || /[?#]|%7f|%(?![2-9a-f][0-9a-f])/i.test(field)) return
+    seen.add(name)
+  }
+  return seen.has('sourceid') ? address : undefined
+}
+
 // Only GENERATED visits can supply past queries. Ordinary links, submitted
 // forms, extension history edits and site keywords have separate transitions.
 // Keep the original URL solely for deletion. Never copy terms to another store.
@@ -55,7 +79,9 @@ function pastSearches(
     const url = String(row.url)
     if (seen.has(url)) continue
     seen.add(url)
-    const term = read(url)
+    const address = template === ENGINES.Google ? chromiumGoogleSearch(url) : url
+    if (!address) continue
+    const term = read(address)
     if (!term) continue
     const key = searchText(term)
     if (!key.startsWith(prefix)) continue

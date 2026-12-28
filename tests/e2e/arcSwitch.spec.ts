@@ -4456,3 +4456,60 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   await expect.poll(hidden).toBe(!initial)
   expect(await readFile(file, 'utf8')).toBe(source)
 })
+
+test('Switch recalls submitted Google searches in their original Profile and keeps the source on deletion', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data/Default/History')
+  const history = new DatabaseSync(file)
+  const url =
+    'https://www.google.com/search?q=lyre+birds&oq=lyreb&gs_lcrp=AB-cd_123%3D&sourceid=chrome&ie=UTF-8'
+  try {
+    history.prepare('INSERT INTO urls VALUES(11,?,?,0)').run(url, 'Search results')
+    const visit = history.prepare('INSERT INTO visits(url,visit_time,transition) VALUES (11,?,?)')
+    visit.run(chromiumTime(base + 10), 0)
+    visit.run(chromiumTime(base + 20), 0x30000005)
+  } finally {
+    history.close()
+  }
+  const original = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const visit = async (space: string) => {
+    const current = p.locator('.space-name').first()
+    if ((await current.textContent()) !== space)
+      await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(current).toHaveText(space)
+    await p.keyboard.press(mod + '+t')
+    await p.locator('.command input').fill('lyre')
+  }
+  const recalled = p.locator('.command .result').filter({ hasText: 'lyre birds' })
+  await visit('Client work')
+  await expect(p.locator('.command .result').first()).toHaveAccessibleDescription('Search DuckDuckGo')
+  await expect(recalled).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await visit('Fieldwork')
+  await expect(recalled).toHaveAccessibleDescription('Search Google')
+  await expect(recalled.locator('.history-clock')).toBeVisible()
+  await expect(recalled).not.toContainText('gs_lcrp')
+  const profileId = (await d.snapshot()).profiles[0].id
+  const visits = () =>
+    p.evaluate((profileId) => window.arc.request('history', { profileId, query: 'lyre' }), profileId)
+  expect(await visits()).toMatchObject([{ url, visits: 2 }])
+  await recalled.hover()
+  await recalled.getByRole('button', { name: 'Delete Suggestion' }).click()
+  await expect(recalled).toHaveCount(0)
+  await expect.poll(visits).toMatchObject([{ url, visits: 1 }])
+  expect(await readFile(file)).toEqual(original)
+})
