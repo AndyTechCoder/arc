@@ -45,16 +45,50 @@ test('empty Little Arc is a compact search card that grows into History without 
     await expect.poll(async () => (await little.locator('.command').boundingBox())!.width).toBe(490)
     expect(await little.locator('.command-input').boundingBox()).toMatchObject({ height: 64 })
     await d.snap(info.outputPath('little-search.png'))
+    // Watch the native frame too. The web page can miss intermediate
+    // sizes when the UI thread is busy during the first layout.
+    const transition = await handle.evaluateHandle((win) => {
+      const frames = [win.getBounds()]
+      const sample = () => frames.push(win.getBounds())
+      win.on('resize', sample)
+      return () => {
+        win.removeListener('resize', sample)
+        sample()
+        return frames
+      }
+    })
     await little.keyboard.press(mod + '+y')
     await expect(little.locator('.web-history')).toBeVisible()
     const expected = expandedLittleFrame(workArea, card)
     await expect.poll(bounds).toEqual(expected)
-    await expect(little.locator('.little-address')).toContainText('History')
     await expect(little.locator('.command')).toHaveCount(0)
     await little.keyboard.press(mod + '+y')
     await expect(little.locator('.web-history')).toHaveCount(1)
     expect(await bounds()).toEqual(expected)
+    const frames = await transition.evaluate((stop) => stop())
+    await transition.dispose()
+    // Arc changes from the card to the full window between consecutive
+    // frames. History should never be laid out at a succession of widths.
+    for (const frame of frames) expect([card, expected], JSON.stringify(frames)).toContainEqual(frame)
     await d.snap(info.outputPath('little-history.png'))
+    const address = little.locator('.little-address')
+    await expect(address).toHaveText('history')
+    const copy = address.getByRole('button', { name: 'Copy URL' })
+    await copy.click()
+    const clipboard = () => d.app.evaluate(({ clipboard }) => clipboard.readText())
+    await expect.poll(clipboard).toBe('arc://history')
+    await little.keyboard.press(mod + '+f')
+    const search = little.locator('.web-history .ws-search input')
+    await expect(search).toBeFocused()
+    await search.fill('Museum')
+    await search.press('Enter')
+    await expect(little.locator('.little-back')).toBeVisible()
+    await expect(address).toHaveText('history')
+    await copy.click()
+    await expect.poll(clipboard).toBe('arc://history/?q=Museum')
+    await little.locator('.little-back').click()
+    await expect(search).toHaveValue('')
+    expect(await bounds()).toEqual(expected)
     expect((await d.snapshot()).spaces[0].today).toEqual(visible.spaces[0].today)
     await little.keyboard.press(mod + '+w').catch((error) => {
       if (!little.isClosed()) throw error
