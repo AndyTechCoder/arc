@@ -545,11 +545,16 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
-// Inspect the installed Spaces submenu in this test process. Ask AppKit
-// to validate before reading the native key equivalents and checkmarks.
+// Inspect the installed Spaces submenu in this test process. Electron
+// disables AppKit auto-validation and applies the current model in the
+// menuNeedsUpdate: callback that AppKit sends before showing a menu.
 static napi_value spaceProbe(napi_env env, napi_callback_info info) {
   NSMenu *menu = [NSApp.mainMenu itemWithTitle:@"Spaces"].submenu;
-  [menu update];
+  id<NSMenuDelegate> delegate = menu.delegate;
+  if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)])
+    [delegate menuNeedsUpdate:menu];
+  else
+    [menu update];
   NSMutableArray *rows = [NSMutableArray array];
   for (NSMenuItem *item in menu.itemArray) {
     if (item.isHidden) continue;
