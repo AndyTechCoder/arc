@@ -1,3 +1,6 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace, newProfile, newSpace, openTab } from '../../src/shared/workspace'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { test, expect, mod, primary, type Desktop } from './browser'
@@ -344,6 +347,115 @@ test('a pinned site can message and close its own named Peek without closing the
   const state = await d.snapshot()
   expect(state.spaces[0].activeId).toBe(id)
   expect(state.archive[0].reason).toBe('peek')
+})
+
+test('a popup opened from Peek retains its opener, refreshes the card and closes its own Today tab', async ({
+  desktop: d,
+}) => {
+  const parent = await pinned(d)
+  const card = d.page.locator('.page-frame.visible.peek')
+  const ticketId = () =>
+    card.locator('webview').evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await openFromButton(d, "window.ticket=window.open('/next','ticket')")
+  await d.ready('Italian Gardens')
+  const ticket = await ticketId()
+  await d.guest("document.querySelector('input').value='Before sending';void 0")
+  await openFromButton(d, "window.forward=window.open('/elsewhere')")
+  await d.ready('Around Rome')
+  await expect(card).toHaveCount(0)
+  await expect(d.page.locator('.side-row .peek-badge')).toHaveCount(1)
+  await expect(d.page.locator('.today .tab')).toHaveCount(1)
+  expect(
+    await d.guest(
+      `[!!opener,opener?.forward===window, opener?.opener?.ticket===opener,opener?.document.querySelector('input').value,document.referrer]`,
+    ),
+  ).toEqual([true, true, true, 'Before sending', d.url + 'next'])
+  await d.guest('opener.location.reload();setTimeout(()=>window.close(),50);void 0')
+  await expect(card).toBeVisible()
+  await d.ready('Italian Gardens')
+  expect(await ticketId()).toBe(ticket)
+  await expect
+    .poll(() => d.guest("performance.getEntriesByType('navigation')[0]?.type").catch(() => ''))
+    .toBe('reload')
+  expect(await d.guest('opener?.ticket===window')).toBe(true)
+  await expect(d.page.locator('.today .tab')).toHaveCount(0)
+  const state = await d.snapshot()
+  expect(state.spaces[0].activeId).toBe(parent)
+  await d.guest('setTimeout(()=>window.close(),40);void 0')
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Please save this draft')
+})
+
+test('a permitted child from a parked Peek belongs to the opener’s Space after a Profile switch', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.animations = false
+  const work = data.spaces[1]
+  data.profiles[0].allowPopups = true
+  const pinned = openTab(data, d.url, { spaceId: work.id, zone: 'pinned' }, 'Hotel de Russie')
+  const profile = newProfile('Studio')
+  const studio = newSpace('Sketches', profile.id)
+  data.profiles.push(profile)
+  data.spaces.push(studio)
+  const draft = openTab(data, d.url + 'elsewhere', { spaceId: studio.id, zone: 'today' }, 'Around Rome')
+  data.lastSpaceId = work.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const current = p.locator('.space-name').first()
+  await expect(current).toHaveText('Work')
+  await d.ready('Hotel de Russie')
+  await openFromButton(d, "window.ticket=window.open('/next','ticket')")
+  await d.ready('Italian Gardens')
+  const card = p.locator('.page-frame.visible.peek')
+  const ticket = await card
+    .locator('webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  await d.guest("localStorage.setItem('test','work')")
+  await p.keyboard.press(mod + '+Alt+ArrowRight')
+  await expect(current).toHaveText('Sketches')
+  await d.ready('Around Rome')
+  await d.guest(
+    "document.querySelector('input').value='Keep sketch';localStorage.setItem('test','studio')",
+  )
+  const created = await d.app.evaluate(
+    ({ webContents }, id) =>
+      webContents
+        .fromId(id)!
+        .executeJavaScript("window.forward=window.open('/elsewhere');!!window.forward"),
+    ticket,
+  )
+  expect(created).toBe(true)
+  await expect
+    .poll(async () => (await d.snapshot()).spaces.map((s) => s.today.length))
+    .toEqual([0, 1, 1])
+  await expect(current).toHaveText('Sketches')
+  expect(await d.guest("[document.querySelector('input').value,localStorage.getItem('test')]")).toEqual([
+    'Keep sketch',
+    'studio',
+  ])
+  const state = await d.snapshot()
+  expect(state.spaces[2].today).toEqual([draft.id])
+  expect(state.items[state.spaces[1].today[0]]).toMatchObject({
+    kind: 'tab',
+    referrerId: pinned.id,
+    unread: true,
+  })
+  await p.keyboard.press(mod + '+Alt+ArrowLeft')
+  await expect(current).toHaveText('Work')
+  await d.ready('Italian Gardens')
+  await p.locator('.today .tab').first().click()
+  await d.ready('Around Rome')
+  expect(await d.guest("[localStorage.getItem('test'),opener?.forward===window]")).toEqual([
+    'work',
+    true,
+  ])
+  await d.guest('setTimeout(()=>window.close(),50);void 0')
+  await expect(card).toBeVisible()
+  await d.ready('Italian Gardens')
 })
 
 test('closing a parked child Peek leaves the active page and its draft alone', async ({

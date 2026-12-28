@@ -230,6 +230,7 @@ export interface LinkMessage {
   email?: { profileId: ID; template: string }
   id?: number
   childPageId?: ID
+  childProfileId?: ID
   url: string
   rect?: { x: number; y: number; width: number; height: number }
   where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'private'

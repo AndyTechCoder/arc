@@ -637,7 +637,7 @@ export function openURL(
           return
         if (options.suppressProfileWarning) s.data.settings.warnBeforeProfileMove = false
       }
-      if (!options.background || s.panel?.kind !== 'bar') hidePanel(s)
+      if (!options.background || (s.spaceId === dest.spaceId && s.panel?.kind !== 'bar')) hidePanel(s)
       const target = spaceById(s.data, dest.spaceId)
       if (promoting) {
         s.peek = undefined
@@ -983,14 +983,36 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       ? undefined
       : Object.keys(state.awake).find((id) => state.awake[id].guestId === msg.id)
   const source = sourceId ? pageById(state, sourceId) : page
+  if (msg.id !== undefined && (!sourceId || !source)) return
   const pos = sourceId && findPage(state.data, sourceId)
-  const original = pos && locate(state.data, pos.tab.id, space.id)
+  // A parked Peek is still a live opener. It has no row of its own.
+  // Resolve its owner before creating the tab, even if a different
+  // Profile has become active since the user opened the card.
+  const parked =
+    sourceId && !pos && state.peek?.id !== sourceId
+      ? Object.keys(state.parked).find((id) => state.parked[id].id === sourceId)
+      : undefined
   const referrerId = pos
     ? pos.tab.id
     : sourceId && state.peek?.id === sourceId
       ? state.peekOwner
-      : undefined
+      : parked
+  const original = referrerId && locate(state.data, referrerId, space.id)
   if (original && !msg.spaceId) destination.spaceId = original.spaceId
+  if (msg.childPageId) {
+    // Revalidate the exact session before committing a sidebar row.
+    // The main process independently checks session and URL at adoption.
+    const target =
+      state.options.mode === 'blank'
+        ? space
+        : state.data.spaces.find((s) => s.id === destination.spaceId)
+    if (
+      !target ||
+      target.profileId !== msg.childProfileId ||
+      (sourceId && state.awake[sourceId].profileId !== msg.childProfileId)
+    )
+      return
+  }
   // Pair a live Chromium child by the main process's fresh page id.
   // Simultaneous opens can have identical addresses or no address yet.
   const child = msg.childPageId ? { ...pageFor(msg.url), id: msg.childPageId } : undefined
@@ -1014,7 +1036,13 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       })
       break
     case 'foreground':
-      openURL(msg.url, { destination, referrerId, referrerPageId: sourceId, page: child })
+      openURL(msg.url, {
+        background: !!parked || (!!child && destination.spaceId !== space.id),
+        destination,
+        referrerId,
+        referrerPageId: sourceId,
+        page: child,
+      })
       break
     case 'split': {
       if (pos && pos.tab.id !== current(state).tab?.id) return

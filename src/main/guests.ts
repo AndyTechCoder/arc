@@ -394,6 +394,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
               ...(background ? { spaceId: background.space.id } : { id: guest.id }),
               url,
               childPageId: launch.pageId,
+              childProfileId: profileId,
               where,
               ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
             })
