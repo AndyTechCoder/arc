@@ -2908,3 +2908,20 @@ The [two-Profile check](../tests/unit/arcSwitch.test.ts) covers a split, two pin
 [The first Archive example](https://github.com/crabrowser/cra/issues/2320) shows a saved site details page. [Switch](../src/shared/arcLocalPage.ts) recognizes the local page in both Arc and Chromium notation. A site detail destination must identify one web origin. The [desktop check](../tests/e2e/arcSwitch.spec.ts) switches, restarts and opens the original site’s settings, including a nonstandard port. No web view is created for the site.
 
 History, Bookmarks and Settings searches keep their destination and discard the private search, including generated labels. Password Manager opens its local settings page. This only copies the tab. Version, Arc URLs, Credits and Acknowledgements are supported too. The [switch tests](../tests/unit/arcSwitch.test.ts) check pins, a split and the Archive. They reject commands, extension permission links, malformed searches and site arguments with extra paths or options.
+
+### 0.60.0 · Archive type and search focus
+
+For the [1× Archive example, item 3](https://github.com/crabrowser/cra/issues/2320), the [calibration captures](../tests/e2e/libraryLabels.ts) compare 26 weights and seven letter spacings. The Mac system typeface gains a synthetic bold stroke just past 500. Use separate weights for titles and addresses. Search and Filter have different background strengths.
+
+In the same 1024 × 640 Mac fixture [before](https://github.com/AndyTechCoder/arc/actions/runs/52221344488) and [after](https://github.com/AndyTechCoder/arc/actions/runs/52223933548), summing each label’s contrast against the local background gives these approximate differences from the reference. The caret is outside the measurement. The recording’s resampling, compression and theme limit precision.
+
+| Label           | Before | After |
+| --------------- | -----: | ----: |
+| Search Archive… |   −40% | +0.8% |
+| Filter          |   +10% | −1.7% |
+| Today           |    −5% | +0.1% |
+| Rome            |   +46% | −0.9% |
+| History         |   +52% | −1.2% |
+| `arc://history` |   −31% | −2.4% |
+
+The Downloads recording shows a colored caret. The search field follows the Mac accent. Clearing text by click or Return leaves focus in the editor so the next keystroke starts the new query.

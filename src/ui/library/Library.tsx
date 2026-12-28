@@ -3,7 +3,7 @@ import { littleArchivePage } from '../../shared/urls'
 import { SymbolMark } from '../common/SymbolMark'
 import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
-import { memo, useMemo, useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
+import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
 import type { ArchiveEntry, ArchiveFolder } from '../../shared/types'
 import { activePage, hasArchive, titleOf } from '../../shared/workspace'
@@ -349,6 +349,7 @@ function Filters({
 
 function Collection({ section }: { section: LibrarySection }) {
   const [text, change] = useState('')
+  const field = useRef<HTMLInputElement>(null)
   const [filters, toggle] = useState(false)
   const [choices, select] = useState<Selection>({})
   const canFilter = ['archive', 'downloads'].includes(section)
@@ -384,13 +385,20 @@ function Collection({ section }: { section: LibrarySection }) {
             </SystemSymbol>
             <input
               autoFocus
+              ref={field}
               placeholder={'Search ' + name + '…'}
               aria-label={'Search ' + name}
               value={text}
               onChange={(e) => change(e.target.value)}
             />
             {text && (
-              <button aria-label="Clear search" onClick={() => change('')}>
+              <button
+                aria-label="Clear search"
+                onClick={() => {
+                  change('')
+                  field.current?.focus({ preventScroll: true })
+                }}
+              >
                 <X size={13} />
               </button>
             )}
