@@ -112,7 +112,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: /Recent tab switches/ })).toBeChecked()
   await d.snap(info.outputPath('switch-options.png'))
+  const included = dialog.getByRole('checkbox', { name: /Archived tabs/ }).locator('b')
+  await expect(included).toHaveText('2 of 3')
   await dialog.getByLabel('Archive destination for Little Arc').selectOption({ label: 'Reading · Home' })
+  await expect(included).toHaveText('3 of 3')
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await d.snap(info.outputPath('switch-finished.png'))
@@ -3040,6 +3043,8 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
   const dialog = modal(d)
+  const captureCount = dialog.getByRole('checkbox', { name: /^Captures/ }).locator('b')
+  await expect(captureCount).toHaveText('1 of 1')
   const selector = dialog.getByLabel('Profile for Captures')
   const selected = selector.locator('option:checked')
   await expect(selected).toHaveText('Home · Default')
@@ -3047,7 +3052,9 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await dialog.getByRole('checkbox', { name: /Home/ }).uncheck()
   await button(d, 'Continue').click()
   await expect(selected).toHaveText('Leave out')
+  await expect(captureCount).toHaveText('0 of 1')
   await selector.selectOption({ label: 'Studio · Profile 2' })
+  await expect(captureCount).toHaveText('1 of 1')
   await button(d, 'Back').click()
   await dialog.getByRole('checkbox', { name: /Home/ }).check()
   await button(d, 'Continue').click()
@@ -4830,4 +4837,74 @@ test('Switch follows the recorded Profile in a damaged sidebar before and after 
   await verify()
   await d.restart()
   await verify()
+})
+
+test('Switch leaves archived pages with a different Profile unassigned even with only one destination', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  await mkdir(root)
+  const id = 'AC2475FF-11A5-450D-8CB7-D64A06F299AB'
+  const sidebar = (profile: unknown) =>
+    JSON.stringify({
+      sidebar: {
+        spaces: [id, { profile, title: 'Client work', containerIDs: ['pinned', 'board'] }],
+        items: {
+          board: { childrenIds: ['project'] },
+          project: { title: 'Project tasks', data: { tab: { savedURL: d.url + 'project' } } },
+        },
+      },
+    })
+  const current = join(root, 'StorableSidebar.json')
+  const dated = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const old = join(root, dated)
+  await writeFile(current, sidebar(business))
+  await writeFile(old, sidebar({ default: true }))
+  const archive = join(root, 'StorableArchiveItems.json')
+  const original = JSON.stringify({
+    items: [
+      {
+        reason: 'manual',
+        source: { space: { _0: id } },
+        archivedAt: 790000000,
+        sidebarItem: { id: 'old', data: { tab: { savedURL: d.url + 'current-work-only' } } },
+      },
+    ],
+  })
+  await writeFile(archive, original)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const version = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  await expect(version).toHaveValue('StorableSidebar.json')
+  await version.selectOption(dated)
+  await expect(version).toHaveValue(dated)
+  const review = dialog.locator('summary').filter({ hasText: 'Review before switching' })
+  await review.click()
+  await expect(dialog.getByText(/different Profile/)).toBeVisible()
+  await button(d, 'Continue').click()
+  const included = dialog.getByRole('checkbox', { name: /Archived tabs/ }).locator('b')
+  await expect(included).toHaveText('0 of 1')
+  const where = dialog.getByLabel('Archive destination for Client work')
+  await expect(where).toHaveValue('')
+  await expect(where.locator('option')).toHaveCount(2)
+  await where.selectOption({ index: 1 })
+  await expect(where).not.toHaveValue('')
+  await expect(included).toHaveText('1 of 1')
+  await where.selectOption('')
+  await expect(included).toHaveText('0 of 1')
+  await d.snap(info.outputPath('archive-other-profile.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.archive).toHaveLength(0)
+  expect(JSON.stringify(data.items)).toContain('Project tasks')
+  expect(JSON.stringify(data)).not.toContain('current-work-only')
+  expect(await readFile(current, 'utf8')).toBe(sidebar(business))
+  expect(await readFile(old, 'utf8')).toBe(sidebar({ default: true }))
+  expect(await readFile(archive, 'utf8')).toBe(original)
 })

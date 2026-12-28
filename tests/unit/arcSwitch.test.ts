@@ -4912,3 +4912,89 @@ test('Switch follows the recorded Profile and leaves a private Favorites root un
   )
   assert.deepEqual(hash(), before)
 })
+
+test('A repeated Space ID cannot pick a Profile even when only one copy is selected', (t) => {
+  const { root, read, choice } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  saved.sidebar.containers[1].spaces.push(otherId.toLowerCase(), { title: 'Same ID', profile: original })
+  writeFileSync(file, JSON.stringify(saved))
+  const plan = read()
+  const { profiles, ticket } = plan.preview
+  assert.match(plan.preview.problems.join(' '), /conflicting locations/)
+  for (const p of profiles) {
+    const { data } = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [p.id],
+      archiveTargets: undefined,
+    })
+    assert.ok(!data.spaces.some((s) => s.arcSpaceId === otherId.toLowerCase()))
+    assert.ok(!JSON.stringify(data.archive).includes('journal.example/other'))
+  }
+  assert.equal(plan.preview.archiveGroups.length, 2)
+})
+
+test('A private Space never offers its archived pages for another Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  saved.sidebar.containers[1].spaces[1].isIncognito = true
+  writeFileSync(file, JSON.stringify(saved))
+  const before = hash()
+  const plan = read()
+  assert.ok(!JSON.stringify(plan.archive).includes('journal.example/other'))
+  assert.deepEqual(
+    plan.preview.archiveGroups.map((g) => g.label),
+    ['Little Arc'],
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('An older Space assignment cannot move current archived pages into a different Profile', (t) => {
+  const { root, temp, choice, hash } = fixture(t)
+  const current = JSON.parse(readFileSync(join(root, 'StorableSidebar.json'), 'utf8'))
+  current.sidebar.containers[1].spaces[1].profile = original
+  const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const backupSidebar = join(root, older)
+  writeFileSync(backupSidebar, JSON.stringify(current))
+  const before = hash()
+  for (const pick of [{ backupSidebar }, { preferredSidebar: older }]) {
+    const plan = readSource({
+      root,
+      standard: join(temp, 'live'),
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      ...pick,
+    })
+    const { ticket, profiles, archiveGroups } = plan.preview
+    const home = profiles.find((p) => p.directory === 'Default')!
+    const staged = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [home.id],
+      archiveTargets: undefined,
+    })
+    assert.ok(staged.data.spaces.some((s) => s.name === 'Client work'))
+    assert.ok(!JSON.stringify(staged.data.archive).includes('journal.example/other'))
+    assert.equal(staged.data.archive.length, 1)
+    assert.equal(archiveGroups.length, 2)
+    const group = archiveGroups.find((g) => g.label === 'Client work')
+    assert.ok(group?.needsChoice)
+    const selected = home.spaces.find((s) => s.name === 'Client work')!
+    const explicit = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [home.id],
+      archiveTargets: archiveGroups.map((g) => (g === group ? selected.id : null)),
+    })
+    assert.equal(explicit.data.archive.length, 2)
+    assert.equal(
+      explicit.data.archive.find((t) => t.tab.pages[0].url.endsWith('/other'))?.from.spaceId,
+      selected.id,
+    )
+    assert.match(plan.preview.problems.join(' '), /different Profile/)
+  }
+  assert.deepEqual(hash(), before)
+})

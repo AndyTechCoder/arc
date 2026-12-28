@@ -91,6 +91,10 @@ Keep the original folder intact. Version 0.6.0 and later recognize dated sidebar
 
 The **Sidebar version** menu lists up to 24 dated copies. Choosing another version refreshes the preview and resets the import options. The prior preview stays selected if a version is damaged. Nothing is imported until you confirm **Start Switch**. Use **Back → Use a separate sidebar backup** for an older file or a copy you renamed. Confirm that the Profile directories still belong to the same people before bringing over any data.
 
+If a Space belongs to a different Profile in the current sidebar, Switch uses the saved layout and leaves its current Archive entries unassigned. Check the Space name under **Archived tabs** and choose a destination or keep **Leave out**. Current link rules for that Space stay behind. A repeated Space identifier also prevents automatic matching. Entries from a Space marked private stay out of the preview.
+
+When you choose a destination for Archive items or Captures, the count updates. **2 of 3** means two items have a destination. The remaining item will stay in Arc.
+
 ### Finish setting up
 
 - **Space header.** If your only Space has no name or icon, right-click the sidebar to show or hide its header. Naming the Space or adding an icon brings the header back automatically.

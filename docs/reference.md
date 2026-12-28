@@ -3345,3 +3345,9 @@ The [Archive observations](https://github.com/crabrowser/cra/blob/main/docs/arc-
 The Mac build describes the collection as an ordered dictionary keyed by sidebar item ID. The [reader](../src/main/arcArchiveRecords.ts) accepts plain records, keyed records and alternating ID and payload pairs. It checks the source, both layers of the tab and the folder tree before looking up local icons. The [tests](../tests/unit/arcArchive.test.ts) exercise a reversed private tree, a stale ID and a wrapped two-pane split. The [desktop tests](../tests/e2e/arcSwitch.spec.ts) check the review message, both original files and the saved Archive after restart.
 
 Run `npm run test:switch -- limits --review --keyed` to exercise 120,000 ordered records, including 12,000 folders, while changing between the current sidebar and a dated copy.
+
+### 0.69.0 · Moving a Space between Profiles
+
+A dated sidebar can put a Space in Home while the current sidebar assigns the same identifier to Studio. Using that identifier for current files put Studio’s archived tabs in Home. The [Switch reader](../src/main/arcSwitch/source.ts) now checks the current Profile before linking a saved Space to the Archive, windows or Air Traffic Control. It also excludes archive items from a Space marked private. A repeated UUID remains ambiguous even if the user selects only one of its Profiles.
+
+The [tests](../tests/unit/arcSwitch.test.ts) exercise both a dated copy in the Arc folder and a separately selected backup. In the [desktop check](../tests/e2e/arcSwitch.spec.ts), even a single possible destination starts at **Leave out** when the current Profile differs. Choosing a Space changes **0 of 1** to **1 of 1**. The Captures review also updates the selected count when you go back and change Profiles.

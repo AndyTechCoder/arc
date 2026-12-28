@@ -179,9 +179,10 @@ export function readArchivedTabs(
   now = Date.now(),
   findIcon?: TabIconReader,
   guided = false,
+  excludedSpaces?: ReadonlySet<string>,
 ): ArchivePlan {
   const root = typeof body === 'string' ? dict(JSON.parse(body.trim())) : body
-  const { rows, link, skipped: omitted } = archiveRecords(root)
+  const { rows, link, skipped: omitted } = archiveRecords(root, excludedSpaces)
   const groups = new Map<string, Source>()
   function groupFor(key: string, info: Omit<Source, 'rows'>) {
     const known = groups.get(key)

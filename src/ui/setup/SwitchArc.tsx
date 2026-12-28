@@ -273,10 +273,21 @@ function Options({
     preview.counts,
     ...selected.map((p) => availableCounts(p, choice.categories)),
   ])
-  if (choice.categories.includes('archive'))
+  // Keep the category available even if all of its groups are set to
+  // Leave out. Show how many items the current choices actually include.
+  const assigned: typeof counts = {}
+  if (choice.categories.includes('archive') && preview.archiveGroups.length) {
+    let count = counts.archive ?? 0
     for (const [i, group] of preview.archiveGroups.entries()) {
-      if (group.icons && choice.archiveTargets?.[i]) counts.icons = (counts.icons ?? 0) + group.icons
+      if (!choice.archiveTargets?.[i]) count -= group.count
+      else if (group.icons) counts.icons = (counts.icons ?? 0) + group.icons
     }
+    assigned.archive = count
+  }
+  if (choice.categories.includes('media') && preview.counts.media) {
+    const omitted = captureDestination(preview, choice) ? 0 : preview.counts.media
+    assigned.media = (counts.media ?? 0) - omitted
+  }
   const categories = switchCategories.filter(
     ([id]) => counts[id] && (id !== 'extensionKeys' || choice.categories.includes('extensions')),
   )
@@ -333,7 +344,10 @@ function Options({
                         <small>{preview.previews.join('  /  ')}</small>
                       ) : null}
                     </span>
-                    <b>{counts[id]?.toLocaleString()}</b>
+                    <b>
+                      {assigned[id] !== undefined && assigned[id].toLocaleString() + ' of '}
+                      {counts[id]?.toLocaleString()}
+                    </b>
                   </>
                 }
               />
@@ -515,11 +529,11 @@ function Options({
       )}
       {preview.archiveGroups.length > 0 && choice.categories.includes('archive') && (
         <>
-          <p className="switch-fine">Choose a Space for Archive items without a matching Space.</p>
+          <p className="switch-fine">Choose where to put these Archive items or leave them out.</p>
           {preview.archiveGroups.map((group, i) => (
             <label className="switch-select" key={group.index}>
               <span>
-                {group.label} ·{' '}
+                <bdi>{group.label}</bdi> ·{' '}
                 {[
                   group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
                   group.folders && quantity(group.folders, 'folder'),
@@ -1286,8 +1300,8 @@ export function SwitchArc() {
       categories: plan.defaults,
       spaceTargets: plan.markdownSpaces?.map(() => (single ? plan.profiles[0].id : '')),
       reopen: false,
-      archiveTargets: plan.archiveGroups.map(() =>
-        !plan.markdownSpaces && single ? plan.profiles[0].spaces[0].id : null,
+      archiveTargets: plan.archiveGroups.map((group) =>
+        !group.needsChoice && !plan.markdownSpaces && single ? plan.profiles[0].spaces[0].id : null,
       ),
     })
     show('profiles')

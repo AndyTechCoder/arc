@@ -350,6 +350,7 @@
   overflow-wrap: anywhere;
 }
 .switch-list b {
+  white-space: nowrap;
   font-size: 12px;
   font-weight: 550;
   opacity: 0.62;
@@ -411,7 +412,12 @@
   gap: 10px;
   margin: 17px 0 10px;
 }
+.switch-select > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .switch-select select {
+  flex-shrink: 0;
   background: var(--paper);
   color: var(--ui);
   font: inherit;

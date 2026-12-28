@@ -102,7 +102,7 @@ const invalid = 'Choose an Arc archive with up to 120,000 entries.'
 
 // Arc's ordered dictionary can be saved as records, keyed records or
 // alternating keys and payloads. Validate IDs before loading cached icons.
-export function archiveRecords(root: Dict) {
+export function archiveRecords(root: Dict, excludedSpaces?: ReadonlySet<string>) {
   if (excluded(root)) throw Error(invalid)
   const rows: RecordRow[] = []
   const roots = new Set<string>()
@@ -115,7 +115,7 @@ export function archiveRecords(root: Dict) {
     const item = dict(unwrap(entry.sidebarItem))
     const id = Object.hasOwn(item, 'id') ? sourceID(item.id) : key
     const source = destination(entry)
-    if (!source || marked(entry, item)) {
+    if (!source || (source.original && excludedSpaces?.has(source.original)) || marked(entry, item)) {
       if (id) roots.add(id)
       if (key) roots.add(key)
       for (const child of list(item.childrenIds ?? item.childrenIDs)) {

@@ -735,7 +735,16 @@ export function readSidebar(
   // order would choose which Profile receives a conflicting collection.
   const sections = new Set<string>()
   const repeated = new Set<string>()
+  const sourceIds = new Set<string>()
+  const repeatedSpaces = new Set<string>()
   const roots = spaces.map((s) => {
+    // Links from the Archive, windows and Air Traffic Control use a
+    // case-insensitive UUID. Selection must never resolve a collision.
+    const source = originalSpace(s.id)
+    if (source) {
+      if (sourceIds.has(source)) repeatedSpaces.add(source)
+      sourceIds.add(source)
+    }
     const pinned = sectionIDs(s, 'pinned', items, excludeWindow)
     const today = sectionIDs(s, 'unpinned', items, excludeWindow)
     for (const id of [...pinned, ...today]) {
@@ -744,7 +753,7 @@ export function readSidebar(
     }
     return { pinned, today }
   })
-  if (repeated.size) reader.plan.conflictingLocations = true
+  if (repeated.size || repeatedSpaces.size) reader.plan.conflictingLocations = true
   reader.plan.skipped += repeated.size
   for (const [profile, id] of favorites) if (repeated.has(id)) favorites.delete(profile)
   const section = (id: string) => (repeated.has(id) ? [] : children(id))
@@ -769,7 +778,7 @@ export function readSidebar(
     if (!title(label)) space.automaticName = true
     space.icon = iconFor(value)
     const source = originalSpace(value.id)
-    if (source) space.arcSpaceId = source
+    if (source && !repeatedSpaces.has(source)) space.arcSpaceId = source
     space.theme = readArcTheme(dict(unwrap(value.customInfo)).windowTheme) ?? emptyTheme
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
