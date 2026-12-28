@@ -8,6 +8,8 @@ import { applyWorkspacePatches, archivePatches } from '../shared/archivePatches'
 import { canReopenFolder, type ClosedFolder } from '../shared/closedFolders'
 import { pruneListings, setGroupFolded } from '../shared/folderListing'
 import { useSyncExternalStore } from 'react'
+import { shareSidebarOrder } from '../shared/sidebarOrder'
+import { shareTabSearch } from '../shared/tabSearch'
 import { livePages, departingPages } from '../shared/pageRetention'
 import { isDraft, original, enablePatches, produce, produceWithPatches, type Patch } from 'immer'
 import type {
@@ -696,6 +698,11 @@ function dataOnly(patches: Patch[]) {
   return patches.filter((p) => p.path[0] === 'data').map((p) => ({ ...p, path: p.path.slice(1) }))
 }
 
+function reuseIndexes(before: Workspace, after: Workspace, patches: Patch[]) {
+  const tabs = shareSidebarOrder(before, after, patches)
+  if (tabs) shareTabSearch(before, after, tabs)
+}
+
 function commit(edit: Edit, label?: string, moved?: ID[]) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
@@ -742,6 +749,7 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
         continue
       }
       revision++
+      reuseIndexes(state.data, next.data, changes)
       if (label) {
         const folders =
           state.closedFolders !== next.closedFolders
@@ -926,7 +934,9 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
 
 export function acceptPatch({ revision: next, patches }: Events['patch']) {
   if (next <= revision) return
-  state = reconciled({ ...state, data: applyWorkspacePatches(state.data, patches) })
+  const data = applyWorkspacePatches(state.data, patches)
+  reuseIndexes(state.data, data, patches)
+  state = reconciled({ ...state, data })
   revision = next
   past.length = future.length = 0
   for (const notify of listeners) notify()

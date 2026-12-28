@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { maximumFullList, sidebarIndex, sidebarPitch, sidebarSlice } from '../../shared/sidebarRows'
+import { sidebarOrder } from '../../shared/sidebarOrder'
 import type { ID, Space } from '../../shared/types'
 import type { BrowserState } from '../store'
 
@@ -27,23 +28,28 @@ export function useVisibleRows(
   const list = useRef<HTMLDivElement>(null)
   const { data, layout, editing, drag, sidebarRing, sidebarReveal } = s
   const { pinned, today } = space
+  // A top-level selection does not reveal a child of a closed folder.
+  // Collapsed pins can have a single row that follows the selection.
+  const nested = active && !pinned.includes(active) && !today.includes(active) ? active : undefined
+  const revealed = collapsed && showPin ? active : nested
+  const order = sidebarOrder(data)
   const index = useMemo(
     () =>
       sidebarIndex(
         data,
-        collapsed ? (showPin && active ? [active] : []) : pinned,
+        collapsed ? (showPin && revealed ? [revealed] : []) : pinned,
         today,
         layout,
-        active,
+        revealed,
       ),
     [
-      data.items,
+      order,
       pinned,
       today,
       layout.folders,
       layout.peeked,
       layout.foldedGroups,
-      active,
+      revealed,
       collapsed,
       showPin,
     ],

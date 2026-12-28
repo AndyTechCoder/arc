@@ -1,5 +1,6 @@
 import { alwaysActive } from './activeSites'
 import { documentURL, webURL } from './urls'
+import { sidebarOrder } from './sidebarOrder'
 import type { ID, Tab, Workspace } from './types'
 
 interface Runtime {
@@ -73,15 +74,32 @@ function walk(data: Workspace, visit: (tab: Tab, profileId: ID) => void) {
   for (const profile of data.profiles) if (visible.has(profile.id)) scan(profile.favorites, profile.id)
 }
 
+// Keep IDs alone so closed documents and old workspaces can be released.
+// The tab's sleep state, page URL and guest Profile are always read live.
+const positions = new WeakMap<object, Map<ID, { tab: ID; owner: ID; pane: number }>>()
+
 export function livePages(data: Workspace, awake: Awake) {
   const live = new Set<ID>()
-  if (!Object.keys(awake).length) return live
-  walk(data, (tab, owner) => {
-    if (tab.sleeping) return
-    for (const page of tab.pages) {
-      if (awake[page.id]?.profileId === owner && documentURL(page.url)) live.add(page.id)
-    }
-  })
+  const pages = Object.keys(awake)
+  if (!pages.length) return live
+  const order = sidebarOrder(data)
+  let index = positions.get(order)
+  if (!index) {
+    const rows = new Map<ID, { tab: ID; owner: ID; pane: number }>()
+    walk(data, (tab, owner) => {
+      for (let pane = 0; pane < tab.pages.length; pane++)
+        rows.set(tab.pages[pane].id, { tab: tab.id, owner, pane })
+    })
+    positions.set(order, (index = rows))
+  }
+  for (const id of pages) {
+    const position = index.get(id)
+    if (!position || awake[id].profileId !== position.owner) continue
+    const tab = data.items[position.tab]
+    if (tab?.kind !== 'tab' || tab.sleeping) continue
+    const page = tab.pages[position.pane]
+    if (page?.id === id && documentURL(page.url)) live.add(id)
+  }
   return live
 }
 
