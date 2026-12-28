@@ -22,6 +22,29 @@ export const dict = (value: unknown): Dict =>
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 export const string = (value: unknown) => (typeof value === 'string' ? value : '')
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
+// SidebarTab.MuteStatus has two cases, mute and allowAudio. Older
+// exports also used a boolean or the past tense. Keep the saved page
+// fields together when reading the older pageInfoWhenSaved record.
+export function savedTab(tab: Dict) {
+  const legacy = dict(unwrap(tab.pageInfoWhenSaved))
+  const direct = tab.savedURL ?? tab.url
+  const url = direct ?? legacy.url
+  const title = tab.savedTitle ?? tab.title ?? (url === legacy.url ? legacy.title : undefined)
+  const value = unwrap(tab.savedMuteStatus)
+  const record = dict(value)
+  const state = record.rawValue ?? value
+  const muted =
+    state === true ||
+    state === 'mute' ||
+    state === 'muted' ||
+    ['mute', 'muted'].some((key) => {
+      if (!Object.hasOwn(record, key)) return false
+      const tag = record[key]
+      return tag === true || (!!tag && typeof tag === 'object' && !Array.isArray(tag))
+    })
+  return { url, title, muted }
+}
+
 // Window-specific containers are not the regular sidebar. Swift encodes
 // these tags either as strings or as enum keys with an associated value.
 const windowKinds = new Set([

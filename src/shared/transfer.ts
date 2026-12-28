@@ -7,6 +7,7 @@ import {
   unwrap,
   pairs,
   splitLayout,
+  savedTab,
   readArcTheme,
   readLocalTheme,
   windowContext,
@@ -554,11 +555,8 @@ export function readSidebar(
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
-        const link = reader.link(
-          source.savedURL ?? source.url,
-          source.savedTitle ?? entry.title,
-          switchDetails,
-        )
+        const saved = savedTab(source)
+        const link = reader.link(saved.url, saved.title ?? entry.title, switchDetails)
         if (link?.type === 'tab') {
           paneIDs?.push(key)
           if (switchDetails && source.liveItemID) {
@@ -570,12 +568,10 @@ export function readSidebar(
             const live = string(raw) || string(unwrap(dict(raw).rawValue ?? dict(raw).id))
             if (/^[A-Za-z0-9_-]{1,128}$/.test(live)) link.liveItemId = live
           }
-          const mute = source.savedMuteStatus
-          if (mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'))
-            link.pages[0].muted = true
+          if (saved.muted) link.pages[0].muted = true
           output.push({
             ...link,
-            name: switchPageName(link.pages[0], name, source.savedURL ?? source.url),
+            name: switchPageName(link.pages[0], name, saved.url),
             icon: icon || undefined,
             sourceIds: [key],
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,

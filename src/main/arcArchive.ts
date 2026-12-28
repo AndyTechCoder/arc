@@ -1,4 +1,13 @@
-import { dict, list, string, unwrap, iconFor, splitLayout, type Dict } from '../shared/arcFormat'
+import {
+  dict,
+  list,
+  string,
+  unwrap,
+  savedTab,
+  iconFor,
+  splitLayout,
+  type Dict,
+} from '../shared/arcFormat'
 import { originalSpace } from '../shared/arcRoutes'
 import { sourceURL, webURL } from '../shared/urls'
 import {
@@ -278,13 +287,14 @@ export function readArchivedTabs(
       skipped++
       continue
     }
-    const address = string(tab.savedURL ?? tab.url).trim()
+    const saved = savedTab(tab)
+    const address = string(saved.url).trim()
     const url =
       address.length <= 32_768 &&
       !/[\p{Cc}\p{Bidi_Control}]/u.test(address) &&
       (webURL(address) ?? sourceURL(address))
     const target = url
-      ? { url: url.href, title: label(tab.savedTitle ?? tab.title) }
+      ? { url: url.href, title: label(saved.title) }
       : !guided
         ? undefined
         : data.arcDocument || data.easel
@@ -295,14 +305,13 @@ export function readArchivedTabs(
       continue
     }
     const group = groupFor(key, info)
-    const mute = tab.savedMuteStatus
     const favicon = url && findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
     const page: ArchivedPage = {
       ...meta,
       ...target,
       name: switchPageName(target, meta.name, address),
       ...(favicon ? { favicon } : {}),
-      muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
+      muted: saved.muted,
     }
     if (linked) linked.row = page
     group.rows.push(page)

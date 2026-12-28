@@ -1092,7 +1092,7 @@ export function littleSnapshot(id: string, address: string, profile: object = or
               savedURL: address,
               savedTitle: 'Little ' + id,
               timeLastActiveAt: sec + 73,
-              savedMuteStatus: 'muted',
+              savedMuteStatus: 'mute',
             },
           },
         },

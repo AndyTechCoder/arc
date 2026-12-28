@@ -156,7 +156,7 @@ test('a small standalone container cannot hide the shared sidebar, split order o
       tab: {
         savedTitle: 'Page ' + id,
         savedURL: 'https://local.invalid/' + id,
-        savedMuteStatus: id === 'two',
+        savedMuteStatus: id === 'two' ? { mute: {} } : { allowAudio: {} },
       },
     },
   })

@@ -1,4 +1,13 @@
-import { dict, list, pairs, string, unwrap, windowContext, type Dict } from '../../shared/arcFormat'
+import {
+  dict,
+  list,
+  pairs,
+  string,
+  unwrap,
+  savedTab,
+  windowContext,
+  type Dict,
+} from '../../shared/arcFormat'
 import { activityDirectory, label } from './files'
 import { activeItem, arcMillis, itemKey } from './layout'
 import { webURL } from '../../shared/webURL'
@@ -125,18 +134,18 @@ function readPage(container: Dict, row: Dict, window: string) {
   if (Object.keys(data).length !== 1 || !data.tab) return
   const tab = dict(unwrap(data.tab))
   if (otherContext(tab)) return
-  const raw = string(tab.savedURL ?? tab.url).trim()
+  const saved = savedTab(tab)
+  const raw = string(saved.url).trim()
   const url = raw.length <= 32768 && !/[\p{Cc}\p{Bidi_Control}]/u.test(raw) && webURL(raw)
   if (!url) return
-  const mute = tab.savedMuteStatus
   const page: LittlePage = {
     item: active,
     window,
     machine: profile.machine,
     url: url.href,
-    title: label(tab.savedTitle ?? item.title),
+    title: label(saved.title ?? item.title),
     when: arcMillis(tab.timeLastActiveAt) || arcMillis(item.createdAt) || arcMillis(session.startTime),
-    muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
+    muted: saved.muted,
   }
   return { directory: profile.name, page }
 }
