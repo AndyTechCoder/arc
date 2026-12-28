@@ -1,7 +1,7 @@
 import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { postcardPDF } from './pdfFixture'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 import { writeFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -231,6 +231,16 @@ test('a chosen PDF opens in Chromium’s inline document viewer', async ({ deskt
     )
     .toBe(true)
   await d.snap(info.outputPath('local-pdf.png'))
+  await d.guestKey('F', [primary])
+  const field = d.page.getByRole('textbox', { name: 'Find in page' })
+  await expect(field).toBeFocused()
+  await field.fill('from Rome')
+  await expect(d.page.locator('.find [role=status]')).toHaveText('1/1')
+  await d.snap(info.outputPath('local-pdf-find.png'))
+  await field.fill('unlikely phrase')
+  await expect(d.page.locator('.find [role=status]')).toHaveText('NOT FOUND')
+  await field.press('Escape')
+  await expect(field).toHaveCount(0)
 })
 test('Incognito never saves a file tab and synthetic drag data cannot open a path', async ({
   desktop: d,

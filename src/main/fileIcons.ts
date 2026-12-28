@@ -3,23 +3,7 @@ import { app, nativeImage } from 'electron'
 import { open } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { appKit } from './appKit'
-
-// Quick Look and Finder may be unavailable immediately after login.
-// Keep the tray responsive and never wait on them during application quit.
-export async function withDeadline<T>(job: Promise<T>, ms = 1500) {
-  let timer: NodeJS.Timeout | undefined
-  try {
-    return await Promise.race([
-      job,
-      new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), ms)
-        timer.unref()
-      }),
-    ])
-  } finally {
-    clearTimeout(timer)
-  }
-}
+import { withDeadline } from './deadline'
 
 function iconType(path: string, directory: boolean) {
   if (directory) return 'GenericFolderIcon'

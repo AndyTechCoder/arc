@@ -246,7 +246,7 @@ In **More Settings → Languages**, choose **Add languages** and search by name,
 
 Use **Appearance → Font size** or open `arc://settings/fonts` to choose type for new pages. **Customize fonts** previews the minimum size, regular text, fixed-width text and mathematical notation. Each Profile keeps its own choices. Existing tabs retain their current type until reopened.
 
-For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. You can always open a saved PDF from Finder.
+For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. Open a saved PDF from Finder, or view it inline. Press ⌘F to find text and ⇧⌘S to save a PDF copy, including text entered into a form. For a local document, choose a different filename to keep the original.
 
 In **More Settings → Performance → Always keep these sites active**, choose **Add** to keep an open site running or enter a rule manually. Use `example.com` for a domain and its subdomains, `.example.com` for one host or `https://.example.com/desk` for a path on that host. These exceptions apply to Memory Saver in the current Profile. Auto-Archive has its own timer.
 

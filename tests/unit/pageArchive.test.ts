@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { join, dirname, basename } from 'node:path'
 import { tmpdir } from 'node:os'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink } from 'node:fs/promises'
-import { saveArchive, pageFormat, pageName, saveDocumentCopy } from '../../src/main/pageArchive'
+import { selectFile } from '../../src/main/fileReader'
+import { saveArchive, pageFormat, pageName, pdfName, saveDocumentCopy } from '../../src/main/pageArchive'
 
 async function withFolder(fn: (folder: string, path: string) => Promise<void>) {
   const temp = await mkdtemp(join(tmpdir(), 'arc-page-'))
@@ -26,6 +27,15 @@ test('the format menu distinguishes the two HTML choices, preserves Unicode and 
   assert.equal(pageName(' .  . ', 'example.test'), 'example.test.html')
   assert.ok(Buffer.byteLength(pageName('🤝'.repeat(220), '')) < 230)
   assert.doesNotMatch(pageName('../file/\u202e.abc\u0000', ''), /[\/\u202e\u0000]/)
+})
+
+test('the PDF viewer can suggest a name, never a path or a different executable format', () => {
+  assert.equal(pdfName('Via Giulia.PDF'), 'Via Giulia.pdf')
+  assert.equal(pdfName('...'), 'Document.pdf')
+  assert.equal(pdfName('plan.app'), 'plan.app.pdf')
+  assert.equal(pdfName('Réserver – 京都'), 'Réserver – 京都.pdf')
+  assert.ok(Buffer.byteLength(pdfName('🗺'.repeat(120))) < 230)
+  assert.doesNotMatch(pdfName('../docs\\file/\u202e.abc\u0000'), /[\/\\\u202e\u0000]/)
 })
 
 test('failed serialization, navigation and replacement leave the original intact', () =>
@@ -131,5 +141,11 @@ test('a document can be copied without changing its type, including an empty doc
     assert.deepEqual(await readdir(folder), [])
     const result = await saveDocumentCopy(path, 'map.html', write, () => true)
     assert.equal(result.bytes, 0)
+    const source = await selectFile(path)
+    assert.ok(source)
+    await assert.rejects(
+      saveDocumentCopy(path, 'map.html', write, () => true, source.file.identity),
+      /new file/,
+    )
     assert.deepEqual(await readdir(folder), ['Map.html'])
   }))

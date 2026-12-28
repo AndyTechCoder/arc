@@ -1,13 +1,12 @@
 import { createServer } from 'node:http'
-import { readFile, readdir } from 'node:fs/promises'
+import { readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { postcardPDF } from './pdfFixture'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 
-async function documents(d: Desktop) {
+async function documents(d: Desktop, pdf = postcardPDF()) {
   await d.skip()
-  const pdf = postcardPDF()
   const requests: string[] = []
   const delayed = new Map<string, () => void>()
   const server = createServer((req, res) => {
@@ -274,4 +273,242 @@ test('two delayed URLs landing in order return to the last document and keep its
   } finally {
     docs.close()
   }
+})
+
+test('Save Page As keeps the inline PDF returned by a form, without repeating the request', async ({
+  desktop: d,
+}) => {
+  const docs = await documents(d)
+  const path = join(d.profile, 'City guide.pdf')
+  try {
+    await docs.visit()
+    await d.guestClick('#generate')
+    await viewerReady(d)
+    await choosePDF(d, path)
+    await applicationAction(d, 'save')
+    await confirmName(d, 'Rome Guide.pdf')
+    await docs.saved('City guide.pdf')
+    const saved = () =>
+      d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads)
+    await expect.poll(saved).toHaveLength(1)
+    expect((await saved())[0]).toMatchObject({
+      name: 'City guide.pdf',
+      source: docs.base + 'guide',
+      path,
+      bytes: postcardPDF().length,
+    })
+    expect(docs.requests).toEqual(['POST /guide'])
+    expect(await d.guest('document.contentType')).toBe('application/pdf')
+  } finally {
+    docs.close()
+  }
+})
+async function viewerReady(d: Desktop) {
+  await expect.poll(() => d.guest('document.contentType').catch(() => undefined)).toBe('application/pdf')
+  await expect
+    .poll(() =>
+      d.app.evaluate(async ({ webContents }) => {
+        const frame = webContents
+          .getAllWebContents()
+          .flatMap((w) => w.mainFrame.frames)
+          .find((f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html')
+        return frame
+          ?.executeJavaScript('document.querySelector("pdf-viewer")?.loadProgress_')
+          .catch(() => 0)
+      }),
+    )
+    .toBe(100)
+}
+
+async function choosePDF(d: Desktop, path: string, hold = false) {
+  await d.app.evaluate(
+    ({ dialog }, { path, hold }) => {
+      const original = dialog.showSaveDialog
+      Reflect.deleteProperty(globalThis, 'pdfChoice')
+      dialog.showSaveDialog = async (...args: unknown[]) => {
+        dialog.showSaveDialog = original
+        Reflect.set(globalThis, 'pdfChoice', args.at(-1))
+        if (hold) await new Promise<void>((resolve) => Reflect.set(globalThis, 'releaseChoice', resolve))
+        return { canceled: !path, filePath: path }
+      }
+    },
+    { path, hold },
+  )
+}
+async function confirmName(d: Desktop, name: string) {
+  await expect
+    .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'pdfChoice')))
+    .toMatchObject({ defaultPath: join(d.profile, name), filters: [{ extensions: ['pdf'] }] })
+}
+
+test('saving a large PDF from the keyboard keeps every block and the page fragment', async ({
+  desktop: d,
+}) => {
+  const docs = await documents(d, postcardPDF({ padding: 16_010_000 }))
+  try {
+    await docs.visit()
+    await d.guest('location.assign("/map.pdf#page=1");void 0')
+    await viewerReady(d)
+    const path = join(d.profile, 'City plan.pdf')
+    await choosePDF(d, path)
+    await d.guestKey('S', [primary, 'shift'])
+    await confirmName(d, 'map.pdf')
+    await docs.saved('City plan.pdf')
+    expect(docs.requests).toEqual(['GET /map.pdf'])
+    expect(await d.guest('location.hash')).toBe('#page=1')
+  } finally {
+    docs.close()
+  }
+})
+
+test('cancelling Save Page As or leaving an inline PDF protects the existing file', async ({
+  desktop: d,
+}) => {
+  const docs = await documents(d)
+  const path = join(d.profile, 'Existing.pdf')
+  try {
+    await docs.visit()
+    await d.guestClick('#open')
+    await viewerReady(d)
+    await writeFile(path, 'Previous version')
+    await choosePDF(d, '')
+    await applicationAction(d, 'save')
+    await confirmName(d, 'map.pdf')
+    await choosePDF(d, path, true)
+    await applicationAction(d, 'save')
+    await confirmName(d, 'map.pdf')
+    await d.guest('location.assign("/text.pdf");void 0')
+    await d.ready('Walking tours')
+    await d.app.evaluate(() => Reflect.get(globalThis, 'releaseChoice')())
+    await d.guest(
+      'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))',
+    )
+    expect(await readFile(path, 'utf8')).toBe('Previous version')
+    expect(
+      await d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads),
+    ).toEqual([])
+    expect(docs.requests).toEqual(['GET /map.pdf'])
+  } finally {
+    docs.close()
+  }
+})
+
+// Use Chromium's hit testing so input reaches the PDF plugin in a child
+// process. Leave the insertion point in the field while choosing Save.
+async function fillRecipient(d: Desktop) {
+  await viewerReady(d)
+  const field = () =>
+    d.app.evaluate(async ({ webContents }) => {
+      const viewer = webContents
+        .getAllWebContents()
+        .flatMap((w) => w.mainFrame.frames)
+        .find((f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html')!
+      return (await viewer.executeJavaScript(`(()=>{
+      const pdf=document.querySelector('pdf-viewer')
+      const r=pdf.viewport.getPageScreenRect(0)
+      const box=pdf.shadowRoot.querySelector('#plugin').getBoundingClientRect()
+      return {focus:pdf.formFieldFocus_,
+        x:Math.round(box.x+r.x+r.width*250/612),
+        y:Math.round(box.y+r.y+r.height*(792-453)/792)}
+    })()`)) as { x: number; y: number; focus: string }
+    })
+  const { x, y } = await field()
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
+  const input = (typing: boolean) =>
+    d.app.evaluate(
+      async ({ webContents }, { id, x, y, typing }) => {
+        const w = webContents.fromId(id)!
+        if (!typing) w.focus()
+        const protocol = w.debugger
+        const attach = !protocol.isAttached()
+        if (attach) protocol.attach()
+        try {
+          if (!typing)
+            for (const type of ['mousePressed', 'mouseReleased']) {
+              await protocol.sendCommand('Input.dispatchMouseEvent', {
+                type,
+                x,
+                y,
+                button: 'left',
+                clickCount: 1,
+              })
+            }
+          else
+            for (const text of 'Roma') {
+              await protocol.sendCommand('Input.dispatchKeyEvent', { type: 'char', text })
+            }
+        } finally {
+          if (attach) protocol.detach()
+        }
+      },
+      { id, x, y, typing },
+    )
+  await input(false)
+  await expect.poll(async () => (await field()).focus).toBe('text')
+  await input(true)
+}
+async function expectRecipient(path: string) {
+  await expect
+    .poll(() =>
+      readFile(path, 'latin1').then(
+        (b) => b.match(/\/V\s*\(([^)]*)\)/)?.[1],
+        () => undefined,
+      ),
+    )
+    .toBe('Roma')
+}
+
+test('Save Page As preserves text typed into a filled PDF', async ({ desktop: d }, info) => {
+  const docs = await documents(d, postcardPDF({ field: true }))
+  try {
+    await docs.visit()
+    await d.guestClick('#open')
+    await fillRecipient(d)
+    await d.snap(info.outputPath('filled.png'))
+    const path = join(d.profile, 'Filled.pdf')
+    await choosePDF(d, path)
+    await applicationAction(d, 'save')
+    await confirmName(d, 'map.pdf')
+    await expectRecipient(path)
+    expect(docs.requests).toEqual(['GET /map.pdf'])
+  } finally {
+    docs.close()
+  }
+})
+
+test('saving a filled PDF from Finder preserves the original and respects its file grant', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const bytes = postcardPDF({ field: true })
+  const original = join(d.profile, 'Downloads', 'Roma – 入場.pdf')
+  const copy = join(d.profile, 'Downloads', 'Filled.pdf')
+  await writeFile(original, bytes)
+  await d.app.evaluate(({ dialog }, path) => {
+    const choose = dialog.showOpenDialog
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = choose
+      return { canceled: false, filePaths: [path] }
+    }
+  }, original)
+  await d.open('Open File')
+  await expect(d.page.locator('.side-row.current')).toContainText('Roma – 入場.pdf')
+  await fillRecipient(d)
+  await choosePDF(d, copy)
+  await applicationAction(d, 'save')
+  await expectRecipient(copy)
+  expect((await readFile(original)).equals(bytes)).toBe(true)
+  // Replacing the selected file invalidates access even if PDFium already
+  // has everything it would need to make another copy.
+  await rename(original, original + '.old')
+  await writeFile(original, postcardPDF())
+  const existing = join(d.profile, 'Downloads', 'Previous.pdf')
+  await writeFile(existing, 'Another document')
+  await choosePDF(d, existing)
+  await applicationAction(d, 'save')
+  await expect(d.page.getByText('Choose the original file again.')).toBeVisible()
+  expect(await readFile(existing, 'utf8')).toBe('Another document')
 })
