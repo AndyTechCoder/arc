@@ -96,12 +96,18 @@ export function matchScore(needle: string, haystack: string) {
 }
 function scoreText(q: string, hay: string, words?: string[]) {
   if (!q) return 1
-  if (hay === q) return 120
-  if (hay.startsWith(q)) return 90 + Math.min(q.length, 10)
-  if (hay.includes(' ' + q)) return 72
-  if (hay.includes(q)) return 54
+  if (hay.startsWith(q)) return hay.length === q.length ? 120 : 90 + Math.min(q.length, 10)
+  const at = hay.indexOf(q, 1)
+  if (at > 0) {
+    // The first occurrence may be inside a word and a later one at its start.
+    return hay.charCodeAt(at - 1) === 32 || hay.includes(' ' + q, at) ? 72 : 54
+  }
   const tokens = words ?? q.split(/\s+/)
-  if (tokens.length > 1 && tokens.every((w) => hay.includes(w))) return 40
+  if (tokens.length > 1) {
+    let i = 0
+    while (i < tokens.length && hay.includes(tokens[i])) i++
+    if (i === tokens.length) return 40
+  }
   if (q.length < 3) return 0
   let start = -1
   let next = 0
@@ -450,10 +456,10 @@ function phraseRank(score: number) {
 // A visit can match a word in its title and another in its address.
 // Keep those results below an uninterrupted phrase in either field.
 function acrossFields(tokens: string[], title: string, url: string, alias?: string) {
-  return tokens.length > 1 &&
-    tokens.every((token) => title.includes(token) || url.includes(token) || alias?.includes(token))
-    ? 40
-    : 0
+  if (tokens.length < 2) return 0
+  for (const token of tokens)
+    if (!title.includes(token) && !url.includes(token) && !alias?.includes(token)) return 0
+  return 40
 }
 
 function scorePage(
@@ -463,8 +469,15 @@ function scorePage(
   word: RegExp | undefined,
   name: string | undefined,
   nameScore: number,
+  letters: number,
 ) {
   const { label, title: original, display, alias, url } = fields
+  // A name prefix outranks every partial page match. Only a
+  // whole-field match can take the row away from the tab name.
+  if (nameScore >= 90) {
+    if (label === q || original === q || display === q || (alias === q && nonASCII.test(q))) return 120
+    return url === q ? Math.max(nameScore, 120 * 0.76) : nameScore
+  }
   const labelScore = label === name ? nameScore : scoreText(q, label, tokens)
   let title = Math.max(
     labelScore,
@@ -478,13 +491,18 @@ function scorePage(
   }
   if (word && (title === 54 || title === 72) && (word.test(label) || (original && word.test(original))))
     title = title === 72 ? 86 : 85
-  return Math.max(
-    title,
-    scoreText(q, display, tokens),
-    scoreText(q, url, tokens) * 0.76,
-    alias && nonASCII.test(q) ? scoreText(q, alias, tokens) : 0,
-    acrossFields(tokens, original || label, url, alias),
-  )
+  // A phrase can span title and address. Even when an address
+  // cannot match on its own, keep the cross-field fallback.
+  if ((fields.addressLetters & letters) === letters)
+    title = Math.max(
+      title,
+      scoreText(q, display, tokens),
+      scoreText(q, url, tokens) * 0.76,
+      alias && nonASCII.test(q) ? scoreText(q, alias, tokens) : 0,
+    )
+  return title < 40 && tokens.length > 1
+    ? Math.max(title, acrossFields(tokens, original || label, url, alias))
+    : title
 }
 
 interface Candidate {
@@ -535,6 +553,8 @@ function bestTabs(
     tokens = q.split(/\s+/)
   const word = titleWord(q)
   const letters = letterMask(q)
+  const weights = args.switchWeights?.size ? args.switchWeights : undefined
+  const choice = memory?.choice
   const recency = new Map(recent.map((id, i) => [id, 70 - i]))
   const limit = q ? 15 : 5
   const best: Candidate[] = []
@@ -608,7 +628,7 @@ function bestTabs(
             ? 140
             : nameScore === 120
               ? 120
-              : scorePage(searchFields(row), q, tokens, word, name, nameScore)
+              : scorePage(row.fields ?? searchFields(row), q, tokens, word, name, nameScore, letters)
         byName = nameScore > 0 && nameScore >= score
         rank = byName ? nameScore + (nameScore >= 90 ? 9 : 0) : score
         if (comparisons) {
@@ -622,7 +642,7 @@ function bestTabs(
       if (rank < 0) continue
       if (phrase && !byName && !multiple && i >= favorites && /^https?:/i.test(page.url))
         rank = phraseRank(rank)
-      if (q) rank += 5 + (args.switchWeights?.get(id) ?? 0) + (memory?.choice === page.url ? 155 : 0)
+      if (q) rank += 5 + (weights?.get(id) ?? 0) + (choice === page.url ? 155 : 0)
       const eligible = best.length < limit || rank > best[limit - 1].score
       if (!eligible && !historyGroups.size) continue
       const caption = pageCaption(page)

@@ -14,6 +14,7 @@ interface Fields {
   alias?: string
   url: string
   letters: number
+  addressLetters: number
 }
 interface Row {
   tab: Tab
@@ -64,13 +65,14 @@ export function searchFields(row: Row) {
     alias: internationalHost(url) || undefined,
     url: searchText(url),
     letters: 0,
+    addressLetters: 0,
   }
+  fields.addressLetters =
+    letterMask(fields.display) | letterMask(fields.alias ?? '') | letterMask(fields.url)
   fields.letters =
+    fields.addressLetters |
     letterMask(fields.label) |
     letterMask(fields.title ?? '') |
-    letterMask(fields.display) |
-    letterMask(fields.alias ?? '') |
-    letterMask(fields.url) |
     (row.name && row.name !== fields.label ? letterMask(row.name) : 0)
   return (row.fields = fields)
 }
