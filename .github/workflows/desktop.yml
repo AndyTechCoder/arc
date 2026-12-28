@@ -406,7 +406,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare native window view and AppKit click delivery to the video host
+      - name: Check video and controls inside one ordinary AppKit content view
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'

@@ -935,7 +935,8 @@ static napi_value littleMotion(napi_env env, napi_callback_info info) {
 static __weak NSWindow *probePanel, *probeVideo;
 static __weak NSView *probeControls;
 static NSUInteger savedResize, savedLayerResize;
-static __weak NSView *probeSurface, *probeMount;
+static __weak NSView *probeSurface, *probeMount, *probeOriginal;
+static NSUInteger savedVideoResize;
 static void viewTree(NSView *view, NSMutableArray *out, int depth) {
   if (!view || depth>9 || out.count>=32) return;
   [out addObject:[NSString stringWithFormat:@"%d %@ %@ isHidden=%d layer=%@",depth,
@@ -975,7 +976,13 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
       NSView *mount=[[NSView alloc] initWithFrame:movie.contentView.frame];
       mount.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       mount.wantsLayer=YES;
-      [movie.contentView.superview addSubview:mount positioned:NSWindowAbove relativeTo:movie.contentView];
+      NSView *original=movie.contentView;
+      savedVideoResize=original.autoresizingMask;
+      probeOriginal=original;
+      movie.contentView=mount;
+      [mount addSubview:original];
+      original.frame=mount.bounds;
+      original.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       probeMount=mount;
       probeSurface=layer;
       savedLayerResize=layer.autoresizingMask;
@@ -997,7 +1004,9 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     [panel.contentView addSubview:probeControls positioned:NSWindowAbove relativeTo:nil];
     probeControls.frame=panel.contentView.bounds;
     probeControls.autoresizingMask=savedResize;
-    [probeMount removeFromSuperview];
+    NSView *original=probeOriginal;
+    movie.contentView=original;
+    original.autoresizingMask=savedVideoResize;
     [movie addChildWindow:panel ordered:NSWindowAbove];
     [panel orderFront:nil];
     probePanel=nil; probeVideo=nil; probeControls=nil;
@@ -1026,8 +1035,7 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     if (win.frame.size.width<50 || win.frame.size.height<25) continue;
     NSMutableArray *tree=[NSMutableArray array];
     if (win==movie || win==panel) viewTree(win.contentView,tree,0);
-    if (win==movie && probeMount) viewTree(probeMount,tree,0);
-    NSView *root=win==movie && probeMount ? probeMount.superview : win.contentView;
+    NSView *root=win.contentView;
     NSPoint middle=NSMakePoint(NSMidX(root.frame),NSMidY(root.frame));
     NSView *hit=[root hitTest:middle];
     id<NSAccessibility> ax=(id<NSAccessibility>)win;
