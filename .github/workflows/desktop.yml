@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check download motion and accepted local addresses on Mac
+      - name: Check paging and picture motion in the Mac Library
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test location.spec.ts readingList.spec.ts downloads.spec.ts commandEditing.spec.ts savedData.spec.ts -g 'accepting a local address|a tucked sidebar|a low download starts|the completed file travels|follows the current web tab|fifteen matches cycle|offline host suggestions|native editor undo|trusted field selection' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts archiveScale.spec.ts downloadPreview.spec.ts libraryMedia.spec.ts -g 'download history scrolls|keyboard focus span|preview and shade|Downloads preview navigates|Show Media is opt|preview is bound' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

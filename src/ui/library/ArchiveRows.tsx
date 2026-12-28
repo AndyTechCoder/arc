@@ -8,13 +8,13 @@ function date(item: Row) {
 // Both lists have 56-point rows. Download progress overlays the row.
 const row = 56
 const heading = 27
-function positions<T extends Row>(items: T[]) {
+function positions<T extends Row>(items: T[], groupByDay: boolean) {
   let height = 0
   let previous: number | undefined
   const rows = items.map((entry, index) => {
     const instant = new Date(date(entry))
     const localDate = instant.setHours(0, 0, 0, 0)
-    const header = previous !== localDate
+    const header = groupByDay && previous !== localDate
     previous = localDate
     const top = height
     height += row + (header ? heading : 0)
@@ -35,6 +35,7 @@ function positions<T extends Row>(items: T[]) {
 
 export function ArchiveRows<T extends Row>({
   label = 'Archived Tabs',
+  groupByDay = true,
   items,
   selected,
   day,
@@ -42,30 +43,37 @@ export function ArchiveRows<T extends Row>({
 }: {
   items: T[]
   label?: string
+  groupByDay?: boolean
   selected?: string
   day: (ms: number) => string
   children: (item: T) => ReactNode
 }) {
-  const layout = useMemo(() => positions(items), [items])
+  const layout = useMemo(() => positions(items, groupByDay), [items, groupByDay])
   const list = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()
-  const anchor = useRef<{ entry: T; offset: number } | undefined>(undefined)
+  const anchor = useRef<{ id: string; offset: number; y: number } | undefined>(undefined)
 
   useLayoutEffect(() => {
     const scroll = list.current!.parentElement!
     const last = anchor.current
     if (!last) scroll.scrollTop = 0
-    else {
-      // Preserve a reader's place if another window closes a tab above it.
-      const index = items.indexOf(last.entry)
-      if (index >= 0) scroll.scrollTop = layout.rows[index].top + last.offset
+    else if (last.y > 0 && last.y === scroll.scrollTop) {
+      // Re-anchor only a stationary viewport. The compositor may have
+      // scrolled since the last event, e.g. while a page was arriving.
+      // IDs survive progress updates and changes from another window.
+      const current = layout.rows.find(({ entry }) => entry.id === last.id)
+      if (current) scroll.scrollTop = current.top + (current.header ? heading : 0) + last.offset
     }
     function measure() {
       const y = scroll.scrollTop
       const height = scroll.clientHeight
       const first = layout.rows[layout.at(y)]
-      anchor.current = y ? { entry: first.entry, offset: y - first.top } : undefined
+      anchor.current = first && {
+        id: first.entry.id,
+        offset: y - first.top - (first.header ? heading : 0),
+        y,
+      }
       const start = layout.at(y - height)
       const end = Math.min(items.length, layout.at(y + height * 2) + 1)
       setRange((old) => (old.start === start && old.end === end ? old : { start, end }))

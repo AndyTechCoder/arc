@@ -90,6 +90,8 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
   if (element.closest('.url-actions'))
     return { element, text: tip, shortcut, anchor: 'address', x: centerX + 8, y: centerY + 8 }
+  if (tipCursor !== undefined && element.closest('.download-row'))
+    return { element, text: tip, anchor: 'row', x: x + 30, y: y + 20 }
   if (tipCursor !== undefined && element.closest('.side-row'))
     return { element, text: tip, shortcut, anchor: 'row', x: x + 13, y: y + 14 }
   if (tipCursor !== undefined)
@@ -303,7 +305,7 @@ export function Tooltips() {
       if (displayed || transfer || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(
         show,
-        el.hasAttribute('data-tip-conflict')
+        el.hasAttribute('data-tip-conflict') || el.closest('.download-row')
           ? 500
           : el.closest('.little-toolbar')
             ? 400

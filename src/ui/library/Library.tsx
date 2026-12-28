@@ -210,9 +210,8 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
 })
 
 function Downloads(props: Filter) {
-  const oldest = useUI((s) => s.downloads.at(-1)?.id)
   const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join(','))
-  return <DownloadList key={JSON.stringify([props.query, props.choices, profiles, oldest])} {...props} />
+  return <DownloadList key={JSON.stringify([props.query, props.choices, profiles])} {...props} />
 }
 
 // The shelf only holds recent downloads. Keep older records in this
@@ -220,10 +219,12 @@ function Downloads(props: Filter) {
 function DownloadList({ query, choices }: Filter) {
   const s = useUI()
   const [older, append] = useState<Download[]>([])
-  const [end, stop] = useState(false)
+  // Keep the cursor even after Hide from Arc removes the last recent
+  // row. Its timestamp and ID still describe the page boundary in SQLite.
+  const [before, advance] = useState<DownloadCursor | null | undefined>(() => s.downloads.at(-1))
+  const end = before === null
   const edge = useRef<HTMLDivElement>(null)
   const [failed, fail] = useState(false)
-  const before = useRef<DownloadCursor | undefined>(s.downloads.at(-1))
   const removed = useRef(new Set<string>())
   const items = useMemo(() => {
     const recent = s.downloads.filter(
@@ -257,25 +258,25 @@ function DownloadList({ query, choices }: Filter) {
       }),
     [],
   )
+  const empty = !items.length
   useEffect(() => {
     const holder = edge.current
     if (!holder || end || failed) return
     let disposed = false
     const observer = new IntersectionObserver(
-      ([event]) => {
-        if (!event?.isIntersecting || disposed) return
+      (events) => {
+        // Chromium can deliver both sides of a crossing together.
+        if (!events.at(-1)?.isIntersecting || disposed) return
         observer.disconnect()
-        const cursor = before.current
         void request('downloadPage', {
           profiles: choices,
           query,
-          before: cursor && { id: cursor.id, started: cursor.started },
+          before: before && { id: before.id, started: before.started },
         })
           .then(({ items: batch, next }) => {
             if (disposed) return
-            before.current = next
+            advance(next ?? null)
             append((list) => list.concat(batch.filter((d) => !removed.current.has(d.id))))
-            if (!next) stop(true)
           })
           .catch(() => {
             if (!disposed) fail(true)
@@ -288,7 +289,7 @@ function DownloadList({ query, choices }: Filter) {
       disposed = true
       observer.disconnect()
     }
-  }, [older, query, choices, end, failed])
+  }, [before, query, choices, end, failed, empty])
   const more = !end && (
     <div ref={edge} className="downloads-more">
       {failed ? (
@@ -298,8 +299,8 @@ function DownloadList({ query, choices }: Filter) {
       )}
     </div>
   )
-  if (!items.length && !end) return more
-  if (!items.length)
+  if (empty && !end) return more
+  if (empty)
     return (
       <Empty
         icon={
@@ -328,7 +329,7 @@ function DownloadList({ query, choices }: Filter) {
     )
   return (
     <>
-      <ArchiveRows items={items} day={day} label="Downloads" selected={selected}>
+      <ArchiveRows items={items} day={day} label="Downloads" groupByDay={!query} selected={selected}>
         {(item) => (
           <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
         )}
