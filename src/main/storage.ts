@@ -1,6 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, copyFileSync, statSync } from 'node:fs'
 import { localFile } from '../shared/localFile'
-import { downloadMatches, type DownloadPage, type DownloadQuery } from '../shared/downloads'
+import { imageFormats } from '../shared/libraryMedia'
+import {
+  downloadMatches,
+  imageDownload,
+  type DownloadPage,
+  type DownloadQuery,
+} from '../shared/downloads'
 import { hostOf, searchOrigin } from '../shared/urls'
 import { webSearch } from '../shared/webUI'
 import type { ChosenFile } from './fileReader'
@@ -305,6 +311,15 @@ export class WorkspaceStore {
 
 const finished =
   "json_valid(payload) AND json_extract(payload,'$.state') IN ('completed','cancelled','interrupted')"
+// Restrict preview lookups to candidate suffixes from the built-in
+// decoder list. Relinking, renaming or forgetting a file updates this
+// index with the same SQLite write. Opening still checks the actual file.
+const picturePath = [...imageFormats.keys()]
+  .map((extension) => `lower(json_extract(payload,'$.path')) GLOB '*.${extension}'`)
+  .join(' OR ')
+const previewable = `json_valid(payload) AND json_extract(payload,'$.state')='completed'
+  AND NOT coalesce(json_extract(payload,'$.imported'),0) AND (${picturePath})`
+
 // A final write to disk can outlive the last Chromium progress event.
 const clearable = `profile=? AND started>=? AND ${finished}
   AND id NOT IN (SELECT value FROM json_each(?))`
@@ -338,6 +353,7 @@ export class LibraryDB {
       CREATE TABLE IF NOT EXISTS downloads(id TEXT PRIMARY KEY, profile TEXT, started INTEGER, payload TEXT);
       CREATE INDEX IF NOT EXISTS ordered_downloads ON downloads(started DESC,id DESC);
       CREATE INDEX IF NOT EXISTS finished_downloads ON downloads(profile,started) WHERE ${finished};
+      CREATE INDEX IF NOT EXISTS image_downloads ON downloads(profile,started DESC,id DESC) WHERE ${previewable};
       CREATE TABLE IF NOT EXISTS downloadNumbers(number INTEGER PRIMARY KEY AUTOINCREMENT, download TEXT UNIQUE NOT NULL);
       CREATE TABLE IF NOT EXISTS savedPages(download TEXT PRIMARY KEY, profile TEXT, document TEXT, payload TEXT);
       CREATE INDEX IF NOT EXISTS saved_documents ON savedPages(profile,document);
@@ -867,7 +883,7 @@ export class LibraryDB {
 
   // Page by timestamp and ID so rows that share a timestamp remain
   // reachable, including while a newer download arrives in another window.
-  downloadPage({ profiles, query, before }: DownloadQuery): DownloadPage {
+  downloadPage({ profiles, query, before, firstImage }: DownloadQuery): DownloadPage {
     if (
       !profiles.length ||
       typeof query !== 'string' ||
@@ -883,16 +899,18 @@ export class LibraryDB {
       .prepare(
         'SELECT payload FROM downloads WHERE ' +
           (before ? '(started,id)<(?,?) AND ' : '') +
-          'profile IN (SELECT value FROM json_each(?)) ORDER BY started DESC,id DESC LIMIT 768',
+          (firstImage ? previewable + ' AND ' : '') +
+          (profiles.length === 1 ? 'profile=?' : 'profile IN (SELECT value FROM json_each(?))') +
+          ' ORDER BY started DESC,id DESC LIMIT 768',
       )
-      .iterate(...args, JSON.stringify(profiles))
+      .iterate(...args, profiles.length === 1 ? profiles[0] : JSON.stringify(profiles))
     const items: Download[] = []
     let visited = 0
     const needle = query.toLowerCase()
     for (const row of rows) {
       const item: Download = JSON.parse(row.payload as string)
-      if (downloadMatches(item, needle)) items.push(item)
-      if (++visited === 768 || items.length === 160)
+      if ((!firstImage || imageDownload(item)) && downloadMatches(item, needle)) items.push(item)
+      if (++visited === 768 || items.length === (firstImage ? 1 : 160))
         return { items, next: { started: item.started, id: item.id } }
     }
     return { items }

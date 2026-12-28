@@ -108,6 +108,163 @@ test('Archive closure filters replace one another and clearing requires confirma
   await expect(p.getByLabel('Search Archive')).toBeVisible()
 })
 
+test('Library switches a single archive source or download Profile without losing the search', async ({
+  desktop: d,
+}, info) => {
+  await archives(d)
+  const p = d.page
+  const by = (name: string) => p.getByRole('button', { name, exact: true })
+  const chips = p.locator('.filter-chip')
+  const personal = chips.filter({ hasText: 'Personal' })
+  const little = by('Little Arc')
+  const manual = by('Manually Closed')
+  const rows = p.locator('.library-row')
+  const search = p.getByLabel('Search Archive')
+  await by('Library').click()
+  await search.fill('Archive=')
+  await expect(rows).toHaveCount(3)
+  await by('Filter').click()
+  await expect(by('Done')).toBeFocused()
+  await manual.click()
+  await little.click()
+  await expect(rows).toContainText('Little')
+  await personal.click()
+  await expect(little).toHaveAttribute('aria-pressed', 'false')
+  await expect(personal).toHaveAttribute('aria-pressed', 'true')
+  await expect(manual).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows).toContainText('Rome')
+  await by('Done').click()
+  await expect(search).toBeFocused()
+  await expect(search).toHaveValue('Archive=')
+  await expect(p.locator('.day-item h4')).toHaveCount(0)
+  expect((await rows.boundingBox())!.y).toBe(56)
+  await d.snap(info.outputPath('archive-search.png'))
+  await by('Filter').click()
+  await personal.click()
+  await expect(manual).toHaveAttribute('aria-pressed', 'true')
+  await expect(rows).toHaveCount(2)
+  await by('Done').click()
+  await search.fill('Title Not In Archive')
+  await expect(p.getByText('No results found for “Title Not In Archive”')).toBeVisible()
+  await by('Clear search').click()
+  await expect(p.locator('.day-item h4').first()).toBeVisible()
+  await by('Downloads').click()
+  await p.getByLabel('Search Downloads').fill('Postcards')
+  await by('Filter').click()
+  await by('Office').click()
+  await by('Default').click()
+  await expect(by('Office')).toHaveAttribute('aria-pressed', 'false')
+  await expect(by('Default')).toHaveAttribute('aria-pressed', 'true')
+  await d.snap(info.outputPath('download-filters.png'))
+  await by('Done').click()
+  await expect(p.getByLabel('Search Downloads')).toHaveValue('Postcards')
+  await expect(p.getByText('No results found for “Postcards”')).toBeVisible()
+  await by('Filter').click()
+  await by('Default').click()
+  await by('Done').click()
+  await expect(by('Filter')).not.toHaveClass(/filtering/)
+})
+
+test('Archive draws native-size internal icons and a quiet tile for a missing site icon', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  const home = data.spaces[0]
+  const icons = ['history', 'settings', 'bookmarks', 'extensions', 'downloads', 'password-manager']
+  const addresses = [
+    d.url + 'rome',
+    'arc://history',
+    'arc://settings/content/siteDetails?site=https%3A%2F%2Fexample.test',
+    'arc://bookmarks',
+    'arc://extensions',
+    'arc://downloads',
+    'arc://password-manager/passwords',
+  ]
+  data.archive = addresses.map((url, index) => ({
+    id: 'tab-' + index,
+    when: Date.now() - index,
+    reason: 'closed',
+    profileId: home.profileId,
+    from: { spaceId: home.id, zone: 'today' },
+    tab: tabFor(
+      pageFor(
+        url,
+        ['Rome', 'History', 'Settings', 'Bookmarks', 'Extensions', 'Downloads', 'Password Manager'][
+          index
+        ],
+      ),
+    ),
+  }))
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const tile = p.locator('.archive-placeholder')
+  await expect(tile).toBeVisible()
+  await expect.poll(() => tile.boundingBox()).toMatchObject({ x: 130, y: 99, width: 24, height: 24 })
+  const iconsOnPage = p.locator('.archive-image .favicon')
+  await expect(iconsOnPage).toHaveCount(icons.length)
+  const scale = await p.evaluate(() => devicePixelRatio)
+  const filenames = await iconsOnPage.evaluateAll(async (images: HTMLImageElement[]) => {
+    await Promise.all(images.map((image) => image.decode()))
+    return images.map((image) => new URL(image.currentSrc).pathname.split('/').pop()!)
+  })
+  for (const [index, name] of icons.entries())
+    expect(filenames[index].startsWith(name + (scale > 1 ? '@2x-' : '-'))).toBe(true)
+  expect(await iconsOnPage.first().boundingBox()).toMatchObject({
+    x: 134,
+    y: 159,
+    width: 16,
+    height: 16,
+  })
+  await d.snap(info.outputPath('archive-icons.png'))
+})
+
+test('Archive headings roll over in place at midnight while an older tab holds focus', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  const home = data.spaces[0]
+  const evening = new Date(2026, 1, 12, 23, 50)
+  const times = [
+    new Date(2026, 1, 12, 15),
+    new Date(2026, 1, 11, 12),
+    new Date(2026, 1, 10, 23, 59),
+    new Date(2026, 1, 10, 15),
+  ]
+  data.archive = times.map((when, index) => ({
+    id: 'tab-' + index,
+    when: when.getTime(),
+    reason: 'closed',
+    profileId: home.profileId,
+    from: { spaceId: home.id, zone: 'today' },
+    tab: tabFor(pageFor(d.url + '?entry=' + index, 'Journal ' + index)),
+  }))
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.clock.install({ time: evening })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const days = p.locator('.day-item h4')
+  const oldest = p.locator('.row-info').filter({ hasText: 'Journal 3' })
+  await expect(days).toHaveText(['Today', 'Yesterday', '1 day ago'])
+  await oldest.focus()
+  await expect(oldest).toBeFocused()
+  await d.snap(info.outputPath('archive-days.png'))
+  const position = (await oldest.boundingBox())!.y
+  await p.clock.fastForward(9 * 60_000 + 10_000)
+  await expect(days).toHaveText(['Today', 'Yesterday', '2 days ago'])
+  await p.clock.fastForward(60_000)
+  await expect(days).toHaveText(['Yesterday', '1 day ago', '2 days ago'])
+  await expect(oldest).toBeFocused()
+  expect((await oldest.boundingBox())!.y).toBe(position)
+})
+
 test('Archive title opens a live preview and preserves the filtered Library until expanded into the original Space', async ({
   desktop: d,
 }, info) => {

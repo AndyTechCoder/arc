@@ -15,6 +15,7 @@ import {
   arcMarkdown,
   addWebsiteIcons,
   addLocalFileLinks,
+  addBookmarkManagerPages,
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
@@ -2310,12 +2311,15 @@ test('Switch can keep Profile bookmark folders without duplicating them in the s
 }, info) => {
   const root = join(d.profile, 'Bookmarks on Mac')
   writeArcFolder(root)
+  addBookmarkManagerPages(root)
   const backup = join(root, 'User Data', 'Default', 'Bookmarks')
   const original = JSON.stringify({
     roots: {
       bookmark_bar: {
         name: 'Lesezeichenleiste',
-        children: [{ name: 'Next trip', children: [{ name: 'Hotels', children: [] }] }],
+        children: [
+          { id: '7618', name: 'Next trip', children: [{ id: '8391', name: 'Hotels', children: [] }] },
+        ],
       },
       other: { name: 'Sonstiges', children: [{ name: 'Archive', children: [] }] },
     },
@@ -2344,8 +2348,11 @@ test('Switch can keep Profile bookmark folders without duplicating them in the s
     Object.values(data.items).filter((item) => item.kind === 'folder' && item.name === 'Bookmarks'),
   ).toHaveLength(0)
   await d.restart()
+  const view = d.page.locator('.page-frame.active .web-bookmarks')
+  await d.page.locator('.side-row.tab').filter({ hasText: 'Trip bookmarks' }).click()
+  await expect(view.getByRole('option', { name: 'Hotels' })).toBeVisible()
+  await d.snap(info.outputPath('switch-bookmark-page.png'))
   await d.open('arc://bookmarks')
-  const view = d.page.locator('.web-bookmarks')
   await expect(view.getByRole('option', { name: 'Next trip' })).toBeVisible()
   await view.getByRole('option', { name: 'Next trip' }).dblclick()
   await expect(view.getByRole('option', { name: 'Hotels' })).toBeVisible()

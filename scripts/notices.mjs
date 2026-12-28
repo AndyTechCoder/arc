@@ -47,7 +47,12 @@ export async function writeNotices(results) {
   const heading =
     'Third-party software in Arc Rebuilt\n\nSource packages for these dependencies are available at the respective links below. See also the Electron and Chromium notices distributed with the desktop application.'
   const notices = [
-    'Chromium Credits styles\nhttps://github.com/chromium/chromium/blob/main/components/webui/about/resources/about_credits.css\n' +
+    'Chromium Credits styles and internal page icons\n' +
+      'https://github.com/chromium/chromium/blob/main/components/webui/about/resources/about_credits.css\n' +
+      'Favicons from Chromium 156.0.8078.159 (standard and double resolution)\n' +
+      'https://github.com/chromium/chromium/tree/156.0.8078.159/components/resources\n' +
+      'https://github.com/chromium/chromium/tree/156.0.8078.159/chrome/app/theme\n' +
+      'https://github.com/chromium/chromium/tree/156.0.8078.159/extensions/browser/resources\n' +
       (await readFile('assets/credits/LICENSE', 'utf8')),
     'OpenAI glyph from Simple Icons 13.21.0 (CC0)\nhttps://github.com/simple-icons/simple-icons/blob/13.21.0/icons/openai.svg\nBrand names and trademarks belong to their respective owners.',
     'Setup and Getting Started photographs, used under the Pexels License (https://www.pexels.com/license/)\n' +

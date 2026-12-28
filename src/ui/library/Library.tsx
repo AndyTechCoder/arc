@@ -3,10 +3,9 @@ import { littleArchivePage } from '../../shared/urls'
 import { SymbolMark } from '../common/SymbolMark'
 import { ArchiveMark } from '../common/ArchiveMark'
 import { DialogSheet } from '../common/DialogSheet'
-import { memo, useMemo, useEffect, useState, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { memo, useMemo, useEffect, useState, useLayoutEffect, type ReactNode } from 'react'
 import { ArrowLeft, Folder, Gift, Undo2, Trash2, X } from 'lucide-react'
-import { imageDownload, downloadMatches, type DownloadCursor } from '../../shared/downloads'
-import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
+import type { ArchiveEntry, ArchiveFolder } from '../../shared/types'
 import { activePage, hasArchive, titleOf } from '../../shared/workspace'
 import {
   current,
@@ -23,7 +22,7 @@ import { libraryPages as pages } from '../../shared/libraryPages'
 import { RailIcon } from './RailIcon'
 import { Favicon } from '../common/Icons'
 import { DownloadRow } from './DownloadRow'
-import { useMediaPreview } from './MediaPreview'
+import { useDownloadHistory } from './useDownloadHistory'
 import { execute } from '../browser/actions'
 import { focusContent, previewArchive, restoreEntry } from '../browser/navigation'
 import { ArchiveRows } from './ArchiveRows'
@@ -37,48 +36,45 @@ function close() {
   focusContent()
 }
 
-function day(ms: number) {
-  const today = new Date()
-  const yesterday = new Date()
-  yesterday.setDate(today.getDate() - 1)
-  const d = new Date(ms)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, {
-    month: 'long',
-    day: 'numeric',
-    ...(today.getFullYear() !== d.getFullYear() ? { year: 'numeric' } : {}),
-  })
-}
-
 export function Empty({
   icon,
   title = 'Nothing here yet!',
   children,
 }: {
   icon: ReactNode
-  title?: string
+  title?: string | null
   children?: ReactNode
 }) {
   return (
     <div className="empty-library">
       {icon}
-      <strong>{title}</strong>
+      {title && <strong>{title}</strong>}
       <p>{children}</p>
     </div>
   )
 }
 
-type Filter = { query: string; choices: string[] }
+// Arc has one source per page. The Archive can narrow that source
+// independently by how the tab was closed.
+type Selection = { reason?: 'auto' | 'manual'; source?: string }
+type Filter = { search: string; choices: Selection }
 
-function EmptyArchive({ query }: { query: string }) {
+function NoResults({ search }: { search: string }) {
+  return (
+    <>
+      No results found for “<bdi>{search}</bdi>”
+    </>
+  )
+}
+
+function EmptyArchive({ search }: { search: string }) {
   const [more, explain] = useState(false)
   const close = () => explain(false)
   return (
     <>
-      <Empty icon={<ArchiveMark size={60} />} title={query ? 'No matching tabs' : undefined}>
-        {query ? (
-          'Try another search or filter.'
+      <Empty icon={<ArchiveMark size={60} />} title={search ? null : undefined}>
+        {search ? (
+          <NoResults search={search} />
         ) : (
           <>
             Hover your mouse over a tab and press the × to archive it.
@@ -106,7 +102,8 @@ function EmptyArchive({ query }: { query: string }) {
   )
 }
 
-const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
+const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
+  const query = search.toLowerCase()
   const archive = useUI((s) => s.data.archive)
   const folders = useUI((s) => s.data.archiveFolders)
   const rows = useMemo(
@@ -115,14 +112,12 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
   )
   const profile = useUI((s) => current(s).profile.id)
   const items = useMemo(() => {
-    const auto = choices.includes('auto')
-    const manual = choices.includes('manual')
-    const spaces = choices.filter((v) => v !== 'auto' && v !== 'manual')
+    const { reason, source } = choices
     return rows.filter((entry) => {
       if (entry.profileId !== profile) return false
-      if (auto !== manual && auto !== (entry.reason === 'auto')) return false
+      if (reason && (reason === 'auto') !== (entry.reason === 'auto')) return false
       const place = entry.reason === 'little' ? 'little' : entry.from.spaceId
-      if (spaces.length && !spaces.includes(place)) return false
+      if (source && source !== place) return false
       if (!query) return true
       if (!('tab' in entry)) return entry.name.toLowerCase().includes(query)
       return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.title + ' ' + p.url).join(' '))
@@ -149,9 +144,9 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
     if (answer === 'little') restoreEntry(entry.id, 'little')
     if (answer === 'remove') remove(entry)
   }
-  if (!items.length) return <EmptyArchive query={query} />
+  if (!items.length) return <EmptyArchive search={search} />
   return (
-    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} day={day}>
+    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} groupByDay={!query}>
       {(item) => {
         const tab = 'tab' in item ? item.tab : undefined
         const page = tab && activePage(tab)
@@ -173,7 +168,11 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
             >
               <i className="archive-image">
                 {page ? (
-                  <Favicon {...page} icon={tab?.icon} />
+                  <Favicon
+                    {...page}
+                    icon={tab?.icon}
+                    fallback={<span aria-hidden className="archive-placeholder" />}
+                  />
                 ) : 'icon' in item && item.icon ? (
                   <SymbolMark icon={item.icon} size={16} />
                 ) : (
@@ -211,89 +210,25 @@ const ArchiveList = memo(function ArchiveList({ query, choices }: Filter) {
 
 function Downloads(props: Filter) {
   const profiles = useUI((s) => s.data.profiles.map((p) => p.id).join(','))
-  return <DownloadList key={JSON.stringify([props.query, props.choices, profiles])} {...props} />
+  return (
+    <DownloadList
+      key={JSON.stringify([props.search.toLowerCase(), props.choices.source, profiles])}
+      {...props}
+    />
+  )
 }
 
-// The shelf only holds recent downloads. Keep older records in this
-// Library view and ask SQLite for more when the scroll edge approaches.
-function DownloadList({ query, choices }: Filter) {
-  const s = useUI()
-  const [older, append] = useState<Download[]>([])
-  // Keep the cursor even after Hide from Arc removes the last recent
-  // row. Its timestamp and ID still describe the page boundary in SQLite.
-  const [before, advance] = useState<DownloadCursor | null | undefined>(() => s.downloads.at(-1))
-  const end = before === null
-  const edge = useRef<HTMLDivElement>(null)
-  const [failed, fail] = useState(false)
-  const removed = useRef(new Set<string>())
-  const items = useMemo(() => {
-    const recent = s.downloads.filter(
-      (item) => (!choices.length || choices.includes(item.profileId)) && downloadMatches(item, query),
-    )
-    const seen = new Set(recent.map((d) => d.id))
-    return [...recent, ...older.filter((d) => !seen.has(d.id) && downloadMatches(d, query))]
-  }, [s.downloads, choices, query, older])
-  const images = useMemo(() => items.filter(imageDownload), [items])
-  const { selected, select, preview, origin } = useMediaPreview(
-    images,
-    (item) => void request('downloadMenu', item.id).catch(notifyError),
-    ({ id, profileId }, op) => {
-      if (op === 'drag') void request('download', { id, op }).catch(notifyError)
-      else void request('previewDownload', { id, profileId, open: true }).catch(notifyError)
-    },
-  )
-  useEffect(
-    () =>
-      window.arc.on('downloadLinks', (updates) => {
-        const byId = new Map(updates.map((item) => [item.id, item]))
-        append((rows) => rows.map((row) => byId.get(row.id) ?? row))
-      }),
-    [],
-  )
-  useEffect(
-    () =>
-      window.arc.on('removeDownload', (ids) => {
-        for (const id of Array.isArray(ids) ? ids : [ids]) removed.current.add(id)
-        append((rows) => rows.filter((d) => !removed.current.has(d.id)))
-      }),
-    [],
+function DownloadList({ search, choices }: Filter) {
+  const query = search.toLowerCase()
+  const { items, end, failed, edge, retry, selected, select, origin, preview } = useDownloadHistory(
+    query,
+    choices.source,
   )
   const empty = !items.length
-  useEffect(() => {
-    const holder = edge.current
-    if (!holder || end || failed) return
-    let disposed = false
-    const observer = new IntersectionObserver(
-      (events) => {
-        // Chromium can deliver both sides of a crossing together.
-        if (!events.at(-1)?.isIntersecting || disposed) return
-        observer.disconnect()
-        void request('downloadPage', {
-          profiles: choices,
-          query,
-          before: before && { id: before.id, started: before.started },
-        })
-          .then(({ items: batch, next }) => {
-            if (disposed) return
-            advance(next ?? null)
-            append((list) => list.concat(batch.filter((d) => !removed.current.has(d.id))))
-          })
-          .catch(() => {
-            if (!disposed) fail(true)
-          })
-      },
-      { root: holder.closest('.library-scroll'), rootMargin: '500px' },
-    )
-    observer.observe(holder)
-    return () => {
-      disposed = true
-      observer.disconnect()
-    }
-  }, [before, query, choices, end, failed, empty])
   const more = !end && (
     <div ref={edge} className="downloads-more">
       {failed ? (
-        <button onClick={() => fail(false)}>Try loading older downloads again</button>
+        <button onClick={retry}>Try loading older downloads again</button>
       ) : (
         <span role="status">Loading older downloads…</span>
       )}
@@ -322,14 +257,14 @@ function DownloadList({ query, choices }: Filter) {
             </SystemSymbol>
           </span>
         }
-        title={query ? 'No matching downloads' : 'Nothing here yet!'}
+        title={query ? null : undefined}
       >
-        {query ? 'Try another search.' : 'Come back after you’ve found some cool stuff to save.'}
+        {query ? <NoResults search={search} /> : 'Come back after you’ve found some cool stuff to save.'}
       </Empty>
     )
   return (
     <>
-      <ArchiveRows items={items} day={day} label="Downloads" groupByDay={!query} selected={selected}>
+      <ArchiveRows items={items} label="Downloads" groupByDay={!query} selected={selected}>
         {(item) => (
           <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
         )}
@@ -347,23 +282,24 @@ function Filters({
   close,
 }: {
   archive: boolean
-  choices: string[]
-  change: (values: string[]) => void
+  choices: Selection
+  change: (values: Selection) => void
   close: () => void
 }) {
   const state = useUI()
-  function chip(id: string, label: string, icon?: string) {
-    const active = choices.includes(id)
+  function chip<K extends keyof Selection>(
+    field: K,
+    id: Selection[K] & string,
+    label: string,
+    icon?: string,
+  ) {
+    const active = choices[field] === id
     return (
       <button
         key={id}
         aria-pressed={active}
         className="filter-chip"
-        onClick={() => {
-          if (active) return change(choices.filter((c) => c !== id))
-          const opposite = archive && (id === 'auto' ? 'manual' : id === 'manual' ? 'auto' : undefined)
-          change([...choices.filter((c) => c !== opposite), id])
-        }}
+        onClick={() => change({ ...choices, [field]: active ? undefined : id })}
       >
         {icon && <SymbolMark icon={icon} size={13} />}
         <span className="truncate">{label}</span>
@@ -375,12 +311,12 @@ function Filters({
       <div className="row">
         <strong>{archive ? 'Filter Archived Tabs' : 'Filter Downloads…'}</strong>
         <i className="spacer" />
-        {!!choices.length && archive && (
-          <button className="clear-choices" onClick={() => change([])}>
+        {(choices.reason || choices.source) && (
+          <button className="clear-choices" onClick={() => change({})}>
             Reset Filters
           </button>
         )}
-        <button className="filters-done" onClick={close}>
+        <button className="filters-done" autoFocus onClick={close}>
           Done
         </button>
       </div>
@@ -388,29 +324,24 @@ function Filters({
         <>
           <p>How was the tab closed?</p>
           <div className="chips">
-            {chip('auto', 'Auto-Closed')}
-            {chip('manual', 'Manually Closed')}
+            {chip('reason', 'auto', 'Auto-Closed')}
+            {chip('reason', 'manual', 'Manually Closed')}
           </div>
           <p>Where was the tab?</p>
           <div className="chips">
-            {chip('little', 'Little Arc')}
+            {chip('source', 'little', 'Little Arc')}
             {state.data.spaces
               .filter((space) => space.profileId === current(state).profile.id)
-              .map((sp) => chip(sp.id, sp.name, sp.icon))}
+              .map((sp) => chip('source', sp.id, sp.name, sp.icon))}
           </div>
         </>
       ) : (
         <>
           <p>Profiles</p>
           <div className="chips">
-            {state.data.profiles.map((profile) => chip(profile.id, profile.name))}
+            {state.data.profiles.map((profile) => chip('source', profile.id, profile.name))}
           </div>
         </>
-      )}
-      {!!choices.length && !archive && (
-        <button className="filter-reset" onClick={() => change([])}>
-          Reset Filters
-        </button>
       )}
     </div>
   )
@@ -419,9 +350,10 @@ function Filters({
 function Collection({ section }: { section: LibrarySection }) {
   const [text, change] = useState('')
   const [filters, toggle] = useState(false)
-  const [choices, select] = useState<string[]>([])
+  const [choices, select] = useState<Selection>({})
   const canFilter = ['archive', 'downloads'].includes(section)
-  const query = text.trim().toLowerCase()
+  const search = text.trim()
+  const query = search.toLowerCase()
   const name = section === 'archive' ? 'Archive' : (pages.find(([id]) => section === id)?.[1] ?? '')
   return (
     <div className="library-collection">
@@ -451,6 +383,7 @@ function Collection({ section }: { section: LibrarySection }) {
               </svg>
             </SystemSymbol>
             <input
+              autoFocus
               placeholder={'Search ' + name + '…'}
               aria-label={'Search ' + name}
               value={text}
@@ -464,7 +397,7 @@ function Collection({ section }: { section: LibrarySection }) {
           </label>
           {canFilter && (
             <button
-              className={'filter-button' + (choices.length ? ' filtering' : '')}
+              className={'filter-button' + (choices.reason || choices.source ? ' filtering' : '')}
               onClick={() => toggle(true)}
             >
               <SystemSymbol name="libraryFilter">
@@ -488,8 +421,8 @@ function Collection({ section }: { section: LibrarySection }) {
         </div>
       )}
       <div className="library-scroll">
-        {section === 'archive' && <ArchiveList query={query} choices={choices} />}
-        {section === 'downloads' && <Downloads query={query} choices={choices} />}
+        {section === 'archive' && <ArchiveList search={search} choices={choices} />}
+        {section === 'downloads' && <Downloads search={search} choices={choices} />}
         {section === 'media' && <Media query={query} />}
         {section === 'boosts' && <BoostList query={query} />}
         {section === 'documents' && <Documents query={query} />}

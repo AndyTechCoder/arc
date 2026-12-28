@@ -4,6 +4,7 @@ import { FileText, Globe, NotebookPen, SquarePlay } from 'lucide-react'
 import { MacMark, SymbolMark, glyphImage } from './SymbolMark'
 import { macSymbolName, symbolName } from '../../shared/symbols'
 import { hostOf } from '../../shared/urls'
+import { webUIIcon } from './webUIIcon'
 
 type Shape = SVGProps<SVGSVGElement> & { size?: number }
 function Symbol({ children, size = 18, ...props }: Shape) {
@@ -437,7 +438,22 @@ export function Favicon({
       <FileText size={size} strokeWidth={1.65} />
     )
   if (url === 'arc://shortcuts') return <FileText size={size} />
-  if (url.startsWith('arc://')) return <AppMark size={size} />
+  if (url.startsWith('arc://')) {
+    const source = webUIIcon(url)
+    return source ? (
+      <img
+        alt=""
+        className="favicon"
+        src={source[0]}
+        srcSet={source[1] + ' 2x'}
+        width={size}
+        height={size}
+        draggable={false}
+      />
+    ) : (
+      <AppMark size={size} />
+    )
+  }
   const host = hostOf(url)
   if (host === 'github.com') return <GithubMark size={size} />
   if (host === 'youtube.com')

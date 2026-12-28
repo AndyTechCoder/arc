@@ -2868,3 +2868,33 @@ The [Downloads recording, item 17](https://github.com/crabrowser/cra/issues/2320
 In [item 17](https://github.com/crabrowser/cra/issues/2320), the area above the preview darkens by about 70% at rest. The panel width and shade track one another. In frame 53 the shade is 35%, half the final value. On the way back it has already dropped to about 45% in frame 110 and 5% in frame 112. Fitting the undimmed background to a critically damped step gives rates of about 38 per second on entry and 45 on return. The [motion](../src/ui/library/mediaMotion.ts) samples those responses at intervals of at most 4 ms and normalizes the endpoints. The image stays bright as the toolbar and shadow fade out. Those layer opacities are estimates.
 
 The [preview check](../tests/e2e/downloadPreview.spec.ts) samples both the panel and shade on entry and return, checks composited pixels and reverses the opening animation with Escape. A 720 × 480 image previously started with a displayed width-to-height ratio near 0.90. The Downloads animation now keeps 1.50 on both legs. After navigating to a 320 × 480 portrait, the test checks that it shrinks to 16 × 24 pt at its own row, with focus restored there.
+
+### 0.60.0 · Next Image across older download pages
+
+Previously a picture outside the loaded rows was unreachable from the preview, even when it matched the search. A [partial index](../src/main/storage.ts) now tracks completed image paths within each Profile. The [Library](../src/ui/library/useDownloadHistory.ts) checks just the metadata to enable Next Image. It requests the next picture only on navigation. File identity and type are checked again before decoding. The destination appears immediately in the list while the intervening pages load behind the preview. The selected row keeps its screen position as pages arrive. Closing restores focus after the dialog is removed, so the list receives the focus event. Tab and Shift-Tab continue from the last preview control, even when it has just become disabled.
+
+The [regression test](../tests/e2e/downloadPreview.spec.ts) puts 1,500 documents, an image from another Profile and a picture outside the search between two matches. For the larger run use `ARC_LARGE_DOWNLOADS=1 npm run test:e2e -- downloadPreview.spec.ts -g 'image navigation crosses' --timeout=90000`. In an isolated local database with 100,000 intervening entries, the metadata lookup went from 131 pages in 550 ms to one in about 1 ms. Waiting for the intervening pages previously took 1,421 ms from the click to the title change. On three Linux desktop runs after the change the title appeared within 130–227 ms, the image was decoded by 210–307 ms and the correct file was still focused when all 100,003 matching rows had arrived. Those times include test driver overhead.
+
+### 0.60.0 · One Archive source at a time
+
+[Archive examples 1 and 4](https://github.com/crabrowser/cra/issues/2320) show an independent closure reason and source. Arc 1.178.2’s Library identifies one active page type, one source (all, a Space or Little Arc), and a single optional Profile in Downloads. The two pages share their filter header. Clicking a selected choice again clears just that part. The [desktop check](../tests/e2e/archiveActions.spec.ts) switches between Little Arc and a Space, preserves Manually Closed and the search text, and then changes the Downloads Profile.
+
+The ungrouped search results begin at y = 56, following the Downloads example in item 17. The same layout in Archived Tabs is inferred from the shared list and search states. An empty result quotes the original search term, including capitalization.
+
+### 0.60.0 · Archived page icons
+
+On the first and third rows of [item 3](https://github.com/crabrowser/cra/issues/2320), a site without an icon has a 24 pt rounded tile. Its center is 4.8–5.3% of the way from the neighboring dark background to white. A History icon occupies the middle 16 pt of the slot, and item 1 shows Settings.
+
+The [internal page map](../src/ui/common/webUIIcon.ts) uses the matching open-source [Chromium 156 artwork](https://github.com/chromium/chromium/blob/156.0.8078.159/components/resources/components_scaled_resources.grd) in both densities. The shared icon component retains assigned tab icons and saved favicons. The [desktop test](../tests/e2e/archiveActions.spec.ts) waits for the opening slide, checks the tile and History bounds, then decodes all six page icons and inspects the selected density. The authors and license appear in the application’s acknowledgements.
+
+### 0.60.0 · Recent Library dates
+
+[The filtered Archive in item 1](https://github.com/crabrowser/cra/issues/2320) shows “Yesterday” followed by “1 day ago”. The [calendar](../src/ui/library/libraryDays.ts) keeps local calendar days together. Today and Yesterday follow local midnight. For earlier evenings it uses whole days since the newest entry in that group. The seven-day cutoff is an estimate. Older entries keep their calendar dates, including the year where it differs.
+
+The [overnight test](../tests/e2e/archiveActions.spec.ts) advances past an age boundary and then midnight with the same button focused. [Calendar tests](../tests/unit/libraryDays.test.ts) cover both clock changes in Los Angeles. The list skips repeated dates while indexing adjacent rows, schedules the next update and formats older dates only for mounted headings.
+
+### 0.60.0 · Bookmarks tabs in Switch
+
+A bookmark folder number can identify two different folders in two Arc Profiles. The guided switch [stages the tab](../src/main/arcSwitch/bookmarkPages.ts) at the root of the local bookmark manager. During import [the database](../src/main/bookmarks.ts) supplies the actual new folder number for the matching Profile. The current address and pinned address move together. Missing, ambiguous and unselected folders keep the manager landing page.
+
+The [two-Profile check](../tests/unit/arcSwitch.test.ts) covers a split, two pins, three archived tabs, an ID collision and a duplicate. It also checks the unchanged source files. The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches without pinning a duplicate bookmark tree, restarts the browser and selects an original manager pin. The imported “Next trip” folder opens with “Hotels” inside.

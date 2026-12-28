@@ -11,6 +11,7 @@ import { localPNG } from './extras'
 
 const pending = 'arc-switch-staging'
 import { rememberSwitch } from './receipts'
+import { restoreBookmarkPages } from './bookmarkPages'
 export { readReport } from './receipts'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 type Pending = { profiles: string[]; assets: string[]; report?: SwitchReport; hiddenPaths?: string[] }
@@ -145,6 +146,7 @@ export class SwitchTransaction {
           revision: 0,
           expectedItems: profile.counts.bookmarks ?? 0,
           icons: collection.icons,
+          onFolder: (source, id) => restoreBookmarkPages(collection, source, id),
         })
       }
       // Apply mutes before the Profile's first Session can start a worker.

@@ -73,6 +73,7 @@ export function useMediaPreview<T extends Item | Download>(
   all: T[],
   menu: (item: T) => void,
   action: (item: T, op: 'viewer' | 'drag') => void,
+  more?: { from: string; load: () => string },
 ) {
   const mac = useUI((s) => s.platform === 'darwin')
   const [selected, select] = useState<string>()
@@ -80,6 +81,8 @@ export function useMediaPreview<T extends Item | Download>(
   const origin = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLElement>(null)
   const closing = useRef(false)
+  const restoreFocus = useRef(false)
+  const control = useRef<HTMLElement | null>(null)
   const stopEffect = useRef<(() => void) | undefined>(undefined)
   const picked = selected ? all.find((item) => item.id === selected) : undefined
   const items =
@@ -88,8 +91,14 @@ export function useMediaPreview<T extends Item | Download>(
       : all
   const index = picked ? items.indexOf(picked) : -1
   const open = !!picked
+  const next = picked && items[index + 1]
+  const last = next ? undefined : picked
+  const canLoad = more && last?.id === more.from
   function move(delta: number) {
-    if (!closing.current) select(items[index + delta]?.id ?? selected)
+    if (closing.current) return
+    const to = items[index + delta]
+    if (to) select(to.id)
+    else if (delta > 0 && canLoad) select(more.load())
   }
   function close() {
     if (closing.current || !panel.current) return
@@ -105,14 +114,25 @@ export function useMediaPreview<T extends Item | Download>(
   }, [selected, open])
   useLayoutEffect(() => {
     const node = panel.current
-    if (!open || !node) return
+    if (!open || !node) {
+      // Restore focus after React finishes removing the overlay. During
+      // cleanup it suppresses focus events, so the virtual list cannot
+      // learn which row must survive a later page insertion.
+      if (restoreFocus.current && origin.current?.isConnected)
+        origin.current.focus({ preventScroll: true })
+      restoreFocus.current = false
+      control.current = null
+      origin.current = null
+      return
+    }
+    restoreFocus.current = true
     node.focus({ preventScroll: true })
     closing.current = false
     stopEffect.current = animateMedia(node, origin.current, false)
     return () => {
       stopEffect.current?.()
+      stopEffect.current = undefined
       closing.current = false
-      if (origin.current?.isConnected) origin.current.focus({ preventScroll: true })
     }
   }, [open])
   useLayoutEffect(() => {
@@ -120,15 +140,21 @@ export function useMediaPreview<T extends Item | Download>(
     function key(e: KeyboardEvent) {
       if (e.key === 'Escape' || e.key === ' ') close()
       else if (e.key === 'Tab') {
+        // The last Next/Previous click disables that very button. Blink
+        // then moves focus to the body, but the next Tab should continue
+        // from the button's position and stay in this dialog.
         const controls = [
-          ...(panel.current?.querySelectorAll<HTMLElement>('button:enabled,video[controls]') ?? []),
+          ...(panel.current?.querySelectorAll<HTMLElement>('button,video[controls]') ?? []),
         ]
-        const first = controls[0],
-          last = controls.at(-1)
-        if (e.shiftKey && (document.activeElement === first || document.activeElement === panel.current))
-          last?.focus()
-        else if (!e.shiftKey && document.activeElement === last) first?.focus()
-        else return
+        let at = controls.findIndex((node) => node === control.current)
+        if (at < 0 && e.shiftKey) at = 0
+        for (let count = 0; count < controls.length; count++) {
+          at = (at + controls.length + (e.shiftKey ? -1 : 1)) % controls.length
+          if (!controls[at].matches(':disabled')) {
+            controls[at].focus({ preventScroll: true })
+            break
+          }
+        }
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') move(e.key === 'ArrowLeft' ? -1 : 1)
       else return
       e.preventDefault()
@@ -150,6 +176,9 @@ export function useMediaPreview<T extends Item | Download>(
         role="dialog"
         tabIndex={-1}
         ref={panel}
+        onFocusCapture={(event) => {
+          control.current = event.target
+        }}
         aria-modal
         aria-label={movie(picked) ? 'Preview Video' : 'Preview Image'}
       >
@@ -160,7 +189,7 @@ export function useMediaPreview<T extends Item | Download>(
           <IconButton label="Previous Image" disabled={index <= 0} onClick={() => move(-1)}>
             <ChevronLeft size={16} />
           </IconButton>
-          <IconButton label="Next Image" disabled={index === items.length - 1} onClick={() => move(1)}>
+          <IconButton label="Next Image" disabled={!next && !canLoad} onClick={() => move(1)}>
             <ChevronRight size={16} />
           </IconButton>
           <span className="truncate">{picked.name}</span>
@@ -230,5 +259,5 @@ export function useMediaPreview<T extends Item | Download>(
       </article>
     </div>
   )
-  return { selected, select, origin, preview }
+  return { selected, select, origin, preview, last }
 }

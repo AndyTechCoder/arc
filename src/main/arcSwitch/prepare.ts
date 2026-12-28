@@ -40,8 +40,8 @@ import { applyShortcuts, itemKey } from './layout'
 import { restoreLayouts } from './windows'
 import { sourcePageKey } from './tabBindings'
 import type { ImportedNavigation } from '../navigation'
+import { stageBookmarkPage, type StagedBookmarks } from './bookmarkPages'
 
-type StagedBookmarks = { items: ImportItem[]; icons?: ReadonlyMap<string, string> }
 export type StagedSwitch = {
   data: Workspace
   report: SwitchReport
@@ -400,6 +400,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         if (explicit || latest > (selectedTabs.get(target.id)?.when ?? 0))
           selectedTabs.set(target.id, { id, when: explicit ? Infinity : latest })
         for (const [index, page] of tab.pages.entries()) {
+          stageBookmarkPage(page, bookmarks.get(p.id))
           const key = sourcePageKey(source, index)
           if (key) mapped.set(key, { id, profile: p.id, page: page.id })
           if (use('history') && use('navigation') && p.navigation) {
@@ -486,7 +487,19 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           ' had no selected destination.',
       )
     if (targets.some(Boolean)) {
-      const merged = mergeArchive(data, plan.archive, targets, 120_000, use('icons'))
+      const merged = mergeArchive(
+        data,
+        plan.archive,
+        targets,
+        120_000,
+        use('icons'),
+        (page, space, original) => {
+          // Manually placing an unmatched group doesn't prove that its
+          // folder numbers refer to the destination's bookmark database.
+          const matched = original && original === space.arcSpaceId
+          stageBookmarkPage(page, matched ? bookmarks.get(space.profileId) : undefined)
+        },
+      )
       data.archive = merged.archive
       if (merged.archiveFolders?.length) {
         data.archiveFolders = merged.archiveFolders

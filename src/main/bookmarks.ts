@@ -650,11 +650,13 @@ export class BookmarkModel {
       revision,
       expectedItems,
       icons,
+      onFolder,
     }: {
       expectedLinks?: number
       revision?: number
       expectedItems?: number
       icons?: ReadonlyMap<string, string>
+      onFolder?: (source: string, id: string) => void
     } = {},
   ) {
     return this.apply((events) => {
@@ -678,6 +680,7 @@ export class BookmarkModel {
           this.sql(
             'UPDATE bookmarks SET added=COALESCE(added,?),modified=MAX(IFNULL(modified,0),?) WHERE profile=? AND id=?',
           ).run(dateAdded ?? null, dateGroupModified ?? 0, this.profile, Number(root.id))
+          if (item.bookmark?.sourceFolder) onFolder?.(item.bookmark.sourceFolder, root.id)
           if (item.type === 'group') for (const child of item.children) create(child, root.id, 1)
           return
         }
@@ -703,6 +706,7 @@ export class BookmarkModel {
         // changes use a single invalidation bracket to avoid flooding workers.
         if (events.length <= 256) events.push({ type: 'onCreated', args: [id, this.find(id)] })
         if (item.type === 'group') {
+          if (item.bookmark?.sourceFolder) onFolder?.(item.bookmark.sourceFolder, id)
           next.set(id, 0)
           for (const child of item.children) create(child, id, depth + 1)
         } else links++

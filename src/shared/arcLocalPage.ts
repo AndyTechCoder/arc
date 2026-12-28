@@ -12,6 +12,8 @@ export type ArcLocalPage = { url: string; title: string; document?: ArcDocumentL
 // action from a sidebar or archive.
 export function switchLocalPage(address: string): ArcLocalPage | undefined {
   if (address.length > 32_768) return
+  if (/^(?:arc|chrome):\/\/bookmarks\/?(?:\?id=\d+)?$/i.test(address))
+    return webUIEntry(address.replace(/^chrome:/i, 'arc:'))
   if (/^(?:arc|chrome):\/\/(?:history|extensions|settings)(?:\/[a-z]*)*$/i.test(address))
     return webUIEntry(address.replace(/^chrome:/i, 'arc:'))
   const title = importedFilename(address)
@@ -33,7 +35,8 @@ export function switchDocument(data: Dict, name: string): ArcLocalPage {
   return { url: 'arc://' + type + '/' + uid(), title, document: { type, source, title } }
 }
 
-export function switchPageName(page: { document?: ArcDocumentLink }, name?: string) {
+export function switchPageName(page: Pick<ArcLocalPage, 'url' | 'document'>, name?: string) {
+  if (page.url.startsWith('arc://bookmarks') && /^(?:chrome|arc):\/\//i.test(name ?? '')) return
   return page.document?.type === 'file' && /[/\\]|^file:/i.test(name ?? '')
     ? undefined
     : name || undefined

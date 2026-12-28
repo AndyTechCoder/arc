@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check paging and picture motion in the Mac Library
+      - name: Verify folder bindings the Archive clock and preview focus on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test arcSwitch.spec.ts archiveScale.spec.ts downloadPreview.spec.ts libraryMedia.spec.ts -g 'download history scrolls|keyboard focus span|preview and shade|Downloads preview navigates|Show Media is opt|preview is bound' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test arcSwitch.spec.ts archiveActions.spec.ts downloadPreview.spec.ts favicon.spec.ts -g 'image navigation crosses|Downloads preview navigates|Archive closure filters|Archive headings|native-size internal|Library switches|keep Profile bookmark folders|broken and oversized' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

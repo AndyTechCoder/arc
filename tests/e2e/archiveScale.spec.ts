@@ -105,5 +105,7 @@ test('search, scroll and keyboard focus span the full archive across windows', a
   await expect(newest).toContainText('Travel journal 0')
   await expect(at(target + 6)).toContainText('Travel journal ' + (target + 6))
   await search.fill('Travel journal ' + (MAX_ARCHIVE - 1))
-  await expect(p.getByText('No matching tabs')).toBeVisible()
+  await expect(
+    p.getByText('No results found for “Travel journal ' + (MAX_ARCHIVE - 1) + '”'),
+  ).toBeVisible()
 })

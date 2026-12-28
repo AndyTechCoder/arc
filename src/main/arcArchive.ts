@@ -7,7 +7,7 @@ import {
   switchPageName,
   type ArcLocalPage,
 } from '../shared/arcLocalPage'
-import type { ArchiveEntry, ArchiveFolder, ID, Position, Space, Workspace } from '../shared/types'
+import type { ArchiveEntry, ArchiveFolder, ID, Page, Position, Space, Workspace } from '../shared/types'
 import { archiveLimit, archiveSize, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
 
 interface ArchivedInfo {
@@ -333,7 +333,7 @@ export function archiveSourceSummary(source: Source) {
   }
 }
 
-type Candidate = { page: ImportedRow; space: Space; little?: boolean }
+type Candidate = { page: ImportedRow; space: Space; little?: boolean; original?: string }
 const identity = (spaceId: ID, profileId: ID, when: number, pages: { url: string }[]) =>
   JSON.stringify([spaceId, profileId, when, ...pages.map((p) => p.url)])
 
@@ -343,6 +343,7 @@ export function mergeArchive(
   targets: (ID | null)[],
   limit = archiveLimit(data),
   includeIcons = false,
+  bindPage?: (page: Page, space: Space, original?: string) => void,
 ) {
   if (!Array.isArray(targets) || targets.length !== plan.sources.length)
     throw Error('Choose a Space or skip each group.')
@@ -351,8 +352,8 @@ export function mergeArchive(
     if (id === null) continue
     const space = data.spaces.find((space) => space.id === id)
     if (!space) throw Error('A selected Space is no longer available.')
-    const { little, rows } = plan.sources[i]
-    for (const page of rows) selected.push({ page, space, little })
+    const { little, rows, original } = plan.sources[i]
+    for (const page of rows) selected.push({ page, space, little, original })
   }
   if (!selected.length) throw Error('Choose at least one Space.')
   selected.sort((a, b) => b.page.when - a.page.when)
@@ -383,7 +384,7 @@ export function mergeArchive(
   const rows: ArchiveEntry[] = []
   let duplicate = 0,
     overflow = 0
-  for (const { page, space, little } of selected) {
+  for (const { page, space, little, original } of selected) {
     const base = { when: page.when, profileId: space.profileId }
     const from: Position = { spaceId: space.id, zone: page.parent ? 'pinned' : 'today' }
     if (page.parent) {
@@ -429,6 +430,7 @@ export function mergeArchive(
     const contents = panes.map((pane) => {
       const content = pageFor(pane.url, pane.title, includeIcons ? pane.favicon : undefined)
       if (pane.muted) content.muted = true
+      bindPage?.(content, space, original)
       return content
     })
     const tab = tabFor(contents[0], page.when)
