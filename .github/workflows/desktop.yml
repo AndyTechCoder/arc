@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Peek shadow live handoff Sync review and extension storage
+      - name: Check native Mac window order and tab control
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test peek.spec.ts sync.spec.ts extensionLifecycle.spec.ts extensionIdle.spec.ts sidebarSelection.spec.ts commandScope.spec.ts -g 'area beside Peek|measured springs|unfinished Peek|two encrypted sidebars|extension preferences and enabled|wake lock in a page|New Tab owns the highlight|click on empty space' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appleEvents.spec.ts -g 'a native Apple Event|window indices|scripts reject|scripts read' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

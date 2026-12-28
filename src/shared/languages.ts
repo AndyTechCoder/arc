@@ -113,8 +113,14 @@ export interface PageLanguage {
   checked?: boolean
 }
 export type TranslationTask =
-  | { op: 'begin'; document: string; job: string }
+  | { op: 'begin'; document: string; job: string; from: string }
   | { op: 'apply'; document: string; job: string; results: string[] }
   | { op: 'original'; document: string }
 
-export type TranslationBatch = { document: string; job: string; lines: string[]; initial: boolean }
+export type TranslationBatch = {
+  document: string
+  job: string
+  lines: string[]
+  initial: boolean
+  more: boolean
+}

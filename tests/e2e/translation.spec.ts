@@ -1,6 +1,7 @@
 import { expect, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
+import { existsSync } from 'node:fs'
 import { copyFile, mkdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import models from '../../src/main/translation-models.json' with { type: 'json' }
@@ -84,7 +85,7 @@ test('the translation symbol sits one toolbar slot before Site Control Center an
   await expect(card).toHaveCount(0)
 })
 
-async function prepareModel(d: Desktop) {
+async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en') {
   const fixture = process.env.ARC_TEST_MODELS
   test.skip(
     !fixture && !process.env.ARC_TEST_DOWNLOAD_MODEL,
@@ -92,9 +93,13 @@ async function prepareModel(d: Desktop) {
   )
   test.setTimeout(150000)
   if (fixture) {
+    test.skip(
+      pair === 'de>en' && models[pair].files.every(({ hash }) => !existsSync(join(fixture, hash))),
+      'The optional German pack is missing from this offline fixture.',
+    )
     const destination = join(d.profile, 'Translation Models')
     await mkdir(destination, { recursive: true })
-    for (const { hash } of models['fr>en'].files)
+    for (const { hash } of models[pair].files)
       await copyFile(join(fixture, hash), join(destination, hash))
     await d.app.evaluate(({ net }) => {
       globalThis.fetch = net.fetch = async () => {
@@ -280,6 +285,15 @@ test('automatic translation waits for its Profile and honors Use Original until 
   await d.restart()
   await expect(webTab()).toHaveCount(1)
   await d.ready('Jardin de Paris')
+  await expect.poll(title, { timeout: 16_000 }).toBe('Life is beautiful.')
+  // Single-page apps can set the language after the initial document.
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest("document.documentElement.lang='en';true")
+  await expect(d.page.locator('.translation-available')).toHaveCount(0)
+  await d.guest(
+    "document.querySelector('h1').textContent='La vie est belle.';document.documentElement.lang='fr';true",
+  )
   await expect.poll(title, { timeout: 16_000 }).toBe('Life is beautiful.')
 })
 
@@ -616,5 +630,343 @@ test('removing downloaded languages cancels a shared transfer, and a later reque
     }
   } finally {
     await activity.dispose()
+  }
+})
+
+test('Translation Available follows late article text, language changes and page opt-outs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const button = d.page.locator('.translation-available')
+  const german =
+    'Die Sonne scheint heute in Berlin. Wir gehen nach dem Frühstück durch den schönen Garten. Die Kinder spielen im Park und die Eltern lesen zusammen ein Buch. Am Abend gehen wir nach Hause.'
+  await d.guest(
+    "document.body.innerHTML='<div contenteditable>Draft</div><article hidden></article>';document.querySelector('article').textContent=" +
+      JSON.stringify(german) +
+      ';true',
+  )
+  await expect(button).toHaveCount(0)
+  await d.guest("document.querySelector('article').hidden=false;true")
+  await expect(button).toHaveText('Translation Available')
+  await d.guest("document.documentElement.lang='en';true")
+  await expect(button).toHaveCount(0)
+  await d.guest("document.documentElement.lang='fr-FR';true")
+  await expect(button).toHaveText('Translation Available')
+  await d.guest(
+    "document.head.insertAdjacentHTML('beforeend','<meta name=google content=notranslate>');true",
+  )
+  await expect(button).toHaveCount(0)
+  await d.guest("document.querySelector('meta[name=google]').remove();true")
+  await expect(button).toHaveText('Translation Available')
+  await d.guest('document.documentElement.translate=false;true')
+  await expect(button).toHaveCount(0)
+  expect(await d.guest("document.querySelector('[contenteditable]').textContent")).toBe('Draft')
+})
+
+test('an offline German article translates after startup and restores around new edits', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d, 'de>en')
+  await d.skip()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const original = 'Die Kinder spielen im Garten.'
+  await d.guest(
+    "document.documentElement.lang='de-AT';document.body.innerHTML='<h1>Das ist ein Buch.</h1><article>" +
+      original +
+      "</article><p>Die Blumen sind schön.</p><input value=Garten><pre>Die Kinder spielen im Garten.</pre>';true",
+  )
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  const read = (selector: string) =>
+    d.guest('document.querySelector(' + JSON.stringify(selector) + ').textContent')
+  await expect
+    .poll(() => read('article'), { timeout: fixture ? 16_000 : 125_000 })
+    .toMatch(/children.*garden/i)
+  expect(await read('h1')).toMatch(/\bbook\b/i)
+  expect(await read('pre')).toBe(original)
+  await d.guest(
+    "document.querySelector('input').value='Edited';document.querySelector('p').textContent='42';true",
+  )
+  await button.click()
+  await expect(menu).toContainText('Translated from German.')
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => read('article')).toBe(original)
+  expect(await read('h1')).toBe('Das ist ein Buch.')
+  expect(await read('p')).toBe('42')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Edited')
+})
+
+test('translation follows nested same-origin articles while protecting editors and other documents', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const original = 'La vie est belle.'
+  const output = 'Life is beautiful.'
+  await d.guest(`(async()=>{
+    window.articleFrame=async(owner,attrs='',html='<h2>La vie est belle.</h2>')=>{
+      const frame=owner.createElement('iframe')
+      const loaded=new Promise(done=>frame.addEventListener('load',done,{once:true}))
+      frame.srcdoc='<!doctype html><html '+attrs+'><body>'+html
+      owner.body.append(frame)
+      await loaded
+      return frame
+    }
+    const frame=await articleFrame(document,'lang=fr-CA')
+    window.article=frame.contentDocument
+    article.body.insertAdjacentHTML('beforeend','<section hidden>La vie est belle.</section><article translate=no>La vie est belle.</article><div contenteditable>La vie est belle.</div><pre>La vie est belle.</pre>')
+    window.nested = await articleFrame(article)
+    window.different = await articleFrame(document,'lang=en-US')
+    window.optOut = await articleFrame(document,'','<meta name=google content=notranslate><h2>La vie est belle.</h2>')
+    window.editor = await articleFrame(document)
+    editor.contentDocument.designMode='on'
+    window.hiddenFrame=await articleFrame(document)
+    hiddenFrame.hidden=true
+    window.ignored=await articleFrame(document)
+    ignored.translate=false
+    const opaque=document.createElement('iframe')
+    opaque.setAttribute('sandbox','allow-scripts')
+    opaque.srcdoc='<body><h2>La vie est belle.</h2><script>onmessage=()=>parent.postMessage(document.querySelector("h2").textContent,"*")<\/script>'
+    window.opaque=opaque
+    document.body.append(opaque)
+    return true
+  })()`)
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  const text = (target: string, selector = 'h2') =>
+    d.guest(target + '.querySelector(' + JSON.stringify(selector) + ')?.textContent')
+  await expect.poll(() => text('document', 'h1'), { timeout: fixture ? 16_000 : 125_000 }).toBe(output)
+  await expect.poll(() => text('article')).toBe(output)
+  await expect.poll(() => text('nested.contentDocument')).toBe(output)
+  for (const id of ['different', 'optOut', 'editor', 'hiddenFrame', 'ignored'])
+    expect(await text(id + '.contentDocument'), id).toBe(original)
+  for (const name of ['section', 'article', 'div', 'pre'])
+    expect(await text('article', name), name).toBe(original)
+  expect(
+    await d.guest(`new Promise(resolve=>{
+    addEventListener('message',function read(e){
+      if(e.source!==opaque.contentWindow)return
+      removeEventListener('message',read)
+      resolve(e.data)
+    })
+    opaque.contentWindow.postMessage('read','*')
+  })`),
+  ).toBe(original)
+  await d.guest(`(async()=>{
+    article.querySelector('section').hidden=false
+    hiddenFrame.hidden=false
+    ignored.translate=true
+    window.later=await articleFrame(article)
+    return true
+  })()`)
+  await expect.poll(() => text('article', 'section')).toBe(output)
+  for (const id of ['hiddenFrame', 'ignored', 'later'])
+    await expect.poll(() => text(id + '.contentDocument')).toBe(output)
+  await d.guest(`(async()=>{
+    const loaded=new Promise(done=>nested.addEventListener('load',done,{once:true}))
+    nested.srcdoc='<body><h2>Je voudrais réserver une chambre pour deux personnes.</h2>'
+    await loaded
+    return true
+  })()`)
+  await expect.poll(() => text('nested.contentDocument')).toMatch(/book a room for two people/i)
+  await d.guest(`article.querySelector('h2').textContent='Page edit'
+    window.previous=later.contentDocument
+    later.remove()
+    hiddenFrame.hidden=true
+    true`)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => text('document', 'h1')).toBe(original)
+  expect(await text('article')).toBe('Page edit')
+  expect(await text('article', 'section')).toBe(original)
+  expect(await text('nested.contentDocument')).toBe(
+    'Je voudrais réserver une chambre pour deux personnes.',
+  )
+  expect(await text('previous')).toBe(original)
+  expect(await text('ignored.contentDocument')).toBe(original)
+  expect(await text('hiddenFrame.contentDocument')).toBe(original)
+})
+
+test('Translate waits for an arriving article and cancels that wait on Cancel or navigation', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  const begin = async () => {
+    await d.open(d.url + 'fr')
+    await d.ready('Jardin de Paris')
+    await d.guest("document.body.innerHTML='<main><input value=Draft></main>';true")
+    await button.click()
+    await menu.getByText('Translate', { exact: true }).click()
+    await expect(button).toHaveText('Translating…')
+  }
+  await begin()
+  const article =
+    "document.querySelector('main').insertAdjacentHTML('beforeend','<h1>La vie est belle.</h1>');true"
+  await d.guest(article)
+  const heading = () => d.guest("document.querySelector('h1')?.textContent")
+  await expect.poll(heading, { timeout: fixture ? 16_000 : 125_000 }).toBe('Life is beautiful.')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Draft')
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(heading).toBe('La vie est belle.')
+  await d.guest("document.querySelector('h1').remove();true")
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await expect(button).toHaveText('Translating…')
+  await button.click()
+  await menu.getByText('Cancel', { exact: true }).click()
+  await expect(button).toHaveText('Translation Available')
+  await d.guest(article)
+  await expect.poll(heading).toBe('La vie est belle.')
+  await d.guest("document.querySelector('h1').remove();true")
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  await expect(button).toHaveText('Translating…')
+  await d.guest("location.href='/next';true")
+  await d.ready('Italian Gardens')
+  expect(await heading()).toBe('Italian Gardens')
+})
+
+test('translation starts at the reading position on a long article and still restores every section', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  await d.guest(`(()=>{
+    const rows=[]
+    for(let i=0;i<110;i++){
+      const row=document.createElement('section')
+      row.style.height='96px'
+      row.dataset.line=String(i)
+      row.textContent=i===90?'Je voudrais réserver une chambre pour deux personnes.':'Une promenade dans les jardins de Rome. '+i
+      rows.push(row)
+    }
+    document.body.replaceChildren(...rows)
+    rows[90].scrollIntoView({block:'center'})
+    window.reading={first:null,visible:null,start:0,order:[]}
+    const changed=new MutationObserver(records=>{
+      const time=performance.now()-reading.start
+      for(const {target} of records) {
+        const index=Number(target.parentElement?.dataset.line)
+        if(!Number.isInteger(index))continue
+        reading.first??=time
+        if(index===90)reading.visible??=time
+        reading.order.push(index)
+      }
+    })
+    changed.observe(document.body,{subtree:true,characterData:true})
+    return true
+  })()`)
+  await button.click()
+  await d.guest('reading.start=performance.now();true')
+  await menu.getByText('Translate', { exact: true }).click()
+  const row = (i: number) => d.guest("document.querySelectorAll('section')[" + i + '].textContent')
+  await expect
+    .poll(() => row(90), { timeout: fixture ? 30_000 : 125_000 })
+    .toMatch(/book a room for two people/i)
+  const timing = (await d.guest(
+    '({first:Math.round(reading.first),visible:Math.round(reading.visible),firstTen:reading.order.slice(0,10),pos:reading.order.indexOf(90),scroll:scrollY})',
+  )) as { pos: number; scroll: number }
+  if (process.env.ARC_DETAIL_SAMPLES === '1') console.log('Reading time', JSON.stringify(timing))
+  expect(timing.scroll).toBeGreaterThan(7000)
+  expect(timing.pos).toBeGreaterThanOrEqual(0)
+  expect(timing.pos).toBeLessThan(10)
+  await expect.poll(() => row(109), { timeout: 30_000 }).toMatch(/gardens of Rome/i)
+  expect(await row(0)).toMatch(/gardens of Rome/i)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => row(90)).toBe('Je voudrais réserver une chambre pour deux personnes.')
+  expect(await row(0)).toBe('Une promenade dans les jardins de Rome. 0')
+  expect(await row(109)).toBe('Une promenade dans les jardins de Rome. 109')
+})
+
+test('nearby articles can reuse an idle translator within one site and Profile', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const fixture = await prepareModel(d)
+  const p = d.page
+  const button = p.locator('.translation-available')
+  const menu = p.locator('.translate-bubble')
+  const workers = () => p.workers().filter((w) => w.url().endsWith('/translator-worker.js'))
+  async function translate() {
+    await button.click()
+    await menu.getByText('Translate', { exact: true }).click()
+    await expect
+      .poll(() => d.guest("document.querySelector('h1').textContent"), {
+        timeout: fixture ? 16_000 : 125_000,
+      })
+      .toBe('Life is beautiful.')
+  }
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers()).toHaveLength(1)
+  const first = workers()[0]
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guest(
+    "document.body.innerHTML='<h1>La vie est belle.</h1>';document.documentElement.lang='fr';true",
+  )
+  await translate()
+  expect(workers()).toHaveLength(1)
+  expect(workers()[0]).toBe(first)
+  await p.locator('.side-row').filter({ hasText: 'Jardin de Paris' }).click()
+  await d.ready('Jardin de Paris')
+  await d.guest(
+    "document.body.insertAdjacentHTML('beforeend','<aside>Une promenade dans les jardins de Rome.</aside>');true",
+  )
+  await expect
+    .poll(() => d.guest("document.querySelector('aside').textContent"))
+    .toMatch(/gardens of Rome/i)
+  expect(workers()).toHaveLength(1)
+  expect(workers()[0]).toBe(first)
+  await p.getByLabel('Switch to Work', { exact: true }).click()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers().some((w) => w !== first)).toBe(true)
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(() => workers().some((w) => w !== first)).toBe(false)
+  await p.getByLabel('Switch to Personal', { exact: true }).click()
+  await d.ready('Jardin de Paris')
+  expect(await d.guest("document.querySelector('h1').textContent")).toBe('Life is beautiful.')
+  await d.open(d.url.replace('127.0.0.1', 'localhost') + 'fr')
+  await d.ready('Jardin de Paris')
+  await translate()
+  expect(workers().some((w) => w !== first)).toBe(true)
+  if (fixture) {
+    // Removing the on-disk files must not satisfy a fresh request
+    // using the still-running tab's engine while offline.
+    expect(await p.evaluate(() => window.arc.request('translationStorage', { clear: true }))).toBe(0)
+    await d.open(d.url.replace('127.0.0.1', 'localhost') + 'next')
+    await d.ready('Italian Gardens')
+    await d.guest(
+      "document.body.innerHTML='<h1>La vie est belle.</h1>';document.documentElement.lang='fr';true",
+    )
+    await button.click()
+    await menu.getByText('Translate', { exact: true }).click()
+    await expect(p.getByText('Translation error (language pack unavailable)')).toBeVisible()
+    expect(await d.guest("document.querySelector('h1').textContent")).toBe('La vie est belle.')
   }
 })

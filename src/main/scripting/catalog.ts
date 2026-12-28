@@ -3,6 +3,19 @@ import type { Workspace, Mode, Page } from '../../shared/types'
 import { activePage, descendants, profileFor, spaceById, tabById } from '../../shared/workspace'
 import type { Item, Property } from './terms'
 
+// AppKit also orders hidden windows and panels. Omit gaps left by
+// non-browser windows. Use focus history only when there is no native
+// rank, such as a BrowserWindow whose NSView is still being attached.
+export function windowSequence<T extends { lastFocus?: number }>(windows: T[], positions?: number[]) {
+  return windows
+    .map((ctx, i) => {
+      const position = positions?.[i] ?? -1
+      return { ctx, rank: position < 0 ? Infinity : position }
+    })
+    .sort((a, b) => a.rank - b.rank || (b.ctx.lastFocus ?? 0) - (a.ctx.lastFocus ?? 0))
+    .map(({ ctx }) => ctx)
+}
+
 export interface WindowSnapshot {
   id: string
   mode: Mode

@@ -9,7 +9,7 @@ import { liveDocuments } from '../guests'
 import { windows, type WindowContext } from '../windows'
 import { allowJavaScript } from './consent'
 import { askWindow } from './requests'
-import { catalog } from './catalog'
+import { catalog, windowSequence } from './catalog'
 import {
   handleEvent,
   EventError,
@@ -22,34 +22,39 @@ import {
 
 type Open = (options: WindowOptions) => WindowContext
 
+function scriptWindows() {
+  const available = [...windows.values()].filter(
+    (ctx) => !ctx.window.isDestroyed() && ctx.options.mode !== 'settings',
+  )
+  const order = appKit?.windowOrder(available.map(({ window }) => window.getNativeWindowHandle()))
+  return windowSequence(available, order)
+}
+
 function browserCatalog() {
   return catalog(
     app.getName(),
     app.getVersion(),
     !!focusedHost(),
-    [...windows.values()]
-      .filter((ctx) => !ctx.window.isDestroyed() && ctx.options.mode !== 'settings')
-      .sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))
-      .map((ctx) => {
-        const w = ctx.window
-        return {
-          id: String(w.id),
-          mode: ctx.options.mode,
-          state: ctx.state,
-          data: ctx.store.data,
-          fields: {
-            pnam: w.getTitle(),
-            hclb: w.isClosable(),
-            ismn: w.isMinimizable(),
-            pmnd: w.isMinimized(),
-            prsz: w.isResizable(),
-            pvis: w.isVisible(),
-            iszm: w.isMaximizable(),
-            pzum: w.isMaximized(),
-          },
-          pages: ctx.options.mode === 'incognito' ? new Map() : liveDocuments(ctx),
-        }
-      }),
+    scriptWindows().map((ctx) => {
+      const w = ctx.window
+      return {
+        id: String(w.id),
+        mode: ctx.options.mode,
+        state: ctx.state,
+        data: ctx.store.data,
+        fields: {
+          pnam: w.getTitle(),
+          hclb: w.isClosable(),
+          ismn: w.isMinimizable(),
+          pmnd: w.isMinimized(),
+          prsz: w.isResizable(),
+          pvis: w.isVisible(),
+          iszm: w.isMaximizable(),
+          pzum: w.isMaximized(),
+        },
+        pages: ctx.options.mode === 'incognito' ? new Map() : liveDocuments(ctx),
+      }
+    }),
   )
 }
 function context(entry: Item) {
@@ -69,9 +74,24 @@ const address = (raw: unknown) => {
 
 function windowProperty(ctx: WindowContext, property: string | undefined, value: unknown) {
   const w = ctx.window
-  if (property === 'pidx' && value === 1) {
-    w.show()
-    w.focus()
+  if (property === 'pidx') {
+    if (typeof value !== 'number' || !Number.isInteger(value))
+      throw new EventError('Use a whole number for the window index.', -1700)
+    const ordered = scriptWindows()
+    const target = ordered[value - 1]
+    if (!target) throw new EventError('That window index is out of range.', -1719)
+    if (value === 1) {
+      w.show()
+      w.focus()
+    } else if (target !== ctx) {
+      // Identify the destination by window. The public list excludes
+      // Settings, while AppKit's complete list can include it.
+      if (
+        !appKit?.moveWindow(w.getNativeWindowHandle(), target.window.getNativeWindowHandle()) ||
+        scriptWindows()[value - 1] !== ctx
+      )
+        throw new EventError('This window could not be moved to that index.', -10000)
+    }
     return
   }
   if (typeof value !== 'boolean') return invalid()

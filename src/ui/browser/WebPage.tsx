@@ -415,12 +415,17 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       case 'engage':
         engage(id)
         break
-      case 'language':
+      case 'language': {
+        const previous = get().awake[id]?.language
+        // A language update in flight when translation starts must
+        // never tear down the current worker or its undo information.
+        if (previous?.document === value.document && (previous?.pending || previous?.translated)) break
         disposeTranslation(id)
         change(id, (r) => {
           r.language = value
         })
         break
+      }
       case 'translation-batch':
         void translateBatch(id, value)
         break
@@ -537,7 +542,17 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       runtime?.hasDocument
     )
       considerTranslation(id, languageDocument)
-  }, [active, visible, doc, focused, id, languageDocument, runtime?.elsewhere, runtime?.hasDocument])
+  }, [
+    active,
+    visible,
+    doc,
+    focused,
+    id,
+    languageDocument,
+    languageCode,
+    runtime?.elsewhere,
+    runtime?.hasDocument,
+  ])
   const floating = useUI((s) => s.edge && visible)
   useEffect(() => {
     if (doc) void doc.view.send('floating-sidebar', floating).catch(() => {})

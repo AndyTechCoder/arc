@@ -3132,3 +3132,21 @@ A remote edit can remove the tab behind a local Peek. [Sync review](../src/ui/se
 The [light and dark corners](https://github.com/crabrowser/cra/issues/2005) and the [Retina right edge](https://github.com/crabrowser/cra/issues/2373) show a short shadow. Fitting the intensity loss against the neighboring background gives a Gaussian width (σ) of 3.9 to 4.2 pt, about 30% opacity and a 1 pt downward offset. The card and the separate shadow that follows the moving clip now share an 8 pt CSS blur. The [window test](../tests/e2e/peek.spec.ts) samples six distances from the left edge. At 16 pt the old shadow still darkened the page by about 6%.
 
 The spring owns the clipping path even when its size differs from the final viewport by less than a point. A colored test page checks the visible strip, the area above and below it, then native input after opening. The link photograph stays invisible when its own fade finishes before the card removes it. On return, a resting native page can prepaint its replacement before the 260 ms spring begins. A 100 ms ceiling keeps a stalled compositor from holding up dismissal. Reversing a moving Peek keeps its current aperture.
+
+### 0.65.0 · Translation after the article loads
+
+A [report about German pages](https://github.com/crabrowser/cra/issues/2991) prompted two reproductions on local fixtures. A German article revealed after the first page event had no translation prompt. A French heading added to a page that switched its language to French missed the automatic rule. The page now reports late declarations under the same document key. When the initial language is unknown it samples changing page text at most eight times, with a 30 second limit on the observer. Starting translation ends detection for that document so a subsequent update cannot cancel the job or override **Use Original**.
+
+The [document tests](../tests/e2e/translation.spec.ts) use local language packs with external model requests blocked. In the German case the translated heading and article return to their original text. The field value, code sample and page edit remain intact.
+
+### 0.65.0 · Embedded articles
+
+A French heading in the main document translated while the same sentence inside an embedded article stayed French. The [translation observer](../src/preload/translationDocuments.ts) now follows the bounded same-origin document tree and checks the enclosing frame, language and opt-outs. A new frame, an existing frame that navigates and a hidden article becoming visible can join the active translation. Results apply only to the same text in the same document. **Use Original** leaves edits intact.
+
+An empty first batch can mean the page is still loading. The browser allows up to 2.5 seconds for eligible text before reporting an empty document. Cancel and navigation end the wait. The [tests](../tests/e2e/translation.spec.ts) cover these cases with a real local pack, including a sandboxed document that reports its own unchanged heading.
+
+### 0.65.0 · Translation at the reading position
+
+The [long article fixture](../tests/e2e/translation.spec.ts) scrolls to paragraph 91 of 110 before the user chooses Translate. The paragraph previously changed after all 90 preceding items. In three passes with an offline French pack, the first ten updates began with paragraphs 88–94, including the one being read. The median time to paragraph 91 changed from 10.3 s to 2.3 s on the Linux test host. This includes the click, worker startup and first results. The test checks order and restoration instead of imposing a speed threshold on other machines.
+
+Model verification can overlap worker startup. After a page finishes its queue, a second page at the same origin in the same regular Profile can borrow its idle worker for the same language pair. Only one document uses it at a time. The worker's translation cache stays off. The test returns to the first article for an inserted paragraph, switches Profiles and hosts, then removes the downloaded files and tries a new article offline.

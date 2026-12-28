@@ -8,8 +8,10 @@ export function typedLink(profile: Profile, mode: Mode | undefined, value: strin
   const text = value.trim()
   const scheme = appAddress(text)
   if (!scheme) return
-  const website = (mode ?? 'browser') === 'browser' &&
-    (scheme !== 'mailto' || incomingEmail(text)) && handleProtocol(profile, text)
+  const website =
+    (mode ?? 'browser') === 'browser' &&
+    (scheme !== 'mailto' || incomingEmail(text)) &&
+    handleProtocol(profile, text)
   if (website)
     return { type: 'web' as const, website, target: new URL(website).host, label: protocolLabel(scheme) }
   const app = typedApplication(text)
