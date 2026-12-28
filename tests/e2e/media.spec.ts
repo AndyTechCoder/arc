@@ -1544,3 +1544,33 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
     )
     .toBe(true)
 })
+
+test('a session that declares playback after registration works without a media tag', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`const session = navigator.mediaSession
+    window.actions = []
+    for (const action of ['play','pause']) {
+      session.setActionHandler(action, (event) => {
+        actions.push(event.action)
+        session.playbackState = action === 'play' ? 'playing' : 'paused'
+      })
+    }
+    true`)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(background(d)).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+  expect(await read("navigator.mediaSession.playbackState = 'playing'")).toBe('playing')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('navigator.mediaSession.playbackState')).toBe('paused')
+  await card.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => read('actions.slice()')).toEqual(['pause', 'play'])
+  await read("navigator.mediaSession.playbackState = 'none'")
+  await expect(card).toHaveCount(0)
+})

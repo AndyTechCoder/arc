@@ -29,6 +29,24 @@ function sessionControls() {
   let camera: boolean | undefined
   const signal = () => document.dispatchEvent(new Event('arc-session-change'))
   if (session) {
+    // A site may install its controls long before it begins playing.
+    // These properties have no change event. Preserve Blink's accessor
+    // and notify the isolated listener only once a write succeeds.
+    const prototype = Object.getPrototypeOf(session)
+    for (const key of ['playbackState', 'metadata']) {
+      const field = Object.getOwnPropertyDescriptor(prototype, key)
+      if (!field?.set || !field.configurable) continue
+      Object.defineProperty(prototype, key, {
+        ...field,
+        set: new Proxy(field.set, {
+          apply(target, self, args) {
+            const result = Reflect.apply(target, self, args)
+            if (self === session) signal()
+            return result
+          },
+        }),
+      })
+    }
     session.setActionHandler = new Proxy(session.setActionHandler, {
       apply(target, self, args: [MediaSessionAction, MediaSessionActionHandler | null]) {
         const result = Reflect.apply(target, self, args)
