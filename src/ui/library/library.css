@@ -643,7 +643,7 @@
      and toolbar fade in separately, with a brief blend in between. */
   opacity: calc(1 - var(--media-reveal) * (1 - var(--media-reveal)));
   background: rgb(248 248 248 / calc(0.66 * var(--media-reveal)));
-  backdrop-filter: blur(calc(27px * var(--media-reveal)));
+  backdrop-filter: blur(27px);
   color: var(--ui);
   --rgb: var(--panel-rgb);
 }

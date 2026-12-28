@@ -11,6 +11,7 @@ import {
 } from '../../src/shared/workspace'
 import { expect, test, primary, type Desktop } from './browser'
 import { focusNativeWindow, pick } from './nativeMenu'
+import { sampleLibraryLabels } from './libraryLabels'
 
 async function archives(d: Desktop, routed = false) {
   await d.shutdown()
@@ -221,6 +222,7 @@ test('Archive draws native-size internal icons and a quiet tile for a missing si
     height: 16,
   })
   await d.snap(info.outputPath('archive-icons.png'))
+  if (process.env.ARC_TYPE_SAMPLES === '1') await sampleLibraryLabels(d, info)
 })
 
 test('Archive headings roll over in place at midnight while an older tab holds focus', async ({
