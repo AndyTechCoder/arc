@@ -79,6 +79,16 @@ test('Copy URL and Site Control Center press a 28 pt wash without changing their
     await item.hover()
     const resting = (await item.boundingBox())!
     expect(resting).toMatchObject({ width: 30, height: 30 })
+    // The address and both highlights ease out together. The slower
+    // start of the Back and Reload buttons doesn't apply to this row.
+    const transition = () =>
+      item.evaluate((el) => {
+        const css = getComputedStyle(el, '::before')
+        return [css.transitionProperty, css.transitionDuration, css.transitionTimingFunction].map(
+          (list) => list.split(',')[0],
+        )
+      })
+    expect(await transition()).toEqual(['background-color', '0.15s', 'ease-out'])
     const sample = () =>
       item.evaluate((el) => {
         const wash = getComputedStyle(el, '::before')
@@ -99,6 +109,7 @@ test('Copy URL and Site Control Center press a 28 pt wash without changing their
     await p.mouse.move(20, 38)
     await p.mouse.up()
     await expect.poll(async () => (await sample())[2]).toBe(1)
+    expect(await transition()).toEqual(['background-color', '0.15s', 'ease-out'])
   }
 })
 
