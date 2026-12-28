@@ -45,6 +45,11 @@ test('ordinary text, images, HTML and non-web URLs never get an active Note link
     '<img src="https://example.org/">',
     '**missing',
     '\x60unfinished',
+    '[extra](<https://example.test/a>suffix)',
+    '[open](<https://example.test/)',
+    '[unsafe](<https://abc:pass@example.test/>)',
+    '[local](<file:///path(1)>)',
+    '[script](<javascript:alert(1)>)',
     '[unfinished',
   ]) {
     assert.deepEqual(notePreview(line)?.[0].runs, [line])

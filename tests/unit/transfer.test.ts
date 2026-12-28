@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { notePreview } from '../../src/shared/noteMarkup'
+import { markdownLink, cleanURL } from '../../src/shared/urls'
 import {
   counts,
   exportBookmarks,
@@ -19,6 +21,35 @@ import {
   tabsIn,
   validateWorkspace,
 } from '../../src/shared/workspace'
+
+test('Copy URL as Markdown keeps the cleaned address intact through Notes and import', () => {
+  const title = 'Read [here](more) \\ next'
+  for (const [path, expected] of [
+    ['wiki/Rome_(Italy)?a=%28&b=1#(visit)', '<https://a.test/wiki/Rome_(Italy)?a=%28&b=1#(visit)>'],
+    ['?n=item)&id=7&utm_source=x', '<https://a.test/?n=item)&id=7>'],
+    ['?q=[text](link)&sig=123', '<https://a.test/?q=[text](link)&sig=123>'],
+    ['?n=item(&utm_source=x&sig=123', '<https://a.test/?n=item(&utm_source=x&sig=123>'],
+    ['?n=%29&id=7&utm_source=x', 'https://a.test/?n=%29&id=7'],
+  ]) {
+    const raw = 'https://a.test/' + path
+    const url = cleanURL(raw)
+    const link = markdownLink({ title, url: raw })
+    assert.equal(link, '[Read \\[here\\](more) \\\\ next](' + expected + ')')
+    assert.deepEqual(notePreview(link + '.')?.[0].runs, [{ kind: 'link', url, text: title }, '.'])
+    assert.deepEqual(parseImport('- ' + link).spaces[0].pinned[0], {
+      type: 'tab',
+      pages: [{ title, url }],
+    })
+  }
+})
+
+test('bookmark HTML decodes numeric entities once and only follows the anchor href', () => {
+  const text =
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><A data-href="https://other.example/" \n HREF = \'https://a.test/?p=1&#38;x=2&#x26;y=3&amp;#38;z=4\'>Plan &#x1F331; &amp; &#65;</A></DL>'
+  assert.deepEqual(parseImport(text).spaces[0].pinned, [
+    { type: 'tab', pages: [{ url: 'https://a.test/?p=1&x=2&y=3&#38;z=4', title: 'Plan 🌱 & A' }] },
+  ])
+})
 
 test('Arc Markdown is grouped by Space and heading depth, retaining original address encoding', () => {
   const text =

@@ -239,7 +239,9 @@ function readMarkdown(body: string) {
       continue
     }
     const bullet = line.replace(/^(?:[-*+]|\d+[.)])\s+/, '')
-    const marked = bullet.match(/^\[(.*)\]\((.+)\)$/)
+    // A delimited destination may itself contain ]( in its query.
+    // Use the outer delimiter before considering a plain Markdown URL.
+    const marked = bullet.match(/^\[(.*)\]\((<[^<>]+>)\)$/) ?? bullet.match(/^\[(.*)\]\((.+)\)$/)
     if (!marked && !/^<?[\w-]+:/.test(bullet)) continue
     const label = marked?.[1]?.replace(/\\([\\[\]])/g, '$1')
     const href = (marked?.[2] ?? bullet).trim().replace(/^<|>$/g, '')
