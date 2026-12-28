@@ -23,6 +23,29 @@ const openPopups = new WeakMap<
 >()
 const openOptions = new WeakMap<Session, Map<string, BrowserWindow>>()
 
+const questions = new WeakSet<Electron.BaseWindow>()
+
+// A toolbar popup can be the key window when its extension asks for
+// permission. Only that popup or its focused browser may be the parent.
+export function extensionQuestionOwner(ctx: WindowContext, id: string) {
+  const parent = ctx.window
+  if (parent.isDestroyed()) return
+  const popup = openPopups.get(parent)
+  if (popup?.id === id && !popup.win.isDestroyed() && popup.win.isFocused() && popup.win.isVisible())
+    return popup.win
+  if (!popup && parent.isFocused()) return parent
+  return
+}
+
+export async function withExtensionQuestion<T>(win: Electron.BaseWindow, ask: () => Promise<T>) {
+  questions.add(win)
+  try {
+    return await ask()
+  } finally {
+    questions.delete(win)
+  }
+}
+
 // While the popup owns the keyboard there is no focused browser page.
 // Only the same action, in this Profile, toggles the popup back off.
 export function closeFocusedExtensionPopup(id: string, profileId: string) {
@@ -64,7 +87,13 @@ function watchPopup(ctx: WindowContext, win: BrowserWindow, id: string, profileI
     // Keep the guard until the mouse-down which caused the focus
     // transition has passed through the opener's native event queue.
     setImmediate(() => {
-      if (!win.isDestroyed() && !win.isFocused() && !win.webContents.isDevToolsOpened()) win.destroy()
+      if (
+        !win.isDestroyed() &&
+        !questions.has(win) &&
+        !win.isFocused() &&
+        !win.webContents.isDevToolsOpened()
+      )
+        win.destroy()
     })
   })
 }

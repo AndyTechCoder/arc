@@ -23,6 +23,7 @@ function install(api: {
   buttonPopup: (options?: chrome.action.OpenPopupOptions) => Promise<void>
   buttonChanged: Signal
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
+  captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) => Promise<string>
   detectLanguage: (id?: number) => Promise<string>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   windows: {
@@ -811,6 +812,18 @@ function install(api: {
   }
   Object.assign(tabs, {
     SPLIT_VIEW_ID_NONE: -1,
+    MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND: 2,
+    captureVisibleTab(
+      first?: number | chrome.tabs.CaptureVisibleTabOptions | ((data?: string) => void),
+      second?: chrome.tabs.CaptureVisibleTabOptions | ((data?: string) => void),
+      callback?: (data?: string) => void,
+    ) {
+      const id = typeof first === 'number' ? first : undefined
+      const options =
+        typeof first === 'object' && first ? first : typeof second === 'object' ? second : undefined
+      const done = typeof first === 'function' ? first : typeof second === 'function' ? second : callback
+      return invoke(api.captureVisibleTab(id, options), done)
+    },
     create: optional(api.createTab),
     createSplit: method(api.createSplit),
     unsplit: method(api.unsplit),
@@ -932,6 +945,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     buttonChanged: signal('action.onUserSettingsChanged'),
     editMenu: (op: string, id?: string | number, settings?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
+    captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.captureVisibleTab', id, options),
     detectLanguage: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>

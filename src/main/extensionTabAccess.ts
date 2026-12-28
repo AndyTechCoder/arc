@@ -1,3 +1,4 @@
+import { offerCapture, revokeCapture } from './extensionCapture'
 import { whenExtensionUnloads } from './extensionEvents'
 import { whenMainCommit } from './windows'
 import type { Extension, Session, WebContents } from 'electron'
@@ -26,6 +27,7 @@ export function grantActiveTab(id: string, guest: WebContents) {
   if (!ext || !extensionHost(ses)?.ctx?.store.tabs.has(guest)) return
   const permissions = strings(ext.manifest.permissions)
   const url = guest.getURL()
+  offerCapture(ext, guest)
   if (extensionAccess({ permissions }, url) !== 'click') return
   let grants = clicked.get(guest)
   if (!grants) {
@@ -83,7 +85,10 @@ export function bindTabAccess(ses: Session) {
   const owner = (tab: Tab) => (typeof tab.id === 'number' ? store.getTabById(tab.id) : undefined)
   const visible = (ext: Extension, tab: Tab) => forExtension(ext, tab, owner(tab))
   whenExtensionUnloads(ses, (ext) => {
-    for (const guest of store.tabs) clicked.get(guest)?.delete(ext.id)
+    for (const guest of store.tabs) {
+      clicked.get(guest)?.delete(ext.id)
+      revokeCapture(guest, ext.id)
+    }
   })
   // Host snapshots are shared between extensions. Filter copies at the
   // response boundary and never alter the cached tab or change record.

@@ -2,6 +2,7 @@ import type { Extension, Session, WebContents } from 'electron'
 import { changeTabWindow, detectTabLanguage, planExtensionMove } from './extensionTabs'
 import { zoomSettings, readZoomMode } from '../shared/extensionZoom'
 import { tabZoom, watchZoomOwners, zoomHost } from './extensionZoom'
+import { bindCapture } from './extensionCapture'
 import { bindSplits } from './extensionSplits'
 import { bindGroups } from './extensionGroups'
 import { bindHighlights } from './extensionSelection'
@@ -21,6 +22,7 @@ export function bindTabMethods(
 ) {
   const store = extensionHost(ses)?.ctx?.store
   if (!store) return
+  bindCapture(ses, candidates, owner)
   const liveTab = (id: unknown) => {
     const guest = typeof id === 'number' && Number.isSafeInteger(id) ? store.getTabById(id) : undefined
     const context = guest && !guest.isDestroyed() && guest.session === ses ? fromGuest(guest) : undefined
