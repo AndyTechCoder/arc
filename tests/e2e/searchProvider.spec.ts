@@ -590,3 +590,75 @@ test('opt-in suggestions keep query text distinct from an explicit web destinati
   await expect.poll(() => d.guest('location.href')).toBe('https://plants.example.com/guide')
   expect(await visits()).not.toContain('https://lilac.example.com/')
 })
+
+test('another letter keeps matching text suggestions in place until the engine replies', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/search')
+  const toggle = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await toggle.isChecked())) await toggle.click()
+  const { id } = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const calls: string[] = []
+    Reflect.set(ses, 'testProviderCalls', calls)
+    ses.protocol.handle('https', async (req) => {
+      const q = new URL(req.url).searchParams.get('q') ?? ''
+      calls.push(q)
+      if (q === 'orchid') {
+        await new Promise<void>((resolve) => Reflect.set(ses, 'testProviderReady', resolve))
+        return Response.json([q, ['orchid leaves', 'orchid seeds']])
+      }
+      return Response.json([
+        q,
+        ['orchid seeds', 'orchard map', 'orchid pots', 'orchid.example.com'],
+        [],
+        [],
+        { 'google:suggesttype': ['QUERY', 'QUERY', 'QUERY', 'NAVIGATION'] },
+      ])
+    })
+  }, id)
+  const field = p.locator('.command input')
+  const rows = p.locator('.command .result')
+  const seeds = rows.filter({ hasText: 'orchid seeds' })
+  const pots = rows.filter({ hasText: 'orchid pots' })
+  await p.keyboard.press(mod + '+t')
+  await field.fill('orch')
+  await expect(seeds).toHaveCount(1)
+  await expect(pots).toHaveCount(1)
+  await expect(rows.filter({ hasText: 'orchid.example.com' })).toHaveCount(1)
+  await field.fill('orchid')
+  await expect
+    .poll(() =>
+      d.app.evaluate(
+        ({ session }, id) =>
+          !!Reflect.get(session.fromPartition('persist:arc-' + id), 'testProviderReady'),
+        id,
+      ),
+    )
+    .toBe(true)
+  expect(await seeds.count()).toBe(1)
+  expect(await pots.count()).toBe(1)
+  expect(await rows.filter({ hasText: 'orchard map' }).count()).toBe(0)
+  expect(await rows.filter({ hasText: 'orchid.example.com' }).count()).toBe(0)
+  await field.press('ArrowDown')
+  await expect(seeds).toHaveAttribute('aria-selected', 'true')
+  await d.app.evaluate(
+    ({ session }, id) => Reflect.get(session.fromPartition('persist:arc-' + id), 'testProviderReady')(),
+    id,
+  )
+  await expect(rows.filter({ hasText: 'orchid leaves' })).toHaveCount(1)
+  await expect(pots).toHaveCount(0)
+  await expect(seeds).toHaveAttribute('aria-selected', 'true')
+  await expect(field).toHaveValue('orchid seeds')
+  await field.fill('orchid@host')
+  await expect(seeds).toHaveCount(0)
+  expect(
+    await d.app.evaluate(
+      ({ session }, id) => Reflect.get(session.fromPartition('persist:arc-' + id), 'testProviderCalls'),
+      id,
+    ),
+  ).toEqual(['orch', 'orchid'])
+})

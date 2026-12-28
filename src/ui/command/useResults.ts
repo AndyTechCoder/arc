@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { searchText } from '../../shared/searchTerms'
 import { searchProvider } from '../../shared/urls'
 import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
@@ -175,8 +176,13 @@ export function useResults(
       stopBookmarks?.()
     }
   }, [query, profile.id, site, actions, moving, keyword, savedPages, searchTemplate])
+  const canSuggest =
+    remoteEnabled && !fixed && !site && !moving && !actions && !keyword && suggestionText(query)
   useEffect(() => {
-    if (!remoteEnabled || fixed || site || moving || actions || !suggestionText(query)) return
+    if (!canSuggest) {
+      suggest(undefined)
+      return
+    }
     let stale = false
     const profileId = profile.id
     const timer = setTimeout(() => {
@@ -188,7 +194,17 @@ export function useResults(
       stale = true
       clearTimeout(timer)
     }
-  }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled, fixed])
+  }, [query, profile.id, profile.engine, canSuggest])
+  const suggestions = useMemo(() => {
+    if (!canSuggest || remote?.profileId !== profile.id || remote.engine !== profile.engine) return []
+    if (remote.query === query) return remote.items
+    // Extending a prefix need not empty the list during debounce. Only
+    // carry over matching search text. A web destination requires a new
+    // reply for exactly this input before it becomes selectable.
+    const prefix = searchText(query)
+    if (!prefix.startsWith(searchText(remote.query))) return []
+    return remote.items.filter((item) => typeof item === 'string' && searchText(item).startsWith(prefix))
+  }, [canSuggest, remote, profile.id, profile.engine, query])
   const results = useMemo(() => {
     if (keyword || unavailable) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
@@ -225,14 +241,7 @@ export function useResults(
       fullscreen: state.fullscreen,
       promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
       littleProfile: state.options.profileId,
-      suggestions:
-        remoteEnabled &&
-        !fixed &&
-        remote?.profileId === profile.id &&
-        remote.engine === profile.engine &&
-        remote.query === query
-          ? remote.items
-          : [],
+      suggestions,
       site,
       siteVisits,
       actionsOnly: actions,
@@ -256,7 +265,7 @@ export function useResults(
     pasteChange,
     comparisons,
     local,
-    remote,
+    suggestions,
     extensions,
     keyword,
     profile.id,
@@ -290,8 +299,6 @@ export function useResults(
     actions,
     tab?.id,
     complete,
-    remoteEnabled,
-    fixed,
   ])
   function forget(url: string | string[]) {
     const removed = new Set(Array.isArray(url) ? url : [url])
