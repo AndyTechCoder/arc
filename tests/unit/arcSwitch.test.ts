@@ -4237,3 +4237,53 @@ test('a damaged or linked Reading List cannot hide a valid sidebar or another Pr
   assert.equal(linked.profiles[0].readingList.length, 0)
   assert.match(linked.preview.problems.join(' '), /Reading List.*links and special files/)
 })
+
+test('Reading List images follow both choices and shared bookmark images only count once', (t) => {
+  const { root, home, lib, store, hash, read } = fixture(t)
+  addReadingLists(root)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    const link = db.prepare('INSERT INTO icon_mapping VALUES(?, ?)')
+    link.run(savedStory.split('#')[0], 2)
+    link.run(nextStory, 1)
+  } finally {
+    db.close()
+  }
+  const bookmarks = join(root, 'User Data/Default/Bookmarks')
+  const contents = readFileSync(bookmarks, 'utf8').replace('https://notes.example/reading', nextStory)
+  writeFileSync(bookmarks, contents)
+  const before = hash()
+  const plan = read()
+  const profile = plan.profiles[0].id
+  const bundle = (...categories: SwitchChoice['categories']) =>
+    prepareSwitch(plan, {
+      profiles: [profile],
+      ticket: plan.preview.ticket,
+      categories,
+      reopen: false,
+    })
+  assert.equal(bundle('icons').report.counts.icons, 1)
+  assert.equal(bundle('icons', 'bookmarks').report.counts.icons, 2)
+  assert.equal(bundle('icons', 'readingList').report.counts.icons, 3)
+  assert.equal(bundle('icons', 'bookmarks', 'readingList').report.counts.icons, 3)
+  assert.equal(bundle('icons', 'bookmarks', 'readingList', 'history').report.counts.icons, 4)
+  assert.ok(
+    bundle('readingList')
+      .readingList.get(profile)!
+      .every((row) => !row.icon),
+  )
+  const staged = bundle('icons', 'readingList')
+  const tx = new SwitchTransaction(home, store, lib, staged)
+  tx.finish()
+  assert.equal(lib.readingList.image(profile, savedStory), saved)
+  assert.equal(lib.readingList.image(profile, nextStory), historyIcon)
+  assert.doesNotMatch(JSON.stringify(lib.readingList.query(profile)), /data:image/)
+  lib.readingList.update(profile, { url: savedStory, title: 'A new title', hasBeenRead: false })
+  assert.equal(lib.readingList.image(profile, savedStory), saved)
+  lib.readingList.remove(profile, savedStory)
+  assert.equal(lib.readingList.image(profile, savedStory), undefined)
+  lib.clearProfile(profile)
+  assert.equal(lib.readingList.image(profile, nextStory), undefined)
+  assert.deepEqual(hash(), before)
+})

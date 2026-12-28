@@ -7,6 +7,7 @@ import {
   type ReadingEntry,
 } from '../shared/readingList'
 
+export type StagedArticle = SavedArticle & { icon?: string }
 export type EntryChange = { kind: 'added' | 'updated' | 'removed'; entry: ReadingEntry }
 type ChangeListener = (change: EntryChange) => void
 type Match = Partial<Pick<ReadingEntry, 'title' | 'url' | 'hasBeenRead'>>
@@ -45,7 +46,7 @@ export class ReadingLists {
   private versions = new Map<string, number>()
   constructor(private readonly db: DatabaseSync) {
     db.exec(
-      'CREATE TABLE IF NOT EXISTS readingList(profile TEXT NOT NULL, url TEXT NOT NULL, entry TEXT NOT NULL, PRIMARY KEY(profile,url)) WITHOUT ROWID',
+      'CREATE TABLE IF NOT EXISTS readingList(profile TEXT NOT NULL, url TEXT NOT NULL, entry TEXT NOT NULL, icon TEXT, PRIMARY KEY(profile,url)) WITHOUT ROWID',
     )
   }
   clear(profile: string) {
@@ -58,16 +59,23 @@ export class ReadingLists {
       this.db.prepare('SELECT count(*) AS n FROM readingList WHERE profile=?').get(profile)!.n,
     )
   }
-  import(profile: string, rows: SavedArticle[]) {
+  import(profile: string, rows: StagedArticle[]) {
     if (!rows.length) return
     this.db.exec('BEGIN IMMEDIATE')
     try {
       if (rows.length > articleLimit || this.count(profile))
         throw Error('Expected an empty reading list.')
-      const add = this.db.prepare('INSERT INTO readingList(profile,url,entry) VALUES(?,?,?)')
-      for (const row of rows) {
+      const add = this.db.prepare('INSERT INTO readingList(profile,url,entry,icon) VALUES(?,?,?,?)')
+      for (const { icon, ...row } of rows) {
         checkEntry(row)
-        add.run(profile, row.url, JSON.stringify(row))
+        if (
+          icon !== undefined &&
+          (typeof icon !== 'string' ||
+            icon.length > 43716 ||
+            !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(icon))
+        )
+          throw Error('Invalid reading list icon.')
+        add.run(profile, row.url, JSON.stringify(row), icon ?? null)
       }
       this.db.exec('COMMIT')
     } catch (error) {
@@ -96,6 +104,12 @@ export class ReadingLists {
         // A closing listener does not invalidate a committed edit.
       }
     }
+  }
+  image(profile: string, url: string) {
+    const row = this.db
+      .prepare('SELECT icon FROM readingList WHERE profile=? AND url=?')
+      .get(profile, articleURL(url))
+    return typeof row?.icon === 'string' ? row.icon : undefined
   }
   get(profile: string, url: string): SavedArticle | undefined {
     const row = this.db

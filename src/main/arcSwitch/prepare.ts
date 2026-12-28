@@ -1,6 +1,6 @@
 import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
-import type { SavedArticle } from '../../shared/readingList'
+import type { StagedArticle } from '../readingList'
 import type {
   SwitchChoice,
   SwitchCategory,
@@ -53,7 +53,7 @@ export type StagedSwitch = {
   downloads: Download[]
   navigation: ImportedNavigation[]
   bookmarks: Map<ID, StagedBookmarks>
-  readingList: Map<ID, SavedArticle[]>
+  readingList: Map<ID, StagedArticle[]>
   routes?: RoutePlan
   settings: SourcePlan['settings']
   card?: SourcePlan['preview']['card']
@@ -224,7 +224,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   const downloads: Download[] = []
   const navigation: ImportedNavigation[] = []
   const bookmarks = new Map<ID, StagedBookmarks>()
-  const readingList = new Map<ID, SavedArticle[]>()
+  const readingList = new Map<ID, StagedArticle[]>()
   const destinations = new Map<ID, SwitchDestination>()
   const spaces = new Map(selected.flatMap((p) => p.spaces.map((space) => [space, p] as const)))
   const targetIds = new Map(
@@ -313,7 +313,14 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       counts,
       extensions: use('extensions') ? p.profile.extensions : [],
     }
-    if (use('readingList') && p.readingList.length) readingList.set(p.id, p.readingList.slice())
+    if (use('readingList') && p.readingList.length)
+      readingList.set(
+        p.id,
+        p.readingList.map((row) => ({
+          ...row,
+          icon: use('icons') ? p.tables.icons.get(row.url) : undefined,
+        })),
+      )
     if (use('bookmarks') && p.bookmarks?.pinned.length)
       bookmarks.set(p.id, {
         items: p.bookmarks.pinned,

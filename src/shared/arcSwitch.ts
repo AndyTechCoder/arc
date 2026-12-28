@@ -143,7 +143,7 @@ export interface SwitchProfile {
   littleIcons?: number
   littleNavigation?: number
   archiveNotes?: number
-  optionalIcons?: { bookmarks: number; history: number; both: number }
+  optionalIcons?: { sources: SwitchCategory[]; count: number }[]
   previous?: string
 }
 export interface SwitchSidebarVersion {
@@ -336,14 +336,16 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
   if (!categories.includes('archive') && profile.archiveNotes)
     selectable.notes = Math.max(0, (counts.notes ?? 0) - profile.archiveNotes)
   if (!counts.icons || !optionalIcons) return selectable
-  const bookmarks = categories.includes('bookmarks')
+  const omitted = optionalIcons.reduce(
+    (missing, group) =>
+      group.sources.some((source) => categories.includes(source)) ? missing : missing + group.count,
+    0,
+  )
   const icons =
     counts.icons -
     (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
     (little ? 0 : (profile.littleIcons ?? 0)) -
-    (bookmarks ? 0 : optionalIcons.bookmarks) -
-    (history ? 0 : optionalIcons.history) -
-    (bookmarks || history ? 0 : optionalIcons.both)
+    omitted
   return { ...selectable, icons }
 }
 
