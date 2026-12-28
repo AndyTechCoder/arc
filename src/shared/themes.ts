@@ -287,12 +287,14 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     return gradient(ink, theme.angle)
   }
   const paper = fill(base, 127.5, 1, painted)
-  // Over the page the floating panel has its own dark base. Do not mix
-  // the document's pixels into it or reuse the docked desktop material.
-  const floatingPaper =
-    dark && !preset && !empty && (raw.length === 1 || lightInk)
-      ? fill(flat(env.focused === false ? 30 : 37), 0)
-      : paper
+  // A hidden sidebar floats above the page, independent of the desktop
+  // material. Keep the opaque appearance for empty and inactive windows.
+  const darkPanel = dark && !preset && !empty && (raw.length === 1 || lightInk)
+  const floatingPaper = darkPanel ? fill(flat(env.focused === false ? 30 : 37), 0) : paper
+  // Fitted over the blue page and red banner in the Arc #2276 capture.
+  // At full intensity a neutral swatch admits 13% of the blurred page.
+  const liveAlpha = darkPanel && env.focused !== false ? 1 - (1 - alpha) * 0.5 : 1
+  const livePanel = liveAlpha !== 1 ? fill(flat(16), 0, liveAlpha) : floatingPaper
   const tones =
     theme.palette ?? (empty ? primaryPalette() : primaryPalette(theme.colors[0], precision[0]))
   const menuHighlight = savedHover(tones, isDark)
@@ -318,6 +320,8 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
     style: {
       '--gradient': paper,
       '--floating-gradient': floatingPaper,
+      '--floating-page': livePanel,
+      '--floating-opacity': liveAlpha,
       '--window-fill': preset ? paper : fill(base, 0, opacity),
       '--window-opacity': opacity,
       '--empty-veil': Math.round(veil * 1000) / 1000,

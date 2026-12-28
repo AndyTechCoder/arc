@@ -114,7 +114,8 @@ export function App() {
   const privatePalette = incognito && !theme.wheel && theme.colors[0] === incognitoBase
   if (privatePalette) {
     colors.style['--gradient'] = colors.style['--window-fill'] = colors.style['--base'] = incognitoBase
-    colors.style['--floating-gradient'] = incognitoBase
+    colors.style['--floating-gradient'] = colors.style['--floating-page'] = incognitoBase
+    colors.style['--floating-opacity'] = 1
     colors.style['--window-opacity'] = 1
     colors.style['--tab-ink'] = '#e3e3ed'
   }
@@ -222,7 +223,13 @@ export function App() {
       : undefined,
     data.settings.animations && !drafting && !settings && !little && !state.intro,
   )
+  const other = blend && (blend.finish ? blend.from : blend.to).colors.style
+  const livePanel =
+    page &&
+    !privatePalette &&
+    (colors.style['--floating-opacity'] < 1 || (other && other['--floating-opacity'] < 1))
   const classes = [
+    livePanel ? 'live-sidebar' : '',
     blend ? (blend.finish ? 'space-mixing space-dissolve' : 'space-mixing') : '',
     shield ? 'shield-pages' : '',
     'app',
@@ -292,8 +299,9 @@ export function App() {
       style={
         {
           ...colors.style,
-          '--other-floating':
-            blend && (blend.finish ? blend.from : blend.to).colors.style['--floating-gradient'],
+          '--other-floating': other?.['--floating-gradient'],
+          '--other-page': other?.['--floating-page'],
+          '--other-opacity': other?.['--floating-opacity'],
           '--edge-spring': spring,
           '--system-accent': state.accent,
           '--page-canvas': appearanceDark ? '#000' : '#fff',

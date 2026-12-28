@@ -2,7 +2,7 @@ import { test, expect, primary, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { createWorkspace } from '../../src/shared/workspace'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { readArcTheme } from '../../src/shared/arcFormat'
 import { arrangeFill, padPoint } from '../../src/shared/colors'
 
@@ -189,7 +189,8 @@ test('a dark swatch uses light glass while docked and a darker floating sidebar,
   await expect(app()).toHaveClass(/sidebar-hidden/)
   await d.guestKey('Space', ['control'])
   await expect(app()).toHaveClass(/\bedge\b/)
-  await expect(d.page.locator('.sidebar').first()).toHaveCSS('background-image', /rgb\(29, 29, 29\)/)
+  // The flat fallback still applies when transparency is reduced.
+  await expect(app()).toHaveCSS('--floating-gradient', /#1d1d1d/i)
   await d.snap(info.outputPath('gray-floating.png'))
 })
 
@@ -488,4 +489,114 @@ test('a light Arc gradient keeps the second color and mixes both dots underneath
   const contrast = ([r, , b]: number[]) => b - r
   const difference = contrast(extended[3]) - contrast(ordinary[3])
   expect(difference, JSON.stringify({ ordinary, extended })).toBeGreaterThan(5)
+})
+
+test('the floating dark sidebar follows a live page through the blur and keeps its one point rim', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const space = data.spaces[0]
+  space.theme = {
+    colors: ['#1a1a1a'],
+    angle: 45,
+    appearance: 'dark',
+    material: 'light',
+    accent: space.theme.accent,
+    contentAppearance: 'dark',
+    intensity: 1,
+    grain: 0,
+  }
+  openTab(data, d.url, { zone: 'today', spaceId: space.id }, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await d.guestKey('s', [primary])
+  const sidebar = p.locator('.sidebar').first()
+  await expect(sidebar).toHaveCSS('visibility', 'hidden')
+  const frame = (await p.locator('.page-frame.active webview').boundingBox())!
+  const split = 505
+  const blue = '#1126a1',
+    red = '#db494a'
+  const paint = (a: string, b: string) =>
+    d.guest(`(() => {
+    document.body.replaceChildren()
+    document.body.style.cssText = "margin:0;background:transparent"
+    document.documentElement.style.cssText = "background:linear-gradient(to bottom,${a} 0 ${split - frame.y}px,${b} 0) fixed"
+    return true
+  })()`)
+  await paint(blue, red)
+  await p.mouse.move(2, 410)
+  await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
+  await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5, width: 228 })
+  await p.mouse.move(148, 410)
+  async function sample(name: string) {
+    const file = info.outputPath('sidebar-under-' + name + '.png')
+    await d.snap(file)
+    return d.app.evaluate(
+      ({ nativeImage }, { file, split }) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / 1024
+        function rgb(x: number, y: number) {
+          const color = image
+            .crop({ x: Math.round(x * scale), y: Math.round(y * scale), width: 1, height: 1 })
+            .toBitmap()
+          return [color[2], color[1], color[0]]
+        }
+        const offsets = [-76, -54, -18, 0, 18, 54, 76]
+        return {
+          scale,
+          surface: rgb(256, split - 76),
+          paper: offsets.map((dy) => rgb(83, split + dy)),
+          exposed: [-76, 76].map((dy) => rgb(350, split + dy)),
+          rim: Array.from({ length: Math.ceil(5 * scale) }, (_, i) => rgb(231 + i / scale, split - 76)),
+        }
+      },
+      { file, split },
+    )
+  }
+  // The exposed document and the clipped part under the sidebar can
+  // advance a frame apart. Check the stripes in both, outside the shadow.
+  // The video surface may pass through a YUV color conversion.
+  const painted = async (name: string, topRed: number) => {
+    let frame = await sample(name)
+    const ready = () =>
+      Math.abs(frame.exposed[0][0] - topRed) < 5 && Math.abs(frame.surface[0] - topRed) < 20
+    if (!ready())
+      await expect
+        .poll(async () => {
+          frame = await sample(name)
+          return ready()
+        })
+        .toBe(true)
+    return frame
+  }
+  const first = await painted('blue-red', 17)
+  await paint(red, blue)
+  const second = await painted('red-blue', 219)
+  const error = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+  for (const [result, flipped] of [
+    [first, false],
+    [second, true],
+  ] as const) {
+    const detail = JSON.stringify(result)
+    const paper = flipped ? result.paper.slice().reverse() : result.paper
+    const exposed = flipped ? result.exposed.slice().reverse() : result.exposed
+    expect(error(exposed[0], [17, 38, 161]), detail).toBeLessThan(5)
+    expect(error(exposed[1], [219, 73, 74]), detail).toBeLessThan(5)
+    expect(error(paper[0], [25, 28, 55]), detail).toBeLessThan(5)
+    expect(error(paper[6], [57, 30, 30]), detail).toBeLessThan(5)
+    expect(paper[2][0] - paper[0][0], detail).toBeGreaterThan(1)
+    expect(paper[3][0], detail).toBeGreaterThan(35)
+    expect(paper[3][0], detail).toBeLessThan(50)
+    expect(paper[6][0] - paper[4][0], detail).toBeGreaterThan(1)
+    const edge = (flipped ? paper[6] : paper[0]).map((v) => v * 0.7 + 255 * 0.3)
+    expect(
+      result.rim.filter((rgb) => error(rgb, edge) < 7),
+      detail,
+    ).toHaveLength(result.scale)
+  }
 })
