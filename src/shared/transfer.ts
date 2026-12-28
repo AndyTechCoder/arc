@@ -7,6 +7,7 @@ import {
   unwrap,
   pairs,
   splitLayout,
+  type TabIconReader,
   savedTab,
   readArcTheme,
   readLocalTheme,
@@ -507,6 +508,7 @@ export function readSidebar(
   data: Dict,
   switchDetails = false,
   spaceForFavorites?: (directory: string) => string | undefined,
+  readIcon?: TabIconReader,
 ) {
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
@@ -568,7 +570,12 @@ export function readSidebar(
             const live = string(raw) || string(unwrap(dict(raw).rawValue ?? dict(raw).id))
             if (/^[A-Za-z0-9_-]{1,128}$/.test(live)) link.liveItemId = live
           }
-          if (saved.muted) link.pages[0].muted = true
+          const page = link.pages[0]
+          if (saved.muted) page.muted = true
+          if (readIcon && !page.document && webURL(page.url)) {
+            const icon = readIcon(source, key)
+            if (icon) page.favicon = icon
+          }
           output.push({
             ...link,
             name: switchPageName(link.pages[0], name, saved.url),

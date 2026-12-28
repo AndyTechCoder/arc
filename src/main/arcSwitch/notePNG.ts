@@ -8,6 +8,12 @@ export function readNotePNG(source: unknown, raw = false) {
   const prefix = source.slice(0, pngPrefix.length).toLowerCase() === pngPrefix
   if (!prefix && !raw) return
   const png = (prefix ? source.slice(pngPrefix.length) : source).replace(/[ \r\n\t]/g, '')
+  return staticPNG(png)
+}
+
+// Shared by Note attachments and saved tab artwork. Callers also enforce
+// their own, narrower size and dimension limits.
+export function staticPNG(png: string) {
   if (!noteImageSize(png)) return
   const bytes = Buffer.from(png, 'base64')
   if (bytes.toString('base64') !== png) return

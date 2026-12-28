@@ -4,6 +4,7 @@ import {
   pairs,
   string,
   unwrap,
+  type TabIconReader,
   savedTab,
   windowContext,
   type Dict,
@@ -20,6 +21,7 @@ export type LittlePage = {
   title: string
   when: number
   muted: boolean
+  favicon?: string
 }
 
 export function savedIdentifier(raw: unknown) {
@@ -75,7 +77,7 @@ function index(raw: unknown) {
   return rows
 }
 
-function readPage(container: Dict, row: Dict, window: string) {
+function readPage(container: Dict, row: Dict, window: string, readIcon?: TabIconReader) {
   const style = dict(unwrap(row.style))
   const state = dict(unwrap(style.little))
   const session = dict(unwrap(state.session))
@@ -147,12 +149,14 @@ function readPage(container: Dict, row: Dict, window: string) {
     when: arcMillis(tab.timeLastActiveAt) || arcMillis(item.createdAt) || arcMillis(session.startTime),
     muted: saved.muted,
   }
+  const icon = readIcon?.(tab, active)
+  if (icon) page.favicon = icon
   return { directory: profile.name, page }
 }
 
 // Keep these wholly separate from the regular sidebar. The choice to
 // recover an open page needs two independent records in the same snapshot.
-export function readLittlePages(sidebar: Dict, saved: Dict) {
+export function readLittlePages(sidebar: Dict, saved: Dict, readIcon?: TabIconReader) {
   const pages = new Map<string, LittlePage[]>()
   const records = list(sidebar.containers)
   const windows = list(saved.windows)
@@ -197,7 +201,7 @@ export function readLittlePages(sidebar: Dict, saved: Dict) {
   for (const [id, row] of byId) {
     const container = containers.get(id)
     if (!container || repeated.has(id)) continue
-    const result = readPage(container, row, id)
+    const result = readPage(container, row, id, readIcon)
     if (!result) continue
     const group = pages.get(result.directory) ?? []
     group.push(result.page)

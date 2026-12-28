@@ -22,6 +22,8 @@ export const dict = (value: unknown): Dict =>
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 export const string = (value: unknown) => (typeof value === 'string' ? value : '')
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
+export type TabIconReader = (tab: Dict, ...ids: string[]) => string | undefined
+
 // SidebarTab.MuteStatus has two cases, mute and allowAudio. Older
 // exports also used a boolean or the past tense. Keep the saved page
 // fields together when reading the older pageInfoWhenSaved record.

@@ -1614,6 +1614,77 @@ test('website icons prefer the local 32 px bitmap, stay with their Profile, and 
   const visible = start(['icons']).data
   assert.equal(tabById(visible, visible.profiles[0].favorites[0])?.pages[0].favicon, saved)
 })
+test('embedded Arc icons and mute tags stay with their own pane, archived tab and Little Arc page', (t) => {
+  const { root, read, hash } = fixture(t)
+  const raw = pixel.toString('base64')
+  const icon = 'data:image/png;base64,' + raw
+  addLittlePages(root, [littleSnapshot('one', url + 'one')])
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const [, panel, , regular] = sidebar.sidebar.containers
+  const items = regular.items
+  const little = panel.items.at(-1).data.tab._0
+  little.savedFaviconPNGData = raw
+  Object.assign(items.favorite.data.tab, { savedMuteStatus: 'mute', savedFaviconPNGData: raw })
+  Object.assign(items.left.data.tab, { savedMuteStatus: { mute: {} }, savedFaviconPNGData: { _0: raw } })
+  items.right.data.tab.savedMuteStatus = { allowAudio: {} }
+  items.right.data.tab.savedFaviconPNGData = 'https://other.example/icon.png'
+  items.parent.data.tab.savedFaviconPNGData = Buffer.from('<svg></svg>').toString('base64')
+  items.task.data.tab.savedFaviconPNGData = raw + '++++'
+  const broken = Buffer.from(pixel)
+  broken[42] ^= 1
+  items.studio.data.tab.savedFaviconPNGData = broken.toString('base64')
+  items.book.data.tab.savedFaviconPNGData = Buffer.concat([pixel, pixel]).toString('base64')
+  const large = Buffer.from(pixel)
+  large.writeUInt32BE(20000, 16)
+  items.project.data.tab.savedFaviconPNGData = large.toString('base64')
+  writeFileSync(file, JSON.stringify(sidebar))
+  const archive = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(archive, 'utf8'))
+  rows.items[0].sidebarItem.data.tab = {
+    pageInfoWhenSaved: { url: url + 'old', title: 'Saved' },
+    savedMuteStatus: { mute: {} },
+    savedFaviconPNGData: raw,
+  }
+  writeFileSync(archive, JSON.stringify(rows))
+  const before = hash()
+  const plan = read()
+  assert.equal(plan.profiles[0].summary.counts.icons, 4)
+  assert.equal(plan.profiles[0].summary.archiveIcons, 1)
+  assert.equal(plan.profiles[1].summary.counts.icons, 0)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /iVBOR|other\.example/)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['littlePages', 'archive', 'icons'],
+    reopen: false,
+  }
+  const { data, report } = prepareSwitch(plan, choice)
+  assert.equal(report.counts.icons, 4)
+  const favorite = tabById(data, data.profiles[0].favorites[0])!.pages[0]
+  assert.equal(favorite.home?.favicon, icon)
+  assert.equal(favorite.favicon, icon)
+  assert.equal(favorite.muted, true)
+  const split = Object.values(data.items).find((t) => t.kind === 'tab' && t.pages.length === 2)
+  assert.ok(split?.kind === 'tab')
+  assert.deepEqual(
+    split.pages.map((p) => [p.muted, p.favicon]),
+    [
+      [true, icon],
+      [undefined, undefined],
+    ],
+  )
+  for (const suffix of ['old', 'one']) {
+    const page = data.archive.find((a) => a.tab.pages[0].url === url + suffix)?.tab.pages[0]
+    assert.equal(page?.muted, true)
+    assert.equal(page?.favicon, icon)
+  }
+  const off = prepareSwitch(plan, { ...choice, categories: ['littlePages', 'archive'] })
+  assert.equal(off.report.counts.icons, undefined)
+  assert.equal(JSON.stringify(off.data).includes('data:image/'), false)
+  assert.deepEqual(hash(), before)
+})
+
 test('Arc item icon files stay with their own pin, split pane and archive group, including manually placed Little Arc tabs', (t) => {
   const { root, read, hash } = fixture(t)
   const { saved, historyIcon } = addWebsiteIcons(root)

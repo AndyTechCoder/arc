@@ -3,6 +3,7 @@ import {
   list,
   string,
   unwrap,
+  type TabIconReader,
   savedTab,
   iconFor,
   splitLayout,
@@ -187,7 +188,7 @@ export function archiveIcons(row: ImportedRow) {
 export function readArchivedTabs(
   body: string,
   now = Date.now(),
-  findIcon?: (...ids: string[]) => string | undefined,
+  findIcon?: TabIconReader,
   guided = false,
 ): ArchivePlan {
   const root = dict(JSON.parse(body.trim()))
@@ -305,7 +306,7 @@ export function readArchivedTabs(
       continue
     }
     const group = groupFor(key, info)
-    const favicon = url && findIcon?.(string(unwrap(entry.id)), string(unwrap(item.id)))
+    const favicon = url && findIcon?.(tab, string(unwrap(entry.id)), string(unwrap(item.id)))
     const page: ArchivedPage = {
       ...meta,
       ...target,
