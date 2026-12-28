@@ -6,6 +6,7 @@ import {
   unwrap,
   type TabIconReader,
   savedTab,
+  sidebarItemId,
   windowContext,
   type Dict,
 } from '../../shared/arcFormat'
@@ -25,11 +26,7 @@ export type LittlePage = {
 }
 
 export function savedIdentifier(raw: unknown) {
-  const value = unwrap(raw)
-  if (value !== raw && Object.keys(dict(raw)).length !== 1) return ''
-  if (typeof value !== 'string' && Object.keys(dict(value)).length !== 1) return ''
-  const id = string(value) || string(dict(value).rawValue)
-  return id && id.length <= 256 && !/[\p{Cc}\p{Bidi_Control}]/u.test(id) ? itemKey(id) : ''
+  return itemKey(sidebarItemId(raw))
 }
 
 export function littleProfile(value: unknown) {

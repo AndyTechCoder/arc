@@ -76,8 +76,10 @@ const windowKinds = new Set([
   'peek',
 ])
 export function windowContext(value: unknown) {
+  if (value == null) return false
   const local = (key: string) => windowKinds.has(key.toLowerCase())
-  const marked = (item: unknown) => local(string(item)) || Object.keys(dict(item)).some(local)
+  const marked = (item: unknown) =>
+    local(string(item)) || local(string(dict(item).rawValue)) || Object.keys(dict(item)).some(local)
   return marked(value) || marked(dict(value)._0)
 }
 
@@ -260,7 +262,10 @@ export function readArcTheme(raw: unknown): Theme | undefined {
 
 export function sidebarItemId(raw: unknown) {
   const value = unwrap(raw)
-  return string(value) || string(dict(value).rawValue)
+  if (value !== raw && Object.keys(dict(raw)).length !== 1) return ''
+  if (typeof value !== 'string' && Object.keys(dict(value)).length !== 1) return ''
+  const id = string(value) || string(dict(value).rawValue)
+  return id && id.length <= 256 && !/[\p{Cc}\p{Bidi_Control}]/u.test(id) ? id : ''
 }
 export function splitLayout(raw: Dict, children: string[]) {
   const source = dict(unwrap(raw))
@@ -279,8 +284,9 @@ export function splitLayout(raw: Dict, children: string[]) {
   // and malformed values should receive a share of the remainder.
   const filled = values.map((w) => w ?? remainder)
   const axis = unwrap(source.layoutOrientation ?? source.axis)
+  const orientation = dict(axis).rawValue ?? axis
   return {
-    vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
+    vertical: orientation === 'vertical' || Object.hasOwn(dict(orientation), 'vertical'),
     weights: normalise(filled),
     focused: Math.max(0, children.indexOf(sidebarItemId(source.focusItemID))),
   }

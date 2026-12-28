@@ -6,12 +6,14 @@ import type {
   SwitchCategory,
 } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
-import { dict, records, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
+import { sidebarRecords } from '../../shared/arcContainers'
+import { dict, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
   bookmarkItemCount,
   isLiveFolder,
+  locationWarning,
   parseImport,
   readSidebar,
   type ImportItem,
@@ -103,7 +105,7 @@ function sidebarInput(
       readIcon: sidebarIcon,
       excludeWindow: excludedWindows(windows),
     })
-    for (const row of records(container.items)) {
+    for (const row of sidebarRecords(container.items)) {
       const source = sidebarDetail(dict(row.data))
       const when =
         arcMillis(source.timeLastActiveAt) || arcMillis(row.timeLastActiveAt) || arcMillis(row.createdAt)
@@ -177,7 +179,12 @@ function sidebarInput(
     files.problem(
       'Some Profile identifiers were invalid or inconsistent. Their Spaces or Favorites were left out. To recover Space links, choose Import from Another Browser… and select the sidebar file.',
     )
-  if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
+  if (plan.conflictingLocations) files.problem(locationWarning)
+  if (plan.skipped)
+    files.problem(
+      plan.skipped +
+        (plan.skipped === 1 ? ' sidebar entry was skipped.' : ' sidebar entries were skipped.'),
+    )
   if (plan.expandedShares)
     files.problem(
       'Shared collections too large for a preview will appear as local folders (' +

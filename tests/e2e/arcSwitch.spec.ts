@@ -564,6 +564,15 @@ test('the names and icons of switched panes remain searchable after a restart an
   await d.restart()
   const p = d.page
   await expect(chips()).toHaveCount(2)
+  // Check Arc's saved page titles before the first visit replaces
+  // them with live document titles. The pane labels are independent.
+  const stored = Object.values((await d.snapshot()).items).find(
+    (t) => t.kind === 'tab' && t.pages.some((page) => page.pane?.name === 'Homeward'),
+  )
+  expect(stored?.kind === 'tab' && stored.pages.map((page) => page.home?.title)).toEqual([
+    'Journal a',
+    'Journal b',
+  ])
   await p.keyboard.press(mod + '+t')
   const field = p.locator('.command input')
   await field.fill('Homeward')
@@ -578,9 +587,13 @@ test('the names and icons of switched panes remain searchable after a restart an
   const rows = p.locator('.side-row.tab')
   await expect(rows.filter({ hasText: 'Outward' }).locator('.item-emoji')).toHaveText('🛫')
   await expect(rows.filter({ hasText: 'Homeward' }).locator('.item-emoji')).toHaveText('🛬')
-  const data = await d.snapshot()
-  const tab = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Homeward')
-  expect(tab?.kind === 'tab' && tab.pages[0].home?.title).toBe('Journal b')
+  await expect
+    .poll(async () => {
+      const data = await d.snapshot()
+      const tab = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Homeward')
+      return tab?.kind === 'tab' && tab.pages[0].home
+    })
+    .toMatchObject({ url: d.url + 'two', title: 'A postcard from Rome' })
 })
 
 test('Back after switching returns to the pane that opened the page even after a restart and separation', async ({
@@ -4753,4 +4766,48 @@ test('Switch recalls submitted Google searches in their original Profile and kee
   await expect(recalled).toHaveCount(0)
   await expect.poll(visits).toMatchObject([{ url, visits: 1 }])
   expect(await readFile(file)).toEqual(original)
+})
+
+test('Switch follows the recorded Profile in a damaged sidebar before and after restart', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const { items } = raw.sidebar.containers[1]
+  items.apps.data = { itemContainer: { _0: { sidebarContext: { incognito: {} } } } }
+  items.favorite.data.tab.savedURL = 'https://private-favorite.invalid/'
+  items.project.parentID = { _0: { rawValue: 'board' } }
+  items.pin.childrenIds.unshift('project')
+  items.project.data.tab.savedURL = d.url + 'one'
+  const source = JSON.stringify(raw)
+  await writeFile(file, source)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const notes = modal(d).locator('summary').filter({ hasText: 'Review before switching' })
+  await notes.click()
+  await expect(modal(d).getByText(/conflicting locations/)).toBeVisible()
+  await expect(modal(d)).not.toContainText('private-favorite.invalid')
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  const verify = async () => {
+    const data = await d.snapshot()
+    expect(JSON.stringify(data.items)).not.toContain('private-favorite.invalid')
+    const project = Object.values(data.items).filter(
+      (t) => t.kind === 'tab' && t.name === 'Campaign brief',
+    )
+    expect(project).toHaveLength(1)
+    const owner = data.spaces.filter((s) => s.pinned.includes(project[0].id))
+    expect(owner.map((s) => s.name)).toEqual(['Client work'])
+    expect(data.profiles.find((p) => p.id === owner[0].profileId)?.name).toBe('Studio')
+    expect(await readFile(file, 'utf8')).toBe(source)
+  }
+  await verify()
+  await d.restart()
+  await verify()
 })

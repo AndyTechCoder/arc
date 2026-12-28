@@ -4887,3 +4887,28 @@ test('Switch rejects ambiguous shortcut aliases and unsupported flags without ac
   assert.equal(prefs.skipped, 9)
   assert.equal(prefs.labels.length, 3)
 })
+
+test('Switch follows the recorded Profile and leaves a private Favorites root untouched', (t) => {
+  const { root, hash, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(readFileSync(file, 'utf8'))
+  const container = source.sidebar.containers[1]
+  const { items } = container
+  items.apps.isPrivate = true
+  items.pin.childrenIds.unshift('project')
+  items.project.parentID = { rawValue: 'board' }
+  writeFileSync(file, JSON.stringify(source))
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.favorites),
+    [0, 1],
+  )
+  assert.match(plan.preview.problems.join(' '), /conflicting locations/)
+  assert.doesNotMatch(JSON.stringify(plan.order.filter((s) => !s.profile)), /Campaign brief|My Journal/)
+  assert.match(
+    JSON.stringify(plan.order.find((s) => s.profile === 'Profile 2')?.pinned),
+    /Campaign brief/,
+  )
+  assert.deepEqual(hash(), before)
+})

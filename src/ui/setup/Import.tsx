@@ -5,6 +5,7 @@ import {
   exportBookmarks,
   exportMarkdown,
   importPlan,
+  locationWarning,
   parseImport,
   type Plan,
 } from '../../shared/transfer'
@@ -320,6 +321,11 @@ function SpaceImport({
         <p className="import-tip" role="status">
           Spaces with an unknown owner get separate recovered Profiles. Favorites without a clear owner
           are left out.
+        </p>
+      )}
+      {plan.conflictingLocations && (
+        <p className="import-tip" role="status">
+          {locationWarning}
         </p>
       )}
       {plan.skipped > 0 && (

@@ -3321,3 +3321,11 @@ A second case exposed a different problem. When a permitted background window op
 Arc 1.178.2 identifies two cases on `BaseModels.SidebarMode`, `anchored` and `noChrome`. The latter was missing from [window restoration](../src/main/arcSwitch/layout.ts). A per-window mode takes priority over the shared sidebar preferences in `StorableWindows.json`.
 
 The [two-window fixture](../tests/e2e/arcSwitch.spec.ts) switches a shared Space with the front sidebar hidden at 246 points and the other sidebar docked at 315 points. Previously the front sidebar stayed open. Both windows now keep the intended visibility and width through restart. The [layout tests](../tests/unit/arcSwitch.test.ts) cover global preferences, window overrides, private windows and ambiguous tags.
+
+### 0.69.0 · Conflicting sidebar locations
+
+Arc 1.178.2 stores both `SidebarItem.parentID` and a parent’s ordered `childrenIds`. A stale child reference could place a tab in whichever Space appeared first. The [sidebar reader](../src/shared/arcContainers.ts) now checks those two directions, declines conflicting roots and leaves out private containers, including Favorites. When the parent is missing, a single unambiguous folder can still supply the location.
+
+[Switch tests](../tests/e2e/arcSwitch.spec.ts) put the same project in a personal folder and a work folder, with the work folder recorded on the project itself. They check the preview, the resulting Profile, the original file and a restart. [Reader tests](../tests/unit/transfer.test.ts) reverse the Space order and restore the width and focus of a split using wrapped identifiers. [Shared previews](../tests/unit/arcShared.test.ts) resolve those identifiers only inside the embedded collection.
+
+A separate pane-label test checks the saved titles before the first visit and the live title afterwards. Loading the pinned URL can change its page title while its custom sidebar name and icon stay put.
