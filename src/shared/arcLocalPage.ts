@@ -2,7 +2,7 @@ import type { ArcDocumentLink } from './types'
 import { dict, string, unwrap, type Dict } from './arcFormat'
 import { documentSource } from './documentLinks'
 import { importedFilename } from './localFile'
-import { webUIEntry } from './webUI'
+import { webDocumentURL, webUIEntry } from './webUI'
 import { uid } from './workspace'
 
 export type ArcLocalPage = { url: string; title: string; document?: ArcDocumentLink }
@@ -11,11 +11,17 @@ export type ArcLocalPage = { url: string; title: string; document?: ArcDocumentL
 // picker. Never grant a path, restore an arbitrary arc:// URL or dispatch an
 // action from a sidebar or archive.
 export function switchLocalPage(address: string): ArcLocalPage | undefined {
-  if (address.length > 32_768) return
-  if (/^(?:arc|chrome):\/\/bookmarks\/?(?:\?id=\d+)?$/i.test(address))
-    return webUIEntry(address.replace(/^chrome:/i, 'arc:'))
-  if (/^(?:arc|chrome):\/\/(?:history|extensions|settings)(?:\/[a-z]*)*$/i.test(address))
-    return webUIEntry(address.replace(/^chrome:/i, 'arc:'))
+  if (address.length > 32_768 || /[\p{Cc}\p{Bidi_Control}]/u.test(address)) return
+  const url = address.replace(/^chrome:/i, 'arc:')
+  if (
+    /^arc:\/\/(?:about|acknowledgements|bookmarks|chrome-urls|credits|history|password-manager|settings|version)(?:[/?]|$)/i.test(
+      url,
+    ) ||
+    /^arc:\/\/extensions(?:\/[a-z]*)*$/i.test(url)
+  )
+    // Keep only recognized pages. Browser searches belong to the old
+    // window. Site Settings can carry one validated web origin.
+    return webUIEntry(webDocumentURL(url))
   const title = importedFilename(address)
   if (title) return { url: 'arc://file/' + uid(), title, document: { type: 'file', title } }
   return
@@ -35,8 +41,19 @@ export function switchDocument(data: Dict, name: string): ArcLocalPage {
   return { url: 'arc://' + type + '/' + uid(), title, document: { type, source, title } }
 }
 
-export function switchPageName(page: Pick<ArcLocalPage, 'url' | 'document'>, name?: string) {
-  if (page.url.startsWith('arc://bookmarks') && /^(?:chrome|arc):\/\//i.test(name ?? '')) return
+export function switchPageName(
+  page: Pick<ArcLocalPage, 'url' | 'document'>,
+  name?: string,
+  source?: unknown,
+) {
+  // A raw address or generated tab label can contain the very search
+  // terms removed above, or a folder ID belonging to the source Profile.
+  if (
+    !page.document &&
+    page.url.startsWith('arc://') &&
+    (/(?:chrome|arc):\/\//i.test(name ?? '') || /\?(?:q|search)=/i.test(string(source)))
+  )
+    return
   return page.document?.type === 'file' && /[/\\]|^file:/i.test(name ?? '')
     ? undefined
     : name || undefined

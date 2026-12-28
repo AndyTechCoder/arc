@@ -575,7 +575,7 @@ export function readSidebar(
             link.pages[0].muted = true
           output.push({
             ...link,
-            name: switchPageName(link.pages[0], name),
+            name: switchPageName(link.pages[0], name, source.savedURL ?? source.url),
             icon: icon || undefined,
             sourceIds: [key],
             referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,

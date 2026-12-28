@@ -2902,3 +2902,9 @@ The [overnight test](../tests/e2e/archiveActions.spec.ts) advances past an age b
 A bookmark folder number can identify two different folders in two Arc Profiles. The guided switch [stages the tab](../src/main/arcSwitch/bookmarkPages.ts) at the root of the local bookmark manager. During import [the database](../src/main/bookmarks.ts) supplies the actual new folder number for the matching Profile. The current address and pinned address move together. Missing, ambiguous and unselected folders keep the manager landing page.
 
 The [two-Profile check](../tests/unit/arcSwitch.test.ts) covers a split, two pins, three archived tabs, an ID collision and a duplicate. It also checks the unchanged source files. The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches without pinning a duplicate bookmark tree, restarts the browser and selects an original manager pin. The imported “Next trip” folder opens with “Hotels” inside.
+
+### 0.60.0 · Browser pages in the sidebar and Archive
+
+[The first Archive example](https://github.com/crabrowser/cra/issues/2320) shows a saved site details page. [Switch](../src/shared/arcLocalPage.ts) recognizes the local page in both Arc and Chromium notation. A site detail destination must identify one web origin. The [desktop check](../tests/e2e/arcSwitch.spec.ts) switches, restarts and opens the original site’s settings, including a nonstandard port. No web view is created for the site.
+
+History, Bookmarks and Settings searches keep their destination and discard the private search, including generated labels. Password Manager opens its local settings page. This only copies the tab. Version, Arc URLs, Credits and Acknowledgements are supported too. The [switch tests](../tests/unit/arcSwitch.test.ts) check pins, a split and the Archive. They reject commands, extension permission links, malformed searches and site arguments with extra paths or options.

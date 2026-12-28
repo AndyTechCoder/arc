@@ -16,6 +16,7 @@ import {
   addWebsiteIcons,
   addLocalFileLinks,
   addBookmarkManagerPages,
+  addBrowserPages,
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
@@ -1292,6 +1293,38 @@ test('a separate sidebar backup restores missing Spaces against the selected Use
   expect((await readFile(backup)).equals(original)).toBe(true)
   expect(JSON.stringify(state)).not.toContain(backup)
   expect((await readFile(join(d.profile, 'Library.sqlite'))).includes(backup)).toBe(false)
+})
+
+test('a switched Site Settings pin reopens the original origin without visiting the site', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addBrowserPages(root)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const p = d.page
+  const pin = p.locator('.side-row').filter({ hasText: 'Journal permissions' })
+  await expect(pin).toBeVisible()
+  await pin.click()
+  const page = p.locator('.page-frame.active')
+  await expect(page.locator('.ws-site-details')).toBeVisible()
+  await expect(page.locator('.ws-toprow h2')).toHaveText('journal.test:8443')
+  await expect(page.locator('webview')).toHaveCount(0)
+  const infoBefore = await d.snapshot()
+  expect(JSON.stringify(infoBefore)).not.toMatch(/Private[ +]sample/)
+  await d.snap(info.outputPath('switch-site-details.png'))
+  await page.getByRole('button', { name: 'Back to All sites' }).click()
+  await expect(page.locator('.ws-site-details')).toHaveCount(0)
+  await expect
+    .poll(async () => (await d.snapshot()).profiles.map((profile) => profile.sites))
+    .toEqual(infoBefore.profiles.map((profile) => profile.sites))
 })
 
 test('a local document pin stays closed until a file is chosen and keeps its new destination after restart', async ({
