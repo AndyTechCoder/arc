@@ -141,14 +141,37 @@ export function availablePath(directory: string, filename: string) {
   return path
 }
 
-// A context-menu “Save … As” must ask where to save even when the
-// Profile sends ordinary downloads straight to its downloads directory.
-const prompted = new WeakMap<WebContents, { url: string; expires: number }>()
+// Chromium reports this tab's origin even for WebContents.downloadURL.
+// An ordinary page download can race a user action for the very same URL.
+// A one-use fragment stays off the wire, follows the first URL in the
+// redirect chain and lets Chromium retain the page's actual request context.
+const saveAs = new WeakMap<WebContents, Set<string>>()
 export function downloadAs(guest: WebContents, url: string) {
   if (guest.isDestroyed()) return
-  prompted.set(guest, { url: url.split('#')[0], expires: Date.now() + 30_000 })
-  guest.downloadURL(url)
+  const pending = saveAs.get(guest) ?? new Set<string>()
+  const suffix = '#' + uid()
+  pending.add(suffix)
+  saveAs.set(guest, pending)
+  try {
+    guest.downloadURL(url + suffix)
+  } catch {
+    pending.delete(suffix)
+    const owner = fromGuest(guest)
+    if (owner) send(owner, 'toast', 'Could not save this download.')
+  }
 }
+
+function takeSaveAs(guest: WebContents, item: DownloadItem) {
+  const pending = saveAs.get(guest)
+  if (!pending?.size) return
+  const first = item.getURLChain()[0] ?? item.getURL()
+  const suffix = first.slice(first.lastIndexOf('#'))
+  if (!pending.delete(suffix)) return
+  // A redirect with its own fragment replaces the original one.
+  const final = item.getURL()
+  return final.endsWith(suffix) ? final.slice(0, -suffix.length) : final
+}
+
 // A burst of attachments gets one permission prompt. If this Profile
 // asks where to save each file, present only one Save sheet at a time.
 const panels = new WeakMap<WindowContext, Promise<void>>()
@@ -185,12 +208,15 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       event.preventDefault()
       return
     }
+    const savedURL = request ? undefined : takeSaveAs(guest, item)
+    const explicit = savedURL !== undefined
     // A one-shot extension request has already shown a native Save panel.
     // Use the same private holding directory and publish checks as a site
     // waiting for permission, even for an instant or zero-byte response.
     const access = request
       ? Promise.resolve(true)
-      : multipleDownloadDecision(ctx, guest, profileId, item.getInitiatorOrigin(), askPermission)
+      : explicit ||
+        multipleDownloadDecision(ctx, guest, profileId, item.getInitiatorOrigin(), askPermission)
     if (access === false) {
       event.preventDefault()
       return
@@ -201,15 +227,9 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const filename = request ? basename(request.target.path) : item.getFilename()
     const nextDestination = () => availablePath(downloadsDirectory(ctx, profileId), filename)
     let destination = request?.target.path ?? nextDestination()
-    const pending = prompted.get(guest)
-    const explicit =
-      pending &&
-      pending.expires > Date.now() &&
-      item.getURLChain().some((s) => s.split('#')[0] === pending.url)
     const fromClick =
       explicit || (item.hasUserGesture() && Date.now() - (pointerDown.get(guest) ?? 0) < 30_000)
     pointerDown.delete(guest)
-    if (explicit) prompted.delete(guest)
     const ask =
       !!request ||
       explicit ||
@@ -237,7 +257,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       profileId,
       name: filename,
       path: ask || hold ? '' : destination,
-      source: item.getURL(),
+      source: savedURL ?? item.getURL(),
       mime: item.getMimeType(),
       ...(request && { requestedBy: request.requestedBy }),
       bytes: 0,

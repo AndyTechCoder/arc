@@ -24,7 +24,7 @@ async function run() {
       ),
     'browser',
   )
-  await until(
+  const guest = await until(
     () =>
       webContents
         .getAllWebContents()
@@ -33,6 +33,57 @@ async function run() {
   )
   win.focus()
   await until(() => win.isFocused(), 'browser focus')
+  const fixture = require(join(root, 'event_fixture.node'))
+  const formats =
+    process.env.ARC_TEST_SAVE_IMAGE === '1'
+      ? [await saveImage(win, guest, fixture)]
+      : await savePage(win, fixture)
+  await until(() => win.isFocused(), 'focus after Cancel')
+  const count = await win.webContents.executeJavaScript(
+    'window.arc.request("bootstrap",undefined).then(b=>b.downloads.length)',
+  )
+  console.log('ARC-SAVE ' + JSON.stringify({ formats, count }))
+  setImmediate(() => app.quit())
+}
+
+async function saveImage(win, guest, fixture) {
+  const point = await guest.executeJavaScript(`(async () => {
+    const photo = document.getElementById('picture')
+    await photo.decode()
+    photo.width = 120
+    photo.height = 120
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    const {x,y}=photo.getBoundingClientRect()
+    return {x:Math.round(x+50),y:Math.round(y+50)}
+  })()`)
+  const popup = Menu.prototype.popup
+  let selected, state
+  guest.session.once('will-download', (_event, item) => {
+    console.error('Download suggestion', item.getFilename())
+    item.once('done', (_event, result) => {
+      state = result
+    })
+  })
+  Menu.prototype.popup = function () {
+    Menu.prototype.popup = popup
+    const action = this.items.find((item) => item.label === 'Save Image As…')
+    if (!action?.enabled) return
+    selected = true
+    Reflect.apply(action.click, action, [{}, win, win.webContents])
+  }
+  guest.focus()
+  await until(() => guest.isFocused(), 'image focus')
+  for (const type of ['mouseDown', 'mouseUp'])
+    guest.sendInputEvent({ type, button: 'right', clickCount: 1, ...point })
+  await until(() => selected, 'Save Image As')
+  const result = await fixture.imageSheet()
+  if (!result) throw Error('Image Save panel unavailable')
+  await until(() => state, 'cancelled image download')
+  if (state !== 'cancelled') throw Error('Image download ended as ' + state)
+  return result
+}
+
+async function savePage(win, fixture) {
   const entry = await until(() => {
     const item = Menu.getApplicationMenu()?.getMenuItemById('save')
     return item?.enabled && item.visible && item
@@ -49,7 +100,6 @@ async function run() {
     return result
   }
   console.error('Opening File → Save Page As')
-  const fixture = require(join(root, 'event_fixture.node'))
   Reflect.apply(entry.click, entry, [{}, win, win.webContents])
   // Give AppKit its own turn to establish the connection to the system
   // file chooser before inspecting the accessory.
@@ -58,12 +108,7 @@ async function run() {
   console.error('Format check completed')
   if (!(result instanceof Promise) || (await result) !== null)
     throw Error('The native sheet did not report Cancel')
-  await until(() => win.isFocused(), 'focus after Cancel')
-  const count = await win.webContents.executeJavaScript(
-    'window.arc.request("bootstrap",undefined).then(b=>b.downloads.length)',
-  )
-  console.log('ARC-SAVE ' + JSON.stringify({ formats: formats.split('\n'), count }))
-  setImmediate(() => app.quit())
+  return formats.split('\n')
 }
 app
   .whenReady()
