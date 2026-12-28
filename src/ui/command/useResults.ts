@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { searchText } from '../../shared/searchTerms'
+import { searchProvider } from '../../shared/urls'
 import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
 import { useExtensions } from '../browser/Utility'
@@ -7,8 +9,8 @@ import { commandsById } from '../../shared/commands'
 import { extensionKeys } from '../../shared/extensionActions'
 import { switchWeights } from '../../shared/tabActivity'
 import { matches, TabScores } from '../../shared/ranking'
-import type { CommandMemory } from '../../shared/bridge'
-import type { HistoryEntry, SiteSearch } from '../../shared/types'
+import type { CommandMemory, CommandPages, SearchSuggestion } from '../../shared/bridge'
+import type { SiteSearch } from '../../shared/types'
 import {
   chatSite,
   currentSite,
@@ -20,10 +22,9 @@ import type { SiteVisit } from '../../shared/siteHistory'
 import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
-interface LocalMatches extends CommandMemory {
+interface LocalMatches extends CommandMemory, CommandPages {
   profileId: string
   query: string
-  history: HistoryEntry[]
 }
 // Fetch the scoped history once on entry. Typing and erasing a prefix
 // then update the field and the selected row on exactly the same render.
@@ -87,7 +88,7 @@ export function useResults(
     profileId: string
     query: string
     engine: string
-    items: string[]
+    items: SearchSuggestion[]
   }>()
   // A selected address is the starting value of the editor. Do not rank
   // it as a new query or send it to the suggestions provider.
@@ -122,6 +123,8 @@ export function useResults(
       !text,
   )
   const fixed = !site && !moving && !actions && !!fixedShortcut(profile.searches, query)
+  const searchTemplate = searchProvider(profile)?.template
+  const savedPages = state.options.mode === 'browser' || state.options.mode === 'blank'
   const unavailable = !!site && !currentSite(profile, site)
   const siteVisits = useSiteVisits(
     profile.id,
@@ -141,27 +144,45 @@ export function useResults(
     let generation = 0
     async function read() {
       const current = ++generation
-      const [memory, history] = await Promise.all([
+      const [memory, pages] = await Promise.all([
         request('commandMemory', { profileId, query }),
         actions
-          ? []
-          : request('history', { profileId, query, limit: query ? 30 : 15, ranked: Boolean(query) }),
+          ? { history: [] }
+          : query && savedPages
+            ? request('commandPages', { profileId, query })
+            : request('history', {
+                profileId,
+                query,
+                limit: query ? 30 : 15,
+                ranked: Boolean(query),
+              }).then((history) => ({ history })),
       ])
-      if (generation === current) cache({ profileId, query, history, ...memory })
+      if (generation === current) cache({ profileId, query, ...pages, ...memory })
     }
     void read()
-    const stop = window.arc.on('historyChanged', (changed) => {
+    function refresh(changed: string) {
       if (changed !== profileId) return
       cache(undefined)
       void read()
-    })
+    }
+    const stop = window.arc.on('historyChanged', refresh)
+    const stopBookmarks =
+      savedPages && query && !actions
+        ? window.arc.on('bookmarksChanged', ({ profileId }) => refresh(profileId))
+        : undefined
     return () => {
       generation++
       stop()
+      stopBookmarks?.()
     }
-  }, [query, profile.id, site, actions, moving, keyword])
+  }, [query, profile.id, site, actions, moving, keyword, savedPages, searchTemplate])
+  const canSuggest =
+    remoteEnabled && !fixed && !site && !moving && !actions && !keyword && suggestionText(query)
   useEffect(() => {
-    if (!remoteEnabled || fixed || site || moving || actions || !suggestionText(query)) return
+    if (!canSuggest) {
+      suggest(undefined)
+      return
+    }
     let stale = false
     const profileId = profile.id
     const timer = setTimeout(() => {
@@ -173,7 +194,17 @@ export function useResults(
       stale = true
       clearTimeout(timer)
     }
-  }, [query, profile.id, profile.engine, site, actions, moving, remoteEnabled, fixed])
+  }, [query, profile.id, profile.engine, canSuggest])
+  const suggestions = useMemo(() => {
+    if (!canSuggest || remote?.profileId !== profile.id || remote.engine !== profile.engine) return []
+    if (remote.query === query) return remote.items
+    // Extending a prefix need not empty the list during debounce. Only
+    // carry over matching search text. A web destination requires a new
+    // reply for exactly this input before it becomes selectable.
+    const prefix = searchText(query)
+    if (!prefix.startsWith(searchText(remote.query))) return []
+    return remote.items.filter((item) => typeof item === 'string' && searchText(item).startsWith(prefix))
+  }, [canSuggest, remote, profile.id, profile.engine, query])
   const results = useMemo(() => {
     if (keyword || unavailable) return []
     const currentProfile = local?.profileId === profile.id ? local : undefined
@@ -194,6 +225,8 @@ export function useResults(
       developer: bar.placement === 'developer',
       extensions: extensions.map((item) => ({ ...item, shortcut: keys.get(item.id) })),
       history: currentProfile?.query === query ? currentProfile.history : [],
+      bookmarks: currentProfile?.query === query ? currentProfile.bookmarks : undefined,
+      searches: currentProfile?.query === query ? currentProfile.searches : undefined,
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
         usage: currentProfile.usage,
@@ -208,14 +241,7 @@ export function useResults(
       fullscreen: state.fullscreen,
       promotionTarget: state.peek || state.little ? promotionSpace(state).id : undefined,
       littleProfile: state.options.profileId,
-      suggestions:
-        remoteEnabled &&
-        !fixed &&
-        remote?.profileId === profile.id &&
-        remote.engine === profile.engine &&
-        remote.query === query
-          ? remote.items
-          : [],
+      suggestions,
       site,
       siteVisits,
       actionsOnly: actions,
@@ -239,7 +265,7 @@ export function useResults(
     pasteChange,
     comparisons,
     local,
-    remote,
+    suggestions,
     extensions,
     keyword,
     profile.id,
@@ -273,13 +299,30 @@ export function useResults(
     actions,
     tab?.id,
     complete,
-    remoteEnabled,
-    fixed,
   ])
-  function forget(url: string) {
-    void request('forget', { profileId: profile.id, url })
+  function forget(url: string | string[]) {
+    const removed = new Set(Array.isArray(url) ? url : [url])
+    if (typeof url === 'string') void request('forget', { profileId: profile.id, url })
+    else
+      void request('forgetVisits', {
+        profileId: profile.id,
+        searchesOnly: true,
+        rows: url.map((address) => ({
+          url: address,
+          firstVisit: 0,
+          lastVisit: Number.MAX_SAFE_INTEGER,
+        })),
+      })
     if (local)
-      cache({ ...local, choice: undefined, history: local.history.filter((row) => row.url !== url) })
+      cache({
+        ...local,
+        choice: undefined,
+        history: local.history.filter((row) => !removed.has(row.url)),
+        searches: local.searches && {
+          ...local.searches,
+          visits: local.searches.visits.filter((row) => !row.urls.some((item) => removed.has(item))),
+        },
+      })
   }
   return { results, forget, remoteEnabled, extensions, fixed, unavailable }
 }

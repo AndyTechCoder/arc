@@ -419,13 +419,18 @@ test('Shortcuts shows the desktop accent and blinks twice before winking on its 
 }, info) => {
   const p = await open(d)
   const win = await d.app.browserWindow(p)
-  await win.evaluate((w) =>
-    w.webContents.send('arc:notice:appearance', {
-      dark: true,
-      systemDark: true,
-      accent: '#ff454d',
-    }),
-  )
+  const desktop = (major: number) =>
+    win.evaluate(
+      (w, macOSMajor) =>
+        w.webContents.send('arc:notice:appearance', {
+          dark: true,
+          systemDark: true,
+          accent: '#ff454d',
+          macOSMajor,
+        }),
+      major,
+    )
+  await desktop(27)
   const general = p.getByRole('tab', { name: 'General' })
   const shortcuts = p.getByRole('tab', { name: 'Shortcuts' })
   const face = p.locator('.shortcut-smile')
@@ -459,30 +464,47 @@ test('Shortcuts shows the desktop accent and blinks twice before winking on its 
   const chip = (await shortcuts.boundingBox())!
   expect(chip).toMatchObject({ y: 32, width: 63, height: 48 })
   // Average each one-point strip, including both physical rows at 2x.
-  const [above, top, belowTop, middle, aboveBottom, bottom] = await d.app.evaluate(
-    ({ nativeImage }, { shot, chip }) => {
-      const image = nativeImage.createFromPath(shot)
-      const scale = image.getSize().width / 684
-      return [-3, 0, 2, 25, 45, 47].map((y) => {
-        const strip = image
-          .crop({
-            x: Math.round((chip.x + 17) * scale),
-            y: (chip.y + y) * scale,
-            width: 29 * scale,
-            height: scale,
-          })
-          .toBitmap()
-        let sum = 0
-        for (let i = 1; i < strip.length; i += 4) sum += strip[i]
-        return Math.round((sum * 4) / strip.length)
-      })
-    },
-    { shot, chip },
-  )
+  const levels = (shot: string) =>
+    d.app.evaluate(
+      ({ nativeImage }, { shot, chip }) => {
+        const image = nativeImage.createFromPath(shot)
+        const scale = image.getSize().width / 684
+        return [-3, 0, 2, 25, 45, 47].map((y) => {
+          const strip = image
+            .crop({
+              x: Math.round((chip.x + 17) * scale),
+              y: (chip.y + y) * scale,
+              width: 29 * scale,
+              height: scale,
+            })
+            .toBitmap()
+          let sum = 0
+          for (let i = 1; i < strip.length; i += 4) sum += strip[i]
+          return Math.round((sum * 4) / strip.length)
+        })
+      },
+      { shot, chip },
+    )
+  const [above, top, belowTop, middle, aboveBottom, bottom] = await levels(shot)
   expect(Math.abs(above - 33)).toBeLessThanOrEqual(4)
   expect(Math.abs(middle - 58)).toBeLessThanOrEqual(4)
   for (const edge of [top, bottom]) expect(Math.abs(edge - 101)).toBeLessThanOrEqual(6)
   for (const inside of [belowTop, aboveBottom]) expect(Math.abs(inside - 63)).toBeLessThanOrEqual(4)
+  // An older Mac uses the page background up to the title and a thin outline.
+  await desktop(26)
+  await expect(shortcuts).toHaveCSS('border-radius', '7px', { timeout: 2600 })
+  await expect(shortcuts).toHaveCSS('color', 'rgb(255, 69, 77)')
+  expect(await shortcuts.boundingBox()).toEqual(chip)
+  const flat = info.outputPath('shortcuts-outline.png')
+  await p.screenshot({ path: flat })
+  const [bar, start, insideTop, fill, insideBottom, end] = await levels(flat)
+  expect(Math.abs(bar - 27)).toBeLessThanOrEqual(3)
+  expect(Math.abs(fill - 34)).toBeLessThanOrEqual(4)
+  for (const inside of [insideTop, insideBottom]) expect(Math.abs(inside - fill)).toBeLessThanOrEqual(2)
+  for (const edge of [start, end]) {
+    expect(edge).toBeGreaterThan(fill + 10)
+    expect(edge).toBeLessThan(85)
+  }
   await general.click()
   await p.emulateMedia({ reducedMotion: 'no-preference' })
   for (let i = 0; i < 2; i++) {

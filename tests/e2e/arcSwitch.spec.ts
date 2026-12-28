@@ -1560,6 +1560,130 @@ test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Sp
   expect(data.items[trails.pinned[0]]).toMatchObject({ kind: 'folder', name: 'Favorites' })
   expect(data.archive.some((r) => r.from.spaceId === trails.id)).toBe(true)
 })
+test('Switch keeps an enabled extension with limited site access off until a separate review', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const pair = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const id = publisherID(pair.publicKey.export({ type: 'spki', format: 'der' }))
+  const manifest = {
+    manifest_version: 3,
+    name: 'Site reader',
+    version: '2.0',
+    permissions: ['storage'],
+    content_scripts: [{ matches: ['https://*.example.com/*'], js: ['read.js'] }],
+    background: { service_worker: 'worker.js' },
+  }
+  const bytes = signedExtension(
+    zipSync({
+      'manifest.json': strToU8(JSON.stringify(manifest)),
+      'worker.js': reportWorker,
+      'read.js': strToU8("document.body.dataset.loaded='yes'"),
+    }),
+    pair.privateKey,
+  )
+  const folder = join(root, 'User Data', 'Profile 2')
+  await writeFile(
+    join(folder, 'Secure Preferences'),
+    JSON.stringify({
+      extensions: {
+        settings: {
+          [id]: {
+            location: 1,
+            from_webstore: true,
+            state: 1,
+            withholding_permissions: true,
+            runtime_granted_permissions: { explicit_host: ['https://private.example.com/*'] },
+            manifest: { ...manifest, version: '1.0' },
+          },
+        },
+      },
+    }),
+  )
+  type Runtime = typeof globalThis & { accessDialogs: string[]; loadedExtensions: string[] }
+  const observe = () =>
+    d.app.evaluate(({ dialog, app }, body) => {
+      const state = globalThis as Runtime
+      state.accessDialogs = []
+      state.loadedExtensions = []
+      const listen = (ses: Electron.Session) =>
+        ses.extensions.on('extension-loaded', (_, ext) => state.loadedExtensions.push(ext.id))
+      app.on('session-created', listen)
+      const original = globalThis.fetch
+      globalThis.fetch = async (input, init) =>
+        new URL(String(input)).hostname === 'clients2.google.com'
+          ? new Response(Buffer.from(body, 'base64'))
+          : original(input, init)
+      dialog.showMessageBox = async (...args: unknown[]) => {
+        const o = args.at(-1) as Electron.MessageBoxOptions
+        state.accessDialogs.push([o.message, o.detail, o.buttons?.join(' ')].join(' '))
+        // Accept adding a disabled copy, cancel the first enable, then approve.
+        return {
+          response: o.buttons?.includes('Add and Keep Off') || state.accessDialogs.length > 1 ? 1 : 0,
+          checkboxChecked: false,
+        }
+      }
+    }, bytes.toString('base64'))
+  const prompts = () => d.app.evaluate(() => (globalThis as Runtime).accessDialogs)
+  await observe()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
+  await report.locator('summary').filter({ hasText: 'Extensions (1)' }).click()
+  await expect(report).toContainText('Limited site access in Arc')
+  await expect(report).not.toContainText('Was disabled')
+  await expect(report).not.toContainText('private.example.com')
+  const profileId = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!.id
+  await button(d, 'Review…').click()
+  await expect(report.getByLabel('Installed and off')).toBeVisible()
+  expect((await prompts())[0]).toContain('Add and Keep Off')
+  expect((await prompts())[0]).toContain('https://*.example.com/*')
+  expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
+  await button(d, 'Done').click()
+  await d.restart()
+  await observe()
+  await focusNativeWindow(d, d.page)
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'), { readOnly: true })
+  try {
+    const row = db
+      .prepare('SELECT value FROM prefs WHERE key=?')
+      .get('extension-site-limits-' + profileId)
+    expect(row?.value).toBe(JSON.stringify([id]))
+  } finally {
+    db.close()
+  }
+  const workers = await watchWorkers(d, profileId)
+  const manage = (op: 'enable' | 'list') =>
+    d.page.evaluate((args) => window.arc.request('extensions', args), {
+      op,
+      profileId,
+      id,
+      manager: true,
+    })
+  const disabled = { id, disabled: true, limitedSites: true, hosts: ['https://*.example.com/*'] }
+  expect(await manage('list')).toMatchObject([disabled])
+  expect(await manage('enable')).toMatchObject([disabled])
+  expect(await workers()).toEqual([])
+  const [detail] = await prompts()
+  expect(detail).toContain('Studio')
+  expect(detail).toContain('https://*.example.com/*')
+  expect(detail).not.toContain('private.example.com')
+  expect(detail).toContain('Keep Off')
+  expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
+  const [on] = await manage('enable')
+  expect(on.id).toBe(id)
+  expect(on.disabled).toBeFalsy()
+  expect(on.limitedSites).toBeUndefined()
+  await expect.poll(workers).toEqual([id + ' install'])
+  expect(await prompts()).toHaveLength(2)
+})
+
 test('Review in order stops at Cancel and installs a previously disabled extension without starting it', async ({
   desktop: d,
 }, info) => {
@@ -2505,6 +2629,22 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     const source = join(d.profile, 'Bookmarks with icons')
     writeArcFolder(source)
     const { saved } = addWebsiteIcons(source)
+    const choices = join(source, 'StorableCommandBarAdditionalRanking.json')
+    const sourceChoices = JSON.parse(await readFile(choices, 'utf8'))
+    sourceChoices.dataByProfile[1].queriesToSelectedArchetype['field no'] = {
+      selectedAt: Math.floor(Date.now() / 1000) - 978307201,
+      archetype: {
+        type: 'chromiumArchetype',
+        associatedValues: {
+          associatedValue0: {
+            type: 'chromiumBookmark',
+            associatedValues: { url, title: 'Original title' },
+          },
+        },
+      },
+    }
+    const originalChoices = JSON.stringify(sourceChoices)
+    await writeFile(choices, originalChoices)
     const bookmarks = join(source, 'User Data', 'Default', 'Bookmarks')
     const original = (await readFile(bookmarks, 'utf8')).replace('https://notes.example/reading', url)
     await writeFile(bookmarks, original)
@@ -2531,6 +2671,17 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     await button(d, 'Done').click()
     await expect(dialog).toHaveCount(0)
     await d.restart()
+    await d.page.keyboard.press(mod + '+t')
+    const field = d.page.locator('.command input')
+    await field.fill('field no')
+    const result = d.page.locator('.result').filter({ hasText: 'Field notes' })
+    await expect(d.page.locator('.result.selected')).toContainText('Field notes')
+    await expect(result).toHaveCount(1)
+    await expect(result).toContainText('Bookmark')
+    await expect(result.locator('img')).toHaveAttribute('src', saved)
+    expect(hits).toEqual([])
+    await field.press('Escape')
+    await expect(field).toHaveCount(0)
     await d.open('arc://bookmarks')
     const row = d.page.getByRole('option', { name: 'Field notes' })
     const icon = row.locator('img')
@@ -2543,6 +2694,7 @@ test('Switch restores bookmark icons offline after declining History and a pinne
     await expect(icon).toHaveAttribute('src', saved)
     expect(hits).toEqual([])
     expect(await readFile(bookmarks, 'utf8')).toBe(original)
+    expect(await readFile(choices, 'utf8')).toBe(originalChoices)
   } finally {
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
@@ -4427,4 +4579,61 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   await d.page.keyboard.press(mod + '+Shift+u')
   await expect.poll(hidden).toBe(!initial)
   expect(await readFile(file, 'utf8')).toBe(source)
+})
+
+test('Switch recalls submitted Google searches in their original Profile and keeps the source on deletion', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data/Default/History')
+  const history = new DatabaseSync(file)
+  const url =
+    'https://www.google.com/search?q=lyre+birds&oq=lyreb&gs_lcrp=AB-cd_123%3D&sourceid=chrome&ie=UTF-8'
+  try {
+    history.prepare('INSERT INTO urls VALUES(11,?,?,0)').run(url, 'Search results')
+    const visit = history.prepare('INSERT INTO visits(url,visit_time,transition) VALUES (11,?,?)')
+    visit.run(chromiumTime(base + 10), 0)
+    visit.run(chromiumTime(base + 20), 0x30000005)
+  } finally {
+    history.close()
+  }
+  const original = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(modal(d)).toHaveCount(0)
+  await d.restart()
+  const p = d.page
+  const visit = async (space: string) => {
+    const current = p.locator('.space-name').first()
+    if ((await current.textContent()) !== space)
+      await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(current).toHaveText(space)
+    await p.keyboard.press(mod + '+t')
+    await p.locator('.command input').fill('lyre')
+  }
+  const recalled = p.locator('.command .result').filter({ hasText: 'lyre birds' })
+  await visit('Client work')
+  await expect(p.locator('.command .result').first()).toHaveAccessibleDescription('Search DuckDuckGo')
+  await expect(recalled).toHaveCount(0)
+  await p.keyboard.press('Escape')
+  await visit('Fieldwork')
+  await expect(recalled).toHaveAccessibleDescription('Search Google')
+  await expect(recalled.locator('.history-clock')).toBeVisible()
+  await expect(recalled).not.toContainText('gs_lcrp')
+  const profileId = (await d.snapshot()).profiles[0].id
+  const visits = () =>
+    p.evaluate((profileId) => window.arc.request('history', { profileId, query: 'lyre' }), profileId)
+  expect(await visits()).toMatchObject([{ url, visits: 2 }])
+  await recalled.hover()
+  await recalled.getByRole('button', { name: 'Delete Suggestion' }).click()
+  await expect(recalled).toHaveCount(0)
+  await expect.poll(visits).toMatchObject([{ url, visits: 1 }])
+  expect(await readFile(file)).toEqual(original)
 })

@@ -117,6 +117,7 @@ export interface Bootstrap extends Snapshot {
   dark: boolean
   systemDark: boolean
   legacyScrollers?: boolean
+  macOSMajor?: number
   accent?: string
   recovered: boolean
   downloads: Download[]
@@ -179,6 +180,7 @@ export interface StoreUpdateStatus {
 }
 export interface ExtensionInfo {
   pendingInstall?: boolean
+  limitedSites?: boolean
   searchOverride?: { name: string; template: string }
   nativeMessaging?: boolean
   keyword?: string
@@ -339,6 +341,7 @@ export type SheetRequest =
   | {
       id: string
       kind: 'install'
+      limitedSites?: boolean
       name: string
       icon?: string
       access: string[]
@@ -374,6 +377,14 @@ export interface TabChange {
   muted?: boolean
   move?: import('./extensionMove').ExtensionMove
   group?: import('./extensionGroups').GroupEdit
+}
+
+export type SearchSuggestion = string | { url: string; title?: string }
+export type CommandBookmark = Bookmark & { id: string }
+export interface CommandPages {
+  history: HistoryEntry[]
+  bookmarks?: CommandBookmark[]
+  searches?: { template: string; visits: { term: string; urls: string[] }[] }
 }
 
 export interface CommandMemory {
@@ -472,12 +483,13 @@ export interface Requests {
     { profileId: ID; op: import('./readingList').ReadingOperation },
     import('./readingList').ReadingReply,
   ]
+  commandPages: [{ profileId: ID; query: string }, CommandPages]
   bookmarks: [
     { profileId: ID; op: import('./bookmarks').BookmarkOperation },
     import('./bookmarks').BookmarkReply,
   ]
   visits: [import('./visits').HistoryPageQuery, import('./visits').HistoryPageResults]
-  forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[] }, void]
+  forgetVisits: [{ profileId: ID; rows: import('./visits').VisitRange[]; searchesOnly?: boolean }, void]
   history: [
     { profileId: ID; query?: string; limit?: number; offset?: number; ranked?: boolean },
     HistoryEntry[],
@@ -561,7 +573,7 @@ export interface Requests {
     },
     boolean | undefined,
   ]
-  suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, string[]]
+  suggestion: [{ profileId: ID; query: string; engine: SearchEngine }, SearchSuggestion[]]
   downloadPage: [import('./downloads').DownloadQuery, import('./downloads').DownloadPage]
   downloadMenu: [ID, void]
   reconnectDownloads: [import('./arcSwitch').DownloadChoice, import('./arcSwitch').DownloadResult]
@@ -795,7 +807,7 @@ export interface Events {
   removeDownload: string | string[]
   fullscreen: boolean
   maxDisabledByPolicy: boolean
-  appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers'>
+  appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers' | 'macOSMajor'>
   toast: string
   historyTravel: number | null
   scrollPhase: 'begin' | 'end' | 'cancel' | 'momentum' | 'stop'

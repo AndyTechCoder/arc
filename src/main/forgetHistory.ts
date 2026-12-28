@@ -5,7 +5,10 @@ import { clearPreviews } from './previews'
 import { broadcast, type WindowContext } from './windows'
 
 type Deletion =
-  { url: string } | { rows: VisitRange[] } | { start: number; end: number } | { since?: number }
+  | { url: string }
+  | { rows: VisitRange[]; searchesOnly?: boolean }
+  | { start: number; end: number }
+  | { since?: number }
 
 // Use the same removal path for History, Settings, the Command Bar and
 // user-approved extension requests. A pending import or live navigation
@@ -16,7 +19,8 @@ export function forgetHistory(ctx: WindowContext, profile: string, request: Dele
   if ('url' in request) {
     urls = new Set([request.url])
     ctx.library.removeHistory(profile, request.url)
-  } else if ('rows' in request) urls = ctx.library.visits.forget(profile, request.rows)
+  } else if ('rows' in request)
+    urls = ctx.library.visits.forget(profile, request.rows, request.searchesOnly)
   else if ('start' in request) urls = ctx.library.visits.forgetRange(profile, request.start, request.end)
   else ctx.library.removeHistory(profile, undefined, request.since)
   if (urls && !urls.size) return

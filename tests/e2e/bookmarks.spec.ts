@@ -311,3 +311,98 @@ test('Bookmark searches share an address, preserve the current folder and clear 
   ).toHaveAttribute('aria-selected', 'true')
   await expect(d.page.locator('.web-bookmarks').getByRole('option')).toHaveCount(0)
 })
+
+test('the Command Bar opens an unvisited bookmark, responds to edits and keeps history separate', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profileId = await seed(d, 1)
+  await d.restart()
+  const p = d.page
+  const snapshot = () =>
+    p.evaluate(
+      async (profileId) =>
+        (await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })).snapshot!,
+      profileId,
+    )
+  const before = await snapshot()
+  const entry = before.root.children![0].children![0]
+  const history = () =>
+    p.evaluate((profileId) => window.arc.request('history', { profileId, query: 'fixture' }), profileId)
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const bookmark = p.locator('.result').filter({ hasText: 'Saved page 1' })
+  await expect(bookmark).toHaveCount(0)
+  await field.fill('sav')
+  await expect(bookmark).toHaveCount(1)
+  await expect(bookmark).toContainText('Bookmark')
+  await expect(bookmark.locator('button')).toHaveCount(0)
+  await expect(field).toBeFocused()
+  expect(await history()).toEqual([])
+  await p.evaluate(
+    ({ profileId, id, revision }) =>
+      window.arc.request('bookmarks', {
+        profileId,
+        op: {
+          kind: 'edit',
+          revision,
+          edits: [{ kind: 'update', id, changes: { title: 'Mariposa sketches' } }],
+        },
+      }),
+    { profileId, id: entry.id, revision: before.revision },
+  )
+  await expect(bookmark).toHaveCount(0)
+  await field.fill('mariposa fixture')
+  const updated = p.locator('.result').filter({ hasText: 'Mariposa sketches' })
+  await expect(updated).toHaveCount(1)
+  await d.snap(info.outputPath('bookmark-match.png'))
+  await updated.click()
+  await expect.poll(() => d.guest('location.href')).toBe(d.url + 'fixture/0')
+  await expect
+    .poll(async () => (await snapshot()).root.children![0].children![0].dateLastUsed ?? 0)
+    .toBeGreaterThan(0)
+  await expect.poll(async () => (await history()).map((item) => item.url)).toEqual([d.url + 'fixture/0'])
+  await p.keyboard.press(mod + '+t')
+  await field.fill('mariposa')
+  await expect(updated).toHaveCount(1)
+  await field.press('Enter')
+  await expect(field).toHaveCount(0)
+})
+
+test('bookmark searches stay scoped and keep only the latest field when the reader is busy', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = await seed(d, 800)
+  await d.restart()
+  const p = d.page
+  const replies = await p.evaluate(async (profileId) => {
+    const pages = (query: string, id = profileId) =>
+      window.arc.request('commandPages', { profileId: id, query })
+    const hidden = await pages('saved', 'unavailable')
+    const all = await pages('saved')
+    const last = (await Promise.all(['saved', 'saved page', 'saved page 704'].map((q) => pages(q)))).at(
+      -1,
+    )
+    return { hidden, count: all.bookmarks?.length, last }
+  }, profileId)
+  expect(replies.hidden).toEqual({ history: [] })
+  expect(replies.count).toBe(50)
+  expect(replies.last?.history).toEqual([])
+  // The titles start at 1 but the URL paths start at 0. Match the title
+  // first and preserve the second result whose path ends in /fixture/704.
+  expect(replies.last?.bookmarks?.map((item) => item.title)).toEqual([
+    'Saved page 704',
+    'Saved page 705',
+  ])
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  await field.fill('saved')
+  await field.fill('saved page 705')
+  const rows = p.locator('.result').filter({ hasText: 'Saved page ' }).filter({ hasText: 'Bookmark' })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Saved page 705')
+  await expect(rows.last()).toContainText('Saved page 706')
+  await field.fill('')
+  await expect(rows).toHaveCount(0)
+})

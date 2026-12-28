@@ -153,6 +153,10 @@ export class SwitchTransaction {
       // clearProfile removes them on rollback or Profile deletion.
       const muted = profile.extensions.filter((item) => item.notificationsOff).map((item) => item.id)
       if (muted.length) library.put('extension-notifications-' + profile.id, muted)
+      // A receipt also links directly to the store. Retain the warning for
+      // that path independently of which receipt is open.
+      const limited = profile.extensions.filter((item) => item.limitedSites).map((item) => item.id)
+      if (limited.length) library.put('extension-site-limits-' + profile.id, limited)
       const actions = profile.extensions.filter((item) => item.openPanel)
       if (actions.length)
         library.put(

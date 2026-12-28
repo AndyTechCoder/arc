@@ -1,7 +1,8 @@
+import { searchProvider } from '../shared/urls'
 import { dialog } from 'electron'
 import { open } from 'node:fs/promises'
 import type { BookmarkReply, BookmarkSnapshot } from '../shared/bookmarks'
-import type { Requests } from '../shared/bridge'
+import type { CommandPages, Requests } from '../shared/bridge'
 import { exportBookmarkTree, parseImport } from '../shared/transfer'
 import { saveFile } from './files'
 import type { BookmarkModel } from './bookmarks'
@@ -13,15 +14,18 @@ const undo = new WeakMap<
   { owner: number; snapshot: BookmarkSnapshot; icons?: Map<string, string> }
 >()
 
-function active(ctx: WindowContext, profileId: string) {
+function available(ctx: WindowContext, profileId: string) {
   const owner = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)
-  if (
-    ctx.window.isDestroyed() ||
-    !['browser', 'blank'].includes(ctx.options.mode) ||
-    owner?.profileId !== profileId ||
-    !ctx.shared.data.profiles.some((p) => p.id === profileId)
+  return (
+    !ctx.window.isDestroyed() &&
+    ['browser', 'blank'].includes(ctx.options.mode) &&
+    owner?.profileId === profileId &&
+    ctx.shared.data.profiles.some((p) => p.id === profileId)
   )
-    throw Error('Return to this Profile to manage its bookmarks.')
+}
+
+function active(ctx: WindowContext, profileId: string) {
+  if (!available(ctx, profileId)) throw Error('Return to this Profile to manage its bookmarks.')
   const model = ctx.library.bookmarks.forProfile(profileId)
   if (!watched.has(model)) {
     watched.add(model)
@@ -32,6 +36,22 @@ function active(ctx: WindowContext, profileId: string) {
     })
   }
   return model
+}
+
+export async function commandPages(
+  ctx: WindowContext,
+  { profileId, query }: Requests['commandPages'][0],
+): Promise<CommandPages> {
+  if (typeof query !== 'string' || !query.trim() || !available(ctx, profileId)) return { history: [] }
+  active(ctx, profileId)
+  const template = () => {
+    const profile = ctx.shared.data.profiles.find((p) => p.id === profileId)
+    return profile && searchProvider(profile)?.template
+  }
+  const pages = await ctx.library.commandPages(ctx.window.id, profileId, query, template())
+  if (!available(ctx, profileId)) return { history: [] }
+  if (pages.searches && pages.searches.template !== template()) delete pages.searches
+  return pages
 }
 
 async function choose(ctx: WindowContext) {
@@ -85,6 +105,7 @@ export async function manageBookmarks(
   }
   if (op.kind === 'used') {
     model.used(op.id, op.url)
+    ctx.library.bookmarkUsed(profileId, op.id)
     return {}
   }
   if (op.kind === 'export') {

@@ -1,4 +1,8 @@
-import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
+import {
+  limitedSitesNotice,
+  nativeMessagingNotice,
+  permissionLabel,
+} from '../../shared/extensionCompatibility'
 import { askApplication } from '../browserQuestions'
 import { join, dirname } from 'node:path'
 import { renameSync } from 'node:fs'
@@ -88,12 +92,19 @@ export async function reviewExtension(
         ([key, value]) => (key === id || key.startsWith(id + ':')) && validExtensionStroke(value, true),
       )
       .map(([, value]) => shortcutText(value, true))
+    // Electron cannot install a store package with Chromium’s user-selected
+    // site restrictions. Stage it without running any code, even if it
+    // was enabled in Arc. Manage Extensions reviews the difference again.
+    const keepOff = !item.enabled || item.limitedSites
     const detail = [
       'Profile: ' + label(dest.name) + ' · ' + label(dest.directory),
       'Chrome Web Store · ' + id + ' · ' + next.manifest.version,
       ...(item.enabled
         ? []
         : ['This extension was off in Arc. It will stay off until you enable it in Manage Extensions.']),
+      ...(item.limitedSites
+        ? [limitedSitesNotice, 'This copy will stay off until you review it in Manage Extensions.']
+        : []),
       ...(accessInfo.nativeMessaging ? [nativeMessagingNotice] : []),
       ...(searchOverride(next.manifest)
         ? ['This extension offers a search engine. Installing it keeps your current search engine.']
@@ -113,7 +124,7 @@ export async function reviewExtension(
       type: 'question',
       message: 'Add “' + title + '” to Arc Rebuilt?',
       detail,
-      buttons: ['Cancel', item.enabled ? 'Add Extension' : 'Add and Keep Off'],
+      buttons: ['Cancel', keepOff ? 'Add and Keep Off' : 'Add Extension'],
       cancelId: 0,
       defaultId: 0,
     })
@@ -135,7 +146,7 @@ export async function reviewExtension(
         await writeFile(out, bytes, { flag: 'wx', mode: 0o600 })
       }
       if ((await exists(directory)) || !live() || api.getExtension(id) || inactive()) return cancelled
-      if (!item.enabled) {
+      if (keepOff) {
         // Persist the disabled entry before making a package discoverable.
         // Never start the extension, even briefly, to read its metadata.
         // No event can interleave the state change and atomic rename.
@@ -149,6 +160,7 @@ export async function reviewExtension(
           ...accessInfo,
           disabled: true,
           pendingInstall: true,
+          ...(item.limitedSites && { limitedSites: true }),
         }
         ctx.library.put(key, [...disabled, disabledEntry(off, next.manifest)])
         try {

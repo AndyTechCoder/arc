@@ -66,17 +66,26 @@ function profileName(key: unknown) {
 // Never translate a stored action, search string, file path or tab identity.
 function address(raw: unknown) {
   const archetype = object(object(raw).archetype)
-  const item = object(object(archetype.associatedValues).associatedValue0)
-  if (archetype.type === 'chromiumArchetype') {
-    if (
-      typeof item.type !== 'string' ||
-      !['chromiumHistory', 'chromiumNavigateWhatYouTyped', 'chromiumNavigateSuggestion'].includes(
-        item.type,
+  const values = object(archetype.associatedValues)
+  const item = object(values.associatedValue0)
+  let url: unknown
+  if (archetype.type === 'navigateWhatYouTyped') {
+    // The top-level navigation case labels its associated value "url".
+    // Search, Instant Links and assistant cases have distinct payloads.
+    url = values.url
+  } else {
+    if (archetype.type === 'chromiumArchetype') {
+      if (
+        item.type !== 'chromiumHistory' &&
+        item.type !== 'chromiumNavigateWhatYouTyped' &&
+        item.type !== 'chromiumNavigateSuggestion' &&
+        item.type !== 'chromiumBookmark'
       )
-    )
-      return
-  } else if (archetype.type !== 'topDomain' && archetype.type !== 'tab') return
-  const url = item.url || object(item.associatedValues).url || item.originalURL
+        return
+    } else if (archetype.type !== 'topDomain' && archetype.type !== 'tab') return
+    url = item.url || object(item.associatedValues).url
+    if (!url && item.type !== 'chromiumBookmark') url = item.originalURL
+  }
   if (typeof url !== 'string' || /[\\\s\x00-\x1f]/.test(url) || url.length > 2048) return
   const href = webURL(url)?.href
   return href && href.length <= 2048 ? href : undefined

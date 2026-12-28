@@ -84,6 +84,7 @@ export class BookmarkStore {
       'CREATE TABLE IF NOT EXISTS bookmarkState(profile TEXT PRIMARY KEY,sequence INTEGER NOT NULL,revision INTEGER NOT NULL);' +
         'CREATE TABLE IF NOT EXISTS bookmarks(profile TEXT NOT NULL,id INTEGER NOT NULL,parent INTEGER,slot INTEGER,title TEXT NOT NULL,url TEXT,added INTEGER,modified INTEGER,used INTEGER,PRIMARY KEY(profile,id)) WITHOUT ROWID;' +
         'CREATE INDEX IF NOT EXISTS bookmarkOrder ON bookmarks(profile,parent,slot);' +
+        'CREATE INDEX IF NOT EXISTS bookmarkRecent ON bookmarks(profile, used DESC,added DESC,id DESC) WHERE url IS NOT NULL;' +
         'CREATE INDEX IF NOT EXISTS bookmarkAddress ON bookmarks(profile,url) WHERE url IS NOT NULL;' +
         'CREATE TABLE IF NOT EXISTS bookmarkImages(profile TEXT NOT NULL,url TEXT NOT NULL,image TEXT NOT NULL,PRIMARY KEY(profile,url)) WITHOUT ROWID;',
     )

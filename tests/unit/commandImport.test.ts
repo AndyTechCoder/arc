@@ -51,6 +51,37 @@ test('Arc Command Bar choices accept both dictionary layouts without crossing Pr
   assert.ok(!JSON.stringify(pairs).toLowerCase().includes('city'))
 })
 
+test('web bookmarks and directly typed destinations preserve just a matching address choice', () => {
+  const directly = (url: string, type = 'navigateWhatYouTyped') => ({
+    selectedAt: 800,
+    archetype: { type, associatedValues: { url } },
+  })
+  const a = 'https://letters.test/handwritten'
+  const b = 'https://collection.test/42'
+  const choices = {
+    'LETTER prefix': directly(a),
+    'Bookmark prefix': sample({
+      type: 'chromiumBookmark',
+      associatedValues: { title: 'Private label', url: b },
+    }),
+    search: directly(a, 'searchWhatYouTyped'),
+    mistyped: sample({ url: a }, 850, 'navigateWhatYouTyped'),
+    calculator: sample({ type: 'chromiumSearchCalculatorAnswer', url: b }),
+    alias: sample({ type: 'chromiumSearchOtherEngine', url: b }),
+    missing: sample({ type: 'chromiumBookmark', originalURL: b }),
+    local: directly('arc://password-manager/passwords'),
+    malformed: directly('https://one.test two'),
+    protected: directly('https://user:pass@untrusted.test/'),
+  }
+  const plan = source({ Default: { queriesToSelectedArchetype: choices } })
+  assert.equal(plan.skipped, 8)
+  assert.deepEqual(plan.sources[0].choices, [
+    { hash: queryHash('bookmark prefix'), url: b, touched: Date.UTC(2001, 0, 1, 0, 15) },
+    { hash: queryHash('letter prefix'), url: a, touched: Date.UTC(2001, 0, 1, 0, 13, 20) },
+  ])
+  assert.doesNotMatch(JSON.stringify(plan), /prefix|private label|password-manager|untrusted/i)
+})
+
 test('exclude search suggestions, actions, files, malformed picks and non-web addresses', () => {
   const url = 'https://safe.test/'
   const rejected = [

@@ -8,6 +8,9 @@ import { exportBookmarkTree, parseImport } from '../../src/shared/transfer'
 import { asAddress } from '../../src/shared/urls'
 import { bookmarkURL, bookmarkView } from '../../src/shared/webUI'
 import { distinctBookmarks, indexBookmarks, shownBookmarks } from '../../src/shared/bookmarkTree'
+import { DatabaseSync } from 'node:sqlite'
+import { BookmarkStore } from '../../src/main/bookmarks'
+import { BookmarkIndex, matchingBookmarks } from '../../src/main/commandBookmarks'
 import { LibraryDB } from '../../src/main/storage'
 
 function shelf(t: TestContext) {
@@ -503,4 +506,107 @@ test('in-memory move notifications replay an arbitrary selection from multiple o
     )
     book.restore(before, book.revision)
   }
+})
+
+test('bookmark suggestions match words across title, host and path without creating visits or sharing Profiles', async (t) => {
+  const { db, book, create, second } = shelf(t)
+  const folder = create('Saved', '1')
+  const url = 'https://xn--bcher-kva.example/Reading/Folder'
+  const first = create('My saved café', folder.id, url)
+  create('Unsaved', '1', 'https://ignored.test/')
+  create('No', '1', 'https://ab.test/')
+  create('한글문서', '1', 'https://hangul.test/')
+  second.edit({ kind: 'create', entry: { title: 'Saved from Work', url: 'https://work.test/' } })
+  const results = async (query: string) =>
+    (await db.commandPages(1, 'a', query)).bookmarks!.map((item) => item.id)
+  for (const query of [
+    'sav',
+    'bu\u0308ch',
+    'cafe\u0301',
+    'saved Read',
+    'foL CAFÉ',
+    'xn--bch',
+    'HTTPS://xn--bcher-kva.example/Reading',
+  ]) {
+    assert.deepEqual(await results(query), [first.id], query)
+  }
+  for (const query of ['', '  ', 'sa', 'saved from', 'ave', '%', 'a'.repeat(257)])
+    assert.deepEqual(await results(query), [], query)
+  assert.equal((await results('ab')).length, 1)
+  assert.equal((await results('한글')).length, 1)
+  assert.equal((await db.commandPages(2, 'b', 'sav')).bookmarks![0].url, 'https://work.test/')
+  assert.deepEqual(db.history('a'), [])
+  assert.deepEqual(await db.queryTopSites('a'), [])
+  assert.equal(book.read('get', first.id)[0].dateLastUsed, undefined)
+  db.visit('a', { title: 'Original website', url })
+  assert.deepEqual(await db.search(1, { profileId: 'a', query: 'sav', ranked: true }), [])
+  assert.equal((await db.commandPages(1, 'a', 'Read')).history[0].title, 'Original website')
+  assert.equal((await db.commandPages(1, 'a', 'Read')).bookmarks![0].title, 'My saved café')
+  book.edit({ kind: 'remove', id: first.id })
+  assert.deepEqual(await results('sav'), [])
+  assert.deepEqual(
+    db.history('a').map((h) => h.url),
+    [url],
+  )
+})
+
+test('the most relevant 50 distinct bookmarks survive duplicate imports, with exact and recently used titles first', async (t) => {
+  const { db, book, create } = shelf(t)
+  const exact = create('Orbit', '1', 'https://first.test/')
+  const used = create('Orbit notes', '1', 'https://second.test/')
+  for (let i = 0; i < 100; i++) create('Orbit of gas planets', '2', 'https://example.test/' + i)
+  for (let i = 0; i < 55; i++) create('Orbit notes', '2', 'https://second.test/')
+  book.used(used.id, used.url!)
+  const rows = (await db.commandPages(1, 'a', 'orbit')).bookmarks!
+  assert.equal(rows.length, 50)
+  assert.equal(new Set(rows.map((r) => r.url)).size, 50)
+  assert.deepEqual(
+    rows.slice(0, 2).map((r) => r.id),
+    [exact.id, used.id],
+  )
+  assert.deepEqual(await db.search(1, { profileId: 'a', query: 'orbit', ranked: true }), [])
+})
+
+test('bookmark cache follows uses without tree changes, invalidates edits and treats typed punctuation literally', (t) => {
+  const db = new DatabaseSync(':memory:')
+  t.after(() => db.close())
+  const store = new BookmarkStore(db)
+  const shelf = store.forProfile('a')
+  const create = (title: string, n: number) =>
+    shelf.edit({ kind: 'create', entry: { title, url: 'https://library.test/' + n } })!
+  const first = create('Planetary almanac', 1)
+  const second = create('Planetary archive', 2)
+  const index = new BookmarkIndex(db)
+  function find(q: string, profile = 'a') {
+    return matchingBookmarks(db, profile, q, index).map((row) => row.id)
+  }
+  assert.deepEqual(find('plan'), [second.id, first.id])
+  const rev = shelf.revision
+  shelf.used(first.id, first.url!)
+  index.update('a', first.id)
+  assert.equal(shelf.revision, rev)
+  assert.deepEqual(find('plan'), [first.id, second.id])
+  shelf.edit({ kind: 'update', id: second.id, changes: { title: 'Chemistry [Ag+] and H₂O' } })
+  assert.deepEqual(find('plan'), [first.id])
+  assert.deepEqual(find('chemistry [ag+]'), [second.id])
+  for (const term of [
+    'chemistry [ag]',
+    'plan.*',
+    '[az]+',
+    '(p)+',
+    '(.*)+$',
+    '[a-z',
+    '(*',
+    '\\\\(ag+',
+    'AG+[',
+  ])
+    assert.deepEqual(find(term), [], term)
+  create('𐐒nearby', 3)
+  assert.deepEqual(find('near'), [])
+  assert.deepEqual(find('chem', 'b'), [])
+  assert.deepEqual(find('chem'), [second.id])
+  store.clear('a')
+  index.update('a')
+  assert.deepEqual(find('chem'), [])
+  assert.deepEqual(find('plan'), [])
 })

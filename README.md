@@ -70,6 +70,8 @@ Use ↑ and ↓ to preview up to fifteen regular search matches. Press ⇧⌘C o
 
 To make a shortcut, open `arc://settings/searchEngines` and click **Add**. Use `https://github.com/%s` with the shortcut `gh`, then type `gh`, press Tab and enter `AndyTechCoder/arc`. For a direct shortcut, save `https://github.com/AndyTechCoder/arc` with the shortcut `repo`. Type `repo` and press Return. Adding words after `repo` runs an ordinary search.
 
+For the default search engine, a clock marks earlier searches in this Profile. The text you typed stays first among searches. Select a previous query to search again or press ⌥⌘Delete on it to remove that suggestion. This works even with online suggestions off.
+
 Inside Site Search, the Command Bar completes a previous search from this Profile and selects just the suggested ending. Keep typing to replace it, press Backspace to remove it or press ⇧Return to search for exactly what you typed. The arrow keys let you choose a different match. If another window disables the shortcut or changes its address, the draft stays in the field for copying. Press Esc to choose a new destination.
 
 Press ⌘Y to see the current Profile’s History. Use ⌘F to search titles and addresses, or choose **Actions → More from this site** on a row. Shift-click a second checkbox to select a range. Open the selected pages together or delete their visits for the dates shown. **By group** organizes visits by site. Archived tabs remain in Library.
@@ -280,7 +282,7 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can substitute public resources from their own package and add restrictions on scripts, frames and browser features. External redirects and other header changes from those lists are unsupported.
 
-During **Switch from Arc**, choose **Review ad blocker lists after switching**. Compare active lists in the report. Confirm the publishers of any missing downloads before applying the selection. To pause built-in blocking on individual sites in the new Profiles, select those sites separately under **Ad blocker exceptions**.
+During **Switch from Arc**, extensions with limited site access stay off. [Review the change in access](docs/switch-from-arc.md#finish-setting-up) before enabling them. To bring over filter lists, choose **Review ad blocker lists after switching**. Compare active lists in the report. Confirm the publishers of any missing downloads before applying the selection. To pause built-in blocking on individual sites in the new Profiles, select those sites separately under **Ad blocker exceptions**.
 
 When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.
 
@@ -320,7 +322,7 @@ For the [guided switch](docs/switch-from-arc.md), select your **Arc** applicatio
 
 For the Profile's separate bookmark collection, open `arc://bookmarks` or **More Settings → Your profile → Bookmark manager**. Use **More actions → Import bookmarks** to read an HTML or Chromium JSON file here. **Export bookmarks** saves that collection as HTML. To move several items, select them with Shift or ⌘ and drag to a folder, or use ⌘X and ⌘V. A double-click opens a folder or a bookmarked website. Search includes nested folders and addresses. Use **Show in folder** on a result to see its neighbors.
 
-**Switch from Arc** preserves the collection per Profile and offers a separate pinned copy. Editing or deleting a bookmark leaves pins unchanged. New bookmark access for extensions is off until you enable it in **Manage Extensions → Details**.
+**Switch from Arc** preserves the collection per Profile and offers a separate pinned copy. Press ⌘T and type a few letters of a bookmark’s name or address to open it. Unvisited bookmarks are searchable even if you skipped the pinned copy. Editing or deleting a bookmark leaves pins unchanged. New bookmark access for extensions is off until you enable it in **Manage Extensions → Details**.
 
 Search the Command Bar for **Import**. Select a copy of Arc's `StorableSidebar.json`, an Arc Markdown export, a bookmarks HTML file, or a Chromium bookmarks JSON file. Inspect the preview before importing. The importer adds entries without writing to the original file. A saved sidebar can restore Profile groupings, shared Favorites, nested folders, links to the originating tab, split proportions and focus, mute settings, and supported Space colors. A Markdown export contains less information about how tabs were arranged.
 

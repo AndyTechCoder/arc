@@ -134,6 +134,67 @@ function fixture(t: TestContext, extra = 0) {
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
 
+test('Switch carries site limits without copying extension grants or restricted website lists', (t) => {
+  const { root, read, choice } = fixture(t)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const secure = join(folder, 'Secure Preferences'),
+    ordinary = join(folder, 'Preferences')
+  const sibling = 'd'.repeat(32)
+  function load(limited: boolean, restricted: boolean, permitted = false) {
+    const row = {
+      from_webstore: true,
+      location: 1,
+      state: 1,
+      manifest: { name: 'Reader', version: '1.2' },
+    }
+    const restricted_sites = restricted ? ['https://private.example'] : []
+    const permitted_sites = permitted ? ['https://approved.example'] : []
+    writeFileSync(
+      ordinary,
+      JSON.stringify({
+        extensions: {
+          settings: { [sibling]: row },
+          user_permissions: { restricted_sites, permitted_sites },
+        },
+      }),
+    )
+    writeFileSync(
+      secure,
+      JSON.stringify({
+        extensions: {
+          settings: {
+            [arcAddon]: {
+              ...row,
+              withholding_permissions: limited,
+              runtime_granted_permissions: { scriptable_host: ['https://isolated.example/*'] },
+            },
+          },
+        },
+      }),
+    )
+    const plan = read()
+    const { report } = prepareSwitch(plan, {
+      ...choice,
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      archiveTargets: undefined,
+      categories: ['extensions'],
+    })
+    const exts = report.profiles.find((p) => p.directory === 'Profile 2')!.extensions
+    assert.deepEqual(exts.map((e) => e.id).sort(), [arcAddon, sibling].sort())
+    assert.ok(exts.every((e) => e.enabled))
+    assert.ok(!JSON.stringify(report).match(/(private|approved|isolated)\.example/))
+    assert.ok(!JSON.stringify(plan.preview).match(/(private|approved|isolated)\.example/))
+    return exts
+      .filter((e) => e.limitedSites)
+      .map((e) => e.id)
+      .sort()
+  }
+  assert.deepEqual(load(true, false), [arcAddon])
+  assert.deepEqual(load(false, true), [arcAddon, sibling].sort())
+  assert.deepEqual(load(false, false, true), [])
+})
+
 test('Switch previews action totals only and commits the selected Profiles independently of URL choices', (t) => {
   const { root, hash, read, choice, home, store, lib } = fixture(t)
   addActionUsage(root)
@@ -785,6 +846,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
     for (const p of plan.profiles) {
       assert.deepEqual(lib.get('panel-action-' + p.id, {}), {})
       assert.deepEqual(lib.get('extension-notifications-' + p.id, []), [])
+      assert.deepEqual(lib.get('extension-site-limits-' + p.id, []), [])
     }
     assert.equal(lib.history(target.id).length, 0)
     assert.equal(lib.downloads(target.id).length, 0)

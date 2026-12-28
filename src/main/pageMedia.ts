@@ -7,10 +7,11 @@ import {
   type WebContents,
 } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
+import { shadowMedia, isFloating } from '../shared/shadowMedia'
 import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { documentViewport } from '../shared/pageViewport'
 import type { Box } from '../shared/capture'
-import { send, type WindowContext } from './windows'
+import { send, whenMainCommit, type WindowContext } from './windows'
 import { saveFile } from './files'
 import { menuFrame } from './menuFrame'
 
@@ -43,7 +44,18 @@ function recordTarget() {
     true,
   )
 }
-export function watchMenuTarget(guest: WebContents) {
+const hasPlayed = new WeakSet<WebContents>()
+export function watchPageMedia(guest: WebContents) {
+  // Electron observes playback even when play/playing events stop at a
+  // component's shadow boundary. No site data crosses this channel.
+  guest.on('media-started-playing', () => {
+    if (guest.isDestroyed()) return
+    hasPlayed.add(guest)
+    guest.send('arc:playback-started')
+  })
+  whenMainCommit(guest, () => {
+    hasPlayed.delete(guest)
+  })
   guest.on('dom-ready', () => {
     if (!guest.isDestroyed())
       void guest
@@ -77,6 +89,7 @@ async function requestVideo(video: HTMLVideoElement) {
 
 async function operateAt(
   request: typeof requestVideo,
+  floating: typeof isFloating,
   view: ReturnType<typeof documentViewport>,
   op: Operation,
   x: number,
@@ -119,7 +132,7 @@ async function operateAt(
       return true
     }
     if (op === 'pip' && element instanceof HTMLVideoElement) {
-      if (document.pictureInPictureElement === element) await document.exitPictureInPicture()
+      if (floating(element)) await document.exitPictureInPicture()
       else await request(element)
       return true
     }
@@ -231,7 +244,7 @@ export function mediaAction(ctx: WindowContext, guest: WebContents, p: ContextMe
       const target = embedded ? await menuFrame(guest, frame, p, bounds) : undefined
       if (!valid()) return
       const point = target ? [op, target.point.x, target.point.y, true] : [op, p.x / zoom, p.y / zoom]
-      const code = `(${operateAt.toString()})(${requestVideo.toString()},(${documentViewport.toString()})(),...${JSON.stringify(point)})`
+      const code = `(${operateAt.toString()})(${requestVideo.toString()},${isFloating.toString()},(${documentViewport.toString()})(),...${JSON.stringify(point)})`
       const result = target
         ? await frame.executeJavaScript(code, op === 'pip')
         : await guest.executeJavaScriptInIsolatedWorld(218, [{ code }], true)
@@ -293,6 +306,8 @@ const operations = new WeakMap<WebContents, Promise<boolean>>()
 async function videoAction(
   request: typeof requestVideo,
   documents: typeof sameOriginDocuments,
+  inside: typeof shadowMedia | undefined,
+  floating: typeof isFloating,
   action: PictureAction,
   url: string,
   windowSwitch: boolean,
@@ -303,7 +318,7 @@ async function videoAction(
   if (action === 'return') {
     const item = previous?.deref()
     Reflect.deleteProperty(globalThis, key)
-    if (!item || item.ownerDocument.pictureInPictureElement !== item) return false
+    if (!item || !floating(item)) return false
     await item.ownerDocument.exitPictureInPicture()
     return true
   }
@@ -314,17 +329,23 @@ async function videoAction(
     await current.exitPictureInPicture()
     return true
   }
-  const videos = owners
-    .flatMap((owner) =>
-      owner.pictureInPictureEnabled ? Array.from(owner.querySelectorAll('video')) : [],
-    )
-    // Never float a camera, screen share or other live capture over a
-    // different application. Recheck after the eligibility probe, too.
-    .filter((el) => !windowSwitch || !el.srcObject)
-    .filter((el) => !el.ended && el.videoWidth > 0)
+  const allowed = owners.filter((owner) => owner.pictureInPictureEnabled)
+  // Never float a camera, screen share or other live capture over a
+  // different application. Recheck after the eligibility probe, too.
+  const eligible = (el: HTMLVideoElement) =>
+    !el.ended && el.videoWidth > 0 && (!windowSwitch || !el.srcObject)
+  const long = (el: HTMLVideoElement) => el.duration > 5 || !Number.isFinite(el.duration)
+  const videos = allowed.flatMap((owner) => Array.from(owner.querySelectorAll('video'))).filter(eligible)
+  // Ordinary page switches and ordinary videos don't need a shadow walk.
+  if (inside && !videos.some((el) => !el.paused && long(el))) {
+    for (const media of inside(allowed)) {
+      if (media.localName === 'video' && eligible(media as HTMLVideoElement))
+        videos.push(media as HTMLVideoElement)
+    }
+  }
   // Ignore short loops when leaving a page. An explicit command should still
   // work on a short clip the user opened, including a movie from Finder.
-  const substantial = videos.filter((el) => el.duration > 5 || !Number.isFinite(el.duration))
+  const substantial = videos.filter(long)
   const item =
     substantial.find((el) => !el.paused) ??
     (action === 'toggle'
@@ -343,12 +364,7 @@ async function videoAction(
     // detached video that is still playing and a source swap in a live
     // element both remain valid.
     const discarded = () => {
-      if (
-        Reflect.get(globalThis, key) !== automatic ||
-        item.ownerDocument.pictureInPictureElement !== item ||
-        item.isConnected
-      )
-        return
+      if (Reflect.get(globalThis, key) !== automatic || !floating(item) || item.isConnected) return
       if (!item.ended && (item.readyState || item.srcObject || item.currentSrc)) return
       void item.ownerDocument.exitPictureInPicture().catch(() => {})
     }
@@ -378,7 +394,8 @@ export function picture(
   const url = guest.getURL()
   async function run(op: PictureAction) {
     if (guest.isDestroyed() || guest.getURL() !== url || guest.isLoadingMainFrame()) return false
-    const code = `(${videoAction.toString()})(${requestVideo.toString()},${sameOriginDocuments.toString()},...${JSON.stringify([op, url, !!covered])})`
+    const scan = op === 'toggle' || hasPlayed.has(guest) ? shadowMedia.toString() : 'undefined'
+    const code = `(${videoAction.toString()})(${requestVideo.toString()},${sameOriginDocuments.toString()},${scan},${isFloating.toString()},...${JSON.stringify([op, url, !!covered])})`
     return (
       (await guest.executeJavaScriptInIsolatedWorld(
         218,

@@ -1,19 +1,26 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { historyRank as rank } from './historyWords'
+import { termReader } from '../shared/siteHistory'
+import { ENGINES } from '../shared/urls'
 import { nonASCII, searchText } from '../shared/searchTerms'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
-import type { Requests } from '../shared/bridge'
+import { matchingBookmarks, type BookmarkIndex } from './commandBookmarks'
+import type { CommandPages, Requests } from '../shared/bridge'
 import type { HistoryEntry } from '../shared/types'
 
 export type APIQuery = HistoryRequest | TopSitesRequest
 export type APIResult = HistoryAnswer | TopSitesAnswer
-export type SearchQuery = Requests['history'][0] & { keywordOrigin?: string }
+export type SearchQuery = Requests['history'][0] & {
+  keywordOrigin?: string
+  withBookmarks?: boolean
+  searchTemplate?: string
+}
 export type SearchTask = { id: number } & (
   { api?: false; args: SearchQuery } | { api: true; args: APIQuery }
 )
 export type SearchReply = { id: number } & (
-  { api?: false; entries: HistoryEntry[] } | { api: true; entries: APIResult }
+  { api?: false; entries: CommandPages } | { api: true; entries: APIResult }
 )
 
 const text = "lower(coalesce(title,'') || ' ' || url)"
@@ -23,6 +30,80 @@ const text = "lower(coalesce(title,'') || ' ' || url)"
 // The index is maintained in the same transaction as a visit or deletion.
 export function prepareSearch(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
+}
+
+// Chromium's Google template places original input, suggestion statistics
+// and client metadata after q. Recognize the desktop form only, discard
+// that entire suffix when reading the query and never replay it.
+const googleQuery = ENGINES.Google.slice(0, -2)
+const googleFields = new Set(['rlz', 'oq', 'gs_lcrp', 'aqs', 'hl', 'pf', 'client', 'source', 'ctxs'])
+function chromiumGoogleSearch(url: string) {
+  if (!url.startsWith(googleQuery) || !url.endsWith('&ie=UTF-8')) return url
+  const fields = url.split('&', googleFields.size + 4)
+  const address = fields.shift()!
+  if (fields.pop() !== 'ie=UTF-8' || fields.length > googleFields.size + 1) return
+  const seen = new Set<string>()
+  for (const field of fields) {
+    const split = field.indexOf('=')
+    const name = field.slice(0, split)
+    if (split < 1 || seen.has(name)) return
+    if (name === 'sourceid') {
+      if (field !== 'sourceid=chrome') return
+    } else if (!googleFields.has(name) || /[?#]|%7f|%(?![2-9a-f][0-9a-f])/i.test(field)) return
+    seen.add(name)
+  }
+  return seen.has('sourceid') ? address : undefined
+}
+
+// Only GENERATED visits can supply past queries. Ordinary links, submitted
+// forms, extension history edits and site keywords have separate transitions.
+// Keep the original URL solely for deletion. Never copy terms to another store.
+function pastSearches(
+  db: DatabaseSync,
+  profile: string,
+  query: string,
+  template?: string,
+): CommandPages['searches'] {
+  if (!template || !query.trim() || query.length > 512) return
+  const read = termReader(template)
+  if (!read) return
+  const prefix = searchText(query.trim())
+  const found = new Map<string, { term: string; urls: string[] }>()
+  const seen = new Set<string>()
+  const rows = db.prepare(`SELECT url FROM visitTypes t
+    WHERE profile=? AND kind=5 AND length(url)<=8192
+      AND NOT EXISTS (SELECT 1 FROM visitFailures f
+        WHERE f.profile=t.profile AND f.url=t.url AND f.visited=t.visited)
+    ORDER BY visited DESC LIMIT 512`)
+  for (const row of rows.iterate(profile)) {
+    const url = String(row.url)
+    if (seen.has(url)) continue
+    seen.add(url)
+    const address = template === ENGINES.Google ? chromiumGoogleSearch(url) : url
+    if (!address) continue
+    const term = read(address)
+    if (!term) continue
+    const key = searchText(term)
+    if (!key.startsWith(prefix)) continue
+    // A space may be stored as + or %20. Preserve all the spellings
+    // contributing to this suggestion for deduplication and deletion.
+    const previous = found.get(key)
+    if (previous) previous.urls.push(url)
+    else if (found.size < 6) found.set(key, { term, urls: [url] })
+  }
+  return found.size ? { template, visits: [...found.values()] } : undefined
+}
+
+export type BookmarkUpdate = { profile: string; used?: string; warm?: boolean }
+export function searchPages(db: DatabaseSync, args: SearchQuery, index?: BookmarkIndex): CommandPages {
+  const history = historySearch(db, args)
+  if (!args.withBookmarks) return { history }
+  const { profileId, query = '', searchTemplate } = args
+  return {
+    history,
+    bookmarks: matchingBookmarks(db, profileId, query, index),
+    searches: pastSearches(db, profileId, query, searchTemplate),
+  }
 }
 
 export function historySearch(

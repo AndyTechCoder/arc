@@ -9,6 +9,9 @@ export function requestsNativeMessaging(manifest: Record<string, unknown>) {
 export const nativeMessagingNotice =
   'Arc Rebuilt doesn’t support native messaging. Features that connect to a companion desktop app may be unavailable.'
 
+export const limitedSitesNotice =
+  'Arc limited which sites this extension could access. Arc Rebuilt can’t apply those limits. Turning it on allows the access listed here.'
+
 export function permissionLabel(permission: string) {
   if (permission === 'management')
     return 'management · See installed extensions in this Profile, including disabled ones'

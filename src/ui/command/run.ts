@@ -2,7 +2,7 @@ import { fileHint, localFile } from '../../shared/localFile'
 import { runExtension } from '../browser/site'
 import { pasteAndGo } from '../browser/pasteURL'
 import { resultKey, type Result } from '../../shared/ranking'
-import { asAddress, isShareURL, linkDestination, navigateTo } from '../../shared/urls'
+import { asAddress, isShareURL, linkDestination, navigateTo, searchURL } from '../../shared/urls'
 import { currentSite } from '../../shared/search'
 import { typedLink } from '../../shared/typedLink'
 import type { SiteSearch } from '../../shared/types'
@@ -52,7 +52,8 @@ export function runResult(
     typed &&
     (force ||
       !result ||
-      ((result.kind === 'address' || result.kind === 'history') && result.url === typed))
+      ((result.kind === 'address' || result.kind === 'history' || result.kind === 'bookmark') &&
+        result.url === typed))
       ? linkDestination(state.data, typed, false, state.spaceId)
       : undefined
   if (match === null) {
@@ -133,6 +134,8 @@ export function runResult(
     void pasteAndGo(result.pasteChange, background)
     return
   }
+  if (result.kind === 'search' && result.previousURLs && searchURL(result.title, profile) !== result.url)
+    return
   const choice = resultKey(result)
   if (
     choice &&
@@ -194,6 +197,17 @@ export function runResult(
       else if (bar.destination || state.options.mode === 'little')
         openURL(result.page.url, { destination: bar.destination, title: result.title })
       else focusTab(result.id, result.page.id, result.spaceId, 'command')
+      break
+    case 'bookmark':
+      void request('bookmarks', {
+        profileId: profile.id,
+        op: { kind: 'used', id: result.id, url: result.url },
+      }).catch(() => {})
+      openURL(result.url, {
+        ...options,
+        title: result.title,
+        transition: 'auto_bookmark',
+      })
       break
     case 'address':
     case 'history':

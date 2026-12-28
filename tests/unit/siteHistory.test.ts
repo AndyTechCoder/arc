@@ -117,3 +117,161 @@ test('scoped rows match both Arc recordings, retain the literal on deletion and 
     ['s'],
   )
 })
+
+test('only successful default searches under the current template and Profile supply past search terms', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const template = 'https://index.example/f?q=%s'
+  const page = (term: string) => ({ title: 'Catalog', url: template.replace('%s', term) })
+  const find = async (query: string, provider = template) =>
+    (await db.commandPages(1, 'me', query, provider)).searches?.visits
+  db.visit('me', page('violet+hill'), true, 1, 'generated')
+  db.visit('me', page('Violet%20Hill'), true, 7, 'generated')
+  db.visit('me', page('violet+flame'), true, 8, 'generated')
+  db.visit('me', page('violet+garden'), true, 9, 'typed')
+  db.visit('me', page('violet+lane'), true, 10, 'keyword')
+  db.visit('me', page('violet+leaf'), true, 11, 'link')
+  db.visit('me', page('violet+lilies'), true, 12, 'generated', true)
+  db.visit('me', page('violet+fields'), true, 13, 'form_submit')
+  db.visit('other', page('violet+letter'), true, 14, 'generated')
+  db.visit('me', page('violet+extra&token=sample'), true, 15, 'generated')
+  db.visit('me', page('b%C3%BCcher'), true, 16, 'generated')
+  for (const q of ['', 'hill', 'violin', 'violet garden']) assert.equal(await find(q), undefined)
+  assert.deepEqual(
+    (await find('bu\u0308c'))?.map((r) => r.term),
+    ['bücher'],
+  )
+  assert.deepEqual(
+    (await find('ViOlEt'))?.map((r) => r.term),
+    ['violet flame', 'Violet Hill'],
+  )
+  assert.equal(await find('vio', 'https://index.example/g?q=%s'), undefined)
+  assert.equal(await find('vio', 'https://other.example/f?q=%s'), undefined)
+  assert.equal(await find('vio', 'https://%s.example/'), undefined)
+  db.removeHistory('me', page('violet+flame').url)
+  assert.deepEqual(
+    (await find('vio'))?.map((r) => r.term),
+    ['Violet Hill'],
+  )
+  db.removeHistory('me')
+  assert.equal(await find('vio'), undefined)
+})
+
+test('prior searches are local suggestions below the literal, deduplicated and scoped to the current engine', () => {
+  const data = createWorkspace()
+  data.profiles[0].engine = 'Google'
+  const template = 'https://www.google.com/search?q=%s'
+  const term = 'bonsai pots'
+  const url = template.replace('%s', 'bonsai+pots')
+  const base = {
+    data,
+    space: data.spaces[0],
+    mode: 'new' as const,
+    input: 'bonsai',
+    actionsOnly: false,
+    recent: [],
+    searches: { template, visits: [{ term, urls: [url] }] },
+    suggestions: ['Bonsai pots', 'bonsai trees'],
+    history: [{ title: 'Other name', url, visits: 20, lastVisit: 10 }],
+  }
+  const compact = matches(base)
+  assert.deepEqual(
+    compact.slice(0, 3).map((row) => row.title),
+    ['bonsai', term, 'bonsai trees'],
+  )
+  assert.equal(
+    compact.filter((row) => row.kind === 'search' && row.title.toLowerCase() === term).length,
+    1,
+  )
+  assert.equal(
+    compact.some((r) => r.kind === 'history' && r.url === url),
+    false,
+  )
+  const past = compact[1]
+  assert.ok(past.kind === 'search')
+  assert.equal(past.previousURLs?.[0], url)
+  assert.equal(past.url, template.replace('%s', 'bonsai%20pots'))
+  assert.equal(resultPreview(past), term)
+  const exact = matches({ ...base, input: term, suggestions: [] })
+  assert.equal(exact.filter((row) => row.title === term).length, 1)
+  assert.ok(exact[0].kind === 'search' && exact[0].previousURLs?.[0] === url)
+  for (const windowMode of ['incognito', 'little'] as const) {
+    const rows = matches({ ...base, windowMode, suggestions: [] })
+    assert.equal(
+      rows.some((r) => r.kind === 'search' && r.previousURLs?.[0]),
+      false,
+    )
+  }
+  data.profiles[0].engine = 'DuckDuckGo'
+  assert.equal(
+    matches({ ...base, suggestions: [] }).some((r) => r.kind === 'search' && r.previousURLs?.[0]),
+    false,
+  )
+})
+
+test('deleting a previous search removes equivalent queries together and preserves other ways of visiting the same URL', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const template = 'https://catalog.test/?q=%s'
+  const pages = ['first+edition', 'first%20edition'].map((term) => ({
+    title: 'Catalog',
+    url: template.replace('%s', term),
+  }))
+  db.visit('a', pages[0], true, 8, 'link')
+  db.visit('a', pages[1], true, 9, 'generated')
+  db.visit('a', pages[0], true, 10, 'generated')
+  db.visit('a', pages[0], true, 11, 'generated')
+  db.visit('b', pages[1], true, 12, 'generated')
+  const recent = async (p: string) => (await db.commandPages(1, p, 'first', template)).searches
+  const rows = (await recent('a'))!.visits
+  assert.deepEqual(rows, [{ term: 'first edition', urls: pages.map((h) => h.url) }])
+  db.visits.forget(
+    'a',
+    rows[0].urls.map((url) => ({ url, firstVisit: 0, lastVisit: Number.MAX_SAFE_INTEGER })),
+    true,
+  )
+  assert.equal(await recent('a'), undefined)
+  assert.equal((await recent('b'))!.visits[0].term, 'first edition')
+  assert.deepEqual(
+    db.history('a').map(({ url, lastVisit, visits }) => [url, lastVisit, visits]),
+    [[pages[0].url, 8, 1]],
+  )
+})
+
+test('Google recalls only the submitted term in a Chromium default-engine address', async (t) => {
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const template = 'https://www.google.com/search?q=%s'
+  const page = (suffix: string) => ({ title: 'Search', url: template.replace('%s', suffix) })
+  const find = async (engine = template) =>
+    (await db.commandPages(1, 'me', 'lyre', engine)).searches?.visits
+  const source = '&sourceid=chrome&ie=UTF-8'
+  const old = page('lyre+birds&oq=lyreb&gs_lcrp=AB-cd_123%3D' + source)
+  const plain = page('lyre%20birds')
+  db.visit('me', old, true, 1, 'generated')
+  db.visit('me', plain, true, 2, 'generated')
+  db.visit('me', page('lyre+link' + source), true, 3, 'link')
+  db.visit('me', page('lyre+keyboard' + source), true, 4, 'keyword')
+  db.visit('me', page('lyre+failed' + source), true, 5, 'generated', true)
+  let stamp = 10
+  for (const suffix of [
+    '&oq=other',
+    '&sourceid=unknown&ie=UTF-8',
+    '&private=yes' + source,
+    '&q=other' + source,
+    '&hl=fr&hl=de' + source,
+    '&oq=cat#' + source,
+    '&gs_lcrp=bird?' + source,
+    '&gs_lcrp=bird%0D' + source,
+    '&hl=xx%AG' + source,
+    source + '&original=extra',
+    source + '#different',
+    '&sourceid=chrome&ie=Shift_JIS',
+    '&sourceid=chrome&ie=UTF-8&ie=UTF-8',
+  ])
+    db.visit('me', page('lyre+' + stamp + suffix), true, stamp++, 'generated')
+  assert.deepEqual(await find(), [{ term: 'lyre birds', urls: [plain.url, old.url] }])
+  assert.equal(await find('https://www.bing.com/search?q=%s'), undefined)
+  assert.equal((await db.commandPages(1, 'me', 'lyreb', template)).searches, undefined)
+  assert.deepEqual(siteVisits(template, [{ ...old, lastVisit: 1, visits: 1 }]), [])
+})

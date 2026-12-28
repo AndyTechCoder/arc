@@ -39,11 +39,7 @@ function sessionControls() {
       apply(target, self, args) {
         const result = Reflect.apply(target, self, args)
         try {
-          if (
-            self instanceof view.HTMLAudioElement &&
-            self.ownerDocument === doc &&
-            self.getRootNode() !== doc
-          ) {
+          if (self instanceof view.HTMLAudioElement && self.ownerDocument === doc && !self.isConnected) {
             starting = self
             document.dispatchEvent(new Event('arc-audio-start'))
           }
@@ -400,8 +396,7 @@ export function startingAudio() {
     const element = controls?.startingAudio()
     // Electron wraps a native element in this isolated world even
     // when it belongs to another frame. Check its document separately.
-    if (element instanceof HTMLAudioElement && element.getRootNode() !== element.ownerDocument)
-      return element
+    if (element instanceof HTMLAudioElement && !element.isConnected) return element
   } catch {
     // The element may have been adopted by another page.
   }

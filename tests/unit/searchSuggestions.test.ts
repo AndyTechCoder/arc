@@ -1,0 +1,126 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import type { Session } from 'electron'
+import { readSuggestions, fetchSuggestions } from '../../src/main/searchSuggestions'
+import { createWorkspace, openTab } from '../../src/shared/workspace'
+import { matches } from '../../src/shared/ranking'
+import { searchURL } from '../../src/shared/urls'
+
+test('Google navigation suggestions keep the displayed host and description while plain suggestions always search', () => {
+  const text = 'flowers.example.com'
+  const destination = 'https://garden.example.com/catalog#plants'
+  const body = [
+    'flowers',
+    [text, destination, 'flowers new', 'Flowers NEW'],
+    ['', 'Catalog'],
+    [],
+    { 'google:suggesttype': ['QUERY', 'NAVIGATION', 'QUERY', 'QUERY'] },
+  ]
+  const suggestions = readSuggestions('Google', body)
+  assert.deepEqual(suggestions, [text, { url: destination, title: 'Catalog' }, 'flowers new'])
+  for (const provider of ['DuckDuckGo', 'Bing'] as const)
+    assert.deepEqual(readSuggestions(provider, body), [text, destination, 'flowers new'])
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  profile.engine = 'Google'
+  const base = {
+    data,
+    space: data.spaces[0],
+    input: 'flowers',
+    history: [],
+    suggestions,
+    mode: 'new' as const,
+    actionsOnly: false,
+    recent: [],
+  }
+  const rows = matches(base)
+  const term = rows.find((row) => row.title === text)
+  assert.ok(term?.kind === 'search')
+  assert.equal(term.url, searchURL(text, profile))
+  const nav = rows.find((row) => row.kind === 'address' && row.url === destination)
+  assert.equal(nav?.title, 'garden.example.com/catalog#plants')
+  assert.equal(nav?.subtitle, 'Catalog')
+  assert.equal(rows[0].kind, 'search')
+  openTab(data, destination, { zone: 'today', spaceId: base.space.id }, 'Flowers')
+  assert.deepEqual(
+    matches(base)
+      .filter((r) =>
+        r.kind === 'tab' ? r.page.url === destination : r.kind === 'address' && r.url === destination,
+      )
+      .map((r) => r.kind),
+    ['tab'],
+  )
+})
+
+test('suggestions reject internal, local and malformed destinations and keep a bounded list of single-line results', () => {
+  for (const value of [
+    null,
+    {},
+    [],
+    [1, 2],
+    ['a', null],
+    ['a', [{}, 1, null, false, '', ' \t', 'x\nz', 'a\u202eb', 'a'.repeat(513)]],
+  ]) {
+    assert.deepEqual(readSuggestions('Google', value), [])
+  }
+  const rejected = [
+    'arc://settings',
+    'file:///Users/file',
+    'mailto:name@example.com',
+    'localhost',
+    'http://127.0.0.1/',
+    'https://server.local/',
+    'https://name@www.example.com/',
+    'https://site.test/a',
+    'data:text/plain,example',
+  ]
+  assert.deepEqual(
+    readSuggestions('Google', [
+      'a',
+      rejected,
+      [],
+      [],
+      { 'google:suggesttype': rejected.map(() => 'NAVIGATION') },
+    ]),
+    [],
+  )
+  const named = ['guide.example.com', 'https://guide.example.com/', 'https://tours.example.com/']
+  assert.deepEqual(
+    readSuggestions('Google', [
+      'g',
+      named,
+      ['\nwrong', 'again', 'Tours'],
+      [],
+      { 'google:suggesttype': named.map(() => 'NAVIGATION') },
+    ]),
+    [{ url: 'https://guide.example.com/' }, { url: 'https://tours.example.com/', title: 'Tours' }],
+  )
+  assert.deepEqual(
+    readSuggestions('DuckDuckGo', ['a', [' Alpha ', 'alpha', 'a2', 'a3', 'a4', 'a5', 'a6']]),
+    ['Alpha', 'a2', 'a3', 'a4', 'a5'],
+  )
+})
+
+test('an offline, expired or oversized provider response leaves local suggestions available', async () => {
+  for (const response of [
+    new Response('no'),
+    Response.json(['test', ['value']], { status: 403 }),
+    Response.json(['test', ['value', 'a'.repeat(131072)]]),
+  ]) {
+    const session = {
+      async fetch(url: string, init: RequestInit) {
+        assert.ok(url.startsWith('https://suggestqueries.google.com/'))
+        assert.equal(init.redirect, 'error')
+        assert.equal(init.cache, 'no-store')
+        assert.equal(init.credentials, 'omit')
+        return response
+      },
+    } as unknown as Session
+    assert.deepEqual(await fetchSuggestions(session, 'Google', 'test', new AbortController().signal), [])
+  }
+  const ok = { fetch: async () => Response.json(['test', ['result']]) } as unknown as Session
+  assert.deepEqual(await fetchSuggestions(ok, 'Google', 'test', AbortSignal.abort()), [])
+  assert.deepEqual(await fetchSuggestions(ok, 'Google', 'test', new AbortController().signal), [
+    'result',
+  ])
+})

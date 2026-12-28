@@ -38,6 +38,7 @@ import {
   startExtensions,
   storeExtension,
   enableExtension,
+  reviewExtensionSites,
   removeExtension,
   disabledExtensions,
 } from './extensions'
@@ -466,7 +467,12 @@ export async function extensions(
       }
     }
   }
-  if (op === 'enable' && id && inactive) {
+  if (
+    op === 'enable' &&
+    id &&
+    inactive &&
+    (!inactive.limitedSites || (await reviewExtensionSites(ctx, profileId, ses, inactive)))
+  ) {
     const next = await enableExtension(ses, inactive)
     forgetDisabled(id)
     extensionLoaded(ses, next, inactive.pendingInstall ? 'install' : 'enable', inactive.version)
@@ -483,6 +489,13 @@ export async function extensions(
       commandScopes(ses)?.forget(id)
       panelController(ses)?.forget(id)
       extensionNotifications(ses)?.forget(id)
+      const limitedKey = 'extension-site-limits-' + profileId
+      const limited = ctx.library.get<string[]>(limitedKey, [])
+      if (wasInstalled && Array.isArray(limited) && limited.includes(id))
+        ctx.library.put(
+          limitedKey,
+          limited.filter((item) => item !== id),
+        )
       extensionHistory(ses)?.change(id, false)
       extensionHistory(ses)?.change(id, false, 'topSites')
       extensionHistory(ses)?.change(id, false, 'sessions')

@@ -20,7 +20,8 @@ import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
 import { sameOriginDocuments } from '../shared/sameOriginDocuments'
-import { detachedAudio, mediaAttachment } from './mediaAttachment'
+import { shadowMedia } from '../shared/shadowMedia'
+import { componentPlayers, mediaAttachment } from './mediaAttachment'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
@@ -363,7 +364,7 @@ window.addEventListener(
 
 function currentMedia(owners = sameOriginDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
-  list.push(...audio.inDocuments(owners))
+  list.push(...components.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
   return selectPlayer(list, session)
 }
@@ -439,10 +440,21 @@ const mediaEvents = [
   'enterpictureinpicture',
   'leavepictureinpicture',
 ]
-const audio = detachedAudio(mediaEvents, scheduleMedia)
+const components = componentPlayers(mediaEvents, scheduleMedia)
+ipcRenderer.on('arc:playback-started', () => {
+  const owners = sameOriginDocuments()
+  if (currentMedia(owners)?.paused === false) return
+  const players = shadowMedia(owners)
+  for (const item of players) {
+    if (item.paused || item.ended) continue
+    if (item.localName === 'video') watchVideoPicture(item.ownerDocument, item as HTMLVideoElement)
+    components.track(item, owners)
+  }
+  if (players.length) scheduleMedia()
+})
 document.addEventListener('arc-audio-start', () => {
   const item = startingAudio()
-  if (item) audio.track(item, sameOriginDocuments())
+  if (item) components.track(item, sameOriginDocuments())
 })
 
 // Only report that a trusted edit occurred. Field contents, names and

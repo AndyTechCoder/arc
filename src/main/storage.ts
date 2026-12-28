@@ -18,7 +18,7 @@ import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
 import { BookmarkStore } from './bookmarks'
 import { ReadingLists } from './readingList'
-import { historySearch, prepareSearch, type SearchQuery } from './historySearch'
+import { historySearch, searchPages, prepareSearch, type SearchQuery } from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
 import { topSites, type TopSitesAnswer } from './topSites'
@@ -389,9 +389,17 @@ export class LibraryDB {
     this.visits = new VisitLog(this.db)
     this.bookmarks = new BookmarkStore(this.db)
     this.readingList = new ReadingLists(this.db)
-    if (this.file && this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get()) {
-      this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    const largeShelf =
+      this.file &&
+      this.db.prepare('SELECT profile FROM bookmarks WHERE url IS NOT NULL LIMIT 1 OFFSET 512').get()
+        ?.profile
+    if (
+      this.file &&
+      (largeShelf || this.db.prepare('SELECT 1 FROM history LIMIT 1 OFFSET 4096').get())
+    ) {
+      this.reader = new HistoryReader(this.file, (q) => searchPages(this.db, q))
       this.reader.start()
+      if (typeof largeShelf === 'string') this.reader.bookmarks({ profile: largeShelf, warm: true })
     }
     if (directory) {
       // Older installations already have a library file. Keep the first-use
@@ -516,23 +524,48 @@ export class LibraryDB {
     return historySearch(this.db, { profileId: profile, query, limit, offset, ranked })
   }
 
+  bookmarkUsed(profile: ID, id: string) {
+    this.reader?.bookmarks({ profile, used: id })
+  }
+
+  commandPages(windowId: number, profileId: ID, query: string, searchTemplate?: string) {
+    return this.pages(windowId, {
+      profileId,
+      query,
+      limit: 30,
+      ranked: true,
+      withBookmarks: true,
+      searchTemplate,
+    })
+  }
+
   search(windowId: number, args: SearchQuery) {
+    const pages = this.pages(windowId, args)
+    return pages instanceof Promise ? pages.then((r) => r.history) : pages.history
+  }
+
+  private pages(windowId: number, args: SearchQuery) {
     if (!this.file || (!args.keywordOrigin && (!args.ranked || !args.query?.trim())))
-      return historySearch(this.db, args)
+      return searchPages(this.db, args)
     // Small profiles can return in less time than a thread round trip.
     if (!this.reader) {
       const large = this.db
         .prepare('SELECT 1 FROM history WHERE profile=? LIMIT 1 OFFSET 4096')
         .get(args.profileId)
-      if (!large) return historySearch(this.db, args)
-      this.reader = new HistoryReader(this.file, (q) => historySearch(this.db, q))
+      const manyBookmarks =
+        args.withBookmarks &&
+        this.db
+          .prepare('SELECT 1 FROM bookmarks WHERE profile=? AND url IS NOT NULL LIMIT 1 OFFSET 512')
+          .get(args.profileId)
+      if (!large && !manyBookmarks) return searchPages(this.db, args)
+      this.reader = new HistoryReader(this.file, (q) => searchPages(this.db, q))
     }
     return this.reader.query(windowId, args)
   }
 
   queryHistory(args: HistoryRequest) {
     if (!this.file) return historyAnswer(this.db, args)
-    this.reader ??= new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    this.reader ??= new HistoryReader(this.file, (q) => searchPages(this.db, q))
     return this.reader.extension(args)
   }
 
@@ -544,7 +577,7 @@ export class LibraryDB {
     const cached = this.topRead
     if (cached?.profile === profile && cached.rev === rev && cached.until > Date.now())
       return cached.sites
-    this.topReader ??= new HistoryReader(this.file, (q) => historySearch(this.db, q))
+    this.topReader ??= new HistoryReader(this.file, (q) => searchPages(this.db, q))
     const sites = this.topReader.extension({ op: 'topSites', profile })
     const until = Math.min(Date.now() + 30000, new Date().setHours(24, 0, 0, 0))
     clearTimeout(this.topIdle)
@@ -713,6 +746,7 @@ export class LibraryDB {
   clearProfile(id: ID) {
     forgetSwitch(this, id)
     this.bookmarks.clear(id)
+    this.reader?.bookmarks({ profile: id })
     this.readingList.clear(id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.visits.watch(id)
@@ -732,6 +766,7 @@ export class LibraryDB {
     this.put('extension-history-' + id, {})
     this.put('extension-topSites-' + id, {})
     this.put('extension-notifications-' + id, [])
+    this.put('extension-site-limits-' + id, [])
     this.put('extension-sessions-' + id, {})
     this.put('extension-bookmarks-' + id, {})
     this.put('extension-readingList-' + id, {})

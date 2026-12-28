@@ -1,11 +1,18 @@
 import { Worker } from 'node:worker_threads'
 import { join } from 'node:path'
-import type { HistoryEntry } from '../shared/types'
-import type { SearchReply, SearchQuery, SearchTask, APIQuery, APIResult } from './historySearch'
+import type { CommandPages } from '../shared/bridge'
+import type {
+  BookmarkUpdate,
+  SearchReply,
+  SearchQuery,
+  SearchTask,
+  APIQuery,
+  APIResult,
+} from './historySearch'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
 
-type WindowJob = { api?: false; args: SearchQuery; finish: (entries: HistoryEntry[]) => void }
+type WindowJob = { api?: false; args: SearchQuery; finish: (entries: CommandPages) => void }
 type APIJob = {
   api: true
   args: APIQuery
@@ -26,7 +33,7 @@ export class HistoryReader {
 
   constructor(
     private path: string,
-    private local: (args: SearchQuery) => HistoryEntry[],
+    private local: (args: SearchQuery) => CommandPages,
   ) {}
   start() {
     if (!this.disabled && !this.worker) {
@@ -57,11 +64,14 @@ export class HistoryReader {
       }
     }
   }
+  bookmarks(update: BookmarkUpdate) {
+    this.worker?.postMessage(update)
+  }
   query(windowId: number, args: SearchQuery) {
     this.start()
     if (this.disabled) return this.local(args)
-    return new Promise<HistoryEntry[]>((finish) => {
-      this.waiting.get(windowId)?.finish([])
+    return new Promise<CommandPages>((finish) => {
+      this.waiting.get(windowId)?.finish({ history: [] })
       this.waiting.set(windowId, { args, finish })
       this.next()
     })
@@ -105,7 +115,7 @@ export class HistoryReader {
         job.unavailable()
         continue
       }
-      let entries: HistoryEntry[] = []
+      let entries: CommandPages = { history: [] }
       if (retry) {
         try {
           entries = this.local(job.args)

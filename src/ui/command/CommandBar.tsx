@@ -11,7 +11,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react'
-import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Calculator, Globe, Info, Puzzle, Search, Star, X } from 'lucide-react'
 import { spring } from '../../shared/spring'
 import { primaryPalette } from '../../shared/colors'
 import { semanticColor } from '../../shared/gamut'
@@ -66,7 +66,9 @@ function ResultIcon({
 }) {
   if (!r) return <Search size={size} strokeWidth={2.35} />
   if (r.kind === 'search' && r.chat) return <ChatGlyph size={size} />
-  if (r.kind === 'history' && !field && !r.favicon)
+  if (r.kind === 'bookmark' && !field && !r.favicon)
+    return <Star aria-hidden="true" size={size} strokeWidth={2} />
+  if ((r.kind === 'history' || (r.kind === 'search' && r.previousURLs)) && !field && !r.favicon)
     return (
       // History uses a small four-o’clock dial. The system clock glyph
       // points left and its silhouette changes with the OS version.
@@ -85,7 +87,7 @@ function ResultIcon({
         <path d="M7 3.62V7.09L9.32 8.25" strokeWidth="1.36" />
       </svg>
     )
-  if (r.kind === 'history' || r.kind === 'address')
+  if (r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'address')
     return <Favicon url={r.url} favicon={r.favicon} size={size} fallback={<AddressGlobe />} />
   if (r.kind === 'tab')
     return <Favicon {...r.page} icon={r.icon} size={size} fallback={<AddressGlobe />} />
@@ -205,7 +207,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const address =
     top?.kind === 'tab'
       ? top.page.url
-      : top?.kind === 'history' || top?.kind === 'address'
+      : top?.kind === 'history' || top?.kind === 'bookmark' || top?.kind === 'address'
         ? top.url
         : undefined
   const copyURL = address && (text.trim() || picked) ? webURL(address)?.href : undefined
@@ -522,6 +524,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }
   function remove(row: Result, i: number) {
     if (row.kind === 'history') forget(row.url)
+    else if (row.kind === 'search' && row.previousURLs) forget(row.previousURLs)
     else if (row.kind === 'keyword' && row.content && row.deletable) extension.forget(row.content)
     else return
     pick(undefined)
@@ -850,7 +853,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
                       <span className="result-trailing">{result.trailing}</span>
                     )
                   )}
-                  {(result.kind === 'history' || (result.kind === 'keyword' && result.deletable)) && (
+                  {(result.kind === 'history' ||
+                    (result.kind === 'search' && result.previousURLs) ||
+                    (result.kind === 'keyword' && result.deletable)) && (
                     <button
                       className="delete-suggestion"
                       aria-label="Delete Suggestion"

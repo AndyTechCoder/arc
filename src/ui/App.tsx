@@ -283,6 +283,7 @@ export function App() {
     privatePalette ? 'private-palette' : '',
     settings ? 'settings' : '',
     settings && state.systemDark ? 'dark-desktop' : '',
+    settings && (state.macOSMajor ?? 27) >= 27 ? 'glass-toolbar' : '',
     state.panel?.kind === 'bar' ? 'bar-open' : '',
   ].join(' ')
   useEffect(() => {
