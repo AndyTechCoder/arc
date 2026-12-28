@@ -200,6 +200,43 @@ async function labels(d: Desktop, selector: string) {
   return (await read())!
 }
 
+test('Chromium uses the Mac language in page menus alongside Arc link commands', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  // Only the language returned by Electron is varied. No change to
+  // the test Mac's language or the languages offered to the website.
+  await d.app.evaluate(({ app }) => {
+    app.getLocale = () => 'ru-RU'
+  })
+  const link = await labels(d, '#link')
+  expect(link.slice(0, 8)).toEqual([
+    'Открыть ссылку в новой вкладке',
+    'Открыть ссылку в новом окне',
+    'Open Link in Split View',
+    'Open Link in Little Arc',
+    'Открыть ссылку в режиме инкогнито',
+    '|',
+    'Сохранить ссылку как…',
+    'Скопировать адрес ссылки',
+  ])
+  expect(link).toContain('Найти "Explore the gardens" в Google')
+  expect(link.at(-1)).toBe('Просмотреть код')
+  await choose(d, '#link', 'Открыть ссылку в новой вкладке')
+  await expect(d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' })).toHaveCount(1)
+  await d.ready('Hotel de Russie')
+  await d.app.evaluate(({ app }) => {
+    app.getLocale = () => 'zh-Hant-HK'
+  })
+  expect((await labels(d, '#link'))[0]).toBe('在新分頁中開啟連結')
+  const field = await labels(d, 'input')
+  expect(field).toContain('文字方向')
+  await choose(d, 'input', '文字方向', '由右至左')
+  await expect.poll(() => d.guest('document.querySelector("input").dir')).toBe('rtl')
+})
+
 test('native page menus put selected text and link actions in their own order', async ({
   desktop: d,
 }) => {
