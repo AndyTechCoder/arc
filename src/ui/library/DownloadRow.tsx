@@ -74,10 +74,11 @@ export const DownloadRow = memo(function DownloadRow({
   origin,
 }: {
   item: Download
-  preview: (id: string) => void
+  preview: (id: string, search?: HTMLInputElement) => void
   origin?: RefObject<HTMLButtonElement | null>
 }) {
   const { holder, file, refresh } = useFile(d)
+  const search = useRef<HTMLInputElement | undefined>(undefined)
   const active = runningDownload(d)
   const available = d.state === 'completed' && !!d.path && !d.imported && !file?.unavailable
   const canSchedule = active && openableDownload(d)
@@ -118,13 +119,23 @@ export const DownloadRow = memo(function DownloadRow({
         data-tip-cursor={filenameTip ? '' : undefined}
         aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
         draggable={available}
+        onMouseDown={() => {
+          // Save the active editor before the native button takes focus.
+          // Let the press proceed so starting a file drag still works.
+          const field = document.activeElement
+          search.current =
+            field instanceof HTMLInputElement && field.value && field.closest('.library-tools')
+              ? field
+              : undefined
+        }}
         onDragStart={(e) => {
           e.preventDefault()
           if (available) run('drag')
         }}
-        onClick={() => {
+        onClick={(event) => {
           if (canSchedule) run('toggleOpen')
-          else if (available && imageDownload(d)) preview(d.id)
+          else if (available && imageDownload(d))
+            preview(d.id, event.detail ? search.current : undefined)
           else if (available) run('open')
           else menu()
         }}
