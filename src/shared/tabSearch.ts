@@ -80,8 +80,81 @@ export function searchFields(row: Row) {
   return (row.fields = fields)
 }
 
+// A single ASCII letter or digit only has four possible text matches.
+// Prepare one column per key in idle time for very large Spaces. Each
+// byte selects a score (including the URL weight), plus a name flag for
+// split labels. Longer and non-ASCII queries always use the full scorer.
+const batch = 64
+const byName = 16
+const strength = [0, 54, 72, 91, 120]
+const points = strength.concat(strength.map((value) => value * 0.76))
+function column(n: number) {
+  if (n >= 97 && n <= 122) return n - 97
+  if (n >= 48 && n <= 57) return n - 48 + 26
+  return -1
+}
+
+function recordKeys(keys: Uint8Array, row: number, text: string, field: 'title' | 'name' | 'url') {
+  const offset = field === 'url' ? strength.length : 0
+  for (let i = 0; i < text.length; i++) {
+    const key = column(text.charCodeAt(i))
+    if (key < 0) continue
+    const at = batch * key + row
+    const match = offset + (!i ? (text.length === 1 ? 4 : 3) : text.charCodeAt(i - 1) === 32 ? 2 : 1)
+    if (points[match] >= points[keys[at] & (byName - 1)])
+      keys[at] = field === 'name' ? match | byName : match
+  }
+}
+
+function keyBatch(rows: Row[], start: number) {
+  const keys = new Uint8Array(36 * batch)
+  const count = Math.min(batch, rows.length - start)
+  for (let i = 0; i < count; i++) {
+    const row = rows[start + i]
+    const { label, title, display, url } = searchFields(row)
+    recordKeys(keys, i, label, 'title')
+    if (title) recordKeys(keys, i, title, 'title')
+    recordKeys(keys, i, display, 'title')
+    recordKeys(keys, i, url, 'url')
+    if (row.primary && row.name) recordKeys(keys, i, row.name, 'name')
+  }
+  return keys
+}
+
+// Return the first row that isn't ready yet. A query never waits for
+// preparation to finish, including after a rename or a change of pane.
+export function firstKey(
+  index: SpaceIndex,
+  query: string,
+  typed: string | null,
+  score: Float64Array,
+  named: Uint8Array,
+) {
+  const key = column(query.charCodeAt(0))
+  if (key < 0 || query.length !== 1) return 0
+  let i = 0
+  for (const keys of index.keys) {
+    if (!keys) break
+    const end = Math.min(i + batch, score.length)
+    for (let j = key * batch; i < end; i++, j++) {
+      const code = keys[j]
+      const raw = points[code & (byName - 1)]
+      const exact = typed === index.urls[i]
+      const name = !exact && (code & byName) !== 0
+      score[i] = exact ? 140 : raw + (name && raw >= 90 ? 9 : 0)
+      named[i] = Number(name)
+    }
+  }
+  return i
+}
+
+// Dense arrays parallel to rows let the Command Bar apply recent activity
+// and suppress duplicate addresses without walking every tab's object graph.
 interface SpaceIndex {
   rows: Row[]
+  urls: string[]
+  initial: number[]
+  keys: (Uint8Array | undefined)[]
   folders: FolderTarget[]
   favorites: number
   offsets: Map<ID, number>
@@ -93,6 +166,9 @@ interface SpaceIndex {
 function start(data: Workspace, space: Space): SpaceIndex {
   return {
     rows: [],
+    urls: [],
+    initial: [],
+    keys: [],
     folders: [],
     favorites: 0,
     offsets: new Map(),
@@ -126,9 +202,18 @@ function advance(data: Workspace, index: SpaceIndex) {
       pending.push({ ids: item.children, at: 0, parent: folder })
     } else if (item?.kind === 'tab') {
       index.offsets.set(id, rows.length)
-      rows.push(...rowsFor(item))
+      for (const row of rowsFor(item)) {
+        rows.push(row)
+        index.urls.push(row.page.url)
+        index.initial.push(defaultScore(row))
+      }
     }
   }
+}
+
+// The empty Command Bar offers one result per tab, even for a split.
+function defaultScore(row: Row) {
+  return row.primary ? (row.tab.sleeping ? 8 : 19) : 0
 }
 
 // Only the order and offsets are shared across immutable snapshots.
@@ -139,7 +224,10 @@ export function shareTabSearch(before: Workspace, after: Workspace, tabs: Readon
   if (!prior) return
   const next = new Map<ID, SpaceIndex>()
   for (const [id, index] of prior) {
-    let rows = index.rows
+    // Each index owns its list of prepared batches. The buffers are
+    // immutable and only edited batches need new text comparisons.
+    const keys = index.keys.slice()
+    let { rows, urls, initial } = index
     for (const [key, tab] of tabs) {
       const offset = index.offsets.get(key)
       if (offset === undefined || offset >= rows.length) continue
@@ -147,17 +235,36 @@ export function shareTabSearch(before: Workspace, after: Workspace, tabs: Readon
       for (const [i, row] of rowsFor(tab).entries()) {
         const old = index.rows[offset + i]
         if (row.page === old.page && row.name === old.name) row.fields ??= old.fields
-        rows[offset + i] = row
+        const at = offset + i
+        rows[at] = row
+        const part = Math.floor(at / batch)
+        if (
+          keys[part] &&
+          (old.page !== row.page || old.primary !== row.primary || old.name !== row.name)
+        )
+          keys[part] = undefined
+        if (row.page.url !== urls[at]) {
+          if (urls === index.urls) urls = urls.slice()
+          urls[at] = row.page.url
+        }
+        const score = defaultScore(row)
+        if (score !== initial[at]) {
+          if (initial === index.initial) initial = initial.slice()
+          initial[at] = score
+        }
       }
     }
     if (index.pending.length)
       next.set(id, {
         ...index,
+        keys,
         rows: rows === index.rows ? rows.slice() : rows,
+        urls: urls === index.urls ? urls.slice() : urls,
+        initial: initial === index.initial ? initial.slice() : initial,
         folders: index.folders.slice(),
         pending: index.pending.map((cursor) => ({ ...cursor })),
       })
-    else next.set(id, rows === index.rows ? index : { ...index, rows })
+    else next.set(id, rows === index.rows ? index : { ...index, rows, urls, initial, keys })
   }
   if (next.size) indexes.set(after, next)
 }
@@ -195,6 +302,13 @@ export function* prepareTabSearch(data: Workspace, profileId: ID) {
     while (index.preparedRows < index.rows.length) {
       searchFields(index.rows[index.preparedRows++])
       if (++count % 64 === 0) yield
+    }
+    if (index.rows.length >= 2048) {
+      for (let i = 0; i * batch < index.rows.length; i++) {
+        if (index.keys[i]) continue
+        index.keys[i] = keyBatch(index.rows, i * batch)
+        yield
+      }
     }
   }
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { freeze, produce } from 'immer'
-import { prepareTabSearch, tabIndex } from '../../src/shared/tabSearch'
+import { letterMask, prepareTabSearch, shareTabSearch, tabIndex } from '../../src/shared/tabSearch'
 import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/tabActivity'
 import { matches, matchScore, resultKey, TabScores } from '../../src/shared/ranking'
 import { navigateTo } from '../../src/shared/urls'
@@ -74,6 +74,136 @@ test('searching during a partial build finishes the selected Profile and refresh
   assert.equal(resultKey(updated[1]), 'https://reading.test/new')
   assert.ok(!run(next, 'Late edit').some((row) => row.kind === 'tab' && row.id === hidden.id))
   assert.ok(!run(next, 'cambridge 1999').some((row) => row.kind === 'tab' && row.id === id))
+})
+
+test('idle first keys and late edits give the same matches as a fresh score in each pane', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const link = 'https://shared.test/b'
+  const tab = openTab(data, link, { spaceId: space.id, zone: 'today' }, 'Road trip')
+  tab.pages.push(pageFor('https://www.example.org/k', 'Bus stop'))
+  tab.weights = [0.5, 0.5]
+  tab.name = 'Taxi'
+  const keys = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  for (let i = 0; i < 2061; i++) {
+    const letter = keys[i % keys.length]
+    const item = tabFor(
+      pageFor(
+        i % 3 ? 'https://xn--bcher-kva.example/' + i : link,
+        [
+          letter,
+          'Mint ' + letter + 's',
+          letter + '-trip',
+          'A' + letter,
+          '駅 ' + letter,
+          'X' + letter + ' ' + letter,
+        ][Math.floor(i / keys.length) % 6],
+      ),
+    )
+    if (i % 5 === 0) item.name = i % 10 ? 'My ' + letter : letter
+    if (i % 7 === 0) item.pages[0].pane = { name: 'Local ' + letter }
+    item.sleeping = i % 2 === 0
+    data.items[item.id] = item
+    space.today.push(item.id)
+  }
+  freeze(data, true)
+  const before = tabIndex(data, space)
+  const check = (index: typeof before) => {
+    const cold = { ...index, keys: [] }
+    for (const letter of keys + 'é。') {
+      const compare = (target: typeof before) =>
+        new TabScores().forSpace(
+          target,
+          letter,
+          letter === 't' ? link : null,
+          [letter],
+          undefined,
+          letterMask(letter),
+        )
+      assert.deepEqual(compare(index), compare(cold), letter)
+    }
+  }
+  const prep = prepareTabSearch(data, space.profileId)
+  while (!before.keys.length && !prep.next().done) {
+    /* stop after one batch */
+  }
+  assert.equal(before.keys.length, 1)
+  check(before)
+  for (const _ of prep) {
+    /* finish idle work */
+  }
+  assert.ok(before.keys.length > 1)
+  check(before)
+  const next = produce(data, (s) => {
+    const item = s.items[tab.id]
+    if (item.kind !== 'tab') throw Error('Expected split')
+    item.activePage = item.pages[1].id
+    item.pages[0].url = 'https://route.test/ferry'
+    item.name = 'Ferry'
+    item.sleeping = true
+  })
+  const edited = next.items[tab.id]
+  assert.ok(edited.kind === 'tab')
+  shareTabSearch(data, next, new Map([[tab.id, edited]]))
+  const after = tabIndex(next, next.spaces[0])
+  const at = before.offsets.get(tab.id)!
+  assert.deepEqual(
+    before.urls.slice(at, at + 2),
+    tab.pages.map((p) => p.url),
+  )
+  assert.deepEqual(
+    after.urls.slice(at, at + 2),
+    edited.pages.map((p) => p.url),
+  )
+  assert.deepEqual(before.initial.slice(at, at + 2), [19, 0])
+  assert.deepEqual(after.initial.slice(at, at + 2), [0, 8])
+  assert.equal(after.keys[0], undefined)
+  assert.equal(after.keys[1], before.keys[1])
+  check(after)
+  for (const _ of prepareTabSearch(next, space.profileId)) {
+    /* refresh changed batch */
+  }
+  assert.ok(after.keys[0])
+  assert.notEqual(after.keys[0], before.keys[0])
+  check(after)
+  check(before)
+})
+
+test('an excluded current address cannot hide a history result unless another tab also matches it', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const destination = { spaceId: space.id, zone: 'today' as const }
+  const link = 'https://reading.test/book'
+  const other = openTab(data, link, destination, 'Blue and green')
+  const active = openTab(data, link, destination, 'Blue and violet')
+  freeze(data, true)
+  const base = {
+    data,
+    space,
+    recent: [],
+    currentId: active.id,
+    mode: 'new' as const,
+    actionsOnly: false,
+    suggestions: [],
+    comparisons: new TabScores(),
+  }
+  const visit = { url: link, title: 'Blue and violet', lastVisit: 123, visits: 2 }
+  const extra = Array.from({ length: 10 }, (_, i) => ({ ...visit, url: link + i, title: 'Volume ' + i }))
+  for (const input of ['violet', 'blue']) {
+    matches({ ...base, input, history: [] })
+    for (const history of [[visit], [visit, ...extra]]) {
+      const items = matches({ ...base, input, history })
+      assert.equal(
+        items.some((item) => item.kind === 'history' && resultKey(item) === link),
+        input === 'violet',
+      )
+      assert.equal(
+        items.some((item) => item.kind === 'tab' && item.id === other.id),
+        input === 'blue',
+      )
+      assert.ok(!items.some((item) => item.kind === 'tab' && item.id === active.id))
+    }
+  }
 })
 
 test('the tab cutoff preserves equal-score order, remembered picks and history grouping below it', () => {

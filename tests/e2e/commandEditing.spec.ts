@@ -245,6 +245,19 @@ test('fifteen matches cycle behind a five-row window and preview URLs without se
   await expect(p.locator('.command')).toHaveCSS('height', '328px')
   const scroll = () => list.evaluate((el) => el.scrollTop)
   await d.snap(info.outputPath('command-prefix.png'))
+  // Scrolling can leave the keyboard selection at zero. A refinement
+  // with just as many results must reveal the first suggestion again.
+  await list.evaluate((el) => {
+    el.scrollTop = 218
+  })
+  await expect.poll(scroll).toBe(218)
+  await expect(selected).toHaveAttribute('id', 'result-0')
+  await field.fill('jood')
+  await expect(items).toHaveCount(15)
+  await expect.poll(scroll).toBe(0)
+  await field.fill('joo')
+  await expect(field).toHaveValue(/^joodaloop\.example\/art\/\d+$/)
+  await expect.poll(selection).toEqual([3, (await field.inputValue()).length])
   await field.press('ArrowUp')
   await expect(selected).toHaveAttribute('id', 'result-14')
   await expect(field).toHaveValue(/^joodaloop\.example\/art\/\d+$/)

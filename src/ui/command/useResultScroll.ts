@@ -19,12 +19,35 @@ export function useResultScroll(
 ) {
   const list = useRef<HTMLDivElement>(null)
   const target = useRef(0)
+  const moved = useRef(false)
   const prior = useRef(query)
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
     const changed = prior.current !== query
     prior.current = query
+    // Typing normally leaves the first result selected. Measuring the
+    // newly committed rows here forces layout on every keystroke. Until
+    // the list moves, the first row is already at its destination.
+    let id = 0
+    function mark() {
+      moved.current = true
+    }
+    function wheel() {
+      mark()
+      cancelAnimationFrame(id)
+      id = requestAnimationFrame(() => {
+        target.current = el!.scrollTop
+      })
+    }
+    el.addEventListener('scroll', mark, { once: true })
+    el.addEventListener('wheel', wheel, { passive: true })
+    const cleanup = () => {
+      el.removeEventListener('scroll', mark)
+      el.removeEventListener('wheel', wheel)
+      cancelAnimationFrame(id)
+    }
+    if (!index && !target.current && !moved.current) return cleanup
     const pitch = 50
     const max = Math.max(0, el.scrollHeight - el.clientHeight)
     const style = getComputedStyle(el)
@@ -33,7 +56,7 @@ export function useResultScroll(
     const start = el.scrollTop
     const intoView = Math.max(0, Math.min(max, Math.min(y, Math.max(target.current, y + 46 - visible))))
     target.current = intoView
-    let id = 0
+    moved.current = start !== 0
     if (!motion || changed || matchMedia('(prefers-reduced-motion: reduce)').matches)
       el.scrollTop = intoView
     else if (Math.abs(start - intoView) > 0.5) {
@@ -46,17 +69,7 @@ export function useResultScroll(
       }
       id = requestAnimationFrame(frame)
     }
-    function wheel() {
-      cancelAnimationFrame(id)
-      id = requestAnimationFrame(() => {
-        target.current = el!.scrollTop
-      })
-    }
-    el.addEventListener('wheel', wheel, { passive: true })
-    return () => {
-      el.removeEventListener('wheel', wheel)
-      cancelAnimationFrame(id)
-    }
+    return cleanup
   }, [index, count, notice, query, motion, actions])
   return list
 }
