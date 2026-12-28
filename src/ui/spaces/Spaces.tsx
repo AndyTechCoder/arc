@@ -5,6 +5,8 @@ import {
   numberUnnamedSpaces,
   spaceById,
   removeSpace,
+  spaceAfterRemoval,
+  sameSpaceContents,
   renameSpace,
   spaceIntoFolder,
 } from '../../shared/workspace'
@@ -37,8 +39,11 @@ export function moveSpaceAt(id: ID, to: number) {
   })
 }
 
+const reviewSpace = 'This Space changed. Review its tabs and try again.'
+
 export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'spaceDialog' }> }) {
   const state = useUI()
+  const [changed, setChanged] = useState(false)
   const space = state.data.spaces.find((s) => s.id === p.id)
   const destination = state.data.spaces.find((s) => s.id === p.to)
   const [name, rename] = useState(space?.automaticName ? '' : (space?.name ?? ''))
@@ -69,15 +74,25 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
   const primary = editing ? 'Rename' : removing ? 'Delete' : 'Export'
   async function finish() {
     if (!space) return
+    const unchanged = () => {
+      const latest = get().data
+      return (
+        sameSpaceContents(state.data, latest, p.id) &&
+        (!p.to || destination?.profileId === latest.spaces.find((sp) => sp.id === p.to)?.profileId)
+      )
+    }
     if (
       !editing &&
       (removing || space.profileId !== destination?.profileId) &&
       !(await canCloseTabs([...space.pinned, ...space.today]))
-    )
+    ) {
+      if (!unchanged()) setChanged(true)
       return
+    }
     let exported = false
     let removed = false
     organize(editing ? 'Rename Space' : removing ? 'Delete Space' : 'Convert Space to Folder', (s) => {
+      if (get().panel !== p || (!editing && !unchanged())) return
       hidePanel(s)
       const current = s.data.spaces.find((sp) => sp.id === p.id)
       if (!current) return
@@ -86,12 +101,11 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         return
       }
       if (removing) {
-        const index = s.data.spaces.indexOf(current)
+        const nextId = spaceAfterRemoval(s.data.spaces, p.id)
         removed = removeSpace(s.data, p.id)
         if (removed && s.spaceId === p.id) {
-          const next = s.data.spaces[Math.max(0, index - 1)]
-          s.data.lastSpaceId = next.id
-          s.spaceId = next.id
+          s.data.lastSpaceId = nextId
+          s.spaceId = nextId
         }
         return
       }
@@ -110,6 +124,7 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
         exported = true
       }
     })
+    if (!editing && get().panel === p && !unchanged()) setChanged(true)
     if (removed && !get().data.spaces.some((space) => space.id === p.id))
       showToast({ message: 'Space deleted!', undoHint: true })
     if (exported) toast('Space turned into folder')
@@ -125,6 +140,8 @@ export function SpaceDialog({ panel: p }: { panel: Extract<Panel, { kind: 'space
           spellCheck={false}
           onChange={(e) => rename(e.target.value)}
         />
+      ) : changed ? (
+        <p role="alert">{reviewSpace}</p>
       ) : (
         <p>{body}</p>
       )}
@@ -136,6 +153,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
   const s = useUI()
   const space = spaceById(s.data, id)
   const [profileId, select] = useState(create ? 'new' : (initial ?? space.profileId))
+  const [changed, setChanged] = useState(false)
   const [name, rename] = useState('')
   const creating = profileId === 'new'
   const settingsMode = s.options.mode === 'settings'
@@ -143,19 +161,24 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
   async function finish(e: FormEvent) {
     e.preventDefault()
     if (creating && !name.trim()) return
+    const unchanged = () => settingsMode || sameSpaceContents(s.data, get().data, id)
     if (
       !settingsMode &&
       profileId !== space.profileId &&
       !(await canCloseTabs([...space.pinned, ...space.today]))
-    )
+    ) {
+      if (!unchanged()) setChanged(true)
       return
+    }
     organize(creating ? 'Create Profile' : 'Change Profile', (d) => {
+      if (get().panel !== s.panel || !unchanged()) return
       const chosen = creating ? newProfile(name.trim()) : d.data.profiles.find((p) => p.id === profileId)
       if (!chosen) return
       if (creating) d.data.profiles.push(chosen)
       if (!settingsMode && d.data.spaces.some((sp) => sp.id === id)) changeProfile(d.data, id, chosen.id)
       hidePanel(d)
     })
+    if (get().panel === s.panel && !unchanged()) setChanged(true)
     if (settingsMode) toast('Profile created')
   }
   return (
@@ -211,6 +234,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
             onChange={(e) => rename(e.target.value)}
           />
         )}
+        {changed && <p role="alert">{reviewSpace}</p>}
         <div className="actions">
           <button type="button" className="secondary" onClick={dismiss}>
             Cancel <kbd>ESC</kbd>

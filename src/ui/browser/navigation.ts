@@ -32,6 +32,7 @@ import {
   descendants,
   selectionContents,
   selectionRoots,
+  sameTabPages,
   locate,
   MAX_PANES,
   nextLinkIndex,
@@ -1028,24 +1029,41 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
   }
 }
 
-async function canLeave(ids: ID[]) {
+async function canLeave(ids: ID[], tabs?: ID[]) {
   try {
-    return await request('confirmPages', ids)
+    return await request('confirmPages', tabs ? { pages: ids, tabs } : ids)
   } catch (error) {
     notifyError(error)
     return false
   }
 }
 
-export function canCloseTabs(ids: ID[]) {
+export async function canCloseTabs(ids: ID[]) {
   const s = get()
-  const pages = selectionContents(s.data, ids).flatMap((id) => {
+  const tabs = selectionContents(s.data, ids).filter((id) => tabById(s.data, id))
+  const pages = tabs.flatMap((id) => {
     const tab = tabById(s.data, id)
     if (!tab) return []
     const peek = s.peekOwner === id ? s.peek : s.parked[id]
     return [...tab.pages.map((p) => p.id), ...(peek ? [peek.id] : [])]
   })
-  return canLeave(pages)
+  if (!(await canLeave(pages, tabs))) return false
+  const next = get()
+  if (s.data === next.data && s.peek === next.peek && s.parked === next.parked) return true
+  const currentTabs = selectionContents(next.data, ids).filter((id) => tabById(next.data, id))
+  const approved = new Set(tabs)
+  const approvedPages = new Set(pages)
+  return (
+    currentTabs.length === tabs.length &&
+    currentTabs.every((id) => {
+      if (!approved.has(id)) return false
+      const peek = next.peekOwner === id ? next.peek : next.parked[id]
+      return (
+        (!peek || approvedPages.has(peek.id)) &&
+        sameTabPages(tabById(s.data, id)!, tabById(next.data, id)!)
+      )
+    })
+  )
 }
 
 function loadedInWindow(s: BrowserState, id: ID) {
@@ -1131,13 +1149,6 @@ export async function closeCardTab(id: ID, pos: Position) {
   closeConfirmed([id], pos.spaceId, action === 'remove', false, undefined, true)
 }
 
-function sameTabPages(before: Tab, now: Tab) {
-  return (
-    before.pages.length === now.pages.length &&
-    before.pages.every((page, i) => page.id === now.pages[i].id && page.url === now.pages[i].url)
-  )
-}
-
 const pendingClear = new Set<ID>()
 
 // Clear on a Space card targets that Space even when it isn't the one
@@ -1196,6 +1207,7 @@ function closeConfirmed(
   const affected = new Set(selectionContents(get().data, ids))
   const confirmedData = get().data
   const singleFolder = ids.length === 1 && confirmedData.items[ids[0]]?.kind === 'folder'
+  let superseded = false
   organize(
     singleFolder
       ? 'Delete Folder'
@@ -1209,7 +1221,10 @@ function closeConfirmed(
     (s) => {
       // A revision conflict can replay this edit on a newer sidebar. A
       // confirmed batch must never follow a tab into a different Space.
-      if ((clearing || card) && get().data !== confirmedData) return
+      if (get().data !== confirmedData) {
+        superseded = true
+        return
+      }
       const { tab, space, profile } = current(s)
       if (tab && ids.includes(tab.id) && !remove && !clearing && activePage(tab).home) {
         const pages = tab.pages.map((p) => ({ ...p, home: p.home ? { ...p.home } : undefined }))
@@ -1282,7 +1297,7 @@ function closeConfirmed(
       if (s.pendingTabs.length) s.pendingTabs = s.pendingTabs.filter((id) => !affected.has(id))
     },
   )
-  if (clearing && ids.some((id) => get().data.items[id])) return false
+  if (superseded || (clearing && ids.some((id) => get().data.items[id]))) return false
   if (singleFolder && !get().data.items[ids[0]]) {
     const key = shortcutText('Mod+Z', get().platform === 'darwin')
     showToast({

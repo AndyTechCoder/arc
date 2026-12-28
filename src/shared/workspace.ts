@@ -937,13 +937,53 @@ export function spaceIntoFolder(data: Workspace, sourceId: ID, destinationId: ID
   return folder.id
 }
 
+export function sameTabPages(before: Tab, now: Tab) {
+  return (
+    before.pages.length === now.pages.length &&
+    before.pages.every((page, i) => page.id === now.pages[i].id && page.url === now.pages[i].url)
+  )
+}
+
+// A leave prompt can outlive a sidebar edit from another window. Check
+// the whole tree again just before committing, including on conflict
+// retries. Loading a favicon or changing selection need not block an edit.
+export function sameSpaceContents(before: Workspace, after: Workspace, id: ID) {
+  const prior = before.spaces.find((s) => s.id === id)
+  const next = after.spaces.find((s) => s.id === id)
+  if (!prior || !next || prior.profileId !== next.profileId || prior.name !== next.name) return false
+  if (prior === next && before.items === after.items) return true
+  const same = (left: ID[], right: ID[]): boolean =>
+    left.length === right.length &&
+    left.every((child, i) => {
+      if (child !== right[i]) return false
+      const a = before.items[child],
+        b = after.items[child]
+      if (!a || !b) return false
+      if (a.kind === 'folder')
+        return b.kind === 'folder' && a.name === b.name && same(a.children, b.children)
+      return b.kind === 'tab' && sameTabPages(a, b)
+    })
+  return same(prior.pinned, next.pinned) && same(prior.today, next.today)
+}
+
+// Follow the order the window showed before the deletion. A remote patch
+// can remove several Spaces or reorder the survivors in the same edit.
+export function spaceAfterRemoval(before: readonly Space[], id: ID, remaining?: readonly Space[]) {
+  const index = before.findIndex((space) => space.id === id)
+  const keep = remaining && new Set(remaining.map((space) => space.id))
+  for (let i = index - 1; i >= 0; i--) if (!keep || keep.has(before[i].id)) return before[i].id
+  for (let i = index + 1; i < before.length; i++)
+    if (!keep || keep.has(before[i].id)) return before[i].id
+  return (remaining ?? before)[0].id
+}
+
 export function removeSpace(data: Workspace, id: ID) {
   const space = data.spaces.find((s) => s.id === id)
   if (!space || data.spaces.length === 1) return false
   for (const child of [...space.today, ...space.pinned]) closeItem(data, child, id, 'removed')
+  if (data.lastSpaceId === id) data.lastSpaceId = spaceAfterRemoval(data.spaces, id)
   data.spaces.splice(data.spaces.indexOf(space), 1)
   numberUnnamedSpaces(data.spaces)
-  if (data.lastSpaceId === id) data.lastSpaceId = data.spaces[0].id
   if (data.settings.defaultSpace === id) delete data.settings.defaultSpace
   if (data.settings.defaultLittleSpace === id) delete data.settings.defaultLittleSpace
   data.settings.routes = data.settings.routes.filter((r) => r.target !== id)

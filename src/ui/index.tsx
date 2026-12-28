@@ -129,6 +129,7 @@ function trackWindow() {
       s.library === previous.library &&
       (!s.multi.length || s.data.spaces === previous.data.spaces) &&
       s.peek === previous.peek &&
+      s.peekOwner === previous.peekOwner &&
       (!s.peek ||
         (s.data.settings.routes === previous.data.settings.routes &&
           s.data.spaces === previous.data.spaces)) &&
@@ -151,6 +152,8 @@ function trackWindow() {
     const active = [...protectedHere(s)]
     if (
       previous &&
+      s.parked === previous.parked &&
+      s.peekOwner === previous.peekOwner &&
       paneCount === previousCount &&
       page?.id === previousPage &&
       highlighted.length === previousHighlights.length &&
@@ -171,7 +174,10 @@ function trackWindow() {
     previousPage = page?.id
     previousHighlights = highlighted
     menuSignature = signature
+    const owners = Object.entries(s.parked).map(([id, preview]) => [preview.id, id])
+    if (s.peek && s.peekOwner) owners.push([s.peek.id, s.peekOwner])
     void request('windowState', {
+      peekOwners: owners.length ? Object.fromEntries(owners) : undefined,
       menu,
       activePageId: page?.id,
       highlighted,

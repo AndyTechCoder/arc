@@ -112,20 +112,24 @@ export function departingPages(before: Workspace, after: Workspace, previews: Re
   const parents = new Map<ID, ID>()
   walk(after, (tab, owner) => {
     if (tab.sleeping) return
-    if (previews.has(tab.id)) parents.set(tab.id, owner)
+    parents.set(tab.id, owner)
     for (const page of tab.pages) retained.set(page.id, { owner, url: page.url })
   })
-  const closing: ID[] = []
+  const pages: ID[] = []
+  const tabs: ID[] = []
   walk(before, (tab, owner) => {
     if (tab.sleeping) return
-    const peek = previews.get(tab.id)
-    if (peek && parents.get(tab.id) !== owner) closing.push(peek)
+    if (parents.get(tab.id) !== owner) {
+      tabs.push(tab.id)
+      const peek = previews.get(tab.id)
+      if (peek) pages.push(peek)
+    }
     for (const page of tab.pages) {
       const next = retained.get(page.id)
-      if (!next || next.owner !== owner || next.url !== page.url) closing.push(page.id)
+      if (!next || next.owner !== owner || next.url !== page.url) pages.push(page.id)
     }
   })
-  return closing
+  return { pages, tabs }
 }
 
 export function tabsForPages(data: Workspace, pages: Set<ID>) {

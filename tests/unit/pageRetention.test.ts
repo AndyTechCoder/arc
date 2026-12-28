@@ -156,22 +156,22 @@ test('editing history keeps guests through same-Profile moves and asks about eve
   const next = structuredClone(data)
   next.spaces[0].today = []
   next.spaces[1].today = [tab.id]
-  assert.deepEqual(departingPages(data, next, previews), [])
+  assert.deepEqual(departingPages(data, next, previews), { pages: [], tabs: [] })
   const moved = next.items[tab.id]
   if (moved.kind !== 'tab') assert.fail('expected a tab')
   moved.pages.pop()
-  assert.deepEqual(departingPages(data, next, previews), [b.id])
+  assert.deepEqual(departingPages(data, next, previews), { pages: [b.id], tabs: [] })
   const fresh = newProfile('Other')
   next.profiles.push(fresh)
   next.spaces[1].profileId = fresh.id
   const all = ['preview', tab.activePage, b.id]
-  assert.deepEqual(departingPages(data, next, previews), all)
+  assert.deepEqual(departingPages(data, next, previews), { pages: all, tabs: [tab.id] })
   next.spaces[1].profileId = other.profileId
   moved.sleeping = true
-  assert.deepEqual(departingPages(data, next, previews), all)
+  assert.deepEqual(departingPages(data, next, previews), { pages: all, tabs: [tab.id] })
   moved.sleeping = false
   moved.pages[0].url = 'https://docs.example/elsewhere'
-  assert.deepEqual(departingPages(data, next, previews), all.slice(1))
+  assert.deepEqual(departingPages(data, next, previews), { pages: all.slice(1), tabs: [] })
   next.spaces[1].today = []
-  assert.deepEqual(departingPages(data, next, previews), all)
+  assert.deepEqual(departingPages(data, next, previews), { pages: all, tabs: [tab.id] })
 })

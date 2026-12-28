@@ -46,6 +46,8 @@ export interface WindowState {
   layout: WindowLayout
   spaceId: ID
   protectedIds: ID[]
+  // Ephemeral preview page → owner tab in this window. Never persisted.
+  peekOwners?: Record<ID, ID>
   paneCount?: number
   menu?: {
     web: boolean
@@ -534,7 +536,7 @@ export interface Requests {
   feedback: ['snap' | 'reorder' | 'createSpace' | 'theme', void]
   grip: [{ id: number; area?: import('./windowDrag').Grip }, void]
   confirmProfileMove: [ProfileMove, SheetChoice]
-  confirmPages: [ID[], boolean]
+  confirmPages: [ID[] | { pages: ID[]; tabs: ID[] }, boolean]
   cancelTabRequest: [string, void]
   guestInfo: [
     {

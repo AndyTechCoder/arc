@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace, newSpace, openTab } from '../../src/shared/workspace'
 import { test, expect, mod, primary } from './browser'
-import { pick } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
 
 test('the Space header changes symbols without shifting rows and renames in place', async ({
   desktop: d,
@@ -1072,3 +1072,66 @@ for (const favorites of [false, true])
         await geometry(false)
       },
     )
+for (const shared of [false, true]) {
+  test(
+    'deleting a Space returns both windows to their left neighbor and keeps ' +
+      (shared ? 'one live draft' : 'both drafts'),
+    async ({ desktop: d }) => {
+      test.skip(shared && process.env.ARC_NATIVE_PAGES === '0', 'In-place transfer uses native pages')
+      const data = createWorkspace()
+      data.onboarded = true
+      const work = data.spaces[1]
+      const trips = newSpace('Trips', work.profileId)
+      data.spaces.push(trips, newSpace('Reading', work.profileId))
+      openTab(data, d.url, { spaceId: work.id, zone: 'today' }, 'Hotel de Russie')
+      data.lastSpaceId = work.id
+      await d.shutdown()
+      await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+      await d.launch()
+      await d.ready('Hotel de Russie')
+      const first = d.page
+      await d.guest("document.querySelector('input').value = 'still here'")
+      await first.getByLabel('Switch to Trips', { exact: true }).click()
+      await expect(first.locator('.space-name')).toHaveText('Trips')
+      const opening = d.app.waitForEvent('window')
+      await first.evaluate(
+        ({ spaceId, url }) => window.arc.request('openWindow', { mode: 'browser', spaceId, url }),
+        shared ? { spaceId: trips.id, url: undefined } : { spaceId: work.id, url: d.url + 'next' },
+      )
+      const second = await opening
+      d.page = second
+      await focusNativeWindow(d, second)
+      if (!shared) {
+        await d.ready('Italian Gardens')
+        await d.guest("document.querySelector('input').value = 'also here'")
+        await second.getByLabel('Switch to Trips', { exact: true }).click()
+      }
+      await expect(second.locator('.space-name')).toHaveText('Trips')
+      if (await second.locator('.command').count()) await second.keyboard.press('Escape')
+      const target = second.getByLabel('Switch to Trips', { exact: true })
+      await pick(d, target, ['Delete Space'])
+      const sheet = second.getByRole('dialog', { name: 'Delete your “Trips” Space?' })
+      await sheet.getByRole('button', { name: 'Delete', exact: true }).click()
+      await expect(second.locator('.space-name')).toHaveText('Work')
+      await expect(first.locator('.space-name')).toHaveText('Work')
+      await d.ready(shared ? 'Hotel de Russie' : 'Italian Gardens')
+      expect(await d.guest("document.querySelector('input').value")).toBe(
+        shared ? 'still here' : 'also here',
+      )
+      if (shared) await expect(first.locator('.elsewhere')).toHaveCount(1)
+      else {
+        d.page = first
+        await d.ready('Hotel de Russie')
+        expect(await d.guest("document.querySelector('input').value")).toBe('still here')
+        d.page = second
+      }
+      await d.guestKey('Z', [primary])
+      await expect(second.locator('.space-name')).toHaveText('Trips')
+      d.page = first
+      await expect(first.locator('.space-name')).toHaveText('Work')
+      await focusNativeWindow(d, first)
+      await d.ready('Hotel de Russie')
+      expect(await d.guest("document.querySelector('input').value")).toBe('still here')
+    },
+  )
+}
