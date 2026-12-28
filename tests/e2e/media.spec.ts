@@ -1494,21 +1494,27 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   // Arm the observer before the click. A slow compositor or a round
   // trip through the video frame can outlast the 2.6-second notice.
   const reminder = p.getByRole('status').filter({ hasText: 'To exit full screen' })
-  await Promise.all([expect(reminder).toBeVisible(), d.guestClick('h1')])
+  async function checkTint() {
+    // Start the native capture as soon as the animation settles. Waiting
+    // for the click to return can miss the entire notice on a busy Mac.
+    await expect.poll(() => reminder.boundingBox()).toMatchObject({ y: 8, height: 42 })
+    const box = (await reminder.boundingBox())!
+    // The purple Space tint must actually cover the blue movie or its
+    // black letterbox. The DOM can be correct beneath a native page.
+    await expect
+      .poll(async () => {
+        const [red, green] = await windowPixel(d, box.x + 26, box.y + 7)
+        return red - green
+      })
+      .toBeGreaterThan(8)
+  }
   await Promise.all([
+    checkTint(),
+    expect(reminder).toBeVisible(),
     expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.'),
     expect.poll(() => reminder.evaluate((el) => el.matches(':popover-open'))).toBe(true),
-    expect.poll(() => reminder.boundingBox()).toMatchObject({ y: 8, height: 42 }),
+    d.guestClick('h1'),
   ])
-  // The purple Space tint must actually cover the blue movie or its
-  // black letterbox. The DOM can be correct beneath a native page.
-  const box = (await reminder.boundingBox())!
-  await expect
-    .poll(async () => {
-      const [red, green] = await windowPixel(d, box.x + 26, box.y + 7)
-      return red - green
-    })
-    .toBeGreaterThan(8)
   await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
   await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
   await p.mouse.move(656, 400)

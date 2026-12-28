@@ -62,7 +62,15 @@ export async function refreshPulls(id: ID, manual = false) {
   const target = liveTarget(id)
   if (!target) return
   const prior = states.get(id)
-  if (prior?.key === target.key && prior.loading) return
+  if (prior?.key === target.key) {
+    if (prior.loading) return
+    // A folder created just before the focus poll already has its response.
+    // Avoid flashing “Updating…” and disabling Refresh for a cached read.
+    if (!manual && prior.fetched !== undefined) {
+      const elapsed = Date.now() - prior.fetched
+      if (elapsed >= 0 && elapsed < 12_000) return
+    }
+  }
   const status: FetchState = { key: target.key, loading: true }
   states.set(id, status)
   notifyStatus()
