@@ -1,5 +1,7 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useReducer, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { ArchiveEntry, ArchiveFolder, Download } from '../../shared/types'
+import { libraryDays } from './libraryDays'
+
 type Row = ArchiveEntry | ArchiveFolder | Download
 function date(item: Row) {
   return 'when' in item ? item.when : item.started
@@ -10,11 +12,9 @@ const row = 56
 const heading = 27
 function positions<T extends Row>(items: T[], groupByDay: boolean) {
   let height = 0
-  let previous: number | undefined
+  const days = groupByDay ? libraryDays() : undefined
   const rows = items.map((entry, index) => {
-    const localDate = groupByDay ? new Date(date(entry)).setHours(0, 0, 0, 0) : undefined
-    const header = previous !== localDate
-    previous = localDate
+    const header = days?.heading(date(entry))
     const top = height
     height += row + (header ? heading : 0)
     return { top, index, entry, header }
@@ -29,7 +29,7 @@ function positions<T extends Row>(items: T[], groupByDay: boolean) {
     }
     return Math.max(0, low - 1)
   }
-  return { height, rows, at }
+  return { height, rows, at, days }
 }
 
 export function ArchiveRows<T extends Row>({
@@ -37,17 +37,37 @@ export function ArchiveRows<T extends Row>({
   groupByDay = true,
   items,
   selected,
-  day,
   children,
 }: {
   items: T[]
   label?: string
   groupByDay?: boolean
   selected?: string
-  day: (ms: number) => string
   children: (item: T) => ReactNode
 }) {
-  const layout = useMemo(() => positions(items, groupByDay), [items, groupByDay])
+  const [revision, refresh] = useReducer((n: number) => n + 1, 0)
+  const layout = useMemo(() => positions(items, groupByDay), [items, groupByDay, revision])
+  // A Library left open overnight keeps the focused row mounted.
+  // Wake only when a label changes, and check for clock changes on focus.
+  useEffect(() => {
+    const { days } = layout
+    if (!days) return
+    const timer = window.setTimeout(refresh, Math.max(0, days.next - Date.now()))
+    const check = () => {
+      const now = new Date()
+      if (
+        now.getTime() >= days.next ||
+        now.getTime() < days.now ||
+        now.getTimezoneOffset() !== days.offset
+      )
+        refresh()
+    }
+    window.addEventListener('focus', check)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [layout])
   const list = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ start: 0, end: 24 })
   const [focus, setFocus] = useState<string>()
@@ -124,7 +144,7 @@ export function ArchiveRows<T extends Row>({
             if (!list.current?.contains(event.relatedTarget)) setFocus(undefined)
           }}
         >
-          {header && <h4>{day(date(entry))}</h4>}
+          {header && <h4>{layout.days?.format(header)}</h4>}
           {children(entry)}
         </div>
       ))}

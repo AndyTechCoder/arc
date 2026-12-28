@@ -36,20 +36,6 @@ function close() {
   focusContent()
 }
 
-function day(ms: number) {
-  const today = new Date()
-  const yesterday = new Date()
-  yesterday.setDate(today.getDate() - 1)
-  const d = new Date(ms)
-  if (d.toDateString() === today.toDateString()) return 'Today'
-  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, {
-    month: 'long',
-    day: 'numeric',
-    ...(today.getFullYear() !== d.getFullYear() ? { year: 'numeric' } : {}),
-  })
-}
-
 export function Empty({
   icon,
   title = 'Nothing here yet!',
@@ -160,12 +146,7 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
   }
   if (!items.length) return <EmptyArchive search={search} />
   return (
-    <ArchiveRows
-      key={JSON.stringify([profile, query, choices])}
-      items={items}
-      day={day}
-      groupByDay={!query}
-    >
+    <ArchiveRows key={JSON.stringify([profile, query, choices])} items={items} groupByDay={!query}>
       {(item) => {
         const tab = 'tab' in item ? item.tab : undefined
         const page = tab && activePage(tab)
@@ -283,7 +264,7 @@ function DownloadList({ search, choices }: Filter) {
     )
   return (
     <>
-      <ArchiveRows items={items} day={day} label="Downloads" groupByDay={!query} selected={selected}>
+      <ArchiveRows items={items} label="Downloads" groupByDay={!query} selected={selected}>
         {(item) => (
           <DownloadRow item={item} preview={select} origin={selected === item.id ? origin : undefined} />
         )}

@@ -223,6 +223,48 @@ test('Archive draws native-size internal icons and a quiet tile for a missing si
   await d.snap(info.outputPath('archive-icons.png'))
 })
 
+test('Archive headings roll over in place at midnight while an older tab holds focus', async ({
+  desktop: d,
+}, info) => {
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  const home = data.spaces[0]
+  const evening = new Date(2026, 1, 12, 23, 50)
+  const times = [
+    new Date(2026, 1, 12, 15),
+    new Date(2026, 1, 11, 12),
+    new Date(2026, 1, 10, 23, 59),
+    new Date(2026, 1, 10, 15),
+  ]
+  data.archive = times.map((when, index) => ({
+    id: 'tab-' + index,
+    when: when.getTime(),
+    reason: 'closed',
+    profileId: home.profileId,
+    from: { spaceId: home.id, zone: 'today' },
+    tab: tabFor(pageFor(d.url + '?entry=' + index, 'Journal ' + index)),
+  }))
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await p.clock.install({ time: evening })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const days = p.locator('.day-item h4')
+  const oldest = p.locator('.row-info').filter({ hasText: 'Journal 3' })
+  await expect(days).toHaveText(['Today', 'Yesterday', '1 day ago'])
+  await oldest.focus()
+  await expect(oldest).toBeFocused()
+  await d.snap(info.outputPath('archive-days.png'))
+  const position = (await oldest.boundingBox())!.y
+  await p.clock.fastForward(9 * 60_000 + 10_000)
+  await expect(days).toHaveText(['Today', 'Yesterday', '2 days ago'])
+  await p.clock.fastForward(60_000)
+  await expect(days).toHaveText(['Yesterday', '1 day ago', '2 days ago'])
+  await expect(oldest).toBeFocused()
+  expect((await oldest.boundingBox())!.y).toBe(position)
+})
+
 test('Archive title opens a live preview and preserves the filtered Library until expanded into the original Space', async ({
   desktop: d,
 }, info) => {
