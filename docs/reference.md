@@ -2768,3 +2768,21 @@ The [software path](../src/ui/browser/softwarePage.ts) keeps the original tab su
 [The Peek report](https://github.com/crabrowser/cra/issues/2309) describes the Site Control Center showing designs for the preview. With two simulated HTTPS hosts the sidebar icon, list, selected design and disabled preview all followed the preview correctly. The check exposed a separate overlap in a 640-point window. The editor hid part of Close and all of Expand and Split.
 
 The [native palette](../src/shared/boostPanel.ts) now leaves room for the tool column if the bottom of the display moves it up. A deliberate drag can still place the palette anywhere. The in-window editor can also sit beside the controls. Where the editor fits only underneath, the Library and regular Peek reserve space for two and three buttons respectively. The horizontal clearance is a layout choice. [Site Control](../tests/e2e/siteDetails.spec.ts), [the separate palette](../tests/e2e/boostPanel.spec.ts) and [the shorter Library preview](../tests/e2e/boostLibrary.spec.ts) exercise this with real pages and locally created designs.
+
+### 0.58.0 · Separate Save As choices
+
+[The Save Image As report](https://github.com/crabrowser/cra/issues/2321) calls for a destination chooser even with automatic downloads enabled. In this build a second menu action used to replace the first pending choice. The test also found that Electron 45.8.2 reports the current site's origin for both menu actions. Chromium could consequently treat the second one like an automatic batch.
+
+[The menu handler](../src/main/downloads.ts) identifies each action by a one-use fragment on the initial request. HTTP never sends that fragment. Downloads records the final URL with the original fragment or the server's replacement. This keeps the original tab and its network context even for a slow response. [The overlap test](../tests/e2e/pageMenu.spec.ts) holds back an image, downloads the very same URL normally, saves a redirected link and finally releases the image. Only the ordinary request should save automatically. [The Mac fixture](../tests/e2e/saveSheet.cjs) cancels a real Save Image As panel and checks the download's terminal state.
+
+### 0.58.0 · Peek travel in a tall window
+
+[Arc's swipe in the 1086 × 1324 recording](https://github.com/crabrowser/cra/issues/2363) starts with a tall card spanning x = 345…1002 and y = 42…1312. At 93.58 s, reversing the swipe puts its left edge near 310. At 94.29 s it reaches 428. The top moves with half the change in height. The controls remain on their own path behind the page.
+
+I measured the horizontal edges in the clear lower band of the card. From frames 3649–3757 with Arc active in the menu bar, 84 frames moved the center by more than 3 pt. For each frame I estimated the scale from the width. [Using 10 pt of center travel per percent of scale](../src/shared/peekSwipe.ts) in narrow windows as well as wide ones reduced the mean absolute position error from 9.93 to 0.54 pt. This measures the relation between size and position. The physical trackpad distance and release threshold are still estimates. [The browser test](../tests/e2e/peek.spec.ts) measures the moving center in both directions and checks that the page keeps its viewport.
+
+### 0.58.0 · Offscreen extension documents
+
+[Chrome's offscreen API](https://developer.chrome.com/docs/extensions/reference/api/offscreen) provides a hidden document to a Manifest V3 worker. [The test](../tests/e2e/extensionOffscreen.spec.ts) loads a packaged HTML file, asks its parser to read a local title, checks the worker’s context list, then disables and re-enables the extension. Electron 45.8.2 supplies the document itself. A separate extension with only the tabs permission has no such API.
+
+[Permission explanations](../src/shared/extensionCompatibility.ts) cover these documents, wake requests and system information. Installation, Switch, Details and updates use the same labels. Runtime requests now also use the labels and include the last site or fail closed. Previously the runtime sheet truncated the list at 1,400 characters.

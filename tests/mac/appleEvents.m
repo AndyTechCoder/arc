@@ -204,6 +204,46 @@ static void exerciseFormats(napi_env env, void *data) {
   }
 }
 
+// Only cancel the disposable fixture's own image download. This does
+// not read other windows' paths or interact with the file system.
+static void inspectImageSheet(napi_env env, void *data) {
+  Sample *sample = data;
+  __block BOOL seen = NO, finished = NO;
+  for (int attempt = 0; attempt < 110 && !finished; attempt++) {
+    usleep(seen ? 200000 : 100000);
+    dispatch_sync(dispatch_get_main_queue(), ^{
+      @autoreleasepool {
+        for (NSWindow *window in NSApp.windows) {
+          if (![window isKindOfClass:NSSavePanel.class] ||
+              [window isKindOfClass:NSOpenPanel.class] || !window.visible) continue;
+          NSSavePanel *panel = (NSSavePanel *)window;
+          NSString *name = panel.nameFieldStringValue;
+          if (![name hasPrefix:@"content-pixel"]) continue;
+          if (!seen) {
+            seen = YES;
+            return;
+          }
+          snprintf(sample->result, sizeof sample->result, "%s|%s",
+                   panel.sheetParent ? "sheet" : "panel", name.UTF8String);
+          [panel cancel:nil];
+          finished = YES;
+          return;
+        }
+      }
+    });
+  }
+}
+
+static napi_value imageSheet(napi_env env, napi_callback_info info) {
+  Sample *sample = calloc(1, sizeof(Sample));
+  napi_value value, label;
+  napi_create_promise(env, &sample->promise, &value);
+  napi_create_string_utf8(env, "Image download", NAPI_AUTO_LENGTH, &label);
+  napi_create_async_work(env, NULL, label, inspectImageSheet, complete, sample, &sample->work);
+  napi_queue_async_work(env, sample->work);
+  return value;
+}
+
 // This fixture sees only its process's own accessory and has no path or
 // save operation. Inspect only the active sheet.
 static napi_value pageFormat(napi_env env, napi_callback_info info) {
@@ -709,6 +749,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "readPage", fn);
   napi_create_function(env, "pageFormat", NAPI_AUTO_LENGTH, pageFormat, NULL, &fn);
   napi_set_named_property(env, exports, "pageFormat", fn);
+  napi_create_function(env, "imageSheet", NAPI_AUTO_LENGTH, imageSheet, NULL, &fn);
+  napi_set_named_property(env, exports, "imageSheet", fn);
   napi_create_function(env, "headerHover", NAPI_AUTO_LENGTH, headerHover, NULL, &fn);
   napi_set_named_property(env, exports, "headerHover", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);

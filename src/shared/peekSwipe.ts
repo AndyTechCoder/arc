@@ -24,13 +24,13 @@ export class PeekSwipe {
   }
 }
 
-// A fit to the 1128 and 1232 pt cards. Their centers travel by about
-// 10 points per percent of scale. The controls drift in the other direction.
-// The recordings give the motion, but not the physical finger distance.
+// The 657, 1128 and 1232 pt cards all move their center 10 points per
+// percent of scale. Compensate for scaling from the top left. The controls
+// drift in the other direction. Physical finger travel is an estimate.
 export function peekTransform(distance: number, width: number, height: number) {
   const d = (0.00045 * distance) / (1 + Math.abs(distance) / 300)
   const scale = 1 - d
-  const x = (Math.min(width * 1.1, 1000) + width / 2) * d
+  const x = (1000 + width / 2) * d
   const y = (height / 2) * d
   const controls = -Math.min(862, width * 0.9) * d
   const transform = (x: number, y: number) =>

@@ -246,6 +246,13 @@ test('a swipe on the area beside Peek can reverse, settle, or commit without cha
   const box = (await card.boundingBox())!
   const column = (await tools.boundingBox())!
   const viewport = await d.guest('[innerWidth,innerHeight]')
+  async function checkTravel() {
+    const position = (await card.boundingBox())!
+    const scale = position.width / box.width
+    const center = position.x + position.width / 2
+    expect(center - (box.x + box.width / 2)).toBeCloseTo((1 - scale) * 1000, 1)
+    expect(position.y + position.height / 2).toBeCloseTo(box.y + box.height / 2, 1)
+  }
   await d.scrollPhase('begin')
   await p.mouse.wheel(80, 0)
   await p.mouse.wheel(-245, 0)
@@ -258,6 +265,7 @@ test('a swipe on the area beside Peek can reverse, settle, or commit without cha
   expect((await tools.boundingBox())!.x).toBeLessThan(column.x - 8)
   expect((await card.boundingBox())!.width).toBeLessThan(box.width * 0.98)
   expect(await d.guest('[innerWidth,innerHeight]')).toEqual(viewport)
+  await checkTravel()
   await d.snap(info.outputPath('peek-grab.png'))
   expect(
     await tools.evaluate((el) => {
@@ -268,6 +276,7 @@ test('a swipe on the area beside Peek can reverse, settle, or commit without cha
   await p.mouse.wheel(175, 0)
   await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(box.width * 1.02)
   expect((await tools.boundingBox())!.x).toBeGreaterThan(column.x + 8)
+  await checkTravel()
   await d.snap(info.outputPath('peek-reverse.png'))
   await d.scrollPhase('end')
   await expect.poll(() => card.boundingBox()).toEqual(box)

@@ -160,30 +160,48 @@ test(
   { tag: '@system-file-chooser' },
   async ({ desktop: d }) => {
     test.skip(process.platform !== 'darwin', 'Requires the native AppKit format picker.')
-    const data = createWorkspace()
-    data.onboarded = true
-    data.settings.devLocalhost = false
-    const url = d.url + 'content-sample'
-    openTab(data, url, { spaceId: data.lastSpaceId, zone: 'today' }, 'Document rules')
-    const executable = d.app.process().spawnfile
-    await d.shutdown()
-    const dir = join(d.profile, 'documents')
-    await mkdir(dir)
-    await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
-    buildFixture(d)
-
-    const { stdout } = await promisify(execFile)(executable, fixtureArgs('tests/e2e/saveSheet.cjs'), {
-      env: { ...process.env, ARC_TEST_PROFILE: d.profile, ARC_FIXTURE_URL: url },
-      killSignal: 'SIGKILL',
-      timeout: 30_000,
-    })
-    const { formats: observed, count } = JSON.parse(stdout.split('ARC-SAVE ').at(-1)!.split('\n')[0])
-    expect(observed).toEqual([
+    expect(await cancelSheet(d, false)).toEqual([
       'Webpage, Complete|Document rules.html',
       'Webpage, Single File|Document rules.mhtml',
       'Webpage, HTML Only|Document rules.html',
     ])
-    expect(count).toBe(0)
-    expect(await readdir(dir)).toHaveLength(0)
   },
 )
+
+test(
+  'the Mac Save Image As sheet offers the suggested filename and cancels without writing',
+  { tag: '@system-file-chooser' },
+  async ({ desktop: d }) => {
+    test.skip(process.platform !== 'darwin', 'Requires an AppKit save panel.')
+    expect(await cancelSheet(d, true)).toEqual(['sheet|content-pixel.svg'])
+  },
+)
+
+async function cancelSheet(d: Desktop, image: boolean) {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  const url = d.url + 'content-sample'
+  openTab(data, url, { spaceId: data.lastSpaceId, zone: 'today' }, 'Document rules')
+  const executable = d.app.process().spawnfile
+  await d.shutdown()
+  const dir = join(d.profile, 'documents')
+  await mkdir(dir)
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  buildFixture(d)
+
+  const { stdout } = await promisify(execFile)(executable, fixtureArgs('tests/e2e/saveSheet.cjs'), {
+    env: {
+      ...process.env,
+      ARC_TEST_PROFILE: d.profile,
+      ARC_FIXTURE_URL: url,
+      ARC_TEST_SAVE_IMAGE: image ? '1' : '0',
+    },
+    killSignal: 'SIGKILL',
+    timeout: 30_000,
+  })
+  const { formats: observed, count } = JSON.parse(stdout.split('ARC-SAVE ').at(-1)!.split('\n')[0])
+  expect(count).toBe(0)
+  expect(await readdir(dir)).toHaveLength(0)
+  return observed
+}

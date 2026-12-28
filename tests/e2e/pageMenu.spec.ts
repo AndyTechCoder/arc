@@ -1,5 +1,6 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
+import { join } from 'node:path'
 import { expect, mod, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { pick, focusNativeWindow } from './nativeMenu'
@@ -457,4 +458,118 @@ test('clipboard confirmations follow the browser setting and never announce a fa
   await expect(toast).toHaveText('Couldn’t copy to the clipboard.')
   expect(await writes()).toHaveLength(2)
   await log.dispose()
+})
+
+test('Save Image As and Save Link As each keep their chooser when a redirected link finishes first', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const directory = d.profile
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), directory)
+  let sendPoster: (() => void) | undefined
+  let loaded = false
+  const server = createServer((req, res) => {
+    res.setHeader('Cache-Control', 'no-store')
+    if (req.url === '/poster.svg') {
+      const send = () => {
+        res.setHeader('Content-Type', 'image/svg+xml')
+        res.end(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="96"><rect width="100" height="96" fill="#7950dd"/></svg>',
+        )
+      }
+      if (loaded && !sendPoster) sendPoster = send
+      else {
+        loaded = true
+        send()
+      }
+    } else if (req.url === '/next') {
+      res.writeHead(302, { Location: '/report' })
+      res.end()
+    } else if (req.url === '/report') {
+      res.writeHead(200, {
+        'Content-Type': 'text/plain',
+        'Content-Disposition': 'attachment; filename="Report.txt"',
+      })
+      res.end('A short report')
+    } else {
+      res.setHeader('Content-Type', 'text/html')
+      res.end(
+        '<!doctype html><title>Two choices</title><img id="image" src="/poster.svg"><p><a id="link" href="/next#start">Report</a></p><p><a id="normal" download href="/poster.svg">Download poster</a></p>',
+      )
+    }
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const { port } = server.address() as { port: number }
+    const root = 'http://127.0.0.1:' + port
+    await d.open(root + '/')
+    await d.ready('Two choices')
+    await d.guest("document.querySelector('#image').decode().then(()=>true)")
+    const id = await d.page
+      .locator('.page-frame.active webview')
+      .evaluate((el: Electron.WebviewTag) => el.getWebContentsId())
+    type Choice = { file: string; suggested?: string; automatic: string; from: string }
+    type Probe = Electron.Session & { menuSave?: Choice[] }
+    // Observe the actual native download object after the application
+    // configures it. Supply the test directory instead of opening a sheet.
+    await d.app.evaluate(
+      ({ webContents }, { id, directory }) => {
+        const s = webContents.fromId(id)!.session as Probe
+        const choices: Choice[] = []
+        s.menuSave = choices
+        s.on('will-download', (_event, item, guest) => {
+          if (guest.id !== id) return
+          choices.push({
+            file: item.getFilename(),
+            suggested: item.getSaveDialogOptions().defaultPath,
+            automatic: item.getSavePath(),
+            from: item.getInitiatorOrigin(),
+          })
+          if (!item.getSavePath()) item.setSavePath(directory + '/menu-file-' + choices.length)
+        })
+      },
+      { id, directory },
+    )
+    const offers = () =>
+      d.app.evaluate(({ webContents }, id) => (webContents.fromId(id)!.session as Probe).menuSave!, id)
+    await choose(d, '#image', 'Save Image As…')
+    await expect.poll(() => !!sendPoster).toBe(true)
+    // Even the same URL in the same page must not take the menu's chooser.
+    await d.guestClick('#normal')
+    await expect.poll(offers).toHaveLength(1)
+    await choose(d, '#link', 'Save Link As…')
+    await expect.poll(offers).toHaveLength(2)
+    sendPoster!()
+    await expect.poll(offers).toHaveLength(3)
+    const [normal, report, poster] = await offers()
+    expect(normal.from).toBe(root)
+    expect(normal.automatic).toBe(join(directory, 'poster.svg'))
+    expect(report).toMatchObject({
+      file: 'Report.txt',
+      suggested: join(directory, 'Report.txt'),
+      automatic: '',
+      from: root,
+    })
+    expect(poster).toMatchObject({
+      file: 'poster.svg',
+      suggested: join(directory, 'poster (1).svg'),
+      automatic: '',
+      from: root,
+    })
+    await expect(d.page.locator('.permission')).toHaveCount(0)
+    await expect
+      .poll(async () =>
+        d.page.evaluate(async () =>
+          (await window.arc.request('bootstrap', undefined)).downloads
+            .filter((d) => d.state === 'completed')
+            .map((d) => d.source)
+            .sort(),
+        ),
+      )
+      .toEqual([root + '/poster.svg', root + '/poster.svg', root + '/report#start'])
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
 })
