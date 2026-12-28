@@ -242,8 +242,14 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   }
 }
 
-export function splitLayout(source: Dict, children: string[]) {
-  const factors = new Map(pairs(source.itemWidthFactors))
+function splitItemId(raw: unknown) {
+  const value = unwrap(raw)
+  return string(value) || string(dict(value).rawValue)
+}
+export function splitLayout(raw: Dict, children: string[]) {
+  const source = dict(unwrap(raw))
+  const factors = new Map<string, unknown>()
+  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(splitItemId(id), unwrap(width))
   const values = children.map((id) => {
     const value = factors.get(id)
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
@@ -256,11 +262,11 @@ export function splitLayout(source: Dict, children: string[]) {
   // A saved zero is the minimum of an expanded split. Only absent
   // and malformed values should receive a share of the remainder.
   const filled = values.map((w) => w ?? remainder)
-  const axis = source.layoutOrientation ?? source.axis
+  const axis = unwrap(source.layoutOrientation ?? source.axis)
   return {
     vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
     weights: normalise(filled),
-    focused: Math.max(0, children.indexOf(string(source.focusItemID))),
+    focused: Math.max(0, children.indexOf(splitItemId(source.focusItemID))),
   }
 }
 
@@ -334,7 +340,8 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
 }
 
 export function iconFor(record: Dict) {
-  const icon = dict(dict(record.customInfo).iconType)
+  const info = dict(unwrap(record.customInfo))
+  const icon = dict(unwrap(info.iconType))
   const symbol = string(unwrap(icon.symbol))
   for (const rawName of [string(unwrap(icon.icon)), symbol]) {
     if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName

@@ -606,7 +606,8 @@ export function readSidebar(
       }
       visited.add(key)
       const payload = dict(entry.data)
-      const icon = iconFor(entry) || iconFor(dict(payload.tab ?? payload.list ?? payload.splitView))
+      const icon =
+        iconFor(entry) || iconFor(dict(unwrap(payload.tab ?? payload.list ?? payload.splitView)))
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
@@ -650,7 +651,7 @@ export function readSidebar(
         })
       } else if (payload.tabGroup) {
         // Import the children even if the original group title is missing.
-        const group = title(dict(payload.tabGroup).title).slice(0, 160)
+        const group = title(dict(unwrap(payload.tabGroup)).title).slice(0, 160)
         for (const child of children(key, depth + 1)) {
           if (group && child.type === 'tab') child.todayGroup = { id: key, title: group }
           output.push(child)
@@ -720,7 +721,7 @@ export function readSidebar(
     space.icon = iconFor(value)
     const source = originalSpace(value.id)
     if (source) space.arcSpaceId = source
-    space.theme = readArcTheme(dict(value.customInfo).windowTheme) ?? emptyTheme
+    space.theme = readArcTheme(dict(unwrap(value.customInfo)).windowTheme) ?? emptyTheme
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
     space.favorites = sharedFavorites.get(profile)!

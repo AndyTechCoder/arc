@@ -150,6 +150,70 @@ test('Chrome bookmark JSON and Markdown links, including brackets and parenthese
   assert.throws(() => parseImport('- https://name:password@example.org/'))
 })
 
+test('Swift associated values keep custom artwork, split proportions and Today group names together', () => {
+  const icon = (emoji: string) => ({ _0: { iconType: { emoji_v2: { _0: emoji } } } })
+  const tab = (path: string) => ({
+    data: {
+      tab: {
+        _0: {
+          savedURL: 'https://books.example/' + path,
+          customInfo: icon('🌿'),
+        },
+      },
+    },
+  })
+  const saved = {
+    spaces: {
+      books: {
+        title: 'Books',
+        customInfo: icon('📚'),
+        newContainerIDs: [{ pinned: {} }, 'pins', { unpinned: { _0: { shared: {} } } }, 'today'],
+      },
+    },
+    items: {
+      pins: { childrenIds: ['folder'] },
+      today: { childrenIds: ['group'] },
+      folder: {
+        title: 'Shelves',
+        childrenIds: ['pair'],
+        data: { list: { _0: { customInfo: icon('🌱') } } },
+      },
+      pair: {
+        childrenIds: ['left', 'right'],
+        data: {
+          splitView: {
+            _0: {
+              itemWidthFactors: [{ rawValue: 'right' }, 0.375],
+              layoutOrientation: { vertical: {} },
+              focusItemID: { rawValue: 'right' },
+              customInfo: icon('🧩'),
+            },
+          },
+        },
+      },
+      group: { childrenIds: ['chapter'], data: { tabGroup: { _0: { title: 'Chapters' } } } },
+      left: tab('left'),
+      right: tab('right'),
+      chapter: tab('chapter'),
+    },
+  }
+  const [space] = parseImport(JSON.stringify(saved)).spaces
+  assert.equal(space.icon, '📚')
+  const [folder] = space.pinned
+  assert.ok(folder.type === 'group')
+  assert.equal(folder.icon, '🌱')
+  const [pair] = folder.children
+  assert.ok(pair.type === 'tab')
+  assert.equal(pair.icon, '🧩')
+  assert.equal(pair.vertical, true)
+  assert.equal(pair.focused, 1)
+  assert.deepEqual(pair.weights, [0.625, 0.375])
+  const [chapter] = space.today
+  assert.ok(chapter.type === 'tab')
+  assert.equal(chapter.icon, '🌿')
+  assert.equal(chapter.todayGroup?.title, 'Chapters')
+})
+
 test('a small standalone container cannot hide the shared sidebar, split order or selected Profile Favorites', () => {
   const entry = (id: string) => ({
     data: {
