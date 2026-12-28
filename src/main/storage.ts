@@ -20,6 +20,7 @@ import { forgetSwitch } from './arcSwitch/receipts'
 import { SidebarChunks } from './sidebarChunks'
 import { SidebarValidation } from './sidebarValidation'
 import { SidebarBackups } from './backups'
+import { repairSpaceThemes } from '../shared/recovery'
 import { join } from 'node:path'
 import { commandLimit, queryHash, type ActionUsage, type CommandChoice } from './commandChoices'
 import { actionHistory, prepareActions, recordAction, stageActions } from './actionHistory'
@@ -108,7 +109,9 @@ export class WorkspaceStore {
     for (const filename of [this.file, this.file + '.bak']) {
       if (!existsSync(filename)) continue
       try {
-        const data = validateWorkspace(JSON.parse(readFileSync(filename, 'utf8')))
+        const data: Workspace = JSON.parse(readFileSync(filename, 'utf8'))
+        const repaired = repairSpaceThemes(data.spaces)
+        validateWorkspace(data)
         // The first builds used one switch for both EasyList and EasyPrivacy.
         data.settings = {
           ...defaults(),
@@ -118,7 +121,7 @@ export class WorkspaceStore {
         }
         for (const profile of data.profiles) upgradeSearches(profile)
         this.data = data
-        this.dirty = filename !== this.file
+        this.dirty = repaired || filename !== this.file
         this.backedUp = filename !== this.file
         if (filename === this.file) {
           try {

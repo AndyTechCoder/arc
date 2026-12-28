@@ -4,6 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync, statSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseImport, importPlan } from '../../src/shared/transfer'
+import { cloneTheme, emptyTheme, themeValues } from '../../src/shared/themes'
+import { paletteAccent } from '../../src/shared/colors'
 import { WorkspaceStore } from '../../src/main/storage'
 import { SidebarBackups, expiredBackups } from '../../src/main/backups'
 import {
@@ -281,4 +283,101 @@ test('a file import rejects unsafe theme values and skips unsafe links and folde
   assert.equal(plan.spaces[0].theme, undefined)
   assert.equal(plan.spaces[0].today.length, 1)
   assert(!JSON.stringify(plan).includes('url('))
+})
+
+test('a missing accent repairs the newest sidebar and leaves the original bytes in its backup', (t) => {
+  const dir = home(t)
+  const file = join(dir, 'Sidebar.json')
+  const data = createWorkspace()
+  writeFileSync(file + '.bak', JSON.stringify(data))
+  const [studio, untouched] = data.spaces
+  studio.name = 'Studio'
+  const pin = openTab(
+    data,
+    'https://example.net/current',
+    { spaceId: studio.id, zone: 'pinned' },
+    'Current',
+  )
+  studio.theme = {
+    ...studio.theme,
+    colors: ['#dd6644'],
+    extended: [[221 / 255, 102 / 255, 68 / 255]],
+    grain: 0.1,
+    darkFill: { ...emptyTheme, colors: ['#001122'], intensity: 0.87 },
+    semantic: { dark: { focus: [0.02, 0.07, 0.85, 0.65] } },
+  }
+  untouched.theme.angle = 405
+  Object.assign(untouched.theme, { futureField: 'keep' })
+  const raw = JSON.parse(JSON.stringify(data))
+  delete raw.spaces[0].theme.accent
+  const body = JSON.stringify(raw)
+  writeFileSync(file, body)
+  const store = new WorkspaceStore(dir)
+  assert.equal(store.recovered, false)
+  assert.equal(store.data.spaces[0].name, 'Studio')
+  assert.deepEqual(store.data.items[pin.id], raw.items[pin.id])
+  assert.deepEqual(store.data.spaces[1], raw.spaces[1])
+  assert.deepEqual(JSON.parse(JSON.stringify(store.data.spaces[0].theme)), {
+    ...raw.spaces[0].theme,
+    accent: paletteAccent('#dd6644'),
+  })
+  assert.equal(readFileSync(file, 'utf8'), body)
+  assert.equal(store.flush(), true)
+  assert.equal(readFileSync(file + '.bak', 'utf8'), body)
+  assert.deepEqual(
+    JSON.parse(readFileSync(file, 'utf8')).spaces[0].theme,
+    JSON.parse(JSON.stringify(store.data.spaces[0].theme)),
+  )
+  assert.equal(new WorkspaceStore(dir).data.spaces[0].theme.accent, paletteAccent('#dd6644'))
+})
+
+test('repair a dated copy without losing the opposite appearance, tabs or good high precision tones', () => {
+  const data = createWorkspace()
+  const [first, second] = data.spaces
+  const saved = openTab(data, 'https://example.net/home', { spaceId: first.id, zone: 'pinned' })
+  const copy = JSON.parse(JSON.stringify(sidebarCopy(data)))
+  copy.spaces[0].theme = {
+    colors: ['not a color'],
+    appearance: 'dark',
+    palette: { midTone: 1 },
+    darkFill: { ...emptyTheme, colors: ['#051627'], extended: [123] },
+    semantic: { light: { focus: true }, dark: { focus: [0, 0.125, 1.05, 0.75] } },
+  }
+  delete copy.spaces[1].theme
+  const restored = restoredWorkspace(data, copy)
+  assert.deepEqual(restored.spaces[1].theme, emptyTheme)
+  assert.notEqual(restored.spaces[1].theme, emptyTheme)
+  assert.equal(restored.spaces[1].id, second.id)
+  assert.ok(restored.spaces[0].pinned.includes(saved.id))
+  const theme = cloneTheme(restored.spaces[0].theme)
+  assert.deepEqual(theme.colors, [])
+  assert.deepEqual(theme.darkFill?.colors, ['#051627'])
+  assert.deepEqual(theme.semantic, { dark: { focus: [0, 0.125, 1.05, 0.75] } })
+  assert.equal(theme.palette, undefined)
+  assert.equal(themeValues(theme, true).style['--key'], '#051627')
+  assert.equal(copy.spaces[0].theme.colors[0], 'not a color')
+  assert.equal(copy.spaces[1].theme, undefined)
+})
+
+test('reject invalid live theme edits atomically, including malformed arrays used only when copying', () => {
+  const store = new WorkspaceStore()
+  const before = store.snapshot()
+  const valid = before.data.spaces[0].theme
+  for (const bad of [
+    null,
+    { ...valid, accent: null },
+    { ...valid, colors: [null] },
+    { ...valid, darkFill: {} },
+    { ...valid, palette: { shaded: 3 } },
+    { ...valid, extended: [true] },
+    { ...valid, semantic: { dark: { focus: 1 } } },
+    { ...valid, grain: NaN },
+  ]) {
+    const reply = store.commit(0, [
+      { op: 'replace', path: ['spaces', 0, 'name'], value: 'Should not stick' },
+      { op: 'replace', path: ['spaces', 0, 'theme'], value: bad },
+    ])
+    assert.ok(reply && 'rejected' in reply && reply.rejected === 'Invalid Space theme')
+    assert.deepEqual(store.snapshot(), before)
+  }
 })
