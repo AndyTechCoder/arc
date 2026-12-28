@@ -748,8 +748,44 @@ static napi_value displaySleep(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Read the effect attached to this fixture's key window only.
+static napi_value surfaceProbe(napi_env env, napi_callback_info info) {
+  NSWindow *win = NSApp.keyWindow;
+  NSView *root = win.contentView;
+  NSMutableArray *effects = [NSMutableArray array];
+  NSMutableArray *stack = [NSMutableArray array];
+  if (root) [stack addObject:root];
+  while (stack.count) {
+    NSView *view = [stack lastObject];
+    [stack removeLastObject];
+    [stack addObjectsFromArray:view.subviews];
+    if (![view isKindOfClass:NSVisualEffectView.class]) continue;
+    NSVisualEffectView *effect = (NSVisualEffectView *)view;
+    NSRect frame = [view convertRect:view.bounds toView:root];
+    [effects addObject:@{
+      @"active": @(effect.state == NSVisualEffectStateActive),
+      @"visible": @(![view isHiddenOrHasHiddenAncestor] && view.alphaValue > 0),
+      @"underWindow": @(effect.material == NSVisualEffectMaterialUnderWindowBackground),
+      @"behind": @(effect.blendingMode == NSVisualEffectBlendingModeBehindWindow),
+      @"masked": @(effect.maskImage != nil),
+      @"width": @(NSWidth(frame)), @"height": @(NSHeight(frame)),
+      @"x": @(NSMinX(frame)), @"y": @(NSMinY(frame)),
+      @"flipped": @(view.isFlipped),
+    }];
+  }
+  NSDictionary *result = @{@"effects":effects, @"width":@(NSWidth(root.bounds)),
+     @"height":@(NSHeight(root.bounds)), @"flipped":@(root.isFlipped),
+     @"scale":@(win.backingScaleFactor), @"opaque":@(win.opaque)};
+  NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];
+  napi_value value;
+  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &value);
+  return value;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   napi_value fn;
+  napi_create_function(env, "surfaceProbe", NAPI_AUTO_LENGTH, surfaceProbe, NULL, &fn);
+  napi_set_named_property(env, exports, "surfaceProbe", fn);
   napi_create_function(env, "displaySleep", NAPI_AUTO_LENGTH, displaySleep, NULL, &fn);
   napi_set_named_property(env, exports, "displaySleep", fn);
   napi_create_function(env, "webActivity", NAPI_AUTO_LENGTH, webActivity, NULL, &fn);

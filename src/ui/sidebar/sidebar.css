@@ -359,7 +359,7 @@
   corner-shape: var(--continuous);
   pointer-events: none;
   transition:
-    background-color 150ms ease-in-out,
+    background-color 150ms ease-out,
     scale 130ms var(--spring);
 }
 .sidebar .url-actions :is(.confirm-url, .site-trigger) > :is(.copy-feedback, svg) {
