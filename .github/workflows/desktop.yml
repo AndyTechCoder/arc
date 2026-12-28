@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check live Mac video opacity and search composition with sidebar motion
+      - name: Observe the Little Arc history frame and address on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pageMenu.spec.ts edgeMotion.spec.ts historyPage.spec.ts webToolbar.spec.ts toolbarColor.spec.ts edgeDrag.spec.ts -g 'Mac sidebar tracks|real guest link menus|the AppKit video controls start at the imported width|AppKit video controls travel|webToolbar.spec.ts|historyPage.spec.ts|the bar waits for load|holding a lifted tab' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleSearch.spec.ts little.spec.ts -g 'empty Little Arc|Little Arc strip|a long Space list' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
