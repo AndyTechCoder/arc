@@ -13,6 +13,7 @@ import {
   knownBlocker,
   blockerCombination,
 } from '../../src/shared/contentBlocking'
+import { bannerScrollStyles } from '../../src/main/bannerScroll'
 import { compileFilters } from '../../src/main/filterCompiler'
 import { downloadRules } from '../../src/main/filterDownload'
 
@@ -53,6 +54,48 @@ test('pausing a group keeps its selected rules and per-site exceptions never aff
   setBlocking(p, 'blockAds', true)
   assert.ok(active().includes('ads'))
   assert.ok(!active().includes('de'))
+})
+
+test('scroll restoration follows an actual hidden notice and respects filter exceptions', () => {
+  const engine = FiltersEngine.deserialize(
+    compileFilters([
+      [
+        '###didomi-notice',
+        '##.didomi-notice-banner',
+        '###onetrust-banner-sdk',
+        'keep.example.org#@##didomi-notice',
+      ].join('\n'),
+    ]),
+  )
+  const rules = (hostname: string, ids: string[], classes: string[] = []) =>
+    engine.getCosmeticsFilters({
+      url: 'https://' + hostname + '/',
+      hostname,
+      domain: 'example.org',
+      ids,
+      classes,
+      hrefs: [],
+      getBaseRules: false,
+      getRulesFromHostname: false,
+      getRulesFromDOM: true,
+      getExtendedRules: false,
+      getInjectionRules: false,
+    }).styles
+  const matched = bannerScrollStyles(rules('news.example.org', ['didomi-notice', 'onetrust-banner-sdk']))
+  assert.match(matched, /didomi-popup-open:has\(#didomi-notice\)/)
+  assert.match(matched, /ot-overflow-hidden:has\(#onetrust-banner-sdk\)/)
+  assert.match(
+    bannerScrollStyles(rules('news.example.org', [], ['didomi-notice-banner'])),
+    /didomi-popup-open/,
+  )
+  assert.doesNotMatch(bannerScrollStyles(rules('keep.example.org', ['didomi-notice'])), /overflow-y/)
+  for (const css of [
+    '#didomi-notice button { display: none !important; }',
+    '#onetrust-banner-sdk-extra { display: none !important; }',
+    '.cookie-signup { display: none !important; }',
+  ]) {
+    assert.equal(bannerScrollStyles(css), css)
+  }
 })
 
 test('downloaded rules ignore scriptlets, remote includes and response rewrites', () => {

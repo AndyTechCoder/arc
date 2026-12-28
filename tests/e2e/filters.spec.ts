@@ -107,6 +107,63 @@ test('Site Control explains why the blocker is unavailable without changing a dr
   expect(await status(d)).toMatchObject({ draft: 'keep editing' })
 })
 
+test('hiding a late consent banner releases its own scroll lock without making a choice', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(example(d).replace(/filters$/, 'elsewhere'))
+  await d.ready('Around Rome')
+  await d.guest(`(()=>{
+    document.title='Filter test'
+    document.body.innerHTML='<main style="min-height:320vh"><input id="draft" value="keep writing"></main>'
+    window.decisions=0
+    return true
+  })()`)
+  await preference(d, true, true)
+  const status = () =>
+    d.guest(`(()=>{
+    const body=document.body
+    return {visible:!!document.querySelector('[data-notice]')?.getClientRects().length, overflow:getComputedStyle(body).overflowY, consent:window.decisions, draft:document.querySelector('#draft').value }
+  })()`)
+  const hidden = { visible: false, overflow: 'auto', consent: 0, draft: 'keep writing' }
+  await d.guest(`(()=>{
+    const sheet=document.createElement('style')
+    sheet.textContent="body.didomi-popup-open,body.ot-overflow-hidden,body.payment-open { overflow:hidden!important }"
+    document.head.append(sheet)
+    document.body.className='didomi-popup-open'
+    return true
+  })()`)
+  expect(await status()).toEqual({ ...hidden, overflow: 'hidden' })
+  await d.guest(`(()=>{
+    document.body.insertAdjacentHTML('beforeend','<section id="didomi-host"><div id="didomi-notice" data-notice><button>Accept</button></div></section>')
+    document.querySelector('[data-notice] button').onclick=()=>window.decisions++
+    return true
+  })()`)
+  await expect.poll(status).toEqual(hidden)
+  await d.guestKey('PageDown')
+  await expect.poll(() => d.guest('scrollY')).toBeGreaterThan(0)
+  await d.guest("document.body.className='payment-open'")
+  expect(await status()).toEqual({ ...hidden, overflow: 'hidden' })
+  await d.guest("document.body.className='ot-overflow-hidden'")
+  expect(await status()).toEqual({ ...hidden, overflow: 'hidden' })
+  await d.guest("document.querySelector('[data-notice]').id='onetrust-banner-sdk'")
+  await expect.poll(status).toEqual(hidden)
+  await d.guest(
+    "document.body.insertAdjacentHTML('beforeend','<dialog>Payment</dialog>');document.querySelector('dialog').showModal();true",
+  )
+  await expect.poll(status).toEqual({ ...hidden, overflow: 'hidden' })
+  await d.guest("document.querySelector('dialog').close();true")
+  await expect.poll(status).toEqual(hidden)
+  await d.guest(
+    "document.body.insertAdjacentHTML('beforeend','<section id=onetrust-pc-sdk>Privacy choices</section>');true",
+  )
+  await expect.poll(status).toEqual({ ...hidden, overflow: 'hidden' })
+  await d.guest("document.getElementById('onetrust-pc-sdk').hidden=true")
+  await expect.poll(status).toEqual(hidden)
+  await preference(d, true, false)
+  await expect.poll(status).toEqual({ ...hidden, visible: true, overflow: 'hidden' })
+})
+
 test('Block Cookie Banners applies without accepting consent or reloading a draft and follows Peek, Little Arc and private pages', async ({
   desktop: d,
 }) => {

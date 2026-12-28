@@ -3150,3 +3150,9 @@ An empty first batch can mean the page is still loading. The browser allows up t
 The [long article fixture](../tests/e2e/translation.spec.ts) scrolls to paragraph 91 of 110 before the user chooses Translate. The paragraph previously changed after all 90 preceding items. In three passes with an offline French pack, the first ten updates began with paragraphs 88–94, including the one being read. The median time to paragraph 91 changed from 10.3 s to 2.3 s on the Linux test host. This includes the click, worker startup and first results. The test checks order and restoration instead of imposing a speed threshold on other machines.
 
 Model verification can overlap worker startup. After a page finishes its queue, a second page at the same origin in the same regular Profile can borrow its idle worker for the same language pair. Only one document uses it at a time. The worker's translation cache stays off. The test returns to the first article for an inserted paragraph, switches Profiles and hosts, then removes the downloaded files and tries a new article offline.
+
+### 0.66.0 · Scroll past a hidden consent banner
+
+A [report about a Didomi scroll lock](https://github.com/crabrowser/cra/issues/2998) concerned iOS. The [desktop test](../tests/e2e/filters.spec.ts) independently reproduced the problem with our bundled lists. When a notice arrived after the article, the filter hid it while the page kept `overflow: hidden` on its body.
+
+The browser adds [a small scrolling rule](../src/main/bannerScroll.ts) only for a matching selector from a bundled cookie list. The rule depends on the notice still being present and its SDK’s lock class, and steps aside for a modal dialog. The test scrolls using Page Down, opens a payment dialog, checks a separate OneTrust preferences panel and turns filtering off again. The draft stays intact and no consent button is pressed.

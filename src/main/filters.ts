@@ -15,6 +15,7 @@ import type { WindowContext } from './windows'
 import { sitePermission } from '../shared/permissions'
 import { extensionBlock } from './extensionLimits'
 import { applies } from '../shared/contentBlocking'
+import { bannerScrollStyles } from './bannerScroll'
 import { availableSources, filterSources } from '../shared/filterSources'
 import type { Preferences } from '../shared/types'
 import type { Requests } from '../shared/bridge'
@@ -278,22 +279,24 @@ export function applyPageFilters(guest: WebContents, store: WorkspaceStore, prof
     if (!lists.length) return null
     const url = page.href
     const { hostname, domain } = Request.fromRawDetails({ url, type: 'mainFrame' })
-    const css = lists.map(
-      (engine) =>
-        engine.getCosmeticsFilters({
-          url,
-          hostname,
-          domain,
-          classes: features?.classes,
-          ids: features?.ids,
-          hrefs: features?.hrefs,
-          getBaseRules: !features,
-          getRulesFromHostname: !features,
-          getRulesFromDOM: !!features,
-          getExtendedRules: false,
-          getInjectionRules: false,
-        }).styles,
-    )
+    const css = lists.map((engine) => {
+      const { styles } = engine.getCosmeticsFilters({
+        url,
+        hostname,
+        domain,
+        classes: features?.classes,
+        ids: features?.ids,
+        hrefs: features?.hrefs,
+        getBaseRules: !features,
+        getRulesFromHostname: !features,
+        getRulesFromDOM: !!features,
+        getExtendedRules: false,
+        getInjectionRules: false,
+      })
+      return engine === indexes.get('fanboy') || engine === indexes.get('adguard')
+        ? bannerScrollStyles(styles)
+        : styles
+    })
     return css.filter(Boolean).join('\n')
   })
 }
