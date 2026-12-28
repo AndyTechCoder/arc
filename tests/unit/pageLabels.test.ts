@@ -43,7 +43,7 @@ test('localized searches substitute the provider and selection once in the right
 test('page menu catalogue has complete labels and placeholders in every locale', () => {
   const { locales, labels } = catalogue
   assert.equal(new Set(locales).size, 54)
-  assert.equal(Object.keys(labels).length, 49)
+  assert.equal(Object.keys(labels).length, 53)
   for (const key of Object.keys(labels) as PageCaption[]) {
     assert.equal(labels[key].length, locales.length)
     for (const [i, locale] of locales.entries()) {

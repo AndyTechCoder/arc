@@ -1,7 +1,7 @@
 import { copyPageLink } from './pageClipboard'
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
-import { openLittleTab, openMenuLink, openSourceTab } from './childLinks'
+import { frameMenuActions, openLittleTab, openMenuLink, openSourceTab } from './childLinks'
 import { macEditing } from './editMenu'
 import { showSpaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
@@ -32,6 +32,7 @@ import {
   sidebarCommand,
 } from '../shared/pageCommands'
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
+import { emailAddressToCopy } from '../shared/appLinks'
 import { pageLabels, type PageCaption } from './pageLabels'
 import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
@@ -579,6 +580,8 @@ export function pageMenu(
   const url = guest.getURL()
   const operate = mediaAction(ctx, guest, p)
   const link = webURL(p.linkURL)
+  const email = emailAddressToCopy(p.linkURL)
+  const isLink = !!(link || email)
   const source = webURL(p.srcURL)
   const profile = profileFor(ctx.store.data, spaceById(ctx.store.data, ctx.state.spaceId), ctx.options)
   const engine = searchProvider(profile)
@@ -596,7 +599,7 @@ export function pageMenu(
   }
   // Some platforms leave the link outside the DOM selection on a
   // secondary click. Use Chromium's hit-tested text for the link actions.
-  const linkedText = link && p.mediaType === 'none' ? p.linkText.trim() : ''
+  const linkedText = isLink && p.mediaType === 'none' ? p.linkText.trim() : ''
   const selected = selection || linkedText
   const short =
     selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
@@ -622,8 +625,14 @@ export function pageMenu(
         label: caption('Copy Link Address'),
         click: () => copyPageLink(ctx, guest, p.linkURL, 'Link copied'),
       },
-      divider,
     )
+  } else if (email) {
+    items.push({ label: caption('Copy Email Address'), click: () => copyPageLink(ctx, guest, email) })
+  }
+  if (isLink) {
+    if (p.menuSourceType === 'touch' && p.mediaType !== 'image' && p.linkText)
+      items.push({ label: caption('Copy Link Text'), click: () => copyPageLink(ctx, guest, p.linkText) })
+    items.push(divider)
   }
   if (p.mediaType === 'image' || p.mediaType === 'canvas') {
     if (source)
@@ -759,7 +768,7 @@ export function pageMenu(
       divider,
     )
   } else if (selected) {
-    if (!link) {
+    if (!isLink) {
       if (mac)
         items.push(
           { label: caption("Look up '$1'", short), click: () => guest.showDefinitionForSelection() },
@@ -777,7 +786,7 @@ export function pageMenu(
         label: caption('Copy link to highlight'),
         click: () => copyPageLink(ctx, guest, target, 'Link copied to highlight'),
       })
-    if (link) items.push(search)
+    if (isLink) items.push(search)
     // Only the native selection can open the translation panel. Link
     // labels, form controls and editable text have separate menu paths.
     if (
@@ -845,7 +854,13 @@ export function pageMenu(
   const extensions = extensionMenu(guest, p)
   for (const entry of extensions) menu.append(entry)
   if (extensions.length) menu.append(new MenuItem(divider))
-  if (plainPage && webURL(url))
+  if (plainPage && p.frame !== main) {
+    const frame = frameMenuActions(ctx, guest, p)
+    if (frame) {
+      menu.append(new MenuItem({ label: caption('View Frame Source'), click: frame.source }))
+      menu.append(new MenuItem({ label: caption('Reload Frame'), click: frame.reload }))
+    }
+  } else if (plainPage && webURL(url))
     menu.append(
       new MenuItem({
         label: caption('View Page Source'),

@@ -2,7 +2,7 @@
 """Regenerate the page menu catalogue from a local Chromium 156.0.8078.159 checkout.
 
 Run python3 scripts/page-menu-locales.py /path/to/chromium/src from this repository.
-Only the 49 public Chromium commands used in the page menu are included.
+Only the 53 public Chromium commands used in the page menu are included.
 See assets/page-menu/LICENSE for the Chromium authors' terms.
 """
 
@@ -24,12 +24,16 @@ CHROME = {
     "Cast…": "7710568461918838723",
     "Translate to $1": "5979421442488174909",
     "View Page Source": "7421925624202799674",
+    "View Frame Source": "3021678814754966447",
+    "Reload Frame": "2114326799768592691",
     "Inspect": "998747458861718449",
     "Open Link in New Tab": "9027459031423301635",
     "Open Link in New Window": "1769104665586091481",
     "Open Link in Incognito Window": "8661290697478713397",
     "Save Link As…": "4478664379124702289",
     "Copy Link Address": "3511307672085573050",
+    "Copy Email Address": "6824564591481349393",
+    "Copy Link Text": "1047431265488717055",
     "Copy link to highlight": "398477389655464998",
     "Open Image in New Tab": "7849264908733290972",
     "Save Image As…": "5910363049092958439",
