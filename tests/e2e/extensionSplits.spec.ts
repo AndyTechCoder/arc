@@ -268,3 +268,85 @@ test('split creation rejects conflicting pins, other windows, bad indices and oc
   expect((await tabs(panel, -1)).map((t) => [t.id, t.active])).toEqual([[hotel.id, true]])
   await d.ready('Hotel de Russie')
 })
+
+test('unpairing a three-pane Arc row, undoing and redoing keeps every tab ID, page state and selection', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d)
+  await focusNativeWindow(d, d.page)
+  await d.guest("document.querySelector('input').value='unfinished'")
+  let first = -1
+  for (const [path, title] of [
+    ['next', 'Italian Gardens'],
+    ['elsewhere', 'Around Rome'],
+  ]) {
+    await d.guestKey('=', ['control', 'shift'])
+    await d.enter(d.url + path)
+    await d.ready(title)
+    const [tab] = await tabs(panel)
+    if (first === -1) first = tab.splitViewId
+    expect(tab.splitViewId).toBe(first)
+  }
+  expect(first).toBeGreaterThanOrEqual(0)
+  const before = await tabs(panel, first)
+  expect(before).toHaveLength(3)
+  await d.guest("window.scratch='right pane'")
+  const state = async () => (await tabs(panel)).map((t) => [t.id, t.active])
+  const same = before.map((t) => [t.id, t.active])
+  const independent = async () => {
+    await expect.poll(async () => (await tabs(panel, -1)).length).toBe(3)
+    await expect.poll(state).toEqual(same)
+    await d.ready('Around Rome')
+    expect(await d.guest('window.scratch')).toBe('right pane')
+  }
+  await panel.evaluate((id) => (chrome.tabs as unknown as SplitMethods).unsplit(id), first)
+  await independent()
+  await d.page.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect(d.page.locator('.page-frame.visible.split')).toHaveCount(3)
+  await expect.poll(state).toEqual(same)
+  const [restored] = await tabs(panel)
+  expect(restored.splitViewId).toBeGreaterThanOrEqual(0)
+  expect(restored.splitViewId).not.toBe(first)
+  expect((await tabs(panel, restored.splitViewId)).map((t) => t.id)).toEqual(before.map((t) => t.id))
+  await d.page.evaluate(() => window.arc.request('command', { id: 'redo' }))
+  await independent()
+  const hotel = before.find((t) => t.title === 'Hotel de Russie')!
+  await panel.evaluate((id) => chrome.tabs.update(id!, { active: true }), hotel.id)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('unfinished')
+})
+
+test('split operations respect a worker’s target window and never borrow a page from a neighbor', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d)
+  const [hotel] = await tabs(panel)
+  const other = await panel.evaluate(
+    (url) => chrome.windows.create({ url, focused: false }),
+    d.url + 'next',
+  )
+  const [garden] = await panel.evaluate((id) => chrome.tabs.query({ windowId: id }), other!.id)
+  const outcome = await panel.evaluate(
+    async ([a, b]) => {
+      const api = chrome.tabs as unknown as SplitMethods
+      const details: SplitCreate = { windowId: b.windowId, splitWithTabId: a.id!, active: false }
+      const result = await Promise.allSettled([
+        api.createSplit([a.id!, b.id!]),
+        chrome.tabs.create(details),
+      ])
+      const correct: SplitCreate = { ...details, splitWithTabId: b.id! }
+      const valid = (await chrome.tabs.create(correct)) as SplitTab
+      return { results: result.map((r) => r.status), valid }
+    },
+    [hotel, garden],
+  )
+  expect(outcome.results).toEqual(['rejected', 'rejected'])
+  expect(outcome.valid.windowId).toBe(garden.windowId)
+  expect(outcome.valid.splitViewId).toBeGreaterThanOrEqual(0)
+  expect((await tabs(panel, outcome.valid.splitViewId)).map((t) => t.id)).toEqual([
+    garden.id,
+    outcome.valid.id,
+  ])
+  expect((await tabs(panel, -1)).map((t) => t.id)).toEqual([hotel.id])
+  await d.ready('Hotel de Russie')
+})
