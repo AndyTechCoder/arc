@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { ipcRenderer } from 'electron'
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -8,7 +9,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (event.isComposing || event.repeat) return
     if (
       event.key === 'Escape' ||
-      (event.code === 'KeyW' && (process.platform === 'darwin' ? event.metaKey : event.ctrlKey))
+      (shortcutCode(event) === 'KeyW' && (process.platform === 'darwin' ? event.metaKey : event.ctrlKey))
     ) {
       event.preventDefault()
       act('close')

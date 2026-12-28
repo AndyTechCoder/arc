@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac reduced motion edge clicks and switching shortcuts
+      - name: Check Mac Space deletion with drafts in two windows and extension commands
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test icons.spec.ts spaceMenu.spec.ts arcSwitch.spec.ts edgeMotion.spec.ts extensionManager.spec.ts settings.spec.ts extensionSplits.spec.ts -g 'Library Space picker|Library Space cards shade|Mac shortcut states|edgeMotion.spec.ts|global shortcut scope|named shortcut|Little Arc releases|queued background pairs' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test spaceMenu.spec.ts extensionManager.spec.ts shortcutChoice.spec.ts unload.spec.ts -g 'left neighbor|deleting the active empty|global shortcut scope|shortcutChoice.spec.ts|child form veto|another window respects|late tab in the Space|changing Profile or deleting a Space' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

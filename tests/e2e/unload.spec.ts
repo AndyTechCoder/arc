@@ -913,3 +913,115 @@ test('a top-level close handler can retire a form without asking about its old d
   await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
   expect(await questions(d)).toHaveLength(0)
 })
+
+for (const kind of ['tab', 'Peek', 'parked Peek']) {
+  test(
+    'deleting a Space from another window respects an unsent ' + kind + ' draft',
+    async ({ desktop: d }) => {
+      await d.skip()
+      await d.open()
+      await d.ready('Hotel de Russie')
+      if (kind !== 'tab') {
+        await d.guestClick('#link', ['shift'])
+        await d.ready('Italian Gardens')
+      }
+      await answer(d, [0, 1])
+      await draft(d)
+      if (kind === 'parked Peek') {
+        await d.page.getByLabel('Switch to Work', { exact: true }).click()
+        await expect(d.page.locator('.space-name')).toHaveText('Work')
+      }
+      const { spaces } = await d.snapshot()
+      const opening = d.app.waitForEvent('window')
+      await d.page.evaluate(
+        ({ spaceId, url }) => window.arc.request('openWindow', { mode: 'browser', spaceId, url }),
+        { spaceId: spaces[1].id, url: d.url + 'postcard' },
+      )
+      const second = await opening
+      await expect(second.locator('.space-name')).toHaveText('Work')
+      await pick(d, second.getByLabel('Switch to Personal', { exact: true }), ['Delete Space'])
+      const remove = second
+        .getByRole('dialog', { name: /Delete your .*Personal/ })
+        .getByRole('button', { name: 'Delete', exact: true })
+      await remove.click()
+      await expect
+        .poll(async () => [(await questions(d)).length, (await d.snapshot()).spaces.length])
+        .toEqual([1, 2])
+      if (kind === 'parked Peek') {
+        await d.page.getByLabel('Switch to Personal', { exact: true }).click()
+        await d.ready('Italian Gardens')
+      }
+      await verify(d, 1)
+      await expect(remove).toBeVisible()
+      await remove.click()
+      await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(1)
+      expect(await questions(d)).toHaveLength(2)
+      await expect(d.page.locator('.space-name')).toHaveText('Work')
+      await expect(d.page.locator('.page-frame.peek')).toHaveCount(0)
+    },
+  )
+}
+
+test('a late tab in the Space is never swept into an earlier Delete confirmation', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [1, 1])
+  await draft(d)
+  const { spaces } = await d.snapshot()
+  const opening = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    ({ spaceId, url }) => window.arc.request('openWindow', { mode: 'browser', spaceId, url }),
+    { spaceId: spaces[1].id, url: d.url + 'postcard' },
+  )
+  const second = await opening
+  await expect(second.locator('.space-name')).toHaveText('Work')
+  await pick(d, second.getByLabel('Switch to Personal', { exact: true }), ['Delete Space'])
+  const remove = second
+    .getByRole('dialog', { name: /Delete your .*Personal/ })
+    .getByRole('button', { name: 'Delete', exact: true })
+  const guestId = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+  const first = await d.app.browserWindow(d.page)
+  const shell = await first.evaluate((win) => win.webContents.id)
+  // Synchronize the second edit with the native leave check. Use the
+  // actual Duplicate Tab command so the first window also sees the edit.
+  await d.app.evaluate(
+    ({ webContents }, { guestId, shell }) => {
+      const guest = webContents.fromId(guestId)!
+      const original = guest.executeJavaScriptInIsolatedWorld.bind(guest)
+      guest.executeJavaScriptInIsolatedWorld = async (...args) => {
+        if (args[0] === 218) {
+          guest.executeJavaScriptInIsolatedWorld = original
+          webContents.fromId(shell)!.send('arc:notice:command', 'duplicate')
+          await webContents.fromId(shell)!.executeJavaScript(`(async()=>{
+          for(let i=0;i<60;i++){
+            const {data}=await window.arc.request('bootstrap')
+            if(data.spaces[0].today.length===2) break
+            await new Promise(resolve=>setTimeout(resolve,10))
+          }
+        })()`)
+        }
+        return original(...args)
+      }
+    },
+    { guestId, shell },
+  )
+  await remove.click()
+  await expect.poll(async () => (await questions(d)).length).toBe(1)
+  await expect(second.getByRole('alert')).toHaveText(
+    'This Space changed. Review its tabs and try again.',
+  )
+  const after = await d.snapshot()
+  expect(after.spaces.map((s) => [s.name, s.today.length])).toEqual([
+    ['Personal', 2],
+    ['Work', 1],
+  ])
+  await expect(remove).toBeVisible()
+  await remove.click()
+  await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(1)
+  expect(await questions(d)).toHaveLength(2)
+})

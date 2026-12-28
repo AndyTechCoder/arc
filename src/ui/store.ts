@@ -36,6 +36,7 @@ import {
   profileFor,
   pinsCollapsed,
   spaceById,
+  spaceAfterRemoval,
   tabById,
   tabInSpace,
   descendants,
@@ -494,7 +495,7 @@ export function wake(s: BrowserState, page: Page, profileId: ID) {
     s.awake[page.id] = guestState(page, profileId)
 }
 
-function reconcile(s: BrowserState) {
+function reconcile(s: BrowserState, previous?: Workspace) {
   if (s.options.mode === 'settings') return
   // Only transient UI changes here. Read the committed tree directly,
   // including when reconciling a foreign patch or a restored window.
@@ -504,7 +505,11 @@ function reconcile(s: BrowserState) {
     if (data.items[id]?.kind !== 'folder') delete s.layout.folders[id]
   for (const id of Object.keys(s.layout.collapsed))
     if (!data.spaces.some((sp) => sp.id === id)) delete s.layout.collapsed[id]
-  if (!data.spaces.some((space) => space.id === s.spaceId)) s.spaceId = data.spaces[0].id
+  if (!data.spaces.some((space) => space.id === s.spaceId))
+    s.spaceId =
+      previous && s.options.mode === 'browser'
+        ? spaceAfterRemoval(previous.spaces, s.spaceId, data.spaces)
+        : data.spaces[0].id
   const { space, profile } = selection(s, data)
   if (s.readingProfile && s.readingProfile !== profile.id) s.readingProfile = undefined
   if (
@@ -684,7 +689,7 @@ function reconcile(s: BrowserState) {
 // since closed. Quiet Favorites can go farther. A pane isn't another tab.
 function reconciled(next: BrowserState) {
   return produce(next, (s) => {
-    reconcile(s)
+    reconcile(s, state.data)
     const before = current(state).tab?.id
     if (state.spaceId !== s.spaceId || before !== selection(s, next.data).tab?.id) {
       s.previousTabs = [
@@ -862,15 +867,23 @@ export function undo(redo = false) {
   }
   try {
     const closing = affected()
-    if (!closing.length) apply()
+    if (!closing.pages.length && !closing.tabs.length) apply()
     else {
       checkingEdit = true
       const previous = state.data
-      const approved = new Set(closing)
+      const approvedPages = new Set(closing.pages)
+      const approvedTabs = new Set(closing.tabs)
       void request('confirmPages', closing)
         .then((allow) => {
           if (!allow || source.at(-1) !== change) return
-          if (state.data !== previous && affected().some((id) => !approved.has(id))) return
+          if (state.data !== previous) {
+            const next = affected()
+            if (
+              next.pages.some((id) => !approvedPages.has(id)) ||
+              next.tabs.some((id) => !approvedTabs.has(id))
+            )
+              return
+          }
           apply()
         })
         .catch(notifyError)

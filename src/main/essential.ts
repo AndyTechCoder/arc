@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { BrowserWindow, screen } from 'electron'
 import { join } from 'node:path'
 import { keyFor, shortcutParts } from '../shared/commands'
@@ -63,7 +64,7 @@ export function showEssential(ctx: WindowContext, viewAll: () => void) {
   web.on('will-navigate', (e) => e.preventDefault())
   web.on('before-input-event', (event, key) => {
     if (key.type !== 'keyDown' || key.isComposing) return
-    if (key.code === 'Escape' || (key.code === 'KeyW' && (mac ? key.meta : key.control))) {
+    if (key.code === 'Escape' || (shortcutCode(key) === 'KeyW' && (mac ? key.meta : key.control))) {
       event.preventDefault()
       win.close()
     }

@@ -182,3 +182,21 @@ test('Recent Tabs uses the primary modifier and treats bare function keys as sin
     assert.equal(switcherModifier(binding, mac), release)
   }
 })
+test('letter shortcuts use the active Latin layout before the physical US position', () => {
+  const cmd = (key: string, code: string, shift = false) =>
+    keyStroke({ key, code, shift, alt: false, meta: true, control: false }, true)
+  assert.equal(cmd('z', 'KeyW'), 'Mod+Z')
+  assert.equal(cmd('Z', 'KeyW', true), 'Mod+Shift+Z')
+  assert.equal(cmd('w', 'KeyZ'), 'Mod+W')
+  assert.equal(cmd('a', 'KeyQ'), 'Mod+A')
+  assert.equal(cmd('z', 'KeyY'), 'Mod+Z')
+  assert.equal(cmd('s', 'Semicolon'), 'Mod+S')
+  assert.equal(cmd(',', 'KeyW'), 'Mod+,')
+  assert.equal(cmd('!', 'Digit1', true), 'Mod+Shift+1')
+  assert.equal(cmd('ц', 'KeyW'), 'Mod+W')
+  assert.equal(cmd('Dead', 'Quote'), "Mod+'")
+  assert.equal(
+    keyStroke({ key: 'z', code: 'KeyW', shift: false, alt: false, meta: false, control: true }, false),
+    'Mod+Z',
+  )
+})

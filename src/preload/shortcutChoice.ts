@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { ipcRenderer } from 'electron'
 
 // Chromium can deliver the keydown before the associated IPC packet or
@@ -8,8 +9,8 @@ type Probe = { token: number; code: string; editing?: boolean }
 const probes = new Set<Probe>()
 const strokes = new Set<KeyboardEvent>()
 const editorKeys = new WeakSet<KeyboardEvent>()
-function editorOwnsKey(event: KeyboardEvent) {
-  if (event.code !== 'ArrowLeft' && event.code !== 'ArrowRight' && event.code !== 'KeyZ') return false
+function editorOwnsKey(event: KeyboardEvent, code: string) {
+  if (code !== 'ArrowLeft' && code !== 'ArrowRight' && code !== 'KeyZ') return false
   // Capture the target before a listener can blur or remove the control.
   // Native cursor movement does not set KeyboardEvent.defaultPrevented.
   return (
@@ -139,15 +140,16 @@ window.addEventListener(
       !/^F\d+$/.test(event.code)
     )
       return
+    const code = shortcutCode(event)
     if (
-      event.code === 'KeyZ' &&
+      code === 'KeyZ' &&
       !event.altKey &&
       (process.platform === 'darwin' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey)
     )
       trackUndo(event)
-    if (editorOwnsKey(event)) {
+    if (editorOwnsKey(event, code)) {
       editorKeys.add(event)
-      if (event.code !== 'KeyZ') preserveLineMovement(event)
+      if (code !== 'KeyZ') preserveLineMovement(event)
     }
     for (const probe of probes) if (event.code === probe.code) return answer(probe, event)
     // Never observe ordinary typing. Only keep a shortcut until the queued

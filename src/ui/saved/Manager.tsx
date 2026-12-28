@@ -1,3 +1,4 @@
+import { shortcutCode } from '../../shared/shortcutCode'
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
@@ -105,7 +106,7 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
         } else manager.close()
         event.preventDefault()
       }
-      if (event.code === 'KeyF' && (event.metaKey || event.ctrlKey) && unlocked) {
+      if (shortcutCode(event) === 'KeyF' && (event.metaKey || event.ctrlKey) && unlocked) {
         event.preventDefault()
         find(true)
       }

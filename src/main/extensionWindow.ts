@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { whenExtensionUnloads } from './extensionEvents'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
 import {
@@ -302,7 +303,10 @@ async function presentExtension(
         return
       }
     }
-    if ((popup && key.key === 'Escape') || ((mac ? key.meta : key.control) && key.code === 'KeyW')) {
+    if (
+      (popup && key.key === 'Escape') ||
+      ((mac ? key.meta : key.control) && shortcutCode(key) === 'KeyW')
+    ) {
       e.preventDefault()
       win.close()
     }

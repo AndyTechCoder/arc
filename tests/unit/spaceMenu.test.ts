@@ -6,6 +6,9 @@ import {
   makeFolder,
   renameSpace,
   removeSpace,
+  spaceAfterRemoval,
+  sameSpaceContents,
+  newSpace,
   tabsIn,
   openTab,
   tabById,
@@ -112,4 +115,60 @@ test('only generated Space numbers follow the list and a hidden disclosure canno
   renameSpace(data, only.id, 'Space 1')
   assert.equal(only.automaticName, undefined)
   assert.equal(menu(), undefined)
+})
+test('Space deletion uses the closest surviving left neighbor or the first survivor on the right', () => {
+  const data = createWorkspace()
+  const [a, b] = data.spaces
+  const c = newSpace('Trips', a.profileId)
+  const d = newSpace('Reading', a.profileId)
+  const e = newSpace('New', b.profileId)
+  data.spaces.push(c, d)
+  const before = data.spaces.slice()
+  assert.equal(spaceAfterRemoval(before, c.id, [d, a, b]), b.id)
+  assert.equal(spaceAfterRemoval(before, c.id, [d, a]), a.id)
+  assert.equal(spaceAfterRemoval(before, a.id, [d, c]), c.id)
+  assert.equal(spaceAfterRemoval(before, c.id, [e]), e.id)
+  data.lastSpaceId = c.id
+  assert.ok(removeSpace(data, c.id))
+  assert.equal(data.lastSpaceId, b.id)
+  assert.ok(removeSpace(data, a.id))
+  assert.equal(data.lastSpaceId, b.id)
+  assert.ok(removeSpace(data, b.id))
+  assert.equal(data.lastSpaceId, d.id)
+  assert.ok(!removeSpace(data, d.id))
+})
+
+test('a Space confirmation covers the original Profile, tree, panes and navigations', () => {
+  const data = createWorkspace()
+  const spaceId = data.spaces[0].id
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Travel')!
+  const pos = { spaceId, zone: 'pinned' as const, folderId }
+  const tab = openTab(data, 'https://docs.example/', pos)
+  const matches = (other: typeof data) => sameSpaceContents(data, other, spaceId)
+  assert.ok(matches(data))
+  const next = structuredClone(data)
+  const moved = tabById(next, tab.id)!
+  moved.pages[0].favicon = 'https://docs.example/icon.png'
+  moved.pages[0].title = 'Daily notes'
+  next.spaces[0].activeId = null
+  assert.ok(matches(next))
+  moved.pages[0].url += 'work'
+  assert.ok(!matches(next))
+  moved.pages[0].url = tab.pages[0].url
+  moved.pages.push({ ...moved.pages[0], id: 'second-pane' })
+  assert.ok(!matches(next))
+  moved.pages.pop()
+  next.spaces[0].profileId = 'other'
+  assert.ok(!matches(next))
+  next.spaces[0].profileId = data.spaces[0].profileId
+  assert.ok(matches(next))
+  openTab(next, 'https://mail.example/', pos)
+  assert.ok(!matches(next))
+  assert.ok(
+    !matches(
+      produce(data, (draft) => {
+        draft.spaces.shift()
+      }),
+    ),
+  )
 })

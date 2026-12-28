@@ -1,3 +1,4 @@
+import { shortcutCode } from '../shared/shortcutCode'
 import { lstatSync } from 'node:fs'
 import { invalidAddressFile } from './addressImport'
 import { appKit } from './appKit'
@@ -149,11 +150,13 @@ function openTrustedManager(
   web.on('before-input-event', (e, key) => {
     if (key.type !== 'keyDown' || key.isComposing) return
     const mod = process.platform === 'darwin' ? key.meta : key.control
-    if (mod && key.code === 'KeyW') {
+    const code = shortcutCode(key)
+    if (mod && code === 'KeyW') {
       e.preventDefault()
       win.close()
     }
-    if (mod && (key.code === 'KeyR' || key.code === 'KeyP' || key.code === 'KeyS')) e.preventDefault()
+    if (mod && [key.code, code].some((k) => k === 'KeyR' || k === 'KeyP' || k === 'KeyS'))
+      e.preventDefault()
   })
 
   let selected: { path: string; addresses: boolean; signature: string; until: number } | undefined

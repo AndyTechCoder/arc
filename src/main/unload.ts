@@ -1,3 +1,5 @@
+import type { Requests } from '../shared/bridge'
+import { shortcutCode } from '../shared/shortcutCode'
 import { currentExtensionDocument } from './extensionDocuments'
 import { askApplicationSync } from './browserQuestions'
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
@@ -75,7 +77,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     const possibleEdit =
       input.isComposing ||
       (input.meta || (input.control && !input.alt)
-        ? input.code === 'KeyV' || input.code === 'KeyX'
+        ? shortcutCode(input) === 'KeyV' || shortcutCode(input) === 'KeyX'
         : input.key?.length === 1 ||
           input.code === 'Backspace' ||
           input.code === 'Delete' ||
@@ -221,9 +223,23 @@ export function confirmSidebarRestore(context: WindowContext) {
   )
 }
 
-export function confirmPages(context: WindowContext, ids: string[]) {
-  const pages = new Set(ids)
-  return confirm(candidates((entry) => entry.context.store === context.store && pages.has(entry.pageId)))
+export async function confirmPages(context: WindowContext, target: Requests['confirmPages'][0]) {
+  const pages = new Set(Array.isArray(target) ? target : target.pages)
+  const tabs = Array.isArray(target) ? undefined : new Set(target.tabs)
+  // A different window can have its own Peek on a shared tab, including
+  // a parked preview with an edited form. Only include it when the whole
+  // tab is leaving. A reload or closing a single pane does not drop it.
+  function matches(entry: Document) {
+    if (entry.context.store !== context.store) return false
+    if (pages.has(entry.pageId)) return true
+    const owner = entry.context.state.peekOwners?.[entry.pageId]
+    return !!(owner && tabs?.has(owner))
+  }
+  const entries = candidates(matches)
+  if (!(await confirm(entries))) return false
+  if (!tabs?.size) return true
+  const approved = new Set(entries)
+  return candidates(matches).every((entry) => approved.has(entry))
 }
 
 const closingGroup = new WeakSet<WindowContext>()
