@@ -4,6 +4,7 @@ import { freeze, produce } from 'immer'
 import { prepareTabSearch, tabIndex } from '../../src/shared/tabSearch'
 import { recordSwitch, switchWeights, type TabActivity } from '../../src/shared/tabActivity'
 import { matches, matchScore, resultKey, TabScores } from '../../src/shared/ranking'
+import { navigateTo } from '../../src/shared/urls'
 import {
   createWorkspace,
   makeFolder,
@@ -153,6 +154,56 @@ test('late suggestions reuse text comparisons without losing a choice, pane or c
       if (tab.kind === 'tab') tab.name = input + ' just edited'
     })
   }
+})
+
+test('longer inputs reconsider new fuzzy matches, aliases, split panes and exact search URLs', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const add = (url: string, title: string) => {
+    const tab = tabFor(pageFor(url, title))
+    space.today.push(tab.id)
+    data.items[tab.id] = tab
+    return tab
+  }
+  for (let i = 0; i < 320; i++) add('https://note.test/' + i, 'Today ' + i)
+  const fuzzy = add('https://a.test/', 'X-Y-Z')
+  const emoji = add('https://b.test/', 'XY' + '.'.repeat(13) + 'Z😀')
+  const alias = add(new URL('https://' + '界'.repeat(17) + 'port.example/').href, 'Anchor')
+  const split = add('https://c.test/', 'Landscape')
+  split.pages.push(pageFor('https://d.test/map/39', 'Directions'))
+  split.weights = [0.5, 0.5]
+  const search = add(navigateTo('azq++', data.profiles[0])!, 'Results')
+  freeze(data, true)
+  const comparisons = new TabScores()
+  function type(input: string, currentId?: string) {
+    const options = {
+      data,
+      space,
+      currentId,
+      input,
+      history: [],
+      recent: [],
+      suggestions: [],
+      actionsOnly: false,
+      mode: 'new' as const,
+    }
+    const rows = matches({ ...options, comparisons })
+    assert.deepEqual(rows, matches(options), input)
+    return rows.flatMap((row) => (row.kind === 'tab' ? [row.id] : []))
+  }
+  assert.ok(!type('xy').includes(fuzzy.id))
+  assert.ok(type('xyz').includes(fuzzy.id))
+  assert.ok(!type('xyz').includes(emoji.id))
+  assert.ok(type('xyz😀').includes(emoji.id))
+  assert.ok(!type('port.example').includes(alias.id))
+  assert.ok(type('port.example anchor').includes(alias.id))
+  assert.ok(!type('azq+').includes(search.id))
+  assert.ok(type('azq++').includes(search.id))
+  type('dir', split.id)
+  assert.ok(type('directions 39').includes(split.id))
+  assert.ok(type('directions 3').includes(split.id))
+  type('land', split.id)
+  assert.ok(type('landscape').includes(split.id))
 })
 
 test('late history and suggestions reuse the same tab ranking only while every ranking input agrees', () => {

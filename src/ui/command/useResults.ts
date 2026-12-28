@@ -105,7 +105,7 @@ export function useResults(
       ? page.id
       : undefined
   const query = keyword || openingPage ? '' : text.trim()
-  const comparisons = useMemo(() => new TabScores(), [query, profile.id])
+  const comparisons = useMemo(() => new TabScores(), [profile.id])
   const weights = useMemo(
     () => switchWeights(state.tabActivity, profile.id, Date.now()),
     [state.tabActivity, profile.id],

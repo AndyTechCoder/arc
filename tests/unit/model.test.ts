@@ -279,6 +279,36 @@ test('a background Library restore gets a new archive interval without displacin
   validateWorkspace(data)
 })
 
+test('a live page hint survives an unrelated edit without enumerating the sidebar', () => {
+  const data = createWorkspace()
+  const destination = { spaceId: data.lastSpaceId, zone: 'today' } as const
+  const left = openTab(data, 'https://left.test/', destination)
+  const right = openTab(data, 'https://right.test/', destination)
+  const page = right.activePage
+  const start = freeze(data, true)
+  assert.equal(findPage(start, page)?.tab, right)
+  const changed = produce(start, (d) => {
+    const tab = d.items[left.id]
+    if (tab.kind === 'tab') tab.name = 'Edited'
+  })
+  let scans = 0
+  const items = new Proxy(changed.items, {
+    ownKeys(target) {
+      scans++
+      return Reflect.ownKeys(target)
+    },
+  })
+  const next = { ...changed, items }
+  for (let i = 0; i < 6; i++) assert.equal(findPage(next, page)?.tab, right)
+  assert.equal(scans, 0)
+  // Never trust a hint for an item that has changed or disappeared.
+  const edited = { ...changed, items: { ...changed.items } }
+  delete edited.items[right.id]
+  assert.equal(findPage(edited, page), undefined)
+  edited.items[right.id] = right
+  assert.equal(findPage(edited, page)?.tab, right)
+})
+
 test('page ownership is valid both in a frozen workspace and during edits which move a live pane', () => {
   const data = createWorkspace()
   const spaceId = data.lastSpaceId

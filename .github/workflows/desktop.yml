@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check video and controls inside one ordinary AppKit content view
+      - name: Measure Mac site permissions print panels and Settings appearances with video host clicks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts -g 'local video host and window roles while minimized' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts pageDialogs.spec.ts settings.spec.ts sheets.spec.ts media.spec.ts -g 'Switch keeps an enabled extension|local store page|the page and File menu print|Shortcuts shows|Settings retains point geometry|local video host and window roles while minimized' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -420,6 +420,27 @@ jobs:
             test-detail/**/*.png
             test-detail/**/error-context.md
           retention-days: 4
+      - uses: actions/checkout@v6
+        if: ${{ !cancelled() && steps.build-checks.outcome == 'success' }}
+        with:
+          persist-credentials: false
+          ref: ef9c2788e801266121f452a5a5f5647ad9d6a19f
+          path: 'before-tabs'
+      - name: Time Command Bar input on 0.67.0 and this change
+        if: ${{ !cancelled() && steps.build-checks.outcome == 'success' }}
+        env:
+          ARC_BENCHMARK_TABS: '30000'
+          ARC_BENCHMARK_PRESS: '1'
+          ARC_BENCHMARK_QUERIES: '1'
+        run: |
+          ln -s "$PWD/node_modules" before-tabs/node_modules
+          cd before-tabs
+          npm run build
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts --grep "large switch benchmark" --repeat-each=3 --retries=0 --output=test-before
+          ARC_BENCHMARK_QUERIES=mixed /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts --grep "large switch benchmark" --repeat-each=3 --retries=0 --output=test-before-mixed
+          cd ..
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts --grep "large switch benchmark" --repeat-each=3 --retries=0 --output=test-after
+          ARC_BENCHMARK_QUERIES=mixed /usr/bin/caffeinate -d node_modules/.bin/playwright test largeSidebar.spec.ts --grep "large switch benchmark" --repeat-each=3 --retries=0 --output=test-after-mixed
 
   # Keep a single interactive desktop per suite. Separate native hosts
   # limit the work lost when a hosted Mac disconnects mid-run.

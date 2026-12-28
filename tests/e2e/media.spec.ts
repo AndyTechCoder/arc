@@ -1195,6 +1195,93 @@ if (process.platform === 'darwin') {
       }, path)
   }
 
+  test('local video host and window roles while minimized',async({desktop:d},info)=>{
+    const path = buildFixture(d)
+    await film(d)
+    const owner=await d.app.browserWindow(d.page)
+    await start(d)
+    await expect.poll(()=>inPicture(d)).toBe(true)
+    const player=()=> d.app.windows().find(p=>p.url().endsWith('/picture.html'))
+    await expect.poll(()=>!!player()).toBe(true)
+    const controls=player()!
+    await expect(controls.getByRole('button',{name:'Pause'})).toBeVisible()
+    const holder=await d.app.browserWindow(controls)
+    const id=await holder.evaluate(w=>{
+      w.webContents.setBackgroundThrottling(false)
+      return Number(w.getMediaSourceId().split(':')[1])
+    })
+    async function read(op=0){
+      const str=await d.app.evaluate((_e,{path,op,id})=>{
+        const mod=process.getBuiltinModule('node:module')!.createRequire(path)(path)
+        return mod.studyControls(id,op) as string|undefined
+      },{path,op,id})
+      if(!str) throw Error('unpaired controls')
+      return JSON.parse(str) as {id:number;mini:boolean;hosted:boolean;level:number;parent:number}[]
+    }
+    const before=await read()
+    const host=before.find(w=>w.id===id)!.parent
+    console.log('Controls visible',JSON.stringify(before))
+    const paused=()=>background(d).evaluate((v:Electron.WebviewTag)=>v.executeJavaScript('window.movie.paused'))
+    await controls.evaluate(()=>{
+      document.body.dataset.clicks=''
+      for (const kind of ['pointermove','pointerdown','pointerup','click'])
+        window.addEventListener(kind,event=>{
+          const e=event as MouseEvent
+          document.body.dataset.clicks+=' '+[kind,e.clientX,e.clientY,(e.target as Element).closest('button')?.id].join(',')
+        },true)
+    })
+    const log=async(label:string)=>console.log(label,await paused(),await controls.evaluate(()=>[innerWidth,innerHeight,document.hidden,document.body.dataset.clicks,document.body.matches(':hover'),getComputedStyle(document.querySelector('main')!).opacity]))
+    try {
+      await owner.evaluate(w=>w.minimize())
+      await expect.poll(()=>owner.evaluate(w=>w.isMinimized())).toBe(true)
+      await expect.poll(async()=>(await read()).some(w=>w.mini)).toBe(true)
+      console.log('Controls minimized',JSON.stringify(await read()))
+      await controls.getByRole('button',{name:'Pause'}).hover()
+      await controls.waitForTimeout(360)
+      await read(3)
+      await controls.waitForTimeout(330)
+      await log('After native panel click')
+      if (await paused()) await controls.locator('#toggle').click({timeout:2600})
+      await controls.waitForTimeout(335)
+      await log('Before relocation')
+      const moved=await read(1)
+      console.log('Controls relocated',JSON.stringify(moved))
+      if (moved.some(w=>w.hosted)) {
+        await controls.waitForTimeout(390)
+        await log('After relocation')
+        console.log('Controls relocated late',JSON.stringify(await read()))
+        await read(4)
+        await controls.waitForTimeout(120)
+        await read(3)
+        await controls.waitForTimeout(350)
+        await log('After native click')
+        execFileSync('screencapture',['-x','-o','-l',String(host),info.outputPath('movie-active.png')])
+        await read(5)
+        await controls.waitForTimeout(380)
+        await log('After native view click')
+        await read(6)
+        await controls.waitForTimeout(330)
+        await log('After native window click')
+        await controls.mouse.move(13,130)
+        await controls.locator('#toggle').hover({timeout:2600})
+        await controls.waitForTimeout(400)
+        await log('After simulated hover')
+        execFileSync('screencapture',['-x','-o','-l',String(host),info.outputPath('movie-host.png')])
+        await controls.locator('#toggle').click({timeout:2500})
+        await controls.waitForTimeout(300)
+        await log('After simulated click')
+        console.log('Final controls',JSON.stringify(await read()))
+      }
+    } finally {
+      await read(2)
+      await owner.evaluate(w=>w.restore())
+      await holder.dispose()
+      await owner.dispose()
+    }
+    await exitVia(controls,'Minimize')
+    await expect.poll(()=>inPicture(d)).toBe(false)
+  })
+
   test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
     desktop: d,
   }) => {

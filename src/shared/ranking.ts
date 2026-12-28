@@ -178,21 +178,62 @@ export function actionQuery(input: string, mode: ResultMode) {
   return prefix ? input.slice(prefix[0].length) : undefined
 }
 
-// During a single keystroke the extension list, remembered choice,
-// history and remote suggestions can arrive independently. The Command
-// Bar owns and drops the results of a single query. Never share them
-// between revisions or mutable previews.
+// The Command Bar keeps one comparison per immutable Space index while
+// it is open. Suggestions and history arriving for the same keystroke
+// can reuse every score. Typing more text can only reuse exclusions.
 export class TabScores {
   readonly leaders = new WeakMap<Workspace, TabLeaders>()
   private results = new WeakMap<
     object,
     { query: string; typed: string | null; score: Float64Array; named: Uint8Array }
   >()
-  forSpace(index: ReturnType<typeof tabIndex>, query: string, typed: string | null) {
+  forSpace(
+    index: ReturnType<typeof tabIndex>,
+    query: string,
+    typed: string | null,
+    tokens: string[],
+    word: RegExp | undefined,
+    letters: number,
+  ) {
     const previous = this.results.get(index)
     if (previous && previous.query === query && previous.typed === typed) return previous
-    const n = index.rows.length
-    const next = { query, typed, score: new Float64Array(n).fill(NaN), named: new Uint8Array(n) }
+    const { rows } = index
+    const score = previous?.score ?? new Float64Array(rows.length)
+    const named = previous?.named ?? new Uint8Array(rows.length)
+    // From three characters on, a longer query still needs every earlier
+    // word or the same subsequence with at most twelve gaps. The fuzzy
+    // score counts UTF-16 offsets but walks code points, so a surrogate
+    // pair could reduce the gap penalty. Start over in that case.
+    const narrow =
+      previous &&
+      previous.query.length >= 3 &&
+      query.startsWith(previous.query) &&
+      !/[\ud800-\udfff]/.test(query)
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i]
+      if (row.page.url === typed) {
+        score[i] = 140
+        named[i] = 0
+        continue
+      }
+      // A Unicode hostname can start matching when a second word
+      // or a non-ASCII letter makes its alias eligible. Retry it.
+      if (narrow && score[i] === 0 && !row.fields?.alias) continue
+      const fields = row.fields ?? searchFields(row)
+      if ((fields.letters & letters) !== letters) {
+        score[i] = 0
+        continue
+      }
+      const name = row.primary ? row.name : undefined
+      const nameScore =
+        name && (fields.nameLetters & letters) === letters ? scoreText(query, name, tokens) : 0
+      const page =
+        nameScore === 120 ? 120 : scorePage(fields, query, tokens, word, name, nameScore, letters)
+      const byName = nameScore > 0 && nameScore >= page
+      score[i] = byName ? nameScore + (nameScore >= 90 ? 9 : 0) : page
+      named[i] = Number(byName)
+    }
+    const next = { query, typed, score, named }
     this.results.set(index, next)
     return next
   }
@@ -494,11 +535,11 @@ function scorePage(
     if (label === q || original === q || display === q || (alias === q && nonASCII.test(q))) return 120
     return url === q ? Math.max(nameScore, 120 * 0.76) : nameScore
   }
-  const labelScore = label === name ? nameScore : scoreText(q, label, tokens)
-  let title = Math.max(
-    labelScore,
-    original ? (original === name ? nameScore : scoreText(q, original, tokens)) : 0,
-  )
+  let title = 0
+  if ((fields.titleLetters & letters) === letters) {
+    title = label === name ? nameScore : scoreText(q, label, tokens)
+    if (original) title = Math.max(title, original === name ? nameScore : scoreText(q, original, tokens))
+  }
   // A prefix gets the same score in every field. Only a whole-field
   // match can beat it, including a weighted one-character URL.
   if (title >= 90) {
@@ -610,6 +651,7 @@ function bestTabs(
     markTabURLs(previous.urls, needed, used)
     return previous.best.map((row) => ({ ...row, item: { ...row.item } }))
   }
+  const scores = args.comparisons ?? new TabScores()
   const collected: string[] | undefined = reuse && []
   const also: Candidate[] = []
   for (const target of [
@@ -621,38 +663,16 @@ function bestTabs(
     // in the current Space. Each live pane can be a distinct switch target.
     const index = tabIndex(data, target)
     const { rows, favorites } = index
-    const comparisons = q && rows.length >= 256 ? args.comparisons?.forSpace(index, q, typed) : undefined
+    const comparisons = q ? scores.forSpace(index, q, typed, tokens, word, letters) : undefined
     for (let i = here ? 0 : favorites; i < rows.length; i++) {
-      const row = rows[i]
-      if (letters && row.fields && (row.fields.letters & letters) !== letters && row.page.url !== typed)
-        continue
-      const { tab, page, primary } = row
+      if (comparisons && !comparisons.score[i]) continue
+      const { tab, page, primary } = rows[i]
       const { id } = tab
       const multiple = tab.pages.length > 1
       if (primary ? id === currentId : !q || (id === currentId && split)) continue
       if (split && (active?.pages.length ?? 1) + tab.pages.length > MAX_PANES) continue
-      let rank: number
-      let byName = false
-      if (!q) rank = recency.get(id) ?? (tab.sleeping ? 8 : 19)
-      else if (comparisons && !Number.isNaN(comparisons.score[i])) {
-        rank = comparisons.score[i]
-        byName = !!comparisons.named[i]
-      } else {
-        const name = primary ? row.name : undefined
-        const nameScore = name ? scoreText(q, name, tokens) : 0
-        const score =
-          page.url === typed
-            ? 140
-            : nameScore === 120
-              ? 120
-              : scorePage(row.fields ?? searchFields(row), q, tokens, word, name, nameScore, letters)
-        byName = nameScore > 0 && nameScore >= score
-        rank = byName ? nameScore + (nameScore >= 90 ? 9 : 0) : score
-        if (comparisons) {
-          comparisons.score[i] = rank
-          comparisons.named[i] = Number(byName)
-        }
-      }
+      const byName = !!comparisons?.named[i]
+      let rank = comparisons ? comparisons.score[i] : (recency.get(id) ?? (tab.sleeping ? 8 : 19))
       if (!rank) continue
       if (collected) collected.push(page.url)
       else if (needed.has(page.url)) used.add(page.url)
