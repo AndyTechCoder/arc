@@ -244,7 +244,7 @@ export async function translate(page: Page, to = defaultLanguage(get(), page), a
   const job = crypto.randomUUID()
   sessions.set(page.id, { job, document: lang.document, from, to })
   set(page.id, lang.document, { pending: to, translated: undefined, code: from, checked: true })
-  void send(page.id, { op: 'begin', document: lang.document, job })
+  void send(page.id, { op: 'begin', document: lang.document, job, from })
 }
 
 export async function translateBatch(id: string, batch: TranslationBatch) {

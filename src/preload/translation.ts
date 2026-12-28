@@ -2,43 +2,24 @@ import { sendGuestMessage } from './guestMessage'
 import { ipcRenderer } from 'electron'
 import { detectAll } from 'tinyld/light'
 import { languageCode, type TranslationBatch, type TranslationTask } from '../shared/languages'
+import {
+  allowed,
+  declaredLanguage,
+  editableOrProtected,
+  translatable,
+  watchTranslationDocuments,
+} from './translationDocuments'
 
 // All node references stay inside the document's isolated preload. A new
 // navigation owns a different key even if the URL and guest ID are unchanged.
 let key = ''
 let active: ReturnType<typeof translateDocument> | undefined
-const protectedText =
-  'script,style,noscript,template,code,pre,kbd,samp,svg,math,canvas,textarea,input,select,[contenteditable]:not([contenteditable="false"]),[role=textbox]'
-const skip = protectedText + ',.notranslate,[hidden],[aria-hidden=true]'
-function allowed(node: Text) {
-  const el = node.parentElement
-  return (
-    !!el &&
-    el instanceof HTMLElement &&
-    el.translate &&
-    !el.isContentEditable &&
-    !!document.body?.contains(el) &&
-    !el.closest(skip)
-  )
-}
 function meaningful(value: string) {
   return /\p{L}/u.test(value) && !/^(?:https?:\/\/|www\.)\S+$|^\S+@\S+\.\S+$/i.test(value)
 }
 function detect() {
-  const root = document.documentElement
-  if (
-    !root ||
-    !document.body ||
-    !root.translate ||
-    document.querySelector('meta[name="google"][content*="notranslate" i]')
-  )
-    return ''
-  const declared = languageCode(
-    root.lang ||
-      document
-        .querySelector<HTMLMetaElement>('meta[http-equiv="content-language" i]')
-        ?.content.split(',')[0],
-  )
+  if (!document.body || !translatable(document)) return ''
+  const declared = declaredLanguage(document)
   if (declared) return declared
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
   let sample = ''
@@ -133,62 +114,54 @@ window.addEventListener('pageshow', (e) => {
   if (e.persisted) identify()
 })
 
-type Part = { node: Text; raw: string; source: string }
-function translateDocument(job: string) {
-  const restored = new WeakMap<Text, { raw: string; applied: string }>()
-  const pending = new Set<Text>()
+type Part = { node: Text; owner: Document; raw: string; source: string }
+function translateDocument(job: string, from: string) {
+  const restored = new WeakMap<Text, { owner: Document; raw: string; applied: string }>()
+  const pending = new Map<Text, Document>()
   const memo = new Map<string, string>()
   let inFlight: Part[] | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let empty: ReturnType<typeof setTimeout> | undefined
   let initial = true
   let disposed = false
 
-  function apply({ node, raw, source }: Part, output: string) {
+  function apply({ node, owner, raw, source }: Part, output: string) {
+    if (node.ownerDocument !== owner || !documents.has(owner)) return
     if (!output || source === output || !node.isConnected || node.data !== raw || !allowed(node)) return
     const result = raw.replace(source, () => output)
-    restored.set(node, { raw, applied: result })
+    restored.set(node, { owner, raw, applied: result })
     node.data = result
   }
   // A page may hide or detach a translated section and bring it back
   // after Use Original. Never retain it, replace later edits or write
   // through a node the site moved into an editor or another document.
-  function revert(node: Text) {
-    pending.delete(node)
+  function revert(node: Text, owner: Document) {
+    if (pending.get(node) === owner) pending.delete(node)
     const previous = restored.get(node)
-    if (!previous) return
+    if (previous?.owner !== owner) return
     restored.delete(node)
-    if (
-      node.ownerDocument === document &&
-      node.data === previous.applied &&
-      !node.parentElement?.closest(protectedText)
-    )
+    if (node.ownerDocument === owner && node.data === previous.applied && !editableOrProtected(node))
       node.data = previous.raw
-  }
-  function visit(element: Node, callback: (text: Text) => void) {
-    if (element instanceof Text) {
-      callback(element)
-      return
-    }
-    const nodes = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-    let node: Node | null
-    while ((node = nodes.nextNode())) callback(node as Text)
   }
   function queue(node: Text) {
     if (pending.size >= 30_000 || !node.length || restored.get(node)?.applied === node.data) return
-    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node)) pending.add(node)
+    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node))
+      pending.set(node, node.ownerDocument)
   }
-  function send(first: boolean) {
+  function send(expired = false) {
     if (disposed || inFlight) return
+    const first = initial
     const batch: Part[] = []
     const lines = new Set<string>()
     let chars = 0
-    for (const node of pending) {
+    for (const [node, owner] of pending) {
       pending.delete(node)
+      if (node.ownerDocument !== owner || !documents.has(owner)) continue
       const raw = node.data
       if (!node.isConnected || !allowed(node) || restored.get(node)?.applied === raw) continue
       const source = raw.trim()
       if (!meaningful(source)) continue
-      const item = { node, raw, source }
+      const item = { node, owner, raw, source }
       if (memo.has(source)) {
         apply(item, memo.get(source)!)
         continue
@@ -198,47 +171,33 @@ function translateDocument(job: string) {
       lines.add(source)
       if (lines.size >= (first ? 10 : 36) || chars >= (first ? 530 : 2400)) break
     }
-    if (!batch.length && !first) return
+    if (!batch.length) {
+      if (!first) return
+      // An automatic rule can run before an article or its frame
+      // arrives. Let the observer supply the first real batch before
+      // reporting an empty document. No model is requested meanwhile.
+      if (!expired) {
+        empty ??= setTimeout(() => send(true), 2500)
+        return
+      }
+    }
+    clearTimeout(empty)
     inFlight = batch
     const message: TranslationBatch = { document: key, job, lines: [...lines], initial }
     sendGuestMessage('translation-batch', message)
     initial = false
   }
-  const monitor = new MutationObserver((changes) => {
-    const body = document.body
-    for (const c of changes) {
-      if (c.type === 'characterData') {
-        if (c.target instanceof Text) queue(c.target)
-      } else if (c.type === 'attributes') {
-        const element = c.target
-        if (!body || !(element instanceof HTMLElement) || !element.translate || element.closest(skip))
-          continue
-        if (body.contains(element)) visit(element, queue)
-        else if (element.contains(body)) visit(body, queue)
-      } else {
-        for (const child of c.removedNodes) if (!body?.contains(child)) visit(child, revert)
-        for (const child of c.addedNodes) {
-          if (body?.contains(child)) visit(child, queue)
-          else if (body && child.contains(body)) visit(body, queue)
-        }
-      }
-    }
+  const documents = watchTranslationDocuments(from, queue, revert, () => {
     if (pending.size && !inFlight && timer === undefined)
-      timer = setTimeout(() => {
-        timer = undefined
-        send(false)
-      }, 180)
+      timer = setTimeout(
+        () => {
+          timer = undefined
+          send()
+        },
+        initial ? 0 : 180,
+      )
   })
-  visit(document.body, queue)
-  // Same-document navigation may replace the entire body. Observe its
-  // owner, but only collect text that is inside the current body.
-  monitor.observe(document, {
-    subtree: true,
-    characterData: true,
-    childList: true,
-    attributeFilter: ['hidden', 'aria-hidden', 'translate'],
-  })
-  send(true)
+  send()
   return {
     job,
     accept(results: string[]) {
@@ -254,13 +213,14 @@ function translateDocument(job: string) {
         apply(part, translations.get(part.source)!)
       }
       inFlight = undefined
-      send(false)
+      send()
     },
     restore() {
       disposed = true
-      monitor.disconnect()
+      documents.stop()
+      pending.clear()
+      clearTimeout(empty)
       clearTimeout(timer)
-      if (document.body) visit(document.body, revert)
     },
   }
 }
@@ -274,5 +234,5 @@ ipcRenderer.on('translation', (_, task: TranslationTask) => {
   // Use Original, Cancel and failures stick for this document.
   stopDetection?.()
   active?.restore()
-  active = task.op === 'begin' && document.body ? translateDocument(task.job) : undefined
+  active = task.op === 'begin' && document.body ? translateDocument(task.job, task.from) : undefined
 })

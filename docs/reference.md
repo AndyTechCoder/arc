@@ -3138,3 +3138,9 @@ The spring owns the clipping path even when its size differs from the final view
 A [report about German pages](https://github.com/crabrowser/cra/issues/2991) prompted two reproductions on local fixtures. A German article revealed after the first page event had no translation prompt. A French heading added to a page that switched its language to French missed the automatic rule. The page now reports late declarations under the same document key. When the initial language is unknown it samples changing page text at most eight times, with a 30 second limit on the observer. Starting translation ends detection for that document so a subsequent update cannot cancel the job or override **Use Original**.
 
 The [document tests](../tests/e2e/translation.spec.ts) use local language packs with external model requests blocked. In the German case the translated heading and article return to their original text. The field value, code sample and page edit remain intact.
+
+### 0.65.0 · Embedded articles
+
+A French heading in the main document translated while the same sentence inside an embedded article stayed French. The [translation observer](../src/preload/translationDocuments.ts) now follows the bounded same-origin document tree and checks the enclosing frame, language and opt-outs. A new frame, an existing frame that navigates and a hidden article becoming visible can join the active translation. Results apply only to the same text in the same document. **Use Original** leaves edits intact.
+
+An empty first batch can mean the page is still loading. The browser allows up to 2.5 seconds for eligible text before reporting an empty document. Cancel and navigation end the wait. The [tests](../tests/e2e/translation.spec.ts) cover these cases with a real local pack, including a sandboxed document that reports its own unchanged heading.
