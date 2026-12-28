@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check live tab split reports and Boost transitions on Mac
+      - name: Check Mac shutdown after overlapping Split View commands
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionSplits.spec.ts themeTexture.spec.ts boostTint.spec.ts boosts.spec.ts extensionTabs.spec.ts -g 'extensionSplits.spec.ts|changing a Space swatch|Boost lettering|Boost Size cycles|a worker highlights a split' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionSplits.spec.ts -g 'queued background pairs' --repeat-each=5 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

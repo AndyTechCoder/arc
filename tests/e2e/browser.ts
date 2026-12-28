@@ -73,7 +73,7 @@ export class Desktop {
       const message = String(data)
       if (/Failed to save the sidebar|Uncaught exception/.test(message))
         this.errors.push(message.slice(0, 800))
-      if (/Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
+      if (/QUITSTEP|Uncaught|Error:|TypeError|ReferenceError|Cannot|Exception/.test(message))
         console.log(message.slice(0, 1200))
     })
     this.app.on('window', (page) =>
@@ -188,8 +188,19 @@ export class Desktop {
       // require the child process to exit successfully within the deadline.
       const close = this.app.waitForEvent('close')
       const quit = this.app
-        .evaluate(({ app }) => {
-          setImmediate(() => app.quit())
+        .evaluate(({ app, webContents, BrowserWindow }) => {
+          setImmediate(() => {
+            const report = (stage: string) => {
+              console.error('QUITSTEP', stage, BrowserWindow.getAllWindows().length, webContents.getAllWebContents().map(w=>[w.id,w.getType(),w.isLoading()]))
+            }
+            report('before')
+            app.on('before-quit', (event)=>report('asking '+event.defaultPrevented))
+            app.once('will-quit', ()=>console.error('QUITSTEP leaving'))
+            app.once('quit', ()=>console.error('QUITSTEP exiting'))
+            setTimeout(()=>report('5s'),5000).unref()
+            app.quit()
+            report('returned')
+          })
         })
         .catch((error) => {
           // A fast Mac exit can destroy the inspector context before it
@@ -197,7 +208,7 @@ export class Desktop {
           // and an actual zero exit code from this exact child below.
           if (!String(error).includes('Execution context was destroyed')) throw error
         })
-      await Promise.race([Promise.all([quit, close, exited]), deadline])
+      await Promise.race([Promise.all([quit.then(()=>console.log('quit action')),close.then(()=>console.log('saw close')),exited.then(()=>console.log('exited'))]), deadline])
       if (child.exitCode !== 0)
         throw new Error(
           'Electron exited with ' +
