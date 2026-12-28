@@ -143,7 +143,11 @@ test('a real local language pack translates, observes changes, then restores the
   await d.snap(info.outputPath('translated.png'))
   await d.page.keyboard.press('Escape')
   await expect(bubble).toHaveCount(0)
-  await pick(d, () => d.guestClick('h1', [], undefined, 'right'), ['Translate to English'])
+  // macOS selects the word under a secondary click. Target the page menu.
+  await d.guest(
+    `document.body.insertAdjacentHTML('beforeend', '<div id="blank" style="height:40px"></div>')`,
+  )
+  await pick(d, () => d.guestClick('#blank', [], undefined, 'right'), ['Translate to English'])
   await expect(bubble).toContainText('Translated from French.')
   expect(await text('h1')).toBe('Life is beautiful.')
   // A page can park its old body for Back and swap in a fresh one.
