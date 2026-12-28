@@ -3230,3 +3230,9 @@ Arc’s `chromiumNavigateSuggestion` carries a title and URL. A `chromiumSearchS
 The [browser test](../tests/e2e/searchProvider.spec.ts) serves a synthetic reply in a single test Profile and checks the outgoing addresses. It exercises both decisions without contacting a live provider. Availability of navigation metadata varies by provider. Online suggestions remain opt-in.
 
 When the query grows, [the Command Bar](../src/ui/command/useResults.ts) keeps text suggestions that still begin with the full draft until the next reply. Address rows require a reply to the exact input. This smooths a [reported interruption when typing](https://github.com/crabrowser/cra/issues/1940) in a related iPhone app. I reproduced it on desktop with a delayed provider. The test checks that a keyboard selection stays on the chosen term as the rows reorder. This detail is an inference for the Mac.
+
+### 0.67.0 · Translation after scrolling
+
+The [article test](../tests/e2e/translation.spec.ts) jumps to paragraph 141 as the first results arrive and inserts a caption beside it. They used to arrive in positions 141 and 161. The [queue](../src/preload/translationQueue.ts) now tracks the parents of pending text until each batch leaves for translation. Scrolling can change which paragraphs come next. Use Original cancels the observation and restores both the article and the newly added caption.
+
+In three offline runs per setting with the French pack on Linux, lowering the background batch limit from 36 lines or 2,400 characters to 12 lines or 700 characters cut the median wait after the jump from 2,137 ms to 848 ms. On a separate 110-paragraph article the median time from translation request to the last change was 6,057 ms and 5,684 ms respectively. The tests check update order and restored content. Timing depends on the page, model and machine.

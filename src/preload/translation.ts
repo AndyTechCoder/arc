@@ -1,3 +1,4 @@
+import { translationQueue } from './translationQueue'
 import { sendGuestMessage } from './guestMessage'
 import { ipcRenderer } from 'electron'
 import { detectAll } from 'tinyld/light'
@@ -117,7 +118,7 @@ window.addEventListener('pageshow', (e) => {
 type Part = { node: Text; owner: Document; raw: string; source: string }
 function translateDocument(job: string, from: string) {
   const restored = new WeakMap<Text, { owner: Document; raw: string; applied: string }>()
-  const pending = new Map<Text, Document>()
+  const pending = translationQueue()
   const memo = new Map<string, string>()
   let inFlight: Part[] | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -136,7 +137,7 @@ function translateDocument(job: string, from: string) {
   // after Use Original. Never retain it, replace later edits or write
   // through a node the site moved into an editor or another document.
   function revert(node: Text, owner: Document) {
-    if (pending.get(node) === owner) pending.delete(node)
+    pending.drop(node, owner)
     const previous = restored.get(node)
     if (previous?.owner !== owner) return
     restored.delete(node)
@@ -144,9 +145,8 @@ function translateDocument(job: string, from: string) {
       node.data = previous.raw
   }
   function queue(node: Text) {
-    if (pending.size >= 30_000 || !node.length || restored.get(node)?.applied === node.data) return
-    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node))
-      pending.set(node, node.ownerDocument)
+    if (!node.length || restored.get(node)?.applied === node.data) return
+    if (node.length <= 20_000 && meaningful(node.data.trim()) && allowed(node)) pending.add(node)
   }
   function send(expired = false) {
     if (disposed || inFlight) return
@@ -154,11 +154,19 @@ function translateDocument(job: string, from: string) {
     const batch: Part[] = []
     const lines = new Set<string>()
     let chars = 0
-    for (const [node, owner] of pending) {
-      pending.delete(node)
+    // A scroll can happen while the worker is busy. Keep even the
+    // offscreen batches short so the next visible lines needn't wait.
+    const near = first || pending.reading
+    for (const { node, owner } of pending.take()) {
       if (node.ownerDocument !== owner || !documents.has(owner)) continue
       const raw = node.data
-      if (!node.isConnected || !allowed(node) || restored.get(node)?.applied === raw) continue
+      if (
+        node.length > 20_000 ||
+        !node.isConnected ||
+        !allowed(node) ||
+        restored.get(node)?.applied === raw
+      )
+        continue
       const source = raw.trim()
       if (!meaningful(source)) continue
       const item = { node, owner, raw, source }
@@ -169,7 +177,7 @@ function translateDocument(job: string, from: string) {
       batch.push(item)
       if (!lines.has(source)) chars += source.length
       lines.add(source)
-      if (lines.size >= (first ? 10 : 36) || chars >= (first ? 530 : 2400)) break
+      if (lines.size >= (near ? 10 : 12) || chars >= (near ? 530 : 700)) break
     }
     if (!batch.length) {
       if (!first) return
@@ -194,7 +202,7 @@ function translateDocument(job: string, from: string) {
     initial = false
   }
   const documents = watchTranslationDocuments(from, queue, revert, () => {
-    if (pending.size && !observing && !inFlight && timer === undefined)
+    if (pending.size && !pending.waiting && !inFlight && timer === undefined)
       timer = setTimeout(
         () => {
           timer = undefined
@@ -203,52 +211,7 @@ function translateDocument(job: string, from: string) {
         initial ? 0 : 180,
       )
   })
-  // A restored tab or an article link can open many screens down.
-  // Ask the compositor for visible paragraphs in one pass, without
-  // measuring or scrolling the page once per text node. The same
-  // viewport clips same-origin frames.
-  let observing: IntersectionObserver | undefined
-  let fallback: ReturnType<typeof setTimeout> | undefined
-  function begin() {
-    if (
-      document.hidden ||
-      (pending.size <= 10 && [...pending.keys()].reduce((sum, node) => sum + node.length, 0) <= 530)
-    )
-      return send()
-    const observed = new Set<Element>()
-    for (const node of pending.keys()) if (node.parentElement) observed.add(node.parentElement)
-    if (observed.size <= 1) return send()
-    const ready = (entries: IntersectionObserverEntry[]) => {
-      if (!observing) return
-      observing.disconnect()
-      observing = undefined
-      clearTimeout(fallback)
-      const visible = new Set<Element>()
-      for (const entry of entries)
-        if (
-          entry.isIntersecting &&
-          entry.intersectionRect.height > 0 &&
-          entry.intersectionRect.width > 0
-        )
-          visible.add(entry.target)
-      const rest: Text[] = []
-      for (const node of pending.keys())
-        if (!node.parentElement || !visible.has(node.parentElement)) rest.push(node)
-      if (rest.length < pending.size) {
-        for (const node of rest) {
-          const owner = pending.get(node)!
-          pending.delete(node)
-          pending.set(node, owner)
-        }
-      }
-      send()
-    }
-    observing = new IntersectionObserver(ready)
-    for (const parent of observed) observing.observe(parent)
-    // An occluded window may not deliver intersections.
-    fallback = setTimeout(() => ready([]), 100)
-  }
-  begin()
+  pending.begin(send)
   return {
     job,
     accept(results: string[]) {
@@ -269,10 +232,7 @@ function translateDocument(job: string, from: string) {
     restore() {
       disposed = true
       documents.stop()
-      observing?.disconnect()
-      observing = undefined
-      clearTimeout(fallback)
-      pending.clear()
+      pending.stop()
       clearTimeout(empty)
       clearTimeout(timer)
     },

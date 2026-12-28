@@ -868,6 +868,7 @@ test('translation starts at the reading position on a long article and still res
         const index=Number(target.parentElement?.dataset.line)
         if(!Number.isInteger(index))continue
         reading.first??=time
+        reading.last=time
         if(index===90)reading.visible??=time
         reading.order.push(index)
       }
@@ -891,6 +892,8 @@ test('translation starts at the reading position on a long article and still res
   expect(timing.pos).toBeLessThan(10)
   await expect.poll(() => row(109), { timeout: 30_000 }).toMatch(/gardens of Rome/i)
   expect(await row(0)).toMatch(/gardens of Rome/i)
+  if (process.env.ARC_DETAIL_SAMPLES === '1')
+    console.log('Finished reading', await d.guest('Math.round(reading.last)'))
   await button.click()
   await menu.getByText('Use Original').click()
   await expect.poll(() => row(90)).toBe('Je voudrais réserver une chambre pour deux personnes.')
@@ -969,4 +972,66 @@ test('nearby articles can reuse an idle translator within one site and Profile',
     await expect(p.getByText('Translation error (language pack unavailable)')).toBeVisible()
     expect(await d.guest("document.querySelector('h1').textContent")).toBe('La vie est belle.')
   }
+})
+
+test('translation follows a jump in the article and text that loads at the new reading position', async ({
+  desktop: d,
+}) => {
+  const fixture = await prepareModel(d)
+  await d.skip()
+  await d.open(d.url + 'fr')
+  await d.ready('Jardin de Paris')
+  const button = d.page.locator('.translation-available')
+  const menu = d.page.locator('.translate-bubble')
+  await d.guest(`(()=>{
+    const rows = Array.from({length: 160}, (_, i) => {
+      const row = document.createElement('p')
+      row.style.height = '128px'
+      row.dataset.line = String(i)
+      row.textContent = 'Une promenade dans les jardins de Rome. ' + i
+      return row
+    })
+    document.body.replaceChildren(...rows)
+    window.reading = { start: 0, order: [], times: [] }
+    const observer = new MutationObserver(records => {
+      for (const {target} of records) {
+        const index = Number(target.parentElement?.dataset.line)
+        if (!Number.isInteger(index)) continue
+        if (!reading.order.length) {
+          reading.start = performance.now()
+          const caption = document.createElement('span')
+          caption.dataset.line = '160'
+          caption.textContent = 'Je voudrais réserver une chambre pour deux personnes.'
+          rows[140].after(caption)
+          rows[140].scrollIntoView({block: 'center'})
+        }
+        reading.order.push(index)
+        reading.times.push(Math.round(performance.now()-reading.start))
+      }
+    })
+    observer.observe(document.body, {subtree:true, characterData:true})
+    return true
+  })()`)
+  await button.click()
+  await menu.getByText('Translate', { exact: true }).click()
+  const caption = () => d.guest('document.querySelector("span")?.textContent')
+  await expect
+    .poll(caption, { timeout: fixture ? 40_000 : 125_000 })
+    .toMatch(/book a room for two people/i)
+  const timing = (await d.guest(`[140,160].map(row=>{
+    const position=reading.order.indexOf(row)
+    return {row, position, ms:reading.times[position]}
+  })`)) as { row: number; position: number; ms: number }[]
+  if (process.env.ARC_DETAIL_SAMPLES === '1') console.log('After jump', JSON.stringify(timing))
+  for (const { position } of timing) {
+    expect(position).toBeGreaterThan(0)
+    // Allow one full batch already in the worker when the reader moves.
+    expect(position).toBeLessThan(10 + 12 + 10)
+  }
+  await button.click()
+  await menu.getByText('Use Original').click()
+  await expect.poll(caption).toBe('Je voudrais réserver une chambre pour deux personnes.')
+  expect(await d.guest('document.querySelectorAll("p")[140].textContent')).toBe(
+    'Une promenade dans les jardins de Rome. 140',
+  )
 })
