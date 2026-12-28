@@ -691,6 +691,7 @@ export interface Requests {
   translationStorage: [{ clear?: boolean }, number]
   firstPaint: ['mounted' | 'painted', void]
   endDim: [undefined, void]
+  windowMaterial: [boolean, void]
   trafficLights: [{ visible: boolean; lightInk: boolean; intro: boolean }, void]
   setTitle: [string, void]
 }

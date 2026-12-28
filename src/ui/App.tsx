@@ -225,6 +225,28 @@ export function App() {
     data.settings.animations && !drafting && !settings && !little && !state.intro,
   )
   const other = blend && (blend.finish ? blend.from : blend.to).colors.style
+  const translucent = colors.style['--window-opacity'] < 1 || (other?.['--window-opacity'] ?? 1) < 1
+  useLayoutEffect(() => {
+    if (!mac || settings || little) return
+    const reduce = matchMedia('(prefers-reduced-transparency: reduce)')
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const updateMaterial = () => {
+      clearTimeout(timer)
+      if (state.intro || (translucent && !reduce.matches)) {
+        void request('windowMaterial', true)
+      } else {
+        // Leave the blur in place through a focus change and the last
+        // compositor frame of a swipe, even when animations are off.
+        timer = setTimeout(() => void request('windowMaterial', false), 180)
+      }
+    }
+    updateMaterial()
+    reduce.addEventListener('change', updateMaterial)
+    return () => {
+      clearTimeout(timer)
+      reduce.removeEventListener('change', updateMaterial)
+    }
+  }, [mac, settings, little, state.intro, translucent])
   const livePanel =
     page &&
     !privatePalette &&

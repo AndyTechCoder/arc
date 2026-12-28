@@ -748,38 +748,36 @@ static napi_value displaySleep(napi_env env, napi_callback_info info) {
   return result;
 }
 
-// Read the effect attached to this fixture's key window only.
+// Inspect just the selected fixture window, including while it is behind
+// another browser window. No display capture or system window list.
 static napi_value surfaceProbe(napi_env env, napi_callback_info info) {
-  NSWindow *win = NSApp.keyWindow;
+  napi_value input, resultValue;
+  napi_get_null(env, &resultValue);
+  int32_t number = 0;
+  size_t count = 1;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &count, &input, NULL, NULL) != napi_ok || count != 1 ||
+      napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return resultValue;
+  NSWindow *win = [NSApp windowWithWindowNumber:number];
   NSView *root = win.contentView;
-  NSMutableArray *effects = [NSMutableArray array];
-  NSMutableArray *stack = [NSMutableArray array];
-  if (root) [stack addObject:root];
+  if (!root) return resultValue;
+  int32_t effects = 0;
+  NSMutableArray *stack = [NSMutableArray arrayWithObject:root];
   while (stack.count) {
     NSView *view = [stack lastObject];
     [stack removeLastObject];
     [stack addObjectsFromArray:view.subviews];
     if (![view isKindOfClass:NSVisualEffectView.class]) continue;
     NSVisualEffectView *effect = (NSVisualEffectView *)view;
+    if (effect.material != NSVisualEffectMaterialUnderWindowBackground ||
+        effect.blendingMode != NSVisualEffectBlendingModeBehindWindow ||
+        [view isHiddenOrHasHiddenAncestor] || view.alphaValue <= 0) continue;
     NSRect frame = [view convertRect:view.bounds toView:root];
-    [effects addObject:@{
-      @"active": @(effect.state == NSVisualEffectStateActive),
-      @"visible": @(![view isHiddenOrHasHiddenAncestor] && view.alphaValue > 0),
-      @"underWindow": @(effect.material == NSVisualEffectMaterialUnderWindowBackground),
-      @"behind": @(effect.blendingMode == NSVisualEffectBlendingModeBehindWindow),
-      @"masked": @(effect.maskImage != nil),
-      @"width": @(NSWidth(frame)), @"height": @(NSHeight(frame)),
-      @"x": @(NSMinX(frame)), @"y": @(NSMinY(frame)),
-      @"flipped": @(view.isFlipped),
-    }];
+    if (!NSContainsRect(frame, root.bounds)) return resultValue;
+    ++effects;
   }
-  NSDictionary *result = @{@"effects":effects, @"width":@(NSWidth(root.bounds)),
-     @"height":@(NSHeight(root.bounds)), @"flipped":@(root.isFlipped),
-     @"scale":@(win.backingScaleFactor), @"opaque":@(win.opaque)};
-  NSData *data = [NSJSONSerialization dataWithJSONObject:result options:0 error:NULL];
-  napi_value value;
-  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &value);
-  return value;
+  napi_create_int32(env, effects, &resultValue);
+  return resultValue;
 }
 
 static napi_value init(napi_env env, napi_value exports) {
