@@ -569,6 +569,31 @@ export function addOlderDownloads(root: string, count = 1400) {
   }
 }
 
+export function addBookmarkManagerPages(root: string) {
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const page = (id: string, title: string) => ({
+    title,
+    data: { tab: { savedURL: 'chrome://bookmarks/?id=' + id, savedTitle: 'Bookmarks' } },
+  })
+  items.pin.childrenIds.push('trip')
+  items.trip = page('7618', 'Trip bookmarks')
+  items.board.childrenIds.push('workLinks')
+  items.workLinks = page('7618', 'Studio bookmarks')
+  items.right = page('8391', 'Saved hotels')
+  items.today.childrenIds.push('unmatched')
+  items.unmatched = page('4', 'Missing folder')
+  writeFileSync(sidebar, JSON.stringify(raw))
+
+  const file = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(readFileSync(file, 'utf8'))
+  archive.items[0].sidebarItem = page('7618', 'Archived trip')
+  archive.items[1].sidebarItem = page('7618', 'Archived studio')
+  archive.items[2].sidebarItem = page('7618', 'Unassigned')
+  writeFileSync(file, JSON.stringify(archive))
+}
+
 export function addLocalFileLinks(root: string) {
   const sidebar = join(root, 'StorableSidebar.json')
   const raw = JSON.parse(readFileSync(sidebar, 'utf8'))

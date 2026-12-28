@@ -2892,3 +2892,9 @@ The [internal page map](../src/ui/common/webUIIcon.ts) uses the matching open-so
 [The filtered Archive in item 1](https://github.com/crabrowser/cra/issues/2320) shows “Yesterday” followed by “1 day ago”. The [calendar](../src/ui/library/libraryDays.ts) keeps local calendar days together. Today and Yesterday follow local midnight. For earlier evenings it uses whole days since the newest entry in that group. The seven-day cutoff is an estimate. Older entries keep their calendar dates, including the year where it differs.
 
 The [overnight test](../tests/e2e/archiveActions.spec.ts) advances past an age boundary and then midnight with the same button focused. [Calendar tests](../tests/unit/libraryDays.test.ts) cover both clock changes in Los Angeles. The list skips repeated dates while indexing adjacent rows, schedules the next update and formats older dates only for mounted headings.
+
+### 0.60.0 · Bookmarks tabs in Switch
+
+A bookmark folder number can identify two different folders in two Arc Profiles. The guided switch [stages the tab](../src/main/arcSwitch/bookmarkPages.ts) at the root of the local bookmark manager. During import [the database](../src/main/bookmarks.ts) supplies the actual new folder number for the matching Profile. The current address and pinned address move together. Missing, ambiguous and unselected folders keep the manager landing page.
+
+The [two-Profile check](../tests/unit/arcSwitch.test.ts) covers a split, two pins, three archived tabs, an ID collision and a duplicate. It also checks the unchanged source files. The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches without pinning a duplicate bookmark tree, restarts the browser and selects an original manager pin. The imported “Next trip” folder opens with “Hotels” inside.

@@ -32,6 +32,7 @@ import {
   business,
   original,
   addLocalFileLinks,
+  addBookmarkManagerPages,
   addLittlePages,
   addLittleVisits,
   littleSnapshot,
@@ -2731,6 +2732,70 @@ test('bookmark manager import is independent of pinning a copy and remains scope
     assert.equal(links.length, categories.length)
     if (links.length) assert.equal(links[0].title, 'Field notes')
     assert.deepEqual(lib.bookmarks.forProfile(other.id).read('search', 'notes.example'), [])
+    assert.deepEqual(hash(), before)
+  }
+})
+
+test('Switch resolves bookmark-manager pins, panes and archived folders only inside their imported Profile', (t) => {
+  for (const mode of ['included', 'unselected', 'ambiguous'] as const) {
+    const { root, lib, store, hash, home, read } = fixture(t)
+    addBookmarkManagerPages(root)
+    const folder = (id: string, name: string) => ({ id, name, children: [] })
+    for (const [directory, entries] of [
+      [
+        'Default',
+        [
+          folder('7618', 'Next trip'),
+          folder('8391', 'Hotels'),
+          ...(mode === 'ambiguous' ? [folder('7618', 'Duplicate')] : []),
+        ],
+      ],
+      ['Profile 2', [folder('917', 'Studio bar'), folder('7618', 'Studio links')]],
+    ] as const) {
+      writeFileSync(
+        join(root, 'User Data', directory, 'Bookmarks'),
+        JSON.stringify({
+          roots: { bookmark_bar: { id: '1', name: 'Bar', children: entries } },
+        }),
+      )
+    }
+    const before = hash()
+    const plan = read()
+    const [main, work] = plan.profiles
+    const bundle = structuredClone(
+      prepareSwitch(plan, {
+        ticket: plan.preview.ticket,
+        profiles: [main.id, work.id],
+        categories: mode === 'unselected' ? ['archive'] : ['archive', 'bookmarks'],
+        pinBookmarks: false,
+        archiveTargets: plan.preview.archiveGroups.map(() => main.summary.spaces[0].id),
+        reopen: false,
+      }),
+    )
+    const manager = 'arc://bookmarks'
+    assert.doesNotMatch(JSON.stringify(bundle.data), /bookmarks\/?\?id=(?:7618|8391|4)\b/)
+    new SwitchTransaction(home, store, lib, bundle).finish()
+    const tabs = Object.values(store.data.items).flatMap((t) => (t.kind === 'tab' ? [t] : []))
+    const lookup = (name: string) => tabs.find((tab) => tab.name === name)!
+    const archived = (name: string) =>
+      store.data.archive.find((entry) => entry.tab.name === name)!.tab.pages[0].url
+    const trip = lookup('Trip bookmarks')
+    assert.ok(trip)
+    const travel = mode === 'included' ? manager + '/?id=4' : manager
+    const studio = mode === 'unselected' ? manager : manager + '/?id=5'
+    const hotels = mode === 'unselected' ? manager : manager + '/?id=5'
+    assert.equal(trip.pages[0].url, travel)
+    assert.equal(trip.pages[0].home?.url, travel)
+    assert.equal(lookup('Studio bookmarks').pages[0].url, studio)
+    assert.equal(lookup('Side by side').pages[1].home?.url, hotels)
+    assert.equal(lookup('Missing folder').pages[0].url, manager)
+    assert.equal(archived('Archived trip'), travel)
+    assert.equal(archived('Archived studio'), studio)
+    assert.equal(archived('Unassigned'), manager)
+    if (mode === 'included') {
+      assert.equal(lib.bookmarks.forProfile(main.id).read('get', '5')[0].title, 'Hotels')
+      assert.equal(lib.bookmarks.forProfile(work.id).read('get', '5')[0].title, 'Studio links')
+    }
     assert.deepEqual(hash(), before)
   }
 })

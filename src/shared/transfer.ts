@@ -39,6 +39,7 @@ import type { ArcDocumentLink, GitHubFilters } from './types'
 import { switchLocalPage, switchDocument, switchPageName } from './arcLocalPage'
 import {
   bookmarkLimit,
+  bookmarkKey,
   bookmarkPNG,
   bookmarkIconBudget,
   bookmarkTitle,
@@ -48,7 +49,12 @@ import {
 } from './bookmarks'
 import { arcPullFilters, parsePull, repositoryNames } from './pulls'
 
-type ImportedBookmark = BookmarkDates & { root?: BookmarkRoot; title?: string; icon?: string }
+type ImportedBookmark = BookmarkDates & {
+  root?: BookmarkRoot
+  title?: string
+  icon?: string
+  sourceFolder?: string
+}
 
 export type ImportItem =
   | {
@@ -331,6 +337,9 @@ function bookmarkDate(raw: unknown) {
 function readBookmarkJson(data: Dict) {
   const reader = new Reader('Bookmarks')
   const space = reader.space('Bookmarks')
+  // Only a unique source ID may identify a folder. A duplicate on a URL,
+  // even a skipped one, makes that reference ambiguous too.
+  const sourceIds = new Map<string, ImportItem | null | undefined>()
   let size = 0
   function visit(value: unknown, into: ImportItem[], level: number, root?: BookmarkRoot) {
     if (++size > bookmarkLimit + 3)
@@ -343,6 +352,8 @@ function readBookmarkJson(data: Dict) {
       title: typeof raw === 'string' ? bookmarkTitle(raw) : undefined,
       dateAdded: bookmarkDate(item.date_added),
     }
+    const source = bookmarkKey(item.id) && item.id !== '0' ? item.id : undefined
+    if (source) sourceIds.set(source, sourceIds.has(source) ? null : undefined)
     if (Array.isArray(item.children)) {
       bookmark.root = root
       bookmark.dateGroupModified = bookmarkDate(item.date_modified)
@@ -350,8 +361,11 @@ function readBookmarkJson(data: Dict) {
       for (const child of item.children) visit(child, children, level + 1)
       // Empty custom folders are meaningful. Do not copy empty permanent
       // roots into the sidebar just because Chrome always writes them.
-      if (children.length || !root)
-        into.push(withBookmark({ type: 'group', name: name || 'Untitled', children }, bookmark))
+      if (children.length || !root) {
+        const folder = withBookmark({ type: 'group', name: name || 'Untitled', children }, bookmark)
+        into.push(folder)
+        if (source && sourceIds.get(source) !== null) sourceIds.set(source, folder)
+      }
     } else if (item.url || item.uri) {
       const link = reader.link(item.url ?? item.uri, raw)
       if (link) {
@@ -373,6 +387,7 @@ function readBookmarkJson(data: Dict) {
             : undefined
     visit(root, space.pinned, 0, kind)
   }
+  for (const [id, folder] of sourceIds) if (folder) (folder.bookmark ??= {}).sourceFolder = id
   return reader.finish()
 }
 
