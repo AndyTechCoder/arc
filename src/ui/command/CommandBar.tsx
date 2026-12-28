@@ -19,7 +19,7 @@ import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
-import { chatSite, completeAddress, matchSite } from '../../shared/search'
+import { chatSite, completeAddress, editableAddress, matchSite } from '../../shared/search'
 import { webURL } from '../../shared/webURL'
 import { current, dismiss, get, isMac, pageAddress, request, useUI, update } from '../store'
 import { DeveloperInfo } from '../common/ConnectionIcon'
@@ -180,7 +180,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }, [space.id])
   const before = useRef('')
   const previousScope = useRef('')
-  const transfer = useRef(bar.developerEdit)
+  const transfer = useRef<{ start: number; end: number } | undefined>(bar.developerEdit)
   const selectAll = useRef(location && !transfer.current)
   const query = text.trim()
   const [keyword, setKeyword] = useState<KeywordScope>()
@@ -349,6 +349,12 @@ export function CommandBar({ bar }: { bar: Bar }) {
     hover(undefined)
     allowCompletion(complete)
   }
+  function accept(label: string, start = label.length, end = start) {
+    const next = editableAddress(label, address)
+    const offset = next.length - label.length
+    transfer.current = { start: start + offset, end: end + offset }
+    change(next)
+  }
   const undo = useFieldHistory(
     input,
     preview ?? text,
@@ -492,13 +498,11 @@ export function CommandBar({ bar }: { bar: Bar }) {
       input.current?.selectionEnd === value.length
     ) {
       e.preventDefault()
-      change(value)
-      input.current.setSelectionRange(value.length, value.length)
+      accept(value)
     } else if (e.key === 'ArrowRight' && input.current?.selectionStart === text.length && top) {
       if (suffix) {
         e.preventDefault()
-        change(text + suffix)
-        input.current.setSelectionRange(text.length + suffix.length, text.length + suffix.length)
+        accept(value)
       } else if ('url' in top || top.kind === 'tab') {
         e.preventDefault()
         change(
@@ -639,11 +643,24 @@ export function CommandBar({ bar }: { bar: Bar }) {
               }}
               onChange={(e) => {
                 const event = e.nativeEvent as InputEvent
-                const value = e.target.value
+                const entered = e.target.value
+                // Native text navigation can put the caret after the
+                // suggested suffix without an explicit acceptance key.
+                // Keep the address when a path is appended there, too.
+                if (
+                  address &&
+                  (suffix || preview !== undefined) &&
+                  !event.isComposing &&
+                  entered.startsWith(value) &&
+                  entered.length > value.length
+                ) {
+                  accept(entered)
+                  return
+                }
                 // Slash + Space applies on paste as well as typing. Treat it
                 // as a scope before completion, file routing or history lookup.
                 const actionText =
-                  !scope && !event.isComposing ? actionQuery(value, bar.mode) : undefined
+                  !scope && !event.isComposing ? actionQuery(entered, bar.mode) : undefined
                 if (actionText !== undefined) {
                   before.current = ''
                   setActions(true)
@@ -651,20 +668,19 @@ export function CommandBar({ bar }: { bar: Bar }) {
                   return
                 }
                 change(
-                  value,
+                  entered,
                   !event.isComposing &&
                     event.inputType === 'insertText' &&
-                    e.target.selectionStart === value.length,
+                    e.target.selectionStart === entered.length,
                 )
               }}
               onMouseUp={(e) => {
-                if (preview !== undefined) change(preview)
-                else if (
-                  suffix &&
-                  e.currentTarget.selectionStart === e.currentTarget.selectionEnd &&
-                  e.currentTarget.selectionStart! > text.length
+                const { selectionStart, selectionEnd } = e.currentTarget
+                if (
+                  preview !== undefined ||
+                  (suffix && selectionStart === selectionEnd && selectionStart! > text.length)
                 )
-                  change(text + suffix)
+                  accept(value, selectionStart ?? undefined, selectionEnd ?? undefined)
               }}
               onKeyDown={key}
             />

@@ -4,6 +4,7 @@ import { createWorkspace, hasArchive, makeFolder, newProfile, openTab } from '..
 import { calculate } from '../../src/shared/calculator'
 import {
   completeAddress,
+  editableAddress,
   faviconColor,
   matchSite,
   popularAddress,
@@ -16,6 +17,31 @@ import { matches, suggestionAddress, resultPreview } from '../../src/shared/rank
 import { internationalHost } from '../../src/shared/searchTerms'
 import { LibraryDB } from '../../src/main/storage'
 import { navigateTo } from '../../src/shared/urls'
+
+test('an accepted host keeps its original scheme and port without adding hidden visit details', () => {
+  for (const [value, url, expected] of [
+    ['demohost', 'http://demohost/?mode=demo', 'http://demohost'],
+    ['demohost', 'https://demohost/', 'https://demohost'],
+    ['demoHost/jobs', 'http://demohost/', 'http://demoHost/jobs'],
+    [
+      'office.lan:8090/setup',
+      'http://office.lan:8090/setup?mode=demo#panel',
+      'http://office.lan:8090/setup',
+    ],
+    ['office.local', 'https://office.local/', 'office.local'],
+    ['office.local', 'http://office.local/', 'http://office.local'],
+    ['office.local:81', 'https://office.local:81/', 'office.local:81'],
+    ['localhost:9090', 'https://localhost:9090/', 'https://localhost:9090'],
+    ['[::1]:8000', 'http://[::1]:8000/', '[::1]:8000'],
+    ['demo.test/page', 'https://www.demo.test/page', 'https://www.demo.test/page'],
+    ['demo.test/?v=2', 'http://www.demo.test/?v=2', 'http://www.demo.test/?v=2'],
+    ['www.demo.test', 'https://www.demo.test/', 'www.demo.test'],
+    ['https://demo.test/', 'http://demo.test/', 'https://demo.test/'],
+    ['other', 'http://demohost/', 'other'],
+    ['demohost', 'file:///demohost', 'demohost'],
+  ])
+    assert.equal(editableAddress(value, url), expected, value)
+})
 
 test('the active search keyword is independent of its colour and host completion', () => {
   const p = newProfile()

@@ -2830,3 +2830,9 @@ The [tests](../tests/e2e/location.spec.ts) change the selected pane and refresh 
 ### 0.59.0 · Keeping Zap aligned after a late frame
 
 A page can deliver a final callback for its old position after the selection has already moved. The [stalled page test](../tests/e2e/boosts.spec.ts) changes the background, moves a link by 16 pt, and delivers a callback timestamped before the move. With the earlier check the window stayed green for the entire seven-second test. The browser now checks the frame's capture time. When only presentation time is available it allows one video interval for a queued frame. A stale callback keeps the 180 ms refresh armed. The test samples the blue background and then checks that the temporary image disappears when live updates resume.
+
+### 0.59.0 · Editing a completed address
+
+[Short hostnames](https://github.com/crabrowser/cra/issues/2957) and [local HTTP devices](https://github.com/crabrowser/cra/issues/2958) suggested a way to test what happens after accepting a completion. In the [local fixture](../tests/e2e/location.spec.ts), pressing → after **demoh** completed to **demohost** and appending **/jobs** produced a DuckDuckGo search. Jumping to the end of a saved printer address with native text navigation and typing **/more** changed HTTP to HTTPS. The fixture handled both schemes locally.
+
+The editor now checks whether the shortened label still represents the visited origin. On acceptance it restores the scheme and any missing www prefix when needed, offsetting the insertion point by the same amount. This applies to inline completions and keyboard previews. Only the text visible in a completion becomes editable. A stored query or fragment stays out of an inline completion. New dotted addresses without a saved selection keep their existing HTTPS default.
