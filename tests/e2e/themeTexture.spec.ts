@@ -517,6 +517,12 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   await d.guestKey('s', [primary])
   const sidebar = p.locator('.sidebar').first()
   await expect(sidebar).toHaveCSS('visibility', 'hidden')
+  const media = await p.context().newCDPSession(p)
+  const transparency = (value: 'no-preference' | 'reduce') =>
+    media.send('Emulation.setEmulatedMedia', {
+      features: [{ name: 'prefers-reduced-transparency', value }],
+    })
+  await transparency('no-preference')
   const frame = (await p.locator('.page-frame.active webview').boundingBox())!
   const split = 505
   const blue = '#1126a1',
@@ -533,6 +539,8 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
   await expect(p.locator('.app')).toHaveClass(/\bedge\b/)
   await expect.poll(() => sidebar.boundingBox()).toMatchObject({ x: 5.5, width: 228 })
   await p.mouse.move(148, 410)
+  await expect(p.locator('.app')).toHaveClass(/live-sidebar/)
+  await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '0.87')
   async function sample(name: string) {
     const file = info.outputPath('sidebar-under-' + name + '.png')
     await d.snap(file)
@@ -599,6 +607,14 @@ test('the floating dark sidebar follows a live page through the blur and keeps i
       detail,
     ).toHaveLength(result.scale)
   }
+  await transparency('reduce')
+  await expect(sidebar.locator('.sidebar-paper')).toHaveCSS('--panel-alpha', '1')
+  const flat = await sample('reduced')
+  expect(
+    Math.max(...flat.paper.map((rgb) => error(rgb, [29, 29, 29]))),
+    JSON.stringify(flat),
+  ).toBeLessThan(4)
+  await media.detach()
 })
 
 test('a saved Space with a missing accent still opens its tab, theme editor and restored sidebar', async ({
