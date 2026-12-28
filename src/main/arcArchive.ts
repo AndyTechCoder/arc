@@ -5,6 +5,7 @@ import {
   unwrap,
   type TabIconReader,
   savedTab,
+  sidebarDetail,
   windowContext,
   iconFor,
   splitLayout,
@@ -23,9 +24,18 @@ import {
   type ArcLocalPage,
 } from '../shared/arcLocalPage'
 import type { ArchiveEntry, ArchiveFolder, ID, Page, Position, Space, Workspace } from '../shared/types'
-import { archiveLimit, archiveSize, MAX_PANES, pageFor, tabFor, uid } from '../shared/workspace'
+import {
+  archiveLimit,
+  archiveSize,
+  MAX_PANES,
+  pageFor,
+  paneLabel,
+  tabFor,
+  uid,
+} from '../shared/workspace'
 
 interface ArchivedInfo {
+  unread?: boolean
   name?: string
   icon?: string
   when: number
@@ -250,7 +260,8 @@ export function readArchivedTabs(
     const meta = {
       when,
       name: label(item.title) || undefined,
-      icon: label(iconFor(item)) || label(iconFor(data.tab ? tab : split)) || undefined,
+      icon: label(iconFor(item)) || label(iconFor(sidebarDetail(data))) || undefined,
+      ...((item.isUnread ?? tab.isUnread) === true && { unread: true }),
       auto: reason === 'auto',
       ...(cleared && { cleared: true }),
     }
@@ -306,7 +317,6 @@ export function readArchivedTabs(
         ...meta,
         folder: String(folders.length),
         name: meta.name || label(saved.title) || 'Untitled',
-        icon: meta.icon || label(iconFor(saved)) || undefined,
         open: (item.isCollapsed ?? saved.isCollapsed) !== true,
       }
       const group = groupFor(key, info)
@@ -478,6 +488,7 @@ export function mergeArchive(
     const contents = panes.map((pane) => {
       const content = pageFor(pane.url, pane.title, includeIcons ? pane.favicon : undefined)
       if (pane.muted) content.muted = true
+      if (page.split && (pane.name || pane.icon)) content.pane = paneLabel(pane)
       bindPage?.(content, space, original)
       return content
     })
@@ -490,6 +501,7 @@ export function mergeArchive(
     }
     if (page.name) tab.name = page.name
     if (page.icon) tab.icon = page.icon
+    if (page.unread) tab.unread = true
     rows.push({
       id: uid(),
       ...base,

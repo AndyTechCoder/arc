@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
+import { combine, createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
 import {
   folderTabs,
   previewFrame,
@@ -35,6 +35,20 @@ test('all descendants of a folder sort by time and match a combination of title 
   assert.equal(folderTabs(data, folderId, '  CAFE TEST/su  ')[0].tab.id, b.id)
   assert.equal(folderTabs(data, folderId, 'studio summer').length, 0)
 })
+test('a named split in folder search still matches the label and site of each child', () => {
+  const data = createWorkspace('blank')
+  const spaceId = data.spaces[0].id
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Travel')!
+  const pos = { spaceId, folderId, zone: 'pinned' as const }
+  const a = openTab(data, 'https://arrival.test/', pos, 'Check in')
+  const b = openTab(data, 'https://departure.test/', pos, 'Train')
+  b.name = 'Homeward'
+  combine(data, a.id, b.id, 'horizontal', false, spaceId, { surface: 'row', kind: 'insert', index: 1 })
+  a.name = 'Itinerary'
+  assert.equal(folderTabs(data, folderId, 'homeward departure')[0]?.title, 'Itinerary')
+  assert.equal(folderTabs(data, folderId, 'train itinerary')[0]?.tab.id, a.id)
+})
+
 test('folder placement and age intervals use the unfiltered count and whole units', () => {
   assert.deepEqual(previewFrame(300, 34, 8, 1100, 700), { left: 304, top: 18, width: 240, height: 320 })
   assert.deepEqual(previewFrame(228, 670, 1, 1024, 700), { left: 232, top: 584, width: 240, height: 98 })

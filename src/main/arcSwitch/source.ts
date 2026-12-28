@@ -6,7 +6,7 @@ import type {
   SwitchCategory,
 } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
-import { dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { dict, records, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
@@ -104,11 +104,9 @@ function sidebarInput(
       excludeWindow: excludedWindows(windows),
     })
     for (const row of records(container.items)) {
-      const child = dict(row.data)
-      const source = dict(
-        unwrap(child.tab ?? child.splitView ?? child.sharedObject ?? child.welcomeToArc),
-      )
-      const when = arcMillis(source.timeLastActiveAt ?? row.timeLastActiveAt) || arcMillis(row.createdAt)
+      const source = sidebarDetail(dict(row.data))
+      const when =
+        arcMillis(source.timeLastActiveAt) || arcMillis(row.timeLastActiveAt) || arcMillis(row.createdAt)
       if (when) times.set(itemKey(string(row.id)), when)
       if (isLiveFolder(row)) folders.add(string(row.id))
     }

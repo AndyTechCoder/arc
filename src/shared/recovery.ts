@@ -117,6 +117,7 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
   const conflicts = new Map<ID, ID>()
   for (const { tab } of current.archive) if (items[tab.id]) conflicts.set(tab.id, uid())
   const target = (id: ID) => conflicts.get(id) ?? id
+  const pages = new Map<ID, ID>()
   for (const item of Object.values(items)) {
     if (item.kind === 'folder') {
       item.children = item.children.map(target)
@@ -146,6 +147,7 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
     if (item.referrerId) item.referrerId = target(item.referrerId)
     for (const page of item.pages) {
       const id = uid()
+      pages.set(page.id, id)
       if (item.activePage === page.id) item.activePage = id
       page.id = id
     }
@@ -154,6 +156,11 @@ export function restoredWorkspace(current: Workspace, copy: SidebarCopy, now = D
       item.id = target(item.id)
       items[item.id] = item
     }
+  }
+  for (const item of Object.values(items)) {
+    if (item.kind !== 'tab') continue
+    for (const page of item.pages)
+      if (page.referrerPageId) page.referrerPageId = pages.get(page.referrerPageId)
   }
   for (const profile of next.profiles) profile.favorites = profile.favorites.map(target)
   for (const space of next.spaces) {

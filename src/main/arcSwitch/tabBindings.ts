@@ -1,5 +1,6 @@
 import { dict, list, type Dict } from '../../shared/arcFormat'
 import type { ImportItem, ImportSpace } from '../../shared/transfer'
+import { sourcePageId } from '../../shared/importOpeners'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
 import { savedDirectory } from '../../shared/arcProfile'
@@ -66,14 +67,7 @@ export function readBindings(
 
 type SourceTab = Extract<ImportItem, { type: 'tab' }>
 export function sourcePageKey(tab: SourceTab, index: number) {
-  const ids = tab.sourceIds ?? []
-  // A split names the group first, then its child pages in pane order.
-  const key =
-    ids.length === tab.pages.length
-      ? ids[index]
-      : ids.length === tab.pages.length + 1
-        ? ids[index + 1]
-        : undefined
+  const key = sourcePageId(tab, index)
   return key ? itemKey(key) : ''
 }
 

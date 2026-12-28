@@ -685,7 +685,7 @@ function bestTabs(
       const caption = pageCaption(page)
       if (!eligible && !groupByTitle.has(caption.host)) continue
       const asRow = !multiple || byName || !q
-      const title = asRow ? titleOf(tab) : caption.label
+      const title = asRow ? titleOf(tab) : page.pane?.name || caption.label
       const group = groupKey(caption.host, title)
       const keep = group && historyGroups.delete(group)
       if (!eligible && !keep) continue
@@ -698,7 +698,7 @@ function bestTabs(
           page,
           title,
           spaceId: target.id,
-          icon: asRow ? tab.icon : undefined,
+          icon: asRow ? tab.icon : page.pane?.icon,
           subtitle: multiple && !here ? target.name : undefined,
           trailing:
             split && multiple

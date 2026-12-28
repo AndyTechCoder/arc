@@ -120,7 +120,13 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
       if (source && source !== place) return false
       if (!query) return true
       if (!('tab' in entry)) return entry.name.toLowerCase().includes(query)
-      return (titleOf(entry.tab) + ' ' + entry.tab.pages.map((p) => p.title + ' ' + p.url).join(' '))
+      return (
+        titleOf(entry.tab) +
+        ' ' +
+        entry.tab.pages
+          .map((p) => p.title + ' ' + p.url + (p.pane?.name ? ' ' + p.pane.name : ''))
+          .join(' ')
+      )
         .toLowerCase()
         .includes(query)
     })
@@ -170,7 +176,7 @@ const ArchiveList = memo(function ArchiveList({ search, choices }: Filter) {
                 {page ? (
                   <Favicon
                     {...page}
-                    icon={tab?.icon}
+                    icon={tab?.icon ?? page.pane?.icon}
                     fallback={<span aria-hidden className="archive-placeholder" />}
                   />
                 ) : 'icon' in item && item.icon ? (

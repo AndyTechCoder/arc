@@ -280,13 +280,15 @@ if (process.platform === 'darwin') {
             const report = local(path).printDialog()
             return report ? JSON.parse(report) : undefined
           }, driver)
-        await expect.poll(sample, { timeout: 16000 }).toMatchObject({
+        await expect.poll(sample, { timeout: 16000, message: trigger + ' print dialog' }).toBeTruthy()
+        const panel = await sample()
+        console.log('Native print', trigger, JSON.stringify(panel))
+        expect(panel, trigger + ' ' + JSON.stringify(panel)).toMatchObject({
           key: true,
           onscreen: true,
           width: expect.any(Number),
           height: expect.any(Number),
         })
-        const panel = await sample()
         // The system can size its own dialog independently of a narrow pane.
         expect(panel.width).toBeGreaterThan(300)
         expect(panel.height).toBeGreaterThan(300)

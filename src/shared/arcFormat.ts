@@ -24,6 +24,22 @@ export const string = (value: unknown) => (typeof value === 'string' ? value : '
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
 export type TabIconReader = (tab: Dict, ...ids: string[]) => string | undefined
 
+// Swift stores custom icons and activity on the associated value.
+// Older sidebars can hold those fields on the enclosing item instead.
+export function sidebarDetail(data: Dict) {
+  return dict(
+    unwrap(
+      data.tab ??
+        data.list ??
+        data.splitView ??
+        data.easel ??
+        data.arcDocument ??
+        data.sharedObject ??
+        data.welcomeToArc,
+    ),
+  )
+}
+
 // SidebarTab.MuteStatus has two cases, mute and allowAudio. Older
 // exports also used a boolean or the past tense. Keep the saved page
 // fields together when reading the older pageInfoWhenSaved record.
@@ -242,14 +258,14 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   }
 }
 
-function splitItemId(raw: unknown) {
+export function sidebarItemId(raw: unknown) {
   const value = unwrap(raw)
   return string(value) || string(dict(value).rawValue)
 }
 export function splitLayout(raw: Dict, children: string[]) {
   const source = dict(unwrap(raw))
   const factors = new Map<string, unknown>()
-  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(splitItemId(id), unwrap(width))
+  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(sidebarItemId(id), unwrap(width))
   const values = children.map((id) => {
     const value = factors.get(id)
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
@@ -266,7 +282,7 @@ export function splitLayout(raw: Dict, children: string[]) {
   return {
     vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
     weights: normalise(filled),
-    focused: Math.max(0, children.indexOf(splitItemId(source.focusItemID))),
+    focused: Math.max(0, children.indexOf(sidebarItemId(source.focusItemID))),
   }
 }
 

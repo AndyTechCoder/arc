@@ -31,7 +31,7 @@ function previewSlide(distance: number) {
   }))
 }
 
-function PreviewIcon({ page, icon }: { page: Page; icon?: string }) {
+function PreviewIcon({ page, icon = page.pane?.icon }: { page: Page; icon?: string }) {
   if (page.favicon || icon || page.url.startsWith('arc://'))
     return <Favicon {...page} icon={icon} size={16} />
   return <i className="preview-icon" aria-hidden />

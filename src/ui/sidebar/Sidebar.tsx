@@ -371,7 +371,12 @@ function Favorite({ item }: { item: Tab }) {
               onClick={(event) => select(event, item.id, part.id)}
             >
               {recording(part) && <RecordingDot />}
-              <Favicon placeholder {...(part.home ?? part)} size={item.pages.length > 2 ? 12 : 16} />
+              <Favicon
+                placeholder
+                {...(part.home ?? part)}
+                icon={part.pane?.icon}
+                size={item.pages.length > 2 ? 12 : 16}
+              />
             </button>
           ))}
         </div>
@@ -843,7 +848,7 @@ function Row({
               {p.muted || s.awake[p.id]?.audible ? (
                 <TabSound chip tab={item} page={p} />
               ) : (
-                <Favicon placeholder {...p} />
+                <Favicon placeholder {...p} icon={p.pane?.icon} />
               )}
               <span className="truncate">{pageLabel(p)}</span>
               {paneClose && (
@@ -1428,7 +1433,7 @@ export function DragPreview() {
   const developerPage = page && !pane && developer(page, s)
   const dev = developerPage && locate(s.data, item.id, s.spaceId)?.zone === 'today'
   const width = s.drag.tileWidth ?? targetWidth
-  if (!pane && width && item.kind === 'tab')
+  if (!pane && width && item.kind === 'tab' && page)
     return (
       <div
         className={'drag-preview favorite-drag' + (firstFavorite ? ' first-favorite' : '')}
@@ -1438,9 +1443,13 @@ export function DragPreview() {
           top: y - (s.drag.tileWidth ? dy : 23.5),
         }}
       >
-        {item.pages.map((p) => (
-          <Favicon placeholder key={p.id} {...(p.home ?? p)} icon={item.icon} />
-        ))}
+        {item.icon ? (
+          <Favicon placeholder {...(page.home ?? page)} icon={item.icon} />
+        ) : (
+          item.pages.map((p) => (
+            <Favicon placeholder key={p.id} {...(p.home ?? p)} icon={p.pane?.icon} />
+          ))
+        )}
       </div>
     )
   return (
@@ -1452,7 +1461,7 @@ export function DragPreview() {
     >
       <div className="row-icon">
         {page ? (
-          <Favicon placeholder {...page} icon={item.icon} size={pane ? 32 : 16} />
+          <Favicon placeholder {...page} icon={item.icon ?? page.pane?.icon} size={pane ? 32 : 16} />
         ) : (
           <FolderIcon />
         )}

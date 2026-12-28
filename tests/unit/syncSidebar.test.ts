@@ -152,7 +152,10 @@ test('split proportions and independent local pane focus survive a sync, but cha
   assert.ok(combine(data, first.id, two.id, 'vertical', false, spaceId))
   first.weights = [0.4, 0.6]
   first.activePage = first.pages[1].id
-  const local = project(data)
+  first.pages[1].pane = { name: 'Evening edition', icon: '🗞️' }
+  const replica = edited({}, {}, project(data), a)
+  const local = live(readReplica(JSON.parse(JSON.stringify(replica))))
+  delete first.pages[1].pane
   const item = local[first.id].body
   assert.ok(item.kind === 'tab')
   item.links[0] = { url: 'https://replaced.example/', title: 'Replacement' }
@@ -161,6 +164,7 @@ test('split proportions and independent local pane focus survive a sync, but cha
   assert.deepEqual(t.weights, [0.4, 0.6])
   assert.equal(t.axis, 'vertical')
   assert.equal(t.activePage, first.activePage)
+  assert.deepEqual(t.pages[1].pane, { name: 'Evening edition', icon: '🗞️' })
   assert.notEqual(t.pages[0].id, first.pages[0].id)
   assert.deepEqual(changes(data, next).removed, [first.pages[0].id])
 })

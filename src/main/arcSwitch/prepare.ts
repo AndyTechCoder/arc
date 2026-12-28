@@ -31,6 +31,7 @@ import {
 } from '../../shared/workspace'
 import { suggestRoutes, importRoutes, type RoutePlan } from '../../shared/arcRoutes'
 import { importInto, type ImportItem } from '../../shared/transfer'
+import { importOpeners } from '../../shared/importOpeners'
 import { chooseEngine, setSearchActive, upsertSearch, validateSearch } from '../../shared/search'
 import type { ArcDocumentLink, Download, ID, Workspace } from '../../shared/types'
 import { archiveDocuments, mergeArchive } from '../arcArchive'
@@ -232,8 +233,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   )
   const folders = new Map<string, ID>()
   const todayGroups = new Map<string, ID>()
-  const mapped = new Map<string, { id: ID; profile: ID; page?: ID }>()
-  const links = new Map<ID, { source: string; profile: ID }>()
+  const openers = importOpeners(itemKey)
   const selectedTabs = new Map<ID, { id: ID; when: number }>()
   let focused = ''
   for (const p of selected) {
@@ -362,7 +362,6 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           explicit = false
         for (const raw of source.sourceIds ?? []) {
           const key = itemKey(raw)
-          mapped.set(key, { id, profile: p.id })
           latest = Math.max(
             latest,
             plan.times.get(key) ?? 0,
@@ -391,7 +390,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           latest = Math.max(latest, times[0])
           activity.push({ id, profileId: p.id, times })
         }
-        if (source.referrer) links.set(id, { source: itemKey(source.referrer), profile: p.id })
+        openers.record(source, tab, p.id)
         if (latest) {
           tab.lastActive = latest
           // Keep ordering but allow a full archive interval to visit Today.
@@ -402,7 +401,6 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         for (const [index, page] of tab.pages.entries()) {
           stageBookmarkPage(page, bookmarks.get(p.id))
           const key = sourcePageKey(source, index)
-          if (key) mapped.set(key, { id, profile: p.id, page: page.id })
           if (use('history') && use('navigation') && p.navigation) {
             const stack = p.navigation.get(key)
             if (stack && stack.entries[stack.index]?.url === page.url)
@@ -451,10 +449,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     dest.pages += importer.count()
     if (space.arcSpaceId && use('layout')) target.collapsed = plan.layout.collapsed.has(space.arcSpaceId)
   }
-  for (const [id, { source, profile }] of links) {
-    const ref = mapped.get(source)
-    if (ref && ref.id !== id && ref.profile === profile) tabById(data, id)!.referrerId = ref.id
-  }
+  openers.resolve()
   const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []
   data.lastSpaceId = report.spaceId = focused || data.spaces[0].id
   if (choice.reopen)
@@ -590,7 +585,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     frames,
     report.spaceId,
     choice.reopen,
-    mapped,
+    openers.mapped,
     folders,
     todayGroups,
   )

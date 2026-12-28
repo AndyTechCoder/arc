@@ -36,6 +36,8 @@ import {
   locate,
   MAX_PANES,
   nextLinkIndex,
+  referrerRow,
+  linkFrom,
   pageFor,
   resetPage,
   restore,
@@ -515,6 +517,7 @@ export function openURL(
     background?: boolean
     destination?: Position
     referrerId?: ID
+    referrerPageId?: ID
     title?: string
     replace?: boolean
     page?: Page
@@ -673,6 +676,10 @@ export function openURL(
       }
       if (opener) {
         added.referrerId = opener
+        const parent = tabById(s.data, opener)
+        if (parent)
+          added.pages[0].referrerPageId =
+            parent.pages.find((p) => p.id === options.referrerPageId)?.id ?? parent.activePage
         // ⌘Return in the Command Bar, dropped links and separated Favorites
         // also open behind the selection, but Arc saves those as read.
         if (options.background) added.unread = true
@@ -998,10 +1005,16 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       if (source) replacePage(source.id, msg.url)
       break
     case 'background':
-      openURL(msg.url, { background: true, destination, referrerId, page: child })
+      openURL(msg.url, {
+        background: true,
+        destination,
+        referrerId,
+        referrerPageId: sourceId,
+        page: child,
+      })
       break
     case 'foreground':
-      openURL(msg.url, { destination, referrerId, page: child })
+      openURL(msg.url, { destination, referrerId, referrerPageId: sourceId, page: child })
       break
     case 'split': {
       if (pos && pos.tab.id !== current(state).tab?.id) return
@@ -1013,7 +1026,14 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       else if (child && (!sourceId || !pos || pos.tab.id !== current(state).tab?.id)) {
         // A tab may have become inactive before the IPC event arrived.
         // Never attach a native child over a different Profile's page.
-        if (pos && original) openURL(msg.url, { background: true, destination, referrerId, page: child })
+        if (pos && original)
+          openURL(msg.url, {
+            background: true,
+            destination,
+            referrerId,
+            referrerPageId: sourceId,
+            page: child,
+          })
       } else peek(msg.url, undefined, sourceId, msg.rect, child)
       break
     case 'little':
@@ -1080,9 +1100,9 @@ function afterSingleClose(s: BrowserState, tab: Tab, at: number): ID | null {
   if (at >= 0) {
     // Command-clicks form a run below their opener, in click order.
     // A nested link belongs to its direct opener, not to the root.
-    const child = today.find((id) => id !== tab.id && tabById(s.data, id)?.referrerId === tab.id)
+    const child = today.find((id) => linkFrom(tabById(s.data, id), tab))
     if (child) return child
-    const parent = tab.referrerId
+    const parent = referrerRow(s.data, tab)
     if (
       parent &&
       parent !== tab.id &&
@@ -1112,6 +1132,14 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
   if (!ids.length) return false
   const { spaceId } = get()
   if (!(await canCloseTabs(ids)) || get().spaceId !== spaceId) return false
+  if (returnTo) {
+    // A beforeunload prompt can outlive a sidebar edit in another
+    // window. Only close this page if its opener is still reachable.
+    const s = get()
+    const { tab, page } = current(s)
+    if (!page || tab?.id !== ids[0] || backToReferrer(s.data, page.id, spaceId)?.id !== returnTo)
+      return false
+  }
   return closeConfirmed(ids, spaceId, remove, clearing, returnTo)
 }
 
@@ -1242,6 +1270,7 @@ function closeConfirmed(
       const adjacent =
         at !== -1 && !clearing ? space.today.slice(at + 1).find((id) => !ids.includes(id)) : undefined
       const single = tab && ids.length === 1 && ids[0] === tab.id && !clearing && (at >= 0 || !remove)
+      const openerPage = returnTo && single ? tab.pages[0].referrerPageId : undefined
       const fallback =
         returnTo ??
         (single
@@ -1291,7 +1320,7 @@ function closeConfirmed(
         const next = fallback && s.data.items[fallback] ? fallback : space.activeId
         selectInWindow(s, next)
         if (card) s.library = 'spaces'
-        if (next) selectTab(s.data, next, spaceId)
+        if (next) selectTab(s.data, next, spaceId, openerPage)
       }
       s.mru = s.mru.filter((id) => !affected.has(id))
       if (s.pendingTabs.length) s.pendingTabs = s.pendingTabs.filter((id) => !affected.has(id))

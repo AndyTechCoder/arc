@@ -6,6 +6,7 @@ import type {
   ID,
   Mode,
   Page,
+  PaneLabel,
   Position,
   Preferences,
   Profile,
@@ -434,6 +435,30 @@ export function findPage(data: Workspace, id: ID) {
   return undefined
 }
 
+// The page, unlike its current sidebar row, survives joining or leaving a
+// split. A missing page must not turn a different pane into the opener.
+export function referrerRow(data: Workspace, tab: Tab) {
+  const pageId = tab.pages.length === 1 && tab.pages[0].referrerPageId
+  if (!pageId) return tab.referrerId
+  if (tabById(data, tab.referrerId)?.pages.some((p) => p.id === pageId)) return tab.referrerId
+  return findPage(data, pageId)?.tab.id
+}
+
+export function linkFrom(tab: Tab | undefined, parent: Tab) {
+  if (!tab || tab.id === parent.id) return false
+  const pageId = tab.pages.length === 1 && tab.pages[0].referrerPageId
+  return pageId ? parent.pages.some((p) => p.id === pageId) : tab.referrerId === parent.id
+}
+
+// Upgrade a row-only reference before it could be inherited by a
+// different child. Previously saved splits have no per-pane reference.
+export function retainPaneOpener(data: Workspace, tab: Tab) {
+  if (tab.pages.length !== 1 || !tab.referrerId) return
+  const parent = tabById(data, tab.referrerId)
+  if (parent && parent.id !== tab.id) tab.pages[0].referrerPageId ??= parent.activePage
+  delete tab.referrerId
+}
+
 // Successive links grow a contiguous run below their opener in click order.
 // A link can open links of its own. A pin starts its run at the head of
 // Today, and starts a new one when an unrelated tab takes that spot.
@@ -445,7 +470,7 @@ export function nextLinkIndex(data: Workspace, space: Space, opener: ID) {
   while (index < list.length) {
     const id = list[index]
     const next = tabById(data, id)
-    const source = next?.referrerId
+    const source = next && referrerRow(data, next)
     if (!source || !family.has(source) || next.todayGroup?.id !== group) break
     family.add(id)
     index++
@@ -461,12 +486,12 @@ export function backToReferrer(data: Workspace, pageId: ID, spaceId: ID) {
   if (
     !space ||
     !source ||
-    !source.referrerId ||
+    (!source.referrerId && !source.pages[0]?.referrerPageId) ||
     source.pages.length !== 1 ||
     !space.today.includes(source.id)
   )
     return
-  const parent = tabById(data, source.referrerId)
+  const parent = tabById(data, referrerRow(data, source))
   if (!parent || parent.id === source.id || locate(data, parent.id, spaceId)?.spaceId !== spaceId) return
   return parent
 }
@@ -659,7 +684,11 @@ export function makeFolder(data: Workspace, pos: Position, name = 'Untitled', ch
 }
 
 function copyPages(item: Tab) {
-  const pages = item.pages.map((p) => ({ ...p, id: uid(), home: p.home ? { ...p.home } : undefined }))
+  const pages = item.pages.map((p) => {
+    const page = { ...p, id: uid(), home: p.home ? { ...p.home } : undefined }
+    delete page.referrerPageId
+    return page
+  })
   const activePage = pages[item.pages.findIndex((p) => p.id === item.activePage)]?.id ?? pages[0].id
   return { pages, activePage }
 }
@@ -1048,6 +1077,28 @@ export function separateSavedTab(data: Workspace, id: ID, spaceId: ID, pageId?: 
   return live.id
 }
 
+export function paneLabel({ name, icon }: PaneLabel) {
+  return name || icon ? { ...(name && { name }), ...(icon && { icon }) } : undefined
+}
+
+// When the original row's label follows a departing pane, never let a
+// different page inherit the same name or icon by accident.
+function releasePaneLabel(tab: Tab, page: Page) {
+  if (!page.pane) return
+  if (page.pane.name && page.pane.name === tab.name) delete tab.name
+  if (page.pane.icon && page.pane.icon === tab.icon) delete tab.icon
+}
+
+// Once a page stands alone, its label belongs to its new sidebar row.
+// A separate copy of the label must not resurface after another rename.
+export function restorePaneLabel(tab: Tab) {
+  const page = tab.pages[0]
+  if (tab.pages.length !== 1 || !page.pane) return
+  tab.name = page.pane.name
+  tab.icon = page.pane.icon
+  delete page.pane
+}
+
 export function combine(
   data: Workspace,
   targetId: ID,
@@ -1070,10 +1121,16 @@ export function combine(
     // page ID. No page is closed, archived or reloaded by an exchange.
     if (source.pages.length !== 1 || target.pages.length < 2 || index >= target.pages.length)
       return false
+    retainPaneOpener(data, source)
     const incoming = source.pages[0]
     const previous = target.pages[index]
+    if (source.name || source.icon) incoming.pane = paneLabel(source)
+    delete source.name
+    delete source.icon
+    releasePaneLabel(target, previous)
     target.pages[index] = incoming
     source.pages[0] = previous
+    restorePaneLabel(source)
     source.activePage = previous.id
     setZone(source, src.zone !== 'today')
     setZone(target, dest.zone !== 'today')
@@ -1087,14 +1144,19 @@ export function combine(
   const inRow = placement?.surface === 'row' && dest.zone !== 'favorites'
   const copy = inRow && placement?.copy
   const move = !copy && (src.zone === 'today' || (inRow && src.zone === 'pinned'))
+  const inPlace = inRow || dest.zone === 'today'
+  if (inPlace) retainPaneOpener(data, target)
+  if (move) retainPaneOpener(data, source)
   const incoming = copy ? copyPages(source) : move ? source : borrowPin(data, source, src.spaceId)
   if (move) {
     listAt(data, src)!.splice(src.index!, 1)
     forgetVisit(data, source.id)
     delete data.items[source.id]
   }
-  const inPlace = inRow || dest.zone === 'today'
   const split = inPlace ? target : borrowPin(data, target, dest.spaceId)
+  if (split.pages.length === 1 && (split.name || split.icon)) split.pages[0].pane = paneLabel(split)
+  if ((move || copy) && incoming.pages.length === 1 && (source.name || source.icon))
+    incoming.pages[0].pane = paneLabel(source)
   split.weights = insertionWeights(split.weights, index, incoming.pages.length)
   split.pages.splice(index, 0, ...incoming.pages)
   split.axis = axis
@@ -1115,6 +1177,8 @@ export function extractPage(tab: Tab, pageId: ID) {
   if (page.id === tab.activePage) tab.activePage = tab.pages[Math.min(index, tab.pages.length - 1)].id
   tab.weights.splice(index, 1)
   tab.weights = normalise(tab.weights)
+  releasePaneLabel(tab, page)
+  restorePaneLabel(tab)
   return page
 }
 
@@ -1126,10 +1190,14 @@ export function separatePage(data: Workspace, tabId: ID, pageId: ID, spaceId: ID
   if (!page) return
   if (close) {
     delete page.home
-    archiveTab(data, tabFor(page), { spaceId, zone: 'today', index: 0 }, 'closed')
+    const closed = tabFor(page)
+    restorePaneLabel(closed)
+    archiveTab(data, closed, { spaceId, zone: 'today', index: 0 }, 'closed')
     return
   }
-  return addTab(data, page, { ...pos, index: pos.index! + 1 }).id
+  const separate = addTab(data, page, { ...pos, index: pos.index! + 1 })
+  restorePaneLabel(separate)
+  return separate.id
 }
 
 export function splitApart(data: Workspace, tabId: ID, spaceId: ID) {
@@ -1174,6 +1242,13 @@ export function validateTab(item: Tab, pages = new Set<ID>()) {
     if (
       !page.id ||
       pages.has(page.id) ||
+      (page.referrerPageId !== undefined && typeof page.referrerPageId !== 'string') ||
+      (page.pane !== undefined &&
+        (!page.pane ||
+          typeof page.pane !== 'object' ||
+          Array.isArray(page.pane) ||
+          (page.pane.name !== undefined && typeof page.pane.name !== 'string') ||
+          (page.pane.icon !== undefined && typeof page.pane.icon !== 'string'))) ||
       !(documentURL(page.url) || internalURL(page.url)) ||
       (page.home && !documentURL(page.home.url) && !internalURL(page.home.url))
     )

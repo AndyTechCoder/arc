@@ -1,5 +1,6 @@
-import { arcCollection } from './arcCollection'
+import { arcCollection, splitPages } from './arcCollection'
 import { collectionLink } from './sharing'
+import { importOpeners } from './importOpeners'
 import { sectionIDs, windowSidebar } from './arcContainers'
 import {
   dict,
@@ -12,6 +13,8 @@ import {
   splitLayout,
   type TabIconReader,
   savedTab,
+  sidebarDetail,
+  sidebarItemId,
   readArcTheme,
   readLocalTheme,
   windowContext,
@@ -22,7 +25,17 @@ import { groupColor } from './groupColors'
 import { savedDirectory, savedOwner } from './arcProfile'
 import { originalSpace, readArcRoutes, type RoutePlan } from './arcRoutes'
 import { Parser } from 'htmlparser2'
-import type { Bookmark, ID, Position, Profile, Workspace, Zone, Theme, TodayGroup } from './types'
+import type {
+  Bookmark,
+  ID,
+  PaneLabel,
+  Position,
+  Profile,
+  Workspace,
+  Zone,
+  Theme,
+  TodayGroup,
+} from './types'
 import { displayURL, sourceURL, webURL } from './urls'
 import { themeList, emptyTheme } from './themes'
 import {
@@ -35,6 +48,8 @@ import {
   newSpace,
   numberUnnamedSpaces,
   pageFor,
+  paneLabel,
+  restorePaneLabel,
   profileFor,
   tabById,
   uid,
@@ -83,7 +98,12 @@ export type ImportItem =
       livePull?: string
       referrer?: string
       unread?: boolean
-      pages: (Bookmark & { muted?: boolean; document?: ArcDocumentLink })[]
+      pages: (Bookmark & {
+        muted?: boolean
+        document?: ArcDocumentLink
+        pane?: PaneLabel
+        referrer?: string
+      })[]
       name?: string
       icon?: string
       vertical?: boolean
@@ -550,8 +570,7 @@ export function readSidebar(
         reader.plan.skipped++
         continue
       }
-      const icon =
-        iconFor(entry) || iconFor(dict(unwrap(payload.tab ?? payload.list ?? payload.splitView)))
+      const icon = iconFor(entry) || iconFor(sidebarDetail(payload))
       const name = title(entry.title)
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
@@ -579,7 +598,7 @@ export function readSidebar(
             name: switchPageName(link.pages[0], name, saved.url),
             icon: icon || undefined,
             sourceIds: [key],
-            referrer: string(unwrap(source.referrerID ?? entry.referrerID)) || undefined,
+            referrer: sidebarItemId(source.referrerID ?? entry.referrerID) || undefined,
             unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
@@ -646,6 +665,7 @@ export function readSidebar(
           name: name || undefined,
           icon: icon || undefined,
           sourceIds: [key],
+          unread: entry.isUnread === true || undefined,
           pages: [switchDocument(payload, name)],
         })
       } else if (payload.tabGroup) {
@@ -671,7 +691,7 @@ export function readSidebar(
       } else if (payload.splitView) {
         const ids: string[] = []
         const tabs = children(key, depth + 1, ids)
-        const pages = tabs.flatMap((item) => (item.type === 'tab' ? item.pages : []))
+        const pages = splitPages(tabs)
         if (
           pages.length > MAX_PANES ||
           ids.length !== pages.length ||
@@ -685,6 +705,7 @@ export function readSidebar(
             name: name || undefined,
             icon: icon || undefined,
             sourceIds: [key, ...ids],
+            unread: entry.isUnread === true || undefined,
             ...splitLayout(dict(payload.splitView), ids),
           })
         else reader.plan.skipped++
@@ -798,7 +819,15 @@ function readLocalSidebar(data: Dict) {
         const safe = reader.link(link.url, link.title)
         if (safe?.type !== 'tab') continue
         const key = string(page.id) || String(index)
-        pages.push({ ...safe.pages[0], muted: page.muted === true })
+        const child = dict(page.pane)
+        const pane = paneLabel({ name: title(child.name), icon: icon(child.icon) })
+        const referrer = string(page.referrerPageId)
+        pages.push({
+          ...safe.pages[0],
+          muted: page.muted === true,
+          ...(pane && { pane }),
+          ...(referrer && { referrer }),
+        })
         factors.push([key, weights[index]])
         ids.push(key)
       }
@@ -812,7 +841,7 @@ function readLocalSidebar(data: Dict) {
           pages,
           name: title(item.name) || undefined,
           icon: icon(item.icon),
-          sourceIds: [id],
+          sourceIds: [id, ...ids],
           ...(groupName && groupId
             ? {
                 todayGroup: {
@@ -949,6 +978,7 @@ export function importInto(
     const [first, ...rest] = item.pages.map((p) => {
       const page = pageFor(p.url, p.title)
       if (p.muted) page.muted = true
+      if (p.pane) page.pane = { ...p.pane }
       return page
     })
     const tab = addTab(data, first, pos, false)
@@ -967,6 +997,7 @@ export function importInto(
     tab.axis = item.vertical ? 'vertical' : 'horizontal'
     tab.name = item.name
     tab.icon = item.icon
+    restorePaneLabel(tab)
     // The import itself makes no requests to any of these sites.
     tab.sleeping = true
     onTab?.(item, tab.id)
@@ -987,8 +1018,7 @@ export function importPlan(
   const profiles = new Map<string, Profile>([['', current]])
   const inserted: ID[] = []
   const shared = new Set<string>()
-  const mapped = new Map<string, ID>()
-  const links = new Map<ID, string>()
+  const openers = importOpeners()
   let imported = 0
   for (const index of selected) {
     const source = plan.spaces[index]
@@ -1010,8 +1040,7 @@ export function importPlan(
     data.spaces.push(space)
     inserted.push(space.id)
     const { add, count } = importInto(data, space.id, (tab, id) => {
-      for (const original of tab.sourceIds ?? []) mapped.set(original, id)
-      if (tab.referrer) links.set(id, tab.referrer)
+      openers.record(tab, tabById(data, id)!, space.profileId)
     })
     const markdown = plan.source === 'Markdown'
     if (plan.source !== 'Arc sidebar' || !shared.has(source.profile)) {
@@ -1022,13 +1051,7 @@ export function importPlan(
     for (const item of source.today) add(item, 'today')
     imported += count()
   }
-  // A child can precede its opener in an Arc sidebar. Only resolve
-  // IDs through this import, never against existing tabs or another file.
-  for (const [id, original] of links) {
-    const target = mapped.get(original)
-    const tab = tabById(data, id)
-    if (tab && target && target !== id) tab.referrerId = target
-  }
+  openers.resolve()
   numberUnnamedSpaces(data.spaces)
   return { inserted, imported }
 }

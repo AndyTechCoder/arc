@@ -158,9 +158,11 @@ function SharedItems({ items }: { items: ImportItem[] }) {
             <div className="shared-links">
               {item.pages.map((page, j) => (
                 <button key={j} onClick={() => openURL(page.url)} title={page.url}>
-                  <Favicon url={page.url} size={21} />
+                  <Favicon url={page.url} icon={page.pane?.icon} size={21} />
                   <span>
-                    <b className="truncate">{(item.pages.length === 1 && item.name) || page.title}</b>
+                    <b className="truncate">
+                      {(item.pages.length === 1 && item.name) || page.pane?.name || page.title}
+                    </b>
                     <small className="truncate">{displayURL(page.url)}</small>
                   </span>
                   <ArrowUpRight size={16} />

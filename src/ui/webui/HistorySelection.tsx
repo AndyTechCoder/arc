@@ -28,6 +28,7 @@ export function openVisits(rows: Pick<Visit, 'url' | 'title'>[]) {
         index === first,
       )
       added.referrerId = tab?.id
+      if (tab) added.pages[0].referrerPageId = tab.activePage
       if (index === first) selectInWindow(s, added.id)
       index++
     }

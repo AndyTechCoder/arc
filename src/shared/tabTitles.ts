@@ -1,4 +1,4 @@
-import type { Bookmark } from './types'
+import type { Bookmark, PaneLabel } from './types'
 import { displayURL, webURL } from './urls'
 
 // These are display conventions, independent of the optional rename on pin.
@@ -221,6 +221,6 @@ export function pageCaption(page: Bookmark) {
   memo.set(page, caption)
   return caption
 }
-export function pageLabel(page: Bookmark) {
-  return pageCaption(page).label
+export function pageLabel(page: Bookmark & { pane?: PaneLabel }) {
+  return page.pane?.name || pageCaption(page).label
 }

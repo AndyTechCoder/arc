@@ -128,7 +128,7 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   const timer = useRef(0)
   const workspace = useUI((s) => s.data)
   const spaceId = useUI((s) => s.spaceId)
-  const referrer = useUI((s) => current(s).tab?.referrerId)
+  const referrer = useUI((s) => current(s).tab?.referrerId) ?? page?.referrerPageId
   const parent = useMemo(
     () => (page && !forward && referrer ? backToReferrer(workspace, page.id, spaceId) : undefined),
     [workspace, spaceId, referrer, page?.id, forward],
@@ -156,9 +156,10 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
       current().page?.url !== page.url
     )
       return
-    const opener = parent
-      ? { url: activePage(parent).url, favicon: activePage(parent).favicon, title: titleOf(parent) }
-      : undefined
+    const source =
+      parent && (parent.pages.find((p) => p.id === page.referrerPageId) ?? activePage(parent))
+    const opener =
+      parent && source ? { url: source.url, favicon: source.favicon, title: titleOf(parent) } : undefined
     const rows = historyRows(snapshot, forward, opener)
     if (!rows.length) return
     if (tab) {

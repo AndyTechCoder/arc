@@ -206,7 +206,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
               if (row.tab) void contextMenu(e, row.tab)
             }}
           >
-            <Favicon {...row.page} icon={row.tab?.icon} />
+            <Favicon {...row.page} icon={row.tab?.icon ?? (row.tab && activePage(row.tab).pane?.icon)} />
             <span>
               <span dir="auto" className="truncate">
                 {row.title}
