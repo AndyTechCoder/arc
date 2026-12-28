@@ -33,8 +33,12 @@ async function create(d: Desktop, manager: Page) {
   // The actual manager must still have native focus when creating
   // the store. A blurred manager correctly refuses to unlock.
   await d.waitForWindowFocus(manager)
-  await manager.getByRole('button', { name: 'Continue' }).click()
-  await expect(manager.getByRole('dialog', { name: /Add/ })).toBeVisible({ timeout: 15_000 })
+  // A loaded Mac runner can still be dispatching the native press
+  // when the ordinary 6.5 s locator budget runs out. Keep one submit
+  // and give it the same allowance as the store creation it starts.
+  const timeout = 15_000
+  await manager.getByRole('button', { name: 'Continue' }).click({ timeout })
+  await expect(manager.getByRole('dialog', { name: /Add/ })).toBeVisible({ timeout })
 }
 async function unlock(manager: Page, pass = phrase) {
   await manager.getByRole('button', { name: 'Unlock saved data' }).click()
