@@ -1,10 +1,10 @@
-import { sectionIDs, windowSidebar } from './arcContainers'
+import { sectionIDs, sidebarRecords, windowSidebar } from './arcContainers'
 import {
   dict,
   iconFor,
   list,
   readArcTheme,
-  records,
+  sidebarItemId,
   savedTab,
   splitLayout,
   string,
@@ -27,11 +27,6 @@ export function splitPages(tabs: ImportItem[]) {
       { ...item.pages[0], ...(pane && { pane }), ...(item.referrer && { referrer: item.referrer }) },
     ]
   })
-}
-
-function identifier(raw: unknown) {
-  const value = unwrap(raw)
-  return string(value) || string(dict(value).rawValue)
 }
 
 // A private marker on either side of Swift's associated-value wrapper
@@ -61,7 +56,7 @@ export function arcCollection(
   if (!source) return
   const rows = new Map<string, Dict>()
   const duplicates = new Set<string>()
-  for (const entry of records(source.items)) {
+  for (const entry of sidebarRecords(source.items)) {
     const id = string(entry.id)
     if (!id || id.length > 256) continue
     if (rows.has(id)) duplicates.add(id)
@@ -76,7 +71,7 @@ export function arcCollection(
   function visit(key: string, depth: number, parent?: string): ImportItem[] {
     const row = rows.get(key)
     if (!row || depth > 32 || visited.has(key) || windowSidebar(row)) return reject()
-    const owner = identifier(row.parentID)
+    const owner = sidebarItemId(row.parentID)
     if (row.parentID != null && !owner) return reject()
     if (owner && (parent ? owner !== parent : rows.has(owner) || duplicates.has(owner))) return reject()
     visited.add(key)
@@ -107,7 +102,7 @@ export function arcCollection(
         },
       ]
     }
-    const ids = list(row.childrenIds ?? row.childrenIDs).map(identifier)
+    const ids = list(row.childrenIds ?? row.childrenIDs).map(sidebarItemId)
     if (payload.list || payload.tabGroup) {
       const children = ids.flatMap((id) => visit(id, depth + 1, key))
       return children.length
@@ -132,7 +127,7 @@ export function arcCollection(
       sectionIDs(space, zone, rows, () => true).flatMap((id) => {
         const root = rows.get(id)!
         return list(root.childrenIds ?? root.childrenIDs).flatMap((child) =>
-          visit(identifier(child), 0, id),
+          visit(sidebarItemId(child), 0, id),
         )
       })
     // Only shared sections belong in a published Space, never the
@@ -150,7 +145,7 @@ export function arcCollection(
     }
   }
   const roots = kind === 'tab' ? [source.rootID] : list(source.rootItems)
-  const items = roots.flatMap((root) => visit(identifier(root), 0))
+  const items = roots.flatMap((root) => visit(sidebarItemId(root), 0))
   if (!items.length) return
   const first = items[0]
   const slug = unwrap(share.slug)

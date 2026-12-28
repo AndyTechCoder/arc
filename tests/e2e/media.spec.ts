@@ -588,6 +588,20 @@ test('window Picture in Picture stays over an outside link in Little Arc until t
     }
     await expect.poll(floating).toBe(true)
     await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
+    await win.evaluate((w)=>{
+      const marks:string[]=[]
+      ;(w as any).orderMarks=marks
+      const start=performance.now()
+      const mark=(event:string)=>marks.push([Math.round(performance.now()-start),event,w.isFocused(),w.isVisible()].join(' '))
+      for(const event of ['focus','blur','show','hide','restore']) (w as any).on(event,()=>mark(event))
+      mark('before-open')
+    })
+    await d.app.evaluate(({app})=>{
+      const marks: string[]=[]
+      ;(app as any).videoMarks=marks
+      const start=performance.now()
+      for(const event of ['did-become-active','activate','browser-window-focus','browser-window-blur','browser-window-created','did-resign-active']) (app as any).on(event,()=>marks.push([Math.round(performance.now()-start),event].join(' ')))
+    })
     const little = () => d.app.windows().find((w) => w !== main && w.url().endsWith('/index.html'))
     await d.app.evaluate(
       ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
@@ -599,6 +613,10 @@ test('window Picture in Picture stays over an outside link in Little Arc until t
     d.page = page
     await d.ready('Italian Gardens')
     d.page = main
+    console.log("Movie ordering",JSON.stringify({
+      frames:await win.evaluate(w=>(w as any).orderMarks), app:await d.app.evaluate(({app})=>(app as any).videoMarks),
+      visible:await win.evaluate(w=>w.isVisible()),floating:await floating(),entries:await d.guest('entries')
+    }))
     expect(await win.evaluate((w) => w.isVisible())).toBe(false)
     expect(await floating()).toBe(true)
     expect(await d.guest('entries')).toBe(1)

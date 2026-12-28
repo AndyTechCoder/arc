@@ -61,6 +61,7 @@ export interface ActionDetails {
   text?: string
   color?: string | number[]
   iconModified?: number
+  ruleIcon?: string
 }
 export interface ExtensionAction extends ActionDetails {
   id: string

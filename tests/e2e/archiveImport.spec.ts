@@ -70,6 +70,8 @@ test('review closed Arc tabs by Space and Profile before loading any website', a
       archived(base + '/notes', 'Exhibition research', 810000000, { space: { _0: 'Studio' } }),
       archived(base + '/quick', 'An afternoon in Rome', 810000004, { littleArc: {} }),
       archived('file:///tmp/private', 'Do not import', 811000000),
+      { ...archived(base + '/hidden', 'Do not import', 811000400), isPrivate: true },
+      archived(base + '/other', 'Do not import', 811000405, { incognito: {} }),
     ]
     const file = await choose(d, items)
     await applicationAction(d, 'import')
@@ -83,7 +85,7 @@ test('review closed Arc tabs by Space and Profile before loading any website', a
     await expect(groups.first()).toHaveValue(personal.id)
     await expect(groups.nth(1)).toHaveValue('')
     await expect(groups.nth(2)).toHaveValue('')
-    await expect(preview.getByText('1 skipped')).toBeVisible()
+    await expect(preview.getByText('3 skipped')).toBeVisible()
     await expect(preview.getByText('Museum tickets')).toBeVisible()
     await expect(preview).not.toContainText('Do not import')
     const clearEnabled = () =>

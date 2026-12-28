@@ -409,6 +409,7 @@ export function contentLayouts(root: string, pageURL?: string) {
     style: standard,
     focusedSpaceID: projectId,
     sidebarWidth: 246,
+    sidebarMode: 'noChrome',
     expandedItems: ['folder', 'inner'],
     contents: {
       windowContents: ['first', { id: 'first' }, 'last', { id: 'last' }],

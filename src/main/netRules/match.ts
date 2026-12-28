@@ -376,11 +376,15 @@ export class RequestRules {
   }
 
   appendTo(request: Request, allowed: number, results: FramePolicy[]) {
+    let count = 0
     for (const rule of this.policies) {
-      if (results.length >= 128) return
-      if (rule.priority > allowed && rule.tests.every((test) => test(request)))
+      if (results.length >= 128) break
+      if (rule.priority > allowed && rule.tests.every((test) => test(request))) {
         results.push(...rule.additions)
+        count++
+      }
     }
+    return count
   }
 
   add(input: unknown, session = false) {

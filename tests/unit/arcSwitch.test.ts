@@ -1307,6 +1307,33 @@ test('a saved Space and global sidebar supply defaults only where window setting
   assert.equal(readLayout({}).count, 0)
 })
 
+test('noChrome keeps a floating sidebar after switching, including when saved as the window default', () => {
+  for (const mode of ['noChrome', { noChrome: {} }, { _0: 'noChrome' }, { rawValue: 'noChrome' }]) {
+    const source = { sidebarViewPreferences: { sidebarMode: mode } }
+    assert.deepEqual(readLayout(source).layout, { sidebarHidden: true })
+    const frames = readLayout({
+      ...source,
+      windows: [
+        { id: 'front', focusedSpaceID: 'project', sidebarMode: 'anchored' },
+        { id: 'back', focusedSpaceID: 'project' },
+        { id: 'private', focusedSpaceID: 'project', style: { incognito: {} }, sidebarMode: mode },
+      ],
+    })
+    assert.deepEqual(
+      frames.windows.map((w) => w.layout.sidebarHidden),
+      [false, true],
+    )
+    assert.deepEqual(readLayout({ windows: [{ id: 'one', sidebarMode: mode }] }).layout, {
+      sidebarHidden: true,
+    })
+  }
+  for (const mode of [{ noChrome: {}, anchored: {} }, 'unrecognized', {}])
+    assert.deepEqual(
+      readLayout({ windows: [{ focusedSpaceID: 'project', sidebarMode: mode }] }).layout,
+      {},
+    )
+})
+
 test('window content maps, split focus and unique per-window bindings survive without importing History', (t) => {
   const { root, read } = fixture(t)
   contentLayouts(root)
@@ -1373,6 +1400,99 @@ test('window content maps, split focus and unique per-window bindings survive wi
   assert.equal(readLayout(raw).active, 'left')
   front.windowContentsState.incognito = {}
   assert.equal(readLayout(raw).id, 'back')
+})
+
+test('Switch restores the visible pane of a shared Favorite before background selections', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(path, 'utf8'))
+  const {
+    items,
+    spaceIDs: [first, work, reading],
+  } = raw.sidebar.containers[1]
+  items.apps.childrenIds = ['duo']
+  items.inner.childrenIds = ['favorite']
+  writeFileSync(path, JSON.stringify(raw))
+  const visible = {
+    id: 'front',
+    focusedSpaceID: reading,
+    lastActiveTabsPerSpace: [first, 'right', reading, 'right'],
+    contents: {
+      splitViewState: { windowContentIDs: ['a', 'b'], focusedContentID: 'a' },
+      windowContentSidebarItemMap: { keysToValues: ['a', 'left', 'b', 'right'] },
+    },
+  }
+  const background = { id: 'back', focusedSpaceID: first, focusedItemID: 'right' }
+  function load(windows: object[]) {
+    writeFileSync(
+      join(root, 'StorableWindows.json'),
+      JSON.stringify({ focusedWindowID: 'front', windows }),
+    )
+    const source = read()
+    const { data, windows: frames } = prepareSwitch(source, {
+      ticket: source.preview.ticket,
+      profiles: source.profiles.map((p) => p.id),
+      categories: ['layout'],
+      reopen: true,
+      otherWindows: true,
+    })
+    validateWorkspace(data)
+    const favorite = tabById(
+      data,
+      data.profiles.find((p) => p.id === data.spaces[0].profileId)!.favorites[0],
+    )!
+    assert.equal(favorite.pages.length, 2)
+    return { data, frames, favorite }
+  }
+  for (const windows of [[background, visible], [visible], [visible, background]]) {
+    const { data, frames, favorite } = load(windows)
+    assert.equal(data.lastSpaceId, data.spaces[2].id)
+    assert.equal(frames[0].selection[data.spaces[0].id], favorite.id)
+    assert.equal(frames[0].selection[data.spaces[2].id], favorite.id)
+    assert.deepEqual(frames[0].selectedPanes, {
+      [data.spaces[0].id]: favorite.pages[1].id,
+      [data.spaces[2].id]: favorite.pages[0].id,
+    })
+    if (frames.length > 1)
+      assert.equal(frames[1].selectedPanes?.[data.spaces[0].id], favorite.pages[1].id)
+    assert.equal(favorite.activePage, favorite.pages[0].id)
+  }
+  // With the front window on a different Profile, the other visible
+  // window takes precedence over that front window's hidden Spaces.
+  const second = load([
+    {
+      id: 'front',
+      focusedSpaceID: work,
+      focusedItemID: 'task',
+      lastActiveTabsPerSpace: [reading, 'left'],
+    },
+    background,
+  ])
+  assert.equal(second.favorite.activePage, second.favorite.pages[1].id)
+
+  // Windows can save recency by child item ID without a focusedContentID.
+  // Distinct per-window dates identify a pane. Equal dates leave the
+  // sidebar's saved split focus alone.
+  const dated = load([
+    { id: 'front', focusedSpaceID: reading, itemLastActiveDates: ['right', 10, 'left', 12] },
+    { id: 'back', focusedSpaceID: first, itemLastActiveDates: ['left', 11, 'right', 11] },
+  ])
+  const [left, right] = dated.favorite.pages
+  assert.equal(dated.favorite.activePage, left.id)
+  assert.equal(dated.frames[0].selectedPanes?.[dated.data.spaces[2].id], left.id)
+  assert.equal(dated.frames[1].selectedPanes?.[dated.data.spaces[0].id], right.id)
+
+  // An explicit choice of the whole split uses its saved focus even
+  // when a hidden Space points to one of its individual panes.
+  const group = load([
+    {
+      id: 'front',
+      focusedSpaceID: reading,
+      focusedItemID: 'duo',
+      lastActiveTabsPerSpace: [first, 'left'],
+    },
+  ])
+  assert.equal(group.favorite.activePage, group.favorite.pages[1].id)
 })
 
 test('an explicit collapsed item in a saved window follows its Today header through Switch', (t) => {
@@ -2386,6 +2506,67 @@ test('ambiguous tab numbers and malformed bindings cannot attach visits to a dif
   )
   assert.equal(inspect([original[0], 32, original[2], 31]), 0)
   assert.equal(inspect([original[0], 31, original[2]]), 0)
+})
+
+test('normal Arc browser contexts bind visits only to one unambiguous regular window', (t) => {
+  const { root, read } = fixture(t)
+  addTabVisits(root)
+  const file = join(root, 'StorableSessionRestorationData.json')
+  const locations = join(root, 'StorableWindows.json')
+  const raw = JSON.parse(readFileSync(locations, 'utf8'))
+  const main = raw.windows[1]
+  const context = { profile: { initial: {} }, contextType: { normal: {} } }
+  const browser = { windowID: { rawValue: 'main' }, contextID: context }
+  const item = { itemId: { rawValue: 'parent' }, browser }
+  const inspect = (entry: object) => {
+    writeFileSync(file, JSON.stringify({ mapping: { keysToValues: [entry, 31] } }))
+    return read().profiles.find((p) => p.directory === 'Default')!.summary.counts.navigation
+  }
+  assert.equal(inspect(item), 1)
+  for (const contextType of ['normal', { normal: {} }, { rawValue: 'normal' }, { _0: { normal: {} } }])
+    assert.equal(
+      inspect({ ...item, browser: { ...browser, contextID: { profile: original, contextType } } }),
+      1,
+    )
+  for (const contextType of [
+    'incognito',
+    { incognito: {} },
+    { normal: {}, incognito: {} },
+    { normal: { private: true } },
+    { _0: 'normal', incognito: true },
+    'unknown',
+    { rawValue: 'normal', private: true },
+    false,
+    null,
+  ])
+    assert.equal(
+      inspect({ ...item, browser: { ...browser, contextID: { ...context, contextType } } }),
+      0,
+    )
+  const legacy = { ...browser, contextID: { profile: original, isIncognito: false } }
+  assert.equal(inspect({ ...item, browser: legacy }), 1)
+  for (const bad of [
+    { ...item, browser: { ...legacy, isPrivate: true } },
+    { ...item, browser: { ...legacy, contextID: { profile: original, unknown: false } } },
+    { ...item, browser: legacy, isIncognito: true },
+    { ...item, browser: legacy, itemID: 'left' },
+  ])
+    assert.equal(inspect(bad), 0)
+
+  for (const windows of [
+    [main, { ...main, isIncognito: true }],
+    [{ ...main, windowID: 'private' }],
+    [main, { ...main, id: 'guest', windowID: 'main', isPrivate: true }],
+    { guest: main },
+    ['private', main],
+  ]) {
+    writeFileSync(locations, JSON.stringify({ ...raw, windows }))
+    assert.equal(inspect({ ...item, browser: legacy }), 0)
+  }
+  for (const windows of [{ main }, [{ rawValue: 'main' }, main], ['main', main]]) {
+    writeFileSync(locations, JSON.stringify({ ...raw, windows }))
+    assert.equal(inspect(item), 1)
+  }
 })
 
 test('the Profile move warning defaults to on and understands Arc’s inverted preference', () => {
@@ -3909,12 +4090,41 @@ test('only global regular windows supply selected tabs, dates and layout on swit
     { id: 'standalone', ...row, style: { standard: { _0: { sidebarContext: { standalone: {} } } } } },
     { id: 'mini', ...row, style: { little: { _0: {} } } },
     { id: 'legacy', ...row, style: 'littleBrowser' },
+    { id: 'nested', ...row, style: { standard: { isPrivate: true } } },
+    { id: 'wrapped', ...row, contents: { _0: { isIncognito: true } } },
+    { id: 'context', ...row, windowContentsState: { contextType: { incognito: {} } } },
     { id: 'main', ...row, style: { standard: { _0: { sidebarContext: { global: {} } } } } },
   ]
   const layout = readLayout({ windows, focusedWindowID: 'private' })
   assert.equal(layout.id, 'main')
   assert.equal(layout.count, 1)
   assert.equal(readLayout({ windows: windows.slice(0, 4) }).count, 0)
+})
+
+test('conflicting window IDs and repeated selections cannot supply another window’s focus', () => {
+  const clean = { id: 'editor', focusedSpaceID: 'first', focusedItemID: 'writing' }
+  const guest = { id: 'guest', focusedSpaceID: 'second', focusedItemID: 'reading' }
+  for (const extra of [
+    { ...guest, isIncognito: true },
+    { ...guest, isPrivate: true },
+    { ...guest, id: 'private', windowID: 'guest' },
+    { ...guest, id: { rawValue: 'guest' }, style: { standalone: {} } },
+  ]) {
+    const saved = readLayout({ windows: [guest, extra, clean], focusedWindowID: 'guest' })
+    assert.deepEqual(
+      saved.windows.map((w) => w.id),
+      ['editor'],
+    )
+    assert.equal(saved.active, 'writing')
+  }
+  for (const lastActiveTabsPerSpace of [
+    ['second', 'one', 'second', 'two'],
+    ['second', 'one', { rawValue: 'second' }, 'two', 'second', 'three'],
+    ['second', 'two', 'orphan'],
+  ]) {
+    const saved = readLayout({ windows: [{ ...clean, lastActiveTabsPerSpace }] })
+    assert.deepEqual([...saved.recent], [['first', 'writing']])
+  }
 })
 
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {
@@ -4032,7 +4242,17 @@ test('Little Arc icons and page history follow both category choices and the exa
   assert.equal(stored?.index, 1)
   assert.equal(lib.navigation(plan.profiles[1].id, page.id, page.url), undefined)
   assert.deepEqual(hash(), before)
+  const contextID = { profile: { initial: {} }, contextType: { normal: {} } }
+  write([{ ...binding, browser: { ...binding.browser, contextID } }, 31])
+  assert.equal(read().profiles[0].summary.littleNavigation, 1)
   for (const rows of [
+    [
+      {
+        ...binding,
+        browser: { ...binding.browser, contextID: { ...contextID, contextType: 'incognito' } },
+      },
+      31,
+    ],
     [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
     [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
     [
@@ -4859,4 +5079,115 @@ test('Switch rejects ambiguous shortcut aliases and unsupported flags without ac
   })
   assert.equal(prefs.skipped, 9)
   assert.equal(prefs.labels.length, 3)
+})
+
+test('Switch follows the recorded Profile and leaves a private Favorites root untouched', (t) => {
+  const { root, hash, read } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(readFileSync(file, 'utf8'))
+  const container = source.sidebar.containers[1]
+  const { items } = container
+  items.apps.isPrivate = true
+  items.pin.childrenIds.unshift('project')
+  items.project.parentID = { rawValue: 'board' }
+  writeFileSync(file, JSON.stringify(source))
+  const before = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.favorites),
+    [0, 1],
+  )
+  assert.match(plan.preview.problems.join(' '), /conflicting locations/)
+  assert.doesNotMatch(JSON.stringify(plan.order.filter((s) => !s.profile)), /Campaign brief|My Journal/)
+  assert.match(
+    JSON.stringify(plan.order.find((s) => s.profile === 'Profile 2')?.pinned),
+    /Campaign brief/,
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('A repeated Space ID cannot pick a Profile even when only one copy is selected', (t) => {
+  const { root, read, choice } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  saved.sidebar.containers[1].spaces.push(otherId.toLowerCase(), { title: 'Same ID', profile: original })
+  writeFileSync(file, JSON.stringify(saved))
+  const plan = read()
+  const { profiles, ticket } = plan.preview
+  assert.match(plan.preview.problems.join(' '), /conflicting locations/)
+  for (const p of profiles) {
+    const { data } = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [p.id],
+      archiveTargets: undefined,
+    })
+    assert.ok(!data.spaces.some((s) => s.arcSpaceId === otherId.toLowerCase()))
+    assert.ok(!JSON.stringify(data.archive).includes('journal.example/other'))
+  }
+  assert.equal(plan.preview.archiveGroups.length, 2)
+})
+
+test('A private Space never offers its archived pages for another Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const file = join(root, 'StorableSidebar.json')
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  saved.sidebar.containers[1].spaces[1].isIncognito = true
+  writeFileSync(file, JSON.stringify(saved))
+  const before = hash()
+  const plan = read()
+  assert.ok(!JSON.stringify(plan.archive).includes('journal.example/other'))
+  assert.deepEqual(
+    plan.preview.archiveGroups.map((g) => g.label),
+    ['Little Arc'],
+  )
+  assert.deepEqual(hash(), before)
+})
+
+test('An older Space assignment cannot move current archived pages into a different Profile', (t) => {
+  const { root, temp, choice, hash } = fixture(t)
+  const current = JSON.parse(readFileSync(join(root, 'StorableSidebar.json'), 'utf8'))
+  current.sidebar.containers[1].spaces[1].profile = original
+  const older = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const backupSidebar = join(root, older)
+  writeFileSync(backupSidebar, JSON.stringify(current))
+  const before = hash()
+  for (const pick of [{ backupSidebar }, { preferredSidebar: older }]) {
+    const plan = readSource({
+      root,
+      standard: join(temp, 'live'),
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      ...pick,
+    })
+    const { ticket, profiles, archiveGroups } = plan.preview
+    const home = profiles.find((p) => p.directory === 'Default')!
+    const staged = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [home.id],
+      archiveTargets: undefined,
+    })
+    assert.ok(staged.data.spaces.some((s) => s.name === 'Client work'))
+    assert.ok(!JSON.stringify(staged.data.archive).includes('journal.example/other'))
+    assert.equal(staged.data.archive.length, 1)
+    assert.equal(archiveGroups.length, 2)
+    const group = archiveGroups.find((g) => g.label === 'Client work')
+    assert.ok(group?.needsChoice)
+    const selected = home.spaces.find((s) => s.name === 'Client work')!
+    const explicit = prepareSwitch(plan, {
+      ...choice,
+      ticket,
+      profiles: [home.id],
+      archiveTargets: archiveGroups.map((g) => (g === group ? selected.id : null)),
+    })
+    assert.equal(explicit.data.archive.length, 2)
+    assert.equal(
+      explicit.data.archive.find((t) => t.tab.pages[0].url.endsWith('/other'))?.from.spaceId,
+      selected.id,
+    )
+    assert.match(plan.preview.problems.join(' '), /different Profile/)
+  }
+  assert.deepEqual(hash(), before)
 })

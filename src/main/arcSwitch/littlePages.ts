@@ -6,11 +6,13 @@ import {
   unwrap,
   type TabIconReader,
   savedTab,
+  sidebarItemId,
   windowContext,
   type Dict,
 } from '../../shared/arcFormat'
-import { activityDirectory, label } from './files'
-import { activeItem, arcMillis, itemKey } from './layout'
+import { savedDirectory } from '../../shared/arcProfile'
+import { label } from './files'
+import { activeItem, arcMillis, itemKey, restrictedContext } from './layout'
 import { webURL } from '../../shared/webURL'
 
 export type LittlePage = {
@@ -25,36 +27,28 @@ export type LittlePage = {
 }
 
 export function savedIdentifier(raw: unknown) {
-  const value = unwrap(raw)
-  if (value !== raw && Object.keys(dict(raw)).length !== 1) return ''
-  if (typeof value !== 'string' && Object.keys(dict(value)).length !== 1) return ''
-  const id = string(value) || string(dict(value).rawValue)
-  return id && id.length <= 256 && !/[\p{Cc}\p{Bidi_Control}]/u.test(id) ? itemKey(id) : ''
+  return itemKey(sidebarItemId(raw))
 }
 
 export function littleProfile(value: unknown) {
   const raw = dict(value)
   const type = Object.keys(raw)
-  if (type.length !== 1 || !['custom', 'default'].includes(type[0])) return
-  const name = activityDirectory(raw)
+  if (type.length !== 1 || !['custom', 'initial', 'default'].includes(type[0])) return
+  const name = savedDirectory(raw)
   if (!name) return
   const custom = dict(unwrap(raw.custom))
   if (otherContext(custom) || (custom.machineID != null && typeof custom.machineID !== 'string')) return
   return { name, machine: string(custom.machineID) }
 }
 function otherContext(row: Dict) {
-  return (
-    (row.isIncognito != null && row.isIncognito !== false) ||
-    (row.isPrivate != null && row.isPrivate !== false) ||
-    [
-      row,
-      row.containerType,
-      row.sidebarContext,
-      row.windowContents,
-      row.contents,
-      row.windowContentsState,
-    ].some(windowContext)
-  )
+  return [
+    row,
+    row.containerType,
+    row.sidebarContext,
+    row.windowContents,
+    row.contents,
+    row.windowContentsState,
+  ].some(restrictedContext)
 }
 
 // Swift dictionaries repeat the key in each record. A different or repeated

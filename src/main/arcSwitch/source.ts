@@ -6,19 +6,22 @@ import type {
   SwitchCategory,
 } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
-import { dict, records, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
+import { sidebarRecords, windowSidebar } from '../../shared/arcContainers'
+import { savedOwner } from '../../shared/arcProfile'
+import { dict, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
 import {
   counts,
   fullSidebar,
   bookmarkItemCount,
   isLiveFolder,
+  locationWarning,
   parseImport,
   readSidebar,
   type ImportItem,
   type ImportSpace,
   type Plan,
 } from '../../shared/transfer'
-import { readArcRoutes } from '../../shared/arcRoutes'
+import { originalSpace, readArcRoutes } from '../../shared/arcRoutes'
 import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
@@ -95,15 +98,31 @@ function sidebarInput(
     )
   const times = new Map<string, number>()
   const folders = new Set<string>()
-  function parse(raw: ReturnType<typeof dict>) {
+  const privateSpaces = new Set<string>()
+  const changedSpaces = new Map<string, string>()
+  const currentOwners = new Map<string, string | null>()
+  let checkedCurrent = false
+  function locations(container: Dict, current: boolean) {
+    for (const space of sidebarRecords(container.spaces)) {
+      const id = originalSpace(space.id)
+      if (!id) continue
+      if (windowSidebar(space)) privateSpaces.add(id)
+      if (current) {
+        const owner = savedOwner(space)
+        currentOwners.set(id, currentOwners.has(id) || owner === null ? null : (owner ?? 'Default'))
+      }
+    }
+  }
+  function parse(raw: ReturnType<typeof dict>, current = false) {
     const container = fullSidebar(dict(raw.sidebar ?? raw))
     if (!container.spaces) return
+    locations(container, current)
     const plan = readSidebar(raw, {
       spaceForFavorites: (directory) => profileNames.get(directory),
       readIcon: sidebarIcon,
       excludeWindow: excludedWindows(windows),
     })
-    for (const row of records(container.items)) {
+    for (const row of sidebarRecords(container.items)) {
       const source = sidebarDetail(dict(row.data))
       const when =
         arcMillis(source.timeLastActiveAt) || arcMillis(row.timeLastActiveAt) || arcMillis(row.createdAt)
@@ -128,7 +147,8 @@ function sidebarInput(
   } else {
     if (!requested || requested === currentSidebar) {
       const raw = files.json([currentSidebar], 96 * MB)
-      result = files.optional('Arc sidebar', () => parse(raw))
+      checkedCurrent = true
+      result = files.optional('Arc sidebar', () => parse(raw, true))
       if (result) {
         sidebarFile = currentSidebar
         // Pair only current records. Backups and exports can reuse an
@@ -173,11 +193,37 @@ function sidebarInput(
       throw new SwitchError('Couldn’t read this saved sidebar. The previous preview is still selected.')
   }
   const plan: Plan = result || alternative || { source: 'Arc sidebar', spaces: [], skipped: 0 }
+  // The Archive, routing and window files describe current Spaces. A
+  // backup can predate a move between Profiles. Compare the identifiers
+  // before making any of these links, without importing live titles or tabs.
+  if (!checkedCurrent) {
+    const raw = files.json([currentSidebar], 96 * MB)
+    locations(fullSidebar(dict(raw.sidebar ?? raw)), true)
+  }
+  if (sidebarFile !== currentSidebar && plan.source === 'Arc sidebar') {
+    for (const space of plan.spaces) {
+      const id = space.arcSpaceId
+      if (!id) continue
+      const changed = currentOwners.has(id) && currentOwners.get(id) !== (space.profile || 'Default')
+      if (!changed && !privateSpaces.has(id)) continue
+      // Keep just the already-visible label for the manual Archive menu.
+      if (space.name) changedSpaces.set(id, space.name)
+      delete space.arcSpaceId
+      files.problem(
+        'A saved Space has a different Profile or an unclear location in the current sidebar. Review Archive destinations. Current link rules for that Space will be left out.',
+      )
+    }
+  }
   if (plan.unmatchedProfiles)
     files.problem(
       'Some Profile identifiers were invalid or inconsistent. Their Spaces or Favorites were left out. To recover Space links, choose Import from Another Browser… and select the sidebar file.',
     )
-  if (plan.skipped) files.problem(plan.skipped + ' sidebar items could not be represented as web tabs.')
+  if (plan.conflictingLocations) files.problem(locationWarning)
+  if (plan.skipped)
+    files.problem(
+      plan.skipped +
+        (plan.skipped === 1 ? ' sidebar entry was skipped.' : ' sidebar entries were skipped.'),
+    )
   if (plan.expandedShares)
     files.problem(
       'Shared collections too large for a preview will appear as local folders (' +
@@ -207,6 +253,8 @@ function sidebarInput(
         : 'missing'
   return {
     plan,
+    privateSpaces,
+    changedSpaces,
     times,
     little,
     sidebarSource,
@@ -259,12 +307,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
   const windowSource = files.json(['StorableWindows.json'])
-  const { plan, times, little, sidebarSource, sidebarFile, versions } = sidebarInput(
-    files,
-    available,
-    where,
-    windowSource,
-  )
+  const { plan, privateSpaces, changedSpaces, times, little, sidebarSource, sidebarFile, versions } =
+    sidebarInput(files, available, where, windowSource)
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
@@ -302,11 +346,26 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const raw =
       files.text(['StorableArchiveItems.json'], 96 * MB) ?? files.text(['StorableArchive.json'], 96 * MB)
     if (!raw) return
-    const items = dict(JSON.parse(raw)).items
+    // Parse a large ordered archive only once. Even an empty Archive
+    // file can be present in an otherwise complete Arc workspace.
+    const archiveFile = dict(JSON.parse(raw))
+    const { items } = archiveFile
     if (Array.isArray(items) && !items.length) return
-    return readArchivedTabs(raw, Date.now(), itemIcons(files, 'ArchiveItemsFaviconCache'), true)
+    if (items === dict(items) && !Object.keys(items).length) return
+    return readArchivedTabs(
+      archiveFile,
+      Date.now(),
+      itemIcons(files, 'ArchiveItemsFaviconCache'),
+      true,
+      privateSpaces,
+    )
   })
-  if (archive?.skipped) files.problem(archive.skipped + ' archive entries could not be transferred.')
+  if (archive?.skipped)
+    files.problem(
+      archive.skipped === 1
+        ? '1 archive entry could not be transferred.'
+        : archive.skipped + ' archive entries could not be transferred.',
+    )
   const routes = files.optional('Air Traffic Control', () => {
     const raw = files.text(['StorableLinkRouting.json'])
     return raw === undefined ? undefined : readArcRoutes(dict(JSON.parse(raw)))
@@ -622,7 +681,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       archiveGroups.push({
         index,
         ...(documents ? { documents } : {}),
-        label: s.name,
+        label: (s.original && changedSpaces.get(s.original)) || s.name,
+        ...(s.original && { needsChoice: true as const }),
         count: s.rows.length,
         ...(icons ? { icons } : {}),
         ...(folders ? { folders } : {}),

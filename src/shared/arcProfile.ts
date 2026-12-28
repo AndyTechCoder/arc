@@ -46,6 +46,19 @@ export function unboxProfile(raw: unknown) {
   return Object.keys(box).length === 1 ? box._0 : undefined
 }
 
+// ADKModels.BrowserContextType has normal and incognito cases. Older
+// mappings supplied the Profile alone, sometimes with a false private flag.
+// Accept an explicit normal case only when the entire tag agrees.
+export function normalBrowserContext(value: unknown) {
+  const raw = unboxProfile(value)
+  if (raw === 'normal') return true
+  const tag = dict(raw)
+  if (Object.keys(tag).length !== 1) return false
+  if (tag.rawValue === 'normal') return true
+  const payload = dict(tag.normal)
+  return payload === tag.normal && !Object.keys(payload).length
+}
+
 export function savedDirectory(raw: unknown) {
   let value = unboxProfile(raw)
   const outer = dict(value)

@@ -1,12 +1,11 @@
 import { arcCollection, splitPages } from './arcCollection'
 import { collectionLink } from './sharing'
 import { importOpeners } from './importOpeners'
-import { sectionIDs, windowSidebar } from './arcContainers'
+import { regularItems, sectionIDs, sectionOwner, sidebarRecords, windowSidebar } from './arcContainers'
 import {
   dict,
   iconFor,
   list,
-  records,
   string,
   unwrap,
   pairs,
@@ -128,8 +127,12 @@ export interface Plan {
   source: 'Arc sidebar' | 'Markdown' | 'Bookmarks'
   skipped: number
   unmatchedProfiles?: number
+  conflictingLocations?: true
   expandedShares?: number
 }
+
+export const locationWarning =
+  'Some sidebar items listed conflicting locations. Only links with a clear location can be restored.'
 
 const MAX_LINKS = 30_000
 const MAX_DEPTH = 64
@@ -434,7 +437,7 @@ export function fullSidebar(sidebar: Dict): Dict {
     if (windowContext(key) || windowSidebar(candidate)) continue
     const { items, spaces } = candidate
     if (!items || typeof items !== 'object' || !spaces) continue
-    const count = records(spaces).length
+    const count = sidebarRecords(spaces).length
     if (!count) continue
     const paired = !Array.isArray(containers) || Number(index) % 2 === 1
     if (paired && (key === 'global' || Object.hasOwn(dict(key), 'global'))) return candidate
@@ -522,14 +525,18 @@ export function readSidebar(
   const switchDetails = !!options
   const reader = new Reader('Arc sidebar')
   const sidebar = dict(data.sidebar ?? data)
-  const container = fullSidebar(sidebar)
-  const items = new Map(records(container.items).map((item) => [string(item.id), item]))
+  const container = windowSidebar(data) ? {} : fullSidebar(sidebar)
+  const { items, childOf, root } = regularItems(container.items)
   const favorites = new Map<string, string>()
   const claimed = new Map<string, string | null>()
   let unmatched = 0
   function addFavorites(key: unknown, id: string) {
+    const row = root(id)
+    const type = row && sectionOwner(row)
+    if (!type || Object.hasOwn(type, 'spaceItems')) return
     const directory = savedDirectory(key)
     if (!directory) {
+      if (Object.hasOwn(type, 'topApps')) claimed.set(id, null)
       unmatched++
       return
     }
@@ -543,11 +550,14 @@ export function readSidebar(
     favorites.set(directory === 'Default' ? '' : directory, id)
   }
   for (const [id, item] of items) {
-    const type = dict(dict(unwrap(dict(item.data).itemContainer)).containerType)
-    if (Object.hasOwn(type, 'topApps')) addFavorites(type.topApps, id)
+    if (!dict(item.data).itemContainer) continue
+    const type = sectionOwner(item)
+    if (type && Object.hasOwn(type, 'topApps')) addFavorites(type.topApps, id)
   }
-  for (const [profile, id] of pairs(container.topAppsContainerIDs))
-    if (string(id)) addFavorites(profile, string(id))
+  for (const [profile, raw] of pairs(container.topAppsContainerIDs)) {
+    const id = sidebarItemId(raw)
+    if (id) addFavorites(profile, id)
+  }
   for (const [key, id] of favorites) if (claimed.get(id) === null) favorites.delete(key)
   const visited = new Set<string>()
   function children(id: string, depth = 0, paneIDs?: string[]): ImportItem[] {
@@ -555,9 +565,10 @@ export function readSidebar(
     if (!item || depth > MAX_DEPTH) return []
     const output: ImportItem[] = []
     for (const child of list(item.childrenIds ?? item.childrenIDs)) {
-      const key = string(child)
-      const entry = items.get(key)
-      if (!entry || windowSidebar(entry) || visited.has(key) || depth === MAX_DEPTH) {
+      const key = sidebarItemId(child)
+      const entry = childOf(key, id)
+      if (!entry && items.has(key) && key !== id) reader.plan.conflictingLocations = true
+      if (!entry || visited.has(key) || depth === MAX_DEPTH) {
         reader.plan.skipped++
         continue
       }
@@ -714,17 +725,44 @@ export function readSidebar(
     }
     return output
   }
-  const spaces = records(container.spaces)
-  const order = list(container.spaceIDs ?? container.spaceIds).map(string)
+  const spaces = sidebarRecords(container.spaces)
+  const order = list(container.spaceIDs ?? container.spaceIds).map(sidebarItemId)
   if (order.length) {
     const index = new Map(order.map((id, i) => [id, i]))
     spaces.sort((a, b) => (index.get(string(a.id)) ?? Infinity) - (index.get(string(b.id)) ?? Infinity))
   }
+  // Determine every root before visiting any tabs. Otherwise Space
+  // order would choose which Profile receives a conflicting collection.
+  const sections = new Set<string>()
+  const repeated = new Set<string>()
+  const sourceIds = new Set<string>()
+  const repeatedSpaces = new Set<string>()
+  const roots = spaces.map((s) => {
+    // Links from the Archive, windows and Air Traffic Control use a
+    // case-insensitive UUID. Selection must never resolve a collision.
+    const source = originalSpace(s.id)
+    if (source) {
+      if (sourceIds.has(source)) repeatedSpaces.add(source)
+      sourceIds.add(source)
+    }
+    const pinned = sectionIDs(s, 'pinned', items, excludeWindow)
+    const today = sectionIDs(s, 'unpinned', items, excludeWindow)
+    for (const id of [...pinned, ...today]) {
+      if (claimed.has(id) || sections.has(id) || !root(id)) repeated.add(id)
+      sections.add(id)
+    }
+    return { pinned, today }
+  })
+  if (repeated.size || repeatedSpaces.size) reader.plan.conflictingLocations = true
+  reader.plan.skipped += repeated.size
+  for (const [profile, id] of favorites) if (repeated.has(id)) favorites.delete(profile)
+  const section = (id: string) => (repeated.has(id) ? [] : children(id))
   const sharedFavorites = new Map<string, ImportItem[]>()
   const owners = spaces.map((value) => savedOwner(value))
   const reserved = new Set(owners)
   let recovered = 0
   for (const [i, value] of spaces.entries()) {
+    if (windowSidebar(value)) continue
     let owner = owners[i]
     if (owner === null) {
       unmatched++
@@ -740,13 +778,13 @@ export function readSidebar(
     if (!title(label)) space.automaticName = true
     space.icon = iconFor(value)
     const source = originalSpace(value.id)
-    if (source) space.arcSpaceId = source
+    if (source && !repeatedSpaces.has(source)) space.arcSpaceId = source
     space.theme = readArcTheme(dict(unwrap(value.customInfo)).windowTheme) ?? emptyTheme
     if (!sharedFavorites.has(profile))
       sharedFavorites.set(profile, children(favorites.get(profile) ?? ''))
     space.favorites = sharedFavorites.get(profile)!
-    space.pinned = sectionIDs(value, 'pinned', items, excludeWindow).flatMap((key) => children(key))
-    space.today = sectionIDs(value, 'unpinned', items, excludeWindow).flatMap((key) => children(key))
+    space.pinned = roots[i].pinned.flatMap(section)
+    space.today = roots[i].today.flatMap(section)
   }
   // Arc keeps Favorites at Profile level. A local Profile may have lost
   // its last Space. Only the folder switch knows which Profiles still

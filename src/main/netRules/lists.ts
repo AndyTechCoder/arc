@@ -5,7 +5,8 @@ import type { PublicFiles } from './publicFiles'
 import type { FramePolicy } from './policy'
 import { extensionAccess } from '../../shared/extensionActions'
 
-type Result = Decision | { action: 'modifyHeaders'; policies: FramePolicy[]; redirectURL?: never }
+type Result =
+  Decision | { action: 'modifyHeaders'; count: number; policies: FramePolicy[]; redirectURL?: never }
 export type Resource = { id: string; path: string; enabled: boolean; disabled?: number[] }
 export type PackageRules = PublicFiles & {
   root: string
@@ -147,10 +148,11 @@ export class Lists {
     // from equal or lower priority header changes within this package.
     const minimum = match?.priority ?? 0
     const policies: FramePolicy[] = []
-    this.session.appendTo(request, minimum, policies)
-    this.dynamic.appendTo(request, minimum, policies)
-    for (const { rules } of this.static.values()) rules.appendTo(request, minimum, policies)
+    // A single modifyHeaders action can add more than one policy.
+    let count = this.session.appendTo(request, minimum, policies)
+    count += this.dynamic.appendTo(request, minimum, policies)
+    for (const { rules } of this.static.values()) count += rules.appendTo(request, minimum, policies)
     if (!policies.length) return
-    return { action: 'modifyHeaders', policies }
+    return { action: 'modifyHeaders', policies, count }
   }
 }

@@ -82,6 +82,7 @@ const [, , main, ui] = await Promise.all([
       essential: 'src/preload/essential.ts',
       about: 'src/preload/about.ts',
       picture: 'src/preload/picture.ts',
+      speaker: 'src/preload/speaker.ts',
       'document-picture': 'src/preload/documentPicturePanel.ts',
       'saved-data': 'src/preload/savedData.ts',
       'http-auth': 'src/preload/httpAuth.ts',

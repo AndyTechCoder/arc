@@ -112,7 +112,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
   await expect(dialog.getByRole('checkbox', { name: /Recent tab switches/ })).toBeChecked()
   await d.snap(info.outputPath('switch-options.png'))
+  const included = dialog.getByRole('checkbox', { name: /Archived tabs/ }).locator('b')
+  await expect(included).toHaveText('2 of 3')
   await dialog.getByLabel('Archive destination for Little Arc').selectOption({ label: 'Reading · Home' })
+  await expect(included).toHaveText('3 of 3')
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await d.snap(info.outputPath('switch-finished.png'))
@@ -564,6 +567,15 @@ test('the names and icons of switched panes remain searchable after a restart an
   await d.restart()
   const p = d.page
   await expect(chips()).toHaveCount(2)
+  // Check Arc's saved page titles before the first visit replaces
+  // them with live document titles. The pane labels are independent.
+  const stored = Object.values((await d.snapshot()).items).find(
+    (t) => t.kind === 'tab' && t.pages.some((page) => page.pane?.name === 'Homeward'),
+  )
+  expect(stored?.kind === 'tab' && stored.pages.map((page) => page.home?.title)).toEqual([
+    'Journal a',
+    'Journal b',
+  ])
   await p.keyboard.press(mod + '+t')
   const field = p.locator('.command input')
   await field.fill('Homeward')
@@ -578,9 +590,13 @@ test('the names and icons of switched panes remain searchable after a restart an
   const rows = p.locator('.side-row.tab')
   await expect(rows.filter({ hasText: 'Outward' }).locator('.item-emoji')).toHaveText('🛫')
   await expect(rows.filter({ hasText: 'Homeward' }).locator('.item-emoji')).toHaveText('🛬')
-  const data = await d.snapshot()
-  const tab = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Homeward')
-  expect(tab?.kind === 'tab' && tab.pages[0].home?.title).toBe('Journal b')
+  await expect
+    .poll(async () => {
+      const data = await d.snapshot()
+      const tab = Object.values(data.items).find((t) => t.kind === 'tab' && t.name === 'Homeward')
+      return tab?.kind === 'tab' && tab.pages[0].home
+    })
+    .toMatchObject({ url: d.url + 'two', title: 'A postcard from Rome' })
 })
 
 test('Back after switching returns to the pane that opened the page even after a restart and separation', async ({
@@ -884,6 +900,68 @@ test('a switch can open additional regular windows with the same Space and diffe
   expect(d.app.windows().filter((w) => w.url() === d.page.url()).length).toBe(2)
 })
 
+test('Switch restores each window’s focused pane of one shared split Favorite', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const container = raw.sidebar.containers[1]
+  const [first, , reading] = container.spaceIDs
+  const items = container.items
+  items.apps.childrenIds = ['duo']
+  items.inner.childrenIds = ['favorite']
+  items.left.data.tab.savedURL = d.url
+  items.right.data.tab.savedURL = d.url + 'next'
+  await writeFile(file, JSON.stringify(raw))
+  const frame = (windowID: string, focusedSpaceID: string, focusedContentID: string) => ({
+    windowID,
+    focusedSpaceID,
+    windowContentsState: {
+      splitViewState: { windowContentIDs: ['one', 'two'], focusedContentID },
+      windowContentSidebarItemMap: { keysToValues: ['one', 'left', 'two', 'right'] },
+    },
+  })
+  await writeFile(
+    join(root, 'StorableWindows.json'),
+    JSON.stringify({
+      lastFocusedSpaceID: reading,
+      windows: [frame('back', first, 'two'), frame('front', reading, 'one')],
+    }),
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const front = d.page
+  await front.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Restore other windows/ }).check()
+  await dialog.getByRole('checkbox', { name: /Reopen active/ }).check()
+  await button(d, 'Start Switch').click()
+  const back = await restoredBrowser(d)
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const row = '.favorite.split.current .favorite-panes button'
+  const active = '.page-frame.active.visible'
+  for (const [page, space, index, title] of [
+    [front, 'Reading', 0, 'Hotel de Russie'],
+    [back, 'Fieldwork', 1, 'Italian Gardens'],
+    [front, 'Reading', 0, 'Hotel de Russie'],
+  ] as const) {
+    await focusNativeWindow(d, page)
+    d.page = page
+    await expect(page.locator('.space-name').first()).toHaveText(space)
+    await expect(page.locator(row)).toHaveCount(2)
+    const pane = await page.locator(row).nth(index).getAttribute('data-part')
+    await expect(page.locator(active)).toHaveAttribute('data-page', pane!)
+    await d.ready(title)
+    await expect(page.locator('.page-frame.visible webview')).toHaveCount(2)
+  }
+})
+
 test('Switch resolves content IDs and older window bindings to different active pages in a shared Space', async ({
   desktop: d,
 }) => {
@@ -906,6 +984,8 @@ test('Switch resolves content IDs and older window bindings to different active 
   await expect(dialog).toHaveCount(0)
   await expect(d.page.locator('.app')).toHaveCSS('--sidebar-width', '246px')
   await expect(back.locator('.app')).toHaveCSS('--sidebar-width', '315px')
+  await expect(d.page.locator('.app')).toContainClass('sidebar-hidden')
+  await expect(back.locator('.app')).not.toContainClass('sidebar-hidden')
   await d.ready('Hotel de Russie')
   const front = d.page
   d.page = back
@@ -922,7 +1002,10 @@ test('Switch resolves content IDs and older window bindings to different active 
             const width = await page
               .locator('.app')
               .evaluate((el) => getComputedStyle(el).getPropertyValue('--sidebar-width').trim())
-            return width + ':' + (await win.evaluate((w) => w.isAlwaysOnTop()))
+            const hidden = await page
+              .locator('.app')
+              .evaluate((el) => el.classList.contains('sidebar-hidden'))
+            return width + ':' + (await win.evaluate((w) => w.isAlwaysOnTop())) + ':' + hidden
           } finally {
             await win.dispose()
           }
@@ -930,7 +1013,7 @@ test('Switch resolves content IDs and older window bindings to different active 
       )
     ).sort()
   }
-  const before = ['246px:true', '315px:false']
+  const before = ['246px:true:true', '315px:false:false']
   await expect.poll(tops).toEqual(before)
   await d.restart()
   await expect.poll(tops).toEqual(before)
@@ -2326,6 +2409,13 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
   addTabVisits(root, d.url, d.url + 'fr', d.url + 'feed')
+  const file = join(root, 'StorableSessionRestorationData.json')
+  const saved = JSON.parse(await readFile(file, 'utf8'))
+  saved.mapping.keysToValues[0].browser.contextID = {
+    contextType: { normal: {} },
+    profile: { initial: {} },
+  }
+  await writeFile(file, JSON.stringify(saved))
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -3022,6 +3112,8 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
   const dialog = modal(d)
+  const captureCount = dialog.getByRole('checkbox', { name: /^Captures/ }).locator('b')
+  await expect(captureCount).toHaveText('1 of 1')
   const selector = dialog.getByLabel('Profile for Captures')
   const selected = selector.locator('option:checked')
   await expect(selected).toHaveText('Home · Default')
@@ -3029,7 +3121,9 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await dialog.getByRole('checkbox', { name: /Home/ }).uncheck()
   await button(d, 'Continue').click()
   await expect(selected).toHaveText('Leave out')
+  await expect(captureCount).toHaveText('0 of 1')
   await selector.selectOption({ label: 'Studio · Profile 2' })
+  await expect(captureCount).toHaveText('1 of 1')
   await button(d, 'Back').click()
   await dialog.getByRole('checkbox', { name: /Home/ }).check()
   await button(d, 'Continue').click()
@@ -4748,4 +4842,138 @@ test('Switch recalls submitted Google searches in their original Profile and kee
   await expect(recalled).toHaveCount(0)
   await expect.poll(visits).toMatchObject([{ url, visits: 1 }])
   expect(await readFile(file)).toEqual(original)
+})
+
+test('Switch follows the recorded Profile in a damaged sidebar before and after restart', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(await readFile(file, 'utf8'))
+  const { items } = raw.sidebar.containers[1]
+  items.apps.data = { itemContainer: { _0: { sidebarContext: { incognito: {} } } } }
+  items.favorite.data.tab.savedURL = 'https://private-favorite.invalid/'
+  items.project.parentID = { _0: { rawValue: 'board' } }
+  items.pin.childrenIds.unshift('project')
+  items.project.data.tab.savedURL = d.url + 'one'
+  const path = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(await readFile(path, 'utf8'))
+  const hidden = {
+    ...archive.items[0],
+    sidebarItem: {
+      id: 'masked',
+      data: { tab: { _0: { isPrivate: true, savedURL: 'https://private-archive.invalid/' } } },
+    },
+  }
+  const entries = [hidden, ...archive.items].flatMap((record, i) => {
+    const id = { rawValue: 'arc-' + i }
+    return [id, { ...record, sidebarItem: { ...record.sidebarItem, id } }]
+  })
+  const before = JSON.stringify({ items: entries })
+  await writeFile(path, before)
+  const source = JSON.stringify(raw)
+  await writeFile(file, source)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const notes = modal(d).locator('summary').filter({ hasText: 'Review before switching' })
+  await notes.click()
+  await expect(modal(d).getByText(/conflicting locations/)).toBeVisible()
+  await expect(modal(d).getByText(/1 archive entry could not be transferred/)).toBeVisible()
+  await expect(modal(d)).not.toContainText('private-archive.invalid')
+  await expect(modal(d)).not.toContainText('private-favorite.invalid')
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(modal(d).getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  const verify = async () => {
+    const data = await d.snapshot()
+    expect(JSON.stringify(data.items)).not.toContain('private-favorite.invalid')
+    expect(data.archive).toHaveLength(2)
+    expect(JSON.stringify(data)).not.toContain('private-archive.invalid')
+    expect(await readFile(path, 'utf8')).toBe(before)
+    const project = Object.values(data.items).filter(
+      (t) => t.kind === 'tab' && t.name === 'Campaign brief',
+    )
+    expect(project).toHaveLength(1)
+    const owner = data.spaces.filter((s) => s.pinned.includes(project[0].id))
+    expect(owner.map((s) => s.name)).toEqual(['Client work'])
+    expect(data.profiles.find((p) => p.id === owner[0].profileId)?.name).toBe('Studio')
+    expect(await readFile(file, 'utf8')).toBe(source)
+  }
+  await verify()
+  await d.restart()
+  await verify()
+})
+
+test('Switch leaves archived pages with a different Profile unassigned even with only one destination', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  await mkdir(root)
+  const id = 'AC2475FF-11A5-450D-8CB7-D64A06F299AB'
+  const sidebar = (profile: unknown) =>
+    JSON.stringify({
+      sidebar: {
+        spaces: [id, { profile, title: 'Client work', containerIDs: ['pinned', 'board'] }],
+        items: {
+          board: { childrenIds: ['project'] },
+          project: { title: 'Project tasks', data: { tab: { savedURL: d.url + 'project' } } },
+        },
+      },
+    })
+  const current = join(root, 'StorableSidebar.json')
+  const dated = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  const old = join(root, dated)
+  await writeFile(current, sidebar(business))
+  await writeFile(old, sidebar({ default: true }))
+  const archive = join(root, 'StorableArchiveItems.json')
+  const original = JSON.stringify({
+    items: [
+      {
+        reason: 'manual',
+        source: { space: { _0: id } },
+        archivedAt: 790000000,
+        sidebarItem: { id: 'old', data: { tab: { savedURL: d.url + 'current-work-only' } } },
+      },
+    ],
+  })
+  await writeFile(archive, original)
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const version = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  await expect(version).toHaveValue('StorableSidebar.json')
+  await version.selectOption(dated)
+  await expect(version).toHaveValue(dated)
+  const review = dialog.locator('summary').filter({ hasText: 'Review before switching' })
+  await review.click()
+  await expect(dialog.getByText(/different Profile/)).toBeVisible()
+  await button(d, 'Continue').click()
+  const included = dialog.getByRole('checkbox', { name: /Archived tabs/ }).locator('b')
+  await expect(included).toHaveText('0 of 1')
+  const where = dialog.getByLabel('Archive destination for Client work')
+  await expect(where).toHaveValue('')
+  await expect(where.locator('option')).toHaveCount(2)
+  await where.selectOption({ index: 1 })
+  await expect(where).not.toHaveValue('')
+  await expect(included).toHaveText('1 of 1')
+  await where.selectOption('')
+  await expect(included).toHaveText('0 of 1')
+  await d.snap(info.outputPath('archive-other-profile.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.archive).toHaveLength(0)
+  expect(JSON.stringify(data.items)).toContain('Project tasks')
+  expect(JSON.stringify(data)).not.toContain('current-work-only')
+  expect(await readFile(current, 'utf8')).toBe(sidebar(business))
+  expect(await readFile(old, 'utf8')).toBe(sidebar({ default: true }))
+  expect(await readFile(archive, 'utf8')).toBe(original)
 })

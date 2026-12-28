@@ -285,3 +285,22 @@ test('the legacy and modern Arc guide pins reopen the local tour only', () => {
   assert.ok(pin?.type === 'tab')
   assert.deepEqual(pin.pages, [{ url: 'arc://welcome', title: 'Getting Started' }])
 })
+
+test('Wrapped collection references stay inside the snapshot and agree with row IDs', () => {
+  const box = (rawValue: string) => ({ _0: { rawValue } })
+  const items = [
+    box('photo'),
+    { ...embeddedTab('photo', 'https://gallery.example/image'), id: box('photo') },
+    box('other'),
+    embeddedTab('invalid', 'https://ignored.example/'),
+    'private',
+    embeddedTab('private', 'https://ignored.example/'),
+  ]
+  const rootItems = [box('photo'), box('invalid'), { _0: 'private', isPrivate: true }, box('local-only')]
+  const { collection, result } = preview(sharedObject({ tabs: { _0: { items, rootItems } } }, 'tabs'))
+  assert.deepEqual(
+    linksIn(collection.items).map((p) => p.url),
+    ['https://gallery.example/image'],
+  )
+  assert.equal(result.skipped, 3)
+})

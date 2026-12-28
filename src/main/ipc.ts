@@ -284,6 +284,7 @@ export function serveIPC(
         initialChildId: ctx.initialChildId,
         layout: ctx.state.layout,
         selected: ctx.state.selected,
+        selectedPanes: ctx.state.selectedPanes,
         inactive: ctx.inactive,
         buildNotice: noticeFor(ctx),
         sharedTab: ctx.sharedTab,

@@ -578,3 +578,155 @@ test('conflicting Favorites owners cannot choose a recipient by sidebar order', 
     assert.doesNotMatch(JSON.stringify(plan), /private\.example/)
   }
 })
+
+test('A stale child in another Profile does not claim a tab before its recorded parent', () => {
+  const personal = { default: {} }
+  const studio = { custom: { _0: { directoryBasename: 'Profile 2' } } }
+  const page = (key: string) => ({ data: { tab: { savedURL: 'https://owner.example/' + key } } })
+  const items = {
+    desk: { childrenIds: ['client', 'shared', 'own', 'broken'] },
+    work: { childrenIds: ['shared', 'client', 'team'] },
+    client: { ...page('client'), parentID: { _0: { rawValue: 'work' } } },
+    own: { ...page('own'), parentID: 'desk' },
+    team: page('team'),
+    shared: page('ambiguous'),
+    broken: { ...page('broken'), parentID: { rawValue: 'desk', other: 'work' } },
+  }
+  const spaces = [
+    { id: 'a', profile: personal, containerIDs: ['pinned', 'desk'] },
+    { id: 'b', profile: studio, containerIDs: ['pinned', 'work'] },
+  ]
+  for (const spaceIDs of [
+    ['a', 'b'],
+    ['b', 'a'],
+  ]) {
+    const plan = parseImport(JSON.stringify({ items, spaces, spaceIDs }))
+    const pins = (id: string) =>
+      plan.spaces
+        .find((s) => s.profile === id)!
+        .pinned.flatMap((x) => (x.type === 'tab' ? x.pages.map((p) => new URL(p.url).pathname) : []))
+    assert.deepEqual(pins(''), ['/own'])
+    assert.deepEqual(pins('Profile 2'), ['/client', '/team'])
+    assert.equal(plan.skipped, 4)
+  }
+})
+
+test('Ambiguous sidebar rows and private markers stay out of public Spaces and Favorites', () => {
+  const page = (id: string) => ({ id, data: { tab: { savedURL: 'https://fields.example/' + id } } })
+  const profile = { default: {} }
+  const topAppsContainerIDs = [profile, 'stars']
+  const spaces = [
+    { id: 'regular', containerIDs: ['unpinned', 'today'] },
+    { id: 'hidden', isIncognito: true, containerIDs: ['unpinned', 'incognito'], title: 'Incognito' },
+  ]
+  for (const stars of [
+    { isPrivate: true },
+    { data: { itemContainer: { _0: { containerType: { littleBrowser: {} } } } } },
+    { data: { itemContainer: { sidebarContext: { standalone: {} }, _0: {} } } },
+    { data: { itemContainer: { containerType: { spaceItems: { _0: 'regular' } } } } },
+  ]) {
+    const items = [
+      { id: 'stars', childrenIds: ['secret'], ...stars },
+      page('secret'),
+      { id: 'incognito', childrenIds: ['ghost'] },
+      page('ghost'),
+      { id: 'today', childrenIds: ['duplicate', 'safe', 'wrapper', 'inner'] },
+      page('duplicate'),
+      page('duplicate'),
+      page('safe'),
+      { id: 'wrapper', data: { tab: { isPrivate: true, _0: page('wrapper').data.tab } } },
+      { id: 'inner', data: { tab: { _0: { isIncognito: true, ...page('inner').data.tab } } } },
+    ]
+    const plan = parseImport(JSON.stringify({ items, spaces, topAppsContainerIDs }))
+    assert.deepEqual(
+      plan.spaces.map((s) => s.favorites),
+      [[]],
+    )
+    assert.equal(plan.spaces[0].today.length, 1)
+    assert.match(JSON.stringify(plan), /fields\.example\/safe/)
+    assert.doesNotMatch(JSON.stringify(plan), /secret|ghost|duplicate|wrapper|inner|Incognito/)
+  }
+})
+
+test('Wrapped sidebar item keys, section references, orientation and focus agree across one restored split', () => {
+  const box = (rawValue: string) => ({ _0: { rawValue } })
+  const row = (key: string) => ({
+    id: box(key),
+    parentID: box('pair'),
+    data: { tab: { savedURL: 'https://docs.example/' + key } },
+  })
+  const spaces = [box('home'), { title: 'Home', containerIDs: [{ pinned: {} }, box('pins')] }]
+  const items = [
+    box('pins'),
+    { childrenIds: [box('pair')] },
+    box('pair'),
+    {
+      data: {
+        splitView: {
+          _0: {
+            layoutOrientation: { rawValue: 'vertical' },
+            focusItemID: box('two'),
+            itemWidthFactors: [box('two'), { _0: 0.62 }],
+          },
+        },
+      },
+      childrenIds: [box('one'), box('two')],
+    },
+    box('one'),
+    row('one'),
+    box('two'),
+    row('two'),
+  ]
+  const plan = parseImport(JSON.stringify({ spaces, items }))
+  const split = plan.spaces[0].pinned[0]
+  assert.ok(split?.type === 'tab')
+  assert.deepEqual(
+    split.pages.map((p) => p.url),
+    ['https://docs.example/one', 'https://docs.example/two'],
+  )
+  assert.deepEqual([split.vertical, split.focused, split.weights], [true, 1, [0.38, 0.62]])
+  assert.equal(plan.skipped, 0)
+})
+
+test('Wrapped sidebar item references cannot move a root between Profiles or relabel its contents', () => {
+  const home = { default: {} }
+  const work = { custom: { _0: { directoryBasename: 'Profile 2' } } }
+  const link = { data: { tab: { savedURL: 'https://must-stay-out.invalid/' } } }
+  const read = (items: unknown, share = false, index: unknown = undefined) =>
+    parseImport(
+      JSON.stringify({
+        spaces: [
+          { id: 'home', profile: home, containerIDs: ['pinned', 'links'] },
+          { id: 'work', profile: work, containerIDs: ['pinned', share ? 'links' : 'desk'] },
+        ],
+        items,
+        topAppsContainerIDs: index,
+      }),
+    )
+  const roots = { links: { childrenIds: ['site'] }, site: link }
+  for (const plan of [
+    read(roots, true),
+    read(roots, false, [work, 'links']),
+    ...[
+      { _0: { spaceItems: { _0: 'work' } } },
+      { spaceItems: { _0: 'home', isPrivate: true } },
+      { spaceItems: { rawValue: 'home', windowID: 'work' } },
+      { spaceItems: 'home', topApps: { _0: home } },
+      { spaceItems: 'home', isIncognito: true },
+    ].map((containerType) =>
+      read({ ...roots, links: { ...roots.links, data: { itemContainer: { containerType } } } }),
+    ),
+    read({ ...roots, other: { id: 'site', ...link }, site: undefined }),
+    read({ ...roots, links: { ...roots.links, parentID: 'another' } }),
+    read(
+      {
+        ...roots,
+        links: { ...roots.links, data: { itemContainer: { containerType: { topApps: { _0: home } } } } },
+      },
+      false,
+      [work, 'links'],
+    ),
+    read({ ...roots, links: { childrenIds: [{ _0: 'site', isPrivate: true }] } }),
+  ])
+    assert.doesNotMatch(JSON.stringify(plan), /must-stay-out/)
+})

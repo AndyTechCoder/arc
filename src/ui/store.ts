@@ -183,6 +183,7 @@ export interface GuestState {
 export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   spaceId: ID
   selected: Record<ID, ID | null>
+  selectedPanes: Record<ID, ID>
   mru: ID[]
   // Background opens and duplicates that haven't had focus in this window yet.
   pendingTabs: ID[]
@@ -344,7 +345,14 @@ function selection(s: BrowserState, data: Workspace) {
   const profile = profileFor(data, space, s.options)
   const id = s.selected[space.id] === undefined ? space.activeId : s.selected[space.id]
   const tab = s.options.mode === 'little' ? undefined : tabById(data, id)
-  const primary = s.little ?? (tab && activePage(tab))
+  const remembered = tab && tab.pages.length > 1 && s.selectedPanes[space.id]
+  // A shared split in another window shows a still of each pane. Its
+  // focus ring and address stay on the pane selected in this window.
+  const local =
+    remembered && s.awake[remembered]?.elsewhere
+      ? tab?.pages.find((p) => p.id === remembered)
+      : undefined
+  const primary = s.little ?? local ?? (tab && activePage(tab))
   const page = s.peek ?? primary
   const status = page && s.awake[page.id]
   return { space, profile, tab, primary, page, status }
@@ -700,11 +708,25 @@ function reconcile(s: BrowserState, previous?: Workspace) {
 // Remember what this window actually showed, independent of recency saved
 // on disk. Ordinary Close looks only one step back, even if that tab has
 // since closed. Quiet Favorites can go farther. A pane isn't another tab.
-function reconciled(next: BrowserState) {
+function reconciled(next: BrowserState, local = false) {
   return produce(next, (s) => {
     reconcile(s, state.data)
-    const before = current(state).tab?.id
-    if (state.spaceId !== s.spaceId || before !== selection(s, next.data).tab?.id) {
+    const previous = current(state).tab
+    const before = previous?.id
+    const tab = selection(s, next.data).tab
+    const switched = state.spaceId !== s.spaceId || before !== tab?.id
+    // A patch from the other owner of a shared split must not replace
+    // the selection we will return to here.
+    if (
+      local &&
+      (switched ||
+        previous?.activePage !== tab?.activePage ||
+        previous?.pages.length !== tab?.pages.length)
+    ) {
+      if (tab && tab.pages.length > 1) s.selectedPanes[s.spaceId] = tab.activePage
+      else delete s.selectedPanes[s.spaceId]
+    }
+    if (switched) {
       s.previousTabs = [
         { spaceId: state.spaceId, id: before },
         ...state.previousTabs.filter((tab) => tab.id !== before),
@@ -793,7 +815,7 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
       (next.layout.folders !== state.layout.folders && !!next.layout.peeked) ||
       next.intro !== state.intro ||
       next.selected !== state.selected
-        ? reconciled(next)
+        ? reconciled(next, true)
         : next
     for (const notify of listeners) notify()
     return
@@ -924,6 +946,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.selected = Object.fromEntries(
         data.spaces.map((space) => [space.id, owner ? space.activeId : null]),
       )
+      s.selectedPanes = {}
       s.awake = {}
       s.mru = []
       s.pendingTabs = []
@@ -989,6 +1012,7 @@ export function init(boot: Bootstrap) {
     ...boot,
     spaceId: space.id,
     selected,
+    selectedPanes: { ...boot.selectedPanes },
     lastLibrary: ['blank', 'incognito'].includes(options.mode)
       ? 'media'
       : (boot.initialLibrary ?? 'archive'),
@@ -1035,6 +1059,8 @@ export function init(boot: Bootstrap) {
         : undefined,
   }
   reconcile(state)
+  const tab = current(state).tab
+  if (tab && tab.pages.length > 1) state.selectedPanes[space.id] ??= tab.activePage
   // If two windows displayed the same tab at quit, the first one owns
   // every pane. The duplicate will reclaim it when actually focused.
   if (boot.sharedTab) {

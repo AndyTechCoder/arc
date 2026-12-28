@@ -13,12 +13,16 @@ function install(api: {
   navigation: ReturnType<typeof navigationSignals>
   notifications: Record<string, (...args: unknown[]) => Promise<unknown>>
   notificationEvents: Record<string, Signal>
+  speech: (op: string, token?: string, text?: string, options?: unknown) => Promise<unknown>
+  speechEvent: Signal
+  voicesChanged: Signal
   inactive: () => Promise<chrome.management.ExtensionInfo[]>
   installed: Signal
   uninstalled: Signal
   networkRules: (op: string, input?: unknown) => Promise<unknown>
   lifecycle?: (listen: (version: string, events: LoadEvents) => void) => void
   button: (op: string, tab?: number, value?: unknown) => Promise<unknown>
+  pageRules: (op: string, value: unknown) => Promise<unknown>
   buttonIcon: (details: unknown) => Promise<void>
   buttonPopup: (options?: chrome.action.OpenPopupOptions) => Promise<void>
   buttonChanged: Signal
@@ -544,6 +548,116 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.tts && manifest.permissions?.includes('tts') && !chrome.tts.speak) {
+    type SpeechEvent = (value: chrome.tts.TtsEvent) => void
+    const callbacks = new Map<string, SpeechEvent>()
+    let unsubscribe: (() => void) | undefined
+    function remove(token: string) {
+      callbacks.delete(token)
+      if (!callbacks.size) {
+        unsubscribe?.()
+        unsubscribe = undefined
+      }
+    }
+    function listen(token: string, fn: SpeechEvent) {
+      callbacks.set(token, fn)
+      unsubscribe ??= api.speechEvent((key, evt, final) => {
+        if (typeof key !== 'string') return
+        const send = callbacks.get(key)
+        if (!send) return
+        if (final) remove(key)
+        if (evt) send(evt as chrome.tts.TtsEvent)
+      })
+    }
+    const control = (name: string) => () => {
+      void api.speech(name).catch(() => {})
+    }
+    Object.assign(chrome.tts, {
+      speak(text: string, options: chrome.tts.SpeakOptions | (() => void) = {}, callback?: () => void) {
+        if (typeof options === 'function') {
+          callback = options
+          options = {}
+        }
+        const { onEvent, ...settings } = options
+        if (onEvent !== undefined && typeof onEvent !== 'function')
+          throw new TypeError('Expected an event callback.')
+        const token = onEvent ? crypto.randomUUID() : undefined
+        if (onEvent && token) listen(token, onEvent)
+        const result = api.speech('speak', token, text, settings).catch((error) => {
+          if (token) remove(token)
+          throw error
+        })
+        return invoke(result, callback)
+      },
+      getVoices: (callback?: Listener) => invoke(api.speech('voices'), callback),
+      isSpeaking: (callback?: Listener) => invoke(api.speech('speaking'), callback),
+      onVoicesChanged: event(api.voicesChanged),
+      pause: control('pause'),
+      resume: control('resume'),
+      stop: control('stop'),
+    })
+  }
+  if (
+    chrome.declarativeContent &&
+    manifest.permissions?.includes('declarativeContent') &&
+    !chrome.declarativeContent.onPageChanged
+  ) {
+    // These constructors run in the extension's own world. Only rule
+    // definitions cross the bridge. Images are bounded raw RGBA samples.
+    class PageStateMatcher {
+      constructor(options: chrome.declarativeContent.PageStateMatcherProperties) {
+        if (
+          !options ||
+          typeof options !== 'object' ||
+          Object.keys(options).some((k) => !['pageUrl', 'css', 'isBookmarked'].includes(k))
+        )
+          throw new TypeError('Expected page state conditions.')
+        Object.assign(this, options)
+      }
+      instanceType = 'declarativeContent.PageStateMatcher'
+    }
+    class ShowAction {
+      instanceType = 'declarativeContent.ShowAction'
+    }
+    class ShowPageAction {
+      instanceType = 'declarativeContent.ShowPageAction'
+    }
+    class SetIcon {
+      instanceType = 'declarativeContent.SetIcon'
+      imageData: Record<string, string> = {}
+      constructor({ imageData }: { imageData: ImageData | Record<string, ImageData> }) {
+        const entries = imageData instanceof ImageData ? { [imageData.width]: imageData } : imageData
+        for (const [k, picture] of Object.entries(entries)) {
+          if (
+            !(picture instanceof ImageData) ||
+            picture.width !== picture.height ||
+            picture.width > 128 ||
+            k !== String(picture.width)
+          )
+            throw new TypeError('Expected square ImageData.')
+          let raw = ''
+          for (let i = 0; i < picture.data.length; i += 4096)
+            raw += String.fromCharCode(...picture.data.subarray(i, i + 4096))
+          this.imageData[k] = btoa(raw)
+        }
+      }
+    }
+    const change =
+      (method: string) =>
+      (...args: unknown[]) => {
+        const callback = typeof args.at(-1) === 'function' ? (args.pop() as Listener) : undefined
+        if (args.length > 1)
+          throw new TypeError('Expected rules or identifiers and an optional callback.')
+        return invoke(api.pageRules(method, args[0]), callback)
+      }
+    Object.assign(chrome.declarativeContent, {
+      PageStateMatcher,
+      ShowAction,
+      ShowPageAction,
+      SetIcon,
+      onPageChanged: { addRules: change('add'), getRules: change('get'), removeRules: change('remove') },
+    })
+  }
   if (chrome.notifications) {
     if (manifest.permissions?.includes('notifications')) {
       for (const [name, fn] of Object.entries(api.notifications)) {
@@ -613,6 +727,14 @@ function install(api: {
     const session = dnr.getSessionRules.bind(dnr)
     const disabled = dnr.getDisabledRuleIds?.bind(dnr)
     Object.assign(dnr, {
+      setExtensionActionOptions: (
+        options: chrome.declarativeNetRequest.ExtensionActionOptions,
+        callback?: () => void,
+      ) =>
+        invoke(
+          api.networkRules('badge', options).then(() => undefined),
+          callback,
+        ),
       getEnabledRulesets: (callback?: (v: unknown) => void) =>
         invoke(api.networkRules('enabled'), callback),
       updateDynamicRules: update(dnr.updateDynamicRules.bind(dnr), () => api.networkRules('dynamic')),
@@ -923,6 +1045,12 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     frame: (details: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
     navigation: navigationSignals(signal),
+    speech: (op: string, token?: string, text?: string, options?: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'arc.speech', op, token, text, options),
+    speechEvent: signal('tts.onEvent'),
+    voicesChanged: signal('tts.onVoicesChanged'),
+    pageRules: (op: string, value: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'arc.pageRules', op, value),
     lifecycle:
       process.type === 'service-worker'
         ? (listen: (version: string, events: LoadEvents) => void) => {

@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check fully covered video with a separate Mac test app and an outside link
+      - name: Check Mac activation and voice availability with page actions and a live video
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts voiceProbe.spec.ts arcSwitch.spec.ts menuBar.spec.ts -g 'the AppKit video controls can pause|the AppKit video controls stay attached|window Picture in Picture|the AppKit video controls receive|local speech engine availability|a local document pin|Spaces menu lists' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts extensionSpeech.spec.ts declarativeContent.spec.ts favicon.spec.ts voiceProbe.spec.ts -g 'the AppKit video controls can pause|the AppKit video controls stay attached|window Picture in Picture stays over|extensionSpeech.spec.ts|declarativeContent.spec.ts|broken and oversized|local speech engine availability' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

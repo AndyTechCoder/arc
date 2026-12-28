@@ -136,6 +136,7 @@ function trackWindow() {
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
+      s.selectedPanes === previous.selectedPanes &&
       s.multi === previous.multi &&
       s.sharing === previous.sharing &&
       s.parked === previous.parked &&
@@ -162,6 +163,7 @@ function trackWindow() {
       s.data.settings.restoreTabs === previous.data.settings.restoreTabs &&
       s.data.onboarded === previous.data.onboarded &&
       s.selected === previous.selected &&
+      s.selectedPanes === previous.selectedPanes &&
       s.spaceId === previous.spaceId &&
       s.layout === previous.layout &&
       s.little === previous.little &&
@@ -183,6 +185,7 @@ function trackWindow() {
       highlighted,
       paneCount,
       selected: s.options.mode === 'browser' ? s.selected : undefined,
+      selectedPanes: s.options.mode === 'browser' ? s.selectedPanes : undefined,
       layout: s.layout,
       spaceId: s.spaceId,
       little: s.little,
@@ -233,6 +236,7 @@ async function start() {
       if (activity.length) s.tabActivity = latestActivity([...s.tabActivity, ...activity])
       if (frame) {
         Object.assign(s.selected, frame.selection)
+        Object.assign(s.selectedPanes, frame.selectedPanes)
         const { folders, collapsed, peeked, foldedGroups, ...layout } = frame.layout
         Object.assign(s.layout, layout)
         if (folders) Object.assign(s.layout.folders, folders)

@@ -16,7 +16,7 @@ function execute(task: Work, reply: Reply) {
       if (result?.action === 'block') reply.blocked.push(key)
       else if (result?.action === 'modifyHeaders') {
         reply.additions ??= []
-        reply.additions.push({ key, policies: result.policies })
+        reply.additions.push({ key, policies: result.policies, count: result.count })
       } else if (result?.redirectURL) {
         reply.redirects ??= []
         reply.redirects.push({ key, url: result.redirectURL })

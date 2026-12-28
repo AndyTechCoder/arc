@@ -261,6 +261,45 @@ test('Chromium hands off an edited text field without putting it into the saved 
   await expect(d.page.locator('webview')).toHaveCount(0)
 })
 
+test('two windows remember different panes of one live split as focus moves between them', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const a = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const chips = '.side-row.current .pane-chip.active'
+  const pane = '.page-frame.active.visible'
+  const right = (await a.locator(pane).getAttribute('data-page'))!
+  await expect(a.locator(chips)).toHaveAttribute('data-page', right)
+  const second = d.app.waitForEvent('window')
+  await d.guestKey('N', [primary])
+  const b = await second
+  await expect(b.locator('.command')).toBeVisible()
+  await focus(d, b)
+  await b.keyboard.press('Escape')
+  await expect(b.locator('.command')).toHaveCount(0)
+  const leftChip = b.locator('.side-row.split-tab .pane-chip').first()
+  const left = (await leftChip.getAttribute('data-page'))!
+  expect(left).not.toBe(right)
+  await leftChip.click()
+  for (const [front, back, expected, other, label] of [
+    [b, a, left, right, 'Hotel de Russie'],
+    [a, b, right, left, 'Italian Gardens'],
+    [b, a, left, right, 'Hotel de Russie'],
+  ] as const) {
+    await focus(d, front)
+    await expect.poll(() => title(front)).toBe(label)
+    await expect(back.locator('.page-frame.visible.inactive-page')).toHaveCount(2)
+    await expect(front.locator(chips)).toHaveAttribute('data-page', expected)
+    await expect(back.locator(pane)).toHaveAttribute('data-page', other)
+    await expect(back.locator(chips)).toHaveAttribute('data-page', other)
+  }
+})
+
 test('both split panes follow rapid focus changes and a history clear discards the inactive preview', async ({
   desktop: d,
 }) => {

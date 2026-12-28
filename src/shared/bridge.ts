@@ -43,6 +43,7 @@ export interface WindowState {
   activePageId?: ID
   highlighted?: ID[]
   selected?: WindowSelections
+  selectedPanes?: Record<ID, ID>
   layout: WindowLayout
   spaceId: ID
   protectedIds: ID[]
@@ -103,6 +104,7 @@ export interface Bootstrap extends Snapshot {
   restoredMuted?: boolean
   initialChildId?: ID
   selected?: WindowSelections
+  selectedPanes?: Record<ID, ID>
   inactive?: boolean
   sharedTab?: boolean
   buildNotice?: BuildNotice
@@ -230,6 +232,7 @@ export interface LinkMessage {
   email?: { profileId: ID; template: string }
   id?: number
   childPageId?: ID
+  childProfileId?: ID
   url: string
   rect?: { x: number; y: number; width: number; height: number }
   where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'private'

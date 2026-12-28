@@ -3,7 +3,7 @@ import type { ImportItem, ImportSpace } from '../../shared/transfer'
 import { sourcePageId } from '../../shared/importOpeners'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
-import { savedDirectory } from '../../shared/arcProfile'
+import { normalBrowserContext, savedDirectory } from '../../shared/arcProfile'
 import { littleProfile, savedIdentifier, type LittlePage } from './littlePages'
 
 // Arc maps a sidebar item inside a specific window and Profile to
@@ -33,6 +33,8 @@ export function readBindings(
     const item = savedIdentifier(key.itemId)
     const tab = records[i + 1]
     if (
+      Object.keys(key).some((k) => k !== 'browser' && k !== 'itemId') ||
+      Object.keys(browser).some((k) => k !== 'windowID' && k !== 'contextID') ||
       (!panel && !regular.has(window)) ||
       !item ||
       item.length > 256 ||
@@ -42,11 +44,15 @@ export function readBindings(
       tab > 0x7fffffff
     )
       continue
-    if (Object.entries(context).some(([k, v]) => k !== 'profile' && v !== false)) continue
-    const raw = context.profile
-    const profile = dict(raw)
-    if (!raw || (Object.hasOwn(profile, 'default') && (profile.default !== true || profile.custom)))
+    if (
+      Object.entries(context).some(([key, value]) => {
+        if (key === 'profile') return false
+        if (key === 'contextType') return !normalBrowserContext(value)
+        return (key !== 'isIncognito' && key !== 'isPrivate') || value !== false
+      })
+    )
       continue
+    const raw = context.profile
     const owner = panel && littleProfile(raw)
     if (
       panel &&

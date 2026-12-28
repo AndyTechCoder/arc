@@ -36,7 +36,7 @@ export const switchCategories = [
     'Back and Forward',
     'Restore linked visits for matching tabs. Page contents and forms stay behind.',
   ],
-  ['archive', 'Archived tabs', 'Tabs, Splits and folders keep their closure dates in matching Spaces.'],
+  ['archive', 'Archived tabs', 'Keep the dates you closed tabs, splits and folders.'],
   [
     'littlePages',
     'Little Arc windows',
@@ -174,6 +174,7 @@ export interface SwitchPreview {
   shortcutRemovals: number
   archiveGroups: {
     index: number
+    needsChoice?: true
     label: string
     count: number
     icons?: number
@@ -249,6 +250,7 @@ export interface SwitchWindow {
   stayOnTop?: boolean
   spaceId: ID
   selection: Record<ID, ID | null>
+  selectedPanes?: Record<ID, ID>
   layout: Partial<import('./bridge').WindowLayout>
 }
 export interface SwitchDeviceChoices {

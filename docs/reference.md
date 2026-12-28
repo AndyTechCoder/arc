@@ -3284,3 +3284,99 @@ In the [Arc 1.178.2 Back observations](https://github.com/crabrowser/cra/blob/ma
 The [importer](../src/shared/importOpeners.ts) maps each source ID to a fresh tab and, when available, a specific page. A duplicate ID, a link to a different Profile or an opener outside the selection cannot create a connection. After separation, the [workspace](../src/shared/workspace.ts) finds the new row containing that page. It still checks that both tabs belong to the same Space. This local connection neither grants a site access to another document nor sends a referrer to a website.
 
 The [Mac and Linux fixture](../tests/e2e/arcSwitch.spec.ts) switches a postcard linked to the second of two panes and restarts the browser. The first Back opens the split on the second pane. Back there becomes available only after separation. It then returns to the first pane, the site that opened the second one.
+
+### 0.68.0 · Command Bar cursor and scrolling
+
+The [cursor](../src/ui/command/useInsertionPoint.ts) still uses Chromium's caret hit test, including when a long line scrolls. A single edit can report different selections and scroll positions before the next paint. The [browser fixture](../tests/e2e/commandPaint.spec.ts) changes the selection five times and sends a scroll notification. Measuring the field took seven layout reads before the change and one afterwards at both display scales. Composition and selected text hide the custom marker immediately.
+
+A query starting on the first row can leave the result list alone. The [scroll test](../tests/e2e/commandEditing.spec.ts) moves a list of fifteen completions 218 points while the keyboard highlight remains at the first one. Refining the query still gives fifteen results and reveals the top row again. Arrow keys wrap, scroll and retain the selection in the completed address.
+
+### 0.68.0 · First letters in a large Space
+
+The [sidebar index](../src/shared/tabSearch.ts) prepares each of the 36 ASCII letter and digit keys in blocks of 64 rows during idle time for Spaces with at least 2,048 pages. That takes about 1.03 MiB at 30,000 pages. A renamed tab or a different active pane invalidates the affected block. Any unfinished rows still use the full text scorer. [Ranking](../src/shared/ranking.ts) applies recent selections by tab ID and checks only the specific addresses needed for incoming suggestions. A later word can still introduce a hostname alias or a match across the title and address. The [comparison tests](../tests/unit/tabSearch.test.ts) exercise partial preparation, changed split panes, repeated addresses and a late History response.
+
+[An Intel Mac running macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/52359429253) ran the [30,000-tab benchmark](../tests/e2e/largeSidebar.spec.ts) three times per workspace per build. Each cell below shows the median milliseconds from input capture to the second animation frame. First-letter measurements use three samples and all-input measurements use 21. The same test also reopens the browser to check the selected tab.
+
+| Workspace              | First letter on 0.67 | First letter after changes | All inputs on 0.67 | All inputs after changes |
+| ---------------------- | -------------------: | -------------------------: | -----------------: | -----------------------: |
+| Numbered titles        |                  143 |                         78 |                 72 |                       49 |
+| Mixed titles and hosts |                  107 |                         68 |                 66 |                       38 |
+
+[0.67.0](https://github.com/AndyTechCoder/arc/commit/ef9c2788e801266121f452a5a5f5647ad9d6a19f) ran first. The comparison includes the [ranking changes](../src/shared/ranking.ts) and the results list scroll change. The separate caret change followed this run. Timing varies with desktop load. The mixed set's “Post” took 39 and 40 ms respectively. The same input in the numbered set went from 67 to 51 ms.
+
+### 0.68.0 · Printing from one pane
+
+The [Mac print test](../tests/e2e/pageDialogs.spec.ts) requests printing first from a page in the right pane, then from the File menu. It checks that AppKit's keyboard focus moves to an onscreen system panel wider and taller than 300 points and returns to the browser on dismissal. Only the active pane receives the before and after events. The [test driver](../tests/mac/appleEvents.m) sends Escape to the test process's own modal window without printing a document.
+
+The [macOS 15 run](https://github.com/AndyTechCoder/arc/actions/runs/52359429253) passed both paths. On the [hosted macOS 26 machine](https://github.com/AndyTechCoder/arc/actions/runs/52357971695) the 533 × 608 pt panel was onscreen while User Notification Center held focus. The dedicated workflow runs this case on macOS 15. To request the same check on a Mac, set `ARC_TEST_PRINT_DIALOG=1` for `npm run test:e2e -- pageDialogs.spec.ts -g 'the page and File menu print'`.
+
+### 0.68.0 · Links opened from a Peek
+
+A [report about opening another window from a Peek](https://github.com/crabrowser/cra/issues/3020) describes a ticket form that refreshes its opener, closes and leaves a blank tab. The [first fixture](../tests/e2e/childTabs.spec.ts) confirmed that Arc Rebuilt already retains the Chromium opener, reloads the card in place and preserves the pin's draft. Ordinary links with `noopener` keep their separate behavior.
+
+A second case exposed a different problem. When a permitted background window opened after switching Profiles, the child of a parked Peek went into the new Space. [Link handling](../src/ui/browser/navigation.ts) now finds the parked card's owner, leaves the current selection alone and checks the [original Profile](../src/main/guests.ts) before adding the tab. The test visits the same URL with two different Profile storage values. Returning to the original Space finds an unread tab with its own site's data and a working opener. Its Close restores the same Peek.
+
+### 0.68.0 · Hidden sidebars after Switch
+
+Arc 1.178.2 identifies two cases on `BaseModels.SidebarMode`, `anchored` and `noChrome`. The latter was missing from [window restoration](../src/main/arcSwitch/layout.ts). A per-window mode takes priority over the shared sidebar preferences in `StorableWindows.json`.
+
+The [two-window fixture](../tests/e2e/arcSwitch.spec.ts) switches a shared Space with the front sidebar hidden at 246 points and the other sidebar docked at 315 points. Previously the front sidebar stayed open. Both windows now keep the intended visibility and width through restart. The [layout tests](../tests/unit/arcSwitch.test.ts) cover global preferences, window overrides, private windows and ambiguous tags.
+
+### 0.69.0 · Conflicting sidebar locations
+
+Arc 1.178.2 stores both `SidebarItem.parentID` and a parent’s ordered `childrenIds`. A stale child reference could place a tab in whichever Space appeared first. The [sidebar reader](../src/shared/arcContainers.ts) now checks those two directions, declines conflicting roots and leaves out private containers, including Favorites. When the parent is missing, a single unambiguous folder can still supply the location.
+
+[Switch tests](../tests/e2e/arcSwitch.spec.ts) put the same project in a personal folder and a work folder, with the work folder recorded on the project itself. They check the preview, the resulting Profile, the original file and a restart. [Reader tests](../tests/unit/transfer.test.ts) reverse the Space order and restore the width and focus of a split using wrapped identifiers. [Shared previews](../tests/unit/arcShared.test.ts) resolve those identifiers only inside the embedded collection.
+
+A separate pane-label test checks the saved titles before the first visit and the live title afterwards. Loading the pinned URL can change its page title while its custom sidebar name and icon stay put.
+
+### 0.69.0 · Extension request counts
+
+The [Arc icon measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L4325-L4337) put the same badge on the address bar pin and the Site Control Center tile. Both now show counts requested with `declarativeNetRequest.setExtensionActionOptions`.
+
+Chromium [tracks counts by document](https://github.com/chromium/chromium/blob/156.0.8078.159/extensions/browser/api/declarative_net_request/action_tracker.cc#L153-L187). A main-frame action follows the pending navigation when it commits. Allow rules contribute nothing. A single rule that adds two response policies counts once. The browser [masks reads without feedback permission or an activeTab grant](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/extension_action/extension_action_api.cc#L442-L462), even at zero. Explicit text for that tab takes priority.
+
+The [extension checks](../tests/e2e/extensionCompatibility.spec.ts) run a local package against a test site. They exercise service worker adjustments, redirects, header changes, history updates, two origins, two Profiles and a restart.
+
+### 0.69.0 · Archived folders and split panes
+
+The [Archive observations](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#archive-storablearchiveitemsjson) and Arc 1.178.2’s `ArchiveDataStoreClient.ArchivedItemSource` describe four cases. A record can belong to a Space, Little Arc, a Blank Window or an unknown source. A private or mixed tag is never a fifth destination.
+
+The Mac build describes the collection as an ordered dictionary keyed by sidebar item ID. The [reader](../src/main/arcArchiveRecords.ts) accepts plain records, keyed records and alternating ID and payload pairs. It checks the source, both layers of the tab and the folder tree before looking up local icons. The [tests](../tests/unit/arcArchive.test.ts) exercise a reversed private tree, a stale ID and a wrapped two-pane split. The [desktop tests](../tests/e2e/arcSwitch.spec.ts) check the review message, both original files and the saved Archive after restart.
+
+Run `npm run test:switch -- limits --review --keyed` to exercise 120,000 ordered records, including 12,000 folders, while changing between the current sidebar and a dated copy.
+
+### 0.69.0 · Moving a Space between Profiles
+
+A dated sidebar can put a Space in Home while the current sidebar assigns the same identifier to Studio. Using that identifier for current files put Studio’s archived tabs in Home. The [Switch reader](../src/main/arcSwitch/source.ts) now checks the current Profile before linking a saved Space to the Archive, windows or Air Traffic Control. It also excludes archive items from a Space marked private. A repeated UUID remains ambiguous even if the user selects only one of its Profiles.
+
+The [tests](../tests/unit/arcSwitch.test.ts) exercise both a dated copy in the Arc folder and a separately selected backup. In the [desktop check](../tests/e2e/arcSwitch.spec.ts), even a single possible destination starts at **Leave out** when the current Profile differs. Choosing a Space changes **0 of 1** to **1 of 1**. The Captures review also updates the selected count when you go back and change Profiles.
+
+### 0.70.0 · The Spaces menu and shared Favorites
+
+The [2× Arc menu capture](https://github.com/user-attachments/assets/5bf80786-81bf-4c7c-aa94-e7b379628638) shows the real Space list between two separators. A checkmark and an icon occupy separate columns. The eight icons occupy about 11–13 pt of a 16 pt box. The browser uses a 14 pt mask in that box and the Space’s accent as an estimate for the tint. A long label shows six repetitions of “Home” before the ellipsis. The menu takes 24 composed characters without shortening the stored name. This is a match for the sample. The original width rule is unknown.
+
+The [menu checks](../tests/e2e/menuBar.spec.ts) go beyond the nine number keys, check a saved shortcut override and a disabled binding, sample the symbol’s color and pick a row after the list moves under it. A shortcut belongs to a position. A mouse click follows the same Space even if its position changed. Two regular windows have separate checks. Incognito hides the regular list. The most recent frame to receive focus owns both the menu and keyboard input during overlapping activation events.
+
+On a Mac the fixture checks the installed NSMenu after its delegate receives `menuNeedsUpdate:`. [Electron](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/cocoa/electron_menu_controller.mm#L526-L553) updates the checkmarks there and turns off automatic validation. Reading a closed menu directly can return a stale selection. [The native run](https://github.com/AndyTechCoder/arc/actions/runs/52391313991) passed all three menu tests, including the tenth Space after reordering.
+
+
+[Live tests in Arc](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L3308-L3324) showed different Favorites selected in two Spaces on one Profile. Our [test](../tests/e2e/favorites.spec.ts) keeps a draft in one page and switches by menu, dock and swipe. When the last Space leaves a Profile the saved tiles remain. A live page can still be unloaded, so the [leave-site check](../tests/e2e/unload.spec.ts) includes those Favorites and their Peeks. It skips them when another Space keeps the same Profile open.
+
+After changing a Space’s Profile and changing it back in the same window, its selected Favorite is highlighted again. This lasts until you leave the Space or select something else. Arc’s observed build can leave the old document visible under a new Profile. Arc Rebuilt hides it during the change to keep signed-in pages in their original Profile. The [browser test](../tests/e2e/favorites.spec.ts) switches back to a live draft and checks that the same site starts with separate storage in the other Profile.
+
+### 0.70.0 · Split focus and window ownership
+
+Arc’s [window model](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L529-L539) gives each window its own focused content ID. A split Favorite can have one set of pages and still have different selections in two windows. [Switch](../src/main/arcSwitch/windows.ts) resolves the front window’s visible Space first. A window that has only activity dates can identify the last pane when its timestamp is unique. A tie keeps the sidebar’s saved focus.
+
+The [window tests](../tests/e2e/handoff.spec.ts) change the focus between two windows with the same live split. The inactive window keeps its own pane ring and sidebar highlight. [Favorites](../tests/e2e/favorites.spec.ts) also checks Space changes, a draft and a restart.
+
+Arc 1.178.2’s type information lists `normal` and `incognito` on `ADKModels.BrowserContextType`, and `initial` and `custom` on `ADKModels.Profile`. [The mapping reader](../src/main/arcSwitch/tabBindings.ts) accepts the explicit normal case and older Profile-only records. [Synthetic imports](../tests/unit/arcSwitch.test.ts) exercise those combinations and reject contradictory windows, private contexts and repeated selections. The [browser checks](../tests/e2e/arcSwitch.spec.ts) use local pages to check Back and Forward after relaunch.
+
+### 0.70.0 · Extension buttons that follow the page
+
+Chromium’s [declarative content API](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/api/declarative_content.json) lets a browser show a button or change its icon based on page conditions. A [per-tab choice takes precedence](https://github.com/chromium/chromium/blob/156.0.8078.159/extensions/browser/extension_action.cc#L312-L326). [Programmatic queries and popups](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/extension_action/extension_action_api.cc) ignore the result of those conditions.
+
+Arc Rebuilt supports Manifest V3 actions, `event_rules` and `onPageChanged` from an extension page or service worker. [The browser](../src/main/extensionPageRules.ts) evaluates HTTP and HTTPS addresses up to 16,384 characters and checks bookmark permission per Profile. For a relevant rule, [the isolated preload](../src/preload/pageSelectors.ts) checks displayed elements against simple compound selectors, including in same-origin frames. It examines up to 64 documents and 512 elements per selector in a document. `SetIcon` accepts square ImageData up to 128 pixels. The experimental `RequestContentScript` action is unsupported.
+
+[Browser tests](../tests/e2e/declarativeContent.spec.ts) check a disabled pin, a real click, icon pixels, same-document navigation, hidden and sandboxed frames, bookmark changes and revocation, extension reload and browser restart. The worker has no permission to see tab addresses. [Rule tests](../tests/unit/pageRules.test.ts) cover priority, generated IDs and rejection of malformed or oversized batches.

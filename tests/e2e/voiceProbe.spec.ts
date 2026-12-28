@@ -1,7 +1,25 @@
 import { test, expect } from './browser'
+import {join} from 'node:path'
+import {writeFile} from 'node:fs/promises'
+import {execFileSync} from 'node:child_process'
 
 test('local speech engine availability', async ({ desktop: d }) => {
   await d.skip()
+  const source=join(d.profile,'voices.m'), bin=join(d.profile,'voices')
+  await writeFile(source,`#import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
+int main(void){
+  @autoreleasepool {
+    printf("System voice counts %ld %ld\\n", (long)[AVSpeechSynthesisVoice speechVoices].count, (long)[NSSpeechSynthesizer availableVoices].count);
+  }
+  return 0;
+}
+`)
+  execFileSync('xcrun',['clang','-fobjc-arc','-framework','AppKit','-framework','AVFoundation','-framework','AVFAudio',source,'-o',bin])
+  console.log(execFileSync(bin,[],{encoding:'utf8'}))
+  await d.open()
+  await d.ready('Hotel de Russie')
+  console.log("Web speech engine",await d.guest(`(async()=>{const v=()=>speechSynthesis.getVoices().length;for(let i=0;i<60&&!v();i++)await new Promise(r=>setTimeout(r,60));return v()})()`))
   const probe = await d.app.evaluate(async ({ WebContentsView, session }) => {
     const view = new WebContentsView({
       webPreferences: {
@@ -25,7 +43,7 @@ test('local speech engine availability', async ({ desktop: d }) => {
         let changes=0
         speechSynthesis.onvoiceschanged=()=>{changes++}
         const before=speechSynthesis.getVoices().length
-        for(let i=0;i<30 && !speechSynthesis.getVoices().length;i++)await new Promise(r=>setTimeout(r,65))
+        for(let i=0;i<120 && !speechSynthesis.getVoices().length;i++)await new Promise(r=>setTimeout(r,65))
         const voices=speechSynthesis.getVoices()
         const local=voices.filter(v=>v.localService)
         const events=[]

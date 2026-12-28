@@ -1,9 +1,10 @@
 import type { Resource } from './lists'
 import type { PublicFiles } from './publicFiles'
 
-// Enabled IDs and individually disabled rules are the only state we
-// retain outside Chromium. A new package version gets its new defaults.
+// A new package version gets its new list defaults. Like Chromium,
+// remember the badge preference across updates, never a page count.
 export type Selection = {
+  displayCount?: boolean
   version: string
   path: string
   lists: { id: string; enabled: boolean; disabled?: number[] }[]

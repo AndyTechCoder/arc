@@ -11,6 +11,7 @@ import type { WindowContext } from './windows'
 export interface SavedWindow {
   spaceId: ID
   selected: WindowSelections
+  selectedPanes?: Record<ID, ID>
   layout: WindowLayout
   frame: Rectangle
   stayOnTop?: boolean
@@ -86,6 +87,19 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
       else if (typeof value === 'string' && allowed.has(value) && !tabById(data, value)?.sleeping)
         selected[id] = value
     }
+    const selectedPanes: Record<ID, ID> = {}
+    if (object(item.selectedPanes))
+      for (const [id, tabId] of Object.entries(selected)) {
+        const tab = tabById(data, tabId)
+        const pane = item.selectedPanes[id]
+        if (
+          typeof pane === 'string' &&
+          tab &&
+          tab.pages.length > 1 &&
+          tab.pages.some((p) => p.id === pane)
+        )
+          selectedPanes[id] = pane
+      }
     const active = selected[space.id] === undefined ? space.activeId : selected[space.id]
     const { sidebarWidth, toolbar, sidebarHidden, folders, collapsed, peeked, foldedGroups } =
       item.layout
@@ -100,6 +114,7 @@ export function restoreWindows(raw: unknown, data: Workspace, displays: Rectangl
       frame,
       spaceId: space.id,
       selected,
+      ...(Object.keys(selectedPanes).length ? { selectedPanes } : {}),
       active,
       inactive: !!out.length,
       sharedTab: !!active && activeTabs.has(active),
@@ -188,6 +203,9 @@ export class WindowSession {
             spaceId,
             layout,
             selected: selected ?? {},
+            ...(ctx.state.selectedPanes && Object.keys(ctx.state.selectedPanes).length
+              ? { selectedPanes: ctx.state.selectedPanes }
+              : {}),
           }
           if (win.webContents.id === recent) list.unshift(entry)
           else list.push(entry)

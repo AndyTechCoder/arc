@@ -45,6 +45,7 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
         stayOnTop: w.stayOnTop,
         spaceId: w.spaceId,
         selected: w.selection,
+        selectedPanes: w.selectedPanes,
         active,
         sharedTab: !!active && shared.has(active),
         frame,

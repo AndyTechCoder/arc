@@ -386,6 +386,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
       layout,
       spaceId,
       selected: reopen?.selected,
+      selectedPanes: reopen?.selectedPanes,
       protectedIds: reopen?.active ? [reopen.active] : [],
       little: little && options.url ? pageFor(options.url) : undefined,
     },

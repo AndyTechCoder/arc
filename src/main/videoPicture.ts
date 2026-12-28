@@ -331,7 +331,7 @@ class FloatingVideo {
       screen.on('display-metrics-changed', this.adjust)
       screen.on('display-removed', this.adjust)
       window.showInactive()
-      videoWindow?.(7, this.id)
+      if (videoWindow?.(7, this.id)) window.setFocusable(false)
       this.showState()
       clearInterval(this.poller)
       this.poller = setInterval(this.check, 500)

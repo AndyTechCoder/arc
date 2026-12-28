@@ -560,7 +560,11 @@ The browser can load compatible Manifest V3 extensions from the Chrome Web Store
 
 An extension with `offscreen` can run a hidden document. For example, an extension can use it to parse an article while its toolbar menu is closed. **Disable** unloads that extension’s documents and worker. The `power` permission can keep the computer or display awake. System permissions can expose details of the displays, storage, memory or processor. Review each permission before enabling an extension. A runtime request that cannot be shown in full is refused.
 
-An enabled Manifest V3 extension with declarative request permission can block web requests from tabs in its Profile. A local worker matches rules from the installed package, the Profile’s Chromium dynamic rule file and the current session. No request URLs or match results are sent to the extension by this worker. Other permissions may let an extension read a page or its address.
+An enabled Manifest V3 extension with declarative request permission can block web requests from tabs in its Profile. A local worker matches rules from the installed package, the Profile’s Chromium dynamic rule file and the current session. This worker keeps request URLs and individual matches private. Other permissions may let an extension read a page or its address.
+
+An extension can ask the browser to show a count on its icon. Each page has its own count. A new document starts fresh. The Profile remembers the display setting across restarts. Counts stay in memory while you browse.
+
+To read that count, an extension needs `declarativeNetRequestFeedback` or a current `activeTab` grant for that tab. Invoking an extension with `activeTab` grants access until you leave the origin or close the tab. Site access by itself does not reveal the count. An extension can still read text it set on the icon.
 
 A package’s exceptions apply only to its own rules. Host-limited packages need declared access to the site, and to the initiator for subresources. Matching response metadata also requires declared site access. A response rule can stop a page from reading a reply after the server has already received a request. Sensitive headers such as cookies and authorization are excluded. The browser remembers which packaged lists and individual rules you switched off for this version. Disabling an extension stops its rules.
 
@@ -649,6 +653,10 @@ Update checks send the extension ID, its version and the Chromium version to `cl
 **Pack extension** works locally with Manifest V3 folders up to 64 MB. It saves a signed `.crx` and, unless you chose an existing key, a new private `.pem` next to it. Keep that key private and backed up for future versions. Check the source folder for secrets before sharing the package. The packer skips hidden files and common key formats and rejects symbolic links.
 
 An extension can retain settings in its own local storage, IndexedDB or the browser’s extension storage. The name `chrome.storage.sync` does not mean these settings travel between devices. The browser does not connect extensions to a Google account or copy their data into Sidebar Sync. Switch installs fresh packages without importing Arc’s private extension databases.
+
+With `declarativeContent`, an extension can ask the browser to enable its button or change the icon on pages that meet certain conditions. The browser checks web addresses and displayed elements in the page and its same-origin frames. A bookmark condition also requires **Allow access to bookmarks** in this Profile. Revoking access stops both positive and negative bookmark checks. The browser sends the extension its rule definitions without any record of which sites matched. Clicking the button can separately grant access to the page if the extension requests `activeTab`.
+
+The browser saves added rules locally for the installed version in this Profile. Disabling the extension stops those rules. Removing it forgets them. The package can also include fixed rules. These run again when you enable the extension.
 
 Disabling an extension removes its buttons and stops loading it for that Profile. Reload any open pages to discard changes an extension has already made. Pin order, installed files and extension data remain available. The local library remembers extension IDs, paths and display details, including those of disabled extensions. Removal deletes the installed store package or forgets a developer folder. Your original developer files stay on disk. Removal does not guarantee erasure of all site data or data that an extension sent elsewhere.
 

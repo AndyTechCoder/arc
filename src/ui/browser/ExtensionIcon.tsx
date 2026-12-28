@@ -57,7 +57,7 @@ function ExtensionIcon({
           t: String(modified),
         })
       : undefined
-  const src = dynamic && failed !== dynamic ? dynamic : item.icon
+  const src = dynamic && failed !== dynamic ? dynamic : (info?.ruleIcon ?? item.icon)
   const text = info?.text
   const badge = text && typeof text === 'string' ? extensionBadge(text, size) : undefined
   const color = actionColor(info?.color)

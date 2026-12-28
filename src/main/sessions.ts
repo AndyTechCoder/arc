@@ -25,6 +25,7 @@ import { extensionLoaded, extensionRemoved } from './extensionLifecycle'
 import { forgetKeyword } from './extensionOmnibox'
 import { enabledExtensions } from './extensionIndex'
 import { produceWithPatches } from 'immer'
+import { extensionPageRules } from './extensionPageRules'
 import { forgetRequestRules } from './netRules/controller'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { reconcileSearch, reviewSearch, revokeSearch } from './extensionSearch'
@@ -344,6 +345,7 @@ export async function extensions(
             ? 'limit'
             : 'read',
     )
+    extensionPageRules(ses)?.bookmarks()
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   if (
@@ -508,6 +510,7 @@ export async function extensions(
       extensionFonts(ses)?.change(id, false)
       forgetExtensionMenus(ses, id)
       forgetRequestRules(ses, id)
+      extensionPageRules(ses)?.forget(id)
     }
   }
   const all = await enabledExtensions(ses)

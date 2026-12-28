@@ -92,6 +92,8 @@ Open **Extensions → Manage Extensions…** to search, disable, pin or remove e
 
 In **Details → Site permissions**, see what the enabled extensions in this Profile request. Choose **See extension permissions for other sites** to group website patterns by domain. Press ⌘F to find a site or an extension. Select an extension to see its settings or turn it off across the Profile.
 
+A pinned extension can light up or change its icon when the page offers something it can use. For example, a travel extension might light up when a booking form appears. With `declarativeContent` alone, the browser checks those conditions locally and keeps the address and page contents private from the extension.
+
 Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
 
 To silence a reminder extension for just one Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
@@ -281,6 +283,8 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 **Settings → General** has separate controls for ads, trackers and cookie banners. Use **Ad Block Settings…** to choose among four [bundled lists](assets/filters/NOTICE.txt) or download optional regional and privacy lists. To allow ads and trackers on one site, open **Site Control Center → Block Ads & Trackers**. See [filtering and downloads](docs/privacy.md) for what stays on your device.
 
 Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can substitute public resources from their own package and add restrictions on scripts, frames and browser features. External redirects and other header changes from those lists are unsupported.
+
+Some extensions show how many requests they changed or blocked on the current page. Open **Site Control Center** to see the count on the extension icon. Pin the extension to keep the count beside the address.
 
 During **Switch from Arc**, extensions with limited site access stay off. [Review the change in access](docs/switch-from-arc.md#finish-setting-up) before enabling them. To bring over filter lists, choose **Review ad blocker lists after switching**. Compare active lists in the report. Confirm the publishers of any missing downloads before applying the selection. To pause built-in blocking on individual sites in the new Profiles, select those sites separately under **Ad blocker exceptions**.
 
