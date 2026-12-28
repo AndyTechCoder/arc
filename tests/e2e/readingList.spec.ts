@@ -93,6 +93,21 @@ test('Reading List pages across a long list and never exposes saved URLs to anot
   const items = side.getByRole('listitem')
   await expect(items.first()).toHaveAttribute('aria-setsize', '203')
   expect(await items.count()).toBeLessThan(42)
+  // A later batch must not take focus back from another control.
+  await items
+    .first()
+    .locator('.reading-open')
+    .evaluate((node) => {
+      node.focus()
+      node.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+      document.querySelector<HTMLButtonElement>('.reading-group-heading button')!.focus({
+        preventScroll: true,
+      })
+    })
+  await expect(side.locator('[aria-posinset="203"] .reading-open')).toBeVisible()
+  await expect(side.getByRole('button', { name: 'Collapse Unread' })).toBeFocused()
+  await side.locator('[aria-posinset="203"] .reading-open').press('Home')
+  await expect(side.locator('[aria-posinset="1"] .reading-open')).toBeFocused()
   await items.first().getByRole('button').first().press('End')
   await expect(side.locator('[aria-posinset="203"] .reading-open')).toBeFocused()
   await d.page.keyboard.press('Home')
@@ -115,4 +130,51 @@ test('Reading List pages across a long list and never exposes saved URLs to anot
   await articleCommand(d)
   await expect(side.getByText("You'll find your reading list here")).toBeVisible()
   await expect(items).toHaveCount(0)
+})
+
+test('Reading List keeps the keyboard on the same control after updating the middle of a list', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const p = d.page
+  await p.evaluate(
+    async ({ profileId, url }) => {
+      for (let i = 0; i < 6; i++)
+        await window.arc.request('readingList', {
+          profileId,
+          op: { kind: 'save', url: url + 'article/' + i, title: 'Article ' + i },
+        })
+    },
+    { profileId, url: d.url },
+  )
+  await articleCommand(d)
+  const panel = p.locator('.reading-panel')
+  const rows = panel.getByRole('list', { name: 'Unread' }).getByRole('listitem')
+  await expect(rows).toHaveCount(6)
+  const next = await rows.nth(2).locator('.reading-meta > bdi').innerText()
+  await rows.first().locator('.reading-open').focus()
+  await p.keyboard.press('ArrowDown')
+  await p.keyboard.press('ArrowRight')
+  const status = rows.nth(1).getByRole('button', { name: 'Mark as read' })
+  await expect(status).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(rows).toHaveCount(5)
+  await expect(rows.nth(1).locator('.reading-meta > bdi')).toHaveText(next)
+  await expect(status).toBeFocused()
+  await p.keyboard.press('ArrowRight')
+  const del = rows.nth(1).getByRole('button', { name: 'Delete' })
+  await expect(del).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(rows).toHaveCount(4)
+  await expect(del).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(rows.nth(2).locator('.reading-open')).toBeFocused()
+  await panel.getByRole('button', { name: "Expand Pages you've read" }).click()
+  await rows.first().locator('.reading-open').focus()
+  await p.keyboard.press('ArrowUp')
+  const last = panel.getByRole('list', { name: "Pages you've read" }).getByRole('listitem')
+  await expect(last.locator('.reading-open')).toBeFocused()
+  await p.keyboard.press('ArrowDown')
+  await expect(rows.first().locator('.reading-open')).toBeFocused()
 })

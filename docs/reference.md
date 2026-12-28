@@ -2808,3 +2808,7 @@ The [Chromium API](https://github.com/chromium/chromium/blob/156.0.8078.159/chro
 ### 0.59.0 · Long Reading Lists
 
 Opening the panel records the highest article ID already present in that Profile. This lets the next lookup distinguish new entries even after restarting the browser, deleting a page and adding the same URL again. SQLite indexes the read state and last update time. With 30,000 synthetic articles on the local Linux test machine, the first 80-row lookup including the seen update took 4.3 ms, down from about 504 ms when every unseen entry had to be rewritten. These timings cover database work only. A complete extension query still reads the full list and is bounded by the Profile’s article and text limits.
+
+### 0.59.0 · Keyboard focus in the Reading List
+
+In a disposable Chrome for Testing 159 Profile with four unread articles, I pressed Tab twice, ↓, → and Return. The next article moved up and kept focus on **Mark as read**. The [Chromium panel](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/side_panel/reading_list/reading_list_app.ts) remembers the item position across changes. Here the controls are recreated when the underlying list changes. The panel restores the same control at that position, falls back to the title for a shorter group and lets a deliberate focus change win while a page is loading. The test also checks that the arrows wrap past both section headings.

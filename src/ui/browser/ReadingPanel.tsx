@@ -19,6 +19,7 @@ import './readingList.css'
 
 type PanelProps = { profileId: string; dark: boolean }
 type Edit = ReturnType<typeof useReadingList>['edit']
+type Cursor = { read: boolean; index: number; control: number; origin: Element | null }
 type ArticleProps = {
   profileId: string
   snapshot: ReadingSnapshot
@@ -30,7 +31,7 @@ type ArticleProps = {
   edit: Edit
   refresh: () => void
   onKey: (e: KeyboardEvent, index: number) => void
-  seek: number | null
+  seek?: Cursor
   arrived: () => void
 }
 type Destination = 'here' | 'foreground' | 'background' | 'browser' | 'incognito'
@@ -53,11 +54,15 @@ function Articles({
   seek,
   arrived,
 }: ArticleProps) {
-  const { rows, failed } = useArticlePage(profileId, snapshot, { read, offset }, refresh)
-  const target = useRef<HTMLButtonElement>(null)
+  const { rows, failed, retry } = useArticlePage(profileId, snapshot, { read, offset }, refresh)
+  const target = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (seek === null || !target.current) return
-    target.current.focus({ preventScroll: true })
+    if (!seek || !target.current) return
+    // A paged request can finish after the user has left the list.
+    const active = document.activeElement
+    if ((active === document.body || active === seek.origin) && !get().panel && !get().sheet) {
+      target.current.querySelectorAll('button')[seek.control]?.focus({ preventScroll: true })
+    }
     arrived()
   }, [rows, from, to, seek, arrived])
   const revision = snapshot.revision
@@ -107,7 +112,7 @@ function Articles({
   }
   if (failed)
     return (
-      <button style={{ position: 'absolute', top: (offset + from) * rowHeight }} onClick={refresh}>
+      <button style={{ position: 'absolute', top: (offset + from) * rowHeight }} onClick={retry}>
         Try again
       </button>
     )
@@ -120,9 +125,12 @@ function Articles({
       <div
         key={url}
         role="listitem"
+        ref={seek?.index === index ? target : undefined}
+        aria-label={[title || url, site, age].filter(Boolean).join(' - ')}
         aria-posinset={index + 1}
         aria-setsize={read ? snapshot.read : snapshot.unread}
         data-article={index}
+        data-arriving={seek?.index === index && seek.control ? true : undefined}
         onContextMenu={(e) => {
           e.preventDefault()
           void context(article).catch(notifyError)
@@ -133,7 +141,6 @@ function Articles({
       >
         <button
           className="reading-open"
-          ref={seek === index ? target : undefined}
           title={url}
           onClick={(e) => launch(article, destination(e))}
           onMouseDown={(e) => {
@@ -221,13 +228,36 @@ function EmptyShelf() {
 
 export function ReadingPanel({ profileId, dark }: PanelProps) {
   const page = savableArticle()
-  const { snapshot, error, edit, refresh } = useReadingList(profileId, page?.url)
   const [unreadOpen, toggleUnread] = useState(true)
   const [readOpen, toggleRead] = useState(false)
-  const [seek, go] = useState<{ read: boolean; index: number }>()
+  const [seek, go] = useState<Cursor>()
   const [viewport, resize] = useState({ y: 0, height: 640 })
   const [now, time] = useState(Date.now)
   const list = useRef<HTMLDivElement>(null)
+
+  // Rows belong to a revision, so an old pointer press cannot act on a
+  // replacement. Before updating, remember the focused control by position.
+  // Never move focus to a destructive control in a different section.
+  const { snapshot, error, edit, refresh } = useReadingList(profileId, page?.url, (next) => {
+    const origin = document.activeElement
+    const row = origin?.closest<HTMLElement>('[data-article]')
+    if (!row || !list.current?.contains(row) || !(origin instanceof HTMLButtonElement)) return
+    const read = row.parentElement?.dataset.read === 'true'
+    const count = read ? next.read : next.unread
+    const index = Number(row.dataset.article)
+    if (!count) {
+      go(undefined)
+      list.current.focus({ preventScroll: true })
+      return
+    }
+    go({
+      read,
+      index: Math.min(index, count - 1),
+      control: index < count ? [...row.querySelectorAll('button')].indexOf(origin) : 0,
+      origin,
+    })
+  })
+
   useLayoutEffect(() => {
     const node = list.current!
     const size = new ResizeObserver(() => resize({ y: node.scrollTop, height: node.clientHeight }))
@@ -260,10 +290,14 @@ export function ReadingPanel({ profileId, dark }: PanelProps) {
     else if (y + rowHeight > node.scrollTop + node.clientHeight)
       node.scrollTop = y + rowHeight - node.clientHeight
     resize({ y: node.scrollTop, height: node.clientHeight })
-    go({ read: second, index: at })
+    go({ read: second, index: at, control: 0, origin: document.activeElement })
   }
 
   function navigate(e: KeyboardEvent, second: boolean, index: number) {
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault()
+      return
+    }
     if (e.nativeEvent.isComposing || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) return
     const absolute = index + (second ? firstCount : 0)
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -297,6 +331,7 @@ export function ReadingPanel({ profileId, dark }: PanelProps) {
         {open && (
           <div
             role="list"
+            data-read={second}
             aria-label={title}
             className="reading-items"
             style={{ height: count * rowHeight }}
@@ -311,7 +346,7 @@ export function ReadingPanel({ profileId, dark }: PanelProps) {
                 now={now}
                 edit={edit}
                 refresh={refresh}
-                seek={seek?.read === second ? seek.index : null}
+                seek={seek?.read === second ? seek : undefined}
                 arrived={() => go(undefined)}
                 onKey={(e, index) => navigate(e, second, index)}
               />

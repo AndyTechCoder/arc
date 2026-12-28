@@ -160,7 +160,7 @@
   display: none;
   margin-right: 12px;
 }
-.reading-row:is(:hover, :focus-within) .reading-actions {
+.reading-row:is(:hover, :focus-within, [data-arriving]) .reading-actions {
   display: flex;
 }
 .reading-row:is(:hover, :focus-within) .reading-open {
