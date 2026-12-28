@@ -1138,7 +1138,15 @@ if (process.platform === 'darwin') {
     const host=before.find(w=>w.id===id)!.parent
     console.log('Controls visible',JSON.stringify(before))
     const paused=()=>background(d).evaluate((v:Electron.WebviewTag)=>v.executeJavaScript('window.movie.paused'))
-    const log=async(label:string)=>console.log(label,await paused(),await controls.evaluate(()=>[innerWidth,innerHeight,document.hidden,document.body.matches(':hover'),getComputedStyle(document.querySelector('main')!).opacity]))
+    await controls.evaluate(()=>{
+      document.body.dataset.clicks=''
+      for (const kind of ['pointermove','pointerdown','pointerup','click'])
+        window.addEventListener(kind,event=>{
+          const e=event as MouseEvent
+          document.body.dataset.clicks+=' '+[kind,e.clientX,e.clientY,(e.target as Element).closest('button')?.id].join(',')
+        },true)
+    })
+    const log=async(label:string)=>console.log(label,await paused(),await controls.evaluate(()=>[innerWidth,innerHeight,document.hidden,document.body.dataset.clicks,document.body.matches(':hover'),getComputedStyle(document.querySelector('main')!).opacity]))
     try {
       await owner.evaluate(w=>w.minimize())
       await expect.poll(()=>owner.evaluate(w=>w.isMinimized())).toBe(true)
@@ -1152,9 +1160,13 @@ if (process.platform === 'darwin') {
       if (moved.some(w=>w.hosted)) {
         await controls.waitForTimeout(390)
         await log('After relocation')
+        console.log('Controls relocated late',JSON.stringify(await read()))
+        await read(4)
+        await controls.waitForTimeout(120)
         await read(3)
         await controls.waitForTimeout(350)
         await log('After native click')
+        execFileSync('screencapture',['-x','-o','-l',String(host),info.outputPath('movie-active.png')])
         await controls.mouse.move(13,130)
         await controls.locator('#toggle').hover({timeout:2600})
         await controls.waitForTimeout(400)

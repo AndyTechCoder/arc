@@ -973,6 +973,7 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
       [movie.contentView addSubview:top positioned:NSWindowAbove relativeTo:nil];
       top.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
       top.frame=movie.contentView.bounds;
+      top.hidden=NO;
       if ([movie respondsToSelector:@selector(setAccessibilitySubrole:)]) [(id)movie setAccessibilitySubrole:@"AXSystemDialog"];
       if (shouldFocus) [movie makeKeyAndOrderFront:nil];
     }
@@ -983,6 +984,8 @@ static napi_value studyControls(napi_env env, napi_callback_info info) {
     [movie addChildWindow:panel ordered:NSWindowAbove];
     [panel orderFront:nil];
     probePanel=nil; probeVideo=nil; probeControls=nil;
+  } else if (op==4 && probeControls.window==movie) {
+    probeControls.hidden=NO;
   } else if (op==3) {
     NSWindow *receiver=probeControls ? movie : panel;
     const NSPoint center=NSMakePoint(NSMidX(receiver.contentView.bounds),NSMidY(receiver.contentView.bounds));
