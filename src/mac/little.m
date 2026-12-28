@@ -65,8 +65,9 @@ static napi_value littleEntrance(napi_env env, napi_callback_info info) {
     return flag(env, NO);
   NSWindow *window = littleWindow(env, args[0]);
   CALayer *root = window.contentView.layer;
-  if (!root || window.isVisible || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion)
-    return flag(env, NO);
+  // openLittle has already checked both the app setting and the system
+  // preference. Electron reads the same NSWorkspace accessibility flag.
+  if (!root || window.isVisible) return flag(env, NO);
   CGFloat width = root.bounds.size.width, height = root.bounds.size.height;
   if (x < 0 || y < 0 || x > width || y > height) return flag(env, NO);
   if (!root.superlayer.geometryFlipped) y = height - y;
