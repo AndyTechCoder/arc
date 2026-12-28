@@ -1,3 +1,4 @@
+import { whenExtensionLoads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import type { WorkspaceStore } from './storage'
 import { extensionPage } from '../shared/extensionPanel'
@@ -86,7 +87,7 @@ export function bindExtensionButtons(ses: Session, workspace: WorkspaceStore, pr
     if (entry.enabled === undefined) entry.enabled = ext.manifest.action.default_state !== 'disabled'
     return entry
   }
-  ses.extensions.on('extension-loaded', (_, ext) => {
+  whenExtensionLoads(ses, (ext) => {
     if (declares(ext)) {
       button(ext)
       buttons.onUpdate()

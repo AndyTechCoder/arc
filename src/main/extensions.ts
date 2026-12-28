@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { permissionRequest, requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { shortcutAccess } from './extensionAccess'
 import { askApplication } from './browserQuestions'
@@ -138,7 +139,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
   const installing = new Set<string>()
-  ses.extensions.on('extension-loaded', (_event, ext) => {
+  whenExtensionLoads(ses, (ext) => {
     if (updates.applying(ext.id)) return
     if (installing.delete(ext.id) && storeExtension(ses, ext.path)) {
       changeExtensionPin(ctx, profileId, ext.id, true)
@@ -146,7 +147,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     }
     changed()
   })
-  ses.extensions.on('extension-unloaded', (_event, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     if (!updates.applying(ext.id)) changed(ext.id)
   })
   const extensionsPath = extensionPath(ses)

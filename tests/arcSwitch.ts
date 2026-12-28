@@ -450,7 +450,14 @@ export function contentLayouts(root: string, pageURL?: string) {
   })
   if (pageURL) {
     const raw = JSON.parse(readFileSync(join(root, 'StorableSidebar.json'), 'utf8'))
-    const items = raw.sidebar.containers[1].items
+    const { items, spaces } = raw.sidebar.containers[1]
+    const space = spaces[spaces.indexOf(projectId) + 1]
+    const todayFor = (id: string) => ({
+      unpinned: { _0: { desktop: { machineID: 'local', windowID: { rawValue: id } } } },
+    })
+    space.newContainerIDs = [todayFor('back'), 'today', todayFor('front'), 'today2']
+    items.today.childrenIds = ['child']
+    items.today2 = group(['parent'])
     items.parent.data.tab.savedURL = pageURL
     items.child.data.tab.savedURL = pageURL + 'next'
     write('StorableSidebar.json', raw)
@@ -1092,7 +1099,7 @@ export function littleSnapshot(id: string, address: string, profile: object = or
               savedURL: address,
               savedTitle: 'Little ' + id,
               timeLastActiveAt: sec + 73,
-              savedMuteStatus: 'muted',
+              savedMuteStatus: 'mute',
             },
           },
         },

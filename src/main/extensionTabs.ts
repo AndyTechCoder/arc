@@ -12,7 +12,7 @@ import { moveLiveTabs } from './standalone'
 import { scanGroups, dropGroupIndex } from './extensionGroupIndex'
 import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
-import { whenMoved, type WindowContext } from './windows'
+import { whenMainCommit, whenMoved, type WindowContext } from './windows'
 
 interface Slot {
   context: WindowContext
@@ -393,7 +393,7 @@ export function registerExtensionTab(
       publishHighlights(ses, next)
     })
   })
-  guest.on('did-navigate', () => {
+  whenMainCommit(guest, () => {
     resetActionTab(ses, guest.id)
     committedZoom(guest)
     slot.detecting?.finish()

@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import type { PageFonts } from '../shared/pageFonts'
 import { addExtensionMethod, extensionHost } from './extensionHost'
@@ -120,7 +121,7 @@ export function bindExtensionFonts(ses: Session, ctx: WindowContext, profileId: 
       return active.length ? effectiveFonts(base, active, mac).settings : base
     },
   })
-  ses.extensions.on('extension-loaded', (_, ext) => {
+  whenExtensionLoads(ses, (ext) => {
     const id = ext.id
     if (declared(ext)) installed.set(id, ext)
     else installed.delete(id)
@@ -130,7 +131,7 @@ export function bindExtensionFonts(ses: Session, ctx: WindowContext, profileId: 
       else refresh()
     }
   })
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     if (installed.delete(ext.id) && find(ext)) refresh()
   })
   refresh(false)

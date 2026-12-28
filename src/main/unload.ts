@@ -3,7 +3,7 @@ import { askApplicationSync } from './browserQuestions'
 import { trackBackgroundPage, resumeBackgroundPage } from './backgroundCPU'
 import { deferDuringFocus } from './desktopFrame'
 import { downloadCloseCheck } from './downloads'
-import { whenDestroyed, whenMoved } from './windows'
+import { whenMainCommit, whenDestroyed, whenMoved } from './windows'
 import { app, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { localFile } from '../shared/localFile'
@@ -56,7 +56,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
   documents.set(guest, entry)
   trackBackgroundPage(guest, pageId, () => entry.edited)
   whenDestroyed(guest, () => documents.delete(guest))
-  guest.on('did-navigate', () => {
+  whenMainCommit(guest, () => {
     entry.interactive = false
     entry.edited = false
     entry.generation++

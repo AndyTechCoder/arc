@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
@@ -50,7 +51,7 @@ class Panels {
     private library: LibraryDB,
   ) {
     this.actionKey = 'panel-action-' + profile
-    ses.extensions.on('extension-unloaded', (_e, ext) => {
+    whenExtensionUnloads(ses, (ext) => {
       this.options.delete(ext.id)
       this.actions.delete(ext.id)
       for (const [ctx, entries] of this.entries)

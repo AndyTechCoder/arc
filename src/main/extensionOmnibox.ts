@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { activeExtensionTab } from './extensionButtons'
@@ -232,14 +233,14 @@ export function bindExtensionOmnibox(ses: Session, library: LibraryDB, profileId
     wake()
     return true
   }
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     for (const flow of active) {
       if (flow.start.id !== ext.id) continue
       flow.stop(false)
       send(flow.ctx, 'keywordUpdate', { op: 'end', key: flow.start.key })
     }
   })
-  ses.extensions.on('extension-loaded', (_, ext) => {
+  whenExtensionLoads(ses, (ext) => {
     const saved = defaults()[ext.id]
     if (saved && !matches(ext, saved)) forget(ext.id)
   })

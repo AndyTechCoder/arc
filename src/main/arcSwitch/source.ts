@@ -28,7 +28,7 @@ import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
 import { localProfiles, orderedProfiles, profileInfo, readProfile } from './profiles'
-import { readLayout, readShortcuts, arcMillis, itemKey } from './layout'
+import { readLayout, readShortcuts, arcMillis, itemKey, excludedWindows } from './layout'
 import { includeDefaultSearch } from './engines'
 import { profileTables } from './chromium'
 import { readDownloadHints } from './downloadHints'
@@ -42,7 +42,7 @@ import { readTabVisits } from './tabVisits'
 import { readingLists } from './readingList'
 import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
-import { itemIcons, assignItemIcons } from './itemIcons'
+import { itemIcons } from './itemIcons'
 import { currentSidebar, exportedLinks, sidebarVersions } from './sidebarVersions'
 
 export interface Location {
@@ -87,6 +87,7 @@ function sidebarInput(
   windows: Dict,
 ) {
   const { backupSidebar: backup, preferredSidebar: requested } = where
+  const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   const versions = backup ? [] : sidebarVersions(files)
   if (requested && !versions.some((v) => v.name === requested))
     throw new SwitchError(
@@ -97,7 +98,11 @@ function sidebarInput(
   function parse(raw: ReturnType<typeof dict>) {
     const container = fullSidebar(dict(raw.sidebar ?? raw))
     if (!container.spaces) return
-    const plan = readSidebar(raw, true, (directory) => profileNames.get(directory))
+    const plan = readSidebar(raw, {
+      spaceForFavorites: (directory) => profileNames.get(directory),
+      readIcon: sidebarIcon,
+      excludeWindow: excludedWindows(windows),
+    })
     for (const row of records(container.items)) {
       const child = dict(row.data)
       const source = dict(unwrap(child.tab ?? child.splitView))
@@ -129,7 +134,7 @@ function sidebarInput(
         // Pair only current records. Backups and exports can reuse an
         // identifier that now refers to a different Profile or page.
         little = files.optional('Little Arc pages', () =>
-          readLittlePages(dict(raw.sidebar ?? raw), windows),
+          readLittlePages(dict(raw.sidebar ?? raw), windows, sidebarIcon),
         )
       }
     }
@@ -209,10 +214,14 @@ function sidebarInput(
   }
 }
 
-function pagesOf(items: ImportItem[], dest: Set<string>) {
-  for (const it of items) {
-    if (it.type === 'tab') for (const page of it.pages) dest.add(page.url)
-    else pagesOf(it.children, dest)
+function pagesOf(items: ImportItem[], dest: Set<string>, icons?: Set<string>) {
+  for (const item of items) {
+    if (item.type === 'group') pagesOf(item.children, dest, icons)
+    else
+      for (const page of item.pages) {
+        dest.add(page.url)
+        if (page.favicon) icons?.add(page.url)
+      }
   }
 }
 
@@ -329,7 +338,6 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     ? undefined
     : files.optional('GitHub Live Folders', () => livePulls(files, groups))
   const archived = indexArchivedDocuments(archive, order)
-  const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
   let step = 0
   const articles = readingLists(files)
   const found = [...groups].map(([directory, spaces]) => {
@@ -397,14 +405,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (!files.optional(directory, () => files.knownProfile(directory)) && plan.source !== 'Markdown')
       files.problem(directory + ' · The sidebar is available, but its User Data folder is missing.')
     const documents = documentLinks(files, spaces, id, directory, archived)
-    const cachedIcons = assignItemIcons(spaces, sidebarIcon)
+    const cachedIcons = new Set<string>()
     const bookmarks = profileBookmarks(files, directory)
     const readingList = articles(directory)
     const urls = new Set<string>()
-    pagesOf(spaces[0].favorites, urls)
+    pagesOf(spaces[0].favorites, urls, cachedIcons)
     for (const space of spaces) {
-      pagesOf(space.pinned, urls)
-      pagesOf(space.today, urls)
+      pagesOf(space.pinned, urls, cachedIcons)
+      pagesOf(space.today, urls, cachedIcons)
     }
     const history = files.optional(directory + ' · History', () => {
       const path = files.path(['User Data', directory, 'History'])
@@ -467,7 +475,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const switches = boundSwitches(ranking?.switches, spaces)
     const littlePages = panels.map((page) => ({
       ...page,
-      favicon: sidebarIcon(page.item) ?? tables.icons.get(page.url),
+      favicon: page.favicon ?? tables.icons.get(page.url),
     }))
     const littleIcons = littlePages.filter((p) => p.favicon).length
     const littleNavigation = littlePages.filter((p) => navigation?.has(p.item)).length

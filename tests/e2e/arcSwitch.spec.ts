@@ -88,6 +88,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const container = source.sidebar.containers[1]
   container.spaces[3].customInfo = { iconType: { symbol: { _0: 'book.closed.fill' } } }
   container.items.folder.customInfo = { iconType: { symbol: 'briefcase.fill' } }
+  Object.assign(container.items.parent.data.tab, {
+    savedMuteStatus: { mute: {} },
+    savedFaviconPNGData: historyIcon.split(',')[1],
+  })
   await writeFile(sidebar, JSON.stringify(source))
   const original = await readFile(sidebar)
   await folderPicker(d, root)
@@ -122,6 +126,7 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const parent = data.items[data.spaces[0].today[1]]
   expect(parent).toMatchObject({
     kind: 'tab',
+    pages: [{ muted: true, favicon: historyIcon }],
     sleeping: true,
     lastActive: Date.UTC(2025, 1, 1, 12, 0, 17, 500),
   })
@@ -202,6 +207,9 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await checkIcon()
   await d.snap(info.outputPath('switch-result.png'))
   await d.restart()
+  expect((await d.snapshot()).items[parent.id]).toMatchObject({
+    pages: [{ muted: true, favicon: historyIcon }],
+  })
   await checkIcon()
   expect((await d.snapshot()).spaces.map((s) => s.id)).toEqual(data.spaces.map((s) => s.id))
   expect(await search(data.profiles[0].id)).toMatchObject([

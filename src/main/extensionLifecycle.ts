@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import {
   loadEvents,
@@ -72,7 +73,7 @@ export function bindExtensionLifecycle(ses: Session, ctx: WindowContext, profile
     delete versions[id]
     if (exists()) remember()
   }
-  ses.extensions.on('extension-unloaded', (_event, ext) => active.delete(ext.id))
+  whenExtensionUnloads(ses, (ext) => active.delete(ext.id))
 
   async function notify(ext: Extension, events: LoadEvents, token: object) {
     const { id, path, version } = ext

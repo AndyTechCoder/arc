@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import { Notification, nativeImage, type Extension, type Session } from 'electron'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
 import { noticeContent, noticeId, noticeImage } from './extensionNotice'
@@ -62,7 +63,7 @@ export function bindExtensionNotifications(ses: Session, library: LibraryDB, pro
       if (muted.has(id)) allow(id, true)
     },
   })
-  ses.extensions.on('extension-unloaded', (_event, ext) => dismiss(ext.id))
+  whenExtensionUnloads(ses, (ext) => dismiss(ext.id))
 
   function display(ext: Extension, id: string, raw: unknown, update = false) {
     const owner = ext.id

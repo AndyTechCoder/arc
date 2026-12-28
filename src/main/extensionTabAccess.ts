@@ -1,3 +1,5 @@
+import { whenExtensionUnloads } from './extensionEvents'
+import { whenMainCommit } from './windows'
 import type { Extension, Session, WebContents } from 'electron'
 import { extensionAccess } from '../shared/extensionActions'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
@@ -9,7 +11,7 @@ const strings = (list: unknown): string[] =>
   Array.isArray(list) ? list.filter((value) => typeof value === 'string') : []
 
 function revokeOnNavigation(guest: WebContents, entries: Map<string, string>) {
-  guest.on('did-navigate', () => {
+  whenMainCommit(guest, () => {
     // A source viewer has no site grant, even when it requested the
     // same page that was active when the extension was invoked.
     const current = URL.parse(guest.getURL())?.origin
@@ -80,7 +82,7 @@ export function bindTabAccess(ses: Session) {
   const { store, router } = host
   const owner = (tab: Tab) => (typeof tab.id === 'number' ? store.getTabById(tab.id) : undefined)
   const visible = (ext: Extension, tab: Tab) => forExtension(ext, tab, owner(tab))
-  ses.extensions.on('extension-unloaded', (_event, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     for (const guest of store.tabs) clicked.get(guest)?.delete(ext.id)
   })
   // Host snapshots are shared between extensions. Filter copies at the

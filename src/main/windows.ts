@@ -38,10 +38,6 @@ export const windows = new Map<number, WindowContext>()
 // A native page has no DOM embedder. Only the trusted main process can
 // register an owner. Auxiliary windows never count as browser pages.
 const owners = new WeakMap<WebContents, WindowContext>()
-// Long-lived features register cleanup for the whole page, across
-// navigations and window moves. Keep one destruction listener per page.
-// Short-lived dialogs and pending requests still remove their own
-// listeners when they finish.
 type NavigationObserver = (event: Electron.WebContentsDidStartNavigationEventParams) => void
 const navigationObservers = new WeakMap<WebContents, Set<NavigationObserver>>()
 // Permanent observers and short-lived work such as toolbar color samples
@@ -62,6 +58,28 @@ export function whenMainNavigation(guest: WebContents, callback: NavigationObser
   }
 }
 
+// Page-lifetime observers share one listener for main document commits.
+// A callback registered during a navigation starts at the next commit.
+// Temporary requests such as Save Page own their cancellation listeners.
+type CommitObserver = (url: string) => void
+const commits = new WeakMap<WebContents, CommitObserver[]>()
+export function whenMainCommit(guest: WebContents, callback: CommitObserver) {
+  const prior = commits.get(guest)
+  if (prior) {
+    prior.push(callback)
+    return
+  }
+  const callbacks = [callback]
+  commits.set(guest, callbacks)
+  guest.on('did-navigate', (_, url) => {
+    callbacks.forEach((watch) => watch(url))
+  })
+}
+
+// Long-lived features register cleanup for the whole page, across
+// navigations and window moves. Keep one destruction listener per page.
+// Short-lived dialogs and pending requests still remove their own
+// listeners when they finish.
 const cleanup = new WeakMap<WebContents, (() => void)[]>()
 export function whenDestroyed(guest: WebContents, finish: () => void) {
   const prior = cleanup.get(guest)

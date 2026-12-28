@@ -4,7 +4,7 @@ import { permitsPrompt } from '../shared/sitePrompt'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 import { askPrompt, cancelSheet } from './sheets'
-import { hostOfGuest, type WindowContext } from './windows'
+import { whenMainCommit, hostOfGuest, type WindowContext } from './windows'
 
 // Hold only the decision for the incoming top-level response. A redirect,
 // failed navigation or subframe must not change the active document's policy.
@@ -19,7 +19,7 @@ export function watchPrompts(
   owner: () => WindowContext | undefined,
 ) {
   let page = { allowed: false, shown: false, silence: false }
-  guest.on('did-navigate', (_, url) => {
+  whenMainCommit(guest, (url) => {
     const policy = incoming.get(guest)
     incoming.delete(guest)
     page = {

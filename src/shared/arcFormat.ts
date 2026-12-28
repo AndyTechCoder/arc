@@ -22,6 +22,31 @@ export const dict = (value: unknown): Dict =>
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 export const string = (value: unknown) => (typeof value === 'string' ? value : '')
 export const unwrap = (value: unknown) => dict(value)._0 ?? value
+export type TabIconReader = (tab: Dict, ...ids: string[]) => string | undefined
+
+// SidebarTab.MuteStatus has two cases, mute and allowAudio. Older
+// exports also used a boolean or the past tense. Keep the saved page
+// fields together when reading the older pageInfoWhenSaved record.
+export function savedTab(tab: Dict) {
+  const legacy = dict(unwrap(tab.pageInfoWhenSaved))
+  const direct = tab.savedURL ?? tab.url
+  const url = direct ?? legacy.url
+  const title = tab.savedTitle ?? tab.title ?? (url === legacy.url ? legacy.title : undefined)
+  const value = unwrap(tab.savedMuteStatus)
+  const record = dict(value)
+  const state = record.rawValue ?? value
+  const muted =
+    state === true ||
+    state === 'mute' ||
+    state === 'muted' ||
+    ['mute', 'muted'].some((key) => {
+      if (!Object.hasOwn(record, key)) return false
+      const tag = record[key]
+      return tag === true || (!!tag && typeof tag === 'object' && !Array.isArray(tag))
+    })
+  return { url, title, muted }
+}
+
 // Window-specific containers are not the regular sidebar. Swift encodes
 // these tags either as strings or as enum keys with an associated value.
 const windowKinds = new Set([
@@ -217,8 +242,14 @@ export function readArcTheme(raw: unknown): Theme | undefined {
   }
 }
 
-export function splitLayout(source: Dict, children: string[]) {
-  const factors = new Map(pairs(source.itemWidthFactors))
+function splitItemId(raw: unknown) {
+  const value = unwrap(raw)
+  return string(value) || string(dict(value).rawValue)
+}
+export function splitLayout(raw: Dict, children: string[]) {
+  const source = dict(unwrap(raw))
+  const factors = new Map<string, unknown>()
+  for (const [id, width] of pairs(source.itemWidthFactors)) factors.set(splitItemId(id), unwrap(width))
   const values = children.map((id) => {
     const value = factors.get(id)
     return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
@@ -231,11 +262,11 @@ export function splitLayout(source: Dict, children: string[]) {
   // A saved zero is the minimum of an expanded split. Only absent
   // and malformed values should receive a share of the remainder.
   const filled = values.map((w) => w ?? remainder)
-  const axis = source.layoutOrientation ?? source.axis
+  const axis = unwrap(source.layoutOrientation ?? source.axis)
   return {
     vertical: axis === 'vertical' || Object.hasOwn(dict(axis), 'vertical'),
     weights: normalise(filled),
-    focused: Math.max(0, children.indexOf(string(source.focusItemID))),
+    focused: Math.max(0, children.indexOf(splitItemId(source.focusItemID))),
   }
 }
 
@@ -309,7 +340,8 @@ export function readLocalTheme(raw: unknown): Theme | undefined {
 }
 
 export function iconFor(record: Dict) {
-  const icon = dict(dict(record.customInfo).iconType)
+  const info = dict(unwrap(record.customInfo))
+  const icon = dict(unwrap(info.iconType))
   const symbol = string(unwrap(icon.symbol))
   for (const rawName of [string(unwrap(icon.icon)), symbol]) {
     if (symbolName('symbol:' + rawName)) return 'symbol:' + rawName

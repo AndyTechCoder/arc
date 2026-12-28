@@ -2,7 +2,7 @@ import type { WebContents } from 'electron'
 import type { PageLocation } from '../shared/nativePage'
 import { appKit } from './appKit'
 import { guestPreferences, launches } from './guestInfo'
-import type { WindowContext } from './windows'
+import { whenMainCommit, type WindowContext } from './windows'
 
 // Each focus rectangle belongs to a visible document. The isolated world
 // reports fractions of the viewport, never a screen rectangle or any text.
@@ -22,7 +22,7 @@ export function watchFocusHighlight(
     host = undefined
   }
   guest.on('blur', clear)
-  guest.on('did-navigate', clear)
+  whenMainCommit(guest, clear)
   guest.once('destroyed', clear)
   guest.ipc.on('arc:page-focus', (event, box?: Electron.Rectangle) => {
     if (event.senderFrame !== guest.mainFrame) return

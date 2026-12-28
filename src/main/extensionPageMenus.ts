@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { Menu, MenuItem, nativeImage, type Extension, type Session, type WebContents } from 'electron'
 import type { LibraryDB } from './storage'
 import { MenuStorage } from './extensionMenuState'
@@ -32,10 +33,10 @@ export function bindExtensionMenus(ses: Session, library: LibraryDB, profile: st
     menus.set(ext.id, entry)
     return entry
   }
-  ses.extensions.on('extension-loaded', (_event, ext) => {
+  whenExtensionLoads(ses, (ext) => {
     if (permitted(ext)) register(ext)
   })
-  ses.extensions.on('extension-unloaded', (_event, ext) => {
+  whenExtensionUnloads(ses, (ext) => {
     storage.flush()
     menus.delete(ext.id)
   })

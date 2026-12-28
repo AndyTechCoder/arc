@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { type Session, type Extension, webContents } from 'electron'
 import {
   contentDetails,
@@ -91,8 +92,8 @@ export function bindExtensionContent(ses: Session, ctx: WindowContext, profileId
     active.set(ext.id, { ...row, name: ext.name })
     refresh()
   }
-  ses.extensions.on('extension-loaded', (_, ext) => load(ext))
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionLoads(ses, load)
+  whenExtensionUnloads(ses, (ext) => {
     if (active.delete(ext.id)) refresh()
   })
   for (const ext of ses.extensions.getAllExtensions()) load(ext)

@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { askApplication } from './browserQuestions'
 import { type Extension, type Session } from 'electron'
 import { broadcast, type WindowContext } from './windows'
@@ -113,8 +114,8 @@ export function bindExtensionHistory(
     if (scope !== 'topSites') subscribe()
   }
   controls.set(ses, { allowed, change })
-  ses.extensions.on('extension-loaded', () => subscribe())
-  ses.extensions.on('extension-unloaded', (_, ext) => {
+  whenExtensionLoads(ses, () => subscribe())
+  whenExtensionUnloads(ses, (ext) => {
     invalidate(ext.id, 'history')
     invalidate(ext.id, 'topSites')
     invalidate(ext.id, 'sessions')

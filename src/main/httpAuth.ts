@@ -3,7 +3,7 @@ import { appKit } from './appKit'
 import { challengeOrigin, signInValues, type SignIn } from './httpChallenge'
 import { signInWindow } from './signInWindow'
 import { cancelChallenge, type SignInSheet } from './signInSheet'
-import { whenMainNavigation, whenMoved } from './windows'
+import { whenMainCommit, whenMainNavigation, whenMoved } from './windows'
 
 // Handle only the live WebContents that owns this top-level navigation.
 // Chromium verifies the challenge and owns its Profile's HTTP auth cache.
@@ -25,7 +25,7 @@ export function watchHttpAuth(guest: WebContents, present: SignInSheet) {
     }
   })
   guest.on('did-stop-loading', stop)
-  guest.on('did-navigate', stop)
+  whenMainCommit(guest, stop)
   whenMoved(guest, stop)
 
   guest.on('login', (event, response, authInfo, callback) => {

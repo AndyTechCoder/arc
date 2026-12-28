@@ -196,7 +196,7 @@ const split = {
 }
 
 test('complete archive splits keep pane order, focus, dates, per-pane icons and geometry as one tab', () => {
-  const plan = readArchivedTabs(JSON.stringify({ items: [right, split, left] }), later, (_, id) =>
+  const plan = readArchivedTabs(JSON.stringify({ items: [right, split, left] }), later, (_tab, _, id) =>
     id === 'first-pane' ? 'one' : 'two',
   )
   const s = plan.sources[0]

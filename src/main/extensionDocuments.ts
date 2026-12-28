@@ -1,3 +1,4 @@
+import { whenExtensionUnloads } from './extensionEvents'
 import type { Session, WebContents } from 'electron'
 import { resources } from './extensionResources'
 import { optionsId, extensionDocumentId } from '../shared/extensionOptions'
@@ -45,15 +46,15 @@ export function launchExtensionDocument(tab: WebContents, address: string) {
   if (!url) throw Error('This extension is unavailable in this Profile.')
   resources(ses)?.opened(address)
   tabs.set(tab, { id, address })
-  const unloaded = (_event: Electron.Event, ext: Electron.Extension) => {
+  const unloaded = (ext: Electron.Extension) => {
     if (ext.id !== id || tab.isDestroyed()) return
     const owner = fromGuest(tab)
     if (owner) send(owner, 'closeGuest', tab.id)
   }
-  ses.extensions.on('extension-unloaded', unloaded)
+  const unsubscribe = whenExtensionUnloads(ses, unloaded)
   whenDestroyed(tab, () => {
     tabs.delete(tab)
-    ses.extensions.off('extension-unloaded', unloaded)
+    unsubscribe()
   })
   void tab.loadURL(url.href).catch(() => {})
   return true

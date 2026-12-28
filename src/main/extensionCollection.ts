@@ -1,3 +1,4 @@
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import type { LibraryDB } from './storage'
 import { extensionHost } from './extensionHost'
@@ -81,13 +82,13 @@ export function collectionAccess(permission: Collection, label: string) {
       subscribe()
     }
     controls.set(ses, { read, change })
-    ses.extensions.on('extension-loaded', (_, ext) => {
+    whenExtensionLoads(ses, (ext) => {
       // Invalidate a replacement permanently, even if the old version
       // is later restored to its former path.
       if (grants()[ext.id] && (!declared(ext) || !read(ext))) change(ext.id, 'off')
       else subscribe()
     })
-    ses.extensions.on('extension-unloaded', (_, ext) => subscribe(ext.id))
+    whenExtensionUnloads(ses, (ext) => subscribe(ext.id))
     subscribe()
     return permitted
   }

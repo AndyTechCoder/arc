@@ -1,5 +1,5 @@
 import { committedSource, loadDocument, replayableEntries } from './sourceDocument'
-import { whenMoved } from './windows'
+import { whenMainCommit, whenMoved } from './windows'
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
@@ -66,7 +66,7 @@ export function startNavigation(
     }
     return current
   }
-  guest.on('did-navigate', () => {
+  whenMainCommit(guest, () => {
     committedSource(guest)
     record()
   })

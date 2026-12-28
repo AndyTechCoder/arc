@@ -10,7 +10,7 @@ import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
 import { updateWindowPicture } from './windowPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
 import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
-import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
+import { whenMainCommit, whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import { limitedBody } from '../shared/linkMetadata'
 import { app, nativeTheme, screen, webContents, type WebContents, type Input } from 'electron'
@@ -762,7 +762,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       popupGesture(guest, 'notification')
       send(ctx, 'notificationClicked', guest.id)
     })
-    guest.on('did-navigate', () => updateGuestSound(guest))
+    whenMainCommit(guest, () => updateGuestSound(guest))
     guest.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })

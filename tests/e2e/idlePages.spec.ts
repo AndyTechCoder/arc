@@ -95,6 +95,8 @@ test('repeated navigation and closing a page leave no accumulated document obser
   }
   expect(await records()).toEqual([first])
   expect(first.closing).toBeLessThanOrEqual(10)
+  expect(first.navigating).toBeLessThanOrEqual(10)
+  expect(first.changed).toBeLessThanOrEqual(10)
   await d.guestKey('W', [primary])
   await expect.poll(records).toEqual([])
 })

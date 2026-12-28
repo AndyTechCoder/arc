@@ -70,6 +70,10 @@ type WindowAddon = {
     width: number,
     height: number,
   ) => boolean
+  monitorEdge?: {
+    (owner: number, view: Buffer, width: number, move: (x: number, y: number) => void): boolean
+    (owner: number): boolean
+  }
   legacyScrollers: () => boolean
   scrollPhases: (
     phase: (

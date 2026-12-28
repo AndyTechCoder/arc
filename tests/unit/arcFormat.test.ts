@@ -2,12 +2,42 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sidebarCopy } from '../../src/shared/recovery'
 import { macSymbolName, spaceSymbols, symbolName, symbolTitle, textIcon } from '../../src/shared/symbols'
-import { iconFor, readArcTheme, readLocalTheme } from '../../src/shared/arcFormat'
+import { iconFor, readArcTheme, readLocalTheme, savedTab } from '../../src/shared/arcFormat'
 import { switcherHighlight } from '../../src/shared/switcher'
 import { siteThemeCSS } from '../../src/shared/siteTheme'
 import { parseImport, importPlan } from '../../src/shared/transfer'
 import { emptyTheme, themeStops, themeValues } from '../../src/shared/themes'
 import { createWorkspace, validateWorkspace } from '../../src/shared/workspace'
+
+test('saved tabs recognize Arc audio choices and keep older titles paired with their pages', () => {
+  for (const savedMuteStatus of [
+    true,
+    'mute',
+    'muted',
+    { rawValue: 'mute' },
+    { mute: {} },
+    { muted: {} },
+    { _0: { mute: {} } },
+  ])
+    assert.equal(savedTab({ savedMuteStatus }).muted, true)
+  for (const savedMuteStatus of [
+    false,
+    null,
+    'allowAudio',
+    { allowAudio: {} },
+    { muted: false },
+    'unknown',
+  ])
+    assert.equal(savedTab({ savedMuteStatus }).muted, false)
+  const pageInfoWhenSaved = { _0: { title: 'Archived title', url: 'https://saved.example/' } }
+  assert.deepEqual(savedTab({ pageInfoWhenSaved }), {
+    title: 'Archived title',
+    url: 'https://saved.example/',
+    muted: false,
+  })
+  assert.equal(savedTab({ pageInfoWhenSaved, url: 'https://another.example/' }).title, undefined)
+  assert.equal(savedTab({ pageInfoWhenSaved, savedURL: 'file:///private' }).url, 'file:///private')
+})
 
 test('Switch understands the remaining five SidebarIconType cases outside the picker', () => {
   const extras = ['rss', 'github', 'linear', 'figma', 'search']

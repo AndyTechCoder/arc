@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Mac window material when switching Spaces and windows
+      - name: Check native Mac sidebar motion and window material with extension reloads and split balancing
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test backdrop.spec.ts copy.spec.ts nativePages.spec.ts theme.spec.ts themeTexture.spec.ts -g 'Mac window material|28 pt wash|Command Bar gets real keyboard|selected dark row|floating dark sidebar' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test backdrop.spec.ts edgeMotion.spec.ts theme.spec.ts themeTexture.spec.ts paging.spec.ts extensionLifecycle.spec.ts idlePages.spec.ts splitLayout.spec.ts arcSwitch.spec.ts -g 'Mac sidebar tracks|Mac window material|wide floating sidebar|selected dark row|floating dark sidebar|disabled worker stays|repeated navigation and closing|84 pt split|three-pane divider|older window bindings|Switch from Arc during setup' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

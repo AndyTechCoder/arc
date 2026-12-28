@@ -105,6 +105,22 @@ function regularWindow(row: Dict) {
   return !!(row.focusedSpaceID || row.lastFocusedSpaceID || row.sidebarWidth || row.expandedItems)
 }
 
+// A dated sidebar can outlive the windows that created it. Unknown IDs
+// are expected there, but a known private window or conflicting records
+// can never establish ownership of a regular Space’s Today tabs.
+export function excludedWindows(source: Dict) {
+  const seen = new Set<string>()
+  const excluded = new Set<string>()
+  for (const row of dataRows(source.windows)) {
+    const ids = new Set([name(row.id), name(row.windowID)].filter(Boolean))
+    for (const id of ids) {
+      if (seen.has(id) || ids.size > 1 || !regularWindow(row)) excluded.add(id)
+      seen.add(id)
+    }
+  }
+  return (id: string) => excluded.has(itemKey(id))
+}
+
 function windowData(row: Dict) {
   const expanded = new Set<string>()
   const folded = new Set<string>()
