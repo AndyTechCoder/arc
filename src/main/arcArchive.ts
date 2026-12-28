@@ -300,7 +300,7 @@ export function readArchivedTabs(
     const page: ArchivedPage = {
       ...meta,
       ...target,
-      name: switchPageName(target, meta.name),
+      name: switchPageName(target, meta.name, address),
       ...(favicon ? { favicon } : {}),
       muted: mute === true || mute === 'muted' || Object.hasOwn(dict(mute), 'muted'),
     }

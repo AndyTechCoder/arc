@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify search focus and the Archive on Mac after weight and tracking changes
+      - name: Check the Mac Mini Player with delayed and off page playback
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test downloadPreview.spec.ts archiveActions.spec.ts command.spec.ts favicon.spec.ts -g 'preview and shade|Downloads preview navigates|image navigation crosses|native-size internal|Archive closure filters|click during the floating|oversized icons' --retries=0 --output=test-detail
+          node_modules/.bin/playwright test media.spec.ts documentPicture.spec.ts -g 'own detached audio|created off the page|paused player follows|declares playback|short looping notification|same-origin embedded call|mini player follows real audio|three media cards|an active call can show|full-screen video keeps' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

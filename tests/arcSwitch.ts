@@ -594,6 +594,34 @@ export function addBookmarkManagerPages(root: string) {
   writeFileSync(file, JSON.stringify(archive))
 }
 
+export function addBrowserPages(root: string) {
+  const sidebar = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
+  const items = raw.sidebar.containers[1].items
+  const page = (savedURL: string, title?: string) => ({
+    title: title ?? savedURL,
+    data: { tab: { savedURL, savedTitle: 'Private sample' } },
+  })
+  items.pin.childrenIds.push('site', 'query', 'version', 'credits')
+  items.site = page(
+    'chrome://settings/content/siteDetails?site=https%3A%2F%2Fjournal.test%3A8443',
+    'Journal permissions',
+  )
+  items.query = page('arc://history/grouped?q=Private+sample', 'Private sample')
+  items.version = page('chrome://version/')
+  items.credits = page('arc://credits', 'Licenses')
+  items.right = page('chrome://password-manager/passwords')
+  items.board.childrenIds.push('shelf')
+  items.shelf = page('chrome://bookmarks/?q=Private+sample')
+  writeFileSync(sidebar, JSON.stringify(raw))
+
+  const file = join(root, 'StorableArchiveItems.json')
+  const archive = JSON.parse(readFileSync(file, 'utf8'))
+  archive.items[0].sidebarItem = page('arc://settings/content/siteDetails?site=https://journal.test')
+  archive.items[1].sidebarItem = page('chrome://settings/?search=Private+sample', 'Private sample')
+  writeFileSync(file, JSON.stringify(archive))
+}
+
 export function addLocalFileLinks(root: string) {
   const sidebar = join(root, 'StorableSidebar.json')
   const raw = JSON.parse(readFileSync(sidebar, 'utf8'))
@@ -618,7 +646,7 @@ export function addLocalFileLinks(root: string) {
   items.visits = link('arc://history/')
   items.plugins = link('chrome://extensions/shortcuts')
   items.ignored = link('arc://share/#unsafe')
-  items.unsupported = link('arc://settings/content/siteDetails?site=https://example.com')
+  items.unsupported = link('arc://settings/content/siteDetails?site=https://example.com/unsafe')
   items.script = link('javascript:alert(1)')
   items.remote = local('file://remote/mounted-network.pdf')
   items.encoded = local('file:///Users/another%2Ffile.pdf')

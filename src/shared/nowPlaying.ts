@@ -8,6 +8,29 @@ export function hasTransport(duration: number, session: MediaSessionPlaybackStat
   return session !== 'none' || !Number.isFinite(duration) || duration > 5
 }
 
+type Track = Pick<HTMLMediaElement, 'readyState' | 'paused' | 'ended' | 'currentTime' | 'duration'>
+
+export function isPlayer(item: Track, session: MediaSessionPlaybackState) {
+  // A play request can precede both metadata and a rejected promise.
+  // Wait for the first metadata event before considering a loading item.
+  return (
+    item.readyState > 0 &&
+    !item.ended &&
+    (!item.paused || item.currentTime > 0) &&
+    hasTransport(item.duration, session)
+  )
+}
+
+export function selectPlayer<T extends Track>(items: T[], session: MediaSessionPlaybackState) {
+  // Media Session is declared for the whole page. A site may play an
+  // alert while its real track is paused. Only promote a short effect
+  // on the basis of that declaration if it is the only kind of player.
+  const tracks = items.filter((item) => isPlayer(item, 'none'))
+  const choices =
+    tracks.length || session === 'none' ? tracks : items.filter((item) => isPlayer(item, session))
+  return choices.find((item) => !item.paused) ?? choices[0]
+}
+
 export function playerStack(open: boolean, volumes: boolean[]) {
   const count = Math.min(maxPlayers, volumes.length)
   let offset = 0

@@ -2869,6 +2869,10 @@ In [item 17](https://github.com/crabrowser/cra/issues/2320), the area above the 
 
 The [preview check](../tests/e2e/downloadPreview.spec.ts) samples both the panel and shade on entry and return, checks composited pixels and reverses the opening animation with Escape. A 720 × 480 image previously started with a displayed width-to-height ratio near 0.90. The Downloads animation now keeps 1.50 on both legs. After navigating to a 320 × 480 portrait, the test checks that it shrinks to 16 × 24 pt at its own row, with focus restored there.
 
+On Intel macOS 15 the return at 94.67 ms repeated blue pixels in short dashes across the area above the picture. The moving panel now keeps the photograph’s own blurred backing throughout the animation and samples the page behind it only at rest. In a 24 × 4 pt strip above the photo at 1×, the number of repeated blue pixels fell from 12 to zero. The same test checks the strip at 2× and keeps the 27 pt blur on the settled panel.
+
+In [the Downloads recording, item 17](https://github.com/crabrowser/cra/issues/2320), the caret blinks again after the preview closes. Clicking a result while editing a search now returns to the same selection in the field. Opening a focused row with Return or navigating to another picture restores focus to the row instead.
+
 ### 0.60.0 · Next Image across older download pages
 
 Previously a picture outside the loaded rows was unreachable from the preview, even when it matched the search. A [partial index](../src/main/storage.ts) now tracks completed image paths within each Profile. The [Library](../src/ui/library/useDownloadHistory.ts) checks just the metadata to enable Next Image. It requests the next picture only on navigation. File identity and type are checked again before decoding. The destination appears immediately in the list while the intervening pages load behind the preview. The selected row keeps its screen position as pages arrive. Closing restores focus after the dialog is removed, so the list receives the focus event. Tab and Shift-Tab continue from the last preview control, even when it has just become disabled.
@@ -2898,3 +2902,40 @@ The [overnight test](../tests/e2e/archiveActions.spec.ts) advances past an age b
 A bookmark folder number can identify two different folders in two Arc Profiles. The guided switch [stages the tab](../src/main/arcSwitch/bookmarkPages.ts) at the root of the local bookmark manager. During import [the database](../src/main/bookmarks.ts) supplies the actual new folder number for the matching Profile. The current address and pinned address move together. Missing, ambiguous and unselected folders keep the manager landing page.
 
 The [two-Profile check](../tests/unit/arcSwitch.test.ts) covers a split, two pins, three archived tabs, an ID collision and a duplicate. It also checks the unchanged source files. The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches without pinning a duplicate bookmark tree, restarts the browser and selects an original manager pin. The imported “Next trip” folder opens with “Hotels” inside.
+
+### 0.60.0 · Browser pages in the sidebar and Archive
+
+[The first Archive example](https://github.com/crabrowser/cra/issues/2320) shows a saved site details page. [Switch](../src/shared/arcLocalPage.ts) recognizes the local page in both Arc and Chromium notation. A site detail destination must identify one web origin. The [desktop check](../tests/e2e/arcSwitch.spec.ts) switches, restarts and opens the original site’s settings, including a nonstandard port. No web view is created for the site.
+
+History, Bookmarks and Settings searches keep their destination and discard the private search, including generated labels. Password Manager opens its local settings page. This only copies the tab. Version, Arc URLs, Credits and Acknowledgements are supported too. The [switch tests](../tests/unit/arcSwitch.test.ts) check pins, a split and the Archive. They reject commands, extension permission links, malformed searches and site arguments with extra paths or options.
+
+### 0.60.0 · Archive type and search focus
+
+For the [1× Archive example, item 3](https://github.com/crabrowser/cra/issues/2320), the [calibration captures](../tests/e2e/libraryLabels.ts) compare 26 weights and seven letter spacings. The Mac system typeface gains a synthetic bold stroke just past 500. Use separate weights for titles and addresses. Search and Filter have different background strengths.
+
+In the same 1024 × 640 Mac fixture [before](https://github.com/AndyTechCoder/arc/actions/runs/52221344488) and [after](https://github.com/AndyTechCoder/arc/actions/runs/52223933548), summing each label’s contrast against the local background gives these approximate differences from the reference. The caret is outside the measurement. The recording’s resampling, compression and theme limit precision.
+
+| Label           | Before | After |
+| --------------- | -----: | ----: |
+| Search Archive… |   −40% | +0.8% |
+| Filter          |   +10% | −1.7% |
+| Today           |    −5% | +0.1% |
+| Rome            |   +46% | −0.9% |
+| History         |   +52% | −1.2% |
+| `arc://history` |   −31% | −2.4% |
+
+The Downloads recording shows a colored caret. The search field follows the Mac accent. Clearing text by click or Return leaves focus in the editor so the next keystroke starts the new query.
+
+### 0.61.0 · Media Session changes and idle players
+
+A site can [declare playback](https://developer.mozilla.org/en-US/docs/Web/API/MediaSession/playbackState) long after it registers Play and Pause. No media element is required. The [test page](../tests/e2e/media.spec.ts) switches into the background before it starts a session. Its card now appears on playback, sends both actions to the site and disappears when the session becomes inactive.
+
+To check the [background polling concern](https://github.com/crabrowser/cra/issues/2962) here, I measured function calls on an isolated local page in Electron under Linux. With a paused audio card behind a hidden sidebar, a 5.6 s sample in Chromium’s precise coverage profiler showed six runs of the status function. All six enumerated the document tree and searched for audio and video. The same sample recorded zero runs after switching to events. Energy use was not measured.
+
+[The removal observer](../src/preload/mediaAttachment.ts) follows the player’s ancestors through same-origin frames. The test pauses a track, moves it into a new container, checks volume and removes the frame. Active calls and screen sharing keep a 450 ms fallback because a live track can change without an event.
+
+### 0.61.0 · Audio without a visible player
+
+A site can use [new Audio()](https://developer.mozilla.org/en-US/docs/Web/API/HTMLAudioElement/Audio) to play a track without adding a player to its page. The document never receives that player’s events. [The preload](../src/preload/mediaSession.ts) passes the native element to the isolated listener during Play using [Electron’s context bridge](https://www.electronjs.org/docs/latest/api/context-bridge#parameter--error--return-type-support). The site still receives its original playback promise.
+
+[The desktop tests](../tests/e2e/media.spec.ts) play a local 60-second recording, pause it from the sidebar, loop a one-second notification and adjust the volume of the original track. A burst of 35 empty audio elements then checks that the original song stays in control. [Selection](../src/shared/nowPlaying.ts) waits for metadata and prefers a long track or live stream over a short effect. A site with an explicit Media Session can still control a short track on its own. Another test starts the recording inside a same-origin frame and closes the frame while paused. The listener tracks at most 32 off-page players with weak references. A cross-origin frame, a Web Audio graph or a player that never calls Play can still need a site-provided Media Session.

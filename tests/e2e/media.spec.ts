@@ -1544,3 +1544,139 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
     )
     .toBe(true)
 })
+
+test('a session that declares playback after registration works without a media tag', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`const session = navigator.mediaSession
+    window.actions = []
+    for (const action of ['play','pause']) {
+      session.setActionHandler(action, (event) => {
+        actions.push(event.action)
+        session.playbackState = action === 'play' ? 'playing' : 'paused'
+      })
+    }
+    true`)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(background(d)).toHaveCount(1)
+  await expect(card).toHaveCount(0)
+  expect(await read("navigator.mediaSession.playbackState = 'playing'")).toBe('playing')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('navigator.mediaSession.playbackState')).toBe('paused')
+  await card.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(() => read('actions.slice()')).toEqual(['pause', 'play'])
+  await read("navigator.mediaSession.playbackState = 'none'")
+  await expect(card).toHaveCount(0)
+})
+
+test('a paused player follows its moved container and disappears with the enclosing frame', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`new Promise(resolve => {
+    window.room = document.createElement('iframe')
+    room.src = '/music'
+    room.onload = () => resolve(true)
+    document.body.append(room)
+  })`)
+  await d.guest(`window.song = room.contentDocument.querySelector('audio')
+    song.play().then(() => true)`)
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const card = d.page.locator('.mini-player')
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read(`const section = room.contentDocument.createElement('section')
+    room.contentDocument.body.append(section)
+    section.append(song)
+    song.volume = 0.4
+    true`)
+  await card.hover()
+  await card.getByLabel('Adjust Tab Volume').click()
+  await expect(card.getByRole('slider')).toHaveValue('0.4')
+  await read('room.remove();true')
+  await expect(card).toHaveCount(0)
+})
+
+test('an audio player created off the page still has working transport and volume', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const result = await d.guest(`window.song = new Audio('/long.wav')
+    song.volume = 0.6
+    const started = song.play()
+    started.then(() => [started instanceof Promise, song.isConnected, song.duration])`)
+  expect(result).toEqual([true, false, 60])
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read(`navigator.mediaSession.playbackState = 'paused'
+    window.ding = new Audio('/ding.wav')
+    ding.loop = true
+    ding.play().then(() => true)`)
+  await expect.poll(() => read('ding.currentTime')).toBeGreaterThan(0.1)
+  const play = card.getByRole('button', { name: 'Play', exact: true })
+  await expect(play).toBeVisible()
+  await card.hover()
+  await card.getByLabel('Adjust Tab Volume').click()
+  const volume = card.getByRole('slider')
+  await expect(volume).toHaveValue('0.6')
+  await volume.press('ArrowLeft')
+  await expect.poll(() => read('[song.volume,ding.volume]')).toEqual([0.59, 1])
+  // A burst of players that never load must not evict the song.
+  await read(`navigator.mediaSession.playbackState = 'none'
+    ding.pause()
+    window.others = Array.from({length: 35}, () => {
+      const idle = new Audio()
+      idle.play().catch(() => {})
+      idle.pause()
+      return idle
+    })
+    song.volume = 0.4
+    true`)
+  await expect(volume).toHaveValue('0.4')
+  await play.click()
+  await expect.poll(() => read('song.paused')).toBe(false)
+  await read('song.removeAttribute("src"); song.load(); true')
+  await expect(card).toHaveCount(0)
+})
+
+test('a same-origin frame can play its own detached audio until the frame is removed', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`new Promise(resolve => {
+    window.room = document.createElement('iframe')
+    room.src = '/next'
+    room.onload = () => resolve(true)
+    document.body.append(room)
+  })`)
+  await d.guest(`window.song = new room.contentWindow.Audio('/long.wav')
+    song.play().then(() => true)`)
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const card = d.page.locator('.mini-player')
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  await expect(card).toBeVisible()
+  await card.getByLabel('Pause').click()
+  await expect.poll(() => read('song.paused')).toBe(true)
+  await read('room.remove();true')
+  await expect(card).toHaveCount(0)
+})

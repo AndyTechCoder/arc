@@ -17,6 +17,7 @@ import {
 } from 'node:fs'
 import { linkDestination, navigateTo } from '../../src/shared/urls'
 import { named, otherId, rule, profileDestination } from '../arcRoutes'
+import { switchLocalPage } from '../../src/shared/arcLocalPage'
 import { fileAddress } from '../../src/shared/localFile'
 import {
   attachEasels,
@@ -33,6 +34,7 @@ import {
   original,
   addLocalFileLinks,
   addBookmarkManagerPages,
+  addBrowserPages,
   addLittlePages,
   addLittleVisits,
   littleSnapshot,
@@ -1289,7 +1291,63 @@ test('unmatched archive groups can go to separate Spaces without leaking from ex
   assert.ok(without.report.skipped.some((s) => s.includes('2 archived tabs')))
 })
 
-test('local documents keep the pin and split with no file grant or source path, and only static browser pages can cross', (t) => {
+test('Switch restores recognized browser pages without copying internal searches or dispatching actions', (t) => {
+  const f = fixture(t)
+  addBrowserPages(f.root)
+  const before = f.hash()
+  const plan = f.read()
+  const { data, report } = prepareSwitch(plan, {
+    ...f.choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((profile) => profile.id),
+    archiveTargets: undefined,
+  })
+  const tabs = Object.values(data.items).filter((it) => it.kind === 'tab')
+  const pages = tabs.flatMap((it) => it.pages)
+  const site = 'arc://settings/content/siteDetails?site=https%3A%2F%2Fjournal.test%3A8443'
+  const pin = tabs.find((it) => it.name === 'Journal permissions')!
+  assert.equal(pin.pages[0].url, site)
+  assert.equal(pin.pages[0].home?.url, site)
+  assert.equal(pin.pages[0].title, 'Settings – journal.test:8443')
+  assert.equal(tabs.find((it) => it.name === 'Licenses')!.pages[0].url, 'arc://credits')
+  for (const url of ['arc://version', 'arc://history/grouped', 'arc://bookmarks'])
+    assert.ok(
+      pages.some((page) => page.url === url),
+      url,
+    )
+  assert.equal(
+    tabs.find((it) => it.pages.length === 2)?.pages[1].url,
+    'arc://password-manager/passwords',
+  )
+  const archive = data.archive.map((item) => item.tab.pages[0].url)
+  assert.ok(archive.includes('arc://settings/content/siteDetails?site=https%3A%2F%2Fjournal.test'))
+  assert.ok(archive.includes('arc://settings'))
+  assert.doesNotMatch(
+    JSON.stringify([data, plan.preview, report, plan.archive]),
+    /Private[ +]sample|chrome:\/\//,
+  )
+  assert.doesNotMatch(JSON.stringify([plan.preview, report]), /journal\.test/)
+  for (const invalid of [
+    'arc://restart',
+    'chrome://quit',
+    'arc://downloads',
+    'arc://share/',
+    'arc://version/?q=unsafe',
+    'arc://history/?q=bad%0Aquery',
+    'chrome://extensions/?id=' + 'b'.repeat(32) + '#permissions',
+    'arc://settings/content/siteDetails?site=https://test.test/extra',
+    'arc://settings/content/siteDetails?site=https://user@test.test',
+    'arc://settings/content/siteDetails?site=file:///private',
+    'arc://settings/content/siteDetails?site=https://test.test&grant=camera',
+    'arc://settings/content/siteDetails?site=javascript%3Aalert(1)',
+    'chrome://settings/content/siteDetails?site=https://test.test%2F%3Fq%3Dlookup',
+  ])
+    assert.equal(switchLocalPage(invalid), undefined, invalid)
+  validateWorkspace(data)
+  assert.deepEqual(f.hash(), before)
+})
+
+test('local documents keep the pin and split with no file grant or source path, and invalid browser destinations stay out', (t) => {
   const f = fixture(t)
   addLocalFileLinks(f.root)
   const before = f.hash()

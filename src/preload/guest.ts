@@ -20,6 +20,7 @@ import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
 import { watchVideoPicture } from './videoPicture'
 import { mediaDocuments } from '../shared/mediaDocuments'
+import { detachedAudio, mediaAttachment } from './mediaAttachment'
 import { reportCallPicture } from './documentPicture'
 import { darkCanvas, desktopScheme } from './canvasAppearance'
 import './tint'
@@ -31,8 +32,8 @@ import './translation'
 import { permitsQuote, quoteSelection } from '../shared/quotes'
 import { watchHistorySwipe } from '../shared/historySwipe'
 import { ipcRenderer } from 'electron'
-import { invokeSession, readSession, stopPresentation } from './mediaSession'
-import { hasTransport, type PlaybackAction } from '../shared/nowPlaying'
+import { invokeSession, readSession, startingAudio, stopPresentation } from './mediaSession'
+import { selectPlayer, type PlaybackAction } from '../shared/nowPlaying'
 import type { Events, MediaStatus } from '../shared/bridge'
 
 installPresentation()
@@ -357,11 +358,12 @@ window.addEventListener(
 
 function currentMedia(owners = mediaDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
+  list.push(...audio.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
-  const candidates = list.filter((item) => hasTransport(item.duration, session) && !item.ended)
-  return candidates.find((item) => !item.paused) ?? candidates.find((item) => item.currentTime > 0)
+  return selectPlayer(list, session)
 }
 
+const followMedia = mediaAttachment(scheduleMedia)
 let timer: ReturnType<typeof setTimeout> | undefined
 let scheduled = false
 let prior = ''
@@ -371,6 +373,7 @@ function mediaStatus() {
   clearTimeout(timer)
   const owners = mediaDocuments()
   const el = currentMedia(owners)
+  followMedia(el)
   const video = el?.localName === 'video' ? (el as HTMLVideoElement) : null
   const { next, previous, play, pause, call, display, callPicture } = readSession()
   reportCallPicture(!!call, !!callPicture)
@@ -406,7 +409,9 @@ function mediaStatus() {
     prior = signature
     post('media', state)
   }
-  if (state || el || explicit || sharing) timer = setTimeout(mediaStatus, call || sharing ? 450 : 1000)
+  // Playback, session changes and removals are event-driven. Live
+  // capture can still change track.enabled without an event.
+  if (call || sharing) timer = setTimeout(mediaStatus, 450)
 }
 function scheduleMedia() {
   if (scheduled) return
@@ -416,8 +421,10 @@ function scheduleMedia() {
 const mediaEvents = [
   'arc-session-change',
   'play',
+  'playing',
   'pause',
   'ended',
+  'resize',
   'emptied',
   'seeked',
   'loadedmetadata',
@@ -426,6 +433,12 @@ const mediaEvents = [
   'enterpictureinpicture',
   'leavepictureinpicture',
 ]
+const audio = detachedAudio(mediaEvents, scheduleMedia)
+document.addEventListener('arc-audio-start', () => {
+  const item = startingAudio()
+  if (item) audio.track(item, mediaDocuments())
+})
+
 // Media events do not bubble out of an embedded document. Listen once on
 // each accessible document, including nested frames that navigate later.
 const listening = new WeakSet<Document>()
