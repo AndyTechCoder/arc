@@ -465,20 +465,14 @@ static napi_value editorArrow(napi_env env, napi_callback_info info) {
 // the compositor and mouse target in the movie's content hierarchy.
 static BOOL hostsControls(NSWindow *window) {
   NSView *root = window.contentView;
-  return [NSStringFromClass(root.class) isEqualToString:@"ArcVideoHost"] &&
+  return !!(window.styleMask & NSWindowStyleMaskNonactivatingPanel) &&
       root.subviews.count == 3 &&
+      [NSStringFromClass(root.subviews.firstObject.class) isEqualToString:@"ArcVideoHost"] &&
       [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
 }
 static NSWindow *testVideoWindow(NSWindow *panel) {
-  if (!(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
-  if (panel.isVisible) return panel.parentWindow;
-  NSWindow *result = nil;
-  for (NSWindow *window in NSApp.windows) {
-    if (!window.isVisible || !hostsControls(window) || !NSEqualRects(panel.frame,window.frame)) continue;
-    if (result) return nil;
-    result = window;
-  }
-  return result;
+  if (!panel.isVisible || !(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
+  return hostsControls(panel) ? panel : panel.parentWindow;
 }
 
 // Local input only: no synthetic events are posted to another application.
@@ -531,8 +525,7 @@ static napi_value videoPinch(napi_env env, napi_callback_info info) {
       napi_get_value_double(env, args[1], &delta) != napi_ok || !isfinite(delta) || fabs(delta) > .5) return result;
   NSWindow *child = [NSApp windowWithWindowNumber:number];
   NSWindow *video = testVideoWindow(child);
-  if (!video.isVisible ||
-      ![NSStringFromClass(video.class) containsString:@"NativeWidgetMac"]) return result;
+  if (!video.isVisible || !hostsControls(video)) return result;
   // A scroll can start before macOS recognizes the pinch. Neither its
   // final delta nor the later momentum should throw the resized window.
   @try {
@@ -570,8 +563,14 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
       napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
       napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return result;
   NSWindow *child = [NSApp windowWithWindowNumber:number];
-  NSWindow *win = testVideoWindow(child);
-  if (!win.isVisible || win.parentWindow ||
+  if (!child.isVisible || !hostsControls(child)) return result;
+  NSWindow *win = nil;
+  for (NSWindow *v in NSApp.windows) {
+    if (v.isVisible || !NSEqualRects(child.frame,v.frame) || ![NSStringFromClass(v.class) containsString:@"NativeWidgetMac"]) continue;
+    if (win) return result;
+    win = v;
+  }
+  if (!win || win.parentWindow ||
       win.level != NSFloatingWindowLevel ||
       ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) return result;
   CGFloat prior = win.alphaValue;
@@ -592,7 +591,7 @@ static napi_value lateVideoFade(napi_env env, napi_callback_info info) {
 static napi_value videoFrames(napi_env env, napi_callback_info info) {
   NSMutableArray *result = [NSMutableArray array];
   for (NSWindow *win in NSApp.windows) {
-    if ((!win.isVisible && !(win.styleMask & NSWindowStyleMaskNonactivatingPanel)) ||
+    if ((!win.isVisible && ![NSStringFromClass(win.class) containsString:@"NativeWidgetMac"]) ||
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
         @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)),

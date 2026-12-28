@@ -456,6 +456,7 @@ async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure', shadow?:
     c.width=300;c.height=166
     const context=c.getContext('2d')
     context.fillStyle='#7dabc9'
+    window.tint = color => { context.fillStyle = color }
     const film=doc.createElement('video')
     window.movie=film
     film.muted=true
@@ -1281,7 +1282,9 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.hosted && w.visible)!
+      const parent = rows.find(
+        (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
+      )!
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
     }
     const [[, , right, top]] = await pair()
@@ -1354,7 +1357,9 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.hosted && w.visible)!
+      const parent = rows.find(
+        (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
+      )!
       // AppKit's origin is the lower left. Keep the opposite top right
       // corner fixed through every change in size.
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
@@ -1416,9 +1421,12 @@ if (process.platform === 'darwin') {
     const visible = await frames()
     console.log('Video window geometry', JSON.stringify(visible))
     const child = visible.find((row) => row.id === id)!
-    const parent = visible.find((row) => row.hosted && row.visible)!
-    expect(child.visible).toBe(false)
-    expect(parent.role).toBe('AXSystemDialog')
+    const parent = visible.find(
+      (w) => !w.visible && w.kind.includes('NativeWidgetMac') && w.x === child.x && w.y === child.y,
+    )!
+    expect(child.visible).toBe(true)
+    expect(child.hosted).toBe(true)
+    expect(child.role).toBe('AXSystemDialog')
     expect(child.nonactivating).toBe(true)
     expect(parent.level).toBe(3)
     expect(parent.width).toBeGreaterThanOrEqual(224)
@@ -1440,8 +1448,19 @@ if (process.platform === 'darwin') {
         '-x',
         '-o',
         '-l',
-        String(parent.id),
+        String(child.id),
         info.outputPath('pip-host.png'),
+      ])
+      await background(d).evaluate((v: Electron.WebviewTag) =>
+        v.executeJavaScript("window.tint('#db7950'); true"),
+      )
+      await controls.waitForTimeout(650)
+      execFileSync('screencapture', [
+        '-x',
+        '-o',
+        '-l',
+        String(child.id),
+        info.outputPath('pip-tinted.png'),
       ])
     }
     const toggle = controls.getByRole('button', { name: 'Pause' })
@@ -1453,7 +1472,7 @@ if (process.platform === 'darwin') {
         '-x',
         '-o',
         '-l',
-        String(parent.id),
+        String(child.id),
         info.outputPath('pip-hover.png'),
       ])
     }

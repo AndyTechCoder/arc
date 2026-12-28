@@ -406,7 +406,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Recognize the Electron panel and check native video control geometry
+      - name: Check video and controls in a single nonactivating panel
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
