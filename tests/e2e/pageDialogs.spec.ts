@@ -282,7 +282,6 @@ if (process.platform === 'darwin') {
           }, driver)
         await expect.poll(sample, { timeout: 16000, message: trigger + ' print dialog' }).toBeTruthy()
         const panel = await sample()
-        console.log('Native print', trigger, JSON.stringify(panel))
         expect(panel, trigger + ' ' + JSON.stringify(panel)).toMatchObject({
           key: true,
           onscreen: true,
