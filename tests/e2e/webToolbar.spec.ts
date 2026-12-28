@@ -150,3 +150,117 @@ test('History, Bookmarks and Extensions restore the compact menu button on cance
     await expect(menu).toBeFocused()
   }
 })
+
+test('the built-in toolbar waits for a pause in typing and Return submits immediately', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/security')
+  const web = p.locator('.web-settings')
+  const panel = web.locator('main')
+  await expect(web).toHaveAttribute('data-route', 'security')
+  await p.keyboard.press(mod + '+f')
+  const field = web.locator('input[aria-label="Search settings"]')
+  const clear = web.getByRole('button', { name: 'Clear search' })
+  await expect(field).toBeFocused()
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 3000)
+  for (const [i, term] of ['m', 'me', 'mem', 'memo', 'memory'].entries()) {
+    await field.fill(term)
+    await expect(clear).toBeVisible()
+    await p.clock.fastForward([499, 399, 299, 199, 199][i])
+    expect(await panel.textContent()).not.toContain('Search results')
+    await p.clock.fastForward(1)
+    await expect(panel).toContainText('Search results')
+    await field.clear()
+    await p.clock.fastForward(1)
+    await expect(panel).not.toContainText('Search results')
+  }
+  await field.fill('memory')
+  await p.clock.fastForward(175)
+  await field.fill('  secure   dns')
+  await p.clock.fastForward(25)
+  expect(await panel.textContent()).not.toContain('Search results')
+  await field.press('Enter')
+  await expect(panel).toContainText('Search results')
+  await expect(field).toHaveValue('  secure   dns')
+  await field.press('Escape')
+  await p.clock.fastForward(600)
+  await p.clock.resume()
+  await expect(field).toHaveValue('')
+  await expect(field).not.toBeFocused()
+  await expect(panel).not.toContainText('Search results')
+})
+
+test('marked text and candidate keys stay in the Settings field until the IME commits', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/security')
+  const web = p.locator('.web-settings')
+  await expect(web).toHaveAttribute('data-route', 'security')
+  await p.keyboard.press(mod + '+f')
+  const field = web.locator('input[aria-label="Search settings"]')
+  await expect(field).toBeFocused()
+  const cdp = await p.context().newCDPSession(p)
+  try {
+    await cdp.send('Input.imeSetComposition', { text: 'あい', selectionStart: 2, selectionEnd: 2 })
+    await expect(field).toHaveValue('あい')
+    await p.waitForTimeout(550)
+    await expect(web).toHaveAttribute('data-route', 'security')
+    for (const key of ['Enter', 'Escape'])
+      await field.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true })
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('あい')
+    await cdp.send('Input.insertText', { text: 'memory' })
+    await expect(field).toHaveValue('memory')
+    await expect(web.locator('main')).toContainText('Search results')
+    await field.press('Escape')
+    await expect(field).toHaveValue('')
+  } finally {
+    await cdp.detach()
+  }
+})
+
+test('Back supersedes a pending Settings search and the empty compact field folds on blur', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/?search=memory')
+  const web = p.locator('.web-settings')
+  await web.evaluate((el) => {
+    el.style.width = '560px'
+  })
+  await expect(web).toHaveAttribute('data-compact', 'true')
+  await web.getByRole('button', { name: 'Performance' }).click()
+  await expect(web).toHaveAttribute('data-route', 'performance')
+  const field = web.locator('input[aria-label="Search settings"]')
+  await p.keyboard.press(mod + '+f')
+  await expect(field).toBeFocused()
+  await field.fill('m')
+  await web.getByRole('button', { name: 'Clear search' }).click()
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('')
+  await field.blur()
+  await expect(field).toBeHidden()
+  await expect(web.getByRole('button', { name: 'Main menu' })).toBeVisible()
+  await p.keyboard.press(mod + '+f')
+  await expect(field).toBeFocused()
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 3000)
+  await field.fill('dns')
+  const nav = (name: string) => p.getByRole('button', { name, exact: true }).first()
+  await nav('Back').press('Enter')
+  await expect(field).toHaveValue('memory')
+  await p.clock.fastForward(800)
+  await p.clock.resume()
+  await expect(field).toHaveValue('memory')
+  await nav('Forward').click()
+  await expect(web).toHaveAttribute('data-route', 'performance')
+  await expect(field).toHaveValue('')
+})
