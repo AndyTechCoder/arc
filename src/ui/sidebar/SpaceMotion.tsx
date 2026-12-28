@@ -1,4 +1,5 @@
 import { Component, type RefObject } from 'react'
+import { settledProgress } from '../../shared/paging'
 import type { Space } from '../../shared/types'
 
 interface Props {
@@ -6,7 +7,23 @@ interface Props {
   space: Space
   index: number
   motion: boolean
+  lifting: boolean
 }
+
+// During a tab lift the rail starts at rest. In Arc's recorded hold
+// the incoming heading had 121, 58, 14 and 6 px left after ~55, 90,
+// 150 and 180 ms on a 244 px rail. Use the same response as a swipe
+// with zero release velocity and sample both lists on one timeline.
+const holdSlide = {
+  duration: 290,
+  easing:
+    'linear(' +
+    Array.from({ length: 36 }, (_, i) => +settledProgress(0, 1, 0, (290 * i) / 35).toFixed(6)).join(
+      ',',
+    ) +
+    ')',
+}
+const clickSlide = { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' }
 
 const rows = '.space-page.outgoing > .space-list'
 const favorites = ':scope > .favorites'
@@ -122,10 +139,11 @@ export class SpaceMotion extends Component<Props, {}, Slide | null> {
     const { delta, changeProfile, before } = slide
     before?.present()
     const motion: Animation[] = []
+    const timing = this.props.lifting || previous.lifting ? holdSlide : clickSlide
     function move(node: HTMLElement, start: number, end: number, id: string) {
       const animation = node.animate(
         [start, end].map((x) => ({ transform: 'translateX(' + x + 'px)' })),
-        { duration: 285, easing: 'cubic-bezier(.15,.78,.29,1)' },
+        timing,
       )
       animation.id = id
       motion.push(animation)

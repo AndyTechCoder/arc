@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native Mac sidebar motion and window material with extension reloads and split balancing
+      - name: Check live toolbar colors and key hints during Mac sidebar and split motion
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          node_modules/.bin/playwright test backdrop.spec.ts edgeMotion.spec.ts theme.spec.ts themeTexture.spec.ts paging.spec.ts extensionLifecycle.spec.ts idlePages.spec.ts splitLayout.spec.ts arcSwitch.spec.ts -g 'Mac sidebar tracks|Mac window material|wide floating sidebar|selected dark row|floating dark sidebar|disabled worker stays|repeated navigation and closing|84 pt split|three-pane divider|older window bindings|Switch from Arc during setup' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test toolbarColor.spec.ts tooltip.spec.ts edgeDrag.spec.ts edgeMotion.spec.ts backdrop.spec.ts boostPanel.spec.ts boostTint.spec.ts splitLayout.spec.ts -g 'tooltip.spec.ts|toolbarColor.spec.ts|edgeDrag.spec.ts|Mac sidebar tracks|Mac window material|the floating Boost|Boost Size cycles|84 pt split|three-pane divider' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
@@ -447,7 +447,9 @@ jobs:
         # A stalled runner can spend the entire job on repeated Electron
         # launch timeouts. End that shard with a failing report while there
         # is still time to upload diagnostics. Other shards keep running.
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --max-failures=8
+        # The suite reads the window's actual pixels. Keep the virtual
+        # display awake only for this process, without changing settings.
+        run: /usr/bin/caffeinate -d npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --max-failures=8
         env:
           ARC_TEST_DOWNLOAD_MODEL: '1'
       - name: Save browser test screenshots

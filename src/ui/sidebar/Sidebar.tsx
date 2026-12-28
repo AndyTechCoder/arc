@@ -1221,13 +1221,14 @@ function SpaceList({ journey, extensions }: { journey?: PageJourney; extensions?
     >
       <SpaceMotion
         deck={scroll}
+        lifting={!!s.drag}
         space={space}
         index={index}
         motion={
           s.data.settings.animations &&
           !drafting &&
           !journey &&
-          !s.drag &&
+          !s.drag?.external &&
           (!s.layout.sidebarHidden || s.edge)
         }
       />
