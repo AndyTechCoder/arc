@@ -26,9 +26,16 @@ test('Little Arc keeps a size but centers each new window on the display of the 
 
 test('the Little Arc starting rectangle follows the link without going outside the live surface', () => {
   const frame = { x: 390, y: 70, width: 880, height: 620 }
-  assert.deepEqual(littleOrigin(frame, { x: 545, y: 433 }), { x: 155, y: 363, scale: 0.1 })
-  assert.deepEqual(littleOrigin(frame, { x: 10, y: 900 }), { x: 44, y: 589, scale: 0.1 })
-  assert.deepEqual(littleOrigin(frame, { x: 1870, y: 5 }), { x: 836, y: 31, scale: 0.1 })
+  assert.deepEqual(littleOrigin(frame, { x: 545, y: 433 }), { x: 155, y: 363, scale: 0.2 })
+  assert.deepEqual(littleOrigin(frame, { x: 10, y: 900 }), { x: 88, y: 558, scale: 0.2 })
+  assert.deepEqual(littleOrigin(frame, { x: 1870, y: 5 }), { x: 792, y: 62, scale: 0.2 })
+  // A large saved window gets the same relative motion as the search card.
+  for (const width of [490, 790, 1185, 1688]) {
+    const start = littleOrigin({ ...frame, width }, { x: 0, y: 0 })
+    assert.equal(start.x, width * 0.1)
+    assert.equal(start.scale, 0.2)
+  }
+  assert.equal(littleOrigin(frame, { x: 830, y: 380 }).x, 440)
 })
 
 test('an empty card is 20 pt from the usable top-right corner and opens down and left', () => {

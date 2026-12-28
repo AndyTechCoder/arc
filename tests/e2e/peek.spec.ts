@@ -600,6 +600,74 @@ test('a pinned site can choose the destination of Peek from a link handler or a 
   await expect(card).toHaveCount(0)
 })
 
+test('turning off automatic Peek still keeps external links out of the pinned page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  await expect.poll(async () => (await d.snapshot()).spaces[0].pinned.length).toBe(3)
+  const before = (await d.snapshot()).spaces[0]
+  const opened = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'settings' }))
+  const settings = await opened
+  await settings.getByRole('tab', { name: 'Links' }).click()
+  const automatic = settings.getByRole('switch', { name: /when clicking on links to other sites/ })
+  await expect(automatic).toBeChecked()
+  await automatic.click()
+  await expect.poll(async () => (await d.snapshot()).settings.peek).toBe(false)
+  await settings.close()
+  await d.page.bringToFront()
+  const other = d.url.replace('127.0.0.1', 'localhost')
+  await d.guest(`
+    const away = ${JSON.stringify(other)}
+    document.body.innerHTML='<a id="direct" rel="noreferrer">Leave</a><a id="retarget">Change</a><a id="cancel">Cancel</a><a id="self" href="/next">Local</a>'
+    for(const a of document.querySelectorAll('a:not(#self)')) a.href=away+'postcard'
+    document.body.append(document.createElement('textarea'))
+    document.querySelector('textarea').value='Keep this draft.'
+    window.calls=0
+    document.getElementById('retarget').onclick=e=>{e.preventDefault(); window.calls++; location.assign(away+'elsewhere')}
+    document.getElementById('cancel').onclick=e=>{e.preventDefault();window.calls++}
+    true`)
+  const card = d.page.locator('.page-frame.visible.peek')
+  await d.guestClick('#cancel')
+  await expect.poll(() => d.guest('window.calls')).toBe(1)
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.today)
+  for (const [id, title] of [
+    ['direct', 'A postcard from Rome'],
+    ['retarget', 'Around Rome'],
+  ]) {
+    await d.guestClick('#' + id)
+    await d.ready(title)
+    await expect(card).toHaveCount(0)
+    const space = (await d.snapshot()).spaces[0]
+    expect(space.today).toHaveLength(before.today.length + 1)
+    expect(space.today).toContain(space.activeId)
+    if (process.env.ARC_NATIVE_PAGES !== '0')
+      expect(await d.guest('[document.referrer,window.opener === null]')).toEqual([
+        id === 'direct' ? '' : d.url,
+        true,
+      ])
+    await d.guestKey('W', [primary])
+    await d.ready('Hotel de Russie')
+    expect((await d.snapshot()).spaces[0].activeId).toBe(before.activeId)
+    expect(await d.guest("document.querySelector('textarea').value")).toBe('Keep this draft.')
+  }
+  expect(await d.guest('window.calls')).toBe(2)
+  await d.guestClick('#self', ['shift'])
+  await expect(card).toBeVisible()
+  await d.ready('Italian Gardens')
+  await d.guestKey('Escape')
+  await expect(card).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#self')
+  await d.ready('Italian Gardens')
+  const current = (await d.snapshot()).spaces[0]
+  expect(current.activeId).toBe(before.activeId)
+  expect(current.today).toEqual(before.today)
+})
+
 test('a pinned document posts its form intact and a later navigation stays in the tab', async ({
   desktop: d,
 }) => {

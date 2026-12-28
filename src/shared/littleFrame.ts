@@ -54,7 +54,9 @@ export function expandedLittleFrame(area: Rectangle, card: Rectangle, size?: Siz
 // An opening transform never changes the page viewport. Keep its starting
 // rectangle inside the surface even for a pointer at a display edge.
 export function littleOrigin(frame: Rectangle, cursor: Point) {
-  const scale = Math.min(0.18, 88 / frame.width)
+  // The recorded entrance is proportional to the whole window, including
+  // the toolbar. Keep the same motion for large saved sizes and the card.
+  const scale = 0.2
   const offset = (delta: number, length: number) =>
     Math.min(length * (1 - scale / 2), Math.max((length * scale) / 2, delta))
   return {

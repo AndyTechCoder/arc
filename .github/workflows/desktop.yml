@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Exercise Little Arc native growth under each motion preference
+      - name: Verify Little Arc spring frames and manual Peek on the live Mac browser
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleSearch.spec.ts little.spec.ts littleEntrance.spec.ts -g 'Little Arc opens with the page' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleSearch.spec.ts little.spec.ts littleEntrance.spec.ts peek.spec.ts childTabs.spec.ts -g 'empty Little Arc|Little Arc strip|a long Space list|Little Arc opens with the page|turning off automatic Peek|a pinned site can choose|a Favorite keeps|a pinned document posts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
