@@ -78,8 +78,19 @@ export function useEdge(enabled: boolean) {
           d.edge = action === 'show'
         })
     }
+    // Revealing or dismissing the rail changes which renderer sits
+    // under the last in-window position. A hover synthesized there must
+    // not re-arm a throw while AppKit still has the pointer outside.
+    let outside = false
+    const inside = (point: EdgePoint) => {
+      if (!outside) visit(point)
+    }
     const move = (e: PointerEvent) => {
-      if (!e.buttons) visit({ x: e.clientX, y: e.clientY })
+      if (!e.buttons) inside({ x: e.clientX, y: e.clientY })
+    }
+    const down = () => {
+      outside = false
+      clear()
     }
     const leave = (e: PointerEvent) => {
       if (e.relatedTarget instanceof Element && e.relatedTarget.closest('webview')) move(e)
@@ -87,10 +98,13 @@ export function useEdge(enabled: boolean) {
     window.addEventListener('pointerout', leave, true)
     window.addEventListener('pointerover', move, true)
     window.addEventListener('pointermove', move, true)
-    window.addEventListener('pointerdown', clear, true)
+    window.addEventListener('pointerdown', down, true)
     window.addEventListener('blur', clear)
-    observe = visit
-    const off = window.arc.on('edgePoint', visit)
+    observe = inside
+    const off = window.arc.on('edgePoint', (point) => {
+      outside = point.x < 0
+      visit(point)
+    })
     void request('trackEdge', true).then((point) => {
       // Arm from inside even when the first movement jumps over the strip.
       if (
@@ -116,7 +130,7 @@ export function useEdge(enabled: boolean) {
       window.removeEventListener('pointerout', leave, true)
       window.removeEventListener('pointerover', move, true)
       window.removeEventListener('pointermove', move, true)
-      window.removeEventListener('pointerdown', clear, true)
+      window.removeEventListener('pointerdown', down, true)
       window.removeEventListener('blur', clear)
       off()
       void request('trackEdge', false)

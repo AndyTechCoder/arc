@@ -346,7 +346,8 @@ class FloatingVideo {
     }
     screen.off('display-removed', this.adjust)
     screen.off('display-metrics-changed', this.adjust)
-    if (this.attached) videoWindow?.(3, this.id)
+    // The video entry starts before the controls finish loading.
+    if (this.id) videoWindow?.(3, this.id)
     this.attached = false
     if (this.overlay && !this.overlay.isDestroyed()) this.overlay.destroy()
   }

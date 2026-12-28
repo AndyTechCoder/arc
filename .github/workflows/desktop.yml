@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Reproduce stationary sidebar events and delayed video opacity on a native Mac
+      - name: Repeat Mac pointer video and private menu regressions on a fresh desktop
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pageMenu.spec.ts edgeMotion.spec.ts -g 'Mac sidebar tracks|real guest link menus|the AppKit video controls start at the imported width|AppKit video controls travel' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts pageMenu.spec.ts edgeMotion.spec.ts -g 'Mac sidebar tracks|real guest link menus|the AppKit video controls start at the imported width|AppKit video controls travel|AppKit video controls skip travel' --repeat-each=3 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
