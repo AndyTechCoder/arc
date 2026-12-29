@@ -24,6 +24,7 @@ test('a Finder movie plays at a selected speed and hides its controls while idle
   // the test movie, then send normal pointer input in guest coordinates.
   type Element = {
     nodeId: number
+    backendNodeId: number
     attributes?: string[]
     shadowRoots?: Element[]
     children?: Element[]
@@ -88,6 +89,18 @@ test('a Finder movie plays at a selected speed and hides its controls while idle
           )
           const at = await box()
           if (start.x !== at.x || start.y !== at.y) return false
+          // On a busy compositor the panel may be stationary while its
+          // old layer still receives the hit. Require the actual row or
+          // one of its children before sending a single user click.
+          const { backendNodeId } = await api.sendCommand('DOM.getNodeForLocation', {
+            ...at,
+            includeUserAgentShadowDOM: true,
+          })
+          const containsHit = (node: Element): boolean =>
+            node.backendNodeId === backendNodeId ||
+            !!node.children?.some(containsHit) ||
+            !!node.shadowRoots?.some(containsHit)
+          if (!containsHit(target)) return false
           wc.focus()
           wc.sendInputEvent({ type: 'mouseMove', ...at })
           wc.sendInputEvent({ type: 'mouseDown', ...at, button: 'left', clickCount: 1 })
