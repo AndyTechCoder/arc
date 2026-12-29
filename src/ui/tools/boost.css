@@ -821,3 +821,8 @@ body:not(.boost-material) .boost-utility .boost-flyout {
   margin-left: var(--tip-offset, 0px);
   padding: 28px 19px 24px;
 }
+
+.mac .advanced-colors label {
+  text-indent: 0.5px;
+  -webkit-text-stroke-width: 0.075px;
+}

@@ -156,6 +156,8 @@ for (const mode of [0, 1, 2])
           await expect(second.getByRole('dialog', { name: 'Command Bar' })).toHaveCount(0)
           await second.mouse.move(260, 360)
           if (toggle) {
+            await handle.evaluate((win) => win.maximize())
+            await expect.poll(() => handle.evaluate((win) => win.isMaximized())).toBe(true)
             const chrome = second.locator('.app')
             await second.keyboard.press(mod + '+s')
             await expect(chrome).toHaveClass(/sidebar-hidden/)

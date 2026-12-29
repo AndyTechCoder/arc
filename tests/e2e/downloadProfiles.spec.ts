@@ -1,6 +1,6 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { readFile, writeFile, symlink, lstat, rename } from 'node:fs/promises'
+import { readFile, writeFile, symlink, lstat, rename, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { test, expect } from './browser'
@@ -166,4 +166,45 @@ test('overlapping HTTP archive downloads keep both first transfers and their Pro
     server.closeAllConnections()
     await new Promise<void>((resolve) => server.close(() => resolve()))
   }
+})
+
+test('two Profiles can save the same long name without losing the extension or either file', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const { profiles } = await d.snapshot()
+  await d.app.evaluate(({ app }, folder) => app.setPath('downloads', folder), d.profile)
+  const name = 'Trip '.repeat(50) + '1.txt'
+  const save = async (label: string, index: number) => {
+    await d.open()
+    await d.ready('Hotel de Russie')
+    await d.guest(`(() => {
+      const file = document.querySelector('#file')
+      file.href = URL.createObjectURL(new Blob([${JSON.stringify(label)}], {type:'text/plain'}))
+      file.download = ${JSON.stringify(name)}
+    })()`)
+    await d.guestClick('#file')
+    const row = () =>
+      d.page.evaluate(
+        async (id) =>
+          (await window.arc.request('bootstrap', undefined)).downloads.find(
+            (item) => item.profileId === id,
+          ),
+        profiles[index].id,
+      )
+    await expect.poll(async () => (await row())?.state).toBe('completed')
+    return (await row())!
+  }
+  const first = await save('Personal pages', 0)
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  const second = await save('Studio pages', 1)
+  expect(first.name).toBe(name)
+  expect(second.name).toMatch(/^Trip .{180,} \(1\)\.txt$/)
+  expect(await readFile(first.path, 'utf8')).toBe('Personal pages')
+  expect(await readFile(second.path, 'utf8')).toBe('Studio pages')
+  expect(first.id).not.toBe(second.id)
+  await expect
+    .poll(async () => (await readdir(d.profile)).filter((file) => file.startsWith('.arc-download-')))
+    .toEqual([])
 })

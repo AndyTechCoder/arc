@@ -396,7 +396,11 @@ function install(api: {
       ),
     })
   }
-  if (chrome.fontSettings && chrome.runtime.getManifest().permissions?.includes('fontSettings')) {
+  if (
+    chrome.fontSettings &&
+    (chrome.runtime.getManifest().permissions?.includes('fontSettings') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('fontSettings'))
+  ) {
     const fonts = api.fonts
     Object.assign(chrome.fontSettings, {
       GenericFamily: {

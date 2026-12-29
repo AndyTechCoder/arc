@@ -12,17 +12,27 @@ import {
   handleBrowserRequest,
   selectedExtensionProfile,
 } from './extensionHost'
+import type { FontOverrides } from './extensionFontValues'
 import { storeRootFor } from './extensionPaths'
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
 type Identity = Pick<Extension, 'id' | 'version' | 'path'>
+type FontChoice = { grantedAt: number; values: FontOverrides }
 type Collection = 'bookmarks' | 'readingList'
-type Grant = { version: string; path: string; permissions: string[]; edits?: Collection[] }
+type Grant = {
+  version: string
+  path: string
+  permissions: string[]
+  edits?: Collection[]
+  fonts?: FontChoice
+}
 type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
+  fonts(ext: Identity, disabled?: boolean): FontChoice | undefined
+  setFonts(ext: Identity, values: FontOverrides): void
   revoke(id: string, permission?: string): void
 }
 const controls = new WeakMap<Session, Controls>()
@@ -125,6 +135,11 @@ export function bindExtensionPermissions(
       storeRootFor(ses, path) &&
       Array.isArray(row.permissions) &&
       row.permissions.every((p) => allowed.includes(p)) &&
+      (!row.permissions.includes('fontSettings') ||
+        (row.fonts &&
+          Number.isFinite(row.fonts.grantedAt) &&
+          row.fonts.values &&
+          typeof row.fonts.values === 'object')) &&
       (row.edits === undefined ||
         (Array.isArray(row.edits) &&
           row.edits.every(
@@ -167,9 +182,26 @@ export function bindExtensionPermissions(
     else edits.delete(permission)
     publish(id, { ...row, edits: [...edits] })
   }
+  // Keep the choices in the same row as the permission. An unpacked
+  // extension cannot leave overrides behind after a reload or restart.
+  function fonts(ext: Identity, disabled = false) {
+    if (!read(ext, disabled).includes('fontSettings')) return
+    return (disabled ? stored[ext.id] : grants.get(ext.id))?.fonts
+  }
+  function setFonts(ext: Identity, values: FontOverrides) {
+    const row = grants.get(ext.id)
+    if (!row?.fonts || !fonts(ext)) throw Error('This extension requires the fontSettings permission.')
+    publish(ext.id, { ...row, fonts: { ...row.fonts, values } })
+  }
   function retaining(row: Grant, permissions: string[]) {
     const edits = row.edits?.filter((p) => permissions.includes(p))
-    return { ...row, permissions, edits }
+    const fonts = permissions.includes('fontSettings')
+      ? ((row.permissions.includes('fontSettings') ? row.fonts : undefined) ?? {
+          grantedAt: Date.now(),
+          values: {},
+        })
+      : undefined
+    return { ...row, permissions, edits, fonts }
   }
   function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
     const { id, version, path } = ext
@@ -197,7 +229,7 @@ export function bindExtensionPermissions(
       changed(id, delta)
     }
   }
-  controls.set(ses, { read, collection, edit, revoke })
+  controls.set(ses, { read, collection, edit, fonts, setFonts, revoke })
   whenExtensionLoads(ses, load)
   whenExtensionUnloads(ses, ({ id }) => {
     pending.get(id)?.()

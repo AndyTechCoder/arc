@@ -33,8 +33,8 @@ async function options(d: Desktop, profileId: string, id: string) {
   return page
 }
 
-async function install(d: Desktop, profileId: string, permission = true) {
-  const name = permission ? 'Reading size' : 'Plain text'
+async function install(d: Desktop, profileId: string, permission: boolean | 'optional' = true) {
+  const name = permission === 'optional' ? 'Adapted type' : permission ? 'Reading size' : 'Plain text'
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
   const version = (version: string) =>
@@ -44,7 +44,8 @@ async function install(d: Desktop, profileId: string, permission = true) {
         manifest_version: 3,
         name,
         version,
-        permissions: permission ? ['fontSettings'] : [],
+        permissions: permission === true ? ['fontSettings'] : [],
+        optional_permissions: permission === 'optional' ? ['fontSettings'] : [],
         options_ui: { page: 'options.html', open_in_tab: false },
         background: { service_worker: 'worker.js' },
       }),
@@ -252,4 +253,151 @@ test('clearing one font setting reveals later Profile edits and notifies the ext
     /Allow font settings/,
   )
   expect(await changes()).toHaveLength(2)
+})
+
+test('optional font access and the settings it controls end together', async ({ desktop: d }, info) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  const { page, id, change } = await install(d, profile, 'optional')
+  const fonts = { permissions: ['fontSettings'] }
+  const current = () => page.evaluate((q) => chrome.permissions.contains(q), fonts)
+  const ask = async (choice: string) => {
+    const approval = page.evaluate((q) => chrome.permissions.request(q), fonts)
+    const review = d.page.getByRole('dialog', { name: /Allow additional access/ })
+    await expect(review).toContainText('List installed fonts and change the default fonts')
+    await review.getByRole('button', { name: choice, exact: true }).click()
+    return approval
+  }
+  expect(await current()).toBe(false)
+  expect(await page.evaluate(() => typeof chrome.fontSettings?.getFontList)).toBe('function')
+  await expect(page.evaluate(() => chrome.fontSettings.getFontList())).rejects.toThrow(/fontSettings/)
+  expect(await worker(page, { set: 24 })).toMatchObject({ error: expect.stringMatching(/fontSettings/) })
+  await expect(change('grantFontSettings')).rejects.toThrow(/fontSettings/)
+  expect(await ask('Cancel')).toBe(false)
+  expect(await current()).toBe(false)
+  expect(await ask('Allow')).toBe(true)
+  expect(await current()).toBe(true)
+  expect((await worker(page, { list: true })).value).toBeGreaterThan(0)
+  await worker(page, { set: 24 })
+  expect(await page.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
+    pixelSize: 24,
+    levelOfControl: 'controlled_by_this_extension',
+  })
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  expect(await sizes(d)).toMatchObject({ regular: '24px', fixed: '13px' })
+  await d.open('arc://extensions/?id=' + id)
+  const toggle = d.page.getByRole('switch', { name: 'Allow font settings' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(d.page.getByText('1 saved setting.', { exact: false })).toBeVisible()
+  await d.snap(info.outputPath('optional-fonts.png'))
+  await toggle.click()
+  await expect.poll(current).toBe(false)
+  await expect(toggle).toHaveCount(0)
+  expect(await worker(page, {})).toMatchObject({ error: expect.stringMatching(/fontSettings/) })
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  expect(await sizes(d)).toMatchObject({ regular: '16px', fixed: '13px' })
+  expect(await ask('Allow')).toBe(true)
+  expect(await page.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
+    pixelSize: 16,
+    levelOfControl: 'controllable_by_this_extension',
+  })
+  await worker(page, { set: 22 })
+  expect(await page.evaluate((q) => chrome.permissions.remove(q), fonts)).toBe(true)
+  expect(await current()).toBe(false)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  expect(await sizes(d)).toMatchObject({ regular: '16px' })
+})
+
+test('two font extensions keep the most recent approval on top across both permission paths', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  const required = await install(d, profile)
+  await required.change('grantFontSettings')
+  await worker(required.page, { set: 20 })
+  const optional = await install(d, profile, 'optional')
+  const ask = optional.page.evaluate(() => chrome.permissions.request({ permissions: ['fontSettings'] }))
+  await d.page
+    .getByRole('dialog', { name: /Allow additional access/ })
+    .getByRole('button', { name: 'Allow', exact: true })
+    .click()
+  expect(await ask).toBe(true)
+  const current = () => optional.page.evaluate(() => chrome.fontSettings.getDefaultFontSize())
+  expect(await current()).toMatchObject({
+    pixelSize: 20,
+    levelOfControl: 'controlled_by_other_extensions',
+  })
+  await worker(optional.page, { set: 24 })
+  expect(await current()).toMatchObject({
+    pixelSize: 24,
+    levelOfControl: 'controlled_by_this_extension',
+  })
+  await worker(required.page, { set: 22 })
+  expect((await current()).pixelSize).toBe(24)
+  await required.change('revokeFontSettings')
+  await required.change('grantFontSettings')
+  await worker(required.page, { set: 21 })
+  expect(await current()).toMatchObject({
+    pixelSize: 21,
+    levelOfControl: 'controlled_by_other_extensions',
+  })
+  await required.change('revokeFontSettings')
+  expect(await current()).toMatchObject({
+    pixelSize: 24,
+    levelOfControl: 'controlled_by_this_extension',
+  })
+  await optional.change('reload')
+  const reopened = await options(d, profile, optional.id)
+  expect(
+    await reopened.evaluate(() => chrome.permissions.contains({ permissions: ['fontSettings'] })),
+  ).toBe(false)
+  expect(await worker(reopened, {})).toMatchObject({ error: expect.stringMatching(/fontSettings/) })
+})
+
+test('approving the same reader again cannot release a pending font list', async ({ desktop: d }) => {
+  test.skip(process.platform !== 'linux', 'The font list is asynchronous on Linux.')
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  const { page } = await install(d, profile, 'optional')
+  const fonts = { permissions: ['fontSettings'] }
+  const approve = async () => {
+    const approval = page.evaluate((q) => chrome.permissions.request(q), fonts)
+    await d.page
+      .getByRole('dialog', { name: /Allow additional access/ })
+      .getByRole('button', { name: 'Allow', exact: true })
+      .click()
+    expect(await approval).toBe(true)
+  }
+  await approve()
+  // Hold just this lookup. Use synthetic family names and restore the
+  // system call as soon as the request has reached the main process.
+  await d.app.evaluate(({ app }) => {
+    const child = process.getBuiltinModule('node:child_process')!
+    const original = child.execFile
+    Reflect.set(child, 'execFile', (name: string, ...args: unknown[]) => {
+      if (name !== '/usr/bin/fc-list') return Reflect.apply(original, child, [name, ...args])
+      child.execFile = original
+      const finish = args.at(-1) as (error: null, result: { stdout: string }) => void
+      Reflect.set(app, 'resumeFonts', () => finish(null, { stdout: 'Specimen Sans\n' }))
+    })
+  })
+  const pending = page.evaluate(() =>
+    chrome.fontSettings.getFontList().then(
+      () => 'released',
+      (error: Error) => error.message,
+    ),
+  )
+  await expect.poll(() => d.app.evaluate(({ app }) => Reflect.has(app, 'resumeFonts'))).toBe(true)
+  expect(await page.evaluate((q) => chrome.permissions.remove(q), fonts)).toBe(true)
+  await approve()
+  await d.app.evaluate(({ app }) => {
+    Reflect.get(app, 'resumeFonts')()
+    Reflect.deleteProperty(app, 'resumeFonts')
+  })
+  expect(await pending).toContain('font permission changed')
+  expect((await page.evaluate(() => chrome.fontSettings.getFontList())).length).toBeGreaterThan(0)
 })

@@ -10,6 +10,30 @@ export function downloadSlot(path: string, platform = process.platform) {
   return platform === 'darwin' || platform === 'win32' ? path.normalize('NFC').toLowerCase() : path
 }
 
+// The filename limit applies to a single path component. Keep the final
+// extension intact and make room for the counter before reserving a name.
+// Linux counts bytes. Finder and Windows count UTF-16 code units.
+function componentLength(text: string) {
+  return process.platform === 'linux' ? Buffer.byteLength(text) : text.length
+}
+
+function fitName(name: string, ext: string, suffix = '', limit = 255) {
+  const end = suffix + ext
+  const room = limit - componentLength(end)
+  if (componentLength(name) <= room) return name + end
+  // Never cut an extension into a different file type.
+  if (room < 1) return 'Download' + suffix
+  const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+  let remaining = room
+  let stem = ''
+  for (const { segment } of characters.segment(name)) {
+    remaining -= componentLength(segment)
+    if (remaining < 0) break
+    stem += segment
+  }
+  return (stem.replace(/[.\s]+$/g, '') || '_') + end
+}
+
 function occupied(path: string) {
   try {
     return !!lstatSync(path, { throwIfNoEntry: false })
@@ -27,7 +51,7 @@ export function freeDownloadPath(directory: string, filename: string, active: st
   const { name, ext } = parse(safe)
   const reserved = new Set(active.filter(Boolean).map((path) => downloadSlot(path)))
   for (let i = 0; ; i++) {
-    const path = join(directory, i ? name + ' (' + i + ')' + ext : safe)
+    const path = join(directory, fitName(name, ext, i ? ' (' + i + ')' : ''))
     if (!reserved.has(downloadSlot(path)) && !occupied(path) && !occupied(path + '.crdownload'))
       return path
   }
@@ -96,7 +120,9 @@ export function holdDownload(root: string, filename: string, besideDestination =
     })
   }
   const directory = mkdtempSync(join(root, besideDestination ? '.arc-download-' : 'arc-pending-'))
-  const path = join(directory, filename)
+  // Chromium may append .crdownload while writing in the private folder.
+  const { name, ext } = parse(filename)
+  const path = join(directory, fitName(name, ext, '', 255 - '.crdownload'.length))
   const { dev, ino } = lstatSync(directory, { bigint: true })
   const slot = { dev, ino, file: path, besideDestination }
   holding.set(directory, slot)

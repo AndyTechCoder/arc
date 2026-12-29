@@ -31,7 +31,11 @@ function reserve() {
     (manifest.permissions?.includes('topSites') || manifest.optional_permissions?.includes('topSites'))
   )
     Object.assign(api, { topSites: {} })
-  if (!api.fontSettings && manifest.permissions?.includes('fontSettings'))
+  if (
+    !api.fontSettings &&
+    (manifest.permissions?.includes('fontSettings') ||
+      manifest.optional_permissions?.includes('fontSettings'))
+  )
     Object.assign(api, { fontSettings: {} })
   if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
     Object.assign(api, { contentSettings: {} })

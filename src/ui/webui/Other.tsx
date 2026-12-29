@@ -81,7 +81,7 @@ function Downloads({ profile: p }: SectionProps) {
     </Group>
   )
 }
-function Languages({ profile }: SectionProps) {
+function Languages({ profile, go }: SectionProps) {
   const [bytes, size] = useState(0)
   const spellcheck = useUI((s) => profile.spellcheck ?? s.data.settings.spellcheck)
   useEffect(() => {
@@ -99,6 +99,11 @@ function Languages({ profile }: SectionProps) {
               p.spellcheck = value
             })
           }
+        />
+        <Jump
+          label="Customize spell check"
+          detail="Add, remove or import learned words"
+          action={() => go('editDictionary')}
         />
       </Group>
       <Group title="Translation">

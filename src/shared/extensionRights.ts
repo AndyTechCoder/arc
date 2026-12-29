@@ -31,6 +31,7 @@ export function optionalRights(manifest: Manifest) {
         'topSites',
         'notifications',
         'downloads',
+        'fontSettings',
         'tts',
       ].includes(item) &&
       !required.includes(item),

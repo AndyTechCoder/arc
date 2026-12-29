@@ -109,7 +109,7 @@ const topics: [string, RegExp][] = [
 // On devices without the OS model, find terms and phrases shared by
 // independent titles. Count at most once per document. No pairwise search.
 const skip = new Set(
-  'and or why how for into the your our his her are this these there that from their of with more get all its not was were about what best can you want should would need top out new one first buy sale page free near search home google wikipedia official results site read news article guide untitled online index reviews review video articles welcome forum vs website prices store amazon com www'.split(
+  'and or why how for into the your our his her are this these there that from their of with more get all its not was were about what best can you want should would need top out new one first buy sale page free near search home google wikipedia official results site read news article guide untitled online index reviews review video articles welcome forum vs website prices store amazon com www 検索 結果 検索結果 公式 サイト ホーム ページ 最新 おすすめ から です ます 搜索 结果 结果页 搜寻 搜尋 網站 网站 官网 官方 主页 首頁 首页'.split(
     ' ',
   ),
 )
@@ -137,37 +137,55 @@ function projectName({ title, host }: TopicInput) {
   return project && !generic.has(key(project[1])) && !skip.has(key(project[1])) ? project[0] : ''
 }
 
+// Spaces and punctuation alone miss words in many titles. Use Chromium's
+// local word breaker on those runs only, keeping technical names such as
+// C++, RFC-9110 and O'Reilly together elsewhere.
+const unspaced =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/u
+const wordBreaks = new Intl.Segmenter('und', { granularity: 'word' })
+function* titleWords(title: string) {
+  for (const [run] of title.matchAll(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu)) {
+    if (!unspaced.test(run)) {
+      yield { word: run.replace(/['-]+$/, ''), connected: false }
+      continue
+    }
+    let end = -1
+    for (const { segment, index, isWordLike } of wordBreaks.segment(run)) {
+      if (!isWordLike) continue
+      yield { word: segment, connected: index === end }
+      end = index + segment.length
+    }
+  }
+}
+
 function terms(row: TopicInput) {
   const title = pinNames(row).filtered
-  const words = (title.match(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu) || [])
-    .slice(0, 20)
-    .map((w) => w.replace(/['-]+$/, ''))
-  const found = new Map<string, string>()
-  let previous = ''
-  for (const word of words) {
+  const found = new Map<string, { shown: string; phrase: boolean }>()
+  function add(shown: string, phrase = false) {
+    found.set(key(shown), { shown, phrase })
+  }
+  let previous = '',
+    count = 0
+  for (const { word, connected } of titleWords(title)) {
+    if (++count > 20) break
     const normalized = key(word)
-    if (previous && /^\d{1,4}$/.test(word) && !generic.has(key(previous))) {
-      const phrase = previous + ' ' + word
-      found.set(key(phrase), phrase)
-    }
+    const pair = previous + (connected ? '' : ' ') + word
+    if (previous && /^\d{1,4}$/.test(word) && !generic.has(key(previous))) add(pair, true)
     if (
       skip.has(normalized) ||
       !/\p{L}/u.test(word) ||
-      normalized.length < 2 ||
+      !/^../u.test(normalized) ||
       normalized.length > 32
     ) {
       previous = ''
       continue
     }
-    if (previous && word.length + previous.length < 37) {
-      const phrase = previous + ' ' + word
-      found.set(key(phrase), phrase)
-    }
-    if (word.length >= 3 || /^[A-Z]{2}$/.test(word)) found.set(normalized, word)
+    if (previous && word.length + previous.length < 37) add(pair, true)
+    if (word.length >= 3 || /^[A-Z]{2}$/.test(word) || unspaced.test(word)) add(word)
     previous = word
   }
   const project = projectName(row)
-  if (project) found.set(key(project), project)
+  if (project) add(project, project.includes(' '))
   return found
 }
 
@@ -193,12 +211,21 @@ export function localTopics(rows: TopicInput[]) {
     const host = rows[i].host
     if (host) hosts.set(host, (hosts.get(host) ?? 0) + 1)
   }
+  // Keep the short site label unless it would merge distinct hosts.
+  // Never split an IP address into a heading such as “10” or “127”.
+  const sites = new Map<string, number>()
+  const shortName = (host: string) => host.split('.')[0].slice(0, 32)
+  for (const [host, count] of hosts) {
+    if (count < 2 || generalHost.test(host)) continue
+    const name = shortName(host)
+    sites.set(name, (sites.get(name) ?? 0) + 1)
+  }
   const names = rows.map((row, i) => {
     const tag = tags[i]
     let best = '',
       acrossCategories = false,
       score = 0
-    for (const [word, shown] of vocabulary[i]) {
+    for (const [word, { shown, phrase }] of vocabulary[i]) {
       const count = frequency.get(word)!
       if (
         count < 2 ||
@@ -206,7 +233,7 @@ export function localTopics(rows: TopicInput[]) {
         (count === rows.length && tag && subject.get(word))
       )
         continue
-      const rank = count + (word.includes(' ') ? 1.4 : 0)
+      const rank = count + (phrase ? 1.4 : 0)
       if (rank > score) {
         best = capitalize(shown)
         acrossCategories = !subject.get(word)
@@ -219,8 +246,12 @@ export function localTopics(rows: TopicInput[]) {
       return best + ' Shopping'
     if (tag && !(best && broad.has(tag))) return tag
     if (best) return best
-    if (!generalHost.test(row.host) && (hosts.get(row.host) ?? 0) > 1)
-      return capitalize(row.host.split('.')[0].slice(0, 32))
+    if (!generalHost.test(row.host) && (hosts.get(row.host) ?? 0) > 1) {
+      const name = shortName(row.host)
+      if (sites.get(name) !== 1 || /^\d+$/.test(name) || name.startsWith('['))
+        return row.host.slice(0, 48)
+      return capitalize(name)
+    }
     return tag ?? 'Miscellaneous'
   })
   return separateProjects(rows, names)
@@ -285,9 +316,25 @@ const generic = new Set(
     ' ',
   ),
 )
-function groupIndex(data: Workspace, space: Space) {
-  const labels = new Map<string, string>()
-  type Match = { id: ID; title: string; count: number }
+// The same heading may belong to several different groups. Keep the
+// title for suggestions, but only offer a direct target when it is unique.
+function headings(data: Workspace, space: Space) {
+  const names = new Map<string, { title: string; group?: TodayGroup }>()
+  for (const id of space.today) {
+    const group = tabById(data, id)?.todayGroup
+    if (!group) continue
+    const title = plainLabel(group.title, 48)
+    if (!title) continue
+    const normalized = key(title)
+    const previous = names.get(normalized)
+    if (!previous) names.set(normalized, { title, group })
+    else if (previous.group?.id !== group.id) previous.group = undefined
+  }
+  return names
+}
+
+function groupIndex(data: Workspace, space: Space, names = headings(data, space)) {
+  type Match = { group: TodayGroup; count: number }
   const index = new Map<string, Match | null>()
   for (const id of space.today) {
     const tab = tabById(data, id)
@@ -295,32 +342,35 @@ function groupIndex(data: Workspace, space: Space) {
     if (!group || !tab) continue
     const label = plainLabel(group.title, 48)
     if (!label || key(label) === 'miscellaneous') continue
-    labels.set(key(label), label)
     for (const word of terms(details(tab)).keys()) {
-      if (word.length < 4 || generic.has(word)) continue
+      if ((word.length < 4 && !unspaced.test(word)) || generic.has(word)) continue
       const previous = index.get(word)
-      if (previous === undefined) index.set(word, { id: group.id, title: label, count: 1 })
-      else if (previous?.id === group.id) previous.count++
+      if (previous === undefined) index.set(word, { group, count: 1 })
+      else if (previous?.group.id === group.id) previous.count++
       else index.set(word, null)
     }
   }
   function match(row: TopicInput) {
-    let choice: string | undefined,
+    let choice: TodayGroup | undefined,
       score = 0
-    for (const word of terms(row).keys()) {
-      const label = labels.get(word)
+    for (const [word, { phrase }] of terms(row)) {
+      const label = word === 'miscellaneous' ? undefined : names.get(word)?.group
       const evidence = index.get(word)
-      const name = label ?? (evidence && evidence.count >= 2 ? evidence.title : undefined)
-      if (!name) continue
-      const rank = (label ? 3 : 1) + Number(word.includes(' '))
+      const group = label ?? (evidence && evidence.count >= 2 ? evidence.group : undefined)
+      if (!group) continue
+      const rank = (label ? 3 : 1) + Number(phrase)
       if (rank > score) {
         score = rank
-        choice = name
-      } else if (rank === score && name !== choice) choice = undefined
+        choice = group
+      } else if (rank === score && group.id !== choice?.id) choice = undefined
     }
     return choice
   }
-  return { groups: [...labels.values()].sort(), match }
+  const groups = [...names.values()]
+    .map(({ title }) => title)
+    .filter((title) => key(title) !== 'miscellaneous')
+    .sort()
+  return { groups, match }
 }
 
 // Stable page order for the OS model. Keep identifiers and the permutation
@@ -332,7 +382,7 @@ export function topicRequest(data: Workspace, space: Space) {
   if (known.groups.length)
     for (const row of rows) {
       const match = known.match(row)
-      if (match) matches.set(row.id, match)
+      if (match) matches.set(row.id, match.title)
     }
   const ask = rows.length > matches.size && rows.length <= 40
   const order = Array.from(rows.keys())
@@ -372,26 +422,40 @@ export function arrangeToday(data: Workspace, space: Space, plan: Assignment[]) 
     plan.some(({ id, title }, i) => id !== loose[i] || !plainLabel(title, 48))
   )
     return false
-  const byName = new Map<string, TodayGroup>()
-  const runs = new Map<string, ID[]>()
+  const byName = headings(data, space)
+  const runs = new Map<string | symbol, ID[]>()
   const names = new Map(plan.map(({ id, title }) => [id, plainLabel(title, 48)]))
-  for (const id of space.today) {
-    const group = tabById(data, id)?.todayGroup
-    if (group && !byName.has(key(group.title))) byName.set(key(group.title), { ...group })
-  }
+  // Index before assigning anything. A newly moved tab must never become
+  // evidence for a later tab in the same pass.
+  const duplicates = [...byName.values()].some((heading) => !heading.group)
+    ? groupIndex(data, space, new Map(byName))
+    : undefined
+  let changed = false
   for (const id of space.today) {
     const tab = tabById(data, id)!
     let group = tab.todayGroup
     if (!group) {
       const title = names.get(id)!
       const normalized = key(title)
-      group = byName.get(normalized) ?? { id: uid(), title }
-      byName.set(normalized, group)
+      const heading = byName.get(normalized)
+      if (!heading) {
+        group = { id: uid(), title }
+        byName.set(normalized, { title, group })
+      } else {
+        group = heading.group ?? duplicates?.match(details(tab))
+        if (!group || key(group.title) !== normalized) {
+          // A label alone cannot pick one of two same-named groups.
+          runs.set(Symbol(), [id])
+          continue
+        }
+      }
+      changed = true
       tab.todayGroup = { ...group }
     }
     if (!runs.has(group.id)) runs.set(group.id, [])
     runs.get(group.id)!.push(id)
   }
+  if (!changed) return false
   space.today = [...runs.values()].flat()
   return true
 }

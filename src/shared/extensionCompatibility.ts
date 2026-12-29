@@ -60,6 +60,8 @@ export function permissionLabel(permission: string, optional = false) {
     return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
   if (optional && permission === 'downloads')
     return 'downloads · See addresses and filenames, manage downloads in this Profile and request new files. Imported downloads stay private.'
+  if (optional && permission === 'fontSettings')
+    return 'fontSettings · List installed fonts and change the default fonts and sizes for new tabs in this Profile'
   if (optional && permission === 'history')
     return 'history · Read addresses, page titles and visit times in this Profile, including imported visits'
   if (optional && permission === 'topSites')

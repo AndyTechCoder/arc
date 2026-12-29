@@ -49,6 +49,7 @@ export const settingsPages = {
   defaultBrowser: 'Default browser',
   onStartup: 'On startup',
   languages: 'Languages',
+  editDictionary: 'Customize spell check',
   downloads: 'Downloads',
   accessibility: 'Accessibility',
   system: 'System',

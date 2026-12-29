@@ -408,12 +408,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Validate Boost popovers at two scales and guest rendering on Intel Mac
+      - name: Check learned words and downloads with maximized window controls on Apple Silicon
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test advancedSample.spec.ts boostTint.spec.ts boostPanel.spec.ts themePanel.spec.ts windowButtons.spec.ts -g 'Advanced popover under actual AppKit|boostTint.spec.ts|themePanel.spec.ts|floating Boost editor spans|Boost title menu|windowButtons.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test advancedSample.spec.ts windowButtons.spec.ts spelling.spec.ts extensionFonts.spec.ts extensionPermissions.spec.ts downloadProfiles.spec.ts todayGroups.spec.ts easelArchive.spec.ts -g 'windowButtons.spec.ts|Advanced popover under actual AppKit|two Profiles can save|spelling.spec.ts|extensionFonts.spec.ts|a managed grant follows|unspaced|Tidy keeps a folded namesake|video opens the chosen' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
