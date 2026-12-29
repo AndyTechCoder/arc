@@ -491,6 +491,86 @@ test('a light Arc gradient keeps the second color and mixes both dots underneath
   expect(difference, JSON.stringify({ ordinary, extended })).toBeGreaterThan(5)
 })
 
+test('a three-color Space mixes extended colors in the base and overlay before clipping', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  const color = (red: number, green: number, blue: number, alpha = 1) => ({
+    red,
+    green,
+    blue,
+    alpha,
+    colorSpace: 'extendedSRGB',
+  })
+  const sample = (red: number, green: number, blue: number) =>
+    readArcTheme({
+      blendedGradient: {
+        baseColors: [color(1, 0, 0), color(red, 0, blue)],
+        overlayColors: [color(0, 0, 0, 0), color(0, green, 0)],
+        modifiers: { intensityFactor: 0.8, noiseFactor: 0 },
+        translucencyStyle: 'light',
+      },
+    })!
+  data.spaces[0].theme = sample(0, 1, 1)
+  data.spaces[1].theme = sample(-0.16, 1.08, 1.08)
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await expect(d.page.locator('.launch-light')).toHaveCount(0)
+  async function patch(name: string, width = 1024) {
+    const file = info.outputPath(name + '.png')
+    await d.snap(file)
+    return d.app.evaluate(
+      ({ nativeImage }, { file, width }) => {
+        const image = nativeImage.createFromPath(file)
+        const scale = image.getSize().width / width
+        const row = (x: number, y: number) => {
+          const pixels = image
+            .crop({
+              x: Math.round(x * scale),
+              y: Math.round(y * scale),
+              width: 3,
+              height: 3,
+            })
+            .toBitmap()
+          return [2, 1, 0].map((c) => {
+            let total = 0
+            for (let i = c; i < pixels.length; i += 4) total += pixels[i]
+            return Math.round((total * 4) / pixels.length)
+          })
+        }
+        // Halfway between the two base dots always lies 38% along the
+        // projection, even though its position on the top edge moves.
+        return {
+          corner: row(width - 6, 588),
+          middle: row((width + 640) * 0.38 - 5, 4),
+        }
+      },
+      { file, width },
+    )
+  }
+  const ordinary = await patch('space-three-plain')
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  expect((await d.snapshot()).spaces[1].theme.extended?.[1]).toEqual([-0.16, 0, 1.08])
+  const extended = await patch('space-three-extended')
+  const delta = extended.corner.map((value, i) => value - ordinary.corner[i])
+  const detail = JSON.stringify({ ordinary, extended, delta })
+  expect(delta[0], detail).toBeLessThan(-5)
+  expect(delta[1], detail).toBeGreaterThan(5)
+  expect(delta[2], detail).toBeGreaterThan(4)
+  const owner = await d.app.browserWindow(d.page)
+  await owner.evaluate((win) => win.setContentSize(804, 640))
+  await expect.poll(() => d.page.evaluate(() => [innerWidth, innerHeight])).toEqual([804, 640])
+  const compact = await patch('space-three-compact', 804)
+  for (const key of ['corner', 'middle'] as const) {
+    for (const [i, channel] of compact[key].entries()) {
+      expect(Math.abs(channel - extended[key][i]), JSON.stringify({ compact, extended })).toBeLessThan(5)
+    }
+  }
+})
+
 test('a dark Space on a light desktop keeps the same material in Library, drafts and horizontal paging', async ({
   desktop: d,
 }) => {
