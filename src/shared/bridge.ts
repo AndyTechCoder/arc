@@ -550,7 +550,7 @@ export interface Requests {
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]
   recordPick: [{ profileId: ID; query: string; choice: string }, void]
   forget: [{ profileId: ID; url: string }, void]
-  siteUsage: [{ profileId: ID; origin: string; guestId?: number }, { cookies: number; bytes?: number }]
+  siteUsage: [{ profileId: ID; origin: string }, { cookies: number; bytes?: number }]
   siteCounts: [ID, { domain: string; count: number }[]]
   browsingCounts: [
     { profileId: ID; since: number },

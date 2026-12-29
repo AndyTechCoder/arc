@@ -80,7 +80,7 @@ export function InternalPage({ page, visible }: { page: Page; visible: boolean }
   const [active, setActive] = useState<number | null>(null)
   const doc = useUI((s) => s.data.docs[page.url.split('/').at(-1)!])
   const route = settingsRoute(page.url)
-  if (route !== undefined) return <BrowserSettings page={page} route={route} />
+  if (route !== undefined) return <BrowserSettings page={page} route={route} visible={visible} />
   if (isBoostShareURL(page.url)) return <SharedBoost url={page.url} key={page.url} pageId={page.id} />
   if (isShareURL(page.url)) return <SharedPage url={page.url} key={page.url} />
   const view = historyView(page.url)

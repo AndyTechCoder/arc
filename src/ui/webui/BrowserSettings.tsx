@@ -155,7 +155,15 @@ function Results({ query, go }: { query: string; go: SectionProps['go'] }) {
   )
 }
 
-export function BrowserSettings({ page, route }: { page: Page; route: SettingsRoute }) {
+export function BrowserSettings({
+  page,
+  route,
+  visible,
+}: {
+  page: Page
+  route: SettingsRoute
+  visible: boolean
+}) {
   const mode = useUI((s) => s.options.mode)
   const profile = useUI((s) => current(s).profile)
   const frame = useWebUI(page, 981, false, undefined, (text) => webSearchURL('arc://settings', text))
@@ -297,7 +305,12 @@ export function BrowserSettings({ page, route }: { page: Page; route: SettingsRo
                     )}
                   </div>
                   {origin ? (
-                    <SiteDetails key={origin + profile.id + reload} profile={profile} origin={origin} />
+                    <SiteDetails
+                      key={origin + profile.id + reload}
+                      profile={profile}
+                      origin={origin}
+                      visible={visible}
+                    />
                   ) : route === 'cookies' && sites.trim() ? (
                     <AllSites
                       key={profile.id + reload}

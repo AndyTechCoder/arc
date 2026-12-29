@@ -3846,3 +3846,11 @@ The [switch test](../tests/e2e/arcSwitch.spec.ts) reinstalls a newer package tha
 Chromium’s [command service](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/commands/command_service.cc#L245-L267) stores the Global flag on each binding. Switch offers reminders for named Mac commands as a separate opt-in. The verified package and Keyboard shortcuts show only matching commands. An unassigned command starts with its Scope disabled. Applying the key runs the existing shortcut conflict checks and keeps it local. Only a separate confirmation in that Profile enables Global scope.
 
 The install check follows a Global key through a restart, a local assignment and dismissal. The approval check includes conflicts, cancellation, a busy system key, a successful registration and revocation.
+
+### 0.79.0 · Storage in Site Settings
+
+After a restart, a [test site](../tests/e2e/siteDetails.spec.ts) with a 64 KiB Cache Storage entry and no cookies showed only “0 cookies”. Chromium’s [Storage.getUsageAndQuota](https://chromedevtools.github.io/devtools-protocol/tot/Storage/#method-getUsageAndQuota) returned 66,048 bytes including overhead from a blank target in the same partition. The Settings tab and Peek now share this lookup and refresh when brought forward.
+
+The restart check watches for website navigation, checks that the temporary view closes and verifies zero usage after deletion. A second check leaves a debugger on the original tab while comparing two Profiles.
+
+The deletion check reproduced an 8 KiB file surviving a site data reset. `clearStorageData` needs the explicit [filesystem storage type](https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions) for origin-private storage. The test reopens the file after clearing cookies only, verifies it is gone after deleting site data and checks the same file on another host survived.

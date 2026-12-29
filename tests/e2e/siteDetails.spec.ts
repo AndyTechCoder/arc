@@ -1,11 +1,11 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openSiteCard, secureSite, serveSites } from './siteOrigin'
-import { createWorkspace } from '../../src/shared/workspace'
+import { createWorkspace, newProfile } from '../../src/shared/workspace'
 import { originalBoostEdits } from '../../src/shared/boost'
 import { THEMES } from '../../src/shared/themes'
 import { test, expect } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { siteSettingsEntry } from '../../src/shared/browserSettings'
 
 test('All Site Settings opens the current origin in a Peek and preserves the page underneath', async ({
@@ -549,4 +549,145 @@ test('Site Control follows Peek Boosts, previews a disabled design and returns t
   await openSiteCard(d)
   await expect(studio.locator('strong span')).toHaveText(['Hotel reader'])
   expect((await d.snapshot()).boosts.map((b) => b.enabled)).toEqual([true, true, false])
+})
+
+test('Site Details can measure quota after closing the site and restarting without opening it', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const origin = new URL(d.url).origin
+  await d.guest(`(async()=>{
+    const cache=await caches.open('trip')
+    await cache.put('/entry',new Response(new Uint8Array(64*1024)))
+    return true
+  })()`)
+  await applicationAction(d, 'close')
+  await expect.poll(async () => (await d.snapshot()).spaces[0].today.length).toBe(0)
+  await d.restart()
+  const targets = () =>
+    d.app.evaluate(({ webContents }) =>
+      webContents
+        .getAllWebContents()
+        .map((w) => w.id)
+        .sort(),
+    )
+  const visits = await d.app.evaluateHandle(({ app }) => {
+    const urls: string[] = []
+    app.on('web-contents-created', (_, wc) => {
+      wc.on('did-start-navigation', ({ url }) => {
+        if (/^https?:/.test(url)) urls.push(url)
+      })
+    })
+    return urls
+  })
+  const before = await targets()
+  await d.open(siteSettingsEntry(origin).url)
+  const details = d.page.locator('.page-frame.active .ws-site-details')
+  await expect(details.getByRole('status')).toHaveText(/^[1-9][\d.]* KB · 0 cookies$/)
+  await d.snap(info.outputPath('site-storage-closed.png'))
+  await expect.poll(targets).toEqual(before)
+  await details.getByRole('button', { name: 'Delete data' }).click()
+  await d.page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(details.getByRole('status')).toHaveText('0 B · 0 cookies')
+  await expect.poll(targets).toEqual(before)
+  expect(await visits.jsonValue()).toEqual([])
+  await visits.dispose()
+
+  // Keep the Settings page alive in the background. Coming back to that
+  // tab should refresh its totals even if the window never lost focus.
+  const tabs = d.page.locator('.side-row.tab')
+  await tabs.filter({ hasText: 'Getting Started' }).click()
+  await expect(details).toHaveCount(0)
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(
+    ({ session }, { profileId, origin }) =>
+      session
+        .fromPartition('persist:arc-' + profileId)
+        .cookies.set({ url: origin, name: 'return', value: 'sample' }),
+    { profileId, origin },
+  )
+  await tabs.filter({ hasText: new URL(origin).host }).click()
+  await expect(details.getByRole('status')).toHaveText('0 B · 1 cookie')
+})
+
+test('Site Details respects the selected Profile while the original tab is under inspection', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const studio = newProfile('Studio')
+  data.profiles.push(studio)
+  data.spaces[1].profileId = studio.id
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const origin = new URL(d.url).origin
+  await d.guest("document.cookie='studio=no'")
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+  await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)!.debugger.attach(), id)
+  try {
+    await openSiteCard(d)
+    const card = d.page.locator('.site-card')
+    await card.locator('.site-preferences h3').hover()
+    await card.getByRole('button', { name: 'All Site Settings' }).click()
+    await expect(d.page.locator('.peek .ws-site-details').getByRole('status')).toHaveText(
+      '0 B · 1 cookie',
+    )
+    const usage = await d.page.evaluate((args) => window.arc.request('siteUsage', args), {
+      profileId: studio.id,
+      origin,
+    })
+    expect(usage).toEqual({ cookies: 0, bytes: 0 })
+    expect(
+      await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)!.debugger.isAttached(), id),
+    ).toBe(true)
+  } finally {
+    await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)?.debugger.detach(), id)
+  }
+})
+
+test('deleting site data clears origin-private files and leaves other sites and cookies-only refresh alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profileId = (await d.snapshot()).profiles[0].id
+  const visit = async (url: string) => {
+    await d.open(url)
+    await d.ready('Hotel de Russie')
+    await d.guest(`(async()=>{
+      const home = await navigator.storage.getDirectory()
+      const doc = await home.getFileHandle('notes.txt',{create:true})
+      const writer = await doc.createWritable()
+      await writer.write(new Uint8Array(8*1024))
+      await writer.close()
+      return true
+    })()`)
+  }
+  const neighbor = d.url.replace('127.0.0.1', 'localhost')
+  await visit(neighbor)
+  await visit(d.url)
+  const origin = new URL(d.url).origin
+  const saved = `(async()=>{
+    const handle = await navigator.storage.getDirectory()
+    return handle.getFileHandle('notes.txt').then(async h=>(await h.getFile()).size,e=>e.name)
+  })()`
+  await d.page.evaluate((args) => window.arc.request('clear', { ...args, kinds: ['cookiesOnly'] }), {
+    profileId,
+    origin,
+  })
+  expect(await d.guest(saved)).toBe(8192)
+  await d.page.evaluate((args) => window.arc.request('clear', { ...args, kinds: ['cookies'] }), {
+    profileId,
+    origin,
+  })
+  expect(await d.guest(saved)).toBe('NotFoundError')
+  await applicationAction(d, 'close')
+  await d.ready('Hotel de Russie')
+  expect(await d.guest(saved)).toBe(8192)
 })
