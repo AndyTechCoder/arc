@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { original, third, windowTheme } from '../arcSwitch'
 import { otherId, projectId } from '../arcRoutes'
 import { test, expect, mod, type Desktop } from './browser'
-import { focusNativeWindow } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
+import { pressControlTab, waitForPreview } from './tabPreview'
+import type { TestInfo } from '@playwright/test'
 
 // Follow the same imported window into a browsing session. All titles,
 // URLs, local files and the saved Profile below are synthetic.
@@ -77,7 +79,7 @@ async function journal(d: Desktop) {
   return async () => expect(await readFile(source, 'utf8')).toBe(sidebar)
 }
 
-// The two links are served inside this disposable Profile only. Block
+// The articles are served inside this disposable Profile only. Block
 // other HTTPS requests here, including speculative loads of the Favorites.
 async function articles(d: Desktop, profile: string) {
   const story = async (title: string, photo: string, index: string, link: string, next: string) => {
@@ -100,6 +102,9 @@ async function articles(d: Desktop, profile: string) {
     <footer><a id="link" href="/${link}">${next} &nbsp; →</a><small>Photo essay</small></footer>`
   }
   const pages: Record<string, string> = {
+    '/atrium': await story('Open houses', 'atrium', '03', 'coast', 'The quiet coast'),
+    '/island': await story('A week at sea', 'sky', '04', 'garden', 'Hidden gardens'),
+    '/contact': await story('Contact sheets', 'plates', '05', 'atrium', 'Open houses'),
     '/coast': await story('The quiet coast', 'beach', '01', 'garden', 'Hidden gardens'),
     '/garden': await story('Hidden gardens', 'hedge', '02', 'coast', 'The quiet coast'),
   }
@@ -118,10 +123,7 @@ async function articles(d: Desktop, profile: string) {
   )
 }
 
-test('an imported journal keeps its live page, Favorites and theme through Peek and a Space switch', async ({
-  desktop: d,
-}, info) => {
-  test.setTimeout(80000)
+async function openJournal(d: Desktop, info: TestInfo) {
   const p = d.page
   const verifySource = await journal(d)
   await d.beginSetup()
@@ -153,6 +155,14 @@ test('an imported journal keeps its live page, Favorites and theme through Peek 
     ).toBeGreaterThan(0)
   }
   const snap = (name: string) => d.snap(info.outputPath('journal-' + name + '.png'))
+  return { p, verifySource, read, snap, field, favorites }
+}
+
+test('an imported journal keeps its live page, Favorites and theme through Peek and a Space switch', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  const { p, verifySource, read, snap, field, favorites } = await openJournal(d, info)
   await p.locator('.side-row').filter({ hasText: 'The quiet coast' }).click()
   await read('The quiet coast')
   await d.guest("window.unsaved = 'Walk the beach at dawn'")
@@ -206,5 +216,53 @@ test('an imported journal keeps its live page, Favorites and theme through Peek 
   await expect(panel).toHaveCount(0)
   expect(await note()).toBe('Walk the beach at dawn')
   expect((await d.snapshot()).spaces[0].theme).toEqual(field.theme)
+  await verifySource()
+})
+
+test('an imported two-color theme survives the editor and recent tabs switch between a folder and a Favorite', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  const { p, verifySource, read, snap, field, favorites } = await openJournal(d, info)
+  const coast = p.locator('.side-row').filter({ hasText: 'The quiet coast' })
+  await coast.click()
+  await read('The quiet coast')
+  await p.locator('.space-heading').hover()
+  await pick(d, p.getByLabel('Edit Space', { exact: true }), ['Edit Theme Color…'], false, 'left')
+  await expect(p.locator('.theme-editor .pad-knob')).toHaveCount(2)
+  await p.mouse.move(819, 360)
+  await snap('theme')
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.theme-editor')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].theme).toEqual(field.theme)
+  const folder = p.getByRole('button', { name: 'Inspiration', exact: true })
+  await folder.click()
+  for (const name of ['Open houses', 'A week at sea', 'Hidden gardens']) {
+    await p.locator('.side-row').filter({ hasText: name }).click()
+    await read(name)
+    await waitForPreview(d)
+  }
+  await folder.click()
+  await favorites.last().click()
+  await read('Contact sheets')
+  await waitForPreview(d)
+  await d.guest("window.favoriteDraft='Keep these frames'")
+  await coast.click()
+  await read('The quiet coast')
+  await waitForPreview(d)
+  await p.mouse.move(802, 582)
+  await pressControlTab(d)
+  const panel = p.locator('.switcher')
+  const rows = panel.getByRole('option')
+  await expect(rows).toHaveCount(5)
+  const titles = ['The quiet coast', 'Contact sheets', 'Hidden gardens', 'A week at sea', 'Open houses']
+  for (const [index, name] of titles.entries()) await expect(rows.nth(index)).toHaveAccessibleName(name)
+  await expect(panel.locator('.preview-pane img')).toHaveCount(5)
+  await expect(panel.locator('.picked')).toHaveAccessibleName('Contact sheets')
+  await snap('switcher')
+  await p.keyboard.up('Control')
+  await expect(panel).toHaveCount(0)
+  await read('Contact sheets')
+  expect(await d.guest('window.favoriteDraft')).toBe('Keep these frames')
   await verifySource()
 })
