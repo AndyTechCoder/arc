@@ -79,10 +79,11 @@ test('a general switch never includes contact tokens and a separate address revi
   v.lock()
   const picker = new Vault('fresh', db, { origin: 'https://shop.example.test', field: 'postal-code' })
   assert.equal((await picker.request({ op: 'unlock', phrase })).items.length, 1)
-  assert.equal(picker.selectedValue(id), '12345')
+  assert.deepEqual(picker.selectedFields(id), { value: '12345' })
+  assert.equal(picker.selectedFields(id, true), undefined)
   assert.equal((await picker.request({ op: 'edit', id })).entry, undefined)
   picker.lock()
-  assert.equal(picker.selectedValue(id), undefined)
+  assert.equal(picker.selectedFields(id), undefined)
   verify()
 })
 test('legacy local address tables map street lines and do not supply passwords or card fields', (t) => {

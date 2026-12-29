@@ -2,7 +2,7 @@ import { copyPageLink } from './pageClipboard'
 import { closeFocusedInspector } from './devTools'
 import { appKit } from './appKit'
 import { frameMenuActions, openLittleTab, openMenuLink, openSourceTab } from './childLinks'
-import { macEditing } from './editMenu'
+import { macEditing, macSpeech } from './editMenu'
 import { spaceMenuTitle } from '../shared/spaceMenu'
 import { showSpaceImage, spaceImage } from './spaceIcon'
 import { focusedHost } from './desktopFrame'
@@ -917,5 +917,29 @@ export function pageMenu(
       }),
     )
   menu.append(new MenuItem({ label: caption('Inspect'), click: operate('inspect') }))
+  // Link text can supply the Copy and Search commands without there
+  // being an actual selection for macOS to speak or edit.
+  if (mac && selection && p.mediaType === 'none' && p.formControlType !== 'input-password') {
+    menu.append(new MenuItem(divider))
+    menu.append(new MenuItem(macSpeech()))
+    if (appKit?.writingToolsAvailable?.()) {
+      menu.append(
+        new MenuItem({
+          label: 'Writing Tools…',
+          click: () => {
+            if (
+              !guest.isDestroyed() &&
+              guest.isFocused() &&
+              guest.getURL() === url &&
+              !main.detached &&
+              guest.mainFrame === main &&
+              appKit?.writingToolsAvailable?.()
+            )
+              Menu.sendActionToFirstResponder('showWritingTools:')
+          },
+        }),
+      )
+    }
+  }
   menu.popup({ window: ctx.window })
 }

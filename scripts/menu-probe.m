@@ -23,6 +23,14 @@ static napi_value monitor(napi_env env, napi_callback_info info) {
           if (item.isSeparatorItem) { [titles addObject:@"-"]; continue; }
           NSString *action = item.action ? NSStringFromSelector(item.action) : @"";
           [titles addObject:@[item.title?:@"", action, @(item.isEnabled), @(item.isHidden),@(item.submenu.numberOfItems)]];
+          if ([item.title isEqualToString:@"Speech"]) {
+            NSMenu *speech = item.submenu;
+            id<NSMenuDelegate> delegate = speech.delegate;
+            if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)]) [delegate menuNeedsUpdate:speech];
+            for(NSMenuItem *leaf in speech.itemArray) {
+              [titles addObject:@[leaf.title?:@"", leaf.action ? NSStringFromSelector(leaf.action) : @"", @(leaf.isEnabled), ([NSApp targetForAction:leaf.action] ? @YES : @NO)]];
+            }
+          }
         }
         NSDictionary *snapshot = @{ @"commands":titles,
             @"system":[menu.title isEqualToString:@"Text"] ? @YES : @NO,

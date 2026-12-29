@@ -184,11 +184,14 @@ test('links insert after the clicked split pane, preserve its orientation and st
 
 async function labels(d: Desktop, selector: string | (() => Promise<void>)) {
   await d.app.evaluate(({ Menu }) => {
-    const native = Menu as typeof Menu & { labels?: string[] }
+    const native = Menu as typeof Menu & { labels?: string[]; speech?: string[] }
+    delete native.speech
     delete native.labels
     const show = Menu.prototype.popup
     Menu.prototype.popup = function (options) {
       Menu.prototype.popup = show
+      const speech = this.items.find((i) => i.label === 'Speech')
+      native.speech = speech?.submenu?.items.map((i) => i.role?.toLowerCase() ?? '')
       native.labels = this.items
         .filter((i) => i.visible)
         .map((i) => (i.type === 'separator' ? '|' : i.label))
@@ -285,6 +288,41 @@ test('native page menus put selected text and link actions in their own order', 
   expect(link).not.toContain('Translate Selection to English')
   await d.guest('document.getSelection().removeAllRanges();document.querySelector("input").select()')
   expect(await labels(d, 'input')).not.toContain('Translate Selection to English')
+})
+
+test('native text commands use a live selection and stay out of passwords and ordinary links', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const check = async (target: string, selected: boolean) => {
+    const rows = await labels(d, target)
+    const speech = await d.app.evaluate(
+      ({ Menu }) => (Menu as typeof Menu & { speech?: string[] }).speech,
+    )
+    if (process.platform === 'darwin' && selected) {
+      expect(rows.slice(rows.indexOf('Inspect'), rows.indexOf('Speech') + 1)).toEqual([
+        'Inspect',
+        '|',
+        'Speech',
+      ])
+      expect(speech).toEqual(['startspeaking', 'stopspeaking'])
+      if (process.arch === 'x64') expect(rows).not.toContain('Writing Tools…')
+    } else {
+      expect(speech).toBeUndefined()
+      expect(rows).not.toContain('Writing Tools…')
+    }
+  }
+  await check('#link', false)
+  await d.guest('document.getSelection().selectAllChildren(document.querySelector("h1"))')
+  await check('h1', true)
+  await d.guest(
+    `const field=document.querySelector("input");field.focus();field.value="A short message";field.select();true`,
+  )
+  await check('input', true)
+  await d.guest('field.type="password";field.select();true')
+  await check('input', false)
 })
 
 test('a page in a Peek or Little Arc keeps its own menu without adding a pane to the underlying tab', async ({

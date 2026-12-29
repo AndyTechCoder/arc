@@ -194,9 +194,7 @@ async function fillSelection(page: Page, label = 'Fill Password') {
   await closed
 }
 
-test('trusted field selection requires explicit confirmation and binds the login to one HTTPS origin, port and input', async ({
-  desktop: d,
-}, info) => {
+async function signInForm(d: Desktop) {
   await d.skip()
   await mockForms(d)
   await d.open('https://login.example.test:8443/path')
@@ -212,6 +210,101 @@ test('trusted field selection requires explicit confirmation and binds the login
   await manager.close()
   await settings.close()
   await d.page.bringToFront()
+}
+
+test('a saved password can include the empty username on the same form only after an extra choice', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80000)
+  await signInForm(d)
+  const login = async (setup = '') =>
+    d.guest(`(() => {
+    const form=document.querySelector('form')
+    form.method='post'
+    const user = document.getElementById('user')
+    const secret = document.getElementById('secret')
+    user.autocomplete = 'username webauthn'
+    user.value = ''
+    secret.value = ''
+    ${setup}
+    return true
+  })()`)
+  await login()
+  const values = () =>
+    d.guest('[document.getElementById("user").value,document.getElementById("secret").value]')
+  const option = (page: Page) => page.getByRole('checkbox', { name: 'Include username' })
+  const label = 'Fill Username and Password'
+  const first = await chooseField(d)
+  await expect(first.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()
+  await expect(option(first)).not.toBeChecked()
+  await option(first).check()
+  await expect(first.getByRole('button', { name: label })).toBeEnabled()
+  expect(await values()).toEqual(['', ''])
+  // A new node with identical markup is still a different field.
+  await login('user.replaceWith(user.cloneNode())')
+  await first.getByRole('button', { name: label }).click()
+  await expect(first.getByRole('alert')).toContainText('no longer available')
+  expect(await values()).toEqual(['', ''])
+  await first.close()
+  await d.page.bringToFront()
+  const fresh = await chooseField(d)
+  await expect(fresh.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()
+  await expect(option(fresh)).not.toBeChecked()
+  await option(fresh).check()
+  await fresh.screenshot({ path: info.outputPath('confirm-login.png') })
+  await fillSelection(fresh, label)
+  expect(await values()).toEqual([username, sample])
+  expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
+  await login("user.value='My own draft'")
+  const occupied = await chooseField(d)
+  await expect(occupied.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()
+  await expect(option(occupied)).toHaveCount(0)
+  await fillSelection(occupied)
+  expect(await values()).toEqual(['My own draft', sample])
+})
+
+test('the password picker refuses a changed form and a second or obstructed username field', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  await signInForm(d)
+  await d.guest('document.querySelector("form").method="post"')
+  const first = await chooseField(d)
+  const option = (page: Page) => page.getByRole('checkbox', { name: 'Include username' })
+  await option(first).check()
+  await d.guest('document.querySelector("form").action="https://other.example.test/receive"')
+  await first.getByRole('button', { name: 'Fill Username and Password' }).click()
+  await expect(first.getByRole('alert')).toContainText('no longer available')
+  expect(await d.guest('Array.from(document.querySelectorAll("input"),i=>i.value)')).toEqual([
+    '',
+    '',
+    '',
+    '',
+    '',
+  ])
+  await first.close()
+  await d.page.bringToFront()
+  await d.guest("document.querySelector('form').action='/login';true")
+  for (const setup of [
+    "const duplicate=user.cloneNode();duplicate.id='other';user.after(duplicate)",
+    "document.querySelector('#other').remove();user.style.opacity=0",
+    "user.style.opacity=1;document.querySelector('form').method='get'",
+    "const form = document.querySelector('form'); form.method='post';form.id='login';document.body.insertAdjacentHTML('beforeend', '<button id=redirect form=login formaction=/other>Send</button>')",
+    "document.querySelector('#redirect').remove();user.removeAttribute('autocomplete')",
+  ]) {
+    await d.guest(`(()=>{const user=document.querySelector('#user');${setup};return true})()`)
+    const picker = await chooseField(d)
+    await expect(picker.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()
+    await expect(option(picker)).toHaveCount(0)
+    await picker.close()
+    await d.page.bringToFront()
+  }
+})
+
+test('trusted field selection requires explicit confirmation and binds the login to one HTTPS origin, port and input', async ({
+  desktop: d,
+}, info) => {
+  await signInForm(d)
   const first = await chooseField(d)
   await expect(first.getByText('https://login.example.test:8443', { exact: true })).toBeVisible()
   await expect(first.getByRole('button', { name: 'Fill Password', exact: true })).toBeEnabled()

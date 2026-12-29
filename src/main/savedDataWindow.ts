@@ -18,7 +18,7 @@ import { managerForPage } from '../shared/settingsManager'
 export interface FillTarget {
   destination: import('../shared/formFields').FillDestination
   live: () => boolean
-  send: (value: string) => Promise<boolean>
+  send: (values: import('../shared/formFields').FieldValues) => Promise<boolean>
 }
 interface SignInTarget {
   destination: SignInDestination
@@ -325,8 +325,8 @@ function openTrustedManager(
           confirmed = vault.selectedSignIn(command.id)
           success = !!confirmed
         } else {
-          const value = vault.selectedValue(command.id)
-          if (value) success = await fill.send(value)
+          const values = vault.selectedFields(command.id, command.includeUsername)
+          if (values) success = await fill.send(values)
         }
       } catch {}
       vault.lock()

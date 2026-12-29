@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CreditCard, KeyRound, MapPin } from 'lucide-react'
-import { fieldNames, isCard, isAddress } from '../../shared/formFields'
+import { fieldNames, isCard, isAddress, pairableUsername } from '../../shared/formFields'
 import type { ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
 
 export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerView }) {
@@ -10,6 +10,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
   const [busy, wait] = useState(false)
   const [view, update] = useState(initial)
   const [id, choose] = useState('')
+  const [include, setInclude] = useState(false)
   const turn = useRef(0)
   const api = window.savedData
   const open = view.status === 'unlocked'
@@ -25,6 +26,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
       turn.current++
       update(empty ? initial : { items: [], status: 'locked' })
       wait(false)
+      setInclude(false)
       choose('')
     })
     return () => {
@@ -48,6 +50,13 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
       api.close()
     }
   }
+  const pair =
+    open &&
+    field === 'password' &&
+    destination.offerUsername &&
+    selection?.kind === 'passwords' &&
+    pairableUsername(selection.subtitle)
+  const includeUsername = !!pair && include
   const label = challenge ? 'Sign In' : 'Fill ' + fieldNames[field]
   return (
     <div className="picker">
@@ -68,7 +77,9 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
         <bdi>{start.profile}</bdi> ·{' '}
         {destination.field === 'http'
           ? `HTTP ${destination.scheme} authentication. Choose an account for this site and port. Sign In sends it to the server.`
-          : 'This site can read the value after you fill it.'}
+          : includeUsername
+            ? 'This site can read both fields after you fill them.'
+            : 'This site can read the value after you fill it.'}
       </p>
       {view.error && <p role="alert">{view.error}</p>}
       {empty ? (
@@ -89,7 +100,10 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
                 key={item.id}
                 disabled={busy}
                 aria-pressed={id === item.id}
-                onClick={() => choose(item.id)}
+                onClick={() => {
+                  if (item.id !== id) setInclude(false)
+                  choose(item.id)
+                }}
               >
                 <strong>{item.title}</strong>
                 <span dir="auto">{item.subtitle || (challenge ? 'No username' : '')}</span>
@@ -130,6 +144,17 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
           </label>
         </form>
       )}
+      {pair && (
+        <label className="pair-username">
+          <input
+            type="checkbox"
+            checked={includeUsername}
+            disabled={busy}
+            onChange={(event) => setInclude(event.currentTarget.checked)}
+          />
+          Include username
+        </label>
+      )}
       <footer>
         {challenge && (
           <button
@@ -158,10 +183,10 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
               className="positive"
               disabled={!selection || busy}
               onClick={(event) => {
-                if (event.isTrusted && selection) void run({ op: 'fill', id })
+                if (event.isTrusted && selection) void run({ op: 'fill', id, includeUsername })
               }}
             >
-              {label}
+              {includeUsername ? 'Fill Username and Password' : label}
             </button>
           ))}
       </footer>

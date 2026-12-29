@@ -208,6 +208,7 @@ static napi_value copyCard(napi_env env, napi_callback_info info) {
 }
 
 napi_value editMenu(napi_env env, napi_callback_info info);
+napi_value writingToolsAvailable(napi_env env, napi_callback_info info);
 bool registerAppleEvents(napi_env env, napi_value exports);
 bool registerScrollPhases(napi_env env, napi_value exports);
 bool registerEdge(napi_env env, napi_value exports);
@@ -229,6 +230,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_value handler;
   if (napi_create_function(env, "editMenu", NAPI_AUTO_LENGTH, editMenu, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "editMenu", handler) != napi_ok) return NULL;
+  if (napi_create_function(env, "writingToolsAvailable", NAPI_AUTO_LENGTH, writingToolsAvailable, NULL, &handler) != napi_ok ||
+      napi_set_named_property(env, exports, "writingToolsAvailable", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "maxDisabledByPolicy", NAPI_AUTO_LENGTH, maxDisabledByPolicy, NULL, &handler) != napi_ok ||
       napi_set_named_property(env, exports, "maxDisabledByPolicy", handler) != napi_ok) return NULL;
   if (napi_create_function(env, "arcRunning", NAPI_AUTO_LENGTH, arcRunning, NULL, &handler) != napi_ok ||
