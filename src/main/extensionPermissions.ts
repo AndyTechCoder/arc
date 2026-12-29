@@ -55,7 +55,7 @@ const invalidations = new WeakMap<Session, Map<string, (id: string) => void>>()
 export function hasExtensionPermission(
   ses: Session,
   ext: Extension,
-  permission: Tracked | 'contextMenus',
+  permission: Tracked | 'contextMenus' | 'search',
 ) {
   const list = ext.manifest.permissions
   return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)

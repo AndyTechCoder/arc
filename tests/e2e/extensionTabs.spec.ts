@@ -2,7 +2,7 @@ import { addStudioProfile } from './studio'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { notebook } from './notebook'
+import { installNotebook, notebook } from './notebook'
 import { test, expect, type Desktop } from './browser'
 
 test('a background extension tab keeps its opener active and reports the real selection and sidebar positions', async ({
@@ -795,18 +795,22 @@ test('a bad highlight index leaves the current selection intact and later reques
   await expect.poll(ids).toEqual([gardens.id])
 })
 
-async function gardenSearch(d: Desktop) {
-  const options = await notebook(
-    d,
-    true,
-    [
-      'chrome.runtime.onMessage.addListener((query,_,respond)=>{',
-      '  chrome.search.query(query,()=>respond(chrome.runtime.lastError?.message??"done"))',
-      '  return true',
-      '})',
-    ].join('\n'),
-    true,
-  )
+async function gardenSearch(d: Desktop, optional = false) {
+  await d.skip()
+  await addStudioProfile(d)
+  const options = await installNotebook(d, {
+    worker: `
+    let saved
+    chrome.runtime.onMessage.addListener((query,_,respond)=>{
+      if(query==='available') { respond(typeof chrome.search); return }
+      saved ??= chrome.search.query
+      saved(query,()=>respond(chrome.runtime.lastError?.message??"done"))
+      return true
+    })`,
+    search: !optional,
+    optional: optional ? ['search'] : undefined,
+    openPage: true,
+  })
   await focusNativeWindow(d, d.page)
   await d.open('arc://settings/searchEngines')
   const web = d.page.locator('.web-settings')
@@ -1611,4 +1615,48 @@ test('updating a background extension tab to a website preserves its pin and rep
   await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), updated!.id)
   await d.ready('Italian Gardens')
   expect(await d.guest('typeof window.chrome?.tabs')).toBe('undefined')
+})
+
+test('optional search access appears only after approval and revocation also blocks saved functions', async ({
+  desktop: d,
+}) => {
+  const { options, worker, active } = await gardenSearch(d, true)
+  const permission = { permissions: ['search'] }
+  const state = () =>
+    options.evaluate(
+      async (grant) => [
+        await chrome.permissions.contains(grant),
+        typeof chrome.search,
+        await chrome.runtime.sendMessage('available'),
+      ],
+      permission,
+    )
+  const request = async (allow: boolean) => {
+    await focusNativeWindow(d, d.page)
+    const result = options.evaluate((grant) => chrome.permissions.request(grant), permission)
+    const prompt = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(prompt).toContainText('Send searches to the default search engine')
+    await prompt.getByRole('button', { name: allow ? 'Allow' : 'Cancel', exact: true }).click()
+    expect(await result).toBe(allow)
+  }
+  expect(await state()).toEqual([false, 'undefined', 'undefined'])
+  await request(false)
+  expect(await state()).toEqual([false, 'undefined', 'undefined'])
+  await request(true)
+  await expect.poll(state).toEqual([true, 'object', 'object'])
+  const saved = await options.evaluateHandle(() => chrome.search.query)
+  expect(await worker({ text: 'blue iris' })).toBe('done')
+  await d.ready('A postcard from Rome')
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=blue%20iris' })
+  await options.evaluate(() => chrome.search.query({ text: 'roses' }))
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=roses' })
+  expect(await options.evaluate((grant) => chrome.permissions.remove(grant), permission)).toBe(true)
+  await expect.poll(state).toEqual([false, 'undefined', 'undefined'])
+  await expect(saved.evaluate((query) => query({ text: 'stale' }))).rejects.toThrow(/search permission/)
+  expect(await worker({ text: 'stale' })).toMatch(/search permission/)
+  expect((await active()).url).toBe(d.url + '?plants=roses')
+  await request(true)
+  await expect.poll(state).toEqual([true, 'object', 'object'])
+  expect(await worker({ text: 'peony' })).toBe('done')
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=peony' })
 })

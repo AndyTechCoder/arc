@@ -814,12 +814,35 @@ function install(api: {
       ),
     })
   }
-  if (chrome.search && manifest.permissions?.includes('search')) {
-    Object.assign(chrome.search, {
+  if (manifest.permissions?.includes('search') || manifest.optional_permissions?.includes('search')) {
+    const search = {
       Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
       query: (options: chrome.search.QueryInfo, callback?: () => void) =>
         invoke(api.searchQuery(options), callback),
-    })
+    }
+    if (chrome.search) Object.assign(chrome.search, search)
+    else if (manifest.optional_permissions?.includes('search')) {
+      // Chrome hides the optional namespace while the permission is off.
+      // Saved methods still go through the main process on every call.
+      let allowed = false
+      let changed = false
+      const update =
+        (grant: boolean) =>
+        ({ permissions }: chrome.permissions.Permissions) => {
+          if (!permissions?.includes('search')) return
+          changed = true
+          allowed = grant
+        }
+      Reflect.set(chrome, 'search', () => (allowed ? search : undefined))
+      chrome.permissions.onAdded.addListener(update(true))
+      chrome.permissions.onRemoved.addListener(update(false))
+      void chrome.permissions.contains({ permissions: ['search'] }).then(
+        (granted) => {
+          if (!changed) allowed = granted
+        },
+        () => {},
+      )
+    }
   }
   if (manifest.manifest_version === 3 && manifest.action && chrome.action) {
     type Done = (value: unknown) => void

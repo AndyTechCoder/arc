@@ -35,6 +35,7 @@ export function optionalRights(manifest: Manifest) {
         'fontSettings',
         'contentSettings',
         'contextMenus',
+        'search',
         'tts',
       ].includes(item) &&
       !required.includes(item),

@@ -38,6 +38,7 @@ const explanations = new Map([
   ['power', 'Keep your computer or display awake'],
   ['readingList', 'Read and change entries in the Reading List'],
   ['scripting', 'Run scripts or change styles on pages the extension can access'],
+  ['search', 'Send searches to the default search engine in this Profile from a new or existing tab'],
   ['sessions', 'Request access to see and reopen recently closed tabs'],
   ['sidePanel', 'Show an extension page beside your tabs'],
   ['storage', 'Save extension data in this Profile'],

@@ -3866,3 +3866,9 @@ The [reported loopback address](https://github.com/crabrowser/cra/issues/3086) a
 The [two-window tests](../tests/e2e/extensionTabs.spec.ts) previously put both results in the front window. The issuing page now keeps each search in its own window. A service worker or standalone options page continues to use the active tab in the selected Profile.
 
 Opening an ordinary website in the same pane as a bundled extension page replaces the underlying Chromium view. Arc Rebuilt keeps the sidebar and pin identities. Where the Chrome sample kept its tab ID, Rebuilt issues a new Chromium ID and reports both IDs through [tabs.onReplaced](https://developer.chrome.com/docs/extensions/reference/api/tabs#event-onReplaced). The background pin test checks that the original page stays active and the website has no extension tabs API.
+
+### 0.80.0 · Optional search permission
+
+[Chromium](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/permissions/chrome_api_permissions.cc#L117-L118) permits an extension to request `search` at runtime. In Chrome for Testing 159, both a bundled page and its worker reported `chrome.search` as undefined before the grant. With the permission declared at installation, both reported a query function.
+
+The [optional permission test](../tests/e2e/extensionTabs.spec.ts) cancels the request, approves it, uses a local search provider from both contexts and revokes access. Saved function references must fail in both contexts until the user grants access again. The managed package check repeats the namespace check after a restart.

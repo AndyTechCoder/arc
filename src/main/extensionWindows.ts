@@ -8,6 +8,7 @@ import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { changeTabWindow, createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
 import { splitForNewTab, type TabCreate } from './extensionSplits'
+import { hasExtensionPermission } from './extensionPermissions'
 import { bindTabMethods } from './extensionTabMethods'
 import { bindWindowQueries, callingTab, callingWindow, markPopup } from './extensionWindowQueries'
 import { bindWindowState } from './extensionWindowState'
@@ -361,10 +362,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     }
     addExtensionRequest(ses, 'search.query', async (event, raw) => {
       const { extension } = event
-      if (
-        !Array.isArray(extension.manifest.permissions) ||
-        !extension.manifest.permissions.includes('search')
-      )
+      if (!hasExtensionPermission(ses, extension, 'search'))
         throw Error('This extension needs the search permission.')
       const { tabId, disposition, text } = (raw ?? {}) as chrome.search.QueryInfo
       if (typeof text !== 'string' || !text.length) throw Error('Empty text parameter.')
