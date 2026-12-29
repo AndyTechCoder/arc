@@ -787,24 +787,78 @@ test('Settings opens with the keyboard from a focused webpage and closes without
 
 import { sampleSettingsLabels } from './settingsLabels'
 
+// Locations and ink are in pixels of the 1368 × 1300 light Profiles capture.
+// Compare the artwork independently of the size and position of its button.
+const toolbarReference = [
+  ['Account', 274.23, 96.5, 704],
+  ['Max', 610.87, 95.76, 669],
+  ['Icon', 963.09, 97.97, 575],
+  ['General', 386.11, 96.96, 534],
+  ['Profiles', 498.45, 99.93, 341],
+  ['Links', 721.27, 95.7, 617],
+  ['Shortcuts', 842.37, 96.99, 643],
+  ['Advanced', 1083.45, 96.59, 411],
+] as const
+
+async function checkToolbar(d: Desktop, png: string, scale: 1 | 2) {
+  const ratio = scale / 2
+  const glyphs = await d.app.evaluate(
+    ({ nativeImage }, { png, scale, centers }) => {
+      const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+      const width = 26 * scale
+      const y = 35 * scale
+      return centers.map((center) => {
+        const x = Math.round(center) - width / 2
+        const crop = image.crop({ x, y, width, height: width }).toBitmap()
+        let ink = 0,
+          u = 0,
+          v = 0,
+          hole = 0
+        for (let i = 0; i < width * width; i++) {
+          const amount = (255 - crop[i * 4 + 1]) / 127
+          if (amount < 0.082) continue
+          const px = x + (i % width),
+            py = y + Math.floor(i / width)
+          ink += amount
+          u += amount * (px + 0.5)
+          v += amount * (py + 0.5)
+          if (px >= 959 && px <= 961 && py >= 86 && py <= 89) hole += amount
+        }
+        return { ink, x: u / ink, y: v / ink, hole }
+      })
+    },
+    { png, scale, centers: toolbarReference.map(([, x]) => x * ratio) },
+  )
+  toolbarReference.forEach(([name, x, y, ink], i) => {
+    const label = name + ' at ' + scale + '× '
+    expect(Math.abs(glyphs[i].x - x * ratio), label + 'horizontal').toBeLessThan(0.5)
+    expect(Math.abs(glyphs[i].y - y * ratio), label + 'vertical').toBeLessThan(0.5)
+    expect(Math.abs(glyphs[i].ink / (ink * ratio * ratio) - 1), label + 'ink').toBeLessThan(0.07)
+  })
+  // No accidental closing stroke across the open top of the icon.
+  if (scale === 2) expect(glyphs[2].hole).toBeLessThan(1)
+}
+
 test('Settings retains point geometry at double backing scale in both desktop appearances', async ({
   desktop: d,
 }, info) => {
   const p = await open(d)
   const win = await d.app.browserWindow(p)
   const session = await p.context().newCDPSession(p)
-  try {
-    // Exercise the renderer at Retina density even on a 1× hosted display.
+  const density = async (scale: 1 | 2) => {
     await session.send('Emulation.setDeviceMetricsOverride', {
       mobile: false,
       width: 684,
       height: 650,
-      deviceScaleFactor: 2,
+      deviceScaleFactor: scale,
     })
-    await p.emulateMedia({ reducedMotion: 'reduce' })
     await expect
       .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
-      .toEqual([684, 650, 2])
+      .toEqual([684, 650, scale])
+  }
+  try {
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await density(2)
     // A dark app over a light desktop uses a different material and rim.
     for (const appearance of ['light', 'dark', 'mixed']) {
       const dark = appearance !== 'light'
@@ -843,42 +897,22 @@ test('Settings retains point geometry at double backing scale in both desktop ap
         await writeFile(info.outputPath([name.toLowerCase(), appearance, '2x.png'].join('-')), bytes)
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
         if (name === 'Profiles' && !dark) {
-          // A centered 24 pt cell can hide a one-pixel error in the actual
-          // symbol. Compare the three custom glyphs to the Mac reference.
-          const glyphs = await d.app.evaluate(({ nativeImage }, png) => {
-            const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
-            return [275, 611, 963].map((center) => {
-              const x = center - 26,
-                y = 70
-              const crop = image.crop({ x, y, width: 52, height: 52 }).toBitmap()
-              let ink = 0,
-                u = 0,
-                v = 0,
-                hole = 0
-              for (let i = 0; i < 52 * 52; i++) {
-                const amount = (255 - crop[i * 4 + 1]) / 127
-                if (amount < 0.082) continue
-                const px = x + (i % 52),
-                  py = y + Math.floor(i / 52)
-                ink += amount
-                u += amount * (px + 0.5)
-                v += amount * (py + 0.5)
-                if (px >= 959 && px <= 961 && py >= 86 && py <= 89) hole += amount
-              }
-              return { ink, x: u / ink, y: v / ink, hole }
-            })
-          }, data)
-          for (const [i, x, y, ink] of [
-            [0, 274.23, 96.5, 704],
-            [1, 610.87, 95.76, 669],
-            [2, 963.09, 97.97, 575],
-          ]) {
-            expect(Math.abs(glyphs[i].x - x)).toBeLessThan(0.5)
-            expect(Math.abs(glyphs[i].y - y)).toBeLessThan(0.5)
-            expect(Math.abs(glyphs[i].ink / ink - 1)).toBeLessThan(0.07)
-          }
-          // No accidental closing stroke across the open top of the icon.
-          expect(glyphs[2].hole).toBeLessThan(1)
+          await checkToolbar(d, data, 2)
+          // Force a real 1× paint. Rescaling the Retina bitmap would miss
+          // changes in Chromium's rounding of half-point offsets.
+          await density(1)
+          const toolbar = await session.send('Page.captureScreenshot', {
+            format: 'png',
+            fromSurface: true,
+            captureBeyondViewport: true,
+            clip: { x: 0, y: 0, width: 684, height: 80, scale: 1 },
+          })
+          await writeFile(
+            info.outputPath('profiles-toolbar-1x.png'),
+            Buffer.from(toolbar.data, 'base64'),
+          )
+          await checkToolbar(d, toolbar.data, 1)
+          await density(2)
         }
         if (process.env.ARC_TYPE_SAMPLES === '1' && name === 'Profiles' && !dark) {
           await sampleSettingsLabels(p, session, info)

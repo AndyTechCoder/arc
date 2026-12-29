@@ -190,51 +190,42 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  margin-right: 0.5px;
-}
-#pref-General .settings-glyph {
+  /* Keep the artwork on whole points before applying optical shifts.
+     A half-point offset rounds differently when the window moves
+     between a Retina display and a 1x display. */
   margin-right: 1px;
 }
-#pref-Advanced .settings-glyph,
-#pref-Max .settings-glyph {
+:is(#pref-Account, #pref-Icon) .settings-glyph {
+  margin-left: 1px;
   margin-right: 0;
 }
-#pref-Max .settings-glyph {
-  position: relative;
-  filter: blur(0.36px);
-}
-#pref-Profiles .settings-glyph,
-#pref-Shortcuts .settings-glyph {
-  margin-right: 1px;
-  position: relative;
-  top: 0.5px;
-}
-#pref-Account .settings-glyph,
-#pref-Icon .settings-glyph {
+:is(#pref-Advanced, #pref-Max) .settings-glyph {
   margin-right: 0;
 }
-#pref-Links .settings-glyph {
-  position: relative;
-  top: 0.5px;
+#pref-Max .settings-glyph > svg {
+  align-self: end;
+  transform: translateY(-0.65px);
+}
+/* Vector fallbacks don't have the whitespace of a system mask. */
+:is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
+  transform: translateX(-0.5px);
+}
+:is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
+  transform: translateX(0.2px);
+}
+@media (resolution < 1.5dppx) {
+  #pref-Advanced .settings-glyph > svg {
+    transform: translate(-0.5px, 0.17px);
+  }
+  /* Fractional symbol masks round in different directions at 1x. The
+     vector strokes keep their weight on either side of a display move. */
+  .settings-glyph [data-system-symbol] {
+    display: none !important;
+  }
 }
 @media (min-resolution: 1.5dppx) {
-  /* Place the artwork on whole points before applying optical shifts.
-     A half-point offset rounds differently on a native Retina surface and
-     when Chromium moves a 1x surface to a Retina display. */
-  #pref-Account .settings-glyph,
-  #pref-Icon .settings-glyph {
-    margin-left: 1px;
-  }
-  #pref-Links .settings-glyph {
-    margin-right: 1px;
-  }
-  #pref-Links .settings-glyph,
-  #pref-Profiles .settings-glyph,
-  #pref-Shortcuts .settings-glyph {
-    top: 1px;
-  }
-  #pref-Max .settings-glyph > svg {
-    align-self: end;
+  .settings-glyph [data-system-symbol] + svg {
+    display: none;
   }
   /* AppKit's 17 pt symbols have fractional optical bounds. Keep their
      rasterization independent of rounding in the 24 pt grid cell. */
@@ -242,30 +233,16 @@
     transform: translate3d(-0.35px, 0, 0) scaleX(1.016);
   }
   .settings-glyph [data-system-symbol='settingsProfiles'] {
-    transform: translate3d(0.3px, -0.18px, 0) scale(0.972, 0.965);
+    transform: translate3d(0.3px, -0.09px, 0) scale(0.972, 0.965);
   }
   .settings-glyph [data-system-symbol='settingsLinks'] {
-    transform: translate3d(-0.38px, -0.125px, 0) scale(0.967, 0.962);
+    transform: translate3d(-0.23px, 0.08px, 0) scale(0.967, 0.962);
   }
   .settings-glyph [data-system-symbol='settingsShortcuts'] {
-    transform: translate3d(-0.245px, -0.105px, 0) scale(0.98, 0.958);
+    transform: translate3d(-0.28px, -0.055px, 0) scale(0.98, 0.958);
   }
   .settings-glyph [data-system-symbol='settingsAdvanced'] {
     transform: translate3d(-0.37px, 0.19px, 0) scale(1.012, 0.977);
-  }
-  #pref-Max .settings-glyph {
-    transform: translateY(-0.67px);
-    filter: blur(0.47px);
-  }
-  #pref-Icon .settings-glyph {
-    filter: blur(0.33px);
-  }
-  /* Vector fallbacks don't have the whitespace of a system mask. */
-  :is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
-    transform: translateX(-0.5px);
-  }
-  :is(#pref-Profiles, #pref-Shortcuts, #pref-Links) .settings-glyph > svg {
-    transform: translateY(-1px);
   }
 }
 .settings-window > [role='tablist'] button > span {

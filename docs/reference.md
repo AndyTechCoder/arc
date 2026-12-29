@@ -3796,3 +3796,9 @@ A page or worker can request [contextMenus](https://developer.chrome.com/docs/ex
 The protected window locks on focus loss, sleep and screen lock. An interruption between selecting the file and confirming an import now returns to the file choice for the same Profile. The window drops the file selection, typed passphrase and pending entries. A new review requires a fresh selection and unlock.
 
 [The password test](../tests/e2e/savedData.spec.ts) changes focus during passphrase setup, locks a one-login preview, replaces the synthetic export and verifies that the new preview counts both logins. [The Switch test](../tests/e2e/arcSwitch.spec.ts) sends both a screen lock and a sleep event before selecting the matching Profile’s address file again.
+
+### 0.78.0 · Settings toolbar artwork
+
+In the [light Profiles capture](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-profiles.png), the centers of Profiles, Links and Shortcuts are at 99.93, 95.70 and 96.99 physical pixels from the top. They had been 1.59 to 1.90 pixels low on the Retina surface. The toolbar now positions the cells on whole points and adjusts the artwork inside each cell. The 1× toolbar uses vector strokes. On Retina displays it uses system symbols for General, Profiles, Links, Shortcuts and Advanced where available.
+
+[The Settings test](../tests/e2e/settings.spec.ts) changes backing scale in the same window and measures position and weight for all eight icons. The 1× targets come from the 2× reference. We have no independent 1× Arc capture of that toolbar. The test allows half a physical pixel in each direction and 7% variation in weight.
