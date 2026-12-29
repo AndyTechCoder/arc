@@ -1,6 +1,18 @@
 import { Menu, type MenuItemConstructorOptions as Entry } from 'electron'
 import { appKit } from './appKit'
 
+// Each menu needs a fresh tree. AppKit sends both commands to the
+// current responder, without handing the selection to a speech provider.
+export function macSpeech(): Entry {
+  return {
+    label: 'Speech',
+    submenu: [
+      { label: 'Start Speaking', role: 'startSpeaking' },
+      { label: 'Stop Speaking', role: 'stopSpeaking' },
+    ],
+  }
+}
+
 // The Mac editor decides which actions to enable. Native menu items use
 // the first responder directly. A developer build without the AppKit
 // helper can still dispatch standard Cocoa actions from the callback.
@@ -49,13 +61,7 @@ export function macEditing(toggleSpelling: () => void): Entry[] {
         responder('Capitalize', 'capitalizeWord'),
       ],
     },
-    {
-      label: 'Speech',
-      submenu: [
-        { label: 'Start Speaking', role: 'startSpeaking' },
-        { label: 'Stop Speaking', role: 'stopSpeaking' },
-      ],
-    },
+    macSpeech(),
     {
       label: 'Format',
       submenu: [

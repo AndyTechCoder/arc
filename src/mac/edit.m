@@ -86,3 +86,30 @@ napi_value editMenu(napi_env env, napi_callback_info info) {
   if (napi_get_undefined(env, &result) != napi_ok) return NULL;
   return result;
 }
+
+// Checking only the responder is insufficient. NSResponder already has
+// showWritingTools: on Intel Macs where Writing Tools aren't available.
+static BOOL canShowWritingTools(void) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 150200
+  if (@available(macOS 15.2, *)) {
+    if (!NSThread.isMainThread || !NSApp.keyWindow || !NSWritingToolsCoordinator.isWritingToolsAvailable)
+      return NO;
+    SEL action = @selector(showWritingTools:);
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:@"Writing Tools…" action:action keyEquivalent:@""];
+    id target = [NSApp targetForAction:action to:nil from:item];
+    if (!target) return NO;
+    if ([target respondsToSelector:@selector(validateMenuItem:)])
+      return [(id<NSMenuItemValidation>)target validateMenuItem:item];
+    if ([target respondsToSelector:@selector(validateUserInterfaceItem:)])
+      return [(id<NSUserInterfaceValidations>)target validateUserInterfaceItem:item];
+    return YES;
+  }
+#endif
+  return NO;
+}
+
+napi_value writingToolsAvailable(napi_env env, napi_callback_info info) {
+  napi_value result;
+  if (napi_get_boolean(env, canShowWritingTools(), &result) != napi_ok) return NULL;
+  return result;
+}

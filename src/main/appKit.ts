@@ -47,6 +47,7 @@ type WindowAddon = {
   ) => Promise<{ path: string; index: number } | null> | undefined
   windowButtons: (view: Buffer, visible: boolean, lightInk: boolean) => void
   editMenu: () => void
+  writingToolsAvailable?: () => boolean
   hasSpaces: () => boolean
   arcRunning: () => boolean
   maxDisabledByPolicy: () => boolean
