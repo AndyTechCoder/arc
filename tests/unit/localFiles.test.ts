@@ -9,6 +9,7 @@ import { LibraryDB } from '../../src/main/storage'
 import { project } from '../../src/main/sync/sidebar'
 import {
   localFile,
+  localMedia,
   fileAddress,
   filePartition,
   fileHint,
@@ -35,6 +36,25 @@ async function fixture(t: TestContext) {
     read: (init?: RequestInit) => readDocument(new Request(address.url, init), file),
   }
 }
+
+test('only canonical playback addresses can identify a local presentation source', () => {
+  const id = '1c0767d3-0249-4aea-b4d3-9424a2d4b8ce'
+  const video = fileAddress(id, 'Clip #1.WeBM')
+  assert.deepEqual(localMedia(video + '#t=5'), { id, title: 'Clip #1.WeBM', url: video, kind: 'video' })
+  assert.equal(localMedia(fileAddress(id, 'Part.2.Opus'))?.kind, 'audio')
+  for (const value of [
+    'file:///Home/video.mp4',
+    'https://example.test/a.mp3',
+    fileAddress(id, 'clip.mp4.txt'),
+    fileAddress(id, 'clip.svg') + '#sound.mp3',
+    fileAddress(id, 'clip.html'),
+    fileAddress(id, 'clip.pdf'),
+    fileAddress(id, 'MP4'),
+    fileAddress(id, '../clip.mp4'),
+    video + '?q=slug.mp4',
+  ])
+    assert.equal(localMedia(value), undefined)
+})
 
 test('local address matching is exact and cannot become a remote suggestion, search or navigable web URL', async (t) => {
   const {

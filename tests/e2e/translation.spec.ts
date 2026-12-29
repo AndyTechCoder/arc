@@ -109,6 +109,20 @@ async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en') {
   }
   return fixture
 }
+
+async function translatedHeading(d: Desktop, fixture?: string) {
+  // A terminal pack error will not resolve without another user action.
+  const heading = () => d.guest("document.querySelector('h1')?.textContent")
+  const error = d.page.getByText(/^Translation error/)
+  await expect
+    .poll(async () => (await error.count()) > 0 || (await heading()) === 'Life is beautiful.', {
+      timeout: fixture ? 16_000 : 125_000,
+    })
+    .toBe(true)
+  expect(await error.allTextContents()).toEqual([])
+  expect(await heading()).toBe('Life is beautiful.')
+}
+
 test('a real local language pack translates, observes changes, then restores the live document', async ({
   desktop: d,
 }, info) => {
@@ -121,16 +135,7 @@ test('a real local language pack translates, observes changes, then restores the
   await d.page.locator('.translate-bubble').getByText('Translate', { exact: true }).click()
   const text = (selector: string) =>
     d.guest('document.querySelector(' + JSON.stringify(selector) + ')?.textContent')
-  await expect
-    .poll(
-      async () => {
-        if (await d.page.getByText(/^Translation error/).count()) return 'failed'
-        return (await text('h1')) === 'Life is beautiful.' ? 'translated' : 'waiting'
-      },
-      { timeout: fixture ? 16_000 : 125_000 },
-    )
-    .not.toBe('waiting')
-  expect(await text('h1')).toBe('Life is beautiful.')
+  await translatedHeading(d, fixture)
   if (process.platform === 'darwin')
     await expect(d.page.locator('.dev-toolbar [data-system-symbol="siteTranslated"]')).toBeVisible()
   await expect.poll(() => text('p')).toMatch(/book a room for two people/i)
@@ -270,7 +275,7 @@ test('automatic translation waits for its Profile and honors Use Original until 
   await p.getByLabel('Switch to Personal', { exact: true }).click()
   await d.open(d.url + 'fr')
   await d.ready('Jardin de Paris')
-  await expect.poll(title, { timeout: fixture ? 16_000 : 125_000 }).toBe('Life is beautiful.')
+  await translatedHeading(d, fixture)
   await d.guest('window.keepMe = 42')
   await p.locator('.translation-available').click()
   await p.locator('.translate-bubble').getByText('Use Original').click()
@@ -438,7 +443,7 @@ test('Translate Selection keeps the page unchanged, switches language tabs and c
           const url = String(resource)
           if (!url.endsWith('/' + path)) return fetchFile(resource, options)
           log.push(url)
-          if (log.length === 1) throw Error('net::ERR_NETWORK_CHANGED')
+          if (log.length === 1) throw Error('net::ERR_INTERNET_DISCONNECTED')
           if (!source) return fetchFile(resource, options)
           const bytes = process.getBuiltinModule('node:fs')!.readFileSync(source)
           return new Response(new Uint8Array(process.getBuiltinModule('node:zlib')!.gzipSync(bytes)))
@@ -914,11 +919,7 @@ test('nearby articles can reuse an idle translator within one site and Profile',
   async function translate() {
     await button.click()
     await menu.getByText('Translate', { exact: true }).click()
-    await expect
-      .poll(() => d.guest("document.querySelector('h1').textContent"), {
-        timeout: fixture ? 16_000 : 125_000,
-      })
-      .toBe('Life is beautiful.')
+    await translatedHeading(d, fixture)
   }
   await d.open(d.url + 'fr')
   await d.ready('Jardin de Paris')

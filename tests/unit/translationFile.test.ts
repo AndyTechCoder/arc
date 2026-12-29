@@ -18,6 +18,7 @@ const endpoint =
 test('a language file survives a network handoff or a lost proxy connection', async () => {
   for (const error of [
     Error('net::ERR_NETWORK_CHANGED'),
+    Error('net::ERR_INTERNET_DISCONNECTED'),
     new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }),
   ]) {
     let calls = 0

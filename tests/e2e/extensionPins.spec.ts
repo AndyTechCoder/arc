@@ -4,6 +4,25 @@ import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 
+// Arc 1.178.2 opens a menu-bar action in the same titled window as
+// the pinned button, 40 points right and 10 down from its browser.
+async function expectAtlasFrame(d: Desktop, popup: Desktop['page']) {
+  const win = await d.app.browserWindow(popup)
+  try {
+    await expect
+      .poll(() =>
+        win.evaluate((w) => {
+          const bounds = w.getBounds(),
+            parent = w.getParentWindow()!.getBounds()
+          return [bounds.x - parent.x, bounds.y - parent.y, ...w.getContentSize()]
+        }),
+      )
+      .toEqual([40, 10, 268, 184])
+  } finally {
+    await win.dispose()
+  }
+}
+
 async function loadFixtures(d: Desktop, count: number) {
   const paths: string[] = []
   for (let n = 1; n <= count; n++) {
@@ -288,6 +307,7 @@ test('an extension launches by name or native menu in the right Profile and disa
   await field.press('Enter')
   const popup = await pending
   await expect(popup.locator('h1')).toHaveText('Map 1')
+  await expectAtlasFrame(d, popup)
   await popup.close()
   await expect(field).toHaveCount(0)
   // Closing a Chromium target can finish before the native focus
@@ -302,6 +322,7 @@ test('an extension launches by name or native menu in the right Profile and disa
   await applicationAction(d, action)
   const next = await other
   await expect(next.locator('h1')).toHaveText('Map 1')
+  await expectAtlasFrame(d, next)
   await next.close()
   await p.evaluate(
     ({ profileId, id }) => window.arc.request('extensions', { op: 'remove', profileId, id }),
@@ -467,15 +488,7 @@ test('a pinned extension opens at the browser corner over a tab and Peek and con
     await button.click()
     const popup = await pending
     await expect(popup.locator('h1')).toHaveText('Map 1')
-    const win = await d.app.browserWindow(popup)
-    const rect = () =>
-      win.evaluate((w) => {
-        const bounds = w.getBounds(),
-          parent = w.getParentWindow()!.getBounds()
-        return [bounds.x - parent.x, bounds.y - parent.y, ...w.getContentSize()]
-      })
-    await expect.poll(rect).toEqual([40, 10, 268, 184])
-    await win.dispose()
+    await expectAtlasFrame(d, popup)
     return popup
   }
   const top = await open()
@@ -887,6 +900,7 @@ test('three letters keep a matching extension beside the inline address in a cro
   await field.press('Enter')
   const popup = await opening
   await expect(popup.locator('h1')).toHaveText('Map 1')
+  await expectAtlasFrame(d, popup)
   await popup.close()
   await expect(field).toHaveCount(0)
   await p.locator('.new-tab').first().click()

@@ -10,6 +10,9 @@ import {
   type WebFrameMain,
 } from 'electron'
 import { randomUUID } from 'node:crypto'
+import { basename } from 'node:path'
+import { localFile, localMedia } from '../shared/localFile'
+import type { Launch } from './guestInfo'
 import type { Requests } from '../shared/bridge'
 import { safeLabel, type ShareSource, type Presentation } from '../shared/display'
 import { webURL } from '../shared/urls'
@@ -25,7 +28,14 @@ import {
   lostSelection,
 } from './cast/sessions'
 
-export type Surface = { ctx: WindowContext; guest: WebContents; pageId: string; selected: boolean }
+export type Surface = {
+  ctx: WindowContext
+  guest: WebContents
+  pageId: string
+  profileId: string
+  selected: boolean
+  media?: ReturnType<typeof localMedia>
+}
 type Target =
   | { kind: 'tab'; tab: Surface; frame: WebFrameMain; url: string; name: string }
   | { kind: 'window' | 'screen'; source: DesktopCapturerSource; name: string }
@@ -105,12 +115,37 @@ function deliverable(q: Pick<Prompt, 'requester' | 'frame' | 'origin'>) {
   )
 }
 
+// A file has a private, per-document session. Only an already opened
+// recording in the same Profile and library may cross that boundary.
+// The caller gets the relay tracks, never the source address or label.
+function tabChoice(tab: Surface, requester: Surface) {
+  const { guest, media, ctx, profileId } = tab
+  if (ctx.window.isDestroyed() || guest.isDestroyed() || requester.guest.isDestroyed()) return
+  const url = guest.getURL()
+  if (media) {
+    if (
+      profileId !== requester.profileId ||
+      ctx.library !== requester.ctx.library ||
+      (ctx.options.mode === 'incognito') !== (requester.ctx.options.mode === 'incognito') ||
+      localFile(url)?.url !== media.url ||
+      guest.isLoadingMainFrame()
+    )
+      return
+    const file = ctx.library.document(profileId, media.id)
+    if (!file || basename(file.path) !== media.title) return
+    return { url, name: safeLabel(media.title), media: media.kind }
+  }
+  if (guest.session !== requester.guest.session) return
+  const address = webURL(url)
+  if (!address) return
+  return { url: address.href, host: address.host, name: safeLabel(guest.getTitle()) || address.host }
+}
+
 function valid(target: Target, requester: Surface) {
   if (target.kind !== 'tab') return true
   const { guest } = target.tab
   return (
-    !guest.isDestroyed() &&
-    guest.session === requester.guest.session &&
+    tabChoice(target.tab, requester)?.url === target.url &&
     !target.frame.isDestroyed() &&
     !target.frame.detached &&
     guest.mainFrame === target.frame &&
@@ -167,8 +202,14 @@ function capture(prompt: Prompt, target: Target, audio: boolean) {
   shell.send('arc:start-display', { id, audio })
 }
 
-export function watchDisplay(ctx: WindowContext, guest: WebContents, pageId: string) {
-  const source: Surface = { guest, ctx, pageId, selected: false }
+export function watchDisplay(
+  ctx: WindowContext,
+  guest: WebContents,
+  { pageId, profileId, url }: Launch,
+) {
+  const media = localMedia(url)
+  if (!media && localFile(url)) return
+  const source: Surface = { guest, ctx, pageId, profileId, selected: false, media }
   whenMoved(guest, (next) => {
     const prior = source.ctx
     displayFocus(guest, false)
@@ -182,8 +223,30 @@ export function watchDisplay(ctx: WindowContext, guest: WebContents, pageId: str
     redraw(next)
   })
   surfaces.set(guest, source)
-  watchCasting(source)
   whenDestroyed(guest, () => surfaces.delete(guest))
+  if (media) {
+    // A grant belongs to this playback only, even when reloading the same URL.
+    const revoke = () => {
+      for (const prompt of prompts.values()) {
+        for (const [key, target] of prompt.options) {
+          if (target.kind === 'tab' && target.tab === source) prompt.options.delete(key)
+        }
+      }
+      for (const active of streams.values()) {
+        if (
+          (active.target.kind === 'tab' && active.target.tab === source) ||
+          active.next?.tab === source
+        )
+          active.close()
+      }
+    }
+    guest.on('render-process-gone', revoke)
+    guest.on('did-start-navigation', (event) => {
+      if (event.isMainFrame && !event.isSameDocument) revoke()
+    })
+    return
+  }
+  watchCasting(source)
   guest.ipc.on('arc:request-display', (event, flags: unknown) => {
     if (event.senderFrame !== guest.mainFrame || typeof flags !== 'string' || !/^[01]{5}$/.test(flags))
       return
@@ -314,7 +377,6 @@ function requestDisplay(surface: Surface, flags: string) {
   const { guest } = surface
   const frame = guest.mainFrame
   const origin = webURL(frame.url)?.origin
-  const session = guest.session
   if (
     !origin ||
     !surface.selected ||
@@ -327,22 +389,15 @@ function requestDisplay(surface: Surface, flags: string) {
   const id = randomUUID()
   const options = new Map<string, Target>()
   const tabs: ShareSource[] = []
-  // Opaque, one-use source choices. Session identity keeps other Profiles
-  // and Incognito windows out of the list, including across regular windows.
+  // Opaque, one-use choices. Recheck the live tab on approval and handoff.
   for (const [source, tab] of surfaces) {
-    if (
-      source.isDestroyed() ||
-      source.session !== session ||
-      tab.ctx.window.isDestroyed() ||
-      (excludeSelf && source === guest)
-    )
-      continue
-    const url = webURL(source.getURL())
-    if (!url) continue
+    if (excludeSelf && source === guest) continue
+    const choice = tabChoice(tab, surface)
+    if (!choice) continue
     const key = randomUUID()
-    const name = safeLabel(source.getTitle()) || url.host
-    options.set(key, { kind: 'tab', tab, frame: source.mainFrame, url: url.href, name })
-    const item = { id: key, name, host: url.host, current: source === guest, pageId: tab.pageId }
+    const { url, name, host, media } = choice
+    options.set(key, { kind: 'tab', tab, frame: source.mainFrame, url, name })
+    const item = { id: key, name, host, media, current: source === guest, pageId: tab.pageId }
     if (preferCurrent && item.current) tabs.unshift(item)
     else tabs.push(item)
   }
@@ -458,9 +513,9 @@ export function switchDisplay(
     return false
   const guest = webContents.fromId(guestId)
   const tab = guest && surfaces.get(guest)
-  const address = webURL(url)
+  const choice = tab && tabChoice(tab, active.requester)
   if (
-    !address ||
+    !choice ||
     !guest ||
     guest.isDestroyed() ||
     !tab ||
@@ -468,16 +523,16 @@ export function switchDisplay(
     tab.pageId !== pageId ||
     tab === active.target.tab ||
     (active.excludeSelf && tab === active.requester) ||
-    guest.getURL() !== address.href ||
-    guest.session !== active.requester.guest.session
+    choice.url !== (tab.media ? url : webURL(url)?.href) ||
+    guest.getURL() !== choice.url
   )
     return false
   active.next = {
     kind: 'tab',
     tab,
     frame: guest.mainFrame,
-    url: address.href,
-    name: safeLabel(guest.getTitle()) || address.host,
+    url: choice.url,
+    name: choice.name,
   }
   guest.once('destroyed', active.close)
   active.timeout = setTimeout(active.close, 15_000)

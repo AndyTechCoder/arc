@@ -10,7 +10,8 @@ export function verifiedFile(data: Uint8Array, file: LanguageFile) {
   return data.length === file.size && createHash('sha256').update(data).digest('hex') === file.hash
 }
 
-// The default Electron transport reports net errors in the message.
+// Chromium may briefly report a disconnected network during a handoff
+// before reporting a route change. Both share the same bounded retries.
 // With an explicit environment proxy Node puts the code on the cause.
 // Never retry a certificate, policy, redirect or model validation failure.
 class TemporaryFailure extends Error {}
@@ -18,7 +19,7 @@ function interrupted(error: unknown) {
   if (error instanceof TemporaryFailure) return true
   if (!(error instanceof Error)) return false
   if (
-    /^net::ERR_(?:NETWORK_CHANGED|CONNECTION_(?:RESET|CLOSED|ABORTED|TIMED_OUT)|TIMED_OUT|HTTP2_PING_FAILED|QUIC_NETWORK_IDLE_TIMEOUT)$/.test(
+    /^net::ERR_(?:NETWORK_CHANGED|INTERNET_DISCONNECTED|CONNECTION_(?:RESET|CLOSED|ABORTED|TIMED_OUT)|TIMED_OUT|HTTP2_PING_FAILED|QUIC_NETWORK_IDLE_TIMEOUT)$/.test(
       error.message,
     )
   )

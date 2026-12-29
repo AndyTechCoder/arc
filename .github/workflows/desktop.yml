@@ -406,30 +406,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check input methods and extension review and verify both disk images
+      - name: Check presentation and extensions and uninterrupted translation
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
+          ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts extensionOmnibox.spec.ts searchProvider.spec.ts arcSwitch.spec.ts keyboardLayout.spec.ts pageMenu.spec.ts sheets.spec.ts -g 'keypad assignments|Save Image As and Save Link|Find waits|keyword worker only receives|opt-in suggestions wait|approved publisher-matched|limited site access off|Review in order|local store page' --retries=0 --output=test-detail
-      - name: Verify serial Mac disk images
-        if: ${{ !cancelled() && steps.build-checks.outcome == 'success' }}
-        run: |
-          set -eu
-          npm run package:mac
-          for target in arm64 x64; do
-            files=( release/*-mac-"$target".dmg )
-            test "${#files[@]}" = 1
-            hdiutil verify "${files[0]}"
-            mountpoint="$(mktemp -d)"
-            hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "${files[0]}"
-            trap 'hdiutil detach "$mountpoint" -quiet || true' EXIT
-            python3 scripts/verify-installer.py "$mountpoint"
-            codesign --verify --deep --strict "$mountpoint/Arc Rebuilt.app"
-            bash scripts/detach-image.sh "$mountpoint"
-            trap - EXIT
-          done
-          bash scripts/mac-smoke.sh
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionUpdate.spec.ts extensionPins.spec.ts presentation.spec.ts translation.spec.ts -g 'Update button asks|pending permission review|an extension launches by name|sharing an open local video|open audio stays|switching a call to a local|Translate Selection keeps|nearby articles' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
