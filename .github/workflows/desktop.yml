@@ -345,9 +345,8 @@ jobs:
           # electron-builder omits the architecture suffix for x64.
           case "$(uname -m)" in
             arm64) native=mac-arm64; other=x64; runner=macos-26-intel ;;
-            # Start on the same macOS release as the packaging host.
-            # The mac-checks job still exercises the older desktop.
-            x86_64) native=mac; other=arm64; runner=macos-26 ;;
+            # Use the same Apple Silicon label as the standalone smoke checks.
+            x86_64) native=mac; other=arm64; runner=macos-latest ;;
             *) exit 1 ;;
           esac
           bash ../scripts/mac-terms.sh "$PWD/$native/Arc Rebuilt.app" "$(mktemp -d)"
@@ -604,9 +603,12 @@ jobs:
     name: Verify the second installer
     needs: mac
     if: ${{ !cancelled() && github.event_name != 'pull_request' && needs.mac.outputs.other-image != '' && needs.mac.outputs.other-sha != '' }}
-    # A queue cancellation on one ARM image should not send every retry
-    # back to the same pool. Both images mount and test the original DMG.
-    runs-on: ${{ needs.mac.outputs.other-runner == 'macos-26' && github.run_attempt == 2 && 'macos-15' || needs.mac.outputs.other-runner }}
+    # Retry a cancelled queue on an explicitly versioned ARM image. The
+    # installer and its build checksum still come from the original job.
+    runs-on: >-
+      ${{ needs.mac.outputs.other-runner == 'macos-latest' &&
+          (github.run_attempt == 2 && 'macos-15' || github.run_attempt == 3 && 'macos-26') ||
+          needs.mac.outputs.other-runner }}
     timeout-minutes: 26
     steps:
       - *hosted-icons
