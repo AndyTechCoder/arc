@@ -11,46 +11,62 @@ function colors(rows: string[]) {
   )
 }
 const compact = colors([
-  '3685f7 4494f7 4f96fa 4887f6 395ae7 3438dc 363de8 3a42f3 3941f1',
-  '398cf8 4797f8 5197f9 4b86f5 3a53e4 3438dc 3340e4 3446ed 3244ef',
-  '3e91f9 4a91f8 508cf8 4e7af5 4251ea 393ee0 323fe1 3043e5 2e40e5',
-  '4583f6 4a71f6 4d66f6 4d5ef5 4b55f4 454ced 383de1 3239dc 2f36dd',
-  '3f5cec 414ee9 4750f2 4c55f6 4c54f6 4a52f4 3e42e5 3433d9 2f30d9',
-  '3c3ee4 3b3ce1 4044e8 4951f3 4b54f6 4c54f5 464ded 393ce0 3233de',
-  '3a39e4 3636e2 3537e2 4147ed 4852f7 4b55f6 505cf3 454deb 3638e6',
+  '367ee7 3787e9 4496f9 4c98fb 4e95fb 498bf8 4076f1 3858e7 323edf 3135de 3338e6 353cee 3740f2 3a40f4 463ff1',
+  '3787f6 3f90f7 4897f8 4e99f9 5095f9 4c8bf6 4375ef 3a57e5 3640dd 3438dc 343be2 3541ea 3744ef 3745f1 3642f2',
+  '3a8df9 4293f8 4998f8 4f98f9 5194f9 4d89f6 4571ef 3c53e5 363ede 3439dd 333de1 3242e7 3245eb 3346ed 3043ee',
+  '3d90fa 4494f8 4b94f9 5092f8 518ef8 4f82f6 486cf0 4151e8 3b41e1 363cdf 333ee0 3142e4 3044e7 3044e7 2d40e8',
+  '418df9 488bf7 4c85f8 4f80f8 4f7cf7 4e72f6 4b63f3 4753ef 4248e9 3c42e4 373fe1 323fe1 303fe2 303fe2 2e3ce2',
+  '4482f7 497af5 4a6ff5 4c68f6 4d65f6 4c60f6 4c5af5 4b55f4 4950f0 4349eb 3c42e4 353cdf 3238dd 3138dc 2d35dd',
+  '426df2 4564f0 465af0 4956f3 4b57f5 4c57f6 4c56f6 4c55f6 4b53f4 484ff1 4145e8 383bdf 3335da 3233d9 2e30da',
+  '3d53eb 3f4ee7 4049e8 444bed 4850f2 4b54f5 4c55f6 4c55f6 4c55f6 4a51f3 4449ec 3b3ee2 3535db 3232d8 2e2fd9',
+  '3a41e6 3c40e3 3c3ee3 3f42e7 454bee 4950f3 4b53f6 4b54f6 4b54f6 4a53f5 474ef0 4045e7 393bdf 3435dd 3030dc',
+  '3b3ae5 3b3be2 3939e2 3a3ce3 3f44e9 454cef 4951f4 4b54f6 4b55f6 4c55f5 4c56f2 4850ed 4046e6 3a3ce3 3335e1',
+  '3636e4 3836e3 3334e2 3335e2 373ae6 3e44ec 454cf3 4751f7 4952f8 4b56f7 4e5af4 4d5af1 464fec 3d42e8 3638e7',
 ])
 const wide = colors([
-  '347ff6 4495f7 5198fa 4a8bf6 3955e6 3433d9 343ee7 3846f3 3547f4',
-  '368af8 4799f8 5298f9 4f8df7 3c4ee3 3436d9 3243e6 3248ed 3045ec',
-  '3a8ff7 4b92f8 528ef8 517df6 4650ec 3a3ee0 3241e3 3044e6 2d3fe4',
-  '468cf7 4d72f7 4d63f7 4d5df5 4d55f5 494eef 373de0 3238db 3035dd',
-  '426df1 4351eb 4950f4 4d56f6 4c55f5 4c54f5 3e40e4 3230d6 312fd9',
-  '3d44e8 3c3be1 4348ec 4c54f7 4c54f6 4c54f6 4448ea 3434db 3130db',
-  '3c3be7 3938e3 3a3de7 4850f6 4952f7 4a52f8 4951f3 393be5 2e30e3',
+  '3982f5 388af7 4597f9 4e98fb 4f95fb 4c8ef8 4076f2 3752e5 3236db 3131da 3137e2 343fec 3542f2 3543f3 363af2',
+  '3585f8 3c8ef7 4899f8 5099f9 5296f9 4f8ff7 4476f0 394fe3 3538da 3336da 323ce1 3343ea 3447ef 3447f0 3145f1',
+  '368bf9 3f93f8 4a99f8 5198f9 5295f9 508ff7 4873f0 3c4be3 3638db 3338dc 313ee1 3044e7 3047eb 3045eb 2e43eb',
+  '388df8 4294f8 4c95f8 5192f8 5290f8 5186f7 4c6bf2 434de9 3b3ee0 363ade 323ee0 3043e4 2f44e6 2f42e6 2c3fe6',
+  '3c8bf8 468df7 4d84f8 4f7ff8 507df8 4f71f6 4d60f4 4952f0 4449eb 3d41e4 353de0 313ee1 303ee2 303de1 2d3be2',
+  '4387f7 4a80f7 4c6df7 4c63f7 4d62f6 4c5df6 4d58f5 4c55f4 4b52f2 454aec 3b40e3 3439dd 3136dc 3136db 2e34dd',
+  '447bf5 476ef2 475af1 4954f4 4b56f6 4c55f6 4c55f6 4d55f6 4c54f5 4a50f2 4145e8 3637dc 3232d8 3231d8 2f2ed9',
+  '3e62ef 3f55ea 3f48e8 454bee 4a52f4 4b54f6 4c55f6 4c55f6 4c55f6 4b52f4 4448eb 3838de 3231d7 3130d7 2f2cd7',
+  '3b48e9 3c42e4 3b3ce2 3f43e8 474ef2 4b53f6 4b54f7 4b54f6 4b54f6 4b53f5 464cef 3b3de2 3333da 3130d9 2f2dda',
+  '3c3ce6 3d3ce3 3b39e1 3c3de3 444aee 4a51f4 4b54f6 4b54f6 4b54f6 4b53f6 4950f2 4145e8 3638e0 3232dd 2f2ede',
+  '3938e5 3b39e4 3837e2 3737e2 3e42eb 464df4 4851f7 4952f8 4952f8 4951f8 4851f6 454aef 393be6 3132e2 2e2ee2',
 ])
+
+const lastX = compact[0].length - 1
+const lastY = compact.length - 1
 
 function curve(a: number, b: number, c: number, d: number, f: number) {
   return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)))
 }
 function sample(palette: typeof compact, x: number, y: number, channel: number) {
-  const j = Math.min(Math.floor(y), 5),
-    i = Math.min(Math.floor(x), 7)
+  const j = Math.min(Math.floor(y), lastY - 1),
+    i = Math.min(Math.floor(x), lastX - 1)
   function row(k: number) {
     const stops = palette[k]
     return curve(
       stops[Math.max(i - 1, 0)][channel],
       stops[i][channel],
       stops[i + 1][channel],
-      stops[Math.min(8, i + 2)][channel],
+      stops[Math.min(lastX, i + 2)][channel],
       x - i,
     )
   }
-  return curve(row(Math.max(0, j - 1)), row(j), row(j + 1), row(Math.min(j + 2, 6)), y - j)
+  return curve(row(Math.max(0, j - 1)), row(j), row(j + 1), row(Math.min(j + 2, lastY)), y - j)
 }
 // Compensate for the grain layer so the control points describe the
 // colors the user sees after compositing.
 const grainAlpha = 20 / 255
-const grainMean = 164
+// Give blue more headroom. The lightest blue is brighter than
+// the result of laying neutral grain over a solid 255 channel.
+const grainMean = [164, 164, 205]
+// In the settled 8-bit compositor, loss grows with the channel value
+// (roughly 0.1 red, 0.2 green and 0.7 blue on flat patches).
+const gain = 1 + 0.65 / 255
 
 function paint(canvas: HTMLCanvasElement, f: number) {
   const palette = compact.map((row, j) =>
@@ -65,7 +81,8 @@ function paint(canvas: HTMLCanvasElement, f: number) {
     for (let x = 0; x < w; x++) {
       for (let c = 0; c < 3; c++)
         img.data[p++] =
-          (sample(palette, ((x + 0.5) * 8) / w, ((y + 0.5) * 6) / h, c) - grainMean * grainAlpha) /
+          (sample(palette, ((x + 0.5) * lastX) / w, ((y + 0.5) * lastY) / h, c) * gain -
+            grainMean[c] * grainAlpha) /
           (1 - grainAlpha)
       img.data[p++] = 255
     }
@@ -106,7 +123,7 @@ function grain(f: number) {
     for (let c = 0; c < 3; c++, i++) {
       const z = (raw[i] + y1 * raw[i - stride] + y2 * raw[i - 2 * stride]) / weight
       // The dark tail extends further from the base color than the highlights.
-      img.data[p++] = grainMean + 37.8 * (z - 0.076 * (z * z - 1))
+      img.data[p++] = grainMean[c] + (35.9 + f * 2.8) * (z - 0.076 * (z * z - 1))
     }
     img.data[p++] = 255
   }
