@@ -135,8 +135,10 @@ export function asAddress(input: string): string | null {
   // IDNA recognizes three other full stops. Use the same boundaries
   // before deciding whether input may be sent to a search provider.
   const authority = rawHost.replace(/[。．｡]/g, '.')
+  // IPv6 literals may end in dotted decimal. Let URL validate the
+  // literal and normalize it just as it does for an explicit scheme.
   const device =
-    /^(?:(?:\d{1,3}\.){3}\d{1,3}\.?|\[[0-9a-f:]+\])(?::\d+)?$|^[\p{L}\p{M}\d_-]+:\d+$/iu.test(authority)
+    /^(?:(?:\d{1,3}\.){3}\d{1,3}\.?|\[[0-9a-f:.]+\])(?::\d+)?$|^[\p{L}\p{M}\d_-]+:\d+$/iu.test(authority)
   const parsed = webURL((device ? 'http://' : 'https://') + value)
   if (!parsed || parsed.hostname.startsWith('.') || parsed.hostname.includes('..')) return null
   if (!device) {

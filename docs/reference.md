@@ -3854,3 +3854,7 @@ After a restart, a [test site](../tests/e2e/siteDetails.spec.ts) with a 64 KiB C
 The restart check watches for website navigation, checks that the temporary view closes and verifies zero usage after deletion. A second check leaves a debugger on the original tab while comparing two Profiles.
 
 The deletion check reproduced an 8 KiB file surviving a site data reset. `clearStorageData` needs the explicit [filesystem storage type](https://www.electronjs.org/docs/latest/api/session#sesclearstoragedataoptions) for origin-private storage. The test reopens the file after clearing cookies only, verifies it is gone after deleting site data and checks the same file on another host survived.
+
+### 0.80.0 · IPv6 in the Command Bar
+
+The [reported loopback address](https://github.com/crabrowser/cra/issues/3086) already opened as HTTP. A valid [mixed IPv6 and IPv4 literal](https://www.rfc-editor.org/rfc/rfc4291#section-2.2) with the same destination selected Search instead. The Command Bar leaves validation and normalization to the URL parser. [Tests](../tests/unit/typedLinks.test.ts) cover both fields, each partial address during typing, invalid pieces and an out-of-range port. The [browser check](../tests/e2e/secureConnections.spec.ts) visits a real loopback server and compares the case-sensitive path, query and fragment.

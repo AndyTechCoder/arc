@@ -155,3 +155,37 @@ test('an upgrade that reaches an untrusted HTTPS server never offers an HTTP alt
     server.close()
   }
 })
+
+test('IPv6 keeps a dotted decimal tail out of search and visits the loopback server', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  // Only allow the local test server, even if a search was selected.
+  await d.app.evaluate(
+    ({ session }, id) =>
+      session.fromPartition('persist:arc-' + id).setProxy({
+        mode: 'fixed_servers',
+        proxyRules: '127.0.0.1:1',
+        proxyBypassRules: '[::ffff:7f00:1]',
+      }),
+    profile,
+  )
+  const { port } = new URL(d.url)
+  const suffix = ':' + port + '/Admin?Page=One#Here'
+  await d.page.locator('.side-row.new-tab').click()
+  const field = d.page.locator('.command input')
+  const row = d.page.locator('.result.selected')
+  await field.fill('[::1]:8080')
+  await expect(row).toContainText('Go to URL')
+  const bad = '[::ffff:127.0.0.1]:65536/Admin'
+  await field.fill(bad)
+  await expect(row).toContainText('This link can’t be opened')
+  await field.press('Enter')
+  await expect(field).toHaveValue(bad)
+  await field.fill('[::FFFF:127.0.0.1]' + suffix)
+  await expect(row).toContainText('Go to URL')
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe('http://[::ffff:7f00:1]' + suffix)
+})

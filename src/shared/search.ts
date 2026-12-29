@@ -284,6 +284,9 @@ export function suggestionText(value: string) {
     !pinQuery(query) &&
     !fileHint(query) &&
     !invalidWebPort(query) &&
+    // While an IPv6 literal is being typed, the closing bracket may be
+    // missing and asAddress cannot recognize it as a destination yet.
+    !/^\[[a-f\d]{0,4}(?::|$)/i.test(query) &&
     !/^(?:[a-z][\w+.-]*:|\/)|[@\\\p{Cc}]/iu.test(query) &&
     !asAddress(query)
   )
