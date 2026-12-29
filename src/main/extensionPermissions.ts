@@ -22,7 +22,7 @@ type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
-  revoke(id: string, permission?: Collection): void
+  revoke(id: string, permission?: Collection | 'history' | 'sessions' | 'topSites'): void
 }
 const controls = new WeakMap<Session, Controls>()
 
@@ -39,7 +39,7 @@ export function bindExtensionPermissions(
   library: LibraryDB,
   profile: string,
   owner: () => WindowContext | undefined,
-  changed: () => void,
+  changed: (id: string, delta: string[]) => void,
 ) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router || controls.has(ses)) return
@@ -79,7 +79,7 @@ export function bindExtensionPermissions(
       library.put(key, stored)
     }
   }
-  function publish(id: string, row: Grant) {
+  function publish(id: string, row: Grant, delta: string[] = []) {
     const { path, permissions } = row
     // A developer can change an unpacked directory without changing its
     // version. Only a managed installation may restore a previous choice.
@@ -90,7 +90,7 @@ export function bindExtensionPermissions(
     }
     if (permissions.length) grants.set(id, row)
     else grants.delete(id)
-    changed()
+    changed(id, delta)
   }
   // Approval lets a collection be read. An edit grant can only be made in
   // Details and lives exactly as long as that particular read grant.
@@ -115,13 +115,13 @@ export function bindExtensionPermissions(
   }
   function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
     const { id, version, path } = ext
-    publish(id, retaining(grants.get(id) ?? { path, version, permissions: [] }, permissions))
+    publish(id, retaining(grants.get(id) ?? { path, version, permissions: [] }, permissions), delta)
     router!.sendEvent(id, added ? 'permissions.onAdded' : 'permissions.onRemoved', {
       permissions: delta,
       origins: [],
     })
   }
-  function revoke(id: string, permission?: Collection) {
+  const revoke: Controls['revoke'] = (id, permission) => {
     pending.get(id)?.()
     const ext = ses.extensions.getExtension(id)
     const row = grants.get(id) ?? stored[id]
@@ -136,7 +136,7 @@ export function bindExtensionPermissions(
       if (keep.length) stored[id] = retaining(row, keep)
       else delete stored[id]
       library.put(key, stored)
-      changed()
+      changed(id, delta)
     }
   }
   controls.set(ses, { read, collection, edit, revoke })

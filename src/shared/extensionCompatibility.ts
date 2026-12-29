@@ -58,6 +58,12 @@ export function permissionLabel(permission: string, optional = false) {
     return 'bookmarks · Read bookmark titles, addresses and folders in this Profile'
   if (optional && permission === 'readingList')
     return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
+  if (optional && permission === 'history')
+    return 'history · Read addresses, page titles and visit times in this Profile, including imported visits'
+  if (optional && permission === 'topSites')
+    return 'topSites · Read the titles and addresses of your most visited sites in this Profile'
+  if (optional && permission === 'sessions')
+    return 'sessions · List and reopen up to 25 recently closed tabs in this Profile, including imported tabs'
   const meaning = explanations.get(permission)
   return meaning ? permission + ' · ' + meaning : permission
 }

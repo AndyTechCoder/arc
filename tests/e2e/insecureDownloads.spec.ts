@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 
 test.use({ mapSecureFixture: true })
@@ -186,4 +186,43 @@ test('the Save sheet follows the warning and cancelling either never publishes t
   expect((await log()).dialogs).toHaveLength(3)
   expect(await received()).toEqual(['Chosen.zip'])
   expect(await readFile(join(files, 'Chosen.zip'), 'utf8')).toBe('Only these bytes')
+})
+
+test('a Profile with no Spaces stays available until its pending download is resolved', async ({
+  desktop: d,
+}) => {
+  const { click, waiting, downloads, profile } = await prepare(d)
+  await click('Maps.zip')
+  await expect.poll(downloads).toMatchObject([{ name: 'Maps.zip', state: 'blocked' }])
+  const [file] = await downloads()
+  await d.page.evaluate(async () => {
+    const { data, revision } = await window.arc.request('bootstrap', undefined)
+    const fresh = { ...data.profiles[0], id: crypto.randomUUID(), name: 'Studio', favorites: [] }
+    window.arc.commit(revision, [
+      { op: 'add', path: ['profiles', 1], value: fresh },
+      ...data.spaces.map((_, index) => ({
+        op: 'replace' as const,
+        path: ['spaces', index, 'profileId'],
+        value: fresh.id,
+      })),
+    ])
+  })
+  await expect
+    .poll(async () => (await d.snapshot()).spaces.some((s) => s.profileId === profile.id))
+    .toBe(false)
+  const wait = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await wait
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: profile.name + ' — 0 Spaces' }).click()
+  const remove = settings.getByRole('button', { name: 'Delete Profile', exact: true })
+  await expect(remove).toBeDisabled()
+  await expect(remove).toHaveAttribute('title', /downloads/i)
+  expect(await settings.evaluate((id) => window.arc.request('deleteProfile', id), profile.id)).toBe(
+    false,
+  )
+  expect((await downloads())[0]).toEqual(file)
+  await d.page.evaluate((id) => window.arc.request('download', { id, op: 'cancel' }), file.id)
+  await expect.poll(waiting).toBe(0)
+  await expect(remove).toBeEnabled()
 })

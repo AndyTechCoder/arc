@@ -23,10 +23,19 @@ test('required origins and API permissions stay separate from removable access',
 })
 
 test('a collection can be optional without making a required permission revocable', () => {
-  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'history', 'nativeMessaging']
+  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'downloads', 'nativeMessaging']
   assert.deepEqual(optionalRights({ optional_permissions: permissions }), ['bookmarks', 'readingList'])
   assert.deepEqual(optionalRights({ permissions: ['readingList'], optional_permissions: permissions }), [
     'bookmarks',
+  ])
+})
+
+test('visit history, recent tabs and top sites allow independent requests', () => {
+  const optional_permissions = ['history', 'topSites', 'history', 'sessions', 'scripting']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['history', 'topSites', 'sessions'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['history'] }), [
+    'topSites',
+    'sessions',
   ])
 })
 

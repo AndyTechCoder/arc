@@ -386,6 +386,9 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
           changes={review.action === 'update'}
           optional={review.action === 'request'}
         />
+        {review.action === 'request' && review.access.includes('history') && (
+          <div>You’ll be asked before any changes to browsing history.</div>
+        )}
         {review.action === 'request' &&
           review.access.some((s) => s === 'bookmarks' || s === 'readingList') && (
             <div>Changes require separate approval in Manage Extensions.</div>

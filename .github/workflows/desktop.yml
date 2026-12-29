@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Review insecure transfers on Mac and find recent Notion documents
+      - name: Compare fitted Easel text at two widths and check history permissions and download review on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test insecureDownloads.spec.ts downloadProfiles.spec.ts previews.spec.ts -g 'insecure attachment|Keep releases|the Save sheet follows|overlapping HTTP|Notion Favorite|a document that arrives|an automatic download leaves' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test easelArchive.spec.ts easel.spec.ts insecureDownloads.spec.ts extensionPermissions.spec.ts -g 'fits fixed frames|short imported text|Easel text reflows|standalone Easel web pages|no Spaces stays|a single exported HTML|optional history|managed grant follows' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

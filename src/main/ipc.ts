@@ -128,6 +128,7 @@ import {
 import {
   chooseDirectory,
   controlDownload,
+  profileDownloading,
   browsingCounts,
   forgetDownloads,
   downloadImages,
@@ -997,6 +998,7 @@ export function serveIPC(
         ctx.options.mode === 'settings' &&
         ctx.store.data.profiles.some((p) => p.id === id) &&
         !ctx.store.data.spaces.some((s) => s.profileId === id) &&
+        !profileDownloading(ctx, id) &&
         ![...windows.values()].some((w) => w.options.mode === 'blank' && w.options.profileId === id)
       if (!available()) return false
       const ses = profileSession(ctx, id)

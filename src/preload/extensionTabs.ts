@@ -518,13 +518,21 @@ function install(api: {
       onImportEnded: event(bookmark.onImportEnded),
     })
   }
-  if (chrome.topSites && chrome.runtime.getManifest().permissions?.includes('topSites')) {
+  if (
+    chrome.topSites &&
+    (chrome.runtime.getManifest().permissions?.includes('topSites') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('topSites'))
+  ) {
     Object.assign(chrome.topSites, {
       get: (callback?: (sites?: chrome.topSites.MostVisitedURL[]) => void) =>
         invoke(api.topSites(), callback),
     })
   }
-  if (chrome.sessions && chrome.runtime.getManifest().permissions?.includes('sessions')) {
+  if (
+    chrome.sessions &&
+    (chrome.runtime.getManifest().permissions?.includes('sessions') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('sessions'))
+  ) {
     function optional<T, R>(fn: (value?: T) => Promise<R>) {
       type Callback = (result?: R) => void
       return (value?: T | Callback, callback?: Callback) =>
@@ -538,7 +546,11 @@ function install(api: {
       onChanged: event(api.recentChanged),
     })
   }
-  if (chrome.history && chrome.runtime.getManifest().permissions?.includes('history')) {
+  if (
+    chrome.history &&
+    (chrome.runtime.getManifest().permissions?.includes('history') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('history'))
+  ) {
     Object.assign(chrome.history, {
       search: method(api.searchHistory),
       getVisits: method(api.getVisits),

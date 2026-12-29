@@ -15,7 +15,7 @@ export const easelAssets = {
       for (const [family, weight, dependency, name] of [
         ['Space Mono', '400', '@fontsource/space-mono', 'space-mono-latin-400-normal'],
         ['Space Mono', '700', '@fontsource/space-mono', 'space-mono-latin-700-normal'],
-        ['Inter', '100 900', '@fontsource-variable/inter', 'inter-latin-wght-normal'],
+        ['Easel Inter', '400 700', 'easel-inter', 'inter-latin-wght-normal'],
         ['EB Garamond', '400 800', '@fontsource-variable/eb-garamond', 'eb-garamond-latin-wght-normal'],
       ]) {
         const path = 'node_modules/' + dependency + '/'
