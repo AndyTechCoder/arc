@@ -4,6 +4,62 @@ import { applicationAction as menu } from './nativeMenu'
 const field = (d: Desktop) => d.page.getByRole('textbox', { name: 'Find in page' })
 const count = (d: Desktop) => d.page.locator('.find [role=status]')
 
+test('Find waits for committed input before revealing hidden text or replacing the last search', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.body.innerHTML='<p>Tokyo</p><p>東京</p><p>東京</p><div style="height:3000px"></div><section id="answer" hidden="until-found">とうきょう</section>';
+    window.revealed=0;document.addEventListener('beforematch',()=>window.revealed++);void 0`)
+  await d.guestKey('F', [primary])
+  const input = field(d)
+  await input.fill('Tokyo')
+  await expect(count(d)).toHaveText('1/1')
+  await input.selectText()
+  const cdp = await d.page.context().newCDPSession(d.page)
+  try {
+    const compose = (text: string) =>
+      cdp.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      })
+    await compose('とうきょう')
+    await expect(input).toHaveValue('とうきょう')
+    // An unwanted search can reveal an element as well as move the viewport.
+    await d.guest('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))')
+    expect(await d.guest('[revealed,scrollY,document.getElementById("answer").hidden]')).toEqual([
+      0,
+      0,
+      'until-found',
+    ])
+    await expect(count(d)).toHaveText('1/1')
+    for (const key of ['Enter', 'Escape'])
+      await input.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true })
+    await expect(input).toBeFocused()
+    await cdp.send('Input.insertText', { text: '東京' })
+    await expect(input).toHaveValue('東京')
+    await expect(count(d)).toHaveText('1/2')
+    await input.press('Enter')
+    await expect(count(d)).toHaveText('2/2')
+    await compose('の')
+    await expect(input).toHaveValue('東京の')
+    await compose('')
+    await expect(input).toHaveValue('東京')
+    await expect(count(d)).toHaveText('2/2')
+    await input.press('Escape')
+    await d.guestKey('F', [primary])
+    await expect(input).toHaveValue('東京')
+    await input.fill('とうきょう')
+    await expect(count(d)).toHaveText('1/1')
+    await expect.poll(() => d.guest('revealed')).toBe(1)
+    await expect.poll(() => d.guest('scrollY')).toBeGreaterThan(1000)
+  } finally {
+    await cdp.detach()
+  }
+})
+
 test('Find positions itself over the page and navigation wraps in both directions without leaving the field', async ({
   desktop: d,
 }, info) => {

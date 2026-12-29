@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import { expect, mod, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { pick, focusNativeWindow } from './nativeMenu'
@@ -578,7 +579,9 @@ test('Save Image As and Save Link As each keep their chooser when a redirected l
     await expect.poll(offers).toHaveLength(3)
     const [normal, report, poster] = await offers()
     expect(normal.from).toBe(root)
-    expect(normal.automatic).toBe(join(directory, 'poster.svg'))
+    // Chromium writes the automatic transfer into a private directory.
+    // The user's destination is published only once the bytes are complete.
+    expect(relative(directory, normal.automatic)).toMatch(/^\.arc-download-[^/]+\/poster\.svg$/)
     expect(report).toMatchObject({
       file: 'Report.txt',
       suggested: join(directory, 'Report.txt'),
@@ -602,6 +605,16 @@ test('Save Image As and Save Link As each keep their chooser when a redirected l
         ),
       )
       .toEqual([root + '/poster.svg', root + '/poster.svg', root + '/report#start'])
+    const completed = await d.page.evaluate(async () =>
+      (await window.arc.request('bootstrap', undefined)).downloads.map((entry) => entry.path).sort(),
+    )
+    expect(completed).toEqual(
+      ['menu-file-2', 'menu-file-3', 'poster.svg'].map((file) => join(directory, file)),
+    )
+    const bytes = await readFile(join(directory, 'poster.svg'), 'utf8')
+    expect(bytes).toContain('#7950dd')
+    expect(await readFile(join(directory, 'menu-file-3'), 'utf8')).toBe(bytes)
+    expect(await readFile(join(directory, 'menu-file-2'), 'utf8')).toBe('A short report')
   } finally {
     server.closeAllConnections()
     server.close()

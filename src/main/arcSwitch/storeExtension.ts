@@ -1,9 +1,6 @@
-import {
-  limitedSitesNotice,
-  nativeMessagingNotice,
-  permissionLabel,
-} from '../../shared/extensionCompatibility'
-import { askApplication } from '../browserQuestions'
+import { reviewAccess } from '../../shared/extensionCompatibility'
+import { uid } from '../../shared/workspace'
+import { askSheet } from '../sheets'
 import { join, dirname } from 'node:path'
 import { renameSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
@@ -19,7 +16,7 @@ import { manifestAccess, searchOverride, shortcutAccess } from '../extensionAcce
 import { shortcutText } from '../../shared/commands'
 import { validExtensionStroke } from '../../shared/extensionActions'
 import { app } from 'electron'
-import { packageTitle } from './extensionNames'
+import { packageIcon, packageTitle } from './extensionNames'
 import { label } from './files'
 import { readReport } from './journal'
 
@@ -67,8 +64,11 @@ export async function reviewExtension(
     const title = packageTitle(next.manifest, next.files, app.getLocale())
     const accessInfo = manifestAccess(next.manifest)
     const { permissions, hosts } = accessInfo
-    const access = [...new Set([...shortcutAccess(next.manifest), ...permissions, ...hosts])]
-    const shortcuts = ctx.store.data.profiles.find((p) => p.id === dest.id)?.extensionShortcuts
+    const access = reviewAccess([...shortcutAccess(next.manifest), ...permissions], hosts)
+    const profile = ctx.store.data.profiles.find((p) => p.id === dest.id)
+    if (!profile) return cancelled
+    const reviewedName = profile.name
+    const shortcuts = profile.extensionShortcuts
     const bindings = Object.entries(shortcuts ?? {})
       .filter(
         ([key, value]) => (key === id || key.startsWith(id + ':')) && validExtensionStroke(value, true),
@@ -78,39 +78,36 @@ export async function reviewExtension(
     // site restrictions. Stage it without running any code, even if it
     // was enabled in Arc. Manage Extensions reviews the difference again.
     const keepOff = !item.enabled || item.limitedSites
-    const detail = [
-      'Profile: ' + label(dest.name) + ' · ' + label(dest.directory),
-      'Chrome Web Store · ' + id + ' · ' + next.manifest.version,
-      ...(item.enabled
-        ? []
-        : ['This extension was off in Arc. It will stay off until you enable it in Manage Extensions.']),
-      ...(item.limitedSites
-        ? [limitedSitesNotice, 'This copy will stay off until you review it in Manage Extensions.']
-        : []),
-      ...(accessInfo.nativeMessaging ? [nativeMessagingNotice] : []),
-      ...(searchOverride(next.manifest)
-        ? ['This extension offers a search engine. Installing it keeps your current search engine.']
-        : []),
-      ...(bindings.length ? ['Saved Mac shortcuts · ' + bindings.join(', ')] : []),
-      '',
-      access.length
-        ? 'This extension requests access to:'
-        : 'No additional site or API access declared.',
-      ...access.map((p) => '• ' + permissionLabel(label(p, 512))),
-    ].join('\n')
-    if (!title || access.some((p) => !p || label(p, 512) !== p) || detail.length > 3500)
+    if (!title || !access)
       return error(
         'Review the full permissions on the Chrome Web Store before installing this extension.',
       )
-    const choice = await askApplication(ctx.window, {
-      type: 'question',
-      message: 'Add “' + title + '” to Arc Rebuilt?',
-      detail,
-      buttons: ['Cancel', keepOff ? 'Add and Keep Off' : 'Add Extension'],
-      cancelId: 0,
-      defaultId: 0,
+    const choice = await askSheet(ctx, {
+      id: uid(),
+      kind: 'extensionReview',
+      action: keepOff ? 'keepOff' : 'install',
+      name: title,
+      icon: packageIcon(next.manifest, next.files),
+      profile: label(reviewedName),
+      directory: label(dest.directory),
+      extensionId: id,
+      version: next.manifest.version,
+      disabled: !item.enabled,
+      limitedSites: item.limitedSites,
+      nativeMessaging: accessInfo.nativeMessaging,
+      search: !!searchOverride(next.manifest),
+      bindings,
+      access,
     })
-    if (choice.response !== 1 || !live() || api.getExtension(id) || inactive()) return cancelled
+    if (
+      choice !== 'accept' ||
+      !live() ||
+      !ctx.window.isFocused() ||
+      !ctx.store.data.profiles.some((p) => p.id === dest.id && p.name === reviewedName) ||
+      api.getExtension(id) ||
+      inactive()
+    )
+      return cancelled
     const storage = await realpath(ses.getStoragePath()!)
     const store = join(storage, 'Web Store Extensions')
     await mkdir(store, { recursive: true })

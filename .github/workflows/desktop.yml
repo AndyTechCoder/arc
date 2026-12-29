@@ -298,7 +298,7 @@ jobs:
         run: node_modules/.bin/electron scripts/mac-materials.cjs
       - name: Build Apple Silicon and Intel disk images
         if: github.event_name != 'pull_request'
-        run: npm run package -- --mac dmg --arm64 --x64
+        run: npm run package:mac
       - name: Verify both app bundles and disk images
         id: verify-mac
         if: github.event_name != 'pull_request'
@@ -406,12 +406,30 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check shared split selections and Apple Events on Mac alongside extension languages and long URLs
+      - name: Check input methods and extension review and verify both disk images
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test appleEvents.spec.ts handoff.spec.ts favorites.spec.ts extensionLanguages.spec.ts commandEditing.spec.ts -g 'two windows remember different panes|split Favorite|native Apple Event|read and select the local pane|preferred languages without|editing a long address' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test find.spec.ts extensionOmnibox.spec.ts searchProvider.spec.ts arcSwitch.spec.ts keyboardLayout.spec.ts pageMenu.spec.ts sheets.spec.ts -g 'keypad assignments|Save Image As and Save Link|Find waits|keyword worker only receives|opt-in suggestions wait|approved publisher-matched|limited site access off|Review in order|local store page' --retries=0 --output=test-detail
+      - name: Verify serial Mac disk images
+        if: ${{ !cancelled() && steps.build-checks.outcome == 'success' }}
+        run: |
+          set -eu
+          npm run package:mac
+          for target in arm64 x64; do
+            files=( release/*-mac-"$target".dmg )
+            test "${#files[@]}" = 1
+            hdiutil verify "${files[0]}"
+            mountpoint="$(mktemp -d)"
+            hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "${files[0]}"
+            trap 'hdiutil detach "$mountpoint" -quiet || true' EXIT
+            python3 scripts/verify-installer.py "$mountpoint"
+            codesign --verify --deep --strict "$mountpoint/Arc Rebuilt.app"
+            bash scripts/detach-image.sh "$mountpoint"
+            trap - EXIT
+          done
+          bash scripts/mac-smoke.sh
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

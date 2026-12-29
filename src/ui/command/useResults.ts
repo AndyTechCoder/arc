@@ -80,6 +80,7 @@ export function useResults(
   complete: boolean,
   site?: SiteSearch,
   keyword = false,
+  composing = false,
 ) {
   const state = useUI()
   const { tab, page, profile, space, status } = current(state)
@@ -177,12 +178,23 @@ export function useResults(
     }
   }, [query, profile.id, site, actions, moving, keyword, savedPages, searchTemplate])
   const canSuggest =
-    remoteEnabled && !fixed && !site && !moving && !actions && !keyword && suggestionText(query)
+    remoteEnabled &&
+    !composing &&
+    !fixed &&
+    !site &&
+    !moving &&
+    !actions &&
+    !keyword &&
+    suggestionText(query)
   useEffect(() => {
     if (!canSuggest) {
-      suggest(undefined)
+      // Retain a completed response while the candidate panel is open.
+      // Cancelling should restore it without repeating the request.
+      if (!composing || !remoteEnabled) suggest(undefined)
       return
     }
+    if (remote?.profileId === profile.id && remote.engine === profile.engine && remote.query === query)
+      return
     let stale = false
     const profileId = profile.id
     const timer = setTimeout(() => {
@@ -194,7 +206,7 @@ export function useResults(
       stale = true
       clearTimeout(timer)
     }
-  }, [query, profile.id, profile.engine, canSuggest])
+  }, [query, profile.id, profile.engine, canSuggest, composing, remoteEnabled, remote])
   const suggestions = useMemo(() => {
     if (!canSuggest || remote?.profileId !== profile.id || remote.engine !== profile.engine) return []
     if (remote.query === query) return remote.items

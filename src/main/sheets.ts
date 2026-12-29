@@ -174,9 +174,14 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
     pending.has(ctx)
   )
     return Promise.resolve<Decision>({ choice: 'cancel' })
+  // Switch can own a review while the underlying page is shielded. Only
+  // a local browser operation may present it, never a request from a site.
+  if (sheet.kind === 'extensionReview' && (guest || !win.isFocused()))
+    return Promise.resolve<Decision>({ choice: 'cancel' })
   if (
     sheet.kind !== 'quit' &&
     sheet.kind !== 'profileMove' &&
+    sheet.kind !== 'extensionReview' &&
     (!guest ||
       (sheet.kind === 'prompt'
         ? sheet.pageId !== ctx.state.activePageId || selected.get(guest) === false

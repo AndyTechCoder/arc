@@ -86,6 +86,27 @@ test('every displayed binding dispatches the same action without duplicate Contr
     }
   }
 })
+test('keypad assignments stay in the browser and do not replace the number row', () => {
+  const input = { key: '5', code: 'Numpad5', meta: true, control: false, shift: false, alt: false }
+  const keys = { sidebar: 'Mod+Numpad5', zoomIn: 'Mod+NumpadAdd' }
+  assert.equal(keyStroke(input, true, 'record'), 'Mod+Numpad5')
+  assert.equal(shortcutText(keys.sidebar, true), '⌘Num 5')
+  assert.equal(actionFor(keyStroke(input, true, {}), {}, true), 'index:5')
+  assert.equal(actionFor(keyStroke(input, true, keys), keys, true), 'sidebar')
+  assert.equal(actionFor(keyStroke({ ...input, code: 'Digit5' }, true, keys), keys, true), 'index:5')
+  assert.equal(keyStroke({ ...input, key: 'Clear' }, true, keys), 'Mod+Clear')
+  assert.equal(keyStroke({ ...input, code: 'NumpadAdd', key: '+' }, true, keys), keys.zoomIn)
+  assert.equal(keyStroke({ ...input, code: 'Equal', key: '=' }, true, keys), 'Mod+=')
+  assert.equal(menuShortcut('sidebar', keys, true), undefined)
+  for (const name of ['0', '9', 'Add', 'Subtract', 'Multiply', 'Divide', 'Decimal', 'Equal', 'Enter']) {
+    const stroke = 'Mod+Numpad' + name
+    assert.ok(validShortcut(stroke))
+    assert.ok(!validShortcut('Numpad' + name))
+  }
+  for (const invalid of ['Mod+NumpadF', 'Mod+Numpad10', 'Mod+Bogus+5', 'Mod++F1', 'Mod+Mod+5'])
+    assert.ok(!validShortcut(invalid))
+})
+
 test('numbered shortcuts participate in conflicts, clearing and reassignment', () => {
   assert.equal(actionFor('Mod+9', {}, true), 'index:9')
   assert.equal(actionFor('Ctrl+2', {}, true), 'space:2')

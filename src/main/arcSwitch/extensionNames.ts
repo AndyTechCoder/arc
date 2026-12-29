@@ -1,4 +1,6 @@
 import { dict, type Dict } from '../../shared/arcFormat'
+import { staticPNG } from './notePNG'
+import { noteImageSize, pngPrefix } from '../../shared/noteImages'
 import { label, MB, type SourceFolder } from './files'
 
 const token = /__MSG_([a-z0-9_@-]{1,100}?)__/gi
@@ -106,4 +108,26 @@ export function packageTitle(
       256,
     ) || name
   )
+}
+
+// Resolve only bytes in the verified package. Never display art from the
+// old installation or fetch a URL to fill a missing icon during review.
+export function packageIcon(manifest: unknown, files: Record<string, Uint8Array>) {
+  const icons = dict(dict(manifest).icons)
+  for (const size of [128, 256, 96, 64, 48, 32, 24, 16]) {
+    const path = icons[size]
+    if (
+      typeof path !== 'string' ||
+      !path.toLowerCase().endsWith('.png') ||
+      /[:\\]/.test(path) ||
+      path.split('/').some((part) => !part || part === '.' || part === '..')
+    )
+      continue
+    const bytes = files[path]
+    if (!(bytes instanceof Uint8Array) || bytes.length > 256 * 1024) continue
+    const image = staticPNG(Buffer.from(bytes).toString('base64'))
+    const shape = image && noteImageSize(image)
+    if (image && shape && shape.width === shape.height && shape.width <= 512) return pngPrefix + image
+  }
+  return undefined
 }

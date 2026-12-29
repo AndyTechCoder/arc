@@ -12,7 +12,12 @@ import type { Result } from '../../shared/ranking'
 import { dismiss, request, toast } from '../store'
 
 type Response = { query: string; rows: KeywordSuggestion[] }
-export function useKeyword(profileId: string, scope: KeywordScope | undefined, text: string) {
+export function useKeyword(
+  profileId: string,
+  scope: KeywordScope | undefined,
+  text: string,
+  committed: string,
+) {
   const [base, setBase] = useState<DescriptionRun[]>()
   const [matches, setMatches] = useState<Response>()
   const revision = useRef(0)
@@ -63,10 +68,10 @@ export function useKeyword(profileId: string, scope: KeywordScope | undefined, t
     // An arrow preview changes only the rendered value. A second request
     // for the preview would overwrite the user's own query and selection.
     setMatches(undefined)
-    if (!keywordText(text)) return
-    last.current = text
-    send({ key: scope.key, op: 'change', revision: ++revision.current, text })
-  }, [scope, text])
+    if (!keywordText(committed)) return
+    last.current = committed
+    send({ key: scope.key, op: 'change', revision: ++revision.current, text: committed })
+  }, [scope, committed])
 
   const results: Result[] = []
   if (scope && scope.profileId === profileId && keywordText(text)) {

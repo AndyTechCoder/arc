@@ -406,6 +406,31 @@ static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_get_boolean(env, true, &result);
   return result;
 }
+// Send one of two fixed key equivalents to this fixture's key window.
+// The characters are identical. Only the key code and NumericPad differ.
+static napi_value commandFive(napi_env env, napi_callback_info info) {
+  napi_value args[1], result;
+  size_t argc = 1;
+  bool keypad = false;
+  NSWindow *window = NSApp.keyWindow;
+  if (!window || !NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, args, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_bool(env, args[0], &keypad) != napi_ok) {
+    napi_get_boolean(env, false, &result);
+    return result;
+  }
+  NSEventModifierFlags flags = NSEventModifierFlagCommand | (keypad ? NSEventModifierFlagNumericPad : 0);
+  for (int i=0; i<2; i++) {
+    NSEvent *event = [NSEvent keyEventWithType:i ? NSEventTypeKeyUp : NSEventTypeKeyDown
+      location:NSZeroPoint modifierFlags:flags timestamp:NSProcessInfo.processInfo.systemUptime
+      windowNumber:window.windowNumber context:nil characters:@"5" charactersIgnoringModifiers:@"5"
+      isARepeat:NO keyCode:keypad ? 87 : 23];
+    [NSApp sendEvent:event];
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 // Electron's synthetic input route creates a WebKeyboardEvent without
 // Cocoa editing selectors. Send to this app's own first responder instead.
 static napi_value editorArrow(napi_env env, napi_callback_info info) {
@@ -1186,6 +1211,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "titleHit", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
   napi_set_named_property(env, exports, "editorClick", fn);
+  napi_create_function(env, "commandFive", NAPI_AUTO_LENGTH, commandFive, NULL, &fn);
+  napi_set_named_property(env, exports, "commandFive", fn);
   napi_create_function(env, "editorArrow", NAPI_AUTO_LENGTH, editorArrow, NULL, &fn);
   napi_set_named_property(env, exports, "editorArrow", fn);
   return exports;

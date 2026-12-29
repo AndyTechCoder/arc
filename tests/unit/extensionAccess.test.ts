@@ -1,5 +1,9 @@
 import test from 'node:test'
-import { permissionRequest } from '../../src/shared/extensionCompatibility'
+import {
+  permissionRequest,
+  reviewAccess,
+  permissionLabel,
+} from '../../src/shared/extensionCompatibility'
 import { disabledEntry, disabledListing } from '../../src/main/extensionListing'
 import assert from 'node:assert/strict'
 import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
@@ -19,11 +23,11 @@ test('permission summaries combine hosts but update consent distinguishes script
   assert.deepEqual(manifestAccess(after), { permissions: ['tabs', 'storage'], hosts: [site] })
   assert.deepEqual(additionalAccess(current, after), [
     'Site · ' + site,
-    'Optional permission · clipboardRead',
+    'Optional permission · clipboardRead · Read what you copy to the clipboard',
     'Optional site · ' + another,
   ])
   assert.deepEqual(additionalAccess({ optional_permissions: ['tabs'] }, { permissions: ['tabs'] }), [
-    'Permission · tabs',
+    'Permission · tabs · See the titles, addresses and icons of open tabs in this Profile',
   ])
   assert.deepEqual(additionalAccess(after, current), [])
 })
@@ -236,8 +240,38 @@ test('old disabled items omit unknown hosts and never return filesystem paths or
   )
 })
 
+test('scrolling extension reviews preserve complete lists and decline malformed or oversized entries', () => {
+  const hosts = Array.from({ length: 500 }, (_, i) => 'https://domain-' + i + '.example/*')
+  assert.deepEqual(reviewAccess(['activeTab', 'storage', hosts[0]], hosts), [
+    'activeTab',
+    'storage',
+    ...hosts,
+  ])
+  assert.equal(permissionLabel('unknown'), 'unknown')
+  assert.equal(permissionLabel('__proto__'), '__proto__')
+  for (const entry of [
+    site + ' ',
+    'https://abc\u202e.example/*',
+    site + '\n' + another,
+    'a'.repeat(513),
+    '',
+  ])
+    assert.equal(reviewAccess(['storage'], [...hosts, entry]), undefined)
+  assert.equal(
+    reviewAccess(
+      [],
+      Array.from({ length: 8193 }, (_, i) => 'https://s' + i + '.example/*'),
+    ),
+    undefined,
+  )
+  assert.equal(reviewAccess(Array(3000).fill('a'.repeat(500))), undefined)
+})
+
 test('native extension capabilities have the same explanation when updating or asking at runtime', () => {
   for (const [permission, description] of [
+    ['activeTab', 'Read the current page or take a screenshot when you use the extension'],
+    ['storage', 'Save extension data in this Profile'],
+    ['scripting', 'Run scripts or change styles on pages the extension can access'],
     ['offscreen', 'Run a hidden extension page in the background'],
     ['power', 'Keep your computer or display awake'],
     ['system.display', 'See connected displays and their arrangement'],
