@@ -407,7 +407,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check selected artwork across Mac displays and switch from the modal sheet to the browser
+      - name: Recreate Mac display changes before measuring the toolbar and protected Switch flow
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'

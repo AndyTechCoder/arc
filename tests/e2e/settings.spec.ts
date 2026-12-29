@@ -852,6 +852,10 @@ test('Settings retains point geometry at double backing scale in both desktop ap
   const win = await d.app.browserWindow(p)
   const session = await p.context().newCDPSession(p)
   const density = async (scale: 1 | 2) => {
+    // Replacing a CDP override at the same viewport size changes
+    // devicePixelRatio but can leave resolution rules at the old value
+    // until captureScreenshot. End the last emulation before switching.
+    await session.send('Emulation.clearDeviceMetricsOverride')
     await session.send('Emulation.setDeviceMetricsOverride', {
       mobile: false,
       width: 684,
@@ -862,6 +866,12 @@ test('Settings retains point geometry at double backing scale in both desktop ap
       .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
       .toEqual([684, 650, scale])
     await toolbarArtwork(p)
+    // A non-Mac runner has no SF mask. Its vector still changes alignment
+    // at this boundary, so check the media query took effect before paint.
+    const vector = p.locator('#pref-Advanced .settings-glyph > svg')
+    await expect
+      .poll(() => vector.evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).m42))
+      .toBeCloseTo(scale === 1 ? 0.17 : 0, 2)
   }
   try {
     await p.emulateMedia({ reducedMotion: 'reduce' })
