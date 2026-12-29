@@ -373,6 +373,14 @@ export function NavControls({ page, narrow = false }: { page?: Page; narrow?: bo
 }
 
 export function SidebarMenu() {
+  // The pointer starts on the ellipsis, above the menu. Highlight the
+  // first available command until it moves, even if it misses the menu.
+  const [initial, setInitial] = useState(true)
+  useLayoutEffect(() => {
+    const follow = () => setInitial(false)
+    window.addEventListener('pointermove', follow, { once: true, capture: true })
+    return () => window.removeEventListener('pointermove', follow, true)
+  }, [])
   const s = useUI()
   const { page, status, profile } = current(s)
   const a = s.anchor
@@ -389,7 +397,7 @@ export function SidebarMenu() {
   }
   return (
     <Popover
-      className={'sidebar-options' + (dark ? ' menu-dark' : '')}
+      className={'sidebar-options' + (dark ? ' menu-dark' : '') + (initial ? ' initial' : '')}
       width={200}
       height={dev ? 176 : 96}
       point={point}

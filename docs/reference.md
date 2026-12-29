@@ -3597,3 +3597,9 @@ The [tests](../tests/e2e/httpAuth.spec.ts) import three synthetic logins and use
 ### 0.75.0 · Returning to the top of an Easel
 
 [An account of Arc’s Easel page](https://github.com/crabrowser/cra/issues/2308) describes Home returning to the title. At 125% zoom, Home in the [canvas](../src/ui/tools/Easel.tsx) could leave 125 px of horizontal scroll after a pan. The browser test now returns from (125, 786) to (0, 0) without changing zoom, selection or drawing history. On the focused canvas, ⌘↑ also returns to the start, and End or ⌘↓ moves to the bottom. These alternate keys are a reconstruction choice. Text editors handle their own caret and selection keys.
+
+### 0.75.0 · Compact Sidebar Options
+
+The [narrow header measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5952-L5965) place the first icon at x = 27.5 pt, the first letter at x = 50.5 and the right edge of the shortcut 21 pt from the popover edge. The first enabled command is highlighted on opening. Moving the pointer transfers that highlight, and passing over disabled Reload, padding or the page clears it.
+
+The [window tests](../tests/e2e/windows.spec.ts) check the 200 × 96 and 200 × 176 pt versions. They also move a pointer away from a [floating sidebar with its menu open](https://github.com/crabrowser/cra/issues/1939) and dismiss the menu from both sides of the sidebar boundary. The original measurements saw no Escape action. This browser retains [Escape as a dismissal](https://github.com/crabrowser/cra/issues/1938) and preserves the window and the edited page.
