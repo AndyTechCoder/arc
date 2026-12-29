@@ -350,3 +350,44 @@ test('the compact address bar holds the floating sidebar until a click on the pa
   await expect(p.locator('.sidebar')).toHaveCSS('visibility', 'hidden')
   expect(await d.guest('window.formDraft')).toBe('running')
 })
+
+test('a late native page press dismisses the Command Bar without activating the underlying page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const shell = d.page
+  const id = await shell
+    .locator('.page-frame.active.visible webview')
+    .evaluate((tag: Electron.WebviewTag) => tag.getWebContentsId())
+  await d.guest(
+    "window.hits=[];for(const name of ['pointerdown','pointerup','click'])document.addEventListener(name,()=>hits.push(name),true);true",
+  )
+  // Deliver an event to the old compositor target, even on a fast machine
+  // where the page has already been covered by the shell.
+  const press = async (...types: ('mouseDown' | 'mouseUp')[]) => {
+    await d.app.evaluate(
+      ({ webContents }, { id, types }) => {
+        const guest = webContents.fromId(id)!
+        for (const type of types) {
+          guest.sendInputEvent({ type, button: 'left', clickCount: 1, x: 80, y: 380 })
+        }
+      },
+      { id, types },
+    )
+    return d.guest('new Promise(done=>requestAnimationFrame(()=>done(hits.slice())))')
+  }
+  const input = shell.locator('.command input')
+  for (const key of ['T', 'L']) {
+    await d.guestKey(key, [primary])
+    await expect(input, key + ' opens the Command Bar').toBeFocused()
+    const first = key === 'T' ? await press('mouseDown', 'mouseUp') : await press('mouseDown')
+    expect(first).toEqual([])
+    await expect(input).toHaveCount(0)
+    await expect(shell.locator('.app')).not.toHaveClass(/shield-pages/)
+    if (key === 'L') expect(await press('mouseUp')).toEqual([])
+  }
+  await expect.poll(() => d.guest('hits')).toEqual([])
+  expect(await press('mouseDown', 'mouseUp')).toEqual(['pointerdown', 'pointerup', 'click'])
+})

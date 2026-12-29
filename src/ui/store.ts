@@ -1105,6 +1105,18 @@ export function present(panel?: Panel, anchor?: Element | Anchor | null) {
     if (rect) s.anchor = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
   })
 }
+// The compact editor holds the rail while the pointer is over the
+// page. Both the shell and a last-frame native page press dismiss it.
+export function dismissBarOutside(inSidebar: boolean) {
+  const state = get()
+  if (state.panel?.kind !== 'bar' || state.sheet) return
+  const closeRail = state.edge && state.panel.placement === 'compact' && !inSidebar
+  update((s) => {
+    hidePanel(s)
+    if (closeRail) s.edge = false
+  })
+}
+
 export function dismiss() {
   present()
 }

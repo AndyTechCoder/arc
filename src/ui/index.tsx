@@ -36,7 +36,15 @@ import { forgetTranslationModels, translateFromMenu } from './browser/translate'
 import { shareQuote } from './browser/quote'
 import { moveLinkPreview } from './browser/LinkPreview'
 import { forgetSearch } from './browser/FindBar'
-import { pageById, present, dismiss, selectInWindow, organize, hidePanel } from './store'
+import {
+  pageById,
+  present,
+  dismiss,
+  dismissBarOutside,
+  selectInWindow,
+  organize,
+  hidePanel,
+} from './store'
 import { App } from './App'
 import {
   acceptRestore,
@@ -888,13 +896,7 @@ async function start() {
       const state = get()
       if (modal() || state.panel?.kind !== 'bar' || target.closest('.command')) return
       if (e.button === 0 && target.closest('.space-dot') && followsSpace(state)) return
-      // The compact editor holds the rail while the pointer is over the
-      // page. No further movement is required to dismiss both on a click.
-      const closeRail = state.edge && state.panel.placement === 'compact' && !target.closest('.sidebar')
-      update((s) => {
-        hidePanel(s)
-        if (closeRail) s.edge = false
-      })
+      dismissBarOutside(!!target.closest('.sidebar'))
     },
     true,
   )

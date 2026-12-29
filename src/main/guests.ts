@@ -191,8 +191,25 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     ctx = next
   })
   const linkPoint = watchLinkPoint(guest, () => ctx)
+  const dismissed = new Set<Electron.MouseInputEvent['button']>()
   guest.on('before-mouse-event', (event, input) => {
     dismissExtensionPopup(ctx.window, event, input)
+    // The native surface can still be the hit target for the first frame
+    // of a Command Bar. Consume the pair even if dismissal wins the race
+    // with mouseUp. Do this before recording a link or download gesture.
+    if (input.type === 'mouseUp' && dismissed.delete(input.button)) {
+      event.preventDefault()
+      return
+    }
+    if (input.type === 'mouseDown') {
+      dismissed.delete(input.button)
+      if (!event.defaultPrevented && ctx.commandBarShield !== undefined && !sheetActive(ctx)) {
+        event.preventDefault()
+        dismissed.add(input.button)
+        send(ctx, 'dismissCommandBar', ctx.commandBarShield)
+        return
+      }
+    }
     if (!event.defaultPrevented) linkPoint(input)
   })
   handleWindowDrag(ctx, guest)

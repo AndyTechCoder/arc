@@ -105,3 +105,31 @@ if (reference) {
     Number((total / (3 * image.width * image.height)).toFixed(2)),
   )
 }
+
+// Separate the blue sweep from the positions of individual grain specks.
+// Compare captures on the same display profile. PNG reads raw channel values.
+if (reference) {
+  const differences = []
+  for (let y = 0; y + 24 <= height - 16; y += 24) {
+    for (let x = 0; x + 24 <= width - 16; x += 24) {
+      if (x < 16 || y < 16) continue
+      if ((y < 84 && x < 196) || (y < 80 && x + 24 > width - 85)) continue
+      if (x < cx + 285 && x + 24 > cx - 285 && y < cy + 81 && y + 24 > cy - 81) continue
+      const delta = [0, 0, 0]
+      let n = 0
+      samples([x, y, 24, 24], (i) => {
+        for (let c = 0; c < 3; c++) delta[c] += image.data[i + c] - reference.data[i + c]
+        n++
+      })
+      for (const diff of delta) differences.push(Math.abs(diff / n))
+    }
+  }
+  differences.sort((a, b) => a - b)
+  const n = differences.length
+  if (n)
+    console.log('Background absolute error per channel on 24 pt squares', {
+      mean: Number((differences.reduce((sum, v) => sum + v, 0) / n).toFixed(2)),
+      p95: Number(differences[Math.floor(n * 0.95)].toFixed(2)),
+      peak: Number(differences[n - 1].toFixed(2)),
+    })
+}

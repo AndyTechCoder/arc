@@ -137,6 +137,12 @@ export function askSheet(
 
 const dismissing = new WeakMap<WindowContext, () => void>()
 export function shieldPages(ctx: WindowContext, active: Requests['shieldPages'][0]) {
+  // A Command Bar intercepts a page press without blocking prompts,
+  // navigation or focus while a command is being carried out.
+  ctx.commandBarShield =
+    active && typeof active === 'object' && Number.isSafeInteger(active.commandBar)
+      ? active.commandBar
+      : undefined
   ctx.shieldPages = active === 'zap' ? active : active === true
   if (!ctx.shieldPages) dismissing.get(ctx)?.()
 }
