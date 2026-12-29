@@ -1,12 +1,12 @@
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { reviewAccess, requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { extensionLabel, manifestAccess, shortcutAccess } from './extensionAccess'
-import { bindExtensionPermissions } from './extensionPermissions'
+import { bindExtensionPermissions, hasOptional } from './extensionPermissions'
 import { resources } from './extensionResources'
 import { bindExtensionNotifications, extensionNotifications } from './extensionNotifications'
 import { bindExtensionManagement } from './extensionManagement'
 import { bindExtensionButtons } from './extensionButtons'
-import { bindExtensionPanels } from './extensionPanels'
+import { bindExtensionPanels, panelController } from './extensionPanels'
 import { bindPageRules } from './extensionPageRules'
 import { bindExtensionSpeech } from './extensionSpeech'
 import { bindExtensionBookmarks } from './extensionBookmarks'
@@ -139,6 +139,10 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
     if (delta.includes('fontSettings')) extensionFonts(ses)?.permissionsChanged()
+    if (delta.includes('sidePanel')) {
+      const ext = ses.extensions.getExtension(id)
+      if (!ext || !hasOptional(ses, ext, 'sidePanel')) panelController(ses)?.forget(id)
+    }
     if (delta.includes('notifications')) extensionNotifications(ses)?.permissionsChanged(id)
     changed()
   })

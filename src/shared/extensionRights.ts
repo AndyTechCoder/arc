@@ -19,10 +19,11 @@ export function optionalRights(manifest: Manifest) {
   const required = strings(manifest.permissions)
   return strings(manifest.optional_permissions).filter(
     (item) =>
-      (item !== 'tts' || manifest.manifest_version === 3) &&
+      ((item !== 'tts' && item !== 'sidePanel') || manifest.manifest_version === 3) &&
       [
         'tabs',
         'tabGroups',
+        'sidePanel',
         'webNavigation',
         'bookmarks',
         'readingList',

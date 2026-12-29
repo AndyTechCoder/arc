@@ -5,7 +5,15 @@ import { focusNativeWindow, pick } from './nativeMenu'
 import { addStudioProfile } from './studio'
 import { captureNative } from './windowCapture'
 
-async function panelFixture(d: Desktop, worker = false, profiles = false) {
+async function panelFixture(
+  d: Desktop,
+  {
+    worker = false,
+    profiles = false,
+    optional = false,
+    standalone = false,
+  }: { worker?: boolean; profiles?: boolean; optional?: boolean; standalone?: boolean } = {},
+) {
   await d.skip()
   if (profiles) await addStudioProfile(d)
   const directory = join(d.profile, 'Side notes')
@@ -16,10 +24,11 @@ async function panelFixture(d: Desktop, worker = false, profiles = false) {
       manifest_version: 3,
       name: 'Side notes',
       version: '1.0',
-      permissions: ['tabs', 'sidePanel'],
+      permissions: optional ? ['tabs'] : ['tabs', 'sidePanel'],
+      optional_permissions: optional ? ['sidePanel'] : undefined,
       options_ui: { page: 'options.html', open_in_tab: false },
-      action: { default_title: 'Side notes' },
-      side_panel: { default_path: 'panel.html' },
+      action: standalone ? undefined : { default_title: 'Side notes' },
+      side_panel: optional && !standalone ? undefined : { default_path: 'panel.html' },
       background: worker ? { service_worker: 'worker.js' } : undefined,
     }),
   )
@@ -45,7 +54,7 @@ async function panelFixture(d: Desktop, worker = false, profiles = false) {
         'chrome.sidePanel.onOpened.addListener(event=>seen.push(event))',
         'chrome.action.onClicked.addListener(tab=>chrome.sidePanel.open({tabId:tab.id}).catch(e=>{error=e.message}))',
         'chrome.runtime.onMessage.addListener((op,_,reply)=>{',
-        '  chrome.sidePanel.getOptions({},options=>reply({seen,options,error}))',
+        '  chrome.sidePanel.getOptions({},options=>reply({seen,options,error,denied:!!chrome.runtime.lastError}))',
         '  return true',
         '})',
       ].join('\n'),
@@ -69,22 +78,24 @@ async function panelFixture(d: Desktop, worker = false, profiles = false) {
   const options = await opening
   await expect(options.getByText('Notes settings')).toBeVisible()
   const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
-  const initial = await options.evaluate(async () => {
+  const initial = await options.evaluate(async (optional) => {
     const seen: unknown[] = []
     Reflect.set(window, 'seen', seen)
     for (const action of ['onOpened', 'onClosed'])
       Reflect.get(chrome.sidePanel, action).addListener((event: unknown) => seen.push([action, event]))
+    if (optional) return
     return {
       options: await chrome.sidePanel.getOptions({}),
       behavior: await chrome.sidePanel.getPanelBehavior(),
       layout: await Reflect.get(chrome.sidePanel, 'getLayout')(),
     }
-  })
-  expect(initial).toEqual({
-    options: { enabled: true, path: 'panel.html' },
-    behavior: { openPanelOnActionClick: false },
-    layout: { side: 'right' },
-  })
+  }, optional)
+  if (!optional)
+    expect(initial).toEqual({
+      options: { enabled: true, path: 'panel.html' },
+      behavior: { openPanelOnActionClick: false },
+      layout: { side: 'right' },
+    })
   await focusNativeWindow(d, d.page)
   const panel = d.page.getByRole('complementary', { name: 'Side notes side panel' })
   const read = (path = 'panel.html') =>
@@ -212,7 +223,9 @@ test('the extension action opens a real panel, preserves the page, resizes and d
 test('global and tab-local panels remember different drafts, follow Profile selection and disappear on disable', async ({
   desktop: d,
 }) => {
-  const { options, first, run, read, type, panel, profileId, id } = await panelFixture(d, false, true)
+  const { options, first, run, read, type, panel, profileId, id } = await panelFixture(d, {
+    profiles: true,
+  })
   await options.evaluate(() => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
   await run()
   await expect(panel).toContainText('Shared journal')
@@ -260,7 +273,7 @@ test('global and tab-local panels remember different drafts, follow Profile sele
 test('worker clicks can open a side panel once, but background open, escaping paths and a tab-only close of a global panel fail', async ({
   desktop: d,
 }) => {
-  const { options, first, read, panel, run } = await panelFixture(d, true)
+  const { options, first, read, panel, run } = await panelFixture(d, { worker: true })
   const state = () => options.evaluate(() => chrome.runtime.sendMessage('report'))
   expect(await state()).toMatchObject({ seen: [], options: { path: 'panel.html', enabled: true } })
   const denials = await options.evaluate(async (tabId) => {
@@ -406,4 +419,163 @@ test('a tab-local panel and its unfinished draft travel with a live tab while th
   await options.evaluate((id) => chrome.tabs.update(id, { active: true }), first.id!)
   await expect(panel).toContainText('Shared journal')
   await expect.poll(() => read()).toMatchObject({ text: 'Remains here' })
+})
+
+test('optional side panels require review and close both visible and hidden pages when access ends', async ({
+  desktop: d,
+}, info) => {
+  const { options, first, run, read, panel, profileId, id } = await panelFixture(d, {
+    optional: true,
+    worker: true,
+  })
+  const access = { permissions: ['sidePanel'] }
+  const state = () => options.evaluate(() => chrome.runtime.sendMessage('report'))
+  const events = () => options.evaluate(() => Reflect.get(window, 'seen'))
+  const denied = async () => {
+    expect(
+      await options.evaluate(
+        async ({ grant, tabId }) => {
+          const api = chrome.sidePanel
+          const rejected = await Promise.all(
+            [
+              api.getPanelBehavior(),
+              api.getOptions({}),
+              api.setPanelBehavior({ openPanelOnActionClick: true }),
+              api.setOptions({ path: 'local.html' }),
+              api.open({ tabId }),
+              Reflect.get(api, 'getLayout')(),
+              Reflect.get(api, 'close')({ tabId }),
+            ].map((p) =>
+              p.then(
+                () => false,
+                () => true,
+              ),
+            ),
+          )
+          return [await chrome.permissions.contains(grant), ...rejected]
+        },
+        { grant: access, tabId: first.id! },
+      ),
+    ).toEqual([false, ...Array(7).fill(true)])
+    expect(await state()).toMatchObject({ denied: true })
+    expect(
+      await d.page.evaluate((input) => window.arc.request('extensionPanel', { op: 'open', ...input }), {
+        id,
+        profileId,
+        tabId: first.id!,
+      }),
+    ).toBe(false)
+    await expect(panel).toHaveCount(0)
+  }
+  const approve = async (choice: 'Cancel' | 'Allow') => {
+    await focusNativeWindow(d, d.page)
+    const result = options.evaluate((grant) => chrome.permissions.request(grant), access)
+    const dialog = d.page.getByRole('dialog', { name: 'Allow additional access for “Side notes”?' })
+    await expect(dialog).toContainText('Show an extension page beside your tabs')
+    if (choice === 'Cancel') await d.snap(info.outputPath('optional-panel.png'))
+    await dialog.getByRole('button', { name: choice, exact: true }).click()
+    expect(await result).toBe(choice === 'Allow')
+  }
+  await denied()
+  await approve('Cancel')
+  await denied()
+  await approve('Allow')
+  expect(await state()).toMatchObject({ denied: false, seen: [], options: {} })
+  await options.evaluate(async () => {
+    await chrome.sidePanel.setOptions({ path: 'panel.html' })
+    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  })
+  await run()
+  await expect(panel).toContainText('Shared journal')
+  await options.evaluate(
+    (tabId) => chrome.sidePanel.setOptions({ tabId, path: 'local.html' }),
+    first.id!,
+  )
+  await expect(panel).toHaveCount(0)
+  await run()
+  await expect(panel).toContainText('Page notes')
+  await expect.poll(events).toHaveLength(2)
+  await expect.poll(state).toMatchObject({ seen: [{ path: 'panel.html' }, { path: 'local.html' }] })
+  expect(await read()).not.toBeNull()
+  expect(await read('local.html')).not.toBeNull()
+  await focusNativeWindow(d, options)
+  await options.getByText('Notes settings').click()
+  expect(await options.evaluate((grant) => chrome.permissions.remove(grant), access)).toBe(true)
+  await expect.poll(() => read()).toBeNull()
+  await expect.poll(() => read('local.html')).toBeNull()
+  await denied()
+  await approve('Allow')
+  // Revocation cannot send a last event, restore drafts, reuse the previous
+  // toolbar preference or leave a pending options-window click available.
+  expect(await events()).toHaveLength(2)
+  expect(
+    await options.evaluate(async (tabId) => {
+      const api = chrome.sidePanel
+      const values = [
+        await api.getPanelBehavior(),
+        await api.getOptions({}),
+        await api.getOptions({ tabId }),
+      ]
+      await api.setOptions({ path: 'panel.html' })
+      return [
+        ...values,
+        await api.open({ tabId }).then(
+          () => true,
+          () => false,
+        ),
+      ]
+    }, first.id!),
+  ).toEqual([{ openPanelOnActionClick: false }, {}, {}, false])
+  await focusNativeWindow(d, d.page)
+  await run()
+  await expect(panel).toContainText('Shared journal')
+  await d.page.evaluate(
+    (input) =>
+      window.arc.request('extensions', { op: 'revokeOptional', permission: 'sidePanel', ...input }),
+    { profileId, id },
+  )
+  await expect.poll(() => read()).toBeNull()
+  await denied()
+  expect(await events()).toHaveLength(3)
+})
+
+test('Site Control only opens a standalone panel while the extension has access', async ({
+  desktop: d,
+}) => {
+  const { options, first, read, panel, id, profileId } = await panelFixture(d, {
+    optional: true,
+    standalone: true,
+  })
+  const request = options.evaluate(() => chrome.permissions.request({ permissions: ['sidePanel'] }))
+  await d.page
+    .getByRole('dialog', { name: 'Allow additional access for “Side notes”?' })
+    .getByRole('button', { name: 'Allow', exact: true })
+    .click()
+  expect(await request).toBe(true)
+  expect(await options.evaluate(() => chrome.sidePanel.getOptions({}))).toEqual({
+    path: 'panel.html',
+    enabled: true,
+  })
+  const entry = async () => {
+    await focusNativeWindow(d, d.page)
+    await d.page.locator('.sidebar .address').hover()
+    await d.page.locator('.sidebar .address .site-trigger').click()
+    return d.page.locator('.site-card').getByRole('button', { name: 'Side notes', exact: true })
+  }
+  await (await entry()).click()
+  await expect(panel).toContainText('Shared journal')
+  await expect.poll(() => read()).not.toBeNull()
+  await options.evaluate(() => chrome.permissions.remove({ permissions: ['sidePanel'] }))
+  await expect(panel).toHaveCount(0)
+  await expect.poll(() => read()).toBeNull()
+  expect(
+    await d.page.evaluate((input) => window.arc.request('extensionPanel', { op: 'open', ...input }), {
+      id,
+      profileId,
+      tabId: first.id!,
+    }),
+  ).toBe(false)
+  await (await entry()).click()
+  await expect.poll(() => options.evaluate(() => document.hasFocus())).toBe(true)
+  await expect(panel).toHaveCount(0)
 })

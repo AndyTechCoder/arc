@@ -2,6 +2,7 @@ import { whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
+import { hasOptional } from './extensionPermissions'
 import { grantActiveTab } from './extensionTabAccess'
 import { addExtensionMethod, extensionHost, selectedExtensionProfile } from './extensionHost'
 import { allowsPanel, PanelPreferences, panelId, panelObject } from './extensionPanelOptions'
@@ -51,15 +52,21 @@ class Panels {
     private library: LibraryDB,
   ) {
     this.actionKey = 'panel-action-' + profile
-    whenExtensionUnloads(ses, (ext) => {
-      this.options.delete(ext.id)
-      this.actions.delete(ext.id)
-      for (const [ctx, entries] of this.entries)
-        for (const view of [...entries.values()]) if (view.heading.id === ext.id) this.close(ctx, view)
-    })
+    whenExtensionUnloads(ses, ({ id }) => this.reset(id))
     extensionHost(ses)?.ctx?.store.on('active-tab-changed', () => {
       for (const ctx of this.entries.keys()) selectPanel(ctx)
     })
+  }
+  private allowed(ext?: Extension | null) {
+    return !!ext && allowsPanel(ext, hasOptional(this.ses, ext, 'sidePanel'))
+  }
+  private reset(id: string) {
+    // Drop both global and tab-local pages, including hidden ones. Forget
+    // pending gestures before selecting any remaining extension's panel.
+    this.options.delete(id)
+    this.actions.delete(id)
+    for (const [ctx, entries] of this.entries)
+      for (const view of [...entries.values()]) if (view.heading.id === id) this.close(ctx, view)
   }
   private profileWindow(ctx: WindowContext) {
     return ctx.library === this.library && selectedExtensionProfile(ctx, this.profile)
@@ -114,7 +121,13 @@ class Panels {
   }
   private settings(ext: Extension) {
     const current = this.ses.extensions.getExtension(ext.id)
-    if (!allowsPanel(ext) || !current || current.path !== ext.path || !allowsPanel(current))
+    if (
+      !this.allowed(ext) ||
+      !current ||
+      current.path !== ext.path ||
+      current.version !== ext.version ||
+      !this.allowed(current)
+    )
       throw Error('This extension requires the sidePanel permission.')
     let pref = this.options.get(ext.id)
     if (!pref) {
@@ -125,7 +138,7 @@ class Panels {
   }
   available(ctx: WindowContext, id: string, tabId: number) {
     const ext = this.ses.extensions.getExtension(id)
-    if (!ext || !allowsPanel(ext) || !this.profileWindow(ctx) || this.active(ctx)?.id !== tabId) return
+    if (!ext || !this.allowed(ext) || !this.profileWindow(ctx) || this.active(ctx)?.id !== tabId) return
     const pref = this.settings(ext).read(tabId)
     return pref.enabled && pref.path ? ext : undefined
   }
@@ -135,7 +148,7 @@ class Panels {
     if (!entries?.size) return
     const id = this.active(ctx)?.id
     const chosen = entries.get(id) ?? entries.get(undefined)
-    if (!chosen) return
+    if (!chosen || !this.allowed(this.ses.extensions.getExtension(chosen.heading.id))) return
     const options = this.options.get(chosen.heading.id)?.read(id)
     // An override disables or replaces the global page on just this tab.
     if (!options?.enabled || options.tabId !== chosen.heading.tabId) return
@@ -143,7 +156,7 @@ class Panels {
   }
   private event(view: View, type: 'onOpened' | 'onClosed') {
     const id = view.heading.id
-    if (allowsPanel(this.ses.extensions.getExtension(id)))
+    if (this.allowed(this.ses.extensions.getExtension(id)))
       extensionHost(this.ses)?.ctx?.router.sendEvent(id, 'sidePanel.' + type, { ...view.event })
   }
   private attach(ctx: WindowContext) {
@@ -206,7 +219,7 @@ class Panels {
     selectPanel(ctx)
   }
   gesture(ctx: WindowContext, id: string) {
-    if (!this.profileWindow(ctx) || !allowsPanel(this.ses.extensions.getExtension(id))) return
+    if (!this.profileWindow(ctx) || !this.allowed(this.ses.extensions.getExtension(id))) return
     this.actions.set(id, {
       time: performance.now(),
       ctx: new WeakRef(ctx),
@@ -224,6 +237,7 @@ class Panels {
     )
   }
   forget(id: string) {
+    this.reset(id)
     const entries = this.library.get<Record<string, boolean>>(this.actionKey, {})
     if (!Object.hasOwn(entries, id)) return
     delete entries[id]
@@ -236,7 +250,7 @@ class Panels {
     if (!direct && !actionEnabled(this.ses, id, tabId)) return true
     const tab = this.profileWindow(ctx) && this.active(ctx)
     if (!direct && tab && tab.id === tabId) grantActiveTab(id, tab)
-    if (!allowsPanel(this.ses.extensions.getExtension(id))) return false
+    if (!this.allowed(this.ses.extensions.getExtension(id))) return false
     const ext = this.available(ctx, id, tabId)
     if (!ext || !(direct || this.behavior(id))) {
       if (!direct && this.active(ctx)?.id === tabId) this.gesture(ctx, id)
