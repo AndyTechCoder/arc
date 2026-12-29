@@ -3766,3 +3766,9 @@ Arc 1.178.2 includes the Boolean preference `saveCaptureToLibrary` and a `saveTo
 ### 0.78.0 · Copy a pull request number
 
 The 1.178.2 sidebar menu names the operation `copyGithubPullRequestNumber` and contains the “Copy PR ” prefix. Rebuilt shows the number after that prefix and copies the decimal digits. The suffix, menu position and confirmation wording are approximations. The same action works for a single GitHub pull request tab, a sleeping Live Folder item and a saved offline card. It rechecks the target when the native menu closes.
+
+### 0.78.0 · Graphics acceleration
+
+[Arc 1.74.0 on December 19, 2024](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describes a video playback fix with acceleration off. [Chromium’s preference declarations](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) distinguish the user’s `hardware_acceleration_mode.enabled` from the previous launch. The switch reads only the explicit Boolean. It offers an optional reminder, then a separate action in the report.
+
+[Desktop tests](../tests/e2e/graphics.spec.ts) change the preference, relaunch, check [Electron’s acceleration state](https://www.electronjs.org/docs/latest/api/app#appishardwareaccelerationenabled), and require four distinct presentation times from a VP8 clip in a web tab. They also cover reversing a pending choice from another window, a failed write, a managed launch and cancelling relaunch.

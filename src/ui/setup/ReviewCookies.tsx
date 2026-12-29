@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, Cookie } from 'lucide-react'
 import type { SwitchCookieReview } from '../../shared/arcSwitch'
 import { CheckBox } from '../common/Controls'
-import { useCookieControls } from '../useCookieControls'
+import { useCookieControls } from '../useLaunchSetting'
 
 function note(kind: SwitchCookieReview) {
   if (kind === 'third-party') return 'Arc blocked third-party cookies.'

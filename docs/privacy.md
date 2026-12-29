@@ -735,6 +735,12 @@ The Network estimate counts the declared sizes of completed HTTP responses over 
 
 **End Task** can discard unsaved edits and interrupt playback or calls. A tab needs its own renderer to be ended this way. The process ID, creation time, page identity and ownership are checked again when you click. The sidebar item and its committed navigation history remain available for Reload.
 
+## Graphics acceleration
+
+**More Settings → System → Use graphics acceleration when available** starts on. Chromium decides which features your hardware supports. Switching it off uses software rendering after the next launch. Cancel a pending change by switching it back before you quit.
+
+The browser stores this one choice on this device, separately from Profiles, sidebar backups and sync. It applies to all windows, including Incognito. You can change it from a regular window. Launching with `--disable-gpu` keeps acceleration off for that session and leaves the saved choice intact.
+
 ## Inactive tabs
 
 Leaving a tab hides its page and lets Chromium pause animation frames and limit timers in the background. The browser asks Chromium to keep the page hidden when it updates a tab preview. Audio can keep playing.

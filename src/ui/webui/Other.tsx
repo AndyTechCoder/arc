@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useGraphicsControls } from '../useLaunchSetting'
 import { CircleUserRound, ExternalLink, FolderOpen } from 'lucide-react'
 import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
 import { savingPower } from '../../shared/battery'
@@ -14,6 +15,40 @@ import { PreferredLanguages } from './PreferredLanguages'
 import { ActiveSites } from './ActiveSites'
 import { FontOptions } from './Fonts'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
+
+function GraphicsAcceleration() {
+  const { state, change, error, saving, pending } = useGraphicsControls()
+  return (
+    <>
+      <Switch
+        label="Use graphics acceleration when available"
+        value={pending ?? state?.enabled ?? true}
+        change={(value) => void change(value)}
+        disabled={!state || state.managed || saving}
+        detail={state?.managed ? 'Browser launch options control this setting.' : undefined}
+      />
+      {state && !state.managed && state.active !== state.enabled && (
+        <Row
+          label="Relaunch to apply this change"
+          detail="Graphics settings apply to all Profiles and Incognito."
+        >
+          <button
+            className="ws-button main"
+            disabled={saving}
+            onClick={() => void request('window', 'applyGraphicsControls').catch(notifyError)}
+          >
+            Relaunch
+          </button>
+        </Row>
+      )}
+      {error && (
+        <div role="alert" className="ws-row">
+          {error}
+        </div>
+      )}
+    </>
+  )
+}
 
 function DefaultBrowser() {
   const [isDefault, setDefault] = useState(useUI((s) => s.defaultBrowser))
@@ -348,6 +383,7 @@ export function Other(props: SectionProps) {
     case 'system':
       return (
         <Group title="System">
+          <GraphicsAcceleration />
           <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
           <Setting
             label="Suggest GitHub Live Folders"

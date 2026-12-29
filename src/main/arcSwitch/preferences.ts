@@ -15,6 +15,13 @@ import { arcLanguageChoices, archiveHours, validHost } from './profiles'
 import { directoryName, savedDirectory } from '../../shared/arcProfile'
 import type { Location } from './source'
 
+// "hardware_acceleration_mode_previous" describes an earlier launch.
+// Only the explicit choice in Local State belongs in the review.
+export function graphicsReview(localState: Dict) {
+  const value = dict(localState.hardware_acceleration_mode).enabled
+  return typeof value === 'boolean' ? value : undefined
+}
+
 // Chromium can also store multiple servers, custom credentials and policy
 // configurations here. Never infer a provider from its hostname or transport
 // any part of an unrecognized template to the renderer or Library.

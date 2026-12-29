@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { closeSync, constants, lstatSync, openSync, readSync } from 'node:fs'
+import { readLaunchFlag } from './launchFlag'
 import { join } from 'node:path'
 import { atomicWrite } from './atomic'
 import { windows, send, type WindowContext } from './windows'
@@ -12,24 +12,8 @@ let file: string
 // choice before startup, independent of any workspace or imported data.
 export function startCookieControls(home: string) {
   file = join(home, 'Third-party cookies')
-  let saved = false
-  try {
-    const stat = lstatSync(file)
-    saved = true
-    if (stat.isFile() && stat.size === 1 && stat.nlink === 1) {
-      const fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-      try {
-        const bytes = Buffer.alloc(2)
-        saved = readSync(fd, bytes, 0, bytes.length, 0) !== 1 || bytes[0] !== 0x30
-      } finally {
-        closeSync(fd)
-      }
-    }
-  } catch (error) {
-    // Only a missing preference is a fresh install. An unreadable or
-    // malformed file must not silently remove the user's protection.
-    saved = (error as NodeJS.ErrnoException).code !== 'ENOENT'
-  }
+  // A malformed or unreadable preference must not remove protection.
+  const saved = readLaunchFlag(file, { initial: false, invalid: true })
   const enabled = app.commandLine.getSwitchValue('enable-features')
   const disabled = app.commandLine.getSwitchValue('disable-features')
   const includes = (value: string, name: string) =>

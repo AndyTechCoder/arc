@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useState } from 'react'
 import { Ban, ChevronDown, Cookie, EyeOff, PanelsTopLeft, PanelTop, type LucideIcon } from 'lucide-react'
 import { request, notifyError } from '../store'
-import { useCookieControls } from '../useCookieControls'
+import { useCookieControls } from '../useLaunchSetting'
 import { Jump, Row, type SectionProps } from './Rows'
 
 const allow = 'Allow third-party cookies'

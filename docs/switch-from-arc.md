@@ -49,6 +49,8 @@ Expand **Little Arc Profile choices** to review sites Arc remembers. Select indi
 
 If Arc blocked third-party cookies, check **Review cookie settings** for that Profile to add a reminder to the report. Choose the **Destination Profile**, then expand **Review cookie settings**. To apply the block everywhere, check **Block for all Profiles and Incognito**, choose **Block after restart**, then quit and reopen Arc Rebuilt. You can also change the setting later at `arc://settings/cookies`. Site-specific rules and automatic clearing on exit stay in Arc. Check those rules before relying on the new browser.
 
+If Arc saved a graphics setting, choose **Review graphics acceleration after switching**. In the switch report, expand **Review graphics acceleration** to compare it with the current setting. You can apply the change there, or use **More Settings → System** later. The new choice takes effect for all Profiles and Incognito the next time you open the browser.
+
 If Arc saved a Secure DNS choice, check **Review Secure DNS after switching** to keep a reminder in the report. After the switch, expand **Review Secure DNS** and compare the two settings. To change it, check **Change DNS for all Profiles, including Incognito** and click the button for the setting you want. Closing the report leaves your current setting in place. Custom addresses can contain private information, so you’ll need to enter your own provider again at `arc://settings/security`.
 
 If **Membership card** appears, review its shape, color and title. Check it to use those choices on your local card. The title becomes the nickname when present. Your display name stays unchanged. The design uses a local approximation of Arc’s palette.

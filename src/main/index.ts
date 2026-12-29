@@ -44,6 +44,7 @@ import { recoverSwitch } from './arcSwitch/journal'
 import { LibraryDB, WorkspaceStore } from './storage'
 import { startResolver } from './resolver'
 import { windows, send, broadcast, type WindowContext } from './windows'
+import { startGraphics } from './graphics'
 import { startCookieControls } from './thirdPartyCookies'
 import { cancelDownloads, downloadsDirectory } from './downloads'
 import { installAppleEvents } from './scripting/service'
@@ -71,6 +72,7 @@ if (testing)
   })
 const home = testing || join(app.getPath('appData'), 'Arc Rebuilt')
 app.setPath('userData', home)
+startGraphics(home)
 startCookieControls(home)
 if (testing) {
   const downloads = join(home, 'Downloads')

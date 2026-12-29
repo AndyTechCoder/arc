@@ -507,6 +507,7 @@
   padding-left: 40px;
   font-size: 12px;
 }
+.switch-follow details > .switch-graphics,
 .switch-follow details > .switch-dns {
   flex-direction: column;
   align-items: flex-start;
