@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
+import { threeColorGradient } from '../../src/shared/themeGradient'
 import { readArcTheme } from '../../src/shared/arcFormat'
 import { test, expect, mod } from './browser'
 import { pick } from './nativeMenu'
@@ -206,4 +207,47 @@ test('Developer toolbar uses the dark Space ink and unrounded focus even in Ligh
   await d.page.evaluate(() => window.arc.request('command', { id: 'dark' }))
   await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
   expect(await sample()).toEqual(colors)
+})
+
+test('three-dot gradients keep colors outside sRGB on a Display P3 canvas', async ({ desktop: d }) => {
+  await d.skip()
+  const css = threeColorGradient(
+    [
+      [1.08, -0.23, 0.5],
+      [0.6, 0.3, 0.2],
+      [0, 0.3, 1],
+    ],
+    135,
+    1,
+    0,
+  )
+  const patches = await d.page.evaluate(async (css) => {
+    async function read(src: string) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1024
+      canvas.height = 640
+      const ctx = canvas.getContext('2d', { colorSpace: 'display-p3', willReadFrequently: true })!
+      const image = new Image()
+      image.src = src
+      await image.decode()
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+      const pixel = () => Array.from(ctx.getImageData(0, 0, 1, 1, { colorSpace: 'display-p3' }).data)
+      const fromImage = pixel()
+      ctx.fillStyle = 'color(srgb 1.08 -0.23 0.5)'
+      ctx.fillRect(0, 0, 1, 1)
+      const reference = pixel()
+      ctx.fillStyle = 'color(srgb 1 0 0.5)'
+      ctx.fillRect(0, 0, 1, 1)
+      return { fromImage, reference, clipped: pixel() }
+    }
+    const url = css.slice(5, -2)
+    const png = decodeURIComponent(url).match(/xlink:href="([^"]+)"/)![1]
+    return [await read(url), await read(png)]
+  }, css)
+  const detail = JSON.stringify(patches)
+  for (const { fromImage, reference, clipped } of patches) {
+    expect(fromImage[3], detail).toBe(255)
+    expect(fromImage[0] - clipped[0], detail).toBeGreaterThan(10)
+    for (let i = 0; i < 3; i++) expect(Math.abs(fromImage[i] - reference[i]), detail).toBeLessThan(3)
+  }
 })
