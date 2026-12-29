@@ -489,7 +489,14 @@ import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 
-test('inspect tracked Chromium page menus for native AppKit additions', async ({ desktop: d }) => {
+for(const [selector,setup] of [
+    ['h1', 'document.getSelection().selectAllChildren(document.querySelector("h1"))'],
+    [
+      'input',
+      'const field=document.querySelector("input");field.focus();field.value="An unimportant message";field.select()',
+    ],
+    ['#link', 'document.activeElement.blur();document.getSelection().removeAllRanges()'],
+  ]) test('inspect tracked Chromium page menus for native AppKit additions '+selector, async ({ desktop: d }) => {
   test.setTimeout(46000)
   await d.skip()
   await d.open()
@@ -519,18 +526,17 @@ test('inspect tracked Chromium page menus for native AppKit additions', async ({
       },
       { fixture, on },
     )
-  for (const [selector, setup] of [
-    ['h1', 'document.getSelection().selectAllChildren(document.querySelector("h1"))'],
-    [
-      'input',
-      'const field=document.querySelector("input");field.focus();field.value="An unimportant message";field.select()',
-    ],
-    ['#link', 'document.activeElement.blur();document.getSelection().removeAllRanges()'],
-  ]) {
+  {
     await d.guest(setup + ';void 0')
     await menu(true)
     await d.guestClick(selector, [], undefined, 'right')
     await expect.poll(() => menu(false), { timeout: 6500 }).not.toBe('')
     console.log('TRACKED MENU', selector, await menu(false))
+    await menu(true)
+    const native=await d.app.evaluate((_e, fixture)=>{
+      const req=process.getBuiltinModule('node:module')!.createRequire(fixture)
+      return req(fixture).popup()
+    }, fixture)
+    console.log('SYSTEM MENU',selector,native,await menu(false))
   }
 })

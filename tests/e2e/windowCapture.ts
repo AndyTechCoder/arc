@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { join } from 'node:path'
 import type { JSHandle, Page } from 'playwright'
@@ -25,16 +26,31 @@ export async function captureNative(
   includeFrame = false,
 ) {
   if (!nativeCaptureAvailable) return false
-  const id = await main.evaluate((w, includeFrame) => {
-    if (w.isDestroyed() || !w.isVisible()) return
-    if (!includeFrame && !w.contentView.children.some((v) => v.getVisible())) return
-    if (process.platform === 'linux') return w.getNativeWindowHandle().readUInt32LE()
-    const match = /^window:([1-9]\d*):/.exec(w.getMediaSourceId())
-    return match ? Number(match[1]) : undefined
-  }, includeFrame)
+  const windowID = () =>
+    main.evaluate((w, includeFrame) => {
+      if (w.isDestroyed() || !w.isVisible()) return
+      if (!includeFrame && !w.contentView.children.some((v) => v.getVisible())) return
+      if (process.platform === 'linux') return w.getNativeWindowHandle().readUInt32LE()
+      const match = /^window:([1-9]\d*):/.exec(w.getMediaSourceId())
+      return match ? Number(match[1]) : undefined
+    }, includeFrame)
+  const id = await windowID()
   if (!id || !Number.isSafeInteger(id) || id < 1) return false
-  if (hostedMac) await run('screencapture', ['-x', '-o', '-l', String(id), file])
-  else {
+  if (hostedMac) {
+    const capture = () => run('screencapture', ['-x', '-o', '-l', String(id), file])
+    try {
+      await capture()
+    } catch (error) {
+      // WindowServer can briefly lack a backing image for a newly
+      // shown panel. Retry once, only for this exact visible window.
+      const { stderr } = error as { stderr?: string }
+      if (!stderr?.includes('could not create image from window')) throw error
+      await delay(80)
+      if ((await windowID()) !== id) throw error
+      console.warn('Retrying capture of the same visible window', id)
+      await capture()
+    }
+  } else {
     try {
       // Xvfb gives us the sRGB bytes from our --force-color-profile=srgb
       // launch. ImageMagick 6 tags these with an approximate 2.2 curve,

@@ -25,6 +25,7 @@ static napi_value monitor(napi_env env, napi_callback_info info) {
           [titles addObject:@[item.title?:@"", action, @(item.isEnabled), @(item.isHidden),@(item.submenu.numberOfItems)]];
         }
         NSDictionary *snapshot = @{ @"commands":titles,
+            @"system":[menu.title isEqualToString:@"Text"] ? @YES : @NO,
             @"view":NSStringFromClass(NSApp.keyWindow.firstResponder.class)?:@"none",
             @"allows":@(menu.allowsContextMenuPlugIns),
             @"speech": [NSApp targetForAction:@selector(startSpeaking:)] ? @YES : @NO,
@@ -40,9 +41,29 @@ static napi_value monitor(napi_env env, napi_callback_info info) {
   napi_create_string_utf8(env, result.UTF8String ?: "", NAPI_AUTO_LENGTH, &value);
   return value;
 }
+static napi_value systemMenu(napi_env env, napi_callback_info info) {
+  NSWindow *window = NSApp.keyWindow;
+  NSResponder *responder = window.firstResponder;
+  NSView *view = [responder isKindOfClass:NSView.class] ? (NSView*)responder : nil;
+  if (view) {
+    NSMenu *menu = [[NSMenu alloc] initWithTitle:@"Text"];
+    [menu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@""];
+    NSPoint location = [view convertPoint:NSMakePoint(90,90) toView:nil];
+    NSEvent *event = [NSEvent mouseEventWithType:NSEventTypeRightMouseDown location:location modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:window.windowNumber context:nil eventNumber:3131 clickCount:1 pressure:1.0];
+    NSTimer *timeout=[NSTimer timerWithTimeInterval:1 repeats:NO block:^(NSTimer *timer) { [menu cancelTracking]; }];
+    [NSRunLoop.mainRunLoop addTimer:timeout forMode:NSEventTrackingRunLoopMode];
+    [NSMenu popUpContextMenu:menu withEvent:event forView:view];
+    [timeout invalidate];
+  }
+  napi_value value;
+  napi_get_boolean(env,view!=nil,&value);
+  return value;
+}
 NAPI_MODULE_INIT() {
   napi_value fn;
   napi_create_function(env,"watch",NAPI_AUTO_LENGTH,monitor,NULL,&fn);
   napi_set_named_property(env,exports,"watch",fn);
+  napi_create_function(env,"popup",NAPI_AUTO_LENGTH,systemMenu,NULL,&fn);
+  napi_set_named_property(env,exports,"popup",fn);
   return exports;
 }

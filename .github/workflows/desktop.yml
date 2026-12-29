@@ -409,12 +409,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check imported logins and native sheets with Profile permissions on macOS
+      - name: Browse a switched workspace and check native text menus and movie playback
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts media.spec.ts extensionNotifications.spec.ts extensionPermissions.spec.ts devTools.spec.ts pageDialogs.spec.ts pageMenu.spec.ts easel.spec.ts windows.spec.ts -g 'inspect tracked Chromium|Sidebar Options holds|sidebar resizes past|Home returns|Go to opens|a saved HTTP login|replacing a Digest|HTTP sign-in respects|Enter Manually|a top-level HTTP authentication|an HTTP authentication retry|the full-screen video keeps|optional notifications|a managed grant|closing the floating inspector' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test journey.spec.ts httpAuth.spec.ts media.spec.ts pageDialogs.spec.ts playerMenu.spec.ts about.spec.ts -g 'an imported journal|a saved HTTP login|HTTP sign-in respects|replacing a Digest|Enter Manually|the full-screen video keeps|inspect tracked Chromium|a Finder movie|About has its own' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

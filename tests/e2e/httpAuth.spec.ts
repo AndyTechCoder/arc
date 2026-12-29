@@ -314,11 +314,19 @@ async function importChallengeLogins(d: Desktop, origin: string) {
     window.arc.request('openWindow', { mode: 'settings', section: 'Profiles' }),
   )
   const settings = await opened
+  await focusNativeWindow(d, settings)
   await d.waitForWindowFocus(settings)
   const picked = d.app.waitForEvent('window')
   await settings.getByRole('button', { name: 'Passwords', exact: true }).click()
   const manager = await picked
   await d.waitForWindowFocus(manager)
+  const handle=await d.app.browserWindow(manager)
+  await handle.evaluate((win)=>{
+    const start=Date.now()
+    const actions:string[]=[]
+    Reflect.set(win,'actions',actions)
+    for (const event of ['focus','blur','show','hide','minimize'] as const) win.on(event as 'focus',()=>actions.push(event+' '+(Date.now()-start)))
+  })
   await manager.getByRole('button', { name: 'Import CSV…' }).click()
   await manager.getByRole('button', { name: 'Choose CSV…' }).click()
   await manager.getByLabel('New passphrase').fill(phrase)
@@ -326,7 +334,12 @@ async function importChallengeLogins(d: Desktop, origin: string) {
   await d.waitForWindowFocus(manager)
   await manager.getByRole('button', { name: 'Continue' }).click()
   const review = manager.getByRole('dialog', { name: 'Review passwords' })
-  await expect(review).toContainText('3 logins ready to import', { timeout: 15000 })
+  try{
+    await expect(review).toContainText('3 logins ready to import', { timeout: 15000 })
+  }finally{
+    console.log("CSV EVENTS", await handle.evaluate((w)=>Reflect.get(w,'actions')))
+    await handle.dispose()
+  }
   await review.getByRole('button', { name: 'Import Passwords' }).click()
   await expect(manager.getByRole('dialog', { name: 'Passwords imported' })).toBeVisible()
   await manager.close()
