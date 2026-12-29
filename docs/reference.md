@@ -3481,3 +3481,7 @@ The [tests](../tests/e2e/arcSwitch.spec.ts) reach the last site by keyboard, can
 ### 0.72.0 · Extension update permissions
 
 A signed update adding 180 sites used to fail before the review appeared. [Update](../src/main/extensionUpdate.ts) shows the extension ID, Profile, current and proposed versions and the complete list of new access. The previous version stays installed while the review is open. An automatic check can flag the new version for review. Only an interactive check presents a decision. [Browser tests](../tests/e2e/extensionUpdate.spec.ts) cancel and reopen that review, install the update, check a failed load rolls back, and disable the extension from another window while a decision is pending.
+
+### 0.73.0 · Translation during a network handoff
+
+The [0.71 Mac browser run](https://github.com/AndyTechCoder/arc/actions/runs/52496803562/job/162408390651) reported `net::ERR_INTERNET_DISCONNECTED` when an article needed its first language pack. Replaying that error on the first request for a [test file](../tests/unit/translationFile.test.ts) reproduced the failure. The [downloader](../src/main/translationFile.ts) now uses the same two retries and overall deadline for that brief interruption as for a network change. The [selection test](../tests/e2e/translation.spec.ts) interrupts one vocabulary download and verifies the translation without a second click. An error from the translator ends the heading check immediately.
