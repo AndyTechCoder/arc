@@ -3762,3 +3762,7 @@ Arc 1.178.2 includes the Boolean preference `saveCaptureToLibrary` and a `saveTo
 [Arc 1.38.0 on April 11, 2024](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describes creating a GitHub Live Folder automatically after opening a pull request. The 1.178.2 bundle still names `hasTurnedOffGithubLiveFolder`, a “Live Folder Created” introduction and an operation to reparent the pull request. Rebuilt asks before setting up public search and keeps imported folders offline until reconnected.
 
 [Browser tests](../tests/e2e/pullCreation.spec.ts) serve local fixtures for GitHub’s compare form, a POST redirect to a new pull request and public search responses. They check the original page’s back stack, opt-out, delayed responses and the search cooldown. This verifies the specific redirect flow without submitting a live pull request. Other routes, private search, single sign-on and pull requests created through the CLI are outside this check.
+
+### 0.78.0 · Copy a pull request number
+
+The 1.178.2 sidebar menu names the operation `copyGithubPullRequestNumber` and contains the “Copy PR ” prefix. Rebuilt shows the number after that prefix and copies the decimal digits. The suffix, menu position and confirmation wording are approximations. The same action works for a single GitHub pull request tab, a sleeping Live Folder item and a saved offline card. It rechecks the target when the native menu closes.

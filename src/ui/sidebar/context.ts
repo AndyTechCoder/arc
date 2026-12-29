@@ -3,7 +3,7 @@ import { feedKey, filterRepository, toggleFeedFilter } from '../../shared/pulls'
 import { badgeSite, setBadging } from '../../shared/favoriteBadge'
 import { pullStatus, refreshPulls } from '../spaces/GitHubFolder'
 import { insertDroppedTabs, pastedLinks } from '../../shared/droppedTabs'
-import { archiveRange, sidebarMenu } from '../../shared/sidebarMenu'
+import { archiveRange, menuPull, sidebarMenu } from '../../shared/sidebarMenu'
 import {
   changeFavoriteProfile,
   combine,
@@ -39,7 +39,15 @@ import {
   revealItem,
   separate,
 } from '../browser/navigation'
-import { confirm, copyPages, createFolder, duplicateItems, editBoost, execute } from '../browser/actions'
+import {
+  confirm,
+  copyPages,
+  copyText,
+  createFolder,
+  duplicateItems,
+  editBoost,
+  execute,
+} from '../browser/actions'
 
 export function confirmDeleteFolder(id: ID) {
   const folder = get().data.items[id]
@@ -272,6 +280,18 @@ export async function itemMenu(id: ID, anchor: Element, option = false) {
     case 'share':
       present({ kind: 'shareGroup', ids })
       break
+    case 'copyPullNumber': {
+      const expected = menuPull(data, id, space.profileId)
+      const now = current(state).space
+      if (
+        expected &&
+        ids.length === 1 &&
+        now.profileId === space.profileId &&
+        menuPull(state.data, id, now.profileId)?.url === expected.url
+      )
+        void copyText(String(expected.number), 'Copied PR #' + expected.number)
+      break
+    }
     case 'copy':
     case 'markdown':
       void copyPages(targets, result)

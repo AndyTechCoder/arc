@@ -205,3 +205,35 @@ test('untrusted collections never create executable or privileged pages', () => 
   )!
   assert.deepEqual(linksIn(clean.items), [{ url: 'https://test.test/', title: 'test.test' }])
 })
+
+test('Copy PR number appears for one recognized GitHub pull and skips other links and multiple selections', () => {
+  const d = createWorkspace()
+  const spaceId = d.spaces[0].id
+  const root = 'https://github.com/rome-travel/maps/pull/'
+  const a = openTab(d, root + '51/files#diff', { spaceId, zone: 'today' })
+  const b = openTab(d, root + '52', { spaceId, zone: 'today' })
+  const menu = (ids = [a.id]) =>
+    sidebarMenu(d, { id: a.id, current: a.id, spaceId, ids, playing: new Set() })
+  assert.deepEqual(
+    menu()
+      .slice(0, 3)
+      .map((entry) => entry.label),
+    ['Copy Link', 'Copy PR #51', 'Share'],
+  )
+  assert.equal(
+    menu([a.id, b.id]).some((entry) => entry.id === 'copyPullNumber'),
+    false,
+  )
+  for (const url of [
+    root,
+    root + '51/edit',
+    root.replace('github.com', 'example.org') + '1',
+    root.replace('pull/', 'issues/') + '29',
+  ]) {
+    a.pages[0].url = url
+    assert.equal(
+      menu().some((entry) => entry.id === 'copyPullNumber'),
+      false,
+    )
+  }
+})

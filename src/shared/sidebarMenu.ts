@@ -1,4 +1,4 @@
-import { repositoryChoices, toggleFeedFilter, wantsTeamReviews } from './pulls'
+import { parsePull, repositoryChoices, sidebarPull, toggleFeedFilter, wantsTeamReviews } from './pulls'
 import { badgeSite } from './favoriteBadge'
 import { textIcon } from './symbols'
 import type { NativeMenuItem as Entry } from './bridge'
@@ -43,6 +43,18 @@ export function archiveRange(today: ID[], selection: ID[], where: 'above' | 'bel
       ? today.findIndex((id) => picked.has(id))
       : today.findLastIndex((id) => picked.has(id))
   return at === -1 ? [] : where === 'above' ? today.slice(0, at) : today.slice(at + 1)
+}
+
+// A live item can be visiting another page. The number in the menu
+// belongs to its pull request, including an offline card from Arc.
+export function menuPull(data: Workspace, id: ID, profileId: ID) {
+  const tab = tabById(data, id)
+  if (tab?.pages.length !== 1) return
+  const page = tab.pages[0]
+  const live = sidebarPull(data, tab, profileId)
+  const link = parsePull(live ? (page.home?.url ?? page.url) : page.url)
+  if (live && live.url.toLowerCase() !== link?.url.toLowerCase()) return
+  return link
 }
 
 function share(page: Page, prefix = ''): Entry {
@@ -269,8 +281,10 @@ export function sidebarMenu(data: Workspace, options: SidebarMenuOptions): Entry
   }
   const page = activePage(item)
   const active = current && tabById(data, current)
+  const pull = menuPull(data, id, space.profileId)
   return [
     action('copy', 'Copy Link'),
+    ...(pull ? [action('copyPullNumber', 'Copy PR #' + pull.number)] : []),
     share(page),
     divider,
     icon,

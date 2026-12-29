@@ -4026,6 +4026,8 @@ test('saved GitHub cards are opt-in and hover shows only matching local checks w
   await expect(card).toContainText('stack of 4 pull requests')
   await expect(card).not.toContainText('private-source-branch')
   await d.snap(info.outputPath('switch-saved-stack.png'))
+  await pick(d, p.locator('.side-row.tab').filter({ hasText: 'My change' }), ['Copy PR #43'])
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('43')
   expect(
     await d.app.evaluate(
       () => (globalThis as typeof globalThis & { liveRequests: string[] }).liveRequests,
