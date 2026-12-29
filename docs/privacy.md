@@ -422,6 +422,8 @@ The viewer can open an image in Preview or a video in QuickTime Player on your M
 
 **Insecure download blocked** means the page, file or a redirect used HTTP. To review a file, click its warning in the Library or in the tray over the Library button. The browser shows the host, filename and Profile. **Discard** is the default. **Download insecure file** accepts that single transfer. If you ask where to save files, the Save sheet comes next. A reviewed download keeps an insecure file label. Tidy Downloads and Open when done stay off for it.
 
+Before deleting a Profile, finish or cancel its pending downloads. You can still review or discard them in **Library → Downloads** after moving the last Space to another Profile.
+
 The original request can reach the site and some or all of the file can arrive in a private temporary directory before the warning. No file is published to your selected folder until you approve it. Discarding the transfer removes the pending file. An abrupt crash can leave temporary files behind. This warning checks the connection and cannot tell whether a file is safe to open.
 
 Loopback destinations such as `localhost` are exempt. A short list of ordinary text, image, audio and video extensions can download over HTTP. That exception does not apply when an HTTPS page starts an insecure transfer or when **Always use secure connections** is set to **Warns you for insecure public & private sites**.

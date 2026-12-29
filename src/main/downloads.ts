@@ -89,6 +89,14 @@ function toggleOpen(ctx: WindowContext, transfer: Transfer) {
   data.openWhenDone = true
   report()
 }
+// A paused transfer can outlive its tab and even its last Space. Its
+// Library record is still needed to resume, approve or discard it.
+export function profileDownloading(ctx: WindowContext, id: ID) {
+  for (const { owner, data } of running.values())
+    if (owner.library === ctx.library && data.profileId === id) return true
+  return false
+}
+
 export function downloading(guest: WebContents) {
   for (const entry of running.values()) if (entry.source === guest.id) return true
   return false

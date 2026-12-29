@@ -1,4 +1,5 @@
 import { forgetVisit } from '../../shared/tabTimes'
+import { runningDownload } from '../../shared/downloads'
 import { readArchive } from '../../shared/archivePatches'
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -317,6 +318,12 @@ export function Profiles() {
   const [deleting, setDeleting] = useState(false)
   const p = data.profiles.find((p) => p.id === id) ?? data.profiles[0]
   const hasSpaces = data.spaces.some((s) => s.profileId === p.id)
+  const hasTransfers = state.downloads.some((d) => d.profileId === p.id && runningDownload(d))
+  const inUse = hasSpaces
+    ? 'Assign its Spaces to a different Profile first'
+    : hasTransfers
+      ? 'Finish or cancel its downloads first'
+      : undefined
   const ask = p.askDownload ?? data.settings.askDownload
   const close = () => show(undefined)
   useEffect(() => {
@@ -345,7 +352,7 @@ export function Profiles() {
     close()
   }
   async function remove() {
-    if (hasSpaces || deleting) return
+    if (inUse || deleting) return
     setDeleting(true)
     try {
       if (!(await request('deleteProfile', p.id))) return toast('This Profile is still in use.')
@@ -447,8 +454,9 @@ export function Profiles() {
             </IconButton>
             <IconButton
               label="Delete Profile"
-              disabled={hasSpaces}
-              title={hasSpaces ? 'Assign its Spaces to a different Profile first' : undefined}
+              disabled={!!inUse}
+              title={inUse}
+              data-tip={inUse ?? 'Delete Profile'}
               onClick={() => show('remove')}
             >
               <Minus size={16} strokeWidth={1.7} />
@@ -683,7 +691,7 @@ export function Profiles() {
             </button>
             <button
               className="primary danger"
-              disabled={deleting || hasSpaces}
+              disabled={deleting || !!inUse}
               onClick={() => void remove()}
             >
               Delete Profile
