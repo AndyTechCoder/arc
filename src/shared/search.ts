@@ -1,6 +1,7 @@
 import { pinQuery } from './folderSearch'
 import { fileHint } from './localFile'
 import type { Profile, SiteSearch, SearchEngine } from './types'
+import { invalidWebPort } from './appLinks'
 import { ENGINES, asAddress, fixedAddress, hostOf, webURL, searchOrigin } from './urls'
 
 // Keyword, visible name, search URL and the accent of an active Site Search.
@@ -268,6 +269,7 @@ export function suggestionText(value: string) {
     query.length >= 2 &&
     !pinQuery(query) &&
     !fileHint(query) &&
+    !invalidWebPort(query) &&
     !/^(?:[a-z][\w+.-]*:|\/)|[@\\\p{Cc}]/iu.test(query) &&
     !asAddress(query)
   )

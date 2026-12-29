@@ -6,6 +6,40 @@ import { test, expect, type Desktop } from './browser'
 
 test.use({ mapSecureFixture: true })
 
+test('single-label addresses visit the local port and an invalid port stays in the field', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  // Only reach the loopback aliases configured for this fixture.
+  await d.app.evaluate(
+    ({ session }, id) =>
+      session.fromPartition('persist:arc-' + id).setProxy({
+        mode: 'fixed_servers',
+        proxyRules: '127.0.0.1:1',
+        proxyBypassRules: 'openwrt,xn--bcher-kva',
+      }),
+    profile,
+  )
+  const { port } = new URL(d.url)
+  await d.open('openwrt:' + port)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('location.href')).toBe('http://openwrt:' + port + '/')
+  const field = d.page.locator('.command input')
+  await d.page.locator('.side-row.new-tab').click()
+  const bad = 'openwrt:70000/admin?view=local'
+  await field.fill(bad)
+  await expect(d.page.locator('.command').getByRole('option')).toContainText('This link can’t be opened')
+  await field.press('Enter')
+  await expect(field).toHaveValue(bad)
+  await field.press('Shift+Enter')
+  await expect(field).toHaveValue(bad)
+  await d.enter('bücher:' + port + '/next#reading')
+  await d.ready('Italian Gardens')
+  expect(await d.guest('location.href')).toBe('http://xn--bcher-kva:' + port + '/next#reading')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('view=local')
+})
+
 async function strict(d: Desktop) {
   await d.skip()
   // Resolve only the reserved fixture name to our loopback server and

@@ -1,4 +1,4 @@
-import { appAddress, incomingEmail, typedApplication } from './appLinks'
+import { appAddress, incomingEmail, invalidWebPort, typedApplication } from './appLinks'
 import { handleProtocol, protocolLabel } from './protocolHandlers'
 import type { Mode, Profile } from './types'
 
@@ -7,7 +7,10 @@ import type { Mode, Profile } from './types'
 export function typedLink(profile: Profile, mode: Mode | undefined, value: string) {
   const text = value.trim()
   const scheme = appAddress(text)
-  if (!scheme) return
+  if (!scheme) {
+    if (invalidWebPort(text)) return { type: 'unsupported' as const, target: '' }
+    return
+  }
   const website =
     (mode ?? 'browser') === 'browser' &&
     (scheme !== 'mailto' || incomingEmail(text)) &&

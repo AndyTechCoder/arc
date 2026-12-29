@@ -53,7 +53,11 @@ export class Desktop {
         // device-metrics override alone can retain a one-point paint grid.
         ...(process.env.ARC_TEST_RETINA === '1' ? ['--force-device-scale-factor=2'] : []),
         ...(scrollers && process.platform === 'darwin' ? ['-AppleShowScrollBars', scrollers] : []),
-        ...(this.mapSecureFixture ? ['--host-resolver-rules=MAP timetable.test 127.0.0.1'] : []),
+        ...(this.mapSecureFixture
+          ? [
+              '--host-resolver-rules=MAP timetable.test 127.0.0.1, MAP openwrt 127.0.0.1, MAP xn--bcher-kva 127.0.0.1',
+            ]
+          : []),
       ],
       // Let Electron change live sites’ color scheme with the Appearance menu.
       colorScheme: null,
