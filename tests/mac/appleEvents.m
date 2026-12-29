@@ -328,6 +328,19 @@ static napi_value headerHover(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// The caller checks that the focused widget belongs to the detached
+// inspector. Exercise its native traffic light, outside the app menu.
+static napi_value closeInspector(napi_env env, napi_callback_info info) {
+  napi_value result;
+  NSWindow *win = NSThread.isMainThread ? NSApp.keyWindow : nil;
+  NSButton *button = [win standardWindowButton:NSWindowCloseButton];
+  bool ready = win.isVisible && !win.attachedSheet && button && button.window == win &&
+      button.enabled && !button.hidden && button.alphaValue > 0;
+  if (ready) [button performClick:nil];
+  napi_get_boolean(env, ready, &result);
+  return result;
+}
+
 static napi_value editorClick(napi_env env, napi_callback_info info) {
   napi_value args[4], result;
   size_t argc = 4;
@@ -1210,6 +1223,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "imageSheet", fn);
   napi_create_function(env, "headerHover", NAPI_AUTO_LENGTH, headerHover, NULL, &fn);
   napi_set_named_property(env, exports, "headerHover", fn);
+  napi_create_function(env, "closeInspector", NAPI_AUTO_LENGTH, closeInspector, NULL, &fn);
+  napi_set_named_property(env, exports, "closeInspector", fn);
   napi_create_function(env, "titleHit", NAPI_AUTO_LENGTH, titleHit, NULL, &fn);
   napi_set_named_property(env, exports, "titleHit", fn);
   napi_create_function(env, "editorClick", NAPI_AUTO_LENGTH, editorClick, NULL, &fn);
