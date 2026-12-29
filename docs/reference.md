@@ -3525,3 +3525,15 @@ The 1× reference captures include two different Mac display profiles. Mapping t
 A [Mac browser run](https://github.com/AndyTechCoder/arc/actions/runs/52509743124/job/162452214802) reported a page press under the Command Bar after activating the window at its exposed right border. The same test passed on retry. Addressing the [old native hit target](../tests/e2e/command.spec.ts) directly reproduced all three events on Linux, including a complete click.
 
 The browser now consumes the press before recording a link or download gesture. Dismissal uses the same path as an outside press on the browser frame. A window-local sequence number prevents a late dismissal from closing a new editor. The paired release stays consumed even if the editor is already gone. Tests cover ⌘T, ⌘L, a delayed release and a following click with the bar closed.
+
+### 0.73.0 · Welcome display comparison on Mac
+
+The [native rerun](https://github.com/AndyTechCoder/arc/actions/runs/52519600513) produced byte-identical settled PNGs across three launches at each size. On a 1280 × 800 display, the [Arc capture with the matching ICC profile](https://github.com/AndyTechCoder/arc/actions/runs/51016667651) gives a mean patch error of 0.43 per color channel, down from 0.85. The 95th percentile fell from 2.24 to 1.05 and the whole-frame per-pixel mean from 3.51 to 3.42. Title and Continue overlap measured 99.00% and 99.16%. Against the [December capture](https://github.com/AndyTechCoder/arc/actions/runs/51017489762), overlap measured 99.03% and 99.27%. Its display profile differs. These readings cover one frame after the animation settles.
+
+The Mac also passed three repetitions of the outside-click test at the border and three of the delayed press and release test with retries off.
+
+### 0.74.0 · Recent Notion pages
+
+Arc 1.178.2 includes both `app.notion.com/p/` and older `notion.so` addresses. A Favorite for the new host previously showed no card. [Recent pages](../src/shared/preview.ts) now use the document ID at the end of a Notion address to collapse a rename or move between hosts. Calendar and authentication routes stay out. The browser checks that the pin, home address, Profile and preview setting still match before returning rows.
+
+The old title search could fill all 125 results with unrelated visits. The [history reader](../src/main/historySearch.ts) now narrows candidates by address using a partial index. Visits in the same millisecond break ties by newest row. A [browser test](../tests/e2e/previews.spec.ts) covers 130 unrelated titles, three visible pages, a renamed document and clearing history. The [large switch test](../tests/stress/arcSwitch.ts) also checks an older document among 450,000 distinct addresses. A local run took 2.2 ms for this lookup in the built reader after import.

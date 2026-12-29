@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { Plus, Search } from 'lucide-react'
-import { folderTabs, previewAge, previewFrame, recentItems, services } from '../../shared/preview'
+import { folderTabs, previewAge, previewFrame, recentTarget, services } from '../../shared/preview'
 import { lastActive } from '../../shared/tabTimes'
 import { activePage } from '../../shared/workspace'
 import type { HistoryEntry, Page, Tab } from '../../shared/types'
@@ -72,7 +72,13 @@ export function TabPreview({ panel }: { panel: Preview }) {
   const descriptor = service && services[service]
   const [index, setIndex] = useState(0)
   const [term, setTerm] = useState('')
-  const [pages, setPages] = useState<HistoryEntry[]>()
+  const [preview, setPreview] = useState<{ profileId: string; address: string; pages: HistoryEntry[] }>()
+  const address = useMemo(
+    () => service && recentTarget(state.data, state.spaceId, { id, profileId: profile.id, service }),
+    [id, service, profile.id, state.data, state.spaceId],
+  )
+  const pages =
+    preview?.profileId === profile.id && preview.address === address ? preview.pages : undefined
   const list = useRef<HTMLDivElement>(null)
   const folder = state.data.items[id]
   const all = useMemo(() => folderTabs(state.data, id), [state.data, id])
@@ -98,7 +104,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
     folder &&
     source &&
     (panel.kind === 'recentPages'
-      ? state.data.settings.recentPreview
+      ? !!address
       : folder.kind === 'folder' &&
         (!panel.hover ||
           (state.data.settings.folderPreview && !(state.layout.folders[id] ?? folder.open))))
@@ -106,13 +112,11 @@ export function TabPreview({ panel }: { panel: Preview }) {
     if (!valid && get().panel === panel) dismiss()
   }, [valid, panel])
   useEffect(() => {
-    if (!service || !descriptor) return
+    if (!service || !address) return
     let closed = false
-    void request('history', { profileId: profile.id, query: descriptor.query, limit: 125 }).then(
-      (history) => {
-        if (!closed) setPages(recentItems(service, history))
-      },
-    )
+    void request('recentPreview', { id, profileId: profile.id, service }).then((pages) => {
+      if (!closed) setPreview({ profileId: profile.id, address, pages })
+    })
     const stop = window.arc.on('historyChanged', (target) => {
       if (target === profile.id && get().panel === panel) dismiss()
     })
@@ -120,7 +124,7 @@ export function TabPreview({ panel }: { panel: Preview }) {
       closed = true
       stop()
     }
-  }, [service, descriptor, profile.id, panel])
+  }, [id, service, address, profile.id, panel])
   if (!valid || (service && !pages)) return null
   function keys(e: KeyboardEvent) {
     if (!rows.length || e.nativeEvent.isComposing) return

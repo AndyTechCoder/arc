@@ -20,6 +20,7 @@ test('exclude editors and private app surfaces by domain, with inert clipboard m
     'mail.google.com',
     'app.slack.com',
     'notion.so',
+    'app.notion.com',
     'notion.site',
     'www.youtube.com',
     'youtu.be',

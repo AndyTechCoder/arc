@@ -496,6 +496,7 @@ export interface Requests {
   pasteURL: [{ change: number }, string | null]
   desktopPicture: [undefined, Uint8Array | undefined]
   calendarPreview: [import('./appPreview').PreviewQuery, import('./calendar').CalendarResult]
+  recentPreview: [import('./preview').RecentQuery, HistoryEntry[]]
   mailPreview: [import('./appPreview').PreviewQuery, import('./appPreview').MailResult]
   toolbarColor: [{ id: number; dark: boolean }, string | undefined]
   captureViewport: [number, import('./capture').CapturedViewport | undefined]

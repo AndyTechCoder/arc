@@ -449,3 +449,43 @@ test('deleting a Profile removes every extension rule including disabled package
     library.close()
   }
 })
+
+test('recent document lookups keep only successful visits in this Profile and track deletion', async () => {
+  const db = new LibraryDB()
+  try {
+    const initial = 'https://app.notion.com/p/itinerary'
+    const visit = (profile: string, url: string, title: string, t: number, failed = false) =>
+      db.visit(profile, { url, title }, true, t, undefined, failed)
+    visit('work', initial, 'Travel – Notion', 3)
+    visit('home', initial, 'Home – Notion', 4)
+    visit('work', 'https://notion.so/old', 'Before the move', 1)
+    visit('work', 'https://team.notion.so/news', 'Team', 2)
+    visit('work', 'https://app.notion.com/p/404', 'Missing', 4, true)
+    visit('work', 'https://app.notion.com/login', 'Login', 5)
+    visit('work', 'https://studio.atlassian.net/wiki/spaces/A', 'Roadmap – Confluence', 6)
+    visit('work', 'https://studio.atlassian.net/projects/A', 'Inbox', 7)
+    visit('work', 'https://linear.app/team/issue/ABC-123', 'Overview – Linear', 8)
+    visit('work', 'https://www.figma.com/design/56', 'Welcome – Figma', 9)
+    for (let i = 0; i < 530; i++) {
+      visit('work', 'https://demo.test/' + i, 'Help for app.notion.com and figma.com', i + 10)
+      visit('work', 'https://calendar.notion.so/' + i, 'Meeting', i + 10)
+    }
+    const titles = async (recent: 'notion' | 'linear' | 'figma' | 'confluence', profileId = 'work') =>
+      (await db.search(1, { profileId, recent })).map((row) => row.title)
+    assert.deepEqual(await titles('notion'), ['Travel', 'Team', 'Before the move'])
+    // Multiple visits can fit inside a single system clock tick.
+    const id = '330048003cdf48c0a08cbc8608c34eb9'
+    visit('work', 'https://www.notion.so/Original-' + id, 'Earlier title', 100)
+    visit('work', 'https://app.notion.com/p/Renamed-' + id, 'New title', 100)
+    visit('work', 'https://app.notion.com/p/trip', 'Trip', 100)
+    assert.deepEqual(await titles('notion'), ['Trip', 'New title', 'Travel', 'Team', 'Before the move'])
+    assert.deepEqual(await titles('linear'), ['Overview'])
+    assert.deepEqual(await titles('figma'), ['Welcome'])
+    assert.deepEqual(await titles('confluence'), ['Roadmap'])
+    db.removeHistory('work')
+    assert.deepEqual(await titles('notion'), [])
+    assert.deepEqual(await titles('notion', 'home'), ['Home'])
+  } finally {
+    db.close()
+  }
+})

@@ -47,7 +47,7 @@ import { buildVersion } from './updates'
 import { scriptReply } from './scripting/requests'
 import { pageRegion } from './paint'
 import { sampleToolbar } from './toolbarSample'
-import { calendarPreview, mailPreview } from './appPreview'
+import { calendarPreview, mailPreview, recentPreview } from './appPreview'
 import { liveCapture, captureViewport } from './liveCapture'
 import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
@@ -585,6 +585,7 @@ export function serveIPC(
     },
     calendarPreview,
     mailPreview,
+    recentPreview,
     toolbarColor: (ctx, { id, dark }) => {
       const guest = guestIfOwned(ctx, id)
       return guest ? sampleToolbar(guest, dark) : undefined

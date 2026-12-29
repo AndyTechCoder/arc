@@ -545,7 +545,7 @@ export class LibraryDB {
   }
 
   private pages(windowId: number, args: SearchQuery) {
-    if (!this.file || (!args.keywordOrigin && (!args.ranked || !args.query?.trim())))
+    if (!this.file || (!args.recent && !args.keywordOrigin && (!args.ranked || !args.query?.trim())))
       return searchPages(this.db, args)
     // Small profiles can return in less time than a thread round trip.
     if (!this.reader) {

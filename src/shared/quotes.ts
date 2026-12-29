@@ -4,6 +4,7 @@ const excluded = [
   'mail.google.com',
   'slack.com',
   'notion.so',
+  'app.notion.com',
   'notion.site',
   'youtube.com',
   'youtu.be',
