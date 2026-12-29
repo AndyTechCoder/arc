@@ -15,6 +15,7 @@ import {
   Notebook,
   PanelsTopLeft,
   ShieldCheck,
+  SpellCheck,
   Star,
 } from 'lucide-react'
 import {
@@ -42,6 +43,15 @@ import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
+import type { WordPreview } from '../../shared/spelling'
+import {
+  releaseWords,
+  saveWords,
+  WordReview,
+  wordAction,
+  wordSummary,
+  type WordSelection,
+} from '../common/WordReview'
 import { switchChanges } from '../../shared/arcPreferences'
 import { littleShortcut } from '../../shared/commands'
 import { useSettingLabels } from './SettingsImport'
@@ -763,6 +773,7 @@ function Receipt({
   review,
   reviewNotes,
   reviewDownloads,
+  reviewWords,
   initialProfile,
   summary,
 }: {
@@ -771,6 +782,7 @@ function Receipt({
   review: (value: EaselReview, profileId: string) => void
   reviewNotes: (plan: NotePreview) => void
   reviewDownloads: (plan: DownloadReview) => void
+  reviewWords: (plan: WordPreview) => void
   initialProfile?: string
   summary: string
 }) {
@@ -843,6 +855,33 @@ function Receipt({
       if (alive.current) warn('Couldn’t choose a download folder for this Profile.')
     } finally {
       if (alive.current) working(false)
+    }
+  }
+  const [wordIssue, setWordIssue] = useState<{ id: string; message: string }>()
+  const fixWords = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    fixWords.current?.scrollIntoView({ block: 'nearest' })
+  }, [wordIssue])
+  async function findWords(pick = false) {
+    if (busy) return
+    working(true)
+    inform('')
+    warn('')
+    setWordIssue(undefined)
+    try {
+      const result = await request('spelling', {
+        op: 'choose',
+        profileId: id,
+        reportId: pick ? undefined : report.id,
+      })
+      if (result.stage === 'preview') {
+        if (alive.current) reviewWords(result.preview)
+        else releaseWords(result.preview)
+      } else if (result.stage === 'error') setWordIssue({ id, message: result.message })
+    } catch {
+      setWordIssue({ id, message: 'Couldn’t read this dictionary. Choose another copy.' })
+    } finally {
+      working(false)
     }
   }
   async function findDownloads() {
@@ -1080,6 +1119,21 @@ function Receipt({
           </span>
           <ChevronRight size={14} />
         </button>
+        <button disabled={busy} onClick={() => findWords()}>
+          <SpellCheck size={17} />
+          <span>
+            Import Learned Words…<small>Review the custom dictionary in {p.directory}</small>
+          </span>
+          <ChevronRight size={14} />
+        </button>
+        {wordIssue?.id === id && (
+          <div ref={fixWords} className="dict-issue">
+            <span role="alert">{wordIssue.message}</span>
+            <button disabled={busy} onClick={() => findWords(true)}>
+              Choose Another Copy…
+            </button>
+          </div>
+        )}
         <button disabled={busy} onClick={() => follow('easels')}>
           <BookOpen size={17} />
           <span>
@@ -1176,6 +1230,7 @@ function Receipt({
 
 type Step =
   | 'downloads'
+  | 'words'
   | 'note-import'
   | 'easels'
   | 'welcome'
@@ -1189,6 +1244,7 @@ const switchHeadings: Partial<Record<Step, string>> = {
   profiles: 'Choose your Profiles',
   options: 'Choose what comes over',
   downloads: 'Reconnect downloads',
+  words: 'Review learned words',
   'note-import': 'Choose where to save your Notes',
   easels: 'Choose where to save your Easels',
 }
@@ -1203,6 +1259,8 @@ export function SwitchArc() {
   const [report, finish] = useState<SwitchReport>()
   const [reports, listReports] = useState<SwitchReport[]>([])
   const [boards, setBoards] = useState<EaselReview>()
+  const [words, setWords] = useState<WordSelection>()
+  const pendingWords = useRef<WordPreview>(undefined)
   const [notes, setNotes] = useState<ReviewedNotes>()
   const pendingNotes = useRef<string>(undefined)
   const [files, setFiles] = useState<ReviewedFiles>()
@@ -1253,6 +1311,28 @@ export function SwitchArc() {
   }
   const [message, setMessage] = useState('')
   const [saving, setSaving] = useState(false)
+  function closeWords() {
+    if (pendingWords.current) releaseWords(pendingWords.current)
+    pendingWords.current = undefined
+    setWords(undefined)
+    warn('')
+    show('done')
+  }
+  async function addWords() {
+    if (!words || saving || !words.selected.size) return
+    setSaving(true)
+    try {
+      const result = await saveWords(words)
+      if (result.stage === 'done') {
+        setMessage(wordSummary(result))
+        closeWords()
+      } else if (result.stage === 'error') warn(result.message)
+    } catch {
+      warn('Couldn’t update your dictionary. Try again.')
+    } finally {
+      setSaving(false)
+    }
+  }
   function closeNotes() {
     if (pendingNotes.current) releaseNotes(pendingNotes.current)
     pendingNotes.current = undefined
@@ -1335,6 +1415,7 @@ export function SwitchArc() {
     return () => {
       active = false
       mounted.current = false
+      if (pendingWords.current) releaseWords(pendingWords.current)
       if (pendingNotes.current) releaseNotes(pendingNotes.current)
       releaseFiles()
       release()
@@ -1432,6 +1513,7 @@ export function SwitchArc() {
   function close() {
     if (saving) return
     if (step === 'downloads') return finishFiles()
+    if (step === 'words') return closeWords()
     if (step === 'note-import') return closeNotes()
     if (step === 'easels') return closeBoards()
     release()
@@ -1440,7 +1522,7 @@ export function SwitchArc() {
   // Escape backs out of the follow-up review, just like Back and a
   // click outside the card. The next Escape can close the receipt.
   useEffect(() => {
-    if (step !== 'note-import' && step !== 'downloads' && step !== 'easels') return
+    if (step !== 'words' && step !== 'note-import' && step !== 'downloads' && step !== 'easels') return
     function backToReceipt(e: KeyboardEvent) {
       if (
         e.key !== 'Escape' ||
@@ -1739,6 +1821,14 @@ export function SwitchArc() {
             }}
             summary={message}
             initialProfile={lastProfile}
+            reviewWords={(preview) => {
+              pendingWords.current = preview
+              setLastProfile(preview.profileId)
+              setWords({ preview, selected: new Set() })
+              setMessage('')
+              warn('')
+              show('words')
+            }}
             reviewNotes={(plan) => {
               pendingNotes.current = plan.ticket
               setLastProfile(plan.profileId)
@@ -1769,6 +1859,12 @@ export function SwitchArc() {
             update={setFiles}
             saving={saving}
           />
+        )}
+        {step === 'words' && words && (
+          <>
+            <WordReview selection={words} update={setWords} saving={saving} />
+            <Warning>{error}</Warning>
+          </>
         )}
         {step === 'note-import' && notes && report && (
           <>
@@ -1860,7 +1956,16 @@ export function SwitchArc() {
           </small>
         )}
         <i className="spacer" />
-        {step === 'note-import' && notes ? (
+        {step === 'words' && words ? (
+          <>
+            <button className="secondary" disabled={saving} onClick={closeWords}>
+              Back
+            </button>
+            <button className="primary" disabled={saving || !words.selected.size} onClick={addWords}>
+              {saving ? 'Saving…' : wordAction(words.selected.size)}
+            </button>
+          </>
+        ) : step === 'note-import' && notes ? (
           <>
             <button className="secondary" disabled={saving} onClick={closeNotes}>
               Back

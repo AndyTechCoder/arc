@@ -375,6 +375,17 @@ function slotRefresh(store: WorkspaceStore, refresh: () => void) {
   }
 }
 
+// A receipt identifies the Profile. Its source folder stays in memory
+// only while this is the most recent switch, never in the saved report.
+export function spellingSource(ctx: WindowContext, ticket: string, profileId: string) {
+  const report = readReport(ctx.library, ctx.store.data, ticket)
+  const destination = report?.profiles.find((p) => p.id === profileId)
+  if (!ticket || report?.id !== ticket || !destination)
+    throw new SwitchError('Choose an imported Profile from the switch report.')
+  const source = lastSource.get(ctx.store)
+  return source?.ticket === ticket ? { root: source.root, directory: destination.directory } : undefined
+}
+
 export async function switchArc(
   ctx: WindowContext,
   action: SwitchRequest,

@@ -39,6 +39,7 @@ import { webSearchURL } from '../../shared/webUI'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
 import { Fonts } from './Fonts'
+import { Dictionary } from './Dictionary'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
@@ -91,6 +92,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   onStartup: 'restore windows previous session warn before quitting',
   performance:
     'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
+  editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
   downloads: 'folder ask save location files',
@@ -106,6 +108,7 @@ function parent(route: SettingsRoute): SettingsRoute | undefined {
   if (route === 'resetProfileSettings') return 'reset'
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'fonts') return 'appearance'
+  if (route === 'editDictionary') return 'languages'
   if (route === 'searchEngines') return 'search'
   if (route === 'content' || route === 'cookies' || route === 'security' || route === 'clearBrowserData')
     return 'privacy'
@@ -122,6 +125,7 @@ function Section(props: SectionProps & { pageId: string }) {
   if (props.route === 'search' || props.route === 'searchEngines')
     return <SearchEngineSection {...props} />
   if (props.route === 'fonts') return <Fonts {...props} />
+  if (props.route === 'editDictionary') return <Dictionary key={props.profile.id} {...props} />
   if (props.route === 'privacy' || parent(props.route)) return <Privacy {...props} />
   return <Other {...props} />
 }

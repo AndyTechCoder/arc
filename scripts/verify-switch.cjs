@@ -40,6 +40,7 @@ app
       'main.cjs',
       'arc-switch.cjs',
       'note-import.cjs',
+      'spelling-import.cjs',
       'history-worker.cjs',
       'history-checkpoint.cjs',
       'history-import.cjs',
@@ -51,6 +52,17 @@ app
       'easel-worker.js',
     ])
       assert.ok(files.includes(name), name)
+    const dictionary = join(temp, 'Custom Dictionary.txt')
+    const learned = 'Giardino\n新幹線\nGiardino\n'
+    writeFileSync(dictionary, learned)
+    worker = new Worker(join(archive, 'dist', 'spelling-import.cjs'), {
+      workerData: { path: dictionary, profileId: 'original', profile: 'Fixture' },
+    })
+    const [spelling] = await once(worker, 'message')
+    await worker.terminate()
+    assert.deepEqual(spelling.words, ['Giardino', '新幹線'])
+    assert.equal(spelling.repeated, 1)
+    assert.equal(readFileSync(dictionary, 'utf8'), learned)
     const notes = join(temp, 'Arc-Notes-Export-1.zip')
     const bytes = zipSync({
       'Notes/Home.md': strToU8('# Home\n\nFrom a ZIP'),

@@ -95,7 +95,8 @@ import {
   refreshSpelling,
   refreshPermissions,
 } from './sessions'
-import { switchArc } from './arcSwitch/coordinator'
+import { spelling } from './spelling'
+import { spellingSource, switchArc } from './arcSwitch/coordinator'
 import { openEasels } from './easelFiles'
 import {
   easelPicture,
@@ -221,6 +222,7 @@ export function serveIPC(
   const tabDestination = (spaceId?: string) => main(spaceId, 'tab')
   const suggestions = new WeakMap<WindowContext, AbortController>()
   const handlers: Handlers = {
+    spelling: (ctx, action) => spelling(ctx, action, spellingSource),
     switchArc: (ctx, action) =>
       switchArc(
         ctx,
