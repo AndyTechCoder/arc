@@ -98,3 +98,13 @@ test('optional download management is separate from permission to open a file', 
   assert.deepEqual(optionalRights({ optional_permissions }), ['downloads'])
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads'] }), [])
 })
+
+test('optional speech is limited to the local reader in Manifest V3', () => {
+  const optional_permissions = ['ttsEngine', 'tts', 'tts']
+  assert.deepEqual(optionalRights({ manifest_version: 3, optional_permissions }), ['tts'])
+  assert.deepEqual(optionalRights({ manifest_version: 2, optional_permissions }), [])
+  assert.deepEqual(
+    optionalRights({ manifest_version: 3, optional_permissions, permissions: ['tts'] }),
+    [],
+  )
+})

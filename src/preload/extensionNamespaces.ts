@@ -11,7 +11,12 @@ function reserve() {
   const manifest = api.runtime.getManifest()
   if (!api.webNavigation && manifest.optional_permissions?.includes('webNavigation'))
     Object.assign(api, { webNavigation: {} })
-  if (!api.tts && manifest.permissions?.includes('tts')) Object.assign(api, { tts: {} })
+  if (
+    !api.tts &&
+    (manifest.permissions?.includes('tts') ||
+      (manifest.manifest_version === 3 && manifest.optional_permissions?.includes('tts')))
+  )
+    Object.assign(api, { tts: {} })
   if (!api.declarativeContent && manifest.permissions?.includes('declarativeContent'))
     Object.assign(api, { declarativeContent: {} })
   if (!api.tabGroups && manifest.permissions?.includes('tabGroups'))

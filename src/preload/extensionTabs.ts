@@ -584,16 +584,27 @@ function install(api: {
       cancel: method(api.downloadsCancel),
     })
   }
-  if (chrome.tts && manifest.permissions?.includes('tts') && !chrome.tts.speak) {
+  const optionalReader =
+    manifest.manifest_version === 3 && manifest.optional_permissions?.includes('tts')
+  if (chrome.tts && (manifest.permissions?.includes('tts') || optionalReader) && !chrome.tts.speak) {
     type SpeechEvent = (value: chrome.tts.TtsEvent) => void
     const callbacks = new Map<string, SpeechEvent>()
     let unsubscribe: (() => void) | undefined
+    function release() {
+      unsubscribe?.()
+      unsubscribe = undefined
+    }
+    // The speaker drops revoked work without an event. One listener per
+    // reader releases every outstanding callback when that grant ends.
+    if (optionalReader)
+      chrome.permissions.onRemoved.addListener((change) => {
+        if (!change.permissions?.includes('tts')) return
+        callbacks.clear()
+        release()
+      })
     function remove(token: string) {
       callbacks.delete(token)
-      if (!callbacks.size) {
-        unsubscribe?.()
-        unsubscribe = undefined
-      }
+      if (!callbacks.size) release()
     }
     function listen(token: string, fn: SpeechEvent) {
       callbacks.set(token, fn)

@@ -1,6 +1,7 @@
 import { reviewAccess } from './extensionCompatibility'
 
 type Manifest = {
+  manifest_version?: unknown
   permissions?: unknown
   host_permissions?: unknown
   optional_permissions?: unknown
@@ -18,6 +19,7 @@ export function optionalRights(manifest: Manifest) {
   const required = strings(manifest.permissions)
   return strings(manifest.optional_permissions).filter(
     (item) =>
+      (item !== 'tts' || manifest.manifest_version === 3) &&
       [
         'tabs',
         'webNavigation',
@@ -28,7 +30,9 @@ export function optionalRights(manifest: Manifest) {
         'topSites',
         'notifications',
         'downloads',
-      ].includes(item) && !required.includes(item),
+        'tts',
+      ].includes(item) &&
+      !required.includes(item),
   )
 }
 

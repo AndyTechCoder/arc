@@ -35,6 +35,48 @@ export function hasOptional(ses: Session, ext: Identity, permission: string) {
   return controls.get(ses)?.read(ext).includes(permission) ?? false
 }
 
+// An operation can outlive a permission. A fresh grant must never resume
+// an old file selection, voice lookup or speech event for the same ID.
+export function trackExtensionPermission(
+  ses: Session,
+  permission: 'downloads' | 'tts',
+  reset: (id: string) => void,
+) {
+  function permitted(ext: Extension) {
+    const list = ext.manifest.permissions
+    return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)
+  }
+  const grants = new Map<string, symbol>()
+  const accessChanged = (id: string) => {
+    grants.delete(id)
+    reset(id)
+  }
+  whenExtensionLoads(ses, ({ id }) => accessChanged(id))
+  whenExtensionUnloads(ses, ({ id }) => accessChanged(id))
+
+  const access = (ext: Extension) => {
+    const { id, path, version } = ext
+    const grant = grants.get(id) ?? Symbol()
+    const current = () => {
+      const active = ses.extensions.getExtension(id)
+      return (
+        grants.get(id) === grant &&
+        active?.path === path &&
+        active.version === version &&
+        permitted(active)
+      )
+    }
+    const check = () => {
+      if (!permitted(ext) || !current())
+        throw Error('This extension requires the ' + permission + ' permission.')
+    }
+    grants.set(id, grant)
+    check()
+    return { current, check }
+  }
+  return { permitted, access, accessChanged }
+}
+
 export function bindExtensionPermissions(
   ses: Session,
   library: LibraryDB,

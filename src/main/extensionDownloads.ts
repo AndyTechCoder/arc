@@ -1,6 +1,5 @@
-import { hasOptional } from './extensionPermissions'
-import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
-import type { Extension, Session } from 'electron'
+import { trackExtensionPermission } from './extensionPermissions'
+import type { Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import { runningDownload } from '../shared/downloads'
@@ -39,10 +38,9 @@ export function bindExtensionDownloads(
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
 
-  function permitted(ext: Extension) {
-    const list = ext.manifest.permissions
-    return (Array.isArray(list) && list.includes('downloads')) || hasOptional(ses, ext, 'downloads')
-  }
+  const { permitted, access, accessChanged } = trackExtensionPermission(ses, 'downloads', () =>
+    subscribe(),
+  )
   const allowed = () => ses.extensions.getAllExtensions().filter(permitted)
   function changed(before?: Download, after?: Download) {
     try {
@@ -64,37 +62,11 @@ export function bindExtensionDownloads(
       // The Profile may have shut down. Never interrupt the download.
     }
   }
-  // Removing and re-granting permission while a sheet is open must
-  // never turn that old sheet into a request by the new grant.
-  const grants = new Map<string, symbol>()
-  const subscribe = () => library.watchDownloads(profile, allowed().length ? changed : undefined)
-  const accessChanged = (id: string) => {
-    grants.delete(id)
-    subscribe()
+  function subscribe() {
+    library.watchDownloads(profile, allowed().length ? changed : undefined)
   }
-  whenExtensionLoads(ses, ({ id }) => accessChanged(id))
-  whenExtensionUnloads(ses, ({ id }) => accessChanged(id))
   subscribe()
 
-  const access = (ext: Extension) => {
-    const { id, path, version } = ext
-    const grant = grants.get(id) ?? Symbol()
-    const current = () => {
-      const active = ses.extensions.getExtension(id)
-      return (
-        grants.get(id) === grant &&
-        active?.path === path &&
-        active.version === version &&
-        permitted(active)
-      )
-    }
-    const check = () => {
-      if (!permitted(ext) || !current()) throw Error('This extension requires the downloads permission.')
-    }
-    grants.set(id, grant)
-    check()
-    return { current, check }
-  }
   const get = (id: unknown) => {
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
       throw Error('Invalid download ID.')

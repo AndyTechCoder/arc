@@ -1,8 +1,8 @@
-import { app, WebContentsView, type Extension, type Session } from 'electron'
+import { app, WebContentsView, type Session } from 'electron'
 import { join } from 'node:path'
 import { type SpeechLine, type SpeechVoice, type SpokenEvent } from '../shared/speech'
 import { extensionHost, addExtensionMethod } from './extensionHost'
-import { whenExtensionUnloads } from './extensionEvents'
+import { trackExtensionPermission } from './extensionPermissions'
 import { SpeechQueue, type SpeechChange, speechRequest } from './speechQueue'
 import type { WorkspaceStore } from './storage'
 
@@ -158,41 +158,35 @@ class Speaker {
   }
 }
 
-function declares(ext?: Extension | null) {
-  return (
-    ext?.manifest.manifest_version === 3 &&
-    Array.isArray(ext.manifest.permissions) &&
-    ext.manifest.permissions.includes('tts')
-  )
-}
-
 export function bindExtensionSpeech(ses: Session, workspace: WorkspaceStore, profile: string) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
-  const allowed = (ext: Extension) => {
-    const active = ses.extensions.getExtension(ext.id)
-    return (
-      declares(active) &&
-      active?.path === ext.path &&
-      active.version === ext.version &&
-      workspace.data.profiles.some((p) => p.id === profile)
-    )
-  }
+  const activeProfile = () => workspace.data.profiles.some((p) => p.id === profile)
+  const { permitted, access, accessChanged } = trackExtensionPermission(ses, 'tts', (id) =>
+    queue.stop(id, true),
+  )
   const speaker = new Speaker(() => {
+    if (!activeProfile()) return
     for (const ext of ses.extensions.getAllExtensions())
-      if (allowed(ext)) router.sendEvent(ext.id, 'tts.onVoicesChanged')
+      if (ext.manifest.manifest_version === 3 && permitted(ext))
+        router.sendEvent(ext.id, 'tts.onVoicesChanged')
   })
   const queue = new SpeechQueue(
     (line, notify) => speaker.play(line, notify),
     () => speaker.idle(),
   )
-  whenExtensionUnloads(ses, (ext) => queue.stop(ext.id, true))
-  addExtensionMethod(ses, 'arc.speech', (ext, op, token, text, options) => {
-    if (!allowed(ext)) throw Error('This API requires the tts permission.')
+  addExtensionMethod(ses, 'arc.speech', async (ext, op, token, text, options) => {
+    if (ext.manifest.manifest_version !== 3 || !activeProfile())
+      throw Error('This API requires the tts permission.')
+    const grant = access(ext)
     const owner = ext.id
     switch (op) {
-      case 'voices':
-        return speaker.voices()
+      case 'voices': {
+        const voices = await speaker.voices()
+        grant.check()
+        if (!activeProfile()) throw Error('This Profile is no longer available.')
+        return voices
+      }
       case 'speaking':
         return queue.speaking(owner)
       case 'pause':
@@ -207,7 +201,8 @@ export function bindExtensionSpeech(ses: Session, workspace: WorkspaceStore, pro
         const request = speechRequest(owner, text, options, (event, final) => {
           if (token)
             setImmediate(() => {
-              if (allowed(ext)) router.sendEvent(owner, 'tts.onEvent', token, event, final)
+              if (grant.current() && activeProfile())
+                router.sendEvent(owner, 'tts.onEvent', token, event, final)
             })
         })
         return queue.speak(request)
@@ -216,4 +211,5 @@ export function bindExtensionSpeech(ses: Session, workspace: WorkspaceStore, pro
         throw Error('Unknown speech operation.')
     }
   })
+  return accessChanged
 }
