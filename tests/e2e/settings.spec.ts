@@ -27,6 +27,15 @@ async function open(d: Desktop) {
   return settings
 }
 
+async function toolbarArtwork(page: Desktop['page']) {
+  const native = process.platform === 'darwin' && (await page.evaluate(() => devicePixelRatio >= 1.5))
+  for (const name of ['General', 'Profiles', 'Shortcuts', 'Advanced']) {
+    const glyph = page.locator('#pref-' + name + ' .settings-glyph')
+    await expect(glyph.locator('[data-system-symbol]')).toBeVisible({ visible: native })
+    await expect(glyph.locator('svg')).toBeVisible({ visible: !native })
+  }
+}
+
 test('Settings uses a fixed frame, precise cards, independent Profiles and immediate saves', async ({
   desktop: d,
 }, info) => {
@@ -77,10 +86,7 @@ test('Settings uses a fixed frame, precise cards, independent Profiles and immed
   await expect(page.locator('.settings-window')).toBeVisible()
   await page.getByRole('button', { name: 'Profile Settings…' }).click()
   await expect(page.getByRole('tab', { name: 'Profiles' })).toHaveAttribute('aria-selected', 'true')
-  if (process.platform === 'darwin') {
-    for (const name of ['General', 'Profiles', 'Shortcuts', 'Advanced'])
-      await expect(page.locator('#pref-' + name + ' [data-system-symbol]')).toBeVisible()
-  }
+  await toolbarArtwork(page)
   await page.screenshot({ path: info.outputPath('profiles.png') })
   expect(await page.locator('.profile-settings-grid').boundingBox()).toEqual({
     x: 64,
@@ -855,6 +861,7 @@ test('Settings retains point geometry at double backing scale in both desktop ap
     await expect
       .poll(() => p.evaluate(() => [innerWidth, innerHeight, devicePixelRatio]))
       .toEqual([684, 650, scale])
+    await toolbarArtwork(p)
   }
   try {
     await p.emulateMedia({ reducedMotion: 'reduce' })
