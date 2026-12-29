@@ -74,6 +74,12 @@ export function hostOf(url: string): string {
   return webURL(url)?.hostname.replace(/^www\./i, '') ?? ''
 }
 
+// Input is a URL's canonical hostname. Recognizing local navigation
+// here has no bearing on the permissions granted to a web origin.
+export function localhostName(hostname: string) {
+  return /(^|\.)localhost\.?$/.test(hostname)
+}
+
 export function secureWebOrigin(address: string) {
   const url = webURL(address)
   if (!url) return
@@ -129,13 +135,16 @@ export function asAddress(input: string): string | null {
   // IDNA recognizes three other full stops. Use the same boundaries
   // before deciding whether input may be sent to a search provider.
   const authority = rawHost.replace(/[。．｡]/g, '.')
-  const local =
-    /^(?:localhost|(?:[a-z\d-]+\.)*localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\])(?::\d+)?$|^[\p{L}\p{M}\d_-]+:\d+$/iu.test(
-      authority,
-    )
-  if (!local && !/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
-  const parsed = webURL((local ? 'http://' : 'https://') + value)
+  const device =
+    /^(?:(?:\d{1,3}\.){3}\d{1,3}\.?|\[[0-9a-f:]+\])(?::\d+)?$|^[\p{L}\p{M}\d_-]+:\d+$/iu.test(authority)
+  const parsed = webURL((device ? 'http://' : 'https://') + value)
   if (!parsed || parsed.hostname.startsWith('.') || parsed.hostname.includes('..')) return null
+  if (!device) {
+    // Match the canonical hostname, including IDNA labels and a DNS root
+    // dot. Reparse the original so an explicit :443 survives the change.
+    if (localhostName(parsed.hostname)) return webURL('http://' + value)?.href ?? null
+    if (!/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
+  }
   // Blink expands a single numeric label into an IPv4 address. A time
   // like 9:30 is a search, even though the URL parser accepts 0.0.0.9:30.
   if (/^\d+:\d+$/.test(value) && parsed.hostname.startsWith('0.')) return null

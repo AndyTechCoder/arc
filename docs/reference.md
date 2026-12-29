@@ -3778,3 +3778,9 @@ The 1.178.2 sidebar menu names the operation `copyGithubPullRequestNumber` and c
 Chrome documents the [content settings API](https://developer.chrome.com/docs/extensions/reference/api/contentSettings) and the [optional permission request](https://developer.chrome.com/docs/extensions/reference/api/permissions). Rebuilt supports a subset of the API in a regular Profile. A user’s site denial takes priority over an extension’s exception.
 
 [Page and worker tests](../tests/e2e/extensionContent.spec.ts) verify that declined access stays closed, a block can mute a running page, and removing the extension’s permission restores sound without changing the Profile. The [managed installation test](../tests/e2e/extensionPermissions.spec.ts) checks restart, disabling the extension, revocation while disabled, a version change and rollback.
+
+### 0.78.0 · Localhost in the Command Bar
+
+[Mixed-case localhost input](https://github.com/crabrowser/cra/issues/3082) already opened the local server. A DNS root dot could turn the same address into a search and an internationalized label before `.localhost` could choose HTTPS. The Command Bar now checks the host after Chromium’s URL normalization, including the [special-use suffix](https://www.rfc-editor.org/rfc/rfc6761#section-6.3). The path retains its case, as do the query and fragment. An explicit scheme still wins.
+
+[The loopback test](../tests/e2e/secureConnections.spec.ts) opens `Bücher。LocalHost.` at the local server’s port, checks the complete address and looks for Developer Mode. [Address tests](../tests/unit/typedLinks.test.ts) check the selected command, suppression of online suggestions and the explicit port 443. Hostname choices remain separate from per-origin permissions.

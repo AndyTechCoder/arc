@@ -1,5 +1,5 @@
 import type { Page, Profile } from './types'
-import { webURL } from './urls'
+import { localhostName, webURL } from './urls'
 
 // Developer Mode is a display preference, independent of site permissions.
 // It follows an exact hostname across schemes and ports within a Profile.
@@ -21,6 +21,6 @@ export function developerMode(
     profile.sites['https://' + host]?.developer ??
     profile.sites['http://' + host]?.developer ??
     page.developer ??
-    (local && (host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1'))
+    (local && (localhostName(host) || host === '127.0.0.1'))
   )
 }
