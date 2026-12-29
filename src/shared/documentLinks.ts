@@ -1,6 +1,6 @@
 import type { ArcDocumentLink, Easel, ID, Profile, Workspace, Tab } from './types'
 import { tabsIn, tabById } from './workspace'
-import { localFile } from './localFile'
+import { localFile, validPDFPage } from './localFile'
 import { dict, unwrap, string } from './arcFormat'
 
 // IDs are used solely for association. Each actual browser URL and
@@ -68,11 +68,30 @@ export function reconnectDocument(data: Workspace, profileId: ID, from: ID, to: 
   )
 }
 
+export function selectedFileURL(link: ArcDocumentLink, file: { url: string; title: string }) {
+  if (
+    link.type === 'file' &&
+    validPDFPage(link.pdfPage) &&
+    /\.pdf$/i.test(file.title) &&
+    link.title.normalize('NFC') === file.title.normalize('NFC')
+  )
+    return file.url + '#page=' + link.pdfPage
+  return file.url
+}
+
 export function reconnectLocalFile(data: Workspace, profileId: ID, from: ID, address: string) {
   const profile = data.profiles.find((p) => p.id === profileId)
   const file = localFile(address)
-  if (!file || profile?.pendingDocuments?.[from]?.type !== 'file' || data.docs[from]) return false
-  return replaceDocumentLinks(data, profile, from, 'arc://file/' + from, file.url, file.title)
+  const link = profile?.pendingDocuments?.[from]
+  if (!profile || !file || link?.type !== 'file' || data.docs[from]) return false
+  return replaceDocumentLinks(
+    data,
+    profile,
+    from,
+    'arc://file/' + from,
+    selectedFileURL(link, file),
+    file.title,
+  )
 }
 
 // A Favorite can appear in several Spaces. Its document has one owner

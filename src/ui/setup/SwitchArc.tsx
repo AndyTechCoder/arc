@@ -752,6 +752,7 @@ function PendingDocuments({
             </strong>
             <small className="truncate">
               {v.type === 'file' ? 'Local file' : v.type === 'note' ? 'Note' : 'Easel'} · {v.where}
+              {v.pdfPage && <> · Page {v.pdfPage}</>}
             </small>
           </span>
           <button

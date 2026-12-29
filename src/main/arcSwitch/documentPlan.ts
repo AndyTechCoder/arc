@@ -1,7 +1,7 @@
 import type { Patch } from 'immer'
 import type { ID, Workspace } from '../../shared/types'
 import type { DocumentFilePreview } from '../../shared/arcSwitch'
-import { remainingDocuments, visitDocumentTabs } from '../../shared/documentLinks'
+import { remainingDocuments, selectedFileURL, visitDocumentTabs } from '../../shared/documentLinks'
 import { localFile } from '../../shared/localFile'
 import { selectFile } from '../fileReader'
 import { SwitchError } from './files'
@@ -20,7 +20,7 @@ const changed = 'A file or its destination changed. Choose the files again to re
 const key = (name: string) => name.normalize('NFC')
 
 export function matchDocumentFiles(data: Workspace, profileId: ID, picked: DocumentChoice[]) {
-  const links = new Map<string, { id: ID; where: string } | null>()
+  const links = new Map<string, ReturnType<typeof remainingDocuments>[number] | null>()
   for (const link of remainingDocuments(data, profileId)) {
     if (link.type !== 'file' || data.docs[link.id]) continue
     const name = key(link.title)
@@ -41,7 +41,12 @@ export function matchDocumentFiles(data: Workspace, profileId: ID, picked: Docum
     if (link === undefined || !choice || choice.address.title !== name) skipped++
     else if (!link || repeated.has(key(name))) ambiguous++
     else {
-      files.push({ id: link.id, where: link.where, name })
+      files.push({
+        id: link.id,
+        where: link.where,
+        name,
+        ...(link.pdfPage ? { pdfPage: link.pdfPage } : {}),
+      })
       choices.set(link.id, choice)
     }
   }
@@ -82,15 +87,21 @@ export function documentPatches(
   for (const row of rows) {
     const file = matches.choices.get(row.id)
     const link = current.get(row.id)
+    const pending = data.profiles[profile].pendingDocuments?.[row.id]
     if (
+      !pending ||
       !link ||
+      link.pdfPage !== row.pdfPage ||
       link.where !== row.where ||
       link.name !== row.name ||
       !file ||
       !localFile(file.address.url)
     )
       throw new SwitchError(changed)
-    byLink.set('arc://file/' + row.id, file)
+    byLink.set('arc://file/' + row.id, {
+      ...file,
+      address: { ...file.address, url: selectedFileURL(pending, file.address) },
+    })
     patches.push({ op: 'remove', path: ['profiles', profile, 'pendingDocuments', row.id] })
   }
   if (byLink.size !== rows.length) throw new SwitchError(changed)

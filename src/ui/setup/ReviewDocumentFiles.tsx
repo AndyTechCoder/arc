@@ -101,6 +101,7 @@ export function ReviewDocumentFiles({
                       <bdi>{row.name}</bdi>
                       <small>
                         <bdi>{row.where || 'Unnamed Space'}</bdi>
+                        {row.pdfPage && <> · Page {row.pdfPage}</>}
                       </small>
                     </span>
                   }

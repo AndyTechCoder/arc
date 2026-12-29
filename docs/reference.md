@@ -3822,3 +3822,9 @@ Each restored local link starts with a filename. Only files chosen in the native
 The [review](../src/ui/setup/ReviewDocumentFiles.tsx) starts with no selection. A filtered Select All acts on all matching results, including those below the first 60. The [main process](../src/main/arcSwitch/reconnectFiles.ts) keeps filesystem paths out of the preview, checks the file identities again and rechecks the sidebar before saving. The grants belong to one Profile. A rejected edit removes its new grants. Original files remain in place.
 
 [Unit checks](../tests/unit/reconnectFiles.test.ts) cover renamed Spaces, a lost or newly ambiguous link, Archive entries and stale selections. The [browser checks](../tests/e2e/arcSwitch.spec.ts) change a file while the review is open, cancel a review with Escape and restart before reading the chosen document. They also verify that reconnecting a file in a split leaves the selection unchanged and loads no local file.
+
+### 0.79.0 · Return to the saved page of a local PDF
+
+The existing local split fixture includes a PDF at `#page=3`. Preserve a single positive integer page destination with its filename in the switch receipt. Keep the path private and discard all other fragments. Both reconnection routes apply the page only to the same filename after Unicode normalization. A batch review becomes stale if that page changes before confirmation.
+
+The restart regression builds a three-page PDF with different colors on each page. It checks Chromium’s rendered third page as well as the URL. The individual receipt check verifies the pin and home update without opening the split.

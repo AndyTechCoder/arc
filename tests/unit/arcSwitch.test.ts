@@ -1781,7 +1781,8 @@ test('local documents keep the pin and split with no file grant or source path, 
     links.every(([, r]) => r.type === 'file' && !r.source),
     true,
   )
-  const [id] = links.find(([, r]) => r.title === 'Design brief.PDF')!
+  const [id, pdf] = links.find(([, r]) => r.title === 'Design brief.PDF')!
+  assert.equal(pdf.pdfPage, 3)
   const pages = Object.values(data.items).flatMap((it) => (it.kind === 'tab' ? it.pages : []))
   const local = pages.find((page) => page.url === 'arc://file/' + id)!
   assert.equal(local.home?.url, local.url)

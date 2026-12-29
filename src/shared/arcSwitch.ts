@@ -334,7 +334,7 @@ export type NoteRequest =
 export interface DocumentFilePreview {
   ticket: ID
   profileId: ID
-  files: { id: ID; name: string; where: string }[]
+  files: { id: ID; name: string; where: string; pdfPage?: number }[]
   ambiguous: number
   skipped: number
 }

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { enablePatches } from 'immer'
 import { fileAddress, localFile } from '../../src/shared/localFile'
-import { remainingDocuments } from '../../src/shared/documentLinks'
+import { switchLocalPage } from '../../src/shared/arcLocalPage'
+import { remainingDocuments, selectedFileURL } from '../../src/shared/documentLinks'
 import {
   createWorkspace,
   newSpace,
@@ -100,6 +101,51 @@ test('reconnects a shared Favorite home, its pin and Archive in one edit, scoped
   assert.equal(result.archive[0].tab.pages[0].url, picked[1].choice.address.url)
   assert.deepEqual(result.items[work.id], work)
   assert.equal(remainingDocuments(result, profile.id).length, 0)
+})
+
+test('only a whole page number on a local PDF survives as a reviewed destination', () => {
+  const link = (fragment: string, title = 'Book.pdf') =>
+    switchLocalPage('file:///Users/Sensitive/' + title + fragment)?.document
+  for (const fragment of ['#page=3', '#PAGE=3', '#page=0003']) {
+    assert.deepEqual(link(fragment), { type: 'file', title: 'Book.pdf', pdfPage: 3 })
+  }
+  for (const fragment of [
+    '',
+    '#page=-1',
+    '#page=0',
+    '#page=3.0',
+    '#page=2147483648',
+    '#page=99999999999',
+    '#page=3&input=unknown',
+    '#page=%33',
+    '#javascript:alert(1)',
+  ]) {
+    assert.deepEqual(link(fragment), { type: 'file', title: 'Book.pdf' })
+  }
+  for (const title of ['Book.html', 'Book.pdf.txt', 'Book.xhtml']) {
+    assert.deepEqual(link('#page=3', title), { type: 'file', title })
+  }
+})
+
+test('rechecks the reviewed PDF page and leaves nonmatching filenames on their own first page', () => {
+  const { data, profile, second, plan, picked } = sample()
+  const link = profile.pendingDocuments![second]
+  link.pdfPage = 19
+  assert.throws(() => documentPatches(data, profile.id, picked, plan.files))
+  const review = matchDocumentFiles(data, profile.id, picked)
+  const { patches } = documentPatches(data, profile.id, picked, review.files)
+  const store = new WorkspaceStore(undefined, data)
+  assert.equal(store.commit(store.revision, patches), null)
+  validateWorkspace(store.data)
+  assert.equal(store.data.archive[0].tab.pages[0].url, picked[1].choice.address.url + '#page=19')
+  const accented = { type: 'file' as const, title: 'Rêve.PDF', pdfPage: 2 }
+  const choice = pick(accented.title.normalize('NFD')).choice.address
+  assert.equal(selectedFileURL(accented, choice), choice.url + '#page=2')
+  for (const name of ['Different.PDF', 'Rêve.txt', 'Rêve.pdf']) {
+    const other = pick(name).choice.address
+    assert.equal(selectedFileURL(accented, other), other.url)
+  }
+  assert.equal(selectedFileURL({ ...accented, pdfPage: -2 }, choice), choice.url)
 })
 
 test('duplicate filenames, unsupported files and case differences never acquire a suggested link', () => {

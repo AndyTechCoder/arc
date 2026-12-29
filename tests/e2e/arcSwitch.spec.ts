@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { localDay, membership } from '../../src/shared/membership'
+import { postcardPDF } from './pdfFixture'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -1790,7 +1791,10 @@ test('the receipt can reconnect a split file and a Note in another Profile witho
   )
 })
 
-async function localDocumentReview(d: Desktop, extra: string[] = []) {
+async function localDocumentReview(
+  d: Desktop,
+  extra: (string | { name: string; fragment: string })[] = [],
+) {
   await d.skip()
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
@@ -1799,10 +1803,13 @@ async function localDocumentReview(d: Desktop, extra: string[] = []) {
     const path = join(root, 'StorableSidebar.json')
     const data = JSON.parse(await readFile(path, 'utf8'))
     const items = data.sidebar.containers[1].items
-    for (const [i, name] of extra.entries()) {
+    for (const [i, entry] of extra.entries()) {
+      const { name, fragment } = typeof entry === 'string' ? { name: entry, fragment: '' } : entry
       items.pin.childrenIds.push('local-' + i)
       items['local-' + i] = {
-        data: { tab: { savedURL: 'file:///example/' + encodeURIComponent(name), savedTitle: name } },
+        data: {
+          tab: { savedURL: 'file:///example/' + encodeURIComponent(name) + fragment, savedTitle: name },
+        },
       }
     }
     await writeFile(path, JSON.stringify(data))
@@ -1880,7 +1887,7 @@ test('multiple local files stay unlinked until selected, then survive a restart 
     (t) => t.kind === 'tab' && t.pages.some((p) => p.title === 'Design brief.PDF'),
   )
   expect(split?.kind === 'tab' && split.pages[1].home?.url).toMatch(
-    /^arc-file:\/\/.+\/Design%20brief\.PDF$/,
+    /^arc-file:\/\/.+\/Design%20brief\.PDF#page=3$/,
   )
   await d.restart()
   await d.page.getByText('Study #1 café.txt', { exact: true }).first().click()
@@ -1945,6 +1952,63 @@ test('searching matching files selects only the results and preserves a manual c
   await expect(button(d, 'Reconnect Guide 0.txt')).toHaveCount(1)
   await expect(button(d, 'Reconnect Guide 1.txt')).toHaveCount(0)
   await expect(button(d, 'Reconnect Guide 10.txt')).toHaveCount(0)
+})
+
+test('reconnecting one PDF from the receipt keeps the page on both the pin and its saved home', async ({
+  desktop: d,
+}) => {
+  const { dialog, rows, second } = await localDocumentReview(d)
+  await rows.click()
+  await folderPicker(d, second)
+  await dialog.getByRole('button', { name: 'Reconnect Design brief.PDF' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Design brief.PDF reconnected')
+  await button(d, 'Done').click()
+  const data = await d.snapshot()
+  const pages = Object.values(data.items).flatMap((t) => (t.kind === 'tab' ? t.pages : []))
+  const page = pages.find((p) => p.title === 'Design brief.PDF')!
+  expect(page.url).toMatch(/^arc-file:\/\/.+\/Design%20brief\.PDF#page=3$/)
+  expect(page.home?.url).toBe(page.url)
+  expect(
+    await d.app.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().some((w) => w.getURL().startsWith('arc-file://')),
+    ),
+  ).toBe(false)
+})
+
+test('a reconnected local PDF opens on the imported page after a restart', async ({
+  desktop: d,
+}, info) => {
+  const name = 'Guide to Rome.pdf'
+  const { review, dialog } = await localDocumentReview(d, [{ name, fragment: '#page=3' }])
+  const file = join(d.profile, name)
+  await writeFile(file, postcardPDF({ extraPages: ['0.1 0.2 0.8', '0.9 0.15 0.1'] }))
+  await review([file])
+  await expect(dialog.getByRole('checkbox', { name: /Guide to Rome/ })).toContainText('Page 3')
+  await button(d, 'Select All').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('1 local file reconnected.')
+  await button(d, 'Done').click()
+  await d.restart()
+  await d.page.getByText(name, { exact: true }).first().click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#page=3')
+  // Only the third page is red. Loading the correct URL alone does
+  // not guarantee that the embedded PDF viewer honored its fragment.
+  await expect
+    .poll(
+      () =>
+        d.app.evaluate(async ({ webContents }) => {
+          const pdf = webContents.getAllWebContents().find((w) => w.getURL().startsWith('arc-file://'))
+          if (!pdf) return 0
+          const pixels = (await pdf.capturePage()).resize({ width: 50, height: 40 }).toBitmap()
+          let red = 0
+          for (let i = 0; i < pixels.length; i += 4)
+            if (pixels[i + 2] > 190 && pixels[i] < 85 && pixels[i + 1] < 90) red++
+          return red
+        }),
+      { timeout: 15000 },
+    )
+    .toBeGreaterThan(150)
+  await d.snap(info.outputPath('switch-pdf-page.png'))
 })
 
 test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Space Favorites and restricts archive destinations', async ({
