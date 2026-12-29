@@ -211,7 +211,10 @@ export interface SitePreferences {
   muted?: boolean
 }
 
+export type ArcMediaTime = { startMs: number; endMs?: number }
+
 export interface ArcDocumentLink {
+  mediaTime?: ArcMediaTime
   type: 'easel' | 'note' | 'file'
   pdfPage?: number
   source?: string

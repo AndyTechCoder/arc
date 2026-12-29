@@ -2,7 +2,7 @@ import type { ArcDocumentLink } from './types'
 import { dict, string, unwrap, type Dict } from './arcFormat'
 import { windowSidebar } from './arcContainers'
 import { documentSource } from './documentLinks'
-import { importedFilename, importedPDFPage } from './localFile'
+import { importedFilename, importedPDFPage, importedMediaTime } from './localFile'
 import { webDocumentURL, webUIEntry } from './webUI'
 import { uid } from './workspace'
 
@@ -44,10 +44,16 @@ export function switchLocalPage(address: string): ArcLocalPage | undefined {
   const title = importedFilename(address)
   if (title) {
     const pdfPage = importedPDFPage(address, title)
+    const mediaTime = importedMediaTime(address, title)
     return {
       url: 'arc://file/' + uid(),
       title,
-      document: { type: 'file', title, ...(pdfPage ? { pdfPage } : {}) },
+      document: {
+        type: 'file',
+        title,
+        ...(pdfPage ? { pdfPage } : {}),
+        ...(mediaTime ? { mediaTime } : {}),
+      },
     }
   }
   return

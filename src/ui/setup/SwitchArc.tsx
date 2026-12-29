@@ -71,6 +71,7 @@ import { showArticles } from '../browser/articles'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
 import { chooseCollection, saveCollection } from '../tools/importEasels'
 import type { ImportedEasels } from '../../shared/easelArchive'
+import { mediaTimeLabel } from '../../shared/localFile'
 import { assignEasels, remainingDocuments } from '../../shared/documentLinks'
 import { chooseLinkedDocument, DocumentChoiceError } from './Reconnect'
 
@@ -753,6 +754,7 @@ function PendingDocuments({
             <small className="truncate">
               {v.type === 'file' ? 'Local file' : v.type === 'note' ? 'Note' : 'Easel'} · {v.where}
               {v.pdfPage && <> · Page {v.pdfPage}</>}
+              {v.mediaTime && <> · {mediaTimeLabel(v.mediaTime)}</>}
             </small>
           </span>
           <button

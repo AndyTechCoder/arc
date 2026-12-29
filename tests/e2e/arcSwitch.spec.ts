@@ -1,5 +1,7 @@
 import { join } from 'node:path'
 import { localDay, membership } from '../../src/shared/membership'
+import { wave } from './sound'
+import { movieFixture } from './movieFixture'
 import { postcardPDF } from './pdfFixture'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
@@ -1973,6 +1975,62 @@ test('reconnecting one PDF from the receipt keeps the page on both the pin and i
       webContents.getAllWebContents().some((w) => w.getURL().startsWith('arc-file://')),
     ),
   ).toBe(false)
+})
+
+test('choosing a matching sound file in its tab reopens it at the saved time', async ({
+  desktop: d,
+}) => {
+  const name = 'Interview.wav'
+  await localDocumentReview(d, [{ name, fragment: '#t=npt:12.75' }])
+  await button(d, 'Done').click()
+  await d.page.getByText(name, { exact: true }).first().click()
+  const panel = d.page.locator('.reconnect-document')
+  await expect(panel).toContainText('0:12.75')
+  const file = join(d.profile, name)
+  await writeFile(file, wave(30).fill(0, 44))
+  await folderPicker(d, file)
+  await panel.getByRole('button', { name: 'Choose File…' }).click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#t=12.75')
+  // Chromium's standalone media document can use a video element even for WAV audio.
+  expect(await d.guest('document.contentType')).toBe('audio/wav')
+  await expect
+    .poll(() => d.guest('document.querySelector("audio,video")?.currentTime').catch(() => 0))
+    .toBeGreaterThanOrEqual(12.74)
+  const position = await d.guest(
+    `(()=>{const a=document.querySelector('audio,video');a.pause();return a.played.length?a.played.start(0):a.currentTime})()`,
+  )
+  expect(position).toBeCloseTo(12.75, 1)
+})
+
+test('a restored local movie uses the reviewed start and end times inside Chromium', async ({
+  desktop: d,
+}, info) => {
+  const name = 'Trail.webm'
+  const { review, dialog } = await localDocumentReview(d, [
+    { name, fragment: '#t=00:00:03.5,00:00:04.5' },
+  ])
+  const file = join(d.profile, name)
+  await writeFile(file, await movieFixture('long'))
+  await review([file])
+  await expect(dialog.getByRole('checkbox', { name: /Trail.webm/ })).toContainText('0:03.5–0:04.5')
+  await button(d, 'Select All').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('1 local file reconnected.')
+  await button(d, 'Done').click()
+  await d.page.getByText(name, { exact: true }).first().click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#t=3.5,4.5')
+  await expect
+    .poll(() => d.guest('document.querySelector("video")?.currentTime').catch(() => 0))
+    .toBeGreaterThanOrEqual(3.49)
+  await d.guest(
+    `(async()=>{const v=document.querySelector('video'); v.muted=true; if(v.paused&&v.currentTime<4.4)await v.play()})()`,
+  )
+  await expect.poll(() => d.guest('document.querySelector("video").paused')).toBe(true)
+  const time = await d.guest('document.querySelector("video").currentTime')
+  expect(time).toBeGreaterThanOrEqual(4.44)
+  expect(time).toBeLessThan(5.2)
+  expect(await d.guest('document.querySelector("video").played.start(0)')).toBeCloseTo(3.5, 1)
+  await d.snap(info.outputPath('switch-movie-time.png'))
 })
 
 test('a reconnected local PDF opens on the imported page after a restart', async ({

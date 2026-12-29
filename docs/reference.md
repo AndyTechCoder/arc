@@ -3828,3 +3828,9 @@ The [review](../src/ui/setup/ReviewDocumentFiles.tsx) starts with no selection. 
 The existing local split fixture includes a PDF at `#page=3`. Preserve a single positive integer page destination with its filename in the switch receipt. Keep the path private and discard all other fragments. Both reconnection routes apply the page only to the same filename after Unicode normalization. A batch review becomes stale if that page changes before confirmation.
 
 The restart regression builds a three-page PDF with different colors on each page. It checks Chromium’s rendered third page as well as the URL. The individual receipt check verifies the pin and home update without opening the split.
+
+### 0.79.0 · Audio and video links to a moment or interval
+
+The [normal play time notation](https://www.w3.org/TR/media-frags/#npttimedef) lets a link select an interval of a movie or sound. Import a single numeric `t` from local media links, with an optional `npt:` prefix and up to three decimal places. Store only millisecond values. A replacement with a different name, a reversed interval or a different kind of file never receives the time. Recheck both ends before applying a group of matches.
+
+The file review test measures Chromium’s played range on a six-second WebM clip. Another test chooses a silent WAV from an individual pin and checks that playback starts at 12.75 seconds. This restores link destinations. It does not infer a position from viewing history.

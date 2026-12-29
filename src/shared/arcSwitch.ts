@@ -1,4 +1,4 @@
-import type { Appearance, ID, Theme } from './types'
+import type { Appearance, ID, Theme, ArcMediaTime } from './types'
 
 export interface DownloadReview {
   stage: 'review'
@@ -334,7 +334,7 @@ export type NoteRequest =
 export interface DocumentFilePreview {
   ticket: ID
   profileId: ID
-  files: { id: ID; name: string; where: string; pdfPage?: number }[]
+  files: { id: ID; name: string; where: string; pdfPage?: number; mediaTime?: ArcMediaTime }[]
   ambiguous: number
   skipped: number
 }

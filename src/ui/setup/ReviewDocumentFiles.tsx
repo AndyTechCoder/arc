@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { mediaTimeLabel } from '../../shared/localFile'
 import type { DocumentFilePreview } from '../../shared/arcSwitch'
 import { CheckBox } from '../common/Controls'
 
@@ -102,6 +103,7 @@ export function ReviewDocumentFiles({
                       <small>
                         <bdi>{row.where || 'Unnamed Space'}</bdi>
                         {row.pdfPage && <> · Page {row.pdfPage}</>}
+                        {row.mediaTime && <> · {mediaTimeLabel(row.mediaTime)}</>}
                       </small>
                     </span>
                   }

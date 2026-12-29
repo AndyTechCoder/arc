@@ -1,3 +1,5 @@
+import type { ArcMediaTime } from './types'
+
 // A tab may remember the opaque reference to one user-selected document.
 // No part of this address can be used to derive a filesystem location.
 const scheme = 'arc-file://'
@@ -75,14 +77,71 @@ export const documentFormats = new Map(
   }),
 )
 
+export function mediaKind(title: string) {
+  const dot = title.lastIndexOf('.')
+  if (dot < 1) return
+  const kind = documentFormats.get(title.slice(dot + 1).toLowerCase())?.split('/')[0]
+  if (kind !== 'audio' && kind !== 'video') return
+  return kind
+}
+
 export function localMedia(url: string) {
   const file = localFile(url)
   if (!file) return
-  const dot = file.title.lastIndexOf('.')
-  if (dot < 1) return
-  const kind = documentFormats.get(file.title.slice(dot + 1).toLowerCase())?.split('/')[0]
-  if (kind !== 'audio' && kind !== 'video') return
+  const kind = mediaKind(file.title)
+  if (!kind) return
   return { ...file, kind } as const
+}
+
+// Keep only simple normal play times, with millisecond precision. Do not
+// replay fragment parameters, tracks, names or script-visible free text.
+const maxMillis = 0x7fff_ffff * 1000
+function milliseconds(text: string) {
+  const found = /^((?:\d{1,6}:)?[0-5]\d:[0-5]\d|\d{1,10})(?:\.(\d{1,3}))?$/.exec(text)
+  if (!found) return NaN
+  const seconds = found[1].split(':').reduce((n, part) => n * 60 + Number(part), 0)
+  return seconds * 1000 + Number((found[2] ?? '').padEnd(3, '0'))
+}
+
+export function validMediaTime(time: ArcMediaTime | undefined): time is ArcMediaTime {
+  if (!time) return false
+  const { startMs, endMs } = time
+  return (
+    Number.isInteger(startMs) &&
+    startMs >= 0 &&
+    startMs <= maxMillis &&
+    (endMs === undefined
+      ? startMs > 0
+      : Number.isInteger(endMs) && endMs > startMs && endMs <= maxMillis)
+  )
+}
+
+export function importedMediaTime(address: string, name: string) {
+  if (!mediaKind(name)) return
+  const hash = URL.parse(address)?.hash
+  if (!hash || hash.length > 64) return
+  const times = /^#t=(?:npt:)?([\d.:]*)(?:,([\d.:]+))?$/.exec(hash)
+  if (!times) return
+  const startMs = times[1] ? milliseconds(times[1]) : 0
+  const time = times[2] ? { startMs, endMs: milliseconds(times[2]) } : { startMs }
+  return validMediaTime(time) ? time : undefined
+}
+
+function playTime(ms: number) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(ms / 3600000),
+    m = Math.floor(ms / 60000) % 60
+  const decimal = (ms % 1000) / 1000
+  return (
+    (h ? h + ':' + pad(m) : String(m)) +
+    ':' +
+    pad(Math.floor(ms / 1000) % 60) +
+    (decimal ? String(decimal).slice(1) : '')
+  )
+}
+export function mediaTimeLabel(time: ArcMediaTime) {
+  if (!validMediaTime(time)) return ''
+  return playTime(time.startMs) + (time.endMs === undefined ? '' : '–' + playTime(time.endMs))
 }
 
 export function validPDFPage(page: unknown): page is number {
