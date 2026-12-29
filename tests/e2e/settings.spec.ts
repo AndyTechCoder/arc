@@ -846,6 +846,143 @@ async function checkToolbar(d: Desktop, png: string, scale: 1 | 2) {
   if (scale === 2) expect(glyphs[2].hole).toBeLessThan(1)
 }
 
+test('Settings switch thumbs align on the track with each pane’s measured tint', async ({
+  desktop: d,
+}, info) => {
+  const page = await open(d)
+  const win = await d.app.browserWindow(page)
+  const session = await page.context().newCDPSession(page)
+  const appearance = async (dark: boolean, accent = dark ? '#0a84ff' : '#007aff') => {
+    await win.evaluate((w, value) => w.webContents.send('arc:notice:appearance', value), {
+      dark,
+      systemDark: false,
+      accent,
+    })
+    await expect(page.locator('.app.settings')).toHaveCSS(
+      'background-color',
+      dark ? 'rgb(31, 30, 53)' : 'rgb(255, 255, 255)',
+    )
+  }
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const [dark, scale] of [
+      [false, 2],
+      [true, 2],
+      [true, 1],
+    ] as const) {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.send('Emulation.setDeviceMetricsOverride', {
+        mobile: false,
+        width: 684,
+        height: 650,
+        deviceScaleFactor: scale,
+      })
+      await appearance(dark)
+      // Track and thumb samples in sRGB, at the center height of each
+      // switch in the light and dark 1368 × 1300 Arc captures.
+      const checks = [
+        [
+          'Advanced',
+          'Play Arc sound effects',
+          dark ? [17, 125, 253] : [3, 118, 246],
+          dark ? [223, 235, 255] : [255, 255, 255],
+        ],
+        [
+          'General',
+          'Warn before quitting',
+          dark ? [24, 120, 244] : [27, 124, 246],
+          dark ? [196, 219, 253] : [223, 234, 251],
+        ],
+        [
+          'Links',
+          'Links from other apps open in Little Arc',
+          dark ? [24, 111, 223] : [60, 139, 248],
+          dark ? [194, 204, 226] : [255, 255, 255],
+        ],
+      ] as const
+      for (const [section, label, track, thumb] of checks) {
+        await page.getByRole('tab', { name: section }).click()
+        const control = page.getByRole('switch', { name: label })
+        if (section === 'General') {
+          await expect(control).not.toBeChecked()
+          await control.click()
+        }
+        await expect(control).toBeChecked()
+        await page.mouse.move(72, 102)
+        const box = (await control.boundingBox())!
+        expect(box).toMatchObject({ width: 36, height: 16 })
+        const { data } = await session.send('Page.captureScreenshot', {
+          format: 'png',
+          clip: { ...box, scale: 1 },
+          captureBeyondViewport: true,
+        })
+        await writeFile(
+          info.outputPath(
+            'switch-' + section + '-' + (dark ? 'dark' : 'light') + (scale === 1 ? '-1x' : '') + '.png',
+          ),
+          Buffer.from(data, 'base64'),
+        )
+        const samples = await d.app.evaluate(({ nativeImage }, png) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+          const bytes = image.toBitmap()
+          const { width, height } = image.getSize()
+          const rgb = (x: number, y: number) => {
+            const i = 4 * (y * width + x)
+            return [bytes[i + 2], bytes[i + 1], bytes[i]]
+          }
+          const cx = (width * 2) / 3,
+            cy = height / 2
+          const track = rgb(width / 6, cy)
+          const thumb = rgb(cx, cy)
+          // Integrate the red channel along both centerlines. At 1× the
+          // edges land on half pixels, so include partial coverage.
+          const span = (size: number, red: (n: number) => number) => {
+            let weight = 0,
+              moment = 0
+            for (let i = 0; i < size; i++) {
+              const amount = Math.max(0, Math.min(1, (red(i) - track[0]) / (thumb[0] - track[0])))
+              weight += amount
+              moment += (i + 0.5) * amount
+            }
+            return [moment / weight, weight]
+          }
+          return {
+            width,
+            height,
+            track,
+            thumb,
+            x: span(width, (i) => rgb(i, cy)[0]),
+            y: span(height, (i) => rgb(cx, i)[0]),
+          }
+        }, data)
+        const context = section + (dark ? ' dark ' : ' light ') + scale + '×'
+        expect(samples, context).toMatchObject({ width: 36 * scale, height: 16 * scale })
+        for (const [key, center, size] of [
+          ['x', 24, 21],
+          ['y', 8, 13],
+        ] as const) {
+          const [position, length] = samples[key]
+          expect.soft(Math.abs(position - center * scale), context + ' thumb ' + key).toBeLessThan(0.25)
+          expect.soft(Math.abs(length - size * scale), context + ' size ' + key).toBeLessThan(0.35)
+        }
+        for (const [key, expected] of [
+          ['track', track],
+          ['thumb', thumb],
+        ] as const) {
+          const error = Math.max(...samples[key].map((v, i) => Math.abs(v - expected[i])))
+          expect.soft(error, context + ' ' + key).toBeLessThanOrEqual(3)
+        }
+        if (section === 'General') await control.click()
+      }
+    }
+    await appearance(true, '#ff454d')
+    const custom = page.getByRole('switch', { name: 'Links from other apps open in Little Arc' })
+    await expect(custom).toHaveCSS('background-color', 'rgb(255, 69, 77)')
+  } finally {
+    await session.detach()
+  }
+})
+
 test('Settings retains point geometry at double backing scale in both desktop appearances', async ({
   desktop: d,
 }, info) => {

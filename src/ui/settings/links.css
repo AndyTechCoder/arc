@@ -151,11 +151,12 @@
 .links-settings > .pref-card .pref-field.short:has(small) {
   min-height: 55px;
 }
-.links-settings > .pref-card .toggle {
-  opacity: 0.84;
+.settings .links-settings {
+  --switch-track: #3c8bf8;
 }
-.dark .links-settings > .pref-card .toggle {
-  opacity: 0.87;
+.settings.dark .links-settings {
+  --switch-track: #186fdf;
+  --switch-thumb: #c2cce2;
 }
 .traffic-intro svg {
   display: inline;

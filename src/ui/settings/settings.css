@@ -493,6 +493,8 @@
   transform: translateX(20px);
 }
 .settings .toggle {
+  border-radius: 8px;
+  corner-shape: superellipse(1.09);
   background: rgb(var(--panel-rgb) / 0.1);
   box-shadow: none;
 }
@@ -501,19 +503,47 @@
   height: 13px;
   width: 21px;
   border-radius: 7px;
-  left: 1.5px;
-  top: 1.5px;
-  box-shadow: 0 0.4px 1.3px #0001;
+  /* Layout rounds a 1.5 pt inset up to 2 pt even on Retina. Keep the
+     half point in the paint transform, independent of the 12 pt slide. */
+  left: 1px;
+  top: 1px;
+  translate: 0.5px 0.5px;
+  box-shadow: 0 3.5px 6px rgb(0 0 0 / 9%);
+  transition:
+    transform 0.19s var(--spring),
+    background-color 0.15s;
 }
 .settings.dark .toggle i {
   background: #e2e2e5;
 }
+/* Arc's General and Profiles cards tint both layers. The Advanced
+   and Max controls have a brighter thumb at the same size. */
+.settings .settings-window {
+  --switch-track: #0376f6;
+  --switch-thumb: white;
+}
+.settings.dark .settings-window {
+  --switch-track: #117dfd;
+  --switch-thumb: #dfebff;
+}
+.settings :is(.profiles-settings, .general-settings) {
+  --switch-track: #1b7cf6;
+  --switch-thumb: #dfeafb;
+}
+.settings.dark :is(.profiles-settings, .general-settings) {
+  --switch-track: #1878f4;
+  --switch-thumb: #c4dbfd;
+}
+.settings [data-custom-accent] .toggle {
+  --switch-track: var(--system-accent);
+  --switch-thumb: color-mix(in srgb, var(--system-accent) 13%, white);
+}
 .settings .toggle[aria-checked='true'] {
-  background: linear-gradient(90deg, var(--system-accent, #127dff), var(--system-accent, #0a78fc));
+  background-color: var(--switch-track, var(--pref-blue));
 }
 .settings .toggle[aria-checked='true'] i {
   transform: translateX(12px);
-  background: color-mix(in srgb, var(--pref-blue) 13%, white);
+  background-color: var(--switch-thumb, white);
 }
 .pref-field.short:not(:has(small)) .toggle {
   top: -1px;
