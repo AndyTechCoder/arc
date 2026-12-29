@@ -12,6 +12,7 @@ import {
 import { historyEdit, historyRequest } from './extensionHistoryQuery'
 import type { LibraryDB, WorkspaceStore } from './storage'
 import { bindExtensionSessions } from './extensionSessions'
+import { hasOptional, optionalPermissions } from './extensionPermissions'
 
 type Scope = 'history' | 'topSites' | 'sessions'
 function declared(ext: Extension | null, scope: Scope = 'history'): ext is Extension {
@@ -24,6 +25,7 @@ const controls = new WeakMap<
   {
     allowed: (id: string, path: string, scope?: Scope) => boolean
     change: (id: string, allow: boolean, scope?: Scope) => void
+    permissionsChanged: (id: string, delta: string[]) => void
   }
 >()
 export function extensionHistory(ses: Session) {
@@ -52,9 +54,13 @@ export function bindExtensionHistory(
   const grants = (scope: Scope = 'history') => library.get<Record<string, string>>(key(scope), {})
   const allowed = (id: string, path: string, scope: Scope = 'history') =>
     !!path && grants(scope)[id] === path
+  function permitted(ext: Extension, scope: Scope, paths = grants(scope)) {
+    if (!ext.path) return false
+    return declared(ext, scope) ? paths[ext.id] === ext.path : hasOptional(ses, ext, scope)
+  }
   const live = (id: string, scope: Scope = 'history') => {
     const ext = ses.extensions.getExtension(id)
-    return declared(ext, scope) && allowed(ext.id, ext.path, scope) ? ext : undefined
+    return ext && permitted(ext, scope) ? ext : undefined
   }
   // Existing installs and transferred packages must explicitly opt in.
   // Never carry a grant across a package replacement at a different path.
@@ -67,18 +73,15 @@ export function bindExtensionHistory(
     guard(ext, 'sessions'),
   )
   function subscribe(exclude?: string) {
-    function permitted(scope: Scope) {
+    function recipients(scope: Scope) {
       const paths = grants(scope)
       return ses.extensions
         .getAllExtensions()
-        .filter(
-          (ext) =>
-            ext.id !== exclude && declared(ext, scope) && !!ext.path && paths[ext.id] === ext.path,
-        )
+        .filter((ext) => ext.id !== exclude && permitted(ext, scope, paths))
         .map((ext) => ext.id)
     }
-    watchSessions(permitted('sessions'))
-    const targets = permitted('history')
+    watchSessions(recipients('sessions'))
+    const targets = recipients('history')
     if (!targets.length) return library.visits.watch(profile)
     library.visits.watch(profile, (event) => {
       for (const id of targets) {
@@ -106,6 +109,7 @@ export function bindExtensionHistory(
         throw Error('Enable an extension with the ' + scope + ' permission first.')
       paths[id] = ext.path
     } else {
+      if (!declared(ses.extensions.getExtension(id), scope)) optionalPermissions(ses)?.revoke(id, scope)
       if (!Object.hasOwn(paths, id)) return
       delete paths[id]
     }
@@ -113,7 +117,15 @@ export function bindExtensionHistory(
     invalidate(id, scope)
     if (scope !== 'topSites') subscribe()
   }
-  controls.set(ses, { allowed, change })
+  // Revoking and re-approving a scope while a query or a native history
+  // edit sheet is outstanding must not revive the original request.
+  function permissionsChanged(id: string, delta: string[]) {
+    for (const scope of delta) {
+      if (scope === 'history' || scope === 'sessions' || scope === 'topSites') invalidate(id, scope)
+    }
+    if (delta.includes('history') || delta.includes('sessions')) subscribe()
+  }
+  controls.set(ses, { allowed, change, permissionsChanged })
   whenExtensionLoads(ses, () => subscribe())
   whenExtensionUnloads(ses, (ext) => {
     invalidate(ext.id, 'history')
@@ -126,17 +138,23 @@ export function bindExtensionHistory(
     const key = scope + ':' + ext.id
     const generation = revisions.get(key)
     return () => {
+      const current = live(ext.id, scope)
       if (
-        !declared(ext, scope) ||
+        !current ||
         generation !== revisions.get(key) ||
-        live(ext.id, scope)?.path !== ext.path
+        current.path !== ext.path ||
+        current.version !== ext.version
       ) {
         const label = {
           topSites: 'most visited sites',
           history: 'browsing history',
           sessions: 'recently closed tabs',
         }[scope]
-        throw Error('Allow access to ' + label + ' in Extensions → Details first.')
+        throw Error(
+          'Allow access to ' +
+            label +
+            (declared(ext, scope) ? ' in Extensions → Details first.' : ' first.'),
+        )
       }
     }
   }

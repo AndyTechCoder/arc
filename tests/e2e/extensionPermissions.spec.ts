@@ -2,7 +2,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { publisherID } from '../../src/main/verifyExtension'
-import { test, expect, type Desktop } from './browser'
+import { test, expect, primary, type Desktop } from './browser'
 import { installNotebook } from './notebook'
 import { addStudioProfile } from './studio'
 import { focusNativeWindow } from './nativeMenu'
@@ -225,7 +225,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
         name: 'Notebook',
         version,
         permissions: ['storage'],
-        optional_permissions: ['tabs', 'bookmarks', 'readingList'],
+        optional_permissions: ['tabs', 'bookmarks', 'readingList', 'history'],
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
     )
@@ -247,7 +247,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     return options
   }
   const page = await restart('1.0.0')
-  const combined = { permissions: ['tabs', 'bookmarks', 'readingList'] }
+  const combined = { permissions: ['tabs', 'bookmarks', 'readingList', 'history'] }
   const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
   await expect(review(d).locator('.sheet-source')).toContainText('Chrome Web Store · 1.0.0')
@@ -256,7 +256,14 @@ test('a managed grant follows a Profile restart but never a changed version or a
   const state = async (version: string) =>
     (await restart(version)).evaluate((grant) => chrome.permissions.contains(grant), tabs)
   const change = (
-    op: 'disable' | 'enable' | 'revokeOptional' | 'revokeBookmarks' | 'grantBookmarkEdits' | 'list',
+    op:
+      | 'disable'
+      | 'enable'
+      | 'revokeOptional'
+      | 'revokeHistory'
+      | 'revokeBookmarks'
+      | 'grantBookmarkEdits'
+      | 'list',
   ) =>
     d.page.evaluate(
       ({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId, manager: true }),
@@ -272,14 +279,24 @@ test('a managed grant follows a Profile restart but never a changed version or a
     readingListAccess: true,
     readingListEdit: false,
   })
-  expect(await state('1.0.0')).toBe(true)
+  const restored = await restart('1.0.0')
+  expect(await restored.evaluate((grant) => chrome.permissions.contains(grant), combined)).toBe(true)
+  await restored.evaluate(() => {
+    chrome.history.onVisited.addListener((row) => Reflect.set(window, 'lastVisit', row.url))
+  })
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => restored.evaluate(() => Reflect.get(window, 'lastVisit'))).toBe(d.url + 'next')
   expect(await status()).toMatchObject({
+    historyAccess: true,
     bookmarksAccess: true,
     bookmarksEdit: true,
     readingListAccess: true,
     readingListEdit: false,
   })
   expect(await saved('disable')).toEqual(combined.permissions)
+  expect(await saved('revokeHistory')).toEqual(['tabs', 'bookmarks', 'readingList'])
+  expect((await status())?.historyAccess).toBeUndefined()
   expect(await saved('revokeBookmarks')).toEqual(['tabs', 'readingList'])
   expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
@@ -297,6 +314,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
   await version('1.0.0')
   expect(await state('1.0.0')).toBe(false)
   expect((await status())?.bookmarksAccess).toBeUndefined()
+  expect((await status())?.historyAccess).toBeUndefined()
 })
 
 test('optional access belongs to one Profile even with the same extension in both', async ({
@@ -475,4 +493,133 @@ test('optional bookmarks and Reading List start read-only and returning access a
   await expect(bookmarkRead).toHaveCount(0)
   expect(await approved('readingList')).toBe(false)
   expect(await send('bookmarks')).toMatchObject({ error: expect.stringMatching(/access to bookmarks/) })
+})
+
+test('optional history, most visited sites and closed tabs stay independent in a page and its worker', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const page = await installNotebook(d, {
+    search: ['storage'],
+    optional: ['history', 'sessions', 'topSites'],
+    openPage: true,
+    worker: `
+      const seen = []
+      let changed = 0
+      chrome.history?.onVisited.addListener(row => seen.push(row.url))
+      chrome.sessions?.onChanged.addListener(() => changed++)
+      chrome.runtime.onMessage.addListener((op, _sender, send) => {
+        const answer = async () => {
+          if (op === 'events') return { seen, changed }
+          if (op === 'sites') return chrome.topSites.get()
+          if (op === 'closed') return chrome.sessions.getRecentlyClosed()
+          return (await chrome.history.search({ text: '' })).map(row => row.url)
+        }
+        answer().then(send, e => send({ error: e.message }))
+        return true
+      })
+    `,
+  })
+  await focusNativeWindow(d, d.page)
+  const id = await page.evaluate(() => chrome.runtime.id)
+  const send = (op: string) => page.evaluate((op) => chrome.runtime.sendMessage(op), op)
+  const request = (...permissions: string[]) =>
+    page.evaluate((permissions) => chrome.permissions.request({ permissions }), permissions)
+  const allow = review(d).getByRole('button', { name: 'Allow', exact: true })
+  const noHistory = { error: expect.stringMatching(/access to browsing history/) }
+  const noSites = { error: expect.stringMatching(/most visited sites/) }
+  const noClosed = { error: expect.stringMatching(/recently closed tabs/) }
+  expect(await send('visits')).toMatchObject(noHistory)
+  expect(await send('sites')).toMatchObject(noSites)
+  expect(await send('closed')).toMatchObject(noClosed)
+
+  const top = request('topSites')
+  await expect(review(d)).toContainText('Read the titles and addresses of your most visited sites')
+  await allow.click()
+  expect(await top).toBe(true)
+  await expect.poll(() => send('sites')).toEqual([{ url: d.url, title: 'Hotel de Russie' }])
+  expect(await send('visits')).toMatchObject(noHistory)
+  expect(await send('closed')).toMatchObject(noClosed)
+  expect(await send('events')).toEqual({ seen: [], changed: 0 })
+
+  const ask = request('history', 'sessions')
+  await expect(review(d)).toContainText('Read addresses, page titles and visit times')
+  await expect(review(d)).toContainText('List and reopen up to 25')
+  await expect(review(d)).toContainText('before any changes')
+  await d.snap(info.outputPath('optional-history.png'))
+  await allow.click()
+  expect(await ask).toBe(true)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await expect.poll(() => send('visits')).toContain(d.url + 'next')
+  await expect.poll(() => send('events')).toMatchObject({ seen: [d.url + 'next'] })
+  await d.guestKey('W', [primary])
+  await expect.poll(() => send('events')).toMatchObject({ changed: 1 })
+  await expect
+    .poll(() => send('closed'))
+    .toEqual([
+      {
+        lastModified: expect.any(Number),
+        tab: { sessionId: expect.any(String), pinned: false, active: false, index: 0 },
+      },
+    ])
+  const entries = await page.evaluate(() => chrome.history.search({ text: '' }))
+  expect(entries.map((r) => r.url)).toContain(d.url)
+  expect(await page.evaluate(() => chrome.permissions.remove({ permissions: ['history'] }))).toBe(true)
+  expect(await send('visits')).toMatchObject(noHistory)
+  expect(await send('closed')).toHaveLength(1)
+  await d.open('arc://extensions/?id=' + id)
+  const closed = d.page.getByRole('switch', { name: 'Allow access to recently closed tabs' })
+  await expect(closed).toBeChecked()
+  await closed.click()
+  await expect(closed).toHaveCount(0)
+  expect(await send('closed')).toMatchObject(noClosed)
+  const sites = d.page.getByRole('switch', { name: 'Allow access to most visited sites' })
+  await expect(sites).toBeChecked()
+  await sites.click()
+  await expect(sites).toHaveCount(0)
+  expect(await send('sites')).toMatchObject(noSites)
+  expect(await page.evaluate(() => chrome.permissions.getAll())).toEqual({
+    permissions: ['storage'],
+    origins: [],
+  })
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guestKey('W', [primary])
+  await expect.poll(async () => (await d.snapshot()).archive.length).toBeGreaterThan(1)
+  expect(await send('events')).toEqual({ seen: [d.url + 'next'], changed: 1 })
+})
+
+test('returning optional history cancels a pending edit even if the extension gets fresh approval', async ({
+  desktop: d,
+}) => {
+  const page = await reader(d, ['history'])
+  const approve = async () => {
+    const pending = page.evaluate(() => chrome.permissions.request({ permissions: ['history'] }))
+    await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await pending).toBe(true)
+  }
+  await approve()
+  const visits = () => page.evaluate(() => chrome.history.search({ text: '' }))
+  await expect.poll(visits).toMatchObject([{ url: d.url }])
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () =>
+      new Promise((resolve) =>
+        Reflect.set(globalThis, 'approveOnce', () => resolve({ response: 1, checkboxChecked: false })),
+      )
+  })
+  const pending = page.evaluate(() =>
+    chrome.history.deleteAll().then(
+      () => true,
+      () => false,
+    ),
+  )
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'approveOnce')))
+    .toBe('function')
+  expect(await page.evaluate(() => chrome.permissions.remove({ permissions: ['history'] }))).toBe(true)
+  await approve()
+  await d.app.evaluate(() => Reflect.get(globalThis, 'approveOnce')())
+  expect(await pending).toBe(false)
+  expect(await visits()).toMatchObject([{ url: d.url }])
 })

@@ -15,7 +15,7 @@ import { bindExtensionOmnibox } from './extensionOmnibox'
 import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
 import { bindExtensionFonts } from './extensionFonts'
-import { bindExtensionHistory } from './extensionHistory'
+import { bindExtensionHistory, extensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
 import { bindExtensionNavigation } from './extensionNavigation'
@@ -111,7 +111,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindActionPopups(ses, profileId)
   bindExtensionMenus(ses, library, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
-  bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindPageRules(ses, library, ctx.shared, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)
@@ -140,7 +139,13 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     refreshExtensions(ses, profileId, removed)
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  bindExtensionPermissions(ses, library, profileId, owner, changed)
+  bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
+    extensionHistory(ses)?.permissionsChanged(id, delta)
+    changed()
+  })
+  // Restore managed optional grants before subscribing to visits or
+  // recently closed tabs on load, including the first load after restart.
+  bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   const installing = new Set<string>()
   whenExtensionLoads(ses, (ext) => {
     if (updates.applying(ext.id)) return

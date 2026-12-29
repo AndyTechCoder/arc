@@ -18,7 +18,11 @@ function reserve() {
     Object.assign(api, { tabGroups: {} })
   if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
-  if (!api.topSites && manifest.permissions?.includes('topSites')) Object.assign(api, { topSites: {} })
+  if (
+    !api.topSites &&
+    (manifest.permissions?.includes('topSites') || manifest.optional_permissions?.includes('topSites'))
+  )
+    Object.assign(api, { topSites: {} })
   if (!api.fontSettings && manifest.permissions?.includes('fontSettings'))
     Object.assign(api, { fontSettings: {} })
   if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
@@ -34,8 +38,16 @@ function reserve() {
     (manifest.permissions?.includes('bookmarks') || manifest.optional_permissions?.includes('bookmarks'))
   )
     Object.assign(api, { bookmarks: {} })
-  if (!api.sessions && manifest.permissions?.includes('sessions')) Object.assign(api, { sessions: {} })
-  if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })
+  if (
+    !api.sessions &&
+    (manifest.permissions?.includes('sessions') || manifest.optional_permissions?.includes('sessions'))
+  )
+    Object.assign(api, { sessions: {} })
+  if (
+    !api.history &&
+    (manifest.permissions?.includes('history') || manifest.optional_permissions?.includes('history'))
+  )
+    Object.assign(api, { history: {} })
   if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
     Object.assign(api, { sidePanel: {} })
 }

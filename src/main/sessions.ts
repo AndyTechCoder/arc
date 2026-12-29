@@ -559,15 +559,16 @@ export async function extensions(
         const bookmarkGrant = declaredBookmarks
           ? extensionBookmarks(ses)?.read(ext)
           : optional?.collection(ext, 'bookmarks', ext.disabled)
+        const granted = optional?.read(ext, ext.disabled)
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
-          : undefined
+          : granted?.includes('history') || undefined
         const sessionsAccess = ext.permissions?.includes('sessions')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path, 'sessions')
-          : undefined
+          : granted?.includes('sessions') || undefined
         const topSitesAccess = ext.permissions?.includes('topSites')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path, 'topSites')
-          : undefined
+          : granted?.includes('topSites') || undefined
         return {
           ...ext,
           unpacked,
@@ -582,7 +583,7 @@ export async function extensions(
           fontSettingCount,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
-          optionalPermissions: optional?.read(ext, ext.disabled),
+          optionalPermissions: granted,
           readingListAccess: declaredReading || readingGrant ? !!readingGrant : undefined,
           readingListEdit: declaredReading || readingGrant ? !!readingGrant?.edit : undefined,
           bookmarksAccess: declaredBookmarks || bookmarkGrant ? !!bookmarkGrant : undefined,
