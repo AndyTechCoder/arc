@@ -360,14 +360,7 @@ export function BoostSurface({
                           adjust(key, clamp(e.currentTarget.valueAsNumber + (up ? 10 : -10), 0, 100))
                         }}
                         onChange={(e) => adjust(key, e.target.valueAsNumber)}
-                        style={{
-                          background:
-                            'linear-gradient(to right,#b5b5b6 ' +
-                            b[key] / 2 +
-                            '%,#d5d5d7 ' +
-                            b[key] / 2 +
-                            '%)',
-                        }}
+                        style={{ '--progress': b[key] / 2 + '%' } as CSSProperties}
                       />
                     </label>
                   ))}

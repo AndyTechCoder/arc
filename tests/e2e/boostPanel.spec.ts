@@ -118,6 +118,21 @@ test('the Boost title menu keeps Advanced in place until an action is chosen', a
     await advanced.click()
     const frame = boostFrame(area, expected.at, 'advanced')!.frame
     await expect.poll(bounds).toEqual(frame)
+    await expect
+      .poll(() =>
+        sliders.evaluate((pop) => {
+          const area = pop.getBoundingClientRect()
+          return [...pop.querySelectorAll('input')].map((input) => {
+            const track = input.getBoundingClientRect()
+            return [track.x - area.x, track.y + track.height / 2 - area.y, track.width]
+          })
+        }),
+      )
+      .toEqual([
+        [19, 55, 186],
+        [19, 117, 186],
+        [19, 179, 186],
+      ])
     await sliders.getByLabel('Contrast').press('ArrowRight')
     await expect(sliders.getByLabel('Contrast')).toHaveValue('60')
     // Hold the real popup request open so the test observes the window

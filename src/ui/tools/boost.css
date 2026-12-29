@@ -5,6 +5,10 @@
   overflow: visible;
   background: #fdfdff;
   --boost-head: #f5f5f7;
+  --boost-flyout: rgb(229 229 231 / 57%);
+  --boost-tip: #f1f1f3;
+  --boost-track-start: rgb(0 0 0 / 26.5%);
+  --boost-track-end: rgb(0 0 0 / 10.5%);
   --boost-button: #ebebed;
   --boost-hover: #dfdfe0;
   --boost-card: #fff;
@@ -38,6 +42,10 @@
 }
 .dark .boost-editor {
   --boost-head: #29292c;
+  --boost-flyout: rgb(41 41 44 / 88%);
+  --boost-tip: var(--boost-head);
+  --boost-track-start: #b5b5b6;
+  --boost-track-end: #d5d5d7;
   --boost-button: #37373b;
   --boost-hover: #464649;
   --boost-card: #29292d;
@@ -461,8 +469,8 @@
   left: 50%;
   top: calc(100% + 13px);
   translate: -50% 0;
-  background: color-mix(in srgb, var(--boost-head) 88%, transparent);
-  backdrop-filter: blur(28px) saturate(140%);
+  background: var(--boost-flyout);
+  backdrop-filter: blur(20px) saturate(140%);
   padding: 8px;
   border-radius: 14px;
   box-shadow: var(--panel-shadow);
@@ -473,16 +481,15 @@
   position: absolute;
   content: '';
   left: calc(50% - var(--tip-offset, 0px));
-  top: -6px;
+  top: -11px;
   translate: -50% 0;
-  rotate: 45deg;
-  border-radius: 2px;
-  background: var(--boost-head);
-  width: 13px;
-  height: 13px;
+  width: 30px;
+  height: 12px;
+  background: var(--boost-tip);
+  clip-path: path('M0 12V11 Q2.5 11 5.5 8.5 L12.5 1.2 Q15 -0.5 17.5 1.2 L24.5 8.5 Q27 11 30 11 V12Z');
 }
 .boost-flyout.advanced-colors {
-  padding: 28px 19px 23px;
+  padding: 28px 19px 24px;
   margin-left: var(--tip-offset, 0px);
   width: 224px;
   height: 206px;
@@ -491,6 +498,8 @@
   justify-content: space-between;
   font-size: 12px;
   font-weight: 540;
+  line-height: 15px;
+  letter-spacing: normal;
   border-radius: 20px;
 }
 .advanced-colors label {
@@ -506,6 +515,11 @@
   border-radius: 10px;
   margin: 0;
   cursor: default;
+  background: linear-gradient(
+    to right,
+    var(--boost-track-start) var(--progress),
+    var(--boost-track-end) var(--progress)
+  );
 }
 .advanced-colors input::-webkit-slider-thumb {
   appearance: none;
@@ -800,5 +814,5 @@
   translate: -50% 0;
   width: 224px;
   margin-left: var(--tip-offset, 0px);
-  padding: 28px 19px 23px;
+  padding: 28px 19px 24px;
 }
