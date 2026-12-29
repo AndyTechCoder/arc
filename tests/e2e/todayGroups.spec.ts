@@ -294,3 +294,27 @@ test('Tidy separates interleaved projects and Undo restores all six positions an
   await rule.hover()
   await expect(button).toBeVisible()
 })
+
+test('Tidy reads unspaced Japanese and Chinese titles and preserves their group headings on restart', async ({
+  desktop: d,
+}) => {
+  const titles = [
+    '京都の紅葉の見頃',
+    '北京地铁线路图',
+    '鎌倉の海の写真',
+    '京都の宿泊予約',
+    '鎌倉の寺と神社',
+    '北京旅游攻略',
+  ]
+  const { p, button, rule, ids } = await setup(d, titles.length, titles)
+  await rule.hover()
+  await button.click()
+  const labels = ['京都', '北京', '鎌倉']
+  await expect(p.locator('.today-group')).toHaveText(labels)
+  const order = [ids[0], ids[3], ids[1], ids[5], ids[2], ids[4]]
+  expect((await d.snapshot()).spaces[0].today).toEqual(order)
+  await d.shutdown()
+  await d.launch()
+  await expect(d.page.locator('.today-group')).toHaveText(labels)
+  expect((await d.snapshot()).spaces[0].today).toEqual(order)
+})

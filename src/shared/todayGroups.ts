@@ -109,7 +109,7 @@ const topics: [string, RegExp][] = [
 // On devices without the OS model, find terms and phrases shared by
 // independent titles. Count at most once per document. No pairwise search.
 const skip = new Set(
-  'and or why how for into the your our his her are this these there that from their of with more get all its not was were about what best can you want should would need top out new one first buy sale page free near search home google wikipedia official results site read news article guide untitled online index reviews review video articles welcome forum vs website prices store amazon com www'.split(
+  'and or why how for into the your our his her are this these there that from their of with more get all its not was were about what best can you want should would need top out new one first buy sale page free near search home google wikipedia official results site read news article guide untitled online index reviews review video articles welcome forum vs website prices store amazon com www 検索 結果 検索結果 公式 サイト ホーム ページ 最新 おすすめ から です ます 搜索 结果 结果页 搜寻 搜尋 網站 网站 官网 官方 主页 首頁 首页'.split(
     ' ',
   ),
 )
@@ -137,37 +137,55 @@ function projectName({ title, host }: TopicInput) {
   return project && !generic.has(key(project[1])) && !skip.has(key(project[1])) ? project[0] : ''
 }
 
+// Spaces and punctuation alone miss words in many titles. Use Chromium's
+// local word breaker on those runs only, keeping technical names such as
+// C++, RFC-9110 and O'Reilly together elsewhere.
+const unspaced =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Khmer}\p{Script=Lao}\p{Script=Myanmar}]/u
+const wordBreaks = new Intl.Segmenter('und', { granularity: 'word' })
+function* titleWords(title: string) {
+  for (const [run] of title.matchAll(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu)) {
+    if (!unspaced.test(run)) {
+      yield { word: run.replace(/['-]+$/, ''), connected: false }
+      continue
+    }
+    let end = -1
+    for (const { segment, index, isWordLike } of wordBreaks.segment(run)) {
+      if (!isWordLike) continue
+      yield { word: segment, connected: index === end }
+      end = index + segment.length
+    }
+  }
+}
+
 function terms(row: TopicInput) {
   const title = pinNames(row).filtered
-  const words = (title.match(/[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N}+#'-]*/gu) || [])
-    .slice(0, 20)
-    .map((w) => w.replace(/['-]+$/, ''))
-  const found = new Map<string, string>()
-  let previous = ''
-  for (const word of words) {
+  const found = new Map<string, { shown: string; phrase: boolean }>()
+  function add(shown: string, phrase = false) {
+    found.set(key(shown), { shown, phrase })
+  }
+  let previous = '',
+    count = 0
+  for (const { word, connected } of titleWords(title)) {
+    if (++count > 20) break
     const normalized = key(word)
-    if (previous && /^\d{1,4}$/.test(word) && !generic.has(key(previous))) {
-      const phrase = previous + ' ' + word
-      found.set(key(phrase), phrase)
-    }
+    const pair = previous + (connected ? '' : ' ') + word
+    if (previous && /^\d{1,4}$/.test(word) && !generic.has(key(previous))) add(pair, true)
     if (
       skip.has(normalized) ||
       !/\p{L}/u.test(word) ||
-      normalized.length < 2 ||
+      !/^../u.test(normalized) ||
       normalized.length > 32
     ) {
       previous = ''
       continue
     }
-    if (previous && word.length + previous.length < 37) {
-      const phrase = previous + ' ' + word
-      found.set(key(phrase), phrase)
-    }
-    if (word.length >= 3 || /^[A-Z]{2}$/.test(word)) found.set(normalized, word)
+    if (previous && word.length + previous.length < 37) add(pair, true)
+    if (word.length >= 3 || /^[A-Z]{2}$/.test(word) || unspaced.test(word)) add(word)
     previous = word
   }
   const project = projectName(row)
-  if (project) found.set(key(project), project)
+  if (project) add(project, project.includes(' '))
   return found
 }
 
@@ -198,7 +216,7 @@ export function localTopics(rows: TopicInput[]) {
     let best = '',
       acrossCategories = false,
       score = 0
-    for (const [word, shown] of vocabulary[i]) {
+    for (const [word, { shown, phrase }] of vocabulary[i]) {
       const count = frequency.get(word)!
       if (
         count < 2 ||
@@ -206,7 +224,7 @@ export function localTopics(rows: TopicInput[]) {
         (count === rows.length && tag && subject.get(word))
       )
         continue
-      const rank = count + (word.includes(' ') ? 1.4 : 0)
+      const rank = count + (phrase ? 1.4 : 0)
       if (rank > score) {
         best = capitalize(shown)
         acrossCategories = !subject.get(word)
@@ -297,7 +315,7 @@ function groupIndex(data: Workspace, space: Space) {
     if (!label || key(label) === 'miscellaneous') continue
     labels.set(key(label), label)
     for (const word of terms(details(tab)).keys()) {
-      if (word.length < 4 || generic.has(word)) continue
+      if ((word.length < 4 && !unspaced.test(word)) || generic.has(word)) continue
       const previous = index.get(word)
       if (previous === undefined) index.set(word, { id: group.id, title: label, count: 1 })
       else if (previous?.id === group.id) previous.count++
@@ -307,12 +325,12 @@ function groupIndex(data: Workspace, space: Space) {
   function match(row: TopicInput) {
     let choice: string | undefined,
       score = 0
-    for (const word of terms(row).keys()) {
+    for (const [word, { phrase }] of terms(row)) {
       const label = labels.get(word)
       const evidence = index.get(word)
       const name = label ?? (evidence && evidence.count >= 2 ? evidence.title : undefined)
       if (!name) continue
-      const rank = (label ? 3 : 1) + Number(word.includes(' '))
+      const rank = (label ? 3 : 1) + Number(phrase)
       if (rank > score) {
         score = rank
         choice = name

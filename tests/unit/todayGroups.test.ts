@@ -401,3 +401,76 @@ test('interleaved projects stay together even if the device groups them by issue
     assert.deepEqual(more.resolve(), [{ id: next.id, title: heading('Beacon') }])
   }
 })
+
+test('unspaced titles share words without inserting spaces or merging generic searches', () => {
+  const titleGroups = [
+    ['京都の紅葉の見頃', '京都駅から嵐山への行き方', '京都おすすめ観光スポット'],
+    ['鎌倉の寺と神社', '鎌倉の海の写真', '鎌倉ハイキングコース'],
+    ['北京旅游攻略', '北京地铁线路图', '北京美食地图'],
+    ['成都天气预报', '成都旅行指南', '成都熊猫基地'],
+    ['กรุงเทพแผนที่', 'กรุงเทพที่พัก'],
+    ['札幌観光シーズン', '札幌観光の見どころ'],
+  ]
+  const rows = titleGroups
+    .flat()
+    .map((title, i) => ({ id: String(i), title, host: i % 2 ? 'google.com' : 'wikipedia.org' }))
+  const labels = ['京都', '鎌倉', '北京', '成都', 'กรุงเทพ', '札幌観光']
+  const expected = titleGroups.flatMap((group, i) => group.map(() => labels[i]))
+  assert.deepEqual(localTopics(rows), expected)
+  assert.deepEqual(localTopics(rows.reverse()), expected.reverse())
+  assert.deepEqual(
+    assignments(
+      ['火星の検索結果', '大阪の検索結果', '海豚搜索结果', '長城搜索结果'].map((title, i) => ({
+        id: String(i),
+        title,
+        host: 'google.com',
+      })),
+    ),
+    [],
+  )
+})
+
+test('Tidy joins a short East Asian subject to the matching imported heading and rejects ties', () => {
+  const groups = [
+    ['秋の旅行', '京都の紅葉の見頃', '京都の宿泊予約'],
+    ['旅行计划', '北京地铁线路图', '北京旅游攻略'],
+    ['鎌倉', '鎌倉の寺と神社', '鎌倉ハイキングコース'],
+  ]
+  const data = createWorkspace()
+  const plan = parseImport(
+    JSON.stringify({
+      spaces: [{ id: 'one', containerIDs: { unpinned: 'today' } }],
+      items: [
+        { id: 'today', childrenIds: groups.map(([title]) => title) },
+        ...groups.flatMap(([title, ...titles]) => [
+          { id: title, data: { tabGroup: { title } }, childrenIds: titles },
+          ...titles.map((id, i) => ({
+            id,
+            data: { tab: { savedTitle: id, savedURL: 'https://example.com/' + i } },
+          })),
+        ]),
+      ],
+    }),
+  )
+  importPlan(data, plan, data.profiles[0].id, [0])
+  const space = data.spaces.at(-1)!
+  assert.equal(space.today.length, 6)
+  const open = (name: string) =>
+    openTab(data, 'https://example.net/', { spaceId: space.id, zone: 'today' }, name, false)
+  const first = open('京都の散歩道')
+  const second = open('北京天气预报')
+  const third = open('鎌倉の海の写真')
+  const request = topicRequest(data, space)
+  assert.equal(request.input, undefined)
+  const answer = new Map(request.resolve().map((row) => [row.id, row.title]))
+  assert.equal(answer.get(first.id), '秋の旅行')
+  assert.equal(answer.get(second.id), '旅行计划')
+  assert.equal(answer.get(third.id), '鎌倉')
+  const ambiguous = open('京都 北京')
+  const mixed = topicRequest(data, space)
+  assert.ok(mixed.input)
+  assert.equal(
+    mixed.resolve(mixed.input.pages.map(() => 'Other')).find((row) => row.id === ambiguous.id)?.title,
+    'Other',
+  )
+})

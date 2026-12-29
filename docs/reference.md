@@ -3696,3 +3696,9 @@ In the [Arc editor captures](https://github.com/VictorKildahl/cra/blob/main/docs
 In the 382 × 900 reference, the three slider centers are at y = 499, 594 and 689 px. At 588 pt tall, those are 55, 117 and 179 pt from the popover’s upper edge. The browser test checks their 186 pt widths and 19 pt insets as well. Tight letter spacing inherited from the editor had shortened the Original Saturation label by about 5 pt on Mac.
 
 The 224 × 206 pt popover extends beyond the opaque part of the window. Without a background there, a dark vertical seam ran through the labels on a transparent surface. On Mac the [native material](../src/mac/themePanel.m) follows the popover’s scale and opacity and ignores clicks. The panel removes the mask before shrinking. The fallback uses a solid fill.
+
+### 0.77.0 · Tidy across writing systems
+
+The fallback treated a title without spaces as a single word. In a set of 16 Japanese, Chinese and Thai titles on search and reference sites it returned Miscellaneous for all 16. It now uses the local Unicode word breaker for runs in scripts where whitespace alone does not identify words. Consecutive words in a title such as 札幌観光シーズン can suggest 札幌観光 without inserting a space. The same matching works for existing group titles and repeated evidence from at least two of their members. Word boundaries can vary with the installed version of Chromium.
+
+[The import test](../tests/unit/todayGroups.test.ts) reads three tabGroup entries in the Arc sidebar format. New pages about 京都 and 北京 go into the existing groups, while a page mentioning both stays undecided. [The browser test](../tests/e2e/todayGroups.spec.ts) checks the three resulting headings and all six tab positions before and after restart. The Apple Intelligence helper still receives the same inputs.
