@@ -83,6 +83,7 @@ export function BoostSurface({
   const below = overPeek && !beside
   const [code, widen] = useState(false)
   const [rename, renaming] = useState(false)
+  const [trackingMenu, setTrackingMenu] = useState(false)
   const [saved, markSaved] = useState(!fresh)
   const edited = !!b && hasBoostEdits(b)
   useEffect(() => {
@@ -117,14 +118,19 @@ export function BoostSurface({
   }, [width, floating, overPeek])
   useEffect(() => {
     const close = (event: Event) => {
-      if (!(event.target as Element)?.closest?.('.boost-flyout,.popup-action')) open(undefined)
+      // Keep the larger panel and slider state until the title menu
+      // actually picks an action. A popup can temporarily take focus.
+      if (!(event.target as Element)?.closest?.('.boost-flyout,.popup-action,.boost-title'))
+        open(undefined)
     }
     const esc = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !control) return
       event.preventDefault()
       open(undefined)
     }
-    const blur = () => open(undefined)
+    const blur = () => {
+      if (!trackingMenu) open(undefined)
+    }
     if (floating) window.addEventListener('blur', blur)
     document.addEventListener('pointerdown', close, true)
     document.addEventListener('keydown', esc)
@@ -133,7 +139,7 @@ export function BoostSurface({
       document.removeEventListener('pointerdown', close, true)
       document.removeEventListener('keydown', esc)
     }
-  }, [control, floating])
+  }, [control, floating, trackingMenu])
   const boost = b
   const noTint = !tintFor(b)
   function popup(key: Control) {
@@ -174,7 +180,16 @@ export function BoostSurface({
     command('zap')
   }
   async function menu() {
-    const action = await choose(saved, edited)
+    if (trackingMenu) return
+    setTrackingMenu(true)
+    let action: string | null
+    try {
+      action = await choose(saved, edited)
+    } finally {
+      setTrackingMenu(false)
+    }
+    if (!action) return
+    open(undefined)
     if (action === 'rename' && saved) renaming(true)
     if (
       action === 'random' ||
@@ -267,7 +282,12 @@ export function BoostSurface({
                 cancel={() => renaming(false)}
               />
             ) : (
-              <button className="boost-title" onClick={() => void menu()}>
+              <button
+                className="boost-title"
+                aria-haspopup="menu"
+                aria-expanded={trackingMenu}
+                onClick={() => void menu()}
+              >
                 <span className="truncate">{b.name}</span>
                 <NativeMask image={masks?.boostMenu} name="boostMenu">
                   <ChevronDown size={18} strokeWidth={2.3} />
@@ -295,6 +315,7 @@ export function BoostSurface({
               </IconButton>
               <IconButton
                 label="Advanced color controls"
+                aria-expanded={control === 'advanced'}
                 className={'popup-action ' + (control === 'advanced' ? 'is-on' : '')}
                 onClick={() => popup('advanced')}
               >

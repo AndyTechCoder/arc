@@ -106,6 +106,59 @@ test('the floating Boost editor spans the window edge, edits the live site and g
   }
 })
 
+test('the Boost title menu keeps Advanced in place until an action is chosen', async ({
+  desktop: d,
+}) => {
+  const { panel, editor, handle, bounds, area, expected } = await setup(d)
+  const title = editor.locator('.boost-title')
+  const sliders = editor.locator('.advanced-colors')
+  const advanced = editor.getByLabel('Advanced color controls')
+  type Host = typeof Electron.Menu & { cancelBoost?: () => void }
+  try {
+    await advanced.click()
+    const frame = boostFrame(area, expected.at, 'advanced')!.frame
+    await expect.poll(bounds).toEqual(frame)
+    await sliders.getByLabel('Contrast').press('ArrowRight')
+    await expect(sliders.getByLabel('Contrast')).toHaveValue('60')
+    // Hold the real popup request open so the test observes the window
+    // while the mouse is over the menu, as well as after cancellation.
+    await d.app.evaluate(({ Menu }) => {
+      const popup = Menu.prototype.popup
+      Menu.prototype.popup = function (options) {
+        Menu.prototype.popup = popup
+        if (this.items.some((item) => item.label === 'Shuffle'))
+          (Menu as Host).cancelBoost = () => options?.callback?.()
+      }
+    })
+    await title.click()
+    await expect.poll(() => d.app.evaluate(({ Menu }) => !!(Menu as Host).cancelBoost)).toBe(true)
+    await expect(sliders).toBeVisible()
+    await expect(title).toHaveAttribute('aria-expanded', 'true')
+    await panel.evaluate(() => window.dispatchEvent(new Event('blur')))
+    await expect(advanced).toHaveAttribute('aria-expanded', 'true')
+    expect(await bounds()).toEqual(frame)
+    await d.app.evaluate(({ Menu }) => {
+      const owner = Menu as Host
+      owner.cancelBoost!()
+      delete owner.cancelBoost
+    })
+    await expect(title).toHaveAttribute('aria-expanded', 'false')
+    await expect(sliders.getByLabel('Contrast')).toHaveValue('60')
+    expect(await bounds()).toEqual(frame)
+    await pick(d, title, ['Rename this Boost…'], false, 'left')
+    await expect(sliders).toBeHidden()
+    await expect(advanced).toHaveAttribute('aria-expanded', 'false')
+    await expect.poll(bounds).toEqual(expected.frame)
+    const name = editor.getByLabel('Boost name')
+    await expect(name).toBeFocused()
+    await name.fill('Weekend')
+    await panel.keyboard.press('Enter')
+    await expect(title).toHaveText('Weekend')
+  } finally {
+    await handle.dispose()
+  }
+})
+
 test('the floating Code pane expands leftward, keeps CSS typing local and requires a separate script decision', async ({
   desktop: d,
 }, info) => {
