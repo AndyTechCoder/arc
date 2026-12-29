@@ -321,6 +321,7 @@ export async function extensions(
   if (op === 'grantFontSettings' || op === 'revokeFontSettings') {
     const fonts = extensionFonts(ses)
     if (!id || !fonts) throw Error('Extension font settings are unavailable.')
+    if (op === 'revokeFontSettings') optionalPermissions(ses)?.revoke(id, 'fontSettings')
     fonts.change(id, op === 'grantFontSettings')
   }
   if (op === 'grantSiteRules' || op === 'revokeSiteRules') {
@@ -547,7 +548,6 @@ export async function extensions(
       .map((ext) => {
         const unpacked = !storeExtension(ses, ext.path)
         const declaredFonts = ext.permissions?.includes('fontSettings')
-        const fontSettingCount = declaredFonts ? extensionFonts(ses)?.read(ext) : undefined
         const declaredRules = ext.permissions?.includes('contentSettings')
         const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
         const optional = optionalPermissions(ses)
@@ -560,6 +560,10 @@ export async function extensions(
           ? extensionBookmarks(ses)?.read(ext)
           : optional?.collection(ext, 'bookmarks', ext.disabled)
         const granted = optional?.read(ext, ext.disabled)
+        const optionalFonts = optional?.fonts(ext, ext.disabled)
+        const fontSettingCount = declaredFonts
+          ? extensionFonts(ses)?.read(ext)
+          : optionalFonts && Object.keys(optionalFonts.values).length
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : granted?.includes('history') || undefined
@@ -580,7 +584,8 @@ export async function extensions(
               ? extensionNotifications(ses)?.enabled(ext.id)
               : undefined,
           sessionsAccess,
-          fontSettingsAccess: declaredFonts ? fontSettingCount !== undefined : undefined,
+          fontSettingsAccess:
+            declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,

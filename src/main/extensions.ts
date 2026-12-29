@@ -14,7 +14,7 @@ import { bindExtensionReadingList } from './extensionReadingList'
 import { bindExtensionOmnibox } from './extensionOmnibox'
 import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
-import { bindExtensionFonts } from './extensionFonts'
+import { bindExtensionFonts, extensionFonts } from './extensionFonts'
 import { bindExtensionHistory, extensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
@@ -114,7 +114,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindPageRules(ses, library, ctx.shared, profileId)
   bindExtensionReadingList(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
-  bindExtensionFonts(ses, ctx, profileId)
   bindExtensionLifecycle(ses, ctx, profileId)
   bindExtensionOmnibox(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)
@@ -139,11 +138,13 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   }
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
+    if (delta.includes('fontSettings')) extensionFonts(ses)?.permissionsChanged()
     if (delta.includes('notifications')) extensionNotifications(ses)?.permissionsChanged(id)
     changed()
   })
   // Restore managed optional grants before subscribing to downloads,
   // visits or recently closed tabs on load, including after a restart.
+  bindExtensionFonts(ses, ctx, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)

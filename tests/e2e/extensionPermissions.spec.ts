@@ -225,7 +225,14 @@ test('a managed grant follows a Profile restart but never a changed version or a
         name: 'Notebook',
         version,
         permissions: ['storage'],
-        optional_permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications'],
+        optional_permissions: [
+          'tabs',
+          'bookmarks',
+          'readingList',
+          'history',
+          'notifications',
+          'fontSettings',
+        ],
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
     )
@@ -247,7 +254,9 @@ test('a managed grant follows a Profile restart but never a changed version or a
     return options
   }
   const page = await restart('1.0.0')
-  const combined = { permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications'] }
+  const combined = {
+    permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications', 'fontSettings'],
+  }
   const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
   await expect(review(d).locator('.sheet-source')).toContainText('Chrome Web Store · 1.0.0')
@@ -279,7 +288,12 @@ test('a managed grant follows a Profile restart but never a changed version or a
     readingListAccess: true,
     readingListEdit: false,
   })
+  await page.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 }))
   const restored = await restart('1.0.0')
+  expect(await restored.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
+    pixelSize: 24,
+    levelOfControl: 'controlled_by_this_extension',
+  })
   expect(await restored.evaluate((grant) => chrome.permissions.contains(grant), combined)).toBe(true)
   await restored.evaluate(() => {
     chrome.history.onVisited.addListener((row) => Reflect.set(window, 'lastVisit', row.url))
@@ -296,12 +310,25 @@ test('a managed grant follows a Profile restart but never a changed version or a
   })
   expect((await status())?.notificationAccess).toBe(true)
   expect(await saved('disable')).toEqual(combined.permissions)
-  expect(await saved('revokeHistory')).toEqual(['tabs', 'bookmarks', 'readingList', 'notifications'])
+  expect(await saved('revokeHistory')).toEqual([
+    'tabs',
+    'bookmarks',
+    'readingList',
+    'notifications',
+    'fontSettings',
+  ])
   expect((await status())?.historyAccess).toBeUndefined()
-  expect(await saved('revokeBookmarks')).toEqual(['tabs', 'readingList', 'notifications'])
+  expect(await saved('revokeBookmarks')).toEqual([
+    'tabs',
+    'readingList',
+    'notifications',
+    'fontSettings',
+  ])
+  expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 1 })
   expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
   expect((await status())?.notificationAccess).toBeUndefined()
+  expect((await status())?.fontSettingsAccess).toBeUndefined()
   expect(await saved('enable')).toEqual([])
   const enabled = await restart('1.0.0')
   expect(await enabled.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)
@@ -309,12 +336,19 @@ test('a managed grant follows a Profile restart but never a changed version or a
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await second).toBe(true)
   expect((await status())?.bookmarksEdit).toBe(false)
+  expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 0 })
+  expect(await enabled.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
+    pixelSize: 16,
+    levelOfControl: 'controllable_by_this_extension',
+  })
+  await enabled.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 22 }))
   expect((await status('grantBookmarkEdits'))?.bookmarksEdit).toBe(true)
   await version('1.0.1')
   expect(await state('1.0.1')).toBe(false)
   expect(await saved('list')).toEqual([])
   await version('1.0.0')
   expect(await state('1.0.0')).toBe(false)
+  expect((await status())?.fontSettingsAccess).toBeUndefined()
   expect((await status())?.bookmarksAccess).toBeUndefined()
   expect((await status())?.historyAccess).toBeUndefined()
 })

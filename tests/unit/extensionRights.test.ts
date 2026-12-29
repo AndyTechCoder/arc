@@ -115,3 +115,9 @@ test('optional group metadata is independent of tab titles and cannot revoke a r
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['tabGroups'] }), ['tabs'])
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['tabs'] }), ['tabGroups'])
 })
+
+test('optional font access stays separate from a required permission', () => {
+  const optional_permissions = ['fontSettings', 'fontSettings', 'contentSettings']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['fontSettings'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['fontSettings'] }), [])
+})
