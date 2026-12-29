@@ -116,10 +116,16 @@ test('optional group metadata is independent of tab titles and cannot revoke a r
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['tabs'] }), ['tabGroups'])
 })
 
-test('optional font access stays separate from a required permission', () => {
+test('optional font and site settings stay separate from a required permission', () => {
   const optional_permissions = ['fontSettings', 'fontSettings', 'contentSettings']
-  assert.deepEqual(optionalRights({ optional_permissions }), ['fontSettings'])
-  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['fontSettings'] }), [])
+  assert.deepEqual(optionalRights({ optional_permissions }), ['fontSettings', 'contentSettings'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['fontSettings'] }), [
+    'contentSettings',
+  ])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['contentSettings'] }), [
+    'fontSettings',
+  ])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: optional_permissions }), [])
 })
 
 test('sidePanel is requestable once in MV3 and never treated as optional if required', () => {

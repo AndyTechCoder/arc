@@ -14,6 +14,7 @@ import { bindExtensionReadingList } from './extensionReadingList'
 import { bindExtensionOmnibox } from './extensionOmnibox'
 import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } from './extensionLifecycle'
 import { bindExtensionContent } from './extensionContent'
+import { contentControls } from './extensionLimits'
 import { bindExtensionFonts, extensionFonts } from './extensionFonts'
 import { bindExtensionHistory, extensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
@@ -113,7 +114,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionBookmarks(ses, library, profileId)
   bindPageRules(ses, library, ctx.shared, profileId)
   bindExtensionReadingList(ses, library, profileId)
-  bindExtensionContent(ses, ctx, profileId)
   bindExtensionLifecycle(ses, ctx, profileId)
   bindExtensionOmnibox(ses, library, profileId)
   bindExtensionPanels(ses, library, profileId)
@@ -139,6 +139,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
     if (delta.includes('fontSettings')) extensionFonts(ses)?.permissionsChanged()
+    if (delta.includes('contentSettings')) contentControls.get(ses)?.permissionsChanged(id)
     if (delta.includes('sidePanel')) {
       const ext = ses.extensions.getExtension(id)
       if (!ext || !hasOptional(ses, ext, 'sidePanel')) panelController(ses)?.forget(id)
@@ -148,6 +149,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   })
   // Restore managed optional grants before subscribing to downloads,
   // visits or recently closed tabs on load, including after a restart.
+  bindExtensionContent(ses, ctx, profileId)
   bindExtensionFonts(ses, ctx, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)

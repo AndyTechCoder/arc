@@ -37,7 +37,11 @@ function reserve() {
       manifest.optional_permissions?.includes('fontSettings'))
   )
     Object.assign(api, { fontSettings: {} })
-  if (!api.contentSettings && manifest.permissions?.includes('contentSettings'))
+  if (
+    !api.contentSettings &&
+    (manifest.permissions?.includes('contentSettings') ||
+      manifest.optional_permissions?.includes('contentSettings'))
+  )
     Object.assign(api, { contentSettings: {} })
   if (
     !Reflect.has(api, 'readingList') &&

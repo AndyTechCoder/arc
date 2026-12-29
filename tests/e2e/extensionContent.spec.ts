@@ -33,7 +33,7 @@ async function options(d: Desktop, profileId: string, id: string) {
   return page
 }
 
-async function install(d: Desktop, profileId: string, permission = true) {
+async function install(d: Desktop, profileId: string, permission: boolean | 'optional' = true) {
   const name = permission ? 'Focus timer' : 'Basic timer'
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
@@ -44,7 +44,8 @@ async function install(d: Desktop, profileId: string, permission = true) {
         manifest_version: 3,
         name,
         version,
-        permissions: permission ? ['contentSettings'] : [],
+        permissions: permission === true ? ['contentSettings'] : [],
+        optional_permissions: permission === 'optional' ? ['contentSettings', 'tabs'] : undefined,
         options_ui: { page: 'options.html', open_in_tab: false },
         background: { service_worker: 'worker.js' },
       }),
@@ -280,4 +281,130 @@ test('contentSettings survives a restart and an exact exemption cannot weaken th
   await expect
     .poll(() => d.guest('document.readyState === "complete" && (window.loads ?? [])'))
     .toEqual([])
+})
+
+test('optional contentSettings can be declined, granted and removed without changing user site permissions', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const origin = new URL(d.url).origin
+  await d.page.evaluate(async (origin) => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      {
+        op: 'add',
+        path: ['profiles', 0, 'sites', origin],
+        value: { permissions: { notifications: 'deny' } },
+      },
+    ])
+  }, origin)
+  const profile = (await d.snapshot()).profiles[0]
+  expect(profile.sites[origin]?.permissions).toEqual({ notifications: 'deny' })
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { id, page, change } = await install(d, profile.id, 'optional')
+  const permission = { permissions: ['contentSettings'] }
+  const current = () => page.evaluate((q) => chrome.permissions.contains(q), permission)
+  const ask = async (button: 'Allow' | 'Cancel', both = false) => {
+    const choice = page.evaluate(
+      (q) => chrome.permissions.request(q),
+      both ? { permissions: ['contentSettings', 'tabs'] } : permission,
+    )
+    const review = d.page.getByRole('dialog', { name: /Allow additional access/ })
+    await expect(review).toContainText('See site settings and block features')
+    if (button === 'Cancel') await d.snap(info.outputPath('site-restrictions-offer.png'))
+    await review.getByRole('button', { name: button, exact: true }).click()
+    return choice
+  }
+  expect(await current()).toBe(false)
+  expect(await worker(page, blocked)).toMatchObject({
+    error: expect.stringMatching(/contentSettings permission/),
+  })
+  const denied = await page.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        chrome.contentSettings.javascript.get({ primaryUrl: 'https://example.test/' }, () =>
+          resolve(chrome.runtime.lastError?.message),
+        )
+      }),
+  )
+  expect(denied).toContain('contentSettings permission')
+  await expect(change('grantSiteRules')).rejects.toThrow(/contentSettings/)
+  expect(await ask('Cancel')).toBe(false)
+  expect(await current()).toBe(false)
+  expect(await ask('Allow', true)).toBe(true)
+  expect(await current()).toBe(true)
+  const restriction = await page.evaluate(async (url) => {
+    const api = chrome.contentSettings.notifications as unknown as {
+      set: (details: object) => Promise<void>
+      get: (details: object) => Promise<{ setting: string }>
+    }
+    await api.set({ primaryPattern: '<all_urls>', setting: 'ask' })
+    return (await api.get({ primaryUrl: url })).setting
+  }, d.url)
+  expect(restriction).toBe('block')
+  const muted = () =>
+    d.app.evaluate(
+      ({ webContents }, url) =>
+        webContents.getAllWebContents().find((w) => w.getURL() === url)?.audioMuted,
+      d.url,
+    )
+  expect(await worker(page, blocked)).toEqual({ updated: true })
+  await page.evaluate(async (details) => {
+    const api = chrome.contentSettings as unknown as { sound: { set: (d: object) => Promise<void> } }
+    await api.sound.set(details)
+  }, blocked)
+  await expect.poll(muted).toBe(true)
+  expect(await get(page, d.url)).toEqual({ setting: 'block' })
+  // Returning a different permission cannot restore or discard any rule.
+  expect(await page.evaluate(() => chrome.permissions.remove({ permissions: ['tabs'] }))).toBe(true)
+  expect(await get(page, d.url)).toEqual({ setting: 'block' })
+  await d.open('arc://extensions/?id=' + id)
+  const toggle = d.page.getByRole('switch', { name: 'Allow site restrictions' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect(d.page.getByText('3 saved rules.', { exact: false })).toBeVisible()
+  await toggle.click()
+  await expect.poll(current).toBe(false)
+  await expect.poll(muted).toBe(false)
+  await expect(toggle).toHaveCount(0)
+  expect(await worker(page, { get: d.url })).toMatchObject({
+    error: expect.stringMatching(/contentSettings permission/),
+  })
+  expect(await ask('Allow')).toBe(true)
+  expect(await get(page, d.url)).toEqual({ setting: 'allow' })
+  expect(await worker(page, blocked)).toEqual({ updated: true })
+  expect(await page.evaluate((q) => chrome.permissions.remove(q), permission)).toBe(true)
+  await expect(toggle).toHaveCount(0)
+  const after = (await d.snapshot()).profiles[0]
+  expect(after.sites[origin]?.permissions).toEqual(profile.sites[origin].permissions)
+})
+
+test('reloading an unpacked extension drops the optional site grant and its rules', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  const { id, page, change } = await install(d, profile, 'optional')
+  const answer = page.evaluate(() => chrome.permissions.request({ permissions: ['contentSettings'] }))
+  await d.page
+    .getByRole('dialog', { name: /Allow additional access/ })
+    .getByRole('button', { name: 'Allow', exact: true })
+    .click()
+  expect(await answer).toBe(true)
+  await worker(page, blocked)
+  const site = () =>
+    d.page.evaluate(
+      ({ profileId, origin }) => window.arc.request('siteRestrictions', { profileId, origin }),
+      { profileId: profile, origin: new URL(d.url).origin },
+    )
+  expect(await site()).toEqual({ javascript: ['Focus timer'] })
+  await change('reload')
+  expect(await site()).toEqual({})
+  const fresh = await options(d, profile, id)
+  expect(
+    await fresh.evaluate(() => chrome.permissions.contains({ permissions: ['contentSettings'] })),
+  ).toBe(false)
+  expect(await worker(fresh, blocked)).toMatchObject({
+    error: expect.stringMatching(/contentSettings permission/),
+  })
 })

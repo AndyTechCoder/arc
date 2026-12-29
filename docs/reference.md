@@ -3772,3 +3772,9 @@ The 1.178.2 sidebar menu names the operation `copyGithubPullRequestNumber` and c
 [Arc 1.74.0 on December 19, 2024](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describes a video playback fix with acceleration off. [Chromium’s preference declarations](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) distinguish the user’s `hardware_acceleration_mode.enabled` from the previous launch. The switch reads only the explicit Boolean. It offers an optional reminder, then a separate action in the report.
 
 [Desktop tests](../tests/e2e/graphics.spec.ts) change the preference, relaunch, check [Electron’s acceleration state](https://www.electronjs.org/docs/latest/api/app#appishardwareaccelerationenabled), and require four distinct presentation times from a VP8 clip in a web tab. They also cover reversing a pending choice from another window, a failed write, a managed launch and cancelling relaunch.
+
+### 0.78.0 · Optional extension site restrictions
+
+Chrome documents the [content settings API](https://developer.chrome.com/docs/extensions/reference/api/contentSettings) and the [optional permission request](https://developer.chrome.com/docs/extensions/reference/api/permissions). Rebuilt supports a subset of the API in a regular Profile. A user’s site denial takes priority over an extension’s exception.
+
+[Page and worker tests](../tests/e2e/extensionContent.spec.ts) verify that declined access stays closed, a block can mute a running page, and removing the extension’s permission restores sound without changing the Profile. The [managed installation test](../tests/e2e/extensionPermissions.spec.ts) checks restart, disabling the extension, revocation while disabled, a version change and rollback.

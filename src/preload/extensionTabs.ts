@@ -441,7 +441,11 @@ function install(api: {
       })
     }
   }
-  if (chrome.contentSettings && chrome.runtime.getManifest().permissions?.includes('contentSettings')) {
+  if (
+    chrome.contentSettings &&
+    (chrome.runtime.getManifest().permissions?.includes('contentSettings') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('contentSettings'))
+  ) {
     const sites = api.sites
     Object.assign(chrome.contentSettings, {
       Scope: { REGULAR: 'regular', INCOGNITO_SESSION_ONLY: 'incognito_session_only' },

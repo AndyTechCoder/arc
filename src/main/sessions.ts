@@ -12,6 +12,7 @@ import { forgetExtensionMenus } from './extensionPageMenus'
 import { extensionBookmarks } from './extensionBookmarks'
 import { extensionReadingList } from './extensionReadingList'
 import { contentControls, extensionBlock } from './extensionLimits'
+import { ruleCount } from '../shared/extensionContent'
 import { extensionFonts } from './extensionFonts'
 import { extensionNotifications } from './extensionNotifications'
 import { extensionHistory } from './extensionHistory'
@@ -331,6 +332,7 @@ export async function extensions(
   if (op === 'grantSiteRules' || op === 'revokeSiteRules') {
     const controls = contentControls.get(ses)
     if (!id || !controls) throw Error('Site restrictions are unavailable.')
+    if (op === 'revokeSiteRules') optionalPermissions(ses)?.revoke(id, 'contentSettings')
     controls.change(id, op === 'grantSiteRules')
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
@@ -554,7 +556,10 @@ export async function extensions(
         const unpacked = !storeExtension(ses, ext.path)
         const declaredFonts = ext.permissions?.includes('fontSettings')
         const declaredRules = ext.permissions?.includes('contentSettings')
-        const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
+        const optionalRules = optional?.siteRules(ext, ext.disabled)
+        const restrictions = declaredRules
+          ? contentControls.get(ses)?.read(ext)
+          : optionalRules && ruleCount(optionalRules)
         const declaredReading = ext.permissions?.includes('readingList')
         const readingGrant = declaredReading
           ? extensionReadingList(ses)?.read(ext)
@@ -591,7 +596,7 @@ export async function extensions(
           fontSettingsAccess:
             declaredFonts || optionalFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,
-          siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
+          siteRulesAccess: declaredRules || optionalRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
           optionalPermissions: granted,
           readingListAccess: declaredReading || readingGrant ? !!readingGrant : undefined,

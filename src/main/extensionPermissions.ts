@@ -1,4 +1,5 @@
 import type { Extension, Session } from 'electron'
+import { validContentRules, type ContentRules } from '../shared/extensionContent'
 import { uid } from '../shared/workspace'
 import { coversOrigin, declaredRights, optionalRights, permissionSet } from '../shared/extensionRights'
 import { askSheet, cancelSheet } from './sheets'
@@ -26,6 +27,7 @@ type Grant = {
   permissions: string[]
   edits?: Collection[]
   fonts?: FontChoice
+  rules?: ContentRules
 }
 type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
@@ -33,6 +35,8 @@ type Controls = {
   edit(id: string, permission: Collection, allowed: boolean): void
   fonts(ext: Identity, disabled?: boolean): FontChoice | undefined
   setFonts(ext: Identity, values: FontOverrides): void
+  siteRules(ext: Identity, disabled?: boolean): ContentRules | undefined
+  setSiteRules(ext: Identity, rules: ContentRules): void
   revoke(id: string, permission?: string): void
 }
 const controls = new WeakMap<Session, Controls>()
@@ -135,6 +139,7 @@ export function bindExtensionPermissions(
       storeRootFor(ses, path) &&
       Array.isArray(row.permissions) &&
       row.permissions.every((p) => allowed.includes(p)) &&
+      (!row.permissions.includes('contentSettings') || validContentRules(row.rules)) &&
       (!row.permissions.includes('fontSettings') ||
         (row.fonts &&
           Number.isFinite(row.fonts.grantedAt) &&
@@ -193,6 +198,17 @@ export function bindExtensionPermissions(
     if (!row?.fonts || !fonts(ext)) throw Error('This extension requires the fontSettings permission.')
     publish(ext.id, { ...row, fonts: { ...row.fonts, values } })
   }
+  // Rules belong to this particular approval. Keep them in the same
+  // record so revocation and rule removal are one database change.
+  function siteRules(ext: Identity, disabled = false) {
+    if (!read(ext, disabled).includes('contentSettings')) return
+    return (disabled ? stored[ext.id] : grants.get(ext.id))?.rules
+  }
+  function setSiteRules(ext: Identity, rules: ContentRules) {
+    const row = grants.get(ext.id)
+    if (!row || !siteRules(ext)) throw Error('This extension requires the contentSettings permission.')
+    publish(ext.id, { ...row, rules })
+  }
   function retaining(row: Grant, permissions: string[]) {
     const edits = row.edits?.filter((p) => permissions.includes(p))
     const fonts = permissions.includes('fontSettings')
@@ -201,7 +217,12 @@ export function bindExtensionPermissions(
           values: {},
         })
       : undefined
-    return { ...row, permissions, edits, fonts }
+    const rules = permissions.includes('contentSettings')
+      ? row.permissions.includes('contentSettings')
+        ? row.rules
+        : {}
+      : undefined
+    return { ...row, permissions, edits, fonts, rules }
   }
   function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
     const { id, version, path } = ext
@@ -229,7 +250,7 @@ export function bindExtensionPermissions(
       changed(id, delta)
     }
   }
-  controls.set(ses, { read, collection, edit, fonts, setFonts, revoke })
+  controls.set(ses, { read, collection, edit, fonts, setFonts, siteRules, setSiteRules, revoke })
   whenExtensionLoads(ses, load)
   whenExtensionUnloads(ses, ({ id }) => {
     pending.get(id)?.()

@@ -304,6 +304,8 @@ To connect a device to a site, choose it in the [device chooser](docs/privacy.md
 
 Compatible Manifest V3 extensions can [block page requests](docs/privacy.md#extensions) using built-in lists, saved rules and temporary rules. They can also upgrade HTTP links to HTTPS and remove tracking fields from URLs. On permitted sites they can substitute public resources from their own package and add restrictions on scripts, frames and browser features. External redirects and other header changes from those lists are unsupported.
 
+An extension can ask for **site restrictions** when you use a feature. Approving this request lets it read site settings and block features in the current Profile. To remove its rules, open **Manage Extensions → Details** and turn off **Allow site restrictions**. Your own site choices stay in place.
+
 An extension with the `tts` permission can read aloud using [local system voices](docs/privacy.md#extensions). If it requests this permission later, review the extension name and Profile. Removing **tts** under **Details → Optional permissions** stops the reader and clears its queue. A reader can keep speaking after you close its popup. Use its controls to pause or stop. Disabling the extension also stops its speech.
 
 Some extensions show how many requests they changed or blocked on the current page. Open **Site Control Center** to see the count on the extension icon. Pin the extension to keep the count beside the address.
