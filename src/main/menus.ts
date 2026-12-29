@@ -35,6 +35,7 @@ import {
 import { accelerator, commandsById, menuShortcut } from '../shared/commands'
 import { emailAddressToCopy } from '../shared/appLinks'
 import { pageLabels, type PageCaption } from './pageLabels'
+import { printableSelection, selectedWebAddress } from './menuSelection'
 import { maxSelectionText, targetLanguage } from '../shared/languages'
 import { permitsQuote, quoteURL } from '../shared/quotes'
 import { MAX_PANES, hasArchive, hiddenSpaceHeader, profileFor, spaceById } from '../shared/workspace'
@@ -647,11 +648,13 @@ export function pageMenu(
   // secondary click. Use Chromium's hit-tested text for the link actions.
   const linkedText = isLink && p.mediaType === 'none' ? p.linkText.trim() : ''
   const selected = selection || linkedText
-  const short =
-    selected.replace(/\s+/g, ' ').slice(0, 42).toWellFormed() + (selected.length > 42 ? '…' : '')
-  const result = searchURL(selected.slice(0, 8000), profile)
-  const search: MenuEntry = {
-    label: caption('Search $1 for "$2"', engine?.name ?? 'the web', short),
+  const short = printableSelection(selected)
+  const address = selectedWebAddress(selected)
+  const result = address ?? searchURL(selected.slice(0, 8000), profile)
+  const selectionAction: MenuEntry = {
+    label: address
+      ? caption('Go to $1', short)
+      : caption('Search $1 for "$2"', engine?.name ?? 'the web', short),
     enabled: !!result,
     click: result ? open('foreground', result) : undefined,
   }
@@ -820,7 +823,7 @@ export function pageMenu(
           { label: caption("Look up '$1'", short), click: () => guest.showDefinitionForSelection() },
           divider,
         )
-      items.push(search)
+      items.push(selectionAction)
     }
     items.push({
       label: caption('Copy'),
@@ -832,7 +835,7 @@ export function pageMenu(
         label: caption('Copy link to highlight'),
         click: () => copyPageLink(ctx, guest, target, 'Link copied to highlight'),
       })
-    if (isLink) items.push(search)
+    if (isLink && (!address || address !== link?.href)) items.push(selectionAction)
     // Only the native selection can open the translation panel. Link
     // labels, form controls and editable text have separate menu paths.
     if (

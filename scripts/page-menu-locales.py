@@ -2,7 +2,7 @@
 """Regenerate the page menu catalogue from a local Chromium 156.0.8078.159 checkout.
 
 Run python3 scripts/page-menu-locales.py /path/to/chromium/src from this repository.
-Only the 53 public Chromium commands used in the page menu are included.
+Only the 54 public Chromium commands used in the page menu are included.
 See assets/page-menu/LICENSE for the Chromium authors' terms.
 """
 
@@ -62,6 +62,7 @@ CHROME = {
     "Language Settings": "1476607407192946488",
     "Translate Selection to $1": "3409513286451883969",
     "Search $1 for \"$2\"": "3797900183766075808",
+    "Go to $1": "4593021220803146968",
     "Select password": "2652129567809778422",
 }
 UI = {
@@ -81,7 +82,7 @@ LOCALES = (
     "id it ja kn ko lt lv ml mr ms no nl pl pt-BR pt-PT ro ru sk sl sr sv sw ta "
     "te th tr uk ur vi zh-CN zh-TW"
 ).split()
-PLACEHOLDERS = {"LANGUAGE": "$1", "SEARCH_ENGINE": "$1", "SEARCH_TERMS": "$2", "LOOKUP_STRING": "$1"}
+PLACEHOLDERS = {"LANGUAGE": "$1", "SEARCH_ENGINE": "$1", "SEARCH_TERMS": "$2", "LOOKUP_STRING": "$1", "URL": "$1"}
 
 
 def caption(entry):

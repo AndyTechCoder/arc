@@ -163,3 +163,9 @@ test('nested groups restore parent-first with hidden entries and changing a pare
   items.change('remove', 'extra')
   assert.equal(items.snapshot().length, 1)
 })
+
+test('extension menu substitutions use the same intact selection as Search and Look Up', () => {
+  const leading = 'A'.repeat(48)
+  assert.equal(menuText('Open %s', leading + '🪐 test'), 'Open ' + leading + '…')
+  assert.equal(menuText('Search %s', 'R & D'), 'Search R && D')
+})
