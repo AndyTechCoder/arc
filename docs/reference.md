@@ -3670,3 +3670,9 @@ The [loopback test](../tests/e2e/httpAuth.spec.ts) rejects two attempts on one n
 Chrome’s [tabGroups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups) requires a separate permission from [grouping tabs by number](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group). An organizer can declare the permission as optional. The [browser checks](../tests/e2e/extensionGroups.spec.ts) cover denial, approval, events in the settings window and worker, revocation and approval again. They check that group names are available without disclosing the titles or addresses of the pages inside them.
 
 An edit can wait twice, behind a sidebar move and behind a change to the same tab. A test holds a zoom change, submits two renames, removes access and approves it again. Both original edits must fail. A new edit still works. [The permission check](../src/main/extensionPermissions.ts) ties each request to the original grant and runs again before handing a queued change to the sidebar.
+
+### 0.77.0 · Keeping an extension review visible
+
+On Linux with a window manager, focusing the browser left the extension’s settings window above the permission sheet. The sheet accepted keyboard events but its buttons were covered. During a review the browser hides visible extension settings windows attached to the owner. It restores them without activating them when the review ends, provided that they still belong to that browser. An extension cannot use `runtime.openOptionsPage` to bring its settings back over a pending sheet.
+
+The [settings test](../tests/e2e/extensionPermissions.spec.ts) edits a draft in one extension and hides a second editor before opening the sheet. It tries to reopen the first editor while the sheet is visible, checks that the original draft returns after both Cancel and Allow, and verifies that the other editor stays hidden.

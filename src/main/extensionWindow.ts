@@ -10,7 +10,7 @@ import {
 import { BrowserWindow, Menu, screen, webContents, type Session } from 'electron'
 import { accelerator, keyStroke } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
-import { sheetActive } from './sheets'
+import { markExtensionSettings, sheetActive } from './sheets'
 import { panelController } from './extensionPanels'
 import { extensionPage } from '../shared/extensionPanel'
 import { extensionPosition } from '../shared/extensionActions'
@@ -223,8 +223,13 @@ export async function extensionWindow(
     openOptions.set(ses, options)
   }
   if (!popup) {
+    if (sheetActive(ctx)) return
     const previous = options.get(item.id)
     if (previous && !previous.isDestroyed()) {
+      // A second browser can reuse this Profile’s existing editor.
+      // Check the window it is attached to as well as the caller.
+      const attached = previous.getParentWindow()
+      if ([...windows.values()].some((owner) => owner.window === attached && sheetActive(owner))) return
       previous.show()
       previous.focus()
       return
@@ -250,7 +255,10 @@ export async function extensionWindow(
       webSecurity: true,
     },
   })
-  if (!popup) options.set(item.id, win)
+  if (!popup) {
+    markExtensionSettings(win)
+    options.set(item.id, win)
+  }
   return presentExtension(
     ctx,
     win,
@@ -414,9 +422,9 @@ async function presentExtension(
     if (
       win.isDestroyed() ||
       !own(URL.parse(wc.getURL())) ||
+      sheetActive(ctx) ||
       (popup &&
         (pageAtOpen !== ctx.state.activePageId ||
-          sheetActive(ctx) ||
           ctx.shieldPages ||
           parent.isDestroyed() ||
           parent.isMinimized() ||
