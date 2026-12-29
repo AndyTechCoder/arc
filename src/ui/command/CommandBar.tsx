@@ -153,6 +153,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
     return file ? (state.awake[page.id]?.fileURL ?? 'file:' + file.title) : pageAddress(page, state)
   })
   const [text, setText] = useState(initial)
+  // Rank local matches while the IME is open. Keep the last committed
+  // input for the extension session until a candidate is accepted.
+  const [beforeComposition, hold] = useState<string>()
   const [actions, setActions] = useState(
     bar.mode === 'actions' || actionQuery(bar.text ?? '', bar.mode) !== undefined,
   )
@@ -194,8 +197,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
     extensions,
     fixed,
     unavailable,
-  } = useResults(bar, text, actions, completion, site, !!keyword)
-  const extension = useKeyword(profile.id, keyword, text)
+  } = useResults(bar, text, actions, completion, site, !!keyword, beforeComposition !== undefined)
+  const extension = useKeyword(profile.id, keyword, text, beforeComposition ?? text)
   const results = keyword ? extension.results : standardResults
   // A late history or network response may move an explicitly chosen
   // result. Follow that result without running a new query for its preview.
@@ -219,10 +222,13 @@ export function CommandBar({ bar }: { bar: Bar }) {
   }, [bar, copyURL])
   const preview = match >= 0 && top && !moving ? resultPreview(top) : undefined
   const shortcut =
-    !scope && !moving && !preview ? matchSite(profile.searches, text, permitted) : undefined
+    !scope && !moving && !preview && beforeComposition === undefined
+      ? matchSite(profile.searches, text, permitted)
+      : undefined
   // A Profile's exact Site Search always owns its shortcut. Unlike a
   // site, an extension must never capture a prefix or the next word.
   const keywordHint =
+    beforeComposition === undefined &&
     !fixed &&
     !scope &&
     !moving &&
@@ -384,6 +390,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
     change(restoreInitial ? initial : before.current)
   }
   function run(result?: Result, background = false, force = false) {
+    // Pointer selection keeps focus on the field. Until the input method
+    // commits, a worker still has the previous request and its revision.
+    if (beforeComposition !== undefined) return
     if (developer && !background)
       update((s) => {
         s.developerDraft = undefined
@@ -630,6 +639,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
               autoCapitalize="off"
               spellCheck={false}
               value={value}
+              onCompositionStart={() => hold(text)}
+              onCompositionEnd={() => hold(undefined)}
               onCopy={(e) => {
                 // A keyboard preview abbreviates its URL. Only a selection
                 // of that entire preview stands for the underlying link.

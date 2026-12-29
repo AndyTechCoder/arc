@@ -160,6 +160,46 @@ test('a keyword worker receives only explicit scoped edits, handles a stale call
   ])
 })
 
+test('the keyword worker only receives committed text and keeps its last suggestions after a cancelled composition', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { page } = await install(d)
+  const field = await open(d)
+  await expect(field).toBeFocused()
+  const cdp = await d.page.context().newCDPSession(d.page)
+  try {
+    const compose = (text: string) =>
+      cdp.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      })
+    const rows = d.page.locator('.command .result')
+    await compose('びじゅつかん')
+    await expect(field).toHaveValue('びじゅつかん')
+    await compose('美術館')
+    await expect(field).toHaveValue('美術館')
+    await cdp.send('Input.insertText', { text: '美術館' })
+    await expect(rows).toHaveCount(3)
+    const changes = [['start'], ['change', ''], ['change', '美術館']]
+    await expect.poll(() => events(page)).toEqual(changes)
+    await compose('の')
+    await expect(field).toHaveValue('美術館の')
+    // A click on a draft must not submit the worker's previous query.
+    await rows.first().click()
+    await expect(field).toHaveValue('美術館の')
+    expect(await events(page)).toEqual(changes)
+    await compose('')
+    await expect(field).toHaveValue('美術館')
+    await expect(rows).toHaveCount(3)
+    await field.press('Enter')
+    await expect.poll(() => events(page)).toEqual([...changes, ['enter', '美術館', 'newForegroundTab']])
+  } finally {
+    await cdp.detach()
+  }
+})
+
 test('keyword deletion, cancellation, address edits and background submissions use the active session', async ({
   desktop: d,
 }) => {

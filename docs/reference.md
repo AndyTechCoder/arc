@@ -3459,3 +3459,9 @@ A window showing a shared split can have a different active pane from the window
 ### 0.72.0 · Find in Page with an input method
 
 [Chromium waits for composition to finish](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/views/find_bar_view.cc#L543-L549) before finding the typed phrase. In an earlier build, composing とうきょう in the search field revealed a hidden section and scrolled the page 2,703 pixels before the candidate was accepted. [The browser test](../tests/e2e/find.spec.ts) now checks the page’s `beforematch` event, scroll position and previous match number. Committing 東京 finds both matches and cancelling the next candidate stays on match two. A subsequent committed search for とうきょう reveals the section.
+
+### 0.72.0 · Command Bar input and suggestions
+
+[The provider test](../tests/e2e/searchProvider.spec.ts) uses a local HTTPS handler with suggestions enabled. Previously it received both とうきょう and 東京 while the input method was still open. The Command Bar continues showing local matches while composing and now waits to send the final text, even when it looks the same as the last candidate. Cancelling a candidate can restore the previous response without a second request.
+
+[The extension test](../tests/e2e/extensionOmnibox.spec.ts) follows one shortcut from its initial empty query to a committed edit. Clicking the preview during a later composition leaves the field open. Cancelling the edit restores the earlier suggestions and Return submits the same text the worker received.

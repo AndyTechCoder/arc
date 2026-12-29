@@ -527,6 +527,68 @@ test('a submitted search comes back with a clock and the shortcut removes only t
   await expect.poll(history).toEqual([])
 })
 
+test('opt-in suggestions wait for text input to commit even when the displayed candidate stays the same', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/search')
+  const toggle = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await toggle.isChecked())) await toggle.click()
+  const { id } = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const requests: string[] = []
+    Reflect.set(ses, 'providerQueries', requests)
+    ses.protocol.handle('https', (req) => {
+      const url = new URL(req.url)
+      if (url.hostname !== 'suggestqueries.google.com') return new Response('')
+      const value = url.searchParams.get('q') ?? ''
+      requests.push(value)
+      return Response.json([value, [value + ' guide']])
+    })
+  }, id)
+  const requests = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'providerQueries') as string[],
+      id,
+    )
+  const field = p.locator('.command input')
+  await p.keyboard.press(mod + '+t')
+  await expect(field).toBeFocused()
+  const cdp = await p.context().newCDPSession(p)
+  try {
+    for (const text of ['とうきょう', '東京']) {
+      await cdp.send('Input.imeSetComposition', {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      })
+      await expect(field).toHaveValue(text)
+      await expect(p.locator('.result.selected')).toHaveText(text)
+      await p.locator('.result.selected').click()
+      await expect(field).toBeFocused()
+      // Let the suggestion debounce expire before the next candidate.
+      await p.waitForTimeout(300)
+    }
+    expect(await requests()).toEqual([])
+    await cdp.send('Input.insertText', { text: '東京' })
+    await expect.poll(requests).toEqual(['東京'])
+    const guide = p.locator('.result').filter({ hasText: '東京 guide' })
+    await expect(guide).toHaveCount(1)
+    await cdp.send('Input.imeSetComposition', { text: 'と', selectionStart: 1, selectionEnd: 1 })
+    await expect(field).toHaveValue('東京と')
+    await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+    await expect(field).toHaveValue('東京')
+    await expect(guide).toHaveCount(1)
+    await p.waitForTimeout(300)
+    expect(await requests()).toEqual(['東京'])
+  } finally {
+    await cdp.detach()
+  }
+})
+
 test('opt-in suggestions keep query text distinct from an explicit web destination', async ({
   desktop: d,
 }, info) => {
