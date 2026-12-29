@@ -408,12 +408,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check automatic video handoff and visit review on Mac
+      - name: Exercise native sign in with multiple immediate retries and cancellation
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts arcSwitch.spec.ts pageDialogs.spec.ts -g 'window Picture in Picture|leaves the movie in Picture|Switch can check subfolders|resume a reviewed Favorite|keeps pin choices|inspect tracked Chromium' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'httpAuth.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'retry starts blank' --workers=1 --repeat-each=6 --retries=0 --output=test-stress
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

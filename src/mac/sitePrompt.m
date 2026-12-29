@@ -81,10 +81,20 @@ static NSTextField *questionLabel(NSString *text, NSFont *font) {
 }
 
 @interface ArcSitePanel : NSPanel
+@property(nonatomic) BOOL commitFieldsBeforeDismissal;
 - (void)finish:(NSModalResponse)result;
 @end
 @implementation ArcSitePanel
 - (void)finish:(NSModalResponse)result {
+  // AutoFill observes the window of the active secure field. Ending
+  // editing after the sheet disappears can tear down that observation
+  // twice when Tab moves to the password on an immediate HTTP retry.
+  if (self.commitFieldsBeforeDismissal) {
+    if (![self makeFirstResponder:nil]) {
+      if (result == NSAlertFirstButtonReturn) return;
+      [self endEditingFor:nil];
+    }
+  }
   if (self.sheetParent) [self.sheetParent endSheet:self returnCode:result];
   else if (NSApp.modalWindow == self) [NSApp stopModalWithCode:result];
 }
@@ -365,6 +375,7 @@ static napi_value httpAuth(napi_env env, napi_callback_info info) {
                   action:@"Sign In" cancel:@"Cancel" preferCancel:NO warning:NO];
   NSWindow *sheet = question.sheet;
   sheet.identifier = @"ArcHttpAuthPanel";
+  ((ArcSitePanel *)sheet).commitFieldsBeforeDismissal = YES;
   sheet.initialFirstResponder = name;
   name.target = sheet;
   name.action = @selector(selectNextKeyView:);
@@ -377,8 +388,7 @@ static napi_value httpAuth(napi_env env, napi_callback_info info) {
     BOOL choose = saved && prompts[token] && result == NSAlertThirdButtonReturn;
     [prompts removeObjectForKey:token];
     void *payload = choose ? (void *)CFBridgingRetain(@[]) : NULL;
-    if (confirmed && [sheet makeFirstResponder:nil] &&
-        name.stringValue.length <= 2048 && secret.stringValue.length <= 4096) {
+    if (confirmed && name.stringValue.length <= 2048 && secret.stringValue.length <= 4096) {
       payload = (void *)CFBridgingRetain(@[name.stringValue, secret.stringValue]);
     }
     name.stringValue = @"";
@@ -399,7 +409,12 @@ static napi_value dismissSitePrompt(napi_env env, napi_callback_info info) {
       napi_get_cb_info(env, info, &count, &arg, NULL, NULL) == napi_ok && count == 1) {
     NSString *token = readText(env, arg, 128);
     NSWindow *sheet = token.length ? prompts[token].sheet : nil;
-    if (sheet.sheetParent) [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
+    if (sheet.sheetParent) {
+      if ([sheet isKindOfClass:ArcSitePanel.class])
+        [(ArcSitePanel *)sheet finish:NSModalResponseCancel];
+      else
+        [sheet.sheetParent endSheet:sheet returnCode:NSModalResponseCancel];
+    }
   }
   return result;
 }

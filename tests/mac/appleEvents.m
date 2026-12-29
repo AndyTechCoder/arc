@@ -859,7 +859,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     [views addObjectsFromArray:view.subviews];
   }
   if (!accept || (field && !cancel)) return result;
-  // Only test the types and first responder of the synthetic sign-in
+  // Check only the type, focus and empty state of the synthetic sign-in
   // controls. Never return their text or selection to the test process.
   NSText *editor = signIn ? (username.currentEditor ?: password.currentEditor) : field.currentEditor;
   NSRange range = editor && !signIn ? editor.selectedRange : NSMakeRange(0, 0);
@@ -869,6 +869,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
     @"secure": [password isKindOfClass:NSSecureTextField.class] ? @YES : @NO,
     @"saved": saved && saved.enabled ? @YES : @NO,
+    @"emptySignIn": signIn && username && password && !username.stringValue.length && !password.stringValue.length ? @YES : @NO,
     @"usernameFocused": username.currentEditor && username.currentEditor == sheet.firstResponder ? @YES : @NO,
     @"passwordFocused": password.currentEditor && password.currentEditor == sheet.firstResponder ? @YES : @NO,
     @"panel": [sheet.identifier isEqualToString:@"ArcQuestionPanel"] ? @YES : @NO,
@@ -899,6 +900,12 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
                             context:nil characters:key charactersIgnoringModifiers:key
                             isARepeat:NO keyCode:enter ? 36 : tab ? 48 : 53];
     [NSApp sendEvent:event];
+    if (signIn && !tab) {
+      // Return only whether editing ended synchronously, before the
+      // AppKit dismissal animation or the next challenge can run.
+      const char *ended = !username.currentEditor && !password.currentEditor ? "true" : "false";
+      napi_create_string_utf8(env, ended, NAPI_AUTO_LENGTH, &result);
+    }
   }
   return result;
 }

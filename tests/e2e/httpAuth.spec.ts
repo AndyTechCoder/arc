@@ -91,6 +91,7 @@ async function challenge(d: Desktop, secure = false) {
           key: true,
           usernameFocused: true,
           secure: true,
+          emptySignIn: true,
           cancel: true,
         })
         const labels = (await native()).labels.join(' ')
@@ -153,7 +154,7 @@ async function challenge(d: Desktop, secure = false) {
       }
     },
     async press(key: 'Enter' | 'Escape') {
-      if (fixture) await native(key.toLowerCase())
+      if (fixture) expect(await native(key.toLowerCase())).toBe(true)
       else {
         const dialog = panel()!
         // The window closes on keyDown, before Playwright can send keyUp.
@@ -212,15 +213,19 @@ test('an HTTP authentication retry starts blank and Escape cancels the challenge
   try {
     await d.open(site.origin + '/private')
     await site.expectDialog()
-    await site.fill(false)
-    await site.press('Enter')
-    await expect.poll(() => site.count.refused).toBe(2)
-    await site.expectDialog(true)
+    // Reopen the sheet twice within the same navigation. A field
+    // editor left on its old window can break Tab in the next sheet.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await site.fill(false)
+      await site.press('Enter')
+      await expect.poll(() => site.count.refused).toBe(attempt + 1)
+      await site.expectDialog(true)
+    }
     await site.fill()
     await site.press('Escape')
     await d.ready('No entry')
     await expect.poll(site.showing).toBe(false)
-    expect(site.count).toEqual({ refused: 2, answered: 1, accepted: 0 })
+    expect(site.count).toEqual({ refused: 3, answered: 2, accepted: 0 })
   } finally {
     await site.close()
   }
