@@ -264,6 +264,8 @@ In **More Settings → Appearance**, choose the default **Page zoom** for this P
 
 In **More Settings → Languages**, choose **Add languages** and search by name, local spelling or language code. Use the three dots beside a language to move it up or down. The next request in this Profile uses the new order, even from a tab that’s already open. Sites that use JavaScript to check your system language may still show a different language.
 
+Open **Languages → Customize spell check** or `arc://settings/editDictionary` to add or remove words. To bring over a dictionary, choose **Import Learned Words…** and [review the selection](docs/screenshots/switch-learned-words.png). The browser keeps a list for each Profile. On Mac, adding or removing words also affects the system dictionary and can change spelling in other apps.
+
 Use **Appearance → Font size** or open `arc://settings/fonts` to choose type for new pages. **Customize fonts** previews the minimum size, regular text, fixed-width text and mathematical notation. Each Profile keeps its own choices. Existing tabs retain their current type until reopened.
 
 For web PDFs, choose **More Settings → Privacy and security → Site settings → PDF documents**. Each Profile can open PDFs in Arc or download them. Sites can still supply an attachment. Open a saved PDF from Finder, or view it inline. Press ⌘F to find text and ⇧⌘S to save a PDF copy, including text entered into a form. For a local document, choose a different filename to keep the original.
