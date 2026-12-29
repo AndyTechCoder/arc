@@ -119,6 +119,42 @@ test('the extension page receives only requested speech events and disables pend
 })
 
 if (process.platform === 'darwin') {
+  test('a Mac reader reports the parsed length and can replace a live line from its word callback', async ({
+    desktop: d,
+  }) => {
+    const page = await notebook(d, false, worker, ['tts'])
+    const count = await page.evaluate(async () => (await chrome.tts.getVoices()).length)
+    test.skip(!count, 'No installed system voices on this Mac')
+    const result = await page.evaluate(async () => {
+      const first: string[] = []
+      const next: chrome.tts.TtsEvent[] = []
+      await chrome.tts.speak('A postcard from Rome. Another day in the Italian Gardens.', {
+        volume: 0,
+        lang: 'en-US',
+        onEvent: (e) => {
+          first.push(e.type)
+          if (e.type !== 'word' || first.indexOf(e.type) !== first.length - 1) return
+          void chrome.tts.speak('<speak>Un <emphasis>caffè</emphasis> a Roma.</speak>', {
+            volume: 0,
+            lang: 'it',
+            desiredEventTypes: ['start', 'end', 'error'],
+            onEvent: (event) => next.push(event),
+          })
+        },
+      })
+      for (let i = 0; i < 200 && !next.some((e) => ['end', 'error'].includes(e.type)); i++)
+        await new Promise((r) => setTimeout(r, 50))
+      return { first, next, speaking: await chrome.tts.isSpeaking() }
+    })
+    expect(result.first[0]).toBe('start')
+    expect(result.first.at(-1)).toBe('interrupted')
+    expect(result.next).toEqual([
+      { type: 'start', charIndex: 0 },
+      { type: 'end', charIndex: Buffer.byteLength('Un caffè a Roma.') },
+    ])
+    expect(result.speaking).toBe(false)
+  })
+
   test('the local system voice resumes in the middle of a passage and reports word positions', async ({
     desktop: d,
   }) => {

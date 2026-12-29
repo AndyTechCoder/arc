@@ -469,12 +469,20 @@ static BOOL hostsControls(NSWindow *window) {
       root.subviews.count == 3 &&
       [NSStringFromClass(root.subviews.lastObject.class) isEqualToString:@"WebContentsViewCocoa"];
 }
+static NSWindow *testInputPanel(NSWindow *player) {
+  for (NSWindow *panel in player.childWindows) {
+    if (panel.isVisible && [NSStringFromClass(panel.class) isEqualToString:@"ArcVideoInputPanel"] &&
+        NSEqualRects(panel.frame,player.frame)) return panel;
+  }
+  return nil;
+}
 static NSWindow *testVideoWindow(NSWindow *panel) {
   if (!(panel.styleMask & NSWindowStyleMaskNonactivatingPanel)) return nil;
   if (panel.isVisible) return panel.parentWindow;
   NSWindow *result = nil;
   for (NSWindow *window in NSApp.windows) {
-    if (!window.isVisible || !hostsControls(window) || !NSEqualRects(panel.frame,window.frame)) continue;
+    if (!window.isVisible || (!hostsControls(window) && !testInputPanel(window)) ||
+        !NSEqualRects(panel.frame,window.frame)) continue;
     if (result) return nil;
     result = window;
   }
@@ -483,22 +491,29 @@ static NSWindow *testVideoWindow(NSWindow *panel) {
 
 // Local input only: no synthetic events are posted to another application.
 static napi_value playerInput(napi_env env, napi_callback_info info) {
-  size_t count = 2;
-  napi_value args[2], result;
+  size_t count = 4;
+  napi_value args[4], result;
   napi_get_boolean(env,false,&result);
   int32_t number = 0;
   bool key = false;
   if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,args,NULL,NULL) != napi_ok ||
-      count != 2 || napi_get_value_int32(env,args[0],&number) != napi_ok ||
+      (count != 2 && count != 4) || napi_get_value_int32(env,args[0],&number) != napi_ok ||
       napi_get_value_bool(env,args[1],&key) != napi_ok) return result;
   NSWindow *panel = [NSApp windowWithWindowNumber:number];
   NSWindow *widget = testVideoWindow(panel);
   if (!widget.isVisible || widget.level != NSFloatingWindowLevel ||
       ![NSStringFromClass(widget.class) containsString:@"NativeWidgetMac"]) return result;
-  NSWindow *movie = hostsControls(widget) ? widget : panel;
+  NSWindow *movie = hostsControls(widget) ? widget : (testInputPanel(widget) ?: panel);
   if (!movie.isVisible || movie.level != NSFloatingWindowLevel) return result;
   NSRect frame = movie.contentView.bounds;
   NSPoint center = NSMakePoint(NSMidX(frame),NSMidY(frame));
+  if (count == 4) {
+    double x, y;
+    if (key || napi_get_value_double(env,args[2],&x) != napi_ok ||
+        napi_get_value_double(env,args[3],&y) != napi_ok || !isfinite(x) || !isfinite(y)) return result;
+    center = NSMakePoint(x,NSMaxY(frame)-y);
+    if (!NSPointInRect(center, frame)) return result;
+  }
   NSView *hit = [movie.contentView hitTest:center];
   if (!hit || hit.window != movie ||
       ![NSStringFromClass(hit.class) isEqualToString:@"RenderWidgetHostViewCocoa"]) return result;
@@ -599,7 +614,7 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
     if ((!win.isVisible && !(win.styleMask & NSWindowStyleMaskNonactivatingPanel)) ||
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
-        @"occluded": @(!(win.occlusionState & NSWindowOcclusionStateVisible)),
+        @"occluded": @((BOOL)!(win.occlusionState & NSWindowOcclusionStateVisible)),
         @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)), @"active": @(NSApp.isActive),
         @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
         @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",

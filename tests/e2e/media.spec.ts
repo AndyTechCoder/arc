@@ -1351,24 +1351,30 @@ if (process.platform === 'darwin') {
     const uncover = coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
     try {
       await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(false)
-      await expect
-        .poll(async () => (await frames()).filter((w) => w.id === id))
-        .toMatchObject([{ visible: true, nonactivating: true, active: false, level: 3 }])
-      expect(await paused()).toBe(false)
-      expect(
-        await d.app.evaluate(
-          (_e, { id, path }) => {
+      const input = (key: boolean) =>
+        d.app.evaluate(
+          (_e, { id, path, key }) => {
             const local = process.getBuiltinModule('node:module')!.createRequire(path)
-            return local(path).playerInput(id, false)
+            return local(path).playerInput(id, key) as boolean
           },
-          { id, path },
-        ),
-      ).toBe(true)
+          { id, path, key },
+        )
+      const panel = async () => (await pair()).find((w) => w.kind === 'ArcVideoInputPanel')
+      await expect.poll(panel).toMatchObject({ nonactivating: true, active: false, key: false })
+      expect(await paused()).toBe(false)
+      expect(await input(false)).toBe(true)
       await expect.poll(paused).toBe(true)
-      expect((await pair()).find((w) => w.id === id)).toMatchObject({
-        nonactivating: true,
-        active: false,
-      })
+      console.log('Control state', JSON.stringify(await frames()))
+      await expect.poll(panel).toMatchObject({ nonactivating: true, active: false, key: true })
+      expect(await input(true)).toBe(true)
+      await expect.poll(paused).toBe(false)
+      expect(await input(true)).toBe(true)
+      await expect.poll(paused).toBe(true)
+      expect((await panel())?.active).toBe(false)
+      expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
+    } catch (e) {
+      console.log('Control state', id, JSON.stringify(await frames()))
+      throw e
     } finally {
       await uncover()
       await owner.dispose()
@@ -1380,6 +1386,73 @@ if (process.platform === 'darwin') {
     await exitVia(controls, 'Minimize')
     await expect.poll(() => inPicture(d)).toBe(false)
   })
+
+  for (const action of ['Minimize', 'Close']) {
+    test(
+      'the AppKit video controls leave another app in front after a click then ' + action,
+      async ({ desktop: d }) => {
+        const path = buildFixture(d)
+        const frames = frameReader(d, path)
+        await film(d)
+        await start(d)
+        await expect.poll(() => inPicture(d)).toBe(true)
+        const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+        await expect.poll(() => !!player()).toBe(true)
+        const controls = player()!
+        await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+        const holder = await d.app.browserWindow(controls)
+        const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+        await holder.dispose()
+        const press = (...point: number[]) =>
+          d.app.evaluate(
+            (_e, { id, path, point }) => {
+              const local = process.getBuiltinModule('node:module')!.createRequire(path)
+              return local(path).playerInput(id, false, ...point) as boolean
+            },
+            { id, path, point },
+          )
+        const owner = await d.app.browserWindow(d.page)
+        const bounds = await owner.evaluate((w) => w.getBounds())
+        const uncover = coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+        try {
+          await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(false)
+          await expect
+            .poll(async () =>
+              (await frames()).some((w) => w.visible && w.nonactivating && !w.active && w.level === 3),
+            )
+            .toBe(true)
+          expect(await press()).toBe(true)
+          await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+          expect(await press()).toBe(true)
+          await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+          const [x, y] = await controls.getByLabel(action).evaluate((b) => {
+            const r = b.getBoundingClientRect()
+            return [r.x + r.width / 2, r.y + r.height / 2]
+          })
+          expect(await press(x, y)).toBe(true)
+          await expect.poll(() => controls.isClosed()).toBe(true)
+          await expect.poll(() => inPicture(d)).toBe(false)
+          await expect
+            .poll(() =>
+              background(d).evaluate((v: Electron.WebviewTag) =>
+                v.executeJavaScript('window.movie.paused'),
+              ),
+            )
+            .toBe(action === 'Close')
+          expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
+          expect((await frames()).find((w) => w.kind === 'ElectronNSWindow' && w.visible)).toMatchObject(
+            { active: false },
+          )
+        } catch (e) {
+          console.log('Control state', id, JSON.stringify(await frames()))
+          throw e
+        } finally {
+          await uncover()
+          await owner.dispose()
+        }
+      },
+    )
+  }
 
   test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
     desktop: d,

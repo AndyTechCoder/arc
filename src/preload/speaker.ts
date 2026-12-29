@@ -51,12 +51,15 @@ function report(id: number, event: SpokenEvent) {
 }
 
 ipcRenderer.on('arc:speech:read', (_, id: number, line: SpeechLine) => {
-  const voice = localVoice(system.getVoices(), line)
+  const voice = localVoice(system.getVoices(), line, navigator.language)
   if (!voice) return report(id, { type: 'error', errorMessage: 'No local system voice is available.' })
   const text = plainText(line.text)
+  // Chromium's Mac extension API uses the UTF-8 size of the parsed
+  // utterance at the end. Word ranges come directly from AppKit.
+  const end = process.platform === 'darwin' ? new TextEncoder().encode(text).length : text.length
   if (!text.trim()) {
     report(id, { type: 'start', charIndex: 0 })
-    return report(id, { type: 'end', charIndex: text.length })
+    return report(id, { type: 'end', charIndex: end })
   }
   const speech = new SpeechSynthesisUtterance(text)
   current = speech
@@ -70,7 +73,7 @@ ipcRenderer.on('arc:speech:read', (_, id: number, line: SpeechLine) => {
   function emit(type: SpokenEvent['type'], e: SpeechSynthesisEvent) {
     if (current !== speech) return
     if (type === 'end') current = undefined
-    const event: SpokenEvent = { type, charIndex: type === 'end' ? text.length : e.charIndex }
+    const event: SpokenEvent = { type, charIndex: type === 'end' ? end : e.charIndex }
     if (e.charLength > 0) event.length = e.charLength
     report(id, event)
   }

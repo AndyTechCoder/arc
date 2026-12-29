@@ -41,6 +41,21 @@ test('only installed local voices can be selected, even for an explicit name or 
   assert.equal(localVoice([remote], { text: 'hello', lang: 'en' }), undefined)
 })
 
+test('dialect beats a generic voice, which beats a different region, and the app locale breaks ties', () => {
+  const voice = (lang: string, name = lang) => ({ name, lang, default: false, localService: true })
+  const local = [voice('it-CH'), voice('it'), voice('it-IT'), voice('en-GB')]
+  const line = (lang: string) => ({ text: 'Una lettera', lang })
+  assert.equal(localVoice(local, line('it-IT'), 'it-CH'), local[2])
+  assert.equal(localVoice(local.slice(0, 2), line('it-IT'), 'it-CH'), local[1])
+  assert.equal(localVoice(local, line('it'), 'it-IT'), local[2])
+  assert.equal(localVoice(local, line('da'), 'en-GB'), local[3])
+  assert.equal(localVoice(local, line('it-Latn-IT'), 'it-CH'), local[2])
+  assert.equal(localVoice(local, line('it'), 'en-US'), local[0])
+  const same = [voice('en-GB', 'Sam'), voice('en-US', 'Sam'), voice('en-US', 'Will')]
+  assert.equal(localVoice(same, { ...line('en-US'), voiceName: 'Sam' }, 'en-GB'), same[1])
+  assert.equal(localVoice(same, { ...line('en-GB'), voiceName: 'Will' }, 'en-US'), same[2])
+})
+
 function setup() {
   const controls: string[] = []
   const results: [string, string | undefined, boolean][] = []

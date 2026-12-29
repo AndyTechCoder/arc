@@ -78,7 +78,7 @@ static BOOL viewKind(NSView *view, NSString *kind, NSRect bounds) {
 static void joinVideo(void) {
   NSWindow *window = video, *panel = controls;
   NSView *movie = window.contentView, *source = panel.contentView;
-  if (host || !NSApp.isActive || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
+  if (host || !window.isVisible || !panel.isVisible || panel.parentWindow != window ||
       ![NSStringFromClass(panel.class) isEqualToString:@"ElectronNSPanel"] ||
       !(panel.styleMask & NSWindowStyleMaskNonactivatingPanel) || !movie.superview || !source.superview ||
       !NSEqualRects(window.frame, panel.frame) || !NSEqualRects(movie.bounds,source.bounds) ||
@@ -117,7 +117,7 @@ static void joinVideo(void) {
     mount.previousRole = [(id<NSAccessibility>)window accessibilitySubrole];
     [(id)window setAccessibilitySubrole:@"AXSystemDialog"];
   }
-  if (hadFocus) [window makeKeyAndOrderFront:nil];
+  if (hadFocus && NSApp.isActive) [window makeKeyAndOrderFront:nil];
 }
 
 static void unjoinVideo(NSWindow *window, NSWindow *panel) {
@@ -143,34 +143,85 @@ static void unjoinVideo(NSWindow *window, NSWindow *panel) {
   }
 }
 
-// A Chromium NSWindow can activate the application on click. As the user
-// switches to another app, give mouse input back to the nonactivating
-// panel so a click on the video cannot raise all our browser windows.
-static void withdrawControls(void) {
-  NSWindow *window = video, *panel = controls;
-  if (!host || !window.isVisible || !panel) return;
-  unjoinVideo(window,panel);
-  if (window != video || panel != controls || !window.isVisible) return;
-  [panel setFrame:window.frame display:NO];
+// Outside the app, put only the two control views in a real nonactivating
+// panel. A normal NSWindow reporting the style bit in its getter still
+// lets the window server activate the browser on the first click.
+@interface ArcVideoInputPanel : NSPanel
+@end
+@implementation ArcVideoInputPanel
+- (BOOL)canBecomeMainWindow { return NO; }
+- (BOOL)canBecomeKeyWindow { return YES; }
+@end
+static ArcVideoInputPanel *external;
+
+static void placeControls(ArcVideoHost *mount, NSView *destination) {
+  for (NSView *view in @[mount.surface, mount.input]) {
+    [destination addSubview:view];
+    view.frame = destination.bounds;
+    view.autoresizingMask = NSViewWidthSizable|NSViewHeightSizable;
+  }
+}
+
+static void reclaimControls(void) {
+  NSPanel *panel = external;
+  if (!panel) return;
+  external = nil;
+  if (host) placeControls(host,host);
+  if (panel.parentWindow) [panel.parentWindow removeChildWindow:panel];
+  [panel orderOut:nil];
+  [panel close];
+}
+
+static void yieldControls(void) {
+  NSWindow *window = video;
+  if (external || !host || !window.isVisible || window.contentView != host) return;
+  ArcVideoInputPanel *panel = [[ArcVideoInputPanel alloc]
+      initWithContentRect:window.frame
+      styleMask:NSWindowStyleMaskBorderless|NSWindowStyleMaskNonactivatingPanel
+      backing:NSBackingStoreBuffered defer:NO];
+  if (!panel) return;
+  panel.releasedWhenClosed = NO;
+  panel.hidesOnDeactivate = NO;
+  panel.excludedFromWindowsMenu = YES;
+  panel.becomesKeyOnlyIfNeeded = NO;
+  panel.acceptsMouseMovedEvents = YES;
+  panel.animationBehavior = NSWindowAnimationBehaviorNone;
+  panel.collectionBehavior = window.collectionBehavior;
+  panel.level = window.level;
+  panel.opaque = NO;
+  panel.backgroundColor = NSColor.clearColor;
+  panel.movable = NO;
+  panel.hasShadow = NO;
+  panel.contentView.wantsLayer = YES;
+  panel.contentView.layer.cornerRadius = 6;
+  panel.contentView.layer.cornerCurve = kCACornerCurveContinuous;
+  panel.contentView.layer.masksToBounds = YES;
+  external = panel;
+  placeControls(host,panel.contentView);
   [window addChildWindow:panel ordered:NSWindowAbove];
   [panel orderFront:nil];
 }
+
 static void watchActivation(void) {
   if (activateObserver || resignObserver) return;
   NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
   resignObserver = [center addObserverForName:NSApplicationWillResignActiveNotification
       object:NSApp queue:nil usingBlock:^(NSNotification *notification) {
-        withdrawControls();
+        yieldControls();
       }];
   activateObserver = [center addObserverForName:NSApplicationDidBecomeActiveNotification
       object:NSApp queue:nil usingBlock:^(NSNotification *notification) {
-        joinVideo();
+        reclaimControls();
       }];
 }
 
 static BOOL attachedControls(void) {
   if (!video.isVisible || !controls) return NO;
-  if (host) return video.contentView == host && host.input.window == video && host.surface.window == video;
+  if (host) {
+    NSWindow *expected = external ?: video;
+    return video.contentView == host && expected.isVisible && host.input.window == expected &&
+           host.surface.window == expected;
+  }
   return controls.isVisible && controls.parentWindow == video;
 }
 
@@ -178,7 +229,7 @@ uint32_t arcVideoTarget(NSWindow *window) {
   // AppKit can assign the scroll and magnify portions of one gesture
   // to different members of this pair. Only accept the attached pair.
   if (!window || !attachedControls() ||
-      (window != controls && window != video) || video.windowNumber <= 0) return 0;
+      (window != controls && window != video && window != external) || video.windowNumber <= 0) return 0;
   return (uint32_t)video.windowNumber;
 }
 
@@ -189,6 +240,7 @@ static void detach(void) {
   resignObserver = nil;
   if (closeObserver) [NSNotificationCenter.defaultCenter removeObserver:closeObserver];
   closeObserver = nil;
+  reclaimControls();
   NSWindow *child = controls, *parent = video;
   video = nil;
   controls = nil;
@@ -334,8 +386,11 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       }];
   } else if (op == 7) {
     if (argc != 2 || !number || parent != video || !controls) return empty;
-    watchActivation();
     joinVideo();
+    if (host) {
+      watchActivation();
+      if (!NSApp.isActive) yieldControls();
+    }
   } else if (op == 5 || op == 6) {
     // Change the video and the transparent controls as a pair, only
     // while the originally attached Chromium window is still present.
@@ -343,6 +398,7 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
     NSWindowLevel level = op == 5 ? NSFloatingWindowLevel : NSNormalWindowLevel;
     parent.level = level;
     controls.level = level;
+    external.level = level;
   } else if (op == 2 || op == 4) {
     if (argc != 6 || !number) return empty;
     // The video exists before the transparent controls finish loading.
@@ -368,6 +424,8 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
       [parent setFrame:frame display:NO];
       if (child && (host || child.parentWindow == parent) && !NSEqualRects(child.frame,parent.frame))
         [child setFrame:parent.frame display:NO];
+      if (external && !NSEqualRects(external.frame,parent.frame))
+        [external setFrame:parent.frame display:NO];
       [parent displayIfNeeded];
       [child displayIfNeeded];
       [CATransaction commit];
@@ -375,6 +433,8 @@ static napi_value pictureWindow(napi_env env, napi_callback_info info) {
   }
   if (parent == video && controls && !NSEqualRects(parent.frame,controls.frame))
     [controls setFrame:parent.frame display:YES];
+  if (parent == video && external && !NSEqualRects(parent.frame,external.frame))
+    [external setFrame:parent.frame display:YES];
   NSRect frame = parent.frame;
   double values[] = {parent.windowNumber,frame.origin.x,top-NSMaxY(frame),frame.size.width,frame.size.height};
   napi_value result;

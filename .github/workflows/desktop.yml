@@ -406,7 +406,7 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check active and background video input and extension speech on Sequoia
+      - name: Check video keys and dismissal over another app and accented readings
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
