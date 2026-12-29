@@ -1,3 +1,4 @@
+import { hasExtensionPermission } from './extensionPermissions'
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { Menu, MenuItem, nativeImage, type Extension, type Session, type WebContents } from 'electron'
 import type { LibraryDB } from './storage'
@@ -11,13 +12,13 @@ import { fromGuest } from './windows'
 
 type Registration = { path: string; items: ExtensionMenuItems; save: () => void }
 const snapshots = new WeakMap<Session, MenuStorage>()
-export function forgetExtensionMenus(ses: Session, id: string) {
-  snapshots.get(ses)?.forget(id)
-}
 const sessions = new WeakMap<Session, Map<string, Registration>>()
 
-function permitted(ext: Extension) {
-  return Array.isArray(ext.manifest.permissions) && ext.manifest.permissions.includes('contextMenus')
+export function forgetExtensionMenus(ses: Session, id: string) {
+  // Retire the object captured by every native menu, even if a fresh
+  // permission and command with the same IDs arrive before the click.
+  sessions.get(ses)?.delete(id)
+  snapshots.get(ses)?.forget(id)
 }
 
 export function bindExtensionMenus(ses: Session, library: LibraryDB, profile: string) {
@@ -34,14 +35,15 @@ export function bindExtensionMenus(ses: Session, library: LibraryDB, profile: st
     return entry
   }
   whenExtensionLoads(ses, (ext) => {
-    if (permitted(ext)) register(ext)
+    if (hasExtensionPermission(ses, ext, 'contextMenus')) register(ext)
   })
   whenExtensionUnloads(ses, (ext) => {
     storage.flush()
     menus.delete(ext.id)
   })
   addExtensionMethod(ses, 'contextMenus.change', (ext, op, id, options) => {
-    if (!permitted(ext)) throw Error('This extension needs the contextMenus permission.')
+    if (!hasExtensionPermission(ses, ext, 'contextMenus'))
+      throw Error('This extension needs the contextMenus permission.')
     const entry = register(ext)
     entry.items.change(op, id, options)
     entry.save()
@@ -77,7 +79,7 @@ export function extensionPageMenus(
   for (const [id, entry] of menus) {
     if (action && action !== id) continue
     const ext = ses.extensions.getExtension(id)
-    if (!ext || !permitted(ext) || entry.path !== ext.path) continue
+    if (!ext || !hasExtensionPermission(ses, ext, 'contextMenus') || entry.path !== ext.path) continue
     const tree = entry.items.tree(site)
     if (!tree.length) continue
     const build = ({ item, children }: MenuBranch, icon?: Electron.NativeImage): MenuItem => {
@@ -94,6 +96,7 @@ export function extensionPageMenus(
         click: () => {
           if (
             menus.get(id) !== entry ||
+            !hasExtensionPermission(ses, ext, 'contextMenus') ||
             guest.isDestroyed() ||
             guest.getURL() !== url ||
             fromGuest(guest) !== ctx ||

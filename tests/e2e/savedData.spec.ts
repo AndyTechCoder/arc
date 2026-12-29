@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Page } from 'playwright'
-import { pick } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
 const phrase = 'A throwaway passphrase just for this test'
@@ -432,4 +432,58 @@ test('changing a Profile filling preference removes just that field action on an
     ({ BaseWindow }) => BaseWindow.getAllWindows().filter((w) => w.isVisible()).length,
   )
   expect(visible).toBe(1)
+})
+
+test('a locked import discards its selection, passphrase and preview before offering a fresh choice', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profile = await preferences(d)
+  const manager = await open(d, profile)
+  const path = join(d.profile, 'sample-accounts.csv')
+  const rows =
+    'name,url,username,password\r\nDemo,https://example.org/,' + username + ',' + sample + '\r\n'
+  await writeFile(path, rows)
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, path)
+  const button = (name: string) => manager.getByRole('button', { name, exact: true })
+  const prompt = manager.getByRole('dialog', { name: 'Import passwords' })
+  const recovery = async () => {
+    await expect(prompt.getByRole('alert')).toContainText('Choose the CSV again')
+    await expect(manager.locator('input[type="password"]')).toHaveCount(0)
+    await expect(manager.locator('.entry')).toHaveCount(0)
+    for (const text of [phrase, username, sample, 'sample-accounts.csv'])
+      await expect(manager.locator('body')).not.toContainText(text)
+  }
+  await button('Import CSV…').click()
+  await button('Choose CSV…').click()
+  await manager.getByLabel('New passphrase').fill(phrase)
+  await focusNativeWindow(d, profile)
+  await recovery()
+  await focusNativeWindow(d, manager)
+  await d.waitForWindowFocus(manager)
+  await button('Choose CSV…').click()
+  await expect(manager.getByLabel('New passphrase')).toHaveValue('')
+  await manager.getByLabel('New passphrase').fill(phrase)
+  await manager.getByLabel('Confirm passphrase').fill(phrase)
+  await button('Continue').click()
+  const review = manager.getByRole('dialog', { name: 'Review passwords' })
+  await expect(review).toContainText('1 login ready to import')
+  await d.app.evaluate(({ powerMonitor }) => powerMonitor.emit('lock-screen'))
+  await recovery()
+  await manager.screenshot({
+    path: info.outputPath('switch-import-reselect.png'),
+    animations: 'disabled',
+  })
+  await writeFile(path, rows + 'Office,https://example.com/,studio,temporary\r\n')
+  await button('Choose CSV…').click()
+  const field = manager.getByLabel('Passphrase', { exact: true })
+  await expect(field).toHaveValue('')
+  await field.fill(phrase)
+  await button('Unlock').click()
+  await expect(review).toContainText('2 logins ready to import')
+  await button('Cancel').click()
+  await expect(manager.locator('.entry')).toHaveCount(0)
+  await expect(button('Lock saved data')).toBeVisible()
 })

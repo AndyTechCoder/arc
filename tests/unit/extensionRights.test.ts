@@ -137,3 +137,9 @@ test('sidePanel is requestable once in MV3 and never treated as optional if requ
   )
   assert.deepEqual(optionalRights({ manifest_version: 2, optional_permissions }), [])
 })
+
+test('optional menus never change a required menu grant or grant active tab access', () => {
+  const optional_permissions = ['contextMenus', 'contextMenus', 'activeTab']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['contextMenus'])
+  assert.deepEqual(optionalRights({ permissions: ['contextMenus'], optional_permissions }), [])
+})

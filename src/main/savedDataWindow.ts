@@ -238,7 +238,12 @@ function openTrustedManager(
   web.ipc.handle('entries:request', async (event, command: ManagerRequest): Promise<ManagerView> => {
     const locked: ManagerView = { status: 'locked', items: [] }
     if (!valid(event)) return locked
-    if (!win.isFocused() && command?.op !== 'state' && command?.op !== 'lock') return locked
+    if (!win.isFocused() && command?.op !== 'state' && command?.op !== 'lock') {
+      // A request can arrive before AppKit dispatches the blur event.
+      // Drop the file selection together with all pending entries.
+      lock()
+      return locked
+    }
     if (!win.isFocused()) vault.lock()
     reset()
     if (!fill && (command?.op === 'choosePasswords' || command?.op === 'chooseAddresses')) {
@@ -340,7 +345,7 @@ function openTrustedManager(
     }
     const result = await vault.request(command)
     if (!valid(event) || (!win.isFocused() && result.status === 'unlocked')) {
-      vault.lock()
+      lock()
       return locked
     }
     if (

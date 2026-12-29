@@ -22,7 +22,7 @@ import { extensionWindows } from './extensionWindows'
 import { bindExtensionNavigation } from './extensionNavigation'
 import { bindTabAccess } from './extensionTabAccess'
 import { watchStore } from './extensionSchedule'
-import { bindExtensionMenus, extensionPageMenus } from './extensionPageMenus'
+import { bindExtensionMenus, extensionPageMenus, forgetExtensionMenus } from './extensionPageMenus'
 import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from './extensionTabs'
 import { session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
@@ -110,7 +110,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionNotifications(ses, library, profileId)
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindActionPopups(ses, profileId)
-  bindExtensionMenus(ses, library, profileId)
   bindExtensionBookmarks(ses, library, profileId)
   bindPageRules(ses, library, ctx.shared, profileId)
   bindExtensionReadingList(ses, library, profileId)
@@ -140,6 +139,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     extensionHistory(ses)?.permissionsChanged(id, delta)
     if (delta.includes('fontSettings')) extensionFonts(ses)?.permissionsChanged()
     if (delta.includes('contentSettings')) contentControls.get(ses)?.permissionsChanged(id)
+    if (delta.includes('contextMenus')) forgetExtensionMenus(ses, id)
     if (delta.includes('sidePanel')) {
       const ext = ses.extensions.getExtension(id)
       if (!ext || !hasOptional(ses, ext, 'sidePanel')) panelController(ses)?.forget(id)
@@ -147,8 +147,9 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     if (delta.includes('notifications')) extensionNotifications(ses)?.permissionsChanged(id)
     changed()
   })
-  // Restore managed optional grants before subscribing to downloads,
-  // visits or recently closed tabs on load, including after a restart.
+  // Restore managed optional grants before loading a worker's saved menu
+  // or subscribing to downloads, visits and recently closed tabs.
+  bindExtensionMenus(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
   bindExtensionFonts(ses, ctx, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)

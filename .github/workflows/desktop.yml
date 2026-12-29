@@ -390,7 +390,7 @@ jobs:
   # Manual checks can exercise either image while an installer is building.
   mac-checks:
     if: inputs.mac_checks || !inputs.reference_check
-    runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
+    runs-on: ${{ inputs.mac_checks && inputs.mac_runner == 'macos-latest' && 'macos-15' || inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 90
     env: *mac-desktop
     steps:
@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare toolbar geometry with side panels and video playback on Apple Silicon
+      - name: Test Apple Silicon video capture and local Switch choices with Settings and extension menus
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test toolbarTrial.spec.ts secureConnections.spec.ts settings.spec.ts graphics.spec.ts pullCreation.spec.ts pulls.spec.ts captureLibrary.spec.ts arcSwitch.spec.ts site.spec.ts extensionPanel.spec.ts extensionPermissions.spec.ts canvasSample.spec.ts easelArchive.spec.ts localFiles.spec.ts media.spec.ts libraryMedia.spec.ts playerMenu.spec.ts presentation.spec.ts journey.spec.ts -g 'Settings retains point geometry|Settings uses a fixed frame|Shortcuts shows the desktop accent|captureLibrary.spec.ts|Switch offers additional|Incognito captures|graphics.spec.ts|the graphics reminder|pullCreation.spec.ts|Copy PR number|saved GitHub cards|toolbar optical samples|the Command Bar opens a local IDN|a managed grant follows|extensionPanel.spec.ts|an extension options window|settings window yields|canvasSample.spec.ts|a video opens the chosen|Library video streams|Finder movie|Finder opens a video|window Picture in Picture|a call to a local recording|sharing an open local video|journey.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test toolbarTrial.spec.ts settings.spec.ts graphics.spec.ts captureLibrary.spec.ts arcSwitch.spec.ts savedData.spec.ts extensionMenus.spec.ts extensionPermissions.spec.ts canvasSample.spec.ts secureConnections.spec.ts -g 'Settings retains point geometry|Settings uses a fixed frame|a locked import|a separate address review|the switch receipt opens only|the Command Bar opens a local IDN|a managed grant follows|revoking optional commands|canvasSample.spec.ts|toolbar optical samples|graphics.spec.ts|the graphics reminder|captureLibrary.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

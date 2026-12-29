@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 import { focusNativeWindow, pick } from './nativeMenu'
+import { installNotebook } from './notebook'
 
 async function extension(d: Desktop, name: string, worker?: string) {
   const dir = join(d.profile, name)
@@ -276,4 +277,110 @@ test('a worker menu survives a quick restart with its hierarchy and checked stat
   await expect(
     again.evaluate(() => chrome.contextMenus.update('check', { checked: false })),
   ).rejects.toThrow(/Menu item does not exist/)
+})
+
+test('revoking optional commands clears the menu, previous click targets and page callbacks', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const page = await installNotebook(d, {
+    search: [],
+    optional: ['contextMenus'],
+    openPage: true,
+    worker: `
+      const clicks = []
+      const menus = chrome.contextMenus
+      menus.onClicked.addListener(info => clicks.push([info.menuItemId, info.linkUrl]))
+      chrome.runtime.onMessage.addListener((op, sender, send) => {
+        if (op === 'events') return send(clicks)
+        menus.create({ id: 'walk', title: 'Add to walk', contexts: ['link'] },
+          () => send(chrome.runtime.lastError?.message || 'created'))
+        return true
+      })
+    `,
+  })
+  await focusNativeWindow(d, d.page)
+  const grant = { permissions: ['contextMenus'] }
+  const ask = async () => {
+    const pending = page.evaluate((p) => chrome.permissions.request(p), grant)
+    const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(sheet).toContainText('commands that can receive the link or text you select')
+    await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await pending).toBe(true)
+  }
+  const register = () => page.evaluate(() => chrome.runtime.sendMessage('create'))
+  const events = () => page.evaluate(() => chrome.runtime.sendMessage('events'))
+  expect(await register()).toContain('contextMenus')
+  await ask()
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        chrome.contextMenus.create(
+          {
+            id: 'walk',
+            title: 'Add to walk',
+            contexts: ['link'],
+            onclick: () => {
+              document.body.dataset.earlier = 'yes'
+            },
+          },
+          () => (chrome.runtime.lastError ? reject(Error(chrome.runtime.lastError.message)) : resolve()),
+        )
+      }),
+  )
+  const choose = () => click(d, '#link', ['Add to walk'])
+  await choose()
+  const links = [['walk', d.url + 'next']]
+  await expect.poll(events).toEqual(links)
+  const body = page.locator('body')
+  await expect(body).toHaveAttribute('data-earlier', 'yes')
+  await body.evaluate((el) => el.removeAttribute('data-earlier'))
+
+  // Save the native menu item without closing its owning document.
+  // macOS can deliver the click after a different window revokes access.
+  type Held = typeof import('electron').Menu & { previous?: () => void; hasItem?: boolean }
+  const inspect = async () => {
+    await d.app.evaluate(({ Menu }) => {
+      const probe = Menu as Held
+      delete probe.hasItem
+      const original = Menu.prototype.popup
+      Menu.prototype.popup = function (options) {
+        Menu.prototype.popup = original
+        const command = this.items.find((row) => row.label === 'Add to walk')
+        probe.hasItem = !!command
+        if (command) probe.previous = () => Reflect.apply(command.click, command, [{}, options?.window])
+        options?.callback?.()
+      }
+    })
+    await d.guestClick('#link', [], undefined, 'right')
+    const visible = () => d.app.evaluate(({ Menu }) => (Menu as Held).hasItem)
+    await expect.poll(visible).toBeDefined()
+    return visible()
+  }
+  expect(await inspect()).toBe(true)
+  expect(await page.evaluate((p) => chrome.permissions.remove(p), grant)).toBe(true)
+  expect(await inspect()).toBe(false)
+  expect(await register()).toContain('contextMenus')
+  await ask()
+  expect(await inspect()).toBe(false)
+  expect(await register()).toBe('created')
+  await d.app.evaluate(({ Menu }) => (Menu as Held).previous!())
+  await choose()
+  await expect.poll(events).toEqual([...links, ...links])
+  await expect(body).not.toHaveAttribute('data-earlier')
+  // Revoking from Details must also retire a worker-created command.
+  const id = new URL(page.url()).hostname
+  const profileId = (await d.snapshot()).profiles[0].id
+  await d.page.evaluate(
+    ({ profileId, id }) =>
+      window.arc.request('extensions', {
+        op: 'revokeOptional',
+        id,
+        profileId,
+        permission: 'contextMenus',
+      }),
+    { id, profileId },
+  )
+  expect(await inspect()).toBe(false)
+  expect(await events()).toHaveLength(2)
 })

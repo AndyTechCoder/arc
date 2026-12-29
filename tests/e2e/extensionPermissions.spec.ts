@@ -5,7 +5,7 @@ import { publisherID } from '../../src/main/verifyExtension'
 import { test, expect, primary, type Desktop } from './browser'
 import { installNotebook } from './notebook'
 import { addStudioProfile } from './studio'
-import { focusNativeWindow } from './nativeMenu'
+import { focusNativeWindow, pick } from './nativeMenu'
 
 const background = `
   const log = []
@@ -216,6 +216,18 @@ test('a managed grant follows a Profile restart but never a changed version or a
   const id = publisherID(pub)
   const root = join(base, 'Web Store Extensions', id, '1.0.0_0')
   await mkdir(root, { recursive: true })
+  const combined = {
+    permissions: [
+      'tabs',
+      'bookmarks',
+      'readingList',
+      'history',
+      'notifications',
+      'fontSettings',
+      'contentSettings',
+      'contextMenus',
+    ],
+  }
   const version = async (version: string) =>
     writeFile(
       join(root, 'manifest.json'),
@@ -225,19 +237,16 @@ test('a managed grant follows a Profile restart but never a changed version or a
         name: 'Notebook',
         version,
         permissions: ['storage'],
-        optional_permissions: [
-          'tabs',
-          'bookmarks',
-          'readingList',
-          'history',
-          'notifications',
-          'fontSettings',
-          'contentSettings',
-        ],
+        background: { service_worker: 'worker.js' },
+        optional_permissions: combined.permissions,
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
     )
   await version('1.0.0')
+  await writeFile(
+    join(root, 'worker.js'),
+    `chrome.contextMenus.onClicked.addListener(info => chrome.storage.local.set({clicked: info.linkUrl}))`,
+  )
   await writeFile(join(root, 'options.html'), '<!doctype html><p>Notebook ready</p>')
   async function restart(expected: string) {
     await d.restart()
@@ -255,17 +264,6 @@ test('a managed grant follows a Profile restart but never a changed version or a
     return options
   }
   const page = await restart('1.0.0')
-  const combined = {
-    permissions: [
-      'tabs',
-      'bookmarks',
-      'readingList',
-      'history',
-      'notifications',
-      'fontSettings',
-      'contentSettings',
-    ],
-  }
   const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
   await expect(review(d).locator('.sheet-source')).toContainText('Chrome Web Store · 1.0.0')
@@ -316,10 +314,22 @@ test('a managed grant follows a Profile restart but never a changed version or a
         },
       )
     })
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        chrome.contextMenus.create({ id: 'keep', title: 'Save for walking', contexts: ['link'] }, () =>
+          chrome.runtime.lastError ? reject(Error(chrome.runtime.lastError.message)) : resolve(),
+        )
+      }),
+  )
   await page.evaluate(restrict)
   expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   await page.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 }))
   const restored = await restart('1.0.0')
+  await pick(d, () => d.guestClick('#link', [], undefined, 'right'), ['Save for walking'])
+  await expect
+    .poll(() => restored.evaluate(() => chrome.storage.local.get('clicked')))
+    .toEqual({ clicked: d.url + 'next' })
   expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   expect(await restored.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
     pixelSize: 24,
@@ -350,6 +360,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'notifications',
     'fontSettings',
     'contentSettings',
+    'contextMenus',
   ])
   expect((await status())?.historyAccess).toBeUndefined()
   expect(await saved('revokeBookmarks')).toEqual([
@@ -358,6 +369,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'notifications',
     'fontSettings',
     'contentSettings',
+    'contextMenus',
   ])
   expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 1 })
   expect((await status())?.bookmarksEdit).toBeUndefined()
@@ -373,6 +385,15 @@ test('a managed grant follows a Profile restart but never a changed version or a
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await second).toBe(true)
   expect((await status())?.bookmarksEdit).toBe(false)
+  const missing = await enabled.evaluate(
+    () =>
+      new Promise<string | undefined>((resolve) => {
+        chrome.contextMenus.update('keep', { title: 'Should be gone' }, () =>
+          resolve(chrome.runtime.lastError?.message),
+        )
+      }),
+  )
+  expect(missing).toContain('Menu item does not exist')
   expect(await status()).toMatchObject({
     fontSettingsAccess: true,
     fontSettingCount: 0,
