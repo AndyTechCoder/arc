@@ -3485,3 +3485,9 @@ A signed update adding 180 sites used to fail before the review appeared. [Updat
 ### 0.73.0 · Translation during a network handoff
 
 The [0.71 Mac browser run](https://github.com/AndyTechCoder/arc/actions/runs/52496803562/job/162408390651) reported `net::ERR_INTERNET_DISCONNECTED` when an article needed its first language pack. Replaying that error on the first request for a [test file](../tests/unit/translationFile.test.ts) reproduced the failure. The [downloader](../src/main/translationFile.ts) now uses the same two retries and overall deadline for that brief interruption as for a network change. The [selection test](../tests/e2e/translation.spec.ts) interrupts one vocabulary download and verifies the translation without a second click. An error from the translator ends the heading check immediately.
+
+### 0.73.0 · Presenting a local recording
+
+[Local video presentation](https://github.com/crabrowser/cra/issues/2591) showed a gap in the set of sources a call could request. The [picker](../src/main/display.ts) used the requesting page’s Chromium session for all tab choices. Every local file has its own isolated session, so even an open video was missing. A recording now appears only in its own Profile and library, with its display name and media type. Local text, HTML, images and PDFs stay out of the list. A local document cannot request a presentation.
+
+The [tests](../tests/e2e/presentation.spec.ts) measure changing colors in received frames, check for sound samples only after separate approval and inspect track metadata for the file name and address. They also check that another Profile cannot see the recording, a reload invalidates a choice or stops a live share, and **Share this tab instead** keeps the call’s video track alive. These checks cover sharing through the browser. They do not measure the playback controls in Google Meet.

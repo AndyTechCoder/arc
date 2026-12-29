@@ -824,10 +824,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   watchDocument(ctx, guest, launch.pageId)
   watchResponsiveness(guest)
   watchCertificateFailure(guest)
+  watchDisplay(ctx, guest, launch)
   if (!file) {
     watchSubmissions(guest)
     watchSecureConnection(guest, (index) => forgetNavigationEntry(guest, index))
-    watchDisplay(ctx, guest, launch.pageId)
     applyPageFilters(guest, ctx.shared, launch.profileId)
     const activeOwner = () =>
       ctx.state.activePageId === launch.pageId && ownsPage(ctx, launch) ? ctx : undefined

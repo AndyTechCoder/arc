@@ -362,7 +362,9 @@ To turn off automatic Picture in Picture, open **Settings → Advanced** or use 
 
 ## Screen sharing
 
-A secure, top-level site can request a presentation after a user action. The picker starts with no source selected. **Arc Tab** lists loaded tabs in the same Profile and session, including other browser windows. **Window** and **Entire Screen** ask the operating system for previews only when you choose that category. A window or screen can include private information from other Profiles or applications. Check the whole preview before you share. You may need to allow screen recording in your operating system.
+A secure, top-level site can request a presentation after a user action. The picker starts with no source selected. **Arc Tab** lists loaded web tabs in the same Profile and session, including other browser windows. **Window** and **Entire Screen** ask the operating system for previews only when you choose that category. A window or screen can include private information from other Profiles or applications. Check the whole preview before you share. You may need to allow screen recording in your operating system.
+
+You can also select an audio or video file you have already opened in this Profile. Look for **Local audio** or **Local video**. The browser shares the tab’s picture and, if you choose, its sound. Everything visible in the player can be seen by the site. The browser does not send the file, its address or its name with the stream. Reloading or closing that file stops the share. Other local documents are excluded from **Arc Tab**.
 
 When you press **Share**, the browser starts capture. The selected site's top document receives the video from the chosen surface. Audio is off by default and is available only when a site requests audio and you select **Also share tab audio**. The website can transmit or record what you share. You can keep browsing while you present. A shared tab continues to share when you navigate within it.
 

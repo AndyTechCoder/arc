@@ -1,3 +1,9 @@
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { movieFixture } from './movieFixture'
+import { wave } from './sound'
+import { addStudioProfile } from './studio'
 import { test, expect, type Desktop } from './browser'
 
 async function open(d: Desktop) {
@@ -125,6 +131,139 @@ test('the hover control switches the pixels on an existing call without replacin
   await expect(d.page.locator('.live-share')).toHaveCount(0)
 })
 
+async function openLocal(d: Desktop, name: string, bytes: Buffer | string) {
+  const path = join(d.profile, 'Downloads', name)
+  await writeFile(path, bytes)
+  await d.app.evaluate(({ dialog }, path) => {
+    const original = dialog.showOpenDialog
+    dialog.showOpenDialog = async () => {
+      dialog.showOpenDialog = original
+      return { canceled: false, filePaths: [path] }
+    }
+  }, path)
+  await d.open(pathToFileURL(path).href)
+  await expect(d.page.locator('.side-row.current')).toContainText(name)
+  await expect.poll(() => d.guest('location.protocol').catch(() => undefined)).toBe('arc-file:')
+  return d.page
+    .locator('.page-frame.active webview')
+    .evaluate((v: Electron.WebviewTag) => v.getWebContentsId())
+}
+
+test('sharing an open local video only exposes its frames and stops on a source reload', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const bytes = Buffer.from(await movieFixture(d.page, 150))
+  await openLocal(d, 'Private notes.txt', 'Local text stays private')
+  const video = await openLocal(d, 'Trail #1.webm', bytes)
+  await expect.poll(() => d.guest('document.querySelector("video")?.videoWidth')).toBe(160)
+  await d.guest('const v=document.querySelector("video");v.muted=v.loop=true;v.play().then(()=>true)')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const picker = await ask(d, true)
+  const allow = picker.getByRole('button', { name: 'Share', exact: true })
+  const clip = picker.getByRole('button', { name: /Trail #1.webm/ })
+  await expect(clip).toContainText('Local video')
+  await expect(picker).not.toContainText('Private notes')
+  await expect(picker).not.toContainText(d.profile)
+  await expect(picker).not.toContainText('arc-file://')
+  await expect(allow).toBeDisabled()
+  await expect(picker.getByLabel('Also share tab audio')).not.toBeChecked()
+  await clip.click()
+  await expect(allow).toBeEnabled()
+  await d.snap(info.outputPath('choose-local-video.png'))
+  await allow.click()
+  await expect
+    .poll(() => d.guest('window.failure||window.live?.getVideoTracks()[0].readyState'))
+    .toBe('live')
+  expect(await d.guest('live.getAudioTracks().length')).toBe(0)
+  expect(
+    await d.guest('JSON.stringify(live.getTracks().map(t=>[t.id,t.label,t.getSettings()]))'),
+  ).not.toMatch(/arc-file|Trail|Downloads|webm/)
+  await d.guest(
+    'window.film=document.createElement("video");film.srcObject=live;film.muted=true;film.play().then(()=>true)',
+  )
+  await expect.poll(() => d.guest('film.videoWidth')).toBeGreaterThan(240)
+  await d.guest(`window.colors = new Set()
+    window.sample = () => {
+      const c = document.createElement('canvas').getContext('2d')
+      c.drawImage(film, film.videoWidth/2, film.videoHeight/2, 1, 1, 0, 0, 1, 1)
+      const [r,g,b] = c.getImageData(0,0,1,1).data
+      if(Math.max(r,g,b) - Math.min(r,g,b) > 85)
+        colors.add([r,g,b].map(n => Math.round(n/32)).join(','))
+      return colors.size
+    };true`)
+  await expect.poll(() => d.guest('sample()'), { intervals: [100] }).toBeGreaterThan(1)
+  await expect(d.page.locator('.side-row[data-sharing]')).toContainText('Trail #1.webm')
+  await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)!.reload(), video)
+  await expect.poll(() => d.guest('live.getVideoTracks()[0].readyState')).toBe('ended')
+  await expect(d.page.locator('.side-row[data-sharing]')).toHaveCount(0)
+})
+
+test('switching a call to a local recording needs a fresh grant after the file reloads', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const video = await openLocal(d, 'Sunrise.webm', Buffer.from(await movieFixture(p, 95)))
+  await expect.poll(() => d.guest('document.querySelector("video")?.videoWidth')).toBe(160)
+  await openLocal(d, 'List.txt', 'This document is private')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const stale = await ask(d)
+  await stale.getByRole('button', { name: /Sunrise.webm/ }).click()
+  // The URL and the guest ID stay the same, but this is a new presentation surface.
+  await d.app.evaluate(
+    ({ webContents }, id) =>
+      new Promise<void>((resolve) => {
+        const source = webContents.fromId(id)!
+        source.once('did-navigate', () => resolve())
+        source.reload()
+      }),
+    video,
+  )
+  await stale.getByText('Share', { exact: true }).click()
+  await expect.poll(() => d.guest('window.failure')).toContain('NotAllowedError')
+  await expect(p.locator('.live-share')).toHaveCount(0)
+  // Chromium defers the first decode of a hidden media document until it is visible.
+  await p.locator('.side-row.tab').filter({ hasText: 'Sunrise.webm' }).click()
+  await expect.poll(() => d.guest('document.querySelector("video")?.videoWidth')).toBe(160)
+  await p.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).click()
+  await d.ready('Italian Gardens')
+  const picker = await ask(d, true)
+  await picker.getByRole('button', { name: /Hotel de Russie/ }).click()
+  await picker.getByText('Share', { exact: true }).click()
+  await expect
+    .poll(() => d.guest('window.failure||window.live?.getVideoTracks()[0]?.readyState'))
+    .toBe('live')
+  const caller = await p
+    .locator('.page-frame.active webview')
+    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
+  await d.guest('window.original=live.getVideoTracks()[0];true')
+  const row = (name: string) => p.locator('.side-row.tab').filter({ hasText: name })
+  const swap = (name: string) => row(name).getByRole('button', { name: 'Share this tab instead' })
+  await row('List.txt').hover()
+  await expect(swap('List.txt')).toHaveCount(0)
+  await row('Sunrise.webm').hover()
+  await swap('Sunrise.webm').click()
+  await expect(p.locator('.side-row[data-sharing]')).toContainText('Sunrise.webm')
+  expect(
+    await d.app.evaluate(
+      ({ webContents }, id) =>
+        webContents
+          .fromId(id)!
+          .executeJavaScript(
+            '[original===live.getVideoTracks()[0],original.readyState,live.getAudioTracks().length]',
+          ),
+      caller,
+    ),
+  ).toEqual([true, 'live', 0])
+  await p.getByRole('button', { name: 'Stop Sharing' }).click()
+  await expect(p.locator('.live-share')).toHaveCount(0)
+})
+
 test('tab audio is a separate choice and the selected page supplies non-silent samples', async ({
   desktop: d,
 }) => {
@@ -139,6 +278,14 @@ test('tab audio is a separate choice and the selected page supplies non-silent s
   await picker.getByLabel('Also share tab audio').check()
   await picker.getByRole('button', { name: /Night Train/ }).click()
   await picker.getByText('Share', { exact: true }).click()
+  await audibleShare(d)
+  await d.guest("location.assign('/elsewhere')")
+  await d.ready('Around Rome')
+  await expect(d.page.locator('.live-share')).toHaveCount(0)
+  await expect(d.page.locator('[data-sharing]')).toHaveCount(0)
+})
+
+async function audibleShare(d: Desktop) {
   await expect
     .poll(() => d.guest('window.failure||window.live?.getAudioTracks()[0]?.readyState'))
     .toBe('live')
@@ -158,10 +305,44 @@ test('tab audio is a separate choice and the selected page supplies non-silent s
     samples.releaseLock()
   })();true`)
   await expect.poll(() => d.guest('window.level')).toBeGreaterThan(0.001)
-  await d.guest("location.assign('/elsewhere')")
+}
+
+test('open audio stays in its own Profile and sharing its sound needs an explicit choice', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const p = d.page
+  await openLocal(d, 'Rehearsal.WAV', wave(60))
+  await expect.poll(() => d.guest('!!document.querySelector("audio,video")')).toBe(true)
+  await d.guest('document.querySelector("audio,video").play().then(()=>true)')
+  await expect
+    .poll(() => d.guest('document.querySelector("audio,video").currentTime'))
+    .toBeGreaterThan(0)
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await d.open(d.url + 'elsewhere')
   await d.ready('Around Rome')
+  const other = await ask(d, true)
+  await expect(other).not.toContainText('Rehearsal')
+  await p.keyboard.press('Escape')
+  await expect(other).toHaveCount(0)
+  await p.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const picker = await ask(d, true)
+  const audio = picker.getByLabel('Also share tab audio')
+  await expect(audio).not.toBeChecked()
+  const file = picker.getByRole('button', { name: /Rehearsal.WAV/ })
+  await expect(file).toContainText('Local audio')
+  await file.click()
+  await audio.check()
+  await picker.getByText('Share', { exact: true }).click()
+  await audibleShare(d)
+  expect(
+    await d.guest('JSON.stringify(live.getTracks().map(t=>[t.id,t.label,t.getSettings()]))'),
+  ).not.toMatch(/arc-file|Rehearsal|Downloads|WAV/)
+  await d.guest('live.getTracks().forEach(t=>t.stop());true')
   await expect(d.page.locator('.live-share')).toHaveCount(0)
-  await expect(d.page.locator('[data-sharing]')).toHaveCount(0)
 })
 
 test('the source list excludes a separate private session and an abandoned request cannot survive a navigation', async ({

@@ -2,6 +2,7 @@ import { sidebarPitch, sidebarGap, type SidebarSlice } from '../../shared/sideba
 import { useVisibleRows, nextSidebarStop } from './useVisibleRows'
 import { clickFolder } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
+import { localMedia } from '../../shared/localFile'
 import { selectRow } from '../../shared/sidebarSelection'
 import { savingPower } from '../../shared/battery'
 import { unreadBadge } from '../../shared/favoriteBadge'
@@ -768,6 +769,7 @@ function Row({
     status?.guestId &&
     !status.elsewhere &&
     activeShare?.canSwitch &&
+    (webURL(page.url) || localMedia(page.url)) &&
     activeShare.requestingPage &&
     s.awake[activeShare.requestingPage]?.profileId === status.profileId &&
     (!activeShare.excludeSelf || activeShare.requestingPage !== page.id) &&

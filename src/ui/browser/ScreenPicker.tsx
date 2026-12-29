@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindow, Cast, Monitor, PanelTop, ScreenShare } from 'lucide-react'
+import { AppWindow, Cast, FileAudio, FileVideo, Monitor, PanelTop, ScreenShare } from 'lucide-react'
 import type { ScreenQuestion, ShareSource, SurfaceKind } from '../../shared/display'
 import { webURL } from '../../shared/urls'
 import { Modal } from '../common/Controls'
@@ -28,6 +28,10 @@ function keepFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 function TabIcon({ item }: { item: ShareSource }) {
   const page = useUI((s) => (item.pageId ? pageById(s, item.pageId) : undefined))
+  if (item.media) {
+    const Icon = item.media === 'video' ? FileVideo : FileAudio
+    return <Icon size={16} aria-hidden />
+  }
   return <Favicon url={page?.url ?? 'https://' + item.host} favicon={page?.favicon} />
 }
 export function ScreenPicker({ question: q }: { question: ScreenQuestion }) {
@@ -97,9 +101,9 @@ export function ScreenPicker({ question: q }: { question: ScreenQuestion }) {
                 )}
                 <bdi className="truncate">{item.name}</bdi>
                 {item.current && <em>This tab</em>}
-                {item.host && (
+                {(item.host || item.media) && (
                   <small className="truncate" dir="ltr">
-                    {item.host}
+                    {item.media ? 'Local ' + item.media : item.host}
                   </small>
                 )}
               </button>

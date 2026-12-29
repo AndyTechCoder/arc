@@ -75,6 +75,16 @@ export const documentFormats = new Map(
   }),
 )
 
+export function localMedia(url: string) {
+  const file = localFile(url)
+  if (!file) return
+  const dot = file.title.lastIndexOf('.')
+  if (dot < 1) return
+  const kind = documentFormats.get(file.title.slice(dot + 1).toLowerCase())?.split('/')[0]
+  if (kind !== 'audio' && kind !== 'video') return
+  return { ...file, kind } as const
+}
+
 // An imported sidebar never authorizes a path. Keep only a display name
 // for a supported document and let the user choose the actual file later.
 export function importedFilename(value: string) {

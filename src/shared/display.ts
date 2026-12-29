@@ -7,6 +7,7 @@ export interface ShareSource {
   id: string
   name: string
   host?: string
+  media?: 'video' | 'audio'
   image?: string
   current?: boolean
   pageId?: string
