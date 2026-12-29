@@ -86,6 +86,11 @@ function declarations(el: Element, style: CSSStyleDeclaration, canvas?: string, 
     add('background-image', image)
   }
   add('color', paint('color'))
+  if (!pseudo) {
+    if (editable(el) && style.caretColor !== 'auto') add('caret-color', paint('caretColor'))
+    if (style.accentColor !== 'auto' && (el.localName === 'input' || el.localName === 'progress'))
+      add('accent-color', paint('accentColor'))
+  }
   if (style.webkitTextFillColor !== style.color)
     add('-webkit-text-fill-color', paint('webkitTextFillColor'))
   if (style.webkitTextStrokeWidth !== '0px')
@@ -128,18 +133,40 @@ function figurePaint(el: Element, style: CSSStyleDeclaration) {
   return rules.join(';')
 }
 
+function field(el: Element) {
+  return el.localName === 'input' || el.localName === 'textarea'
+}
+
+function editable(el: Element) {
+  return field(el) || ('isContentEditable' in el && el.isContentEditable)
+}
+
+const generated = ['::before', '::after']
+export const paintSelectors = ['', ...generated, '::placeholder', '::selection']
+
 export function naturalPaint(el: Element, canvas?: string) {
   const base = getComputedStyle(el)
   if (base.display === 'none') return ''
   if (el.namespaceURI === 'http://www.w3.org/2000/svg') return figurePaint(el, base)
   const parts = [declarations(el, base, canvas)]
-  for (const pseudo of ['::before', '::after']) {
+  for (const pseudo of generated) {
     const style = getComputedStyle(el, pseudo)
     parts.push(
       style.content === 'none' || style.content === 'normal'
         ? ''
         : declarations(el, style, undefined, pseudo),
     )
+  }
+  if (editable(el)) {
+    const hint = field(el) && el.hasAttribute('placeholder')
+    parts.push(
+      hint ? declarations(el, getComputedStyle(el, '::placeholder'), undefined, '::placeholder') : '',
+    )
+    // A transparent computed background is also how Chromium represents
+    // its system highlight. Preserve that selection, including its text.
+    const selected = getComputedStyle(el, '::selection')
+    if (selected.backgroundColor !== transparent)
+      parts.push(declarations(el, selected, undefined, '::selection'))
   }
   return parts.some(Boolean) ? parts.join('\n') : ''
 }

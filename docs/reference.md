@@ -3682,3 +3682,9 @@ The [settings test](../tests/e2e/extensionPermissions.spec.ts) edits a draft in 
 On a white article, Boost’s Invert Lightness turned the page black while an inline graph stayed black. The [Chromium test](../tests/e2e/boostTint.spec.ts) samples the painted line, solid shape, cutout, gradient and separate image before applying a Boost, after repeated repaints, and after Reset. It also checks a text label, a reused symbol, a wide-gamut stroke and a color changed by the site.
 
 [Arc’s page tint](#boosts-and-zap) leaves photos unchanged. This implementation treats an inline shape’s solid fill and stroke as page colors. It skips paint servers, masks, symbols in definition trees and SVGs loaded as images. Separate images with dark artwork can still have low contrast on a dark page. The diagram test checks this implementation. Exact SVG behavior in Arc remains unverified.
+
+### 0.77.0 · Typing with a Boost
+
+On a white form with an explicit dark cursor, the text and background exchanged colors when Invert Lightness was on. The cursor stayed at RGB (18, 18, 18). The painter now handles caret, placeholder, checkbox and custom selection colors. It preserves placeholder opacity, transparent carets and the operating system’s default selection. The [form test](../tests/e2e/boostTint.spec.ts) changes focus between a textarea and an editable paragraph and checks the selected text through a repaint.
+
+A [report about editing cards in a small window](https://github.com/crabrowser/cra/issues/3060) suggested checking the actual cursor on a large page. The Little Arc test opens the same boosted site with ⌥⌘N. It puts a field after 2,200 elements and samples a strip with no text or borders. It checks where the vertical line appears before typing, after inserting two spaces and after pressing Left. The tolerance is two CSS pixels from the measured text advance. This uses a local page without a Trello account.

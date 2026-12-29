@@ -1,6 +1,6 @@
 import type { Tint } from '../shared/boost'
 import { darkCanvas } from './canvasAppearance'
-import { naturalPaint, tintRules } from './tintColors'
+import { naturalPaint, paintSelectors, tintRules } from './tintColors'
 
 // Group elements by their natural paint. Moving the two handles only
 // recompiles the palette. The page keeps its classes and inline styles.
@@ -169,7 +169,7 @@ export function tintDocument(
     for (const [declarations, id] of groups) {
       const selector = '[' + key + '="' + id + '"]'
       const parts = declarations.split('\n')
-      for (const [i, pseudo] of ['', '::before', '::after'].entries()) {
+      for (const [i, pseudo] of paintSelectors.entries()) {
         if (parts[i]) css.push(selector + pseudo + '{' + parts[i] + '}')
       }
     }
