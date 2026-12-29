@@ -3726,3 +3726,7 @@ A 255-character text download completed once, but the second Profile’s copy wa
 The [Site Search recordings](#0360--site-search-history) show Arc selecting just the suggested ending. A switched Profile could remember “Café shelves” and still fail to complete “café” when one spelling used a separate combining accent. The [reader](../src/shared/siteHistory.ts) now uses the same canonical comparison as ordinary history. It groups equivalent spellings and finds the start of the selected ending in the saved text. The field keeps exactly what the user typed, including case. “Cafe” and “café” remain distinct.
 
 [Switch tests](../tests/e2e/arcSwitch.spec.ts) import a keyword visit and an ordinary link on the same host, then restart the browser. The [keyboard test](../tests/e2e/searchProvider.spec.ts) covers the reverse encoding, Backspace, returning to the typed choice and submitting it. These cases extend the observed behavior to Unicode. The recordings do not establish how Arc handles these exact sequences.
+
+### 0.77.0 · Long Site Search shortcuts
+
+Arc’s [Web Data reader](../src/main/arcSwitch/chromium.ts) accepts up to 80 characters for a shortcut and its name. The [URL reader](../src/shared/urls.ts) supports 4,096. Both editors previously let the input field cut pasted values to 32, 42 and 2,000 respectively. A [browser test](../tests/e2e/searchProvider.spec.ts) reproduced a lost `%s` marker. Both editors now validate on Save and keep the entered text available to correct. A rejected edit leaves the previous search intact.

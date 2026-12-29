@@ -70,7 +70,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
               className="field"
               autoFocus
               required
-              maxLength={42}
+              autoComplete="off"
+              spellCheck={false}
               value={draft.name}
               onChange={(e) => update({ name: e.target.value })}
             />
@@ -80,7 +81,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
             <input
               className="field"
               required
-              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
               value={draft.keyword}
               onChange={(e) => update({ keyword: e.target.value })}
             />
@@ -90,7 +92,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
             <input
               className="field"
               required
-              maxLength={2000}
+              autoComplete="off"
+              spellCheck={false}
               placeholder="https://example.com/search?q=%s"
               value={draft.template}
               onChange={(e) => update({ template: e.target.value })}

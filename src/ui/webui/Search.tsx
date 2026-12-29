@@ -188,11 +188,11 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
       <h3>{isNew ? 'Add site search' : 'Edit site search'}</h3>
       {(
         [
-          ['name', 'Name', 42],
-          ['keyword', 'Shortcut', 32],
-          ['template', 'URL with %s in place of query', 2000],
+          ['name', 'Name'],
+          ['keyword', 'Shortcut'],
+          ['template', 'URL with %s in place of query'],
         ] as const
-      ).map(([key, label, maxLength]) => (
+      ).map(([key, label]) => (
         <label key={key}>
           {label}
           <input
@@ -200,7 +200,6 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
             required
             spellCheck={false}
             autoComplete="off"
-            maxLength={maxLength}
             value={draft[key]}
             onChange={(e) => {
               edit({ ...draft, [key]: e.target.value })

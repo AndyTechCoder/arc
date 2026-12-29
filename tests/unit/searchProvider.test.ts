@@ -263,3 +263,25 @@ test('an extension controls only its regular Profile and keeps the previous prov
   assert.equal(profile.extensionSearch, undefined)
   assert.ok(profile.searches.some((s) => s.id === site.id))
 })
+
+test('Site Search accepts the full import range and rejects long edits without turning them into a fixed address', () => {
+  const p = newProfile('Garden')
+  const template = 'https://work.example/find?f='
+  const draft = {
+    ...site,
+    name: 'a'.repeat(80),
+    keyword: 'b'.repeat(80),
+    template: template + 'c'.repeat(4096 - template.length - 5) + '&q=%s',
+  }
+  upsertSearch(p, draft)
+  assert.deepEqual(p.searches.at(-1), draft)
+  for (const key of ['name', 'keyword', 'template'] as const) {
+    const next = { ...draft, [key]: draft[key] + 'x' }
+    assert.equal(typeof validateSearch(p, next), 'string')
+    upsertSearch(p, next)
+    assert.deepEqual(p.searches.at(-1), draft)
+  }
+  const link = { ...draft, template: template + 'c'.repeat(4096 - template.length) }
+  assert.deepEqual(validateSearch(p, link), link)
+  assert.equal(typeof validateSearch(p, { ...link, template: link.template + 'q' }), 'string')
+})

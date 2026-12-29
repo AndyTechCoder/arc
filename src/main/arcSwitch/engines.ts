@@ -1,14 +1,14 @@
 import type { Dict } from '../../shared/arcFormat'
 import { fixedKeyword, siteSearches } from '../../shared/search'
 import type { SiteSearch } from '../../shared/types'
-import { fixedAddress, searchOrigin } from '../../shared/urls'
+import { fixedAddress, SEARCH_TEMPLATE_LIMIT, searchOrigin } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { label } from './files'
 
 // A portable shortcut is a single HTTPS GET with a fixed origin. Do not copy
 // another browser's suggestion endpoint or try to interpret vendor macros.
 export function searchTemplate(raw: unknown) {
-  if (typeof raw !== 'string' || raw.length > 4096) return
+  if (typeof raw !== 'string' || raw.length > SEARCH_TEMPLATE_LIMIT) return
   const template = raw.replaceAll('{searchTerms}', '%s')
   if (/[{}]/.test(template)) return
   const origin = searchOrigin(template)

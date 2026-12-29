@@ -776,3 +776,41 @@ test('Site Search selects just the remaining characters when the saved and typed
     { term: saved, count: 1 },
   ])
 })
+
+test('both Site Search editors keep the full shortcut and query slot for long provider URLs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/searchEngines')
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = web.locator('.ws-editor')
+  const title = 'Publications of the National Tropical Plant Research Institute'
+  const keyword = 'research-library-long-collection-shortcut'
+  const template = d.url + '?collection=' + 'a'.repeat(2200) + '&q=%s'
+  const address = form.getByLabel(/URL with/)
+  await form.getByLabel('Name', { exact: true }).fill(title)
+  await form.getByLabel('Shortcut', { exact: true }).fill(keyword)
+  await address.fill(template)
+  await form.getByRole('button', { name: 'Add' }).click()
+  const saved = () => d.snapshot().then((data) => data.profiles[0].searches.at(-1))
+  await expect.poll(async () => (await saved())?.template.endsWith('&q=%s')).toBe(true)
+  await expect.poll(saved).toMatchObject({ name: title, keyword, template })
+
+  const opening = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opening
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: 'Search Settings…' }).click()
+  await settings.getByRole('button', { name: 'Edit ' + title }).click()
+  const url = settings.getByRole('textbox', { name: /URL with/ })
+  await url.fill(template + '&next=1')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => (await saved())?.template.endsWith('&q=%s&next=1')).toBe(true)
+  await settings.getByRole('button', { name: 'Edit ' + title }).click()
+  await url.fill(d.url + '?collection=' + 'b'.repeat(4096) + '&q=%s')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(settings.getByRole('alert')).toContainText('4096')
+  await expect(url).toHaveValue(/&q=%s$/)
+  expect((await saved())?.template).toBe(template + '&next=1')
+})
