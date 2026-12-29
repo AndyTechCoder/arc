@@ -101,7 +101,9 @@ export function ToolbarGlyph({ name }: { name: keyof typeof symbols | 'Max' }) {
       {symbols[name]}
     </svg>
   )
-  if (name === 'Account' || name === 'Icon') return glyph
+  // macwindow.on.rectangle has a filled title bar on some Macs. Arc's
+  // Links icon uses an outline with three independent dots at both scales.
+  if (name === 'Account' || name === 'Icon' || name === 'Links') return glyph
   // CSS can switch artwork in the same paint as a change of display
   // scale. Keep the vector when this Mac lacks a particular symbol.
   return (

@@ -28,6 +28,7 @@ async function open(d: Desktop) {
 }
 
 async function toolbarArtwork(page: Desktop['page']) {
+  await expect(page.locator('#pref-Links .settings-glyph > svg')).toBeVisible()
   const native = process.platform === 'darwin' && (await page.evaluate(() => devicePixelRatio >= 1.5))
   for (const name of ['General', 'Profiles', 'Shortcuts', 'Advanced']) {
     const glyph = page.locator('#pref-' + name + ' .settings-glyph')
