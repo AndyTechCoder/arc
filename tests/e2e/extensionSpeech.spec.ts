@@ -1,9 +1,21 @@
 import { test, expect } from './browser'
-import { notebook } from './notebook'
+import { installNotebook, notebook } from './notebook'
+import { focusNativeWindow } from './nativeMenu'
 
 const worker = `
+const prior = []
 chrome.runtime.onMessage.addListener((message,sender,reply)=>{
   if(!chrome.tts?.speak){reply('absent');return}
+  if(message==='blocked') {
+    chrome.tts.getVoices(() => reply(chrome.runtime.lastError?.message))
+    return true
+  }
+  if(message==='enqueue') {
+    chrome.tts.speak('Queued by the background reader.',{enqueue:true,volume:0,onEvent:e=>prior.push(e.type)})
+      .then(()=>reply('waiting'),e=>reply(e.message))
+    return true
+  }
+  if(message==='old'){reply(prior);return}
   if(message==='voices')return void chrome.tts.getVoices(reply) || true
   const ack=[]
   chrome.tts.speak('A short reading.',{
@@ -191,3 +203,47 @@ if (process.platform === 'darwin') {
     expect(events.some((e) => e.type === 'word' && (e.charIndex ?? 0) > 0)).toBe(true)
   })
 }
+
+test('optional read aloud needs review and removing only speech discards paused work in the page and worker', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const page = await installNotebook(d, {
+    worker,
+    search: ['storage'],
+    optional: ['tts', 'tabs'],
+    openPage: true,
+  })
+  await focusNativeWindow(d, d.page)
+  const grant = { permissions: ['tts', 'tabs'] }
+  const access = async () => {
+    const pending = page.evaluate((grant) => chrome.permissions.request(grant), grant)
+    const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(sheet).toContainText('Read text aloud')
+    await expect(sheet).toContainText('installed voices')
+    await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await pending).toBe(true)
+  }
+  const voices = () => page.evaluate(() => chrome.tts.getVoices())
+  const message = (kind: string) => page.evaluate((kind) => chrome.runtime.sendMessage(kind), kind)
+  await expect(voices()).rejects.toThrow(/tts permission/i)
+  await access()
+  expect(await message('voices')).toEqual(await voices())
+  await page.evaluate(async () => {
+    const old: string[] = []
+    Reflect.set(window, 'oldSpeech', old)
+    chrome.tts.pause()
+    await chrome.tts.speak('Queued on the page.', { volume: 0, onEvent: (e) => old.push(e.type) })
+  })
+  expect(await message('enqueue')).toBe('waiting')
+  expect(await page.evaluate(() => chrome.permissions.remove({ permissions: ['tts'] }))).toBe(true)
+  expect(await page.evaluate(() => chrome.permissions.contains({ permissions: ['tabs'] }))).toBe(true)
+  await expect(voices()).rejects.toThrow(/tts permission/i)
+  expect(await message('blocked')).toMatch(/tts permission/i)
+  await access()
+  const fresh = await message('test')
+  expect(fresh[0]).toBe('accepted')
+  expect(['end', 'error']).toContain(fresh.at(-1))
+  expect(await message('old')).toEqual([])
+  expect(await page.evaluate(() => Reflect.get(window, 'oldSpeech'))).toEqual([])
+})

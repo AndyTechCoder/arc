@@ -34,13 +34,30 @@ static napi_value monitor(napi_env env, napi_callback_info info) {
         }
         NSUInteger served=0, supported=0;
         NSMenu *services=NSApp.servicesMenu;
-        for(NSMenuItem *leaf in services.itemArray) {
+        NSResponder *responder = NSApp.keyWindow.firstResponder;
+        id source = [responder validRequestorForSendType:NSPasteboardTypeString returnType:nil];
+        id replace = [responder validRequestorForSendType:NSPasteboardTypeString returnType:NSPasteboardTypeString];
+        id destination = [responder validRequestorForSendType:nil returnType:NSPasteboardTypeString];
+        NSPasteboard *board = [NSPasteboard pasteboardWithUniqueName];
+        BOOL canSend = NO;
+        if (source && [source respondsToSelector:@selector(writeSelectionToPasteboard:types:)]) {
+          canSend = [(id<NSServicesMenuRequestor>)source writeSelectionToPasteboard:board types:@[NSPasteboardTypeString]];
+        }
+        NSUInteger charCount = [[board stringForType:NSPasteboardTypeString] length];
+        [board releaseGlobally];
+        [services update];
+        NSMutableArray *names = [NSMutableArray array];
+        for (NSMenuItem *leaf in services.itemArray) {
           if (leaf.isSeparatorItem || !leaf.action) continue;
           served++;
-          if (leaf.enabled) supported++;
+          if (leaf.enabled && !leaf.isHidden) {
+            supported++;
+            [names addObject:@[leaf.title?:@"",@(leaf.hasSubmenu),@([services indexOfItem:leaf]),@(leaf.image!=nil)]];
+          }
         }
         NSDictionary *snapshot = @{ @"commands":titles,
-            @"respondsToText":([NSApp.keyWindow validRequestorForSendType:NSPasteboardTypeString returnType:nil] ? @YES : @NO),
+            @"respondsToText":@(source!=nil), @"receives":@(destination!=nil), @"both":@(replace!=nil),
+            @"writes":@(canSend), @"chars":@(charCount), @"active":names,
             @"services":@(served), @"serviceActive":@(supported),
             @"system":[menu.title isEqualToString:@"Text"] ? @YES : @NO,
             @"view":NSStringFromClass(NSApp.keyWindow.firstResponder.class)?:@"none",

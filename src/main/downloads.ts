@@ -643,7 +643,7 @@ export async function controlDownload(
   ctx: WindowContext,
   id: ID,
   action: DownloadOp,
-  trayOrder?: number,
+  { trayOrder, checkRemoval }: { trayOrder?: number; checkRemoval?: () => void } = {},
 ) {
   const data = ctx.library.download(id)
   if (!data || !ctx.store.data.profiles.some((p) => p.id === data.profileId)) return
@@ -670,8 +670,12 @@ export async function controlDownload(
       ) {
         const file = await lstat(data.path).catch(() => undefined)
         if (ctx.window.isDestroyed()) return
-        if (file?.isFile()) hideRecent(ctx, data.profileId, folderIdentity(file))
+        if (file?.isFile()) {
+          checkRemoval?.()
+          hideRecent(ctx, data.profileId, folderIdentity(file))
+        }
       }
+      checkRemoval?.()
       ctx.library.forgetDownload(id)
       broadcast(ctx.store, 'removeDownload', id)
       break

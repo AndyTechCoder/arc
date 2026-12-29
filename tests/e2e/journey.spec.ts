@@ -82,9 +82,14 @@ async function journal(d: Desktop) {
 // The articles are served inside this disposable Profile only. Block
 // other HTTPS requests here, including speculative loads of the Favorites.
 async function articles(d: Desktop, profile: string) {
+  const mark = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+    <rect width="16" height="16" rx="4" fill="#212e29"/>
+    <path fill="#f8f6ef" fill-rule="evenodd" transform="skewX(-11)" d="M10 2.3a5.4 5.7 0 1 0 0 11.4a5.4 5.7 0 1 0 0-11.4Zm0 1a2.45 4.7 0 1 0 0 9.4a2.45 4.7 0 1 0 0-9.4Z"/>
+    </svg>`
   const story = async (title: string, photo: string, index: string, link: string, next: string) => {
     const data = await readFile('src/ui/setup/preview/' + photo + '.jpg', 'base64')
     return `<!doctype html><meta charset="utf-8"><title>${title}</title>
+    <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(mark)}">
     <style>
     body{margin:0 6vw;background:#f8f6ef;color:#212e29;font:12px Arial,sans-serif}
     header,footer{display:flex;align-items:center;justify-content:space-between}
@@ -171,10 +176,15 @@ test('an imported journal keeps its live page, Favorites and theme through Peek 
   await d.guestClick('#link', ['shift'])
   await expect(p.locator('.page-frame.visible.peek')).toBeVisible()
   await read('Hidden gardens')
+  const pin = p.locator('.side-row').filter({ hasText: 'The quiet coast' })
+  await expect(pin.locator('.peek-badge img.favicon')).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await expect(pin.locator('.row-icon .item-emoji')).toHaveText('🌊')
   await p.mouse.move(655, 356)
   await snap('peek')
   await p.getByLabel('Close Peek', { exact: true }).click()
   await read('The quiet coast')
+  await expect(pin.locator('.peek-badge')).toHaveCount(0)
+  await expect(pin.locator('.row-icon .item-emoji')).toHaveText('🌊')
   const note = () => d.guest('window.unsaved')
   expect(await note()).toBe('Walk the beach at dawn')
   const folder = p.getByRole('button', { name: 'Inspiration', exact: true })

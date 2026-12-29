@@ -28,6 +28,7 @@ test('the extension download boundary covers only real web transfers and publish
   assert.ok(visibleTransfer(guide))
   for (const patch of [
     { imported: true as const },
+    { arcDownload: { linked: true as const }, state: 'completed' as const },
     { path: '' },
     { mime: undefined },
     { source: 'file:///local' },

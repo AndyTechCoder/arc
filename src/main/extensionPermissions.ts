@@ -2,6 +2,7 @@ import type { Extension, Session } from 'electron'
 import { uid } from '../shared/workspace'
 import { coversOrigin, declaredRights, optionalRights, permissionSet } from '../shared/extensionRights'
 import { askSheet, cancelSheet } from './sheets'
+import { waitForWindowFocus } from './windowFocus'
 import { extensionLabel } from './extensionAccess'
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import {
@@ -32,6 +33,48 @@ export function optionalPermissions(ses: Session) {
 
 export function hasOptional(ses: Session, ext: Identity, permission: string) {
   return controls.get(ses)?.read(ext).includes(permission) ?? false
+}
+
+// An operation can outlive a permission. A fresh grant must never resume
+// an old file selection, voice lookup or speech event for the same ID.
+export function trackExtensionPermission(
+  ses: Session,
+  permission: 'downloads' | 'tts',
+  reset: (id: string) => void,
+) {
+  function permitted(ext: Extension) {
+    const list = ext.manifest.permissions
+    return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)
+  }
+  const grants = new Map<string, symbol>()
+  const accessChanged = (id: string) => {
+    grants.delete(id)
+    reset(id)
+  }
+  whenExtensionLoads(ses, ({ id }) => accessChanged(id))
+  whenExtensionUnloads(ses, ({ id }) => accessChanged(id))
+
+  const access = (ext: Extension) => {
+    const { id, path, version } = ext
+    const grant = grants.get(id) ?? Symbol()
+    const current = () => {
+      const active = ses.extensions.getExtension(id)
+      return (
+        grants.get(id) === grant &&
+        active?.path === path &&
+        active.version === version &&
+        permitted(active)
+      )
+    }
+    const check = () => {
+      if (!permitted(ext) || !current())
+        throw Error('This extension requires the ' + permission + ' permission.')
+    }
+    grants.set(id, grant)
+    check()
+    return { current, check }
+  }
+  return { permitted, access, accessChanged }
 }
 
 export function bindExtensionPermissions(
@@ -190,13 +233,24 @@ export function bindExtensionPermissions(
       const profileName = ctx.shared.data.profiles.find((p) => p.id === profile)?.name
       if (!profileName) return false
       const requestId = uid()
+      const focus = new AbortController()
+      const reviewing = () =>
+        pending.get(id) === dismiss &&
+        current() &&
+        selectedExtensionProfile(ctx, profile) &&
+        ctx.window.isFocused() &&
+        ctx.shared.data.profiles.some((p) => p.id === profile && p.name === profileName)
       const dismiss = () => {
         pending.delete(id)
+        focus.abort()
         cancelSheet(ctx, requestId)
       }
       pending.set(id, dismiss)
       try {
-        if (!ctx.window.isFocused()) ctx.window.focus()
+        if (!ctx.window.isFocused()) {
+          ctx.window.focus()
+          if (!(await waitForWindowFocus(ctx.window, focus.signal)) || !reviewing()) return false
+        }
         const result = await askSheet(ctx, {
           id: requestId,
           kind: 'extensionReview',
@@ -208,15 +262,7 @@ export function bindExtensionPermissions(
           access: delta,
           temporary: !storeRootFor(ses, ext.path),
         })
-        if (
-          result !== 'accept' ||
-          pending.get(id) !== dismiss ||
-          !current() ||
-          !selectedExtensionProfile(ctx, profile) ||
-          !ctx.window.isFocused() ||
-          !ctx.shared.data.profiles.some((p) => p.id === profile && p.name === profileName)
-        )
-          return false
+        if (result !== 'accept' || !reviewing()) return false
         save(ext, [...optional, ...delta], true, delta)
         return true
       } finally {
