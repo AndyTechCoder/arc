@@ -153,7 +153,7 @@ test('sharing an open local video only exposes its frames and stops on a source 
   desktop: d,
 }, info) => {
   await d.skip()
-  const bytes = Buffer.from(await movieFixture(d.page, 150))
+  const bytes = await movieFixture()
   await openLocal(d, 'Private notes.txt', 'Local text stays private')
   const video = await openLocal(d, 'Trail #1.webm', bytes)
   await expect.poll(() => d.guest('document.querySelector("video")?.videoWidth')).toBe(160)
@@ -205,7 +205,7 @@ test('switching a call to a local recording needs a fresh grant after the file r
 }) => {
   await d.skip()
   const p = d.page
-  const video = await openLocal(d, 'Sunrise.webm', Buffer.from(await movieFixture(p, 95)))
+  const video = await openLocal(d, 'Sunrise.webm', await movieFixture())
   await expect.poll(() => d.guest('document.querySelector("video")?.videoWidth')).toBe(160)
   await openLocal(d, 'List.txt', 'This document is private')
   await d.open()

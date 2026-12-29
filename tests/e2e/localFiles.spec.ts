@@ -148,7 +148,7 @@ test('Finder opens a video in Little Arc which can be promoted into the sidebar'
 }, info) => {
   await d.skip()
   const path = join(d.profile, 'Downloads', 'Trail.webm')
-  await writeFile(path, Buffer.from(await movieFixture(d.page, 190)))
+  await writeFile(path, await movieFixture())
   const main = d.page
   const little = () => d.app.windows().find((w) => w !== main && w.url() === main.url())
   await d.app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), path)
@@ -326,7 +326,7 @@ test('a Finder movie in Little Arc enters Picture in Picture and returns to the 
 }) => {
   await d.skip()
   const path = join(d.profile, 'Downloads', 'Trail.webm')
-  await writeFile(path, Buffer.from(await movieFixture(d.page, 285)))
+  await writeFile(path, await movieFixture())
   const main = d.page
   const little = () => d.app.windows().find((w) => w !== main && w.url() === main.url())
   await d.app.evaluate(({ app }, file) => app.emit('open-file', { preventDefault() {} }, file), path)

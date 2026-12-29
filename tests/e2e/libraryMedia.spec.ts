@@ -145,8 +145,7 @@ test('Library video streams play without exposing a local path, and turning off 
 }) => {
   await d.skip()
   const p = d.page
-  const frames = await movieFixture(p)
-  await writeFile(join(d.profile, 'Downloads', 'Sunrise.webm'), Buffer.from(frames))
+  await writeFile(join(d.profile, 'Downloads', 'Sunrise.webm'), await movieFixture())
   await show(d)
   await p.locator('.show-media').click()
   await expect(p.locator('.capture-tile video')).toHaveJSProperty('videoWidth', 160)

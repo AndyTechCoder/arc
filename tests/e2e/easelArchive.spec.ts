@@ -401,7 +401,7 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
 }, info) => {
   await d.skip()
   const p = d.page
-  const movie = Buffer.from(await movieFixture(p)).toString('base64')
+  const movie = (await movieFixture()).toString('base64')
   // Only serve the player fixture in a new, temporary session. No
   // request is sent to a provider and Chromium decodes a real WebM.
   await d.app.evaluate(({ app }, clip) => {
