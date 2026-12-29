@@ -28,7 +28,7 @@ import {
 import { readCollection } from '../../src/shared/easelArchive'
 import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
-import { packageTitle } from '../../src/main/arcSwitch/extensionNames'
+import { packageIcon, packageTitle } from '../../src/main/arcSwitch/extensionNames'
 import { decodePreferences, dnsReview, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
   arcMarkdown,
@@ -2084,6 +2084,18 @@ test('an older Space keeps Today tabs from its regular windows without borrowing
   // A modern snapshot can still contain stale per-window sections.
   space.newContainerIDs.push({ unpinned: { _0: { shared: {} } } }, 'today')
   assert.deepEqual(today(), [url + 'child', url + 'parent'])
+})
+
+test('Switch previews only static artwork inside the verified extension package', () => {
+  const logo = 'img/logo.png'
+  const value = 'data:image/png;base64,' + pixel.toString('base64')
+  const corrupt = Buffer.concat([pixel, pixel])
+  const icons = { 128: 'broken.png', 48: logo }
+  assert.equal(packageIcon({ icons }, { 'broken.png': corrupt, [logo]: pixel }), value)
+  for (const path of ['https://x.example/a.png', '../a.png', '/a.png', 'a.svg', 'data:a.png'])
+    assert.equal(packageIcon({ icons: { 128: path } }, { [path]: pixel }), undefined)
+  assert.equal(packageIcon({ icons }, { [logo]: Buffer.from('<svg></svg>') }), undefined)
+  assert.equal(packageIcon({ icons }, { [logo]: corrupt }), undefined)
 })
 
 test('embedded Arc icons and mute tags stay with their own pane, archived tab and Little Arc page', (t) => {

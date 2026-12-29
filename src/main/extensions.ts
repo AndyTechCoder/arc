@@ -1,6 +1,6 @@
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import {
-  limitedSitesNotice,
+  reviewAccess,
   permissionRequest,
   requestsNativeMessaging,
 } from '../shared/extensionCompatibility'
@@ -200,7 +200,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       }
       // Some extensions declare access only under content_scripts. Include
       // those match patterns even without an explicit host_permissions list.
-      const access = new Set([
+      const access = reviewAccess([
         ...shortcutAccess(manifest),
         ...(manifest.permissions ?? []),
         ...(manifest.host_permissions ?? []),
@@ -211,8 +211,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
           .replace(/[\u0000-\u001F\u007F\u202A-\u202E\u2066-\u2069]/gu, ' ')
           .trim()
       const name = clean(localizedName || manifest.name)
-      if (!name || name.length > 256 || [...access].some((p) => typeof p !== 'string' || !clean(p)))
-        return { action: 'deny' }
+      if (!name || name.length > 256 || !access) return { action: 'deny' }
       const limited = library.get<string[]>('extension-site-limits-' + profileId, [])
       const choice = await askSheet(
         owner,
@@ -224,7 +223,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
           guestId: guest.id,
           icon:
             icon?.isEmpty() === false ? icon.resize({ width: 128, height: 128 }).toDataURL() : undefined,
-          access: [...access].map(clean),
+          access,
           nativeMessaging: requestsNativeMessaging(manifest),
         },
         guest,
@@ -338,24 +337,23 @@ export async function reviewExtensionSites(
     )
   }
   if (!profile || !current() || !storeExtension(ses, path) || reviewingSites.has(ses)) return false
-  const access = permissionRequest(inactive.permissions, inactive.hosts)
+  const access = reviewAccess(inactive.permissions, inactive.hosts)
   if (access === undefined) throw Error('Review this extension in Manage Extensions.')
   reviewingSites.add(ses)
   try {
-    const { response } = await askApplication(ctx.window, {
-      type: 'warning',
-      message: 'Turn on “' + extensionLabel(inactive.name) + '” without Arc’s site limits?',
-      detail: [
-        'Profile · ' + extensionLabel(profile.name),
-        'Chrome Web Store · ' + id + ' · ' + extensionLabel(version),
-        limitedSitesNotice,
-        access || 'No additional site or API access declared.',
-      ].join('\n\n'),
-      buttons: ['Keep Off', 'Turn On'],
-      cancelId: 0,
-      defaultId: 0,
+    const answer = await askSheet(ctx, {
+      id: uid(),
+      kind: 'extensionReview',
+      action: 'enable',
+      name: extensionLabel(inactive.name),
+      profile: extensionLabel(profile.name),
+      extensionId: id,
+      version: extensionLabel(version),
+      access,
+      limitedSites: true,
+      nativeMessaging: inactive.nativeMessaging,
     })
-    return response === 1 && current()
+    return answer === 'accept' && current()
   } finally {
     reviewingSites.delete(ses)
   }

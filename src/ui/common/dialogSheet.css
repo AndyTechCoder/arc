@@ -148,6 +148,43 @@
 .dialog-sheet.install p + .sheet-access {
   min-height: 78px;
 }
+.dialog-sheet.install.extension-review .sheet-access > div {
+  margin-bottom: 8px;
+}
+.sheet-source {
+  color: var(--sheet-subtle);
+  font-variant-numeric: tabular-nums;
+}
+.dialog-sheet.install.extension-review .sheet-submit {
+  min-width: 146px;
+  width: max-content;
+}
+.extension-review .sheet-actions .sheet-cancel {
+  min-width: 109px;
+  width: max-content;
+}
+.extension-review h2 {
+  text-wrap: balance;
+}
+.extension-review h2,
+.extension-review .sheet-profile {
+  max-height: 3lh;
+  overflow: auto;
+  user-select: text;
+}
+@media (max-height: 540px) {
+  .dialog-sheet.install.extension-review {
+    padding-top: 21px;
+    padding-bottom: 21px;
+  }
+  .dialog-sheet.extension-review .sheet-art {
+    display: none;
+  }
+  .extension-review h2,
+  .extension-review .sheet-profile {
+    max-height: 2lh;
+  }
+}
 .sheet-access b {
   font-weight: 600;
 }

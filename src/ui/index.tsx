@@ -254,15 +254,17 @@ async function start() {
     // dom-ready. Its page must already be the active pane in this window.
     const { page, status } = current(state)
     if (
-      sheet.kind !== 'quit' &&
-      sheet.kind !== 'profileMove' &&
-      (state.intro ||
-        state.panel ||
-        state.library ||
-        state.drag ||
-        ('pageId' in sheet && page?.id !== sheet.pageId) ||
-        ((sheet.kind === 'install' || status?.guestId !== undefined) &&
-          status?.guestId !== sheet.guestId))
+      sheet.kind === 'extensionReview'
+        ? sheet.action !== 'enable' && state.panel?.kind !== 'switchArc'
+        : sheet.kind !== 'quit' &&
+          sheet.kind !== 'profileMove' &&
+          (state.intro ||
+            state.panel ||
+            state.library ||
+            state.drag ||
+            ('pageId' in sheet && page?.id !== sheet.pageId) ||
+            ((sheet.kind === 'install' || status?.guestId !== undefined) &&
+              status?.guestId !== sheet.guestId))
     ) {
       void request('sheetAnswer', { id: sheet.id, choice: 'cancel' })
       return

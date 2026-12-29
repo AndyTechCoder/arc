@@ -406,17 +406,34 @@ test('only an explicitly approved publisher-matched store package is installed, 
     await mkdir(locale, { recursive: true })
     await writeFile(join(locale, 'messages.json'), JSON.stringify({ savedname: { message: title } }))
   }
+  const logo = await d.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 128
+    const c = canvas.getContext('2d')!
+    c.fillStyle = '#7755ee'
+    c.roundRect(16, 16, 96, 96, 20)
+    c.fill()
+    c.fillStyle = '#fff'
+    for (const y of [42, 60, 78]) c.fillRect(40, y, y === 78 ? 32 : 48, 8)
+    return canvas.toDataURL()
+  })
   const response = signedExtension(
     zipSync({
+      'notebook.png': Buffer.from(logo.split(',')[1], 'base64'),
       'manifest.json': strToU8(
         JSON.stringify({
           manifest_version: 3,
+          icons: { 128: 'notebook.png' },
           default_locale: 'en',
           name: '__MSG_label__',
           version: '2.0.1',
           action: {},
           options_page: 'options.html#restore',
           permissions: ['storage', 'notifications'],
+          host_permissions: Array.from(
+            { length: 175 },
+            (_, i) => 'https://scope-' + String(i).padStart(3, '0') + '.example/*',
+          ),
           content_scripts: [{ matches: ['https://example.test/*'], js: ['marker.js'] }],
         }),
       ),
@@ -427,11 +444,10 @@ test('only an explicitly approved publisher-matched store package is installed, 
     key.privateKey,
   ).toString('base64')
   type Runtime = typeof globalThis & {
-    switchTest: { approve: boolean; valid: boolean; urls: string[]; dialogs: string[] }
+    switchTest: { valid: boolean; urls: string[]; dialogs: string[] }
   }
   await d.app.evaluate(({ dialog }, body) => {
     const state = ((globalThis as Runtime).switchTest = {
-      approve: false,
       valid: false,
       urls: [] as string[],
       dialogs: [] as string[],
@@ -446,7 +462,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
     dialog.showMessageBox = async (...args: unknown[]) => {
       const options = args.at(-1) as Electron.MessageBoxOptions
       state.dialogs.push(options.message + ' ' + options.detail)
-      return { response: state.approve ? 1 : 0, checkboxChecked: false }
+      return { response: 0, checkboxChecked: false }
     }
   }, response)
   const calls = () => d.app.evaluate(() => (globalThis as Runtime).switchTest)
@@ -484,29 +500,46 @@ test('only an explicitly approved publisher-matched store package is installed, 
     ;(globalThis as Runtime).switchTest.valid = true
   })
   await button(d, 'Review…').click()
-  await expect.poll(async () => (await calls()).dialogs.length).toBe(1)
-  const first = (await calls()).dialogs[0]
+  const prompt = d.page.getByRole('dialog', { name: 'Add the “Verified Notebook” extension to Arc?' })
+  const add = prompt.getByRole('button', { name: 'Add Extension' })
+  await expect(prompt).toBeVisible()
+  await expect(add).toBeDisabled()
   for (const name of [
     'Studio',
-    'Verified Notebook',
+    'Profile 2',
     '2.0.1',
-    'storage',
+    'storage · Save extension data in this Profile',
     'https://example.test/*',
     'Saved Mac shortcuts',
     id,
   ])
-    expect(first).toContain(name)
+    await expect(prompt).toContainText(name)
+  await expect(prompt).not.toContainText(/Previous Copy|Design Clipper|__MSG_/)
+  const art = prompt.locator('.sheet-art img').last()
+  await expect.poll(() => art.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(128)
+  const grants = prompt.getByRole('listitem')
+  await expect(grants).toHaveCount(178)
+  await expect(grants.last()).toHaveText('https://scope-174.example/*')
+  await expect(add).toBeEnabled()
+  await d.snap(info.outputPath('switch-extension-full-review.png'))
+  const scroll = prompt.getByLabel('Requested permissions')
+  await scroll.focus()
+  await scroll.press('End')
+  await expect(grants.last()).toBeInViewport({ ratio: 1 })
+  await expect(add).toBeInViewport({ ratio: 1 })
+  await d.snap(info.outputPath('switch-extension-final-site.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(prompt).toHaveCount(0)
+  await expect(button(d, 'Review…')).toBeEnabled()
   expect(await list()).toHaveLength(0)
-  await d.app.evaluate(() => {
-    ;(globalThis as Runtime).switchTest.approve = true
-  })
   await button(d, 'Review…').click()
+  await expect(prompt).toBeVisible()
+  await expect(prompt).not.toContainText(/Previous Copy|Design Clipper|__MSG_/)
+  await add.click()
   await expect(report.getByRole('status')).toContainText('Verified Notebook is installed')
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
-  expect((await calls()).dialogs.length).toBe(2)
-  for (const prompt of (await calls()).dialogs)
-    expect(prompt).not.toMatch(/Previous Copy|Design Clipper|__MSG_/)
+  expect((await calls()).dialogs).toHaveLength(0)
   const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
   await expect(options).toBeEnabled()
   const installed = report
@@ -1825,11 +1858,10 @@ test('Switch keeps an enabled extension with limited site access off until a sep
       },
     }),
   )
-  type Runtime = typeof globalThis & { accessDialogs: string[]; loadedExtensions: string[] }
+  type Runtime = typeof globalThis & { loadedExtensions: string[] }
   const observe = () =>
-    d.app.evaluate(({ dialog, app }, body) => {
+    d.app.evaluate(({ app }, body) => {
       const state = globalThis as Runtime
-      state.accessDialogs = []
       state.loadedExtensions = []
       const listen = (ses: Electron.Session) =>
         ses.extensions.on('extension-loaded', (_, ext) => state.loadedExtensions.push(ext.id))
@@ -1839,17 +1871,7 @@ test('Switch keeps an enabled extension with limited site access off until a sep
         new URL(String(input)).hostname === 'clients2.google.com'
           ? new Response(Buffer.from(body, 'base64'))
           : original(input, init)
-      dialog.showMessageBox = async (...args: unknown[]) => {
-        const o = args.at(-1) as Electron.MessageBoxOptions
-        state.accessDialogs.push([o.message, o.detail, o.buttons?.join(' ')].join(' '))
-        // Accept adding a disabled copy, cancel the first enable, then approve.
-        return {
-          response: o.buttons?.includes('Add and Keep Off') || state.accessDialogs.length > 1 ? 1 : 0,
-          checkboxChecked: false,
-        }
-      }
     }, bytes.toString('base64'))
-  const prompts = () => d.app.evaluate(() => (globalThis as Runtime).accessDialogs)
   await observe()
   await folderPicker(d, root)
   await applicationAction(d, 'switchArc')
@@ -1864,9 +1886,12 @@ test('Switch keeps an enabled extension with limited site access off until a sep
   await expect(report).not.toContainText('private.example.com')
   const profileId = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!.id
   await button(d, 'Review…').click()
+  const prompt = d.page.getByRole('dialog', { name: 'Add the “Site reader” extension to Arc?' })
+  await expect(prompt).toContainText('https://*.example.com/*')
+  await expect(prompt).toContainText('Arc limited which sites')
+  await expect(prompt).not.toContainText('private.example.com')
+  await prompt.getByRole('button', { name: 'Add and Keep Off' }).click()
   await expect(report.getByLabel('Installed and off')).toBeVisible()
-  expect((await prompts())[0]).toContain('Add and Keep Off')
-  expect((await prompts())[0]).toContain('https://*.example.com/*')
   expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
   await button(d, 'Done').click()
   await d.restart()
@@ -1891,20 +1916,26 @@ test('Switch keeps an enabled extension with limited site access off until a sep
     })
   const disabled = { id, disabled: true, limitedSites: true, hosts: ['https://*.example.com/*'] }
   expect(await manage('list')).toMatchObject([disabled])
-  expect(await manage('enable')).toMatchObject([disabled])
+  const first = manage('enable')
+  const change = d.page.getByRole('dialog', { name: 'Turn on “Site reader” without Arc’s site limits?' })
+  const turnOn = change.getByRole('button', { name: 'Turn On', exact: true })
+  await expect(change).toContainText('Studio')
+  await expect(change).toContainText('https://*.example.com/*')
+  await expect(change).not.toContainText('private.example.com')
+  await expect(turnOn).toBeEnabled()
+  await change.getByRole('heading').press('Enter')
+  await change.getByRole('button', { name: 'Keep Off' }).click()
+  expect(await first).toMatchObject([disabled])
   expect(await workers()).toEqual([])
-  const [detail] = await prompts()
-  expect(detail).toContain('Studio')
-  expect(detail).toContain('https://*.example.com/*')
-  expect(detail).not.toContain('private.example.com')
-  expect(detail).toContain('Keep Off')
   expect(await d.app.evaluate(() => (globalThis as Runtime).loadedExtensions)).not.toContain(id)
-  const [on] = await manage('enable')
+  const permit = manage('enable')
+  await turnOn.click()
+  const [on] = await permit
   expect(on.id).toBe(id)
   expect(on.disabled).toBeFalsy()
   expect(on.limitedSites).toBeUndefined()
   await expect.poll(workers).toEqual([id + ' install'])
-  expect(await prompts()).toHaveLength(2)
+  await expect(change).toHaveCount(0)
 })
 
 test('Review in order stops at Cancel and installs a previously disabled extension without starting it', async ({
@@ -1987,7 +2018,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
     dialog.showMessageBox = async (...args: unknown[]) => {
       const o = args.at(-1) as Electron.MessageBoxOptions
       state.prompts.push([o.message, o.detail, o.buttons?.join(' ')].join(' '))
-      return { response: state.prompts.length === 1 ? 0 : 1, checkboxChecked: false }
+      return { response: 1, checkboxChecked: false }
     }
   }, packages)
   const calls = () => d.app.evaluate(() => (globalThis as Runtime).switchTest)
@@ -2036,13 +2067,20 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   )
   await d.snap(info.outputPath('switch-extension-retry.png'))
   await button(d, 'Review 2…').click()
-  await expect.poll(async () => (await calls()).prompts.length).toBe(1)
+  const morningCard = d.page.getByRole('dialog', { name: 'Add the “Morning” extension to Arc?' })
+  const keepOff = morningCard.getByRole('button', { name: 'Add and Keep Off' })
+  await expect(keepOff).toBeEnabled()
+  await expect(morningCard).toContainText('Arc Rebuilt doesn’t support native messaging')
+  await expect(morningCard).toContainText('This extension was off in Arc')
+  await morningCard.getByRole('button', { name: 'Cancel' }).click()
   await expect(button(d, 'Review 2…')).toBeEnabled()
   expect((await calls()).requests).toEqual([missing, off])
-  expect((await calls()).prompts[0]).toContain('Add and Keep Off')
-  expect((await calls()).prompts[0]).toContain('Arc Rebuilt doesn’t support native messaging')
   expect(await list(true)).toHaveLength(0)
   await button(d, 'Review 2…').click()
+  await keepOff.click()
+  const evening = d.page.getByRole('dialog', { name: 'Add the “Evening” extension to Arc?' })
+  await expect(evening).toContainText('Installing it keeps your current search engine')
+  await evening.getByRole('button', { name: 'Add Extension' }).click()
   await expect(report.getByRole('status')).toContainText('2 of 2 extensions installed')
   await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
   await expect(report.getByLabel('Installed and off')).toBeVisible()
@@ -2058,7 +2096,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await report.getByLabel('Installed and off').scrollIntoViewIfNeeded()
   await expect(report.locator('.switch-extension-row').first()).toHaveText(/Dawn/)
   await d.snap(info.outputPath('switch-kept-off.png'))
-  expect((await calls()).prompts[2]).toContain('Installing it keeps your current search engine')
+  expect((await calls()).prompts).toEqual([])
   const searchForStudio = async () =>
     (await d.snapshot()).profiles.find((p) => p.id === studio.id)?.extensionSearch
   expect(await searchForStudio()).toBeUndefined()
@@ -2070,8 +2108,8 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await report.getByRole('button', { name: 'Use Evening for search' }).click()
   const restore = () => report.getByRole('button', { name: 'Stop using Evening for search' })
   await expect(restore()).toBeVisible()
-  expect((await calls()).prompts[3]).toContain('https://fresh.example')
-  expect((await calls()).prompts[3]).toContain('Studio')
+  expect((await calls()).prompts[0]).toContain('https://fresh.example')
+  expect((await calls()).prompts[0]).toContain('Studio')
   expect(await searchForStudio()).toMatchObject({ id: on, template: 'https://fresh.example/?q=%s' })
   expect(
     (await d.snapshot()).profiles.filter((p) => p.id !== studio.id).every((p) => !p.extensionSearch),

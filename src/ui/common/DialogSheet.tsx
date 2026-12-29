@@ -1,7 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Puzzle } from 'lucide-react'
 import { appIconFile } from '../../shared/appIcons'
-import { nativeMessagingNotice, permissionLabel } from '../../shared/extensionCompatibility'
+import {
+  limitedSitesNotice,
+  nativeMessagingNotice,
+  permissionLabel,
+} from '../../shared/extensionCompatibility'
 import {
   delayedSheet,
   sheetActionDelay,
@@ -14,6 +18,7 @@ import { ArchiveMark } from './ArchiveMark'
 import './dialogSheet.css'
 
 type Install = Extract<SheetRequest, { kind: 'install' }>
+type ExtensionReview = Extract<SheetRequest, { kind: 'extensionReview' }>
 interface Props {
   variant:
     | 'quit'
@@ -38,7 +43,7 @@ interface Props {
   onConfirm: (suppress: boolean) => void
   action: string
   alternative?: { label: string; select: () => void; disabled?: boolean }
-  extension?: Install
+  extension?: Install | ExtensionReview
 }
 
 function ReturnKey() {
@@ -166,6 +171,8 @@ export function DialogSheet({
   const ref = useRef<HTMLDialogElement>(null)
   const skip = useRef<HTMLInputElement>(null)
   const accept = () => onConfirm(skip.current?.checked === true)
+  const reviewing = extension?.kind === 'extensionReview'
+  const enabling = reviewing && extension.action === 'enable'
   const cancel = () => {
     const el = ref.current
     if (!el || variant !== 'quit') return onCancel()
@@ -214,7 +221,11 @@ export function DialogSheet({
       ref={ref}
       aria-label={title}
       className={
-        'dialog-sheet ' + variant + (variant === 'archive' ? ' delete' : '') + (dark ? ' night' : '')
+        'dialog-sheet ' +
+        variant +
+        (variant === 'archive' ? ' delete' : '') +
+        (reviewing ? ' extension-review' : '') +
+        (dark ? ' night' : '')
       }
       onCancel={(e) => {
         e.preventDefault()
@@ -233,7 +244,9 @@ export function DialogSheet({
         } else if (e.key === 'Enter') {
           if (!e.repeat && e.target instanceof HTMLButtonElement) return
           e.preventDefault()
-          if (!disabled && !e.repeat) accept()
+          // Turning on an extension without Arc's previous restrictions
+          // needs explicit activation of the Turn On button.
+          if (!disabled && !e.repeat && !enabling) accept()
         }
       }}
     >
@@ -269,7 +282,8 @@ export function DialogSheet({
         )}
         {!single && (
           <button type="button" className="sheet-cancel" onClick={cancel} aria-keyshortcuts="Escape">
-            Cancel<kbd aria-hidden="true">ESC</kbd>
+            {enabling ? 'Keep Off' : 'Cancel'}
+            <kbd aria-hidden="true">ESC</kbd>
           </button>
         )}
         <button
@@ -277,13 +291,73 @@ export function DialogSheet({
           className="sheet-submit"
           disabled={disabled}
           onClick={accept}
-          aria-keyshortcuts="Enter"
+          aria-keyshortcuts={enabling ? undefined : 'Enter'}
         >
           {action}
-          <ReturnKey />
+          {!enabling && <ReturnKey />}
         </button>
       </div>
     </dialog>
+  )
+}
+
+function GrantList({ access }: { access: string[] }) {
+  return access.length ? (
+    <>
+      <b>This extension requests access to</b>
+      <ul>
+        {access.map((item, i) => (
+          <li key={i}>
+            <bdi>{permissionLabel(item)}</bdi>
+          </li>
+        ))}
+      </ul>
+    </>
+  ) : (
+    <>This extension requires no special permissions.</>
+  )
+}
+
+function ReviewDetails({ review }: { review: ExtensionReview }) {
+  return (
+    <>
+      <p className="sheet-profile">
+        Profile · <bdi>{review.profile}</bdi>
+        {review.directory && (
+          <>
+            {' '}
+            · <bdi>{review.directory}</bdi>
+          </>
+        )}
+      </p>
+      {review.limitedSites && (
+        <p className="sheet-site-warning">
+          {review.action === 'enable'
+            ? limitedSitesNotice
+            : 'Arc limited which sites this extension could access. It will stay off until you review those limits in Manage Extensions.'}
+        </p>
+      )}
+      <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">
+        <div className="sheet-source">
+          Chrome Web Store · <bdi>{review.version}</bdi>
+          <br />
+          <bdi>{review.extensionId}</bdi>
+        </div>
+        {review.disabled && (
+          <div>
+            This extension was off in Arc. It will stay off until you enable it in Manage Extensions.
+          </div>
+        )}
+        {review.nativeMessaging && <div>{nativeMessagingNotice}</div>}
+        {review.search && (
+          <div>
+            This extension offers a search engine. Installing it keeps your current search engine.
+          </div>
+        )}
+        {!!review.bindings?.length && <div>Saved Mac shortcuts · {review.bindings.join(', ')}</div>}
+        <GrantList access={review.access} />
+      </section>
+    </>
   )
 }
 
@@ -442,6 +516,32 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
         )}
       </DialogSheet>
     )
+  if (sheet.kind === 'extensionReview') {
+    const enable = sheet.action === 'enable'
+    const lead = enable ? 'Turn on “' : 'Add the “'
+    const end = enable ? '” without Arc’s site limits?' : '” extension to Arc?'
+    const label = enable ? 'Turn On' : sheet.action === 'keepOff' ? 'Add and Keep Off' : 'Add Extension'
+    return (
+      <DialogSheet
+        variant="install"
+        title={lead + sheet.name + end}
+        heading={
+          <>
+            {lead}
+            <bdi>{sheet.name}</bdi>
+            {end}
+          </>
+        }
+        action={label}
+        disabled={!armed}
+        onCancel={() => answer('cancel')}
+        onConfirm={() => answer('accept')}
+        extension={sheet}
+      >
+        <ReviewDetails review={sheet} />
+      </DialogSheet>
+    )
+  }
   const extension = sheet.kind === 'install' ? sheet : undefined
   const relaunch = sheet.kind === 'quit' && sheet.relaunch
   return (
@@ -478,14 +578,7 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
       {extension &&
         (extension.access.length ? (
           <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">
-            <b>This extension requests access to</b>
-            <ul>
-              {extension.access.map((item, i) => (
-                <li key={i}>
-                  <bdi>{permissionLabel(item)}</bdi>
-                </li>
-              ))}
-            </ul>
+            <GrantList access={extension.access} />
           </section>
         ) : (
           !extension.nativeMessaging &&

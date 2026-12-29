@@ -12,26 +12,70 @@ export const nativeMessagingNotice =
 export const limitedSitesNotice =
   'Arc limited which sites this extension could access. Arc Rebuilt can’t apply those limits. Turning it on allows the access listed here.'
 
+// Keep the manifest spelling in review, Details and update comparisons. An
+// explanation describes what the extension requests, not a grant. Several
+// capabilities still need their own per-Profile choice or a user gesture.
+const explanations = new Map([
+  ['activeTab', 'Read the current page or take a screenshot when you use the extension'],
+  ['alarms', 'Schedule tasks to run in the background'],
+  ['bookmarks', 'Request access to read and change bookmarks in this Profile'],
+  ['clipboardRead', 'Read what you copy to the clipboard'],
+  ['clipboardWrite', 'Replace the contents of the clipboard'],
+  ['contentSettings', 'Request access to see and restrict site permissions'],
+  ['contextMenus', 'Add menu commands that can receive the link or text you select'],
+  ['cookies', 'Read and change cookies on sites the extension can access'],
+  ['declarativeContent', 'Change the toolbar button on matching pages'],
+  ['declarativeNetRequest', 'Use rules to block or change network requests'],
+  ['declarativeNetRequestWithHostAccess', 'Use rules to block or change requests on allowed sites'],
+  ['declarativeNetRequestFeedback', 'See which requests matched the extension’s rules'],
+  ['downloads', 'See and manage downloads and request new files'],
+  ['fontSettings', 'Request access to installed fonts and website font preferences'],
+  ['history', 'Request access to read browsing history and ask to change it'],
+  ['idle', 'Know when this device is active, idle or locked'],
+  ['management', 'See installed extensions in this Profile, including disabled ones'],
+  ['notifications', 'Show desktop notifications'],
+  ['offscreen', 'Run a hidden extension page in the background'],
+  ['power', 'Keep your computer or display awake'],
+  ['readingList', 'Read and change entries in the Reading List'],
+  ['scripting', 'Run scripts or change styles on pages the extension can access'],
+  ['sessions', 'Request access to see and reopen recently closed tabs'],
+  ['sidePanel', 'Show an extension page beside your tabs'],
+  ['storage', 'Save extension data in this Profile'],
+  ['system.cpu', 'Read processor details and usage'],
+  ['system.display', 'See connected displays and their arrangement'],
+  ['system.memory', 'Read installed and available memory'],
+  ['system.storage', 'See attached storage devices and their capacity'],
+  ['tabGroups', 'See and organize groups of open tabs'],
+  ['tabs', 'See the titles, addresses and icons of open tabs in this Profile'],
+  ['topSites', 'Request access to your most visited sites'],
+  ['tts', 'Read text aloud with installed voices'],
+  ['unlimitedStorage', 'Store extension data beyond the usual quota'],
+  ['webNavigation', 'See the addresses of pages and embedded frames as you browse in this Profile'],
+  ['webRequest', 'Observe network requests on sites the extension can access'],
+])
 export function permissionLabel(permission: string) {
-  if (permission === 'management')
-    return 'management · See installed extensions in this Profile, including disabled ones'
-  if (permission === 'declarativeContent')
-    return 'declarativeContent · Change the toolbar button on matching pages'
-  if (permission === 'tts') return 'tts · Read text aloud with installed voices'
-  if (permission === 'notifications') return 'notifications · Show desktop notifications'
-  if (permission === 'offscreen') return 'offscreen · Run a hidden extension page in the background'
-  if (permission === 'readingList') return 'readingList · Read and change entries in the Reading List'
-  if (permission === 'power') return 'power · Keep your computer or display awake'
-  if (permission === 'system.display')
-    return 'system.display · See connected displays and their arrangement'
-  if (permission === 'system.cpu') return 'system.cpu · Read processor details and usage'
-  if (permission === 'system.memory') return 'system.memory · Read installed and available memory'
-  if (permission === 'system.storage')
-    return 'system.storage · See attached storage devices and their capacity'
-  if (permission === 'idle') return 'idle · Know when this device is active, idle or locked'
-  return permission === 'webNavigation'
-    ? 'webNavigation · See the addresses of pages and embedded frames as you browse in this Profile'
-    : permission
+  const meaning = explanations.get(permission)
+  return meaning ? permission + ' · ' + meaning : permission
+}
+
+function reviewable(item: unknown): item is string {
+  return typeof item === 'string' && !!item.trim() && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(item)
+}
+
+// A browser-owned sheet can scroll. Bound its DOM and input size, reject
+// malformed entries and never truncate the grant at the end of a long list.
+export function reviewAccess(permissions: readonly string[] = [], hosts: readonly string[] = []) {
+  if (!Array.isArray(permissions) || !Array.isArray(hosts)) return
+  const access = new Set<string>()
+  let length = 0
+  for (const list of [permissions, hosts])
+    for (const item of list) {
+      if (!reviewable(item) || item.length > 512 || item !== item.trim()) return
+      length += item.length
+      access.add(item)
+      if (length > 1024 * 1024 || access.size > 8192) return
+    }
+  return [...access]
 }
 
 // A runtime grant must be shown in full, including the final host. Do
@@ -42,7 +86,7 @@ export function permissionRequest(permissions: readonly string[] = [], origins: 
   let length = 0
   for (const list of [permissions, origins]) {
     for (const item of list) {
-      if (typeof item !== 'string' || !item.trim() || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(item)) return
+      if (!reviewable(item)) return
       const line = list === permissions ? permissionLabel(item) : item
       length += line.length + (lines.length ? 1 : 0)
       if (length > 3500) return
