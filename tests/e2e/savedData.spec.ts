@@ -459,7 +459,9 @@ test('a locked import discards its selection, passphrase and preview before offe
   await button('Import CSV…').click()
   await button('Choose CSV…').click()
   await manager.getByLabel('New passphrase').fill(phrase)
-  await focusNativeWindow(d, profile)
+  // The manager is a modal sheet on Mac. Its parent cannot become
+  // key while it is open. Switch to the independent browser window.
+  await focusNativeWindow(d, d.page)
   await recovery()
   await focusNativeWindow(d, manager)
   await d.waitForWindowFocus(manager)
