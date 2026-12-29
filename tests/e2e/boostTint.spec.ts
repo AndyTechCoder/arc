@@ -14,6 +14,17 @@ async function openEditor(d: Desktop, fixture: string) {
   return panel
 }
 
+async function refreshDuringTransition(d: Desktop) {
+  await d.guest(`new Promise(done=>{
+    let count=0
+    const step=()=>{window.dispatchEvent(new Event('resize'))
+      if(++count<4)requestAnimationFrame(step)
+      else done(true)}
+    step()
+  })`)
+  await d.guest('new Promise(done=>setTimeout(()=>done(true),200))')
+}
+
 test('Boost tints wide-gamut colors, gradient stops, shadows and open web components without changing images', async ({
   desktop: d,
 }, info) => {
@@ -100,6 +111,86 @@ test('Boost tints wide-gamut colors, gradient stops, shadows and open web compon
   await expect.poll(state).toEqual(before)
 })
 
+test('Boost keeps inline SVG diagrams legible without recoloring masks, gradients or image pixels', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(
+    d,
+    `
+  document.body.innerHTML=\`<article id="figure" style="position:fixed;inset:0;background:white;color:black">
+    <svg width="280" height="160" style="display:block">
+      <defs>
+        <mask id="cut"><rect id="paper" x="140" width="40" height="80" fill="white"/>
+          <rect id="hole" x="160" width="20" height="80" fill="black"/></mask>
+        <linearGradient id="wash"><stop id="start" stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
+        <symbol id="icon"><circle cx="10" cy="10" r="10"/></symbol>
+      </defs>
+      <g fill="#000">
+        <path id="shape" d="M0 0H80V80H0Z" style="transition: fill 80ms linear"/>
+        <line id="axis" x1="108" x2="108" y1="0" y2="80" fill="none" stroke="oklab(0 0 0)" stroke-width="16"/>
+        <rect x="140" width="40" height="80" mask="url(#cut)"/>
+        <rect id="ramp" x="200" width="80" height="80" fill="url(#wash) black"/>
+        <text id="title" x="20" y="126" font-size="24">Figure <tspan id="label" fill="currentColor">1</tspan></text>
+        <use id="key" href="#icon" x="160" y="110"/>
+      </g>
+    </svg>
+    <img id="image" width="80" height="80" style="position:absolute;left:300px;top:0">
+  </article>\`
+  const image=document.getElementById('image')
+  image.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="black"/></svg>')
+  return image.decode()
+  `,
+  )
+  const state = () =>
+    d.guest<Record<string, string>>(`(()=>{
+    const css=id=>getComputedStyle(document.getElementById(id))
+    return {ink:css('figure').color, background:css('figure').backgroundColor,
+      shape:css('shape').fill, axis:css('axis').stroke, lineFill:css('axis').fill,
+      paper:css('paper').fill, hole:css('hole').fill, ramp:css('ramp').fill,
+      stop:css('start').stopColor, title:css('title').fill, label:css('label').fill,
+      key:css('key').fill, image:css('image').filter}
+  })()`)
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  const row = () =>
+    d.app.evaluate(async ({ webContents }, id) => {
+      const image = await webContents.fromId(id)!.capturePage({ x: 0, y: 0, width: 400, height: 80 })
+      const pixels = image.toBitmap()
+      const { width, height } = image.getSize()
+      return [40, 108, 150, 170, 220, 260, 340].map(
+        (x) => pixels[4 * (Math.floor(height / 2) * width + Math.floor((x * width) / 400)) + 1],
+      )
+    }, id)
+  const before = await state()
+  await expect.poll(async () => (await row()).slice(0, 4)).toEqual([0, 0, 0, 255])
+  const original = await row()
+  expect(original.at(-1)).toBe(0)
+  await panel.getByRole('button', { name: 'Invert lightness' }).click()
+  const white = 'rgb(255, 255, 255)'
+  const inverted = {
+    ...before,
+    ink: white,
+    background: 'rgb(0, 0, 0)',
+    shape: white,
+    axis: white,
+    title: white,
+    label: white,
+    key: white,
+  }
+  await expect.poll(state).toEqual(inverted)
+  await refreshDuringTransition(d)
+  expect(await state()).toEqual(inverted)
+  await expect.poll(row).toEqual([255, 255, 255, 0, ...original.slice(4)])
+  await d.snap(info.outputPath('boost-diagram.png'))
+  await d.guest("document.getElementById('shape').setAttribute('fill', '#202122')")
+  await expect.poll(async () => (await state()).shape).toBe('rgb(221, 222, 223)')
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(state).toEqual({ ...before, shape: 'rgb(32, 33, 34)' })
+  await expect.poll(row).toEqual([33, ...original.slice(1)])
+})
+
 test('Boost follows a long feed past 16,000 elements and scrubs the palette without rewriting each card', async ({
   desktop: d,
 }) => {
@@ -181,14 +272,7 @@ test('transitions and focus do not retint an existing Boost and new Code CSS is 
   await expect.poll(() => colors('motion')).toEqual(expected)
   // The startup transition has finished. Each style refresh must sample
   // the underlying page, even when reading it would itself start a fade.
-  await d.guest(`new Promise(done=>{
-    let count=0
-    const step=()=>{window.dispatchEvent(new Event('resize'))
-      if(++count<4)requestAnimationFrame(step)
-      else done(true)}
-    step()
-  })`)
-  await d.guest('new Promise(done=>setTimeout(()=>done(true),200))')
+  await refreshDuringTransition(d)
   expect(await colors('motion')).toEqual(expected)
   await d.guest("document.querySelector('#motion').focus()")
   await expect.poll(() => colors('motion')).toEqual([...expected].reverse())

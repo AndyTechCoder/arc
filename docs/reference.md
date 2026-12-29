@@ -3676,3 +3676,9 @@ An edit can wait twice, behind a sidebar move and behind a change to the same ta
 On Linux with a window manager, focusing the browser left the extension’s settings window above the permission sheet. The sheet accepted keyboard events but its buttons were covered. During a review the browser hides visible extension settings windows attached to the owner. It restores them without activating them when the review ends, provided that they still belong to that browser. An extension cannot use `runtime.openOptionsPage` to bring its settings back over a pending sheet.
 
 The [settings test](../tests/e2e/extensionPermissions.spec.ts) edits a draft in one extension and hides a second editor before opening the sheet. It tries to reopen the first editor while the sheet is visible, checks that the original draft returns after both Cancel and Allow, and verifies that the other editor stays hidden.
+
+### 0.77.0 · Inverting diagrams in Boosts
+
+On a white article, Boost’s Invert Lightness turned the page black while an inline graph stayed black. The [Chromium test](../tests/e2e/boostTint.spec.ts) samples the painted line, solid shape, cutout, gradient and separate image before applying a Boost, after repeated repaints, and after Reset. It also checks a text label, a reused symbol, a wide-gamut stroke and a color changed by the site.
+
+[Arc’s page tint](#boosts-and-zap) leaves photos unchanged. This implementation treats an inline shape’s solid fill and stroke as page colors. It skips paint servers, masks, symbols in definition trees and SVGs loaded as images. Separate images with dark artwork can still have low contrast on a dark page. The diagram test checks this implementation. Exact SVG behavior in Arc remains unverified.
