@@ -283,7 +283,7 @@ export function ExtensionDetails(props: ExtensionControls) {
         <Info label="Optional permissions">
           <ul>
             {item.optionalPermissions.map((s) => (
-              <li key={s}>{permissionLabel(s)}</li>
+              <li key={s}>{permissionLabel(s, true)}</li>
             ))}
           </ul>
           <button

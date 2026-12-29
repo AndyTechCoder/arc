@@ -16,10 +16,13 @@ import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
 type Identity = Pick<Extension, 'id' | 'version' | 'path'>
-type Grant = { version: string; path: string; permissions: string[] }
+type Collection = 'bookmarks' | 'readingList'
+type Grant = { version: string; path: string; permissions: string[]; edits?: Collection[] }
 type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
-  revoke(id: string): void
+  collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
+  edit(id: string, permission: Collection, allowed: boolean): void
+  revoke(id: string, permission?: Collection): void
 }
 const controls = new WeakMap<Session, Controls>()
 
@@ -63,7 +66,12 @@ export function bindExtensionPermissions(
       row.version === version &&
       storeRootFor(ses, path) &&
       Array.isArray(row.permissions) &&
-      row.permissions.every((p) => allowed.includes(p))
+      row.permissions.every((p) => allowed.includes(p)) &&
+      (row.edits === undefined ||
+        (Array.isArray(row.edits) &&
+          row.edits.every(
+            (p) => (p === 'bookmarks' || p === 'readingList') && row.permissions.includes(p),
+          )))
     )
       grants.set(id, row)
     else {
@@ -71,9 +79,8 @@ export function bindExtensionPermissions(
       library.put(key, stored)
     }
   }
-  function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
-    const { id, version, path } = ext
-    const row = { path, version, permissions }
+  function publish(id: string, row: Grant) {
+    const { path, permissions } = row
     // A developer can change an unpacked directory without changing its
     // version. Only a managed installation may restore a previous choice.
     if (storeRootFor(ses, path)) {
@@ -84,25 +91,55 @@ export function bindExtensionPermissions(
     if (permissions.length) grants.set(id, row)
     else grants.delete(id)
     changed()
+  }
+  // Approval lets a collection be read. An edit grant can only be made in
+  // Details and lives exactly as long as that particular read grant.
+  function collection(ext: Identity, permission: Collection, disabled = false) {
+    if (!read(ext, disabled).includes(permission)) return
+    const row = disabled ? stored[ext.id] : grants.get(ext.id)
+    return { edit: Array.isArray(row?.edits) && row.edits.includes(permission) }
+  }
+  function edit(id: string, permission: Collection, allowed: boolean) {
+    const ext = ses.extensions.getExtension(id)
+    const row = grants.get(id)
+    if (!ext || !row || !collection(ext, permission))
+      throw Error('Allow access to this collection first.')
+    const edits = new Set(row.edits)
+    if (allowed) edits.add(permission)
+    else edits.delete(permission)
+    publish(id, { ...row, edits: [...edits] })
+  }
+  function retaining(row: Grant, permissions: string[]) {
+    const edits = row.edits?.filter((p) => permissions.includes(p))
+    return { ...row, permissions, edits }
+  }
+  function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
+    const { id, version, path } = ext
+    publish(id, retaining(grants.get(id) ?? { path, version, permissions: [] }, permissions))
     router!.sendEvent(id, added ? 'permissions.onAdded' : 'permissions.onRemoved', {
       permissions: delta,
       origins: [],
     })
   }
-  function revoke(id: string) {
+  function revoke(id: string, permission?: Collection) {
     pending.get(id)?.()
     const ext = ses.extensions.getExtension(id)
-    if (ext && read(ext).length) save(ext, [], false, read(ext))
+    const row = grants.get(id) ?? stored[id]
+    if (!row) return
+    const delta = row.permissions.filter((p) => !permission || permission === p)
+    if (!delta.length) return
+    const keep = row.permissions.filter((p) => !delta.includes(p))
+    if (ext && read(ext).length) save(ext, keep, false, delta)
     else {
+      // A disabled package has no live grant and must not be reactivated.
       grants.delete(id)
-      if (stored[id]) {
-        delete stored[id]
-        library.put(key, stored)
-        changed()
-      }
+      if (keep.length) stored[id] = retaining(row, keep)
+      else delete stored[id]
+      library.put(key, stored)
+      changed()
     }
   }
-  controls.set(ses, { read, revoke })
+  controls.set(ses, { read, collection, edit, revoke })
   whenExtensionLoads(ses, load)
   whenExtensionUnloads(ses, ({ id }) => {
     pending.get(id)?.()

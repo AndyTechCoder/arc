@@ -225,7 +225,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
         name: 'Notebook',
         version,
         permissions: ['storage'],
-        optional_permissions: ['tabs'],
+        optional_permissions: ['tabs', 'bookmarks', 'readingList'],
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
     )
@@ -247,33 +247,56 @@ test('a managed grant follows a Profile restart but never a changed version or a
     return options
   }
   const page = await restart('1.0.0')
-  const request = page.evaluate((grant) => chrome.permissions.request(grant), tabs)
+  const combined = { permissions: ['tabs', 'bookmarks', 'readingList'] }
+  const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
   await expect(review(d).locator('.sheet-source')).toContainText('Chrome Web Store · 1.0.0')
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await request).toBe(true)
   const state = async (version: string) =>
     (await restart(version)).evaluate((grant) => chrome.permissions.contains(grant), tabs)
-  expect(await state('1.0.0')).toBe(true)
-  const change = (op: 'disable' | 'enable' | 'revokeOptional') =>
+  const change = (
+    op: 'disable' | 'enable' | 'revokeOptional' | 'revokeBookmarks' | 'grantBookmarkEdits' | 'list',
+  ) =>
     d.page.evaluate(
       ({ op, id, profileId }) => window.arc.request('extensions', { op, id, profileId, manager: true }),
       { op, id, profileId },
     )
   const saved = async (op: Parameters<typeof change>[0]) =>
     (await change(op)).find((item) => item.id === id)?.optionalPermissions
-  expect(await saved('disable')).toEqual(['tabs'])
+  const status = async (op: Parameters<typeof change>[0] = 'list') =>
+    (await change(op)).find((item) => item.id === id)
+  expect(await status('grantBookmarkEdits')).toMatchObject({
+    bookmarksAccess: true,
+    bookmarksEdit: true,
+    readingListAccess: true,
+    readingListEdit: false,
+  })
+  expect(await state('1.0.0')).toBe(true)
+  expect(await status()).toMatchObject({
+    bookmarksAccess: true,
+    bookmarksEdit: true,
+    readingListAccess: true,
+    readingListEdit: false,
+  })
+  expect(await saved('disable')).toEqual(combined.permissions)
+  expect(await saved('revokeBookmarks')).toEqual(['tabs', 'readingList'])
+  expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
   expect(await saved('enable')).toEqual([])
   const enabled = await restart('1.0.0')
   expect(await enabled.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)
-  const second = enabled.evaluate((grant) => chrome.permissions.request(grant), tabs)
+  const second = enabled.evaluate((grant) => chrome.permissions.request(grant), combined)
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await second).toBe(true)
+  expect((await status())?.bookmarksEdit).toBe(false)
+  expect((await status('grantBookmarkEdits'))?.bookmarksEdit).toBe(true)
   await version('1.0.1')
   expect(await state('1.0.1')).toBe(false)
+  expect(await saved('list')).toEqual([])
   await version('1.0.0')
   expect(await state('1.0.0')).toBe(false)
+  expect((await status())?.bookmarksAccess).toBeUndefined()
 })
 
 test('optional access belongs to one Profile even with the same extension in both', async ({
@@ -333,4 +356,123 @@ test('an extension options window can request access, and reloading its develope
     { profileId, id },
   )
   expect(list.find((item) => item.id === id)?.optionalPermissions).toEqual([])
+})
+
+test('optional bookmarks and Reading List start read-only and returning access also forgets changes', async ({
+  desktop: d,
+}, info) => {
+  test.slow()
+  await d.skip()
+  const page = await installNotebook(d, {
+    search: ['storage'],
+    optional: ['bookmarks', 'readingList'],
+    openPage: true,
+    worker: `
+      const events = []
+      chrome.bookmarks?.onCreated?.addListener((id, row) => events.push(['bookmark', row.title]))
+      chrome.readingList?.onEntryAdded?.addListener(row => events.push(['article', row.title]))
+      chrome.runtime.onMessage.addListener((op,_sender,send)=>{
+        if(op === 'events') { send(events); return }
+        const reply = async () => {
+          if(op === 'read') return (await chrome.readingList.query({})).map(row => row.title)
+          if(op === 'add') {
+            await chrome.readingList.addEntry({ title:'Guide',url:'https://guide.test/',hasBeenRead:false })
+            return 'added'
+          }
+          return (await chrome.bookmarks.search('Rome')).map(row => row.title)
+        }
+        reply().then(send, e=>send({error:e.message}))
+        return true
+      })
+    `,
+  })
+  await focusNativeWindow(d, d.page)
+  const id = await page.evaluate(() => chrome.runtime.id)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const send = (op: string) => page.evaluate((op) => chrome.runtime.sendMessage(op), op)
+  const write = () =>
+    page.evaluate(async () => {
+      try {
+        return (await chrome.bookmarks.create({ title: 'Rome', url: 'https://rome.test/' })).title
+      } catch (e) {
+        return String(e)
+      }
+    })
+  const addBookmark = (title: string) =>
+    d.page.evaluate(
+      async ({ title, profileId }) => {
+        const saved = await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })
+        await window.arc.request('bookmarks', {
+          profileId,
+          op: {
+            kind: 'edit',
+            revision: saved.snapshot!.revision,
+            edits: [{ kind: 'create', entry: { title, url: 'https://place.test/' } }],
+          },
+        })
+      },
+      { title, profileId },
+    )
+  const request = (...permissions: string[]) =>
+    page.evaluate((permissions) => chrome.permissions.request({ permissions }), permissions)
+  const remove = (name: string) =>
+    page.evaluate((name) => chrome.permissions.remove({ permissions: [name] }), name)
+  const approved = (name: string) =>
+    page.evaluate((name) => chrome.permissions.contains({ permissions: [name] }), name)
+  const allow = review(d).getByRole('button', { name: 'Allow', exact: true })
+  const listWrite = d.page.getByRole('switch', { name: 'Allow changes to Reading List' })
+  const bookmarkWrite = d.page.getByRole('switch', { name: 'Allow changes to bookmarks' })
+  const bookmarkRead = d.page.getByRole('switch', { name: 'Allow access to bookmarks' })
+  expect(await send('bookmarks')).toMatchObject({ error: expect.stringMatching(/access to bookmarks/) })
+  expect(await send('read')).toMatchObject({ error: expect.stringMatching(/access to Reading List/) })
+  await addBookmark('Before approval')
+  const ask = request('bookmarks', 'readingList')
+  await expect(review(d)).toContainText('Read bookmark titles')
+  await expect(review(d)).toContainText('Read saved articles')
+  await expect(review(d)).toContainText('Changes require separate approval')
+  await d.snap(info.outputPath('optional-collections.png'))
+  await allow.click()
+  expect(await ask).toBe(true)
+  expect(await send('read')).toEqual([])
+  expect(await send('bookmarks')).toEqual([])
+  expect(await write()).toContain('changes to bookmarks')
+  expect(await send('add')).toMatchObject({ error: expect.stringMatching(/changes to Reading List/) })
+  await d.open('arc://extensions/?id=' + id)
+  await expect(bookmarkRead).toBeChecked()
+  await expect(bookmarkWrite).not.toBeChecked()
+  await expect(listWrite).not.toBeChecked()
+  await bookmarkWrite.click()
+  await expect(bookmarkWrite).toBeChecked()
+  expect(await write()).toBe('Rome')
+  expect(await send('add')).toMatchObject({ error: expect.stringMatching(/changes to Reading List/) })
+  await listWrite.click()
+  await expect(listWrite).toBeChecked()
+  expect(await send('add')).toBe('added')
+  const events = [
+    ['bookmark', 'Rome'],
+    ['article', 'Guide'],
+  ]
+  await expect.poll(() => send('events')).toEqual(events)
+  await bookmarkRead.click()
+  await expect(bookmarkWrite).toHaveCount(0)
+  expect(await approved('bookmarks')).toBe(false)
+  expect(await send('read')).toEqual(['Guide'])
+  await addBookmark('After removal')
+  expect(await write()).toContain('access to bookmarks')
+  expect(await remove('readingList')).toBe(true)
+  await expect(listWrite).toHaveCount(0)
+  expect(await send('read')).toMatchObject({ error: expect.stringMatching(/access to Reading List/) })
+  const again = request('bookmarks', 'readingList')
+  await allow.click()
+  expect(await again).toBe(true)
+  await expect(bookmarkWrite).toBeVisible()
+  await expect(bookmarkWrite).not.toBeChecked()
+  await expect(listWrite).not.toBeChecked()
+  expect(await send('events')).toEqual(events)
+  expect(await send('bookmarks')).toEqual(['Rome'])
+  expect(await write()).toContain('changes to bookmarks')
+  await d.page.getByRole('button', { name: 'Remove optional access' }).click()
+  await expect(bookmarkRead).toHaveCount(0)
+  expect(await approved('readingList')).toBe(false)
+  expect(await send('bookmarks')).toMatchObject({ error: expect.stringMatching(/access to bookmarks/) })
 })

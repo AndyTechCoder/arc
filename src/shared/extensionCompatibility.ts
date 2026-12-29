@@ -53,7 +53,11 @@ const explanations = new Map([
   ['webNavigation', 'See the addresses of pages and embedded frames as you browse in this Profile'],
   ['webRequest', 'Observe network requests on sites the extension can access'],
 ])
-export function permissionLabel(permission: string) {
+export function permissionLabel(permission: string, optional = false) {
+  if (optional && permission === 'bookmarks')
+    return 'bookmarks · Read bookmark titles, addresses and folders in this Profile'
+  if (optional && permission === 'readingList')
+    return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
   const meaning = explanations.get(permission)
   return meaning ? permission + ' · ' + meaning : permission
 }

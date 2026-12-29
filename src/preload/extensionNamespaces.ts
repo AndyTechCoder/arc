@@ -25,10 +25,14 @@ function reserve() {
     Object.assign(api, { contentSettings: {} })
   if (
     !Reflect.has(api, 'readingList') &&
-    (manifest.permissions as readonly string[] | undefined)?.includes('readingList')
+    ((manifest.permissions as readonly string[] | undefined)?.includes('readingList') ||
+      (manifest.optional_permissions as readonly string[] | undefined)?.includes('readingList'))
   )
     Object.assign(api, { readingList: {} })
-  if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
+  if (
+    !api.bookmarks &&
+    (manifest.permissions?.includes('bookmarks') || manifest.optional_permissions?.includes('bookmarks'))
+  )
     Object.assign(api, { bookmarks: {} })
   if (!api.sessions && manifest.permissions?.includes('sessions')) Object.assign(api, { sessions: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })

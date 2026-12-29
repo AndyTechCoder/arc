@@ -2,6 +2,8 @@ import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import type { LibraryDB } from './storage'
 import { extensionHost } from './extensionHost'
+import { optionalRights } from '../shared/extensionRights'
+import { optionalPermissions } from './extensionPermissions'
 
 type Collection = 'bookmarks' | 'readingList'
 type Grant = { path: string; version: string; edit: boolean }
@@ -18,7 +20,7 @@ export function collectionAccess(permission: Collection, label: string) {
   const controls = new WeakMap<Session, Controls>()
   const access = (ses: Session) => controls.get(ses)
 
-  function declared(ext: Extension | null): ext is Extension {
+  function declared(ext: Extension | null) {
     const permissions = ext?.manifest.permissions
     return Array.isArray(permissions) && permissions.includes(permission)
   }
@@ -35,12 +37,19 @@ export function collectionAccess(permission: Collection, label: string) {
     }
     function live(id: string) {
       const ext = ses.extensions.getExtension(id)
-      return declared(ext) ? read(ext) : undefined
+      if (!ext) return
+      if (declared(ext)) return read(ext)
+      const grant = optionalPermissions(ses)?.collection(ext, permission)
+      if (grant) return { ...grant, version: ext.version, path: ext.path }
+      return
     }
     function permitted(ext: Extension, write = false) {
       const current = live(ext.id)
-      if (!current || !declared(ext) || current.path !== ext.path || current.version !== ext.version)
+      if (!current || current.path !== ext.path || current.version !== ext.version) {
+        if (optionalRights(ext.manifest).includes(permission))
+          throw Error('Request access to ' + label + ' with permissions.request first.')
         throw Error('Allow access to ' + label + ' in Extensions → Details first.')
+      }
       if (write && !current.edit)
         throw Error('Allow changes to ' + label + ' in Extensions → Details first.')
     }
@@ -51,7 +60,13 @@ export function collectionAccess(permission: Collection, label: string) {
       unwatch = undefined
       const targets = ses.extensions
         .getAllExtensions()
-        .filter((ext) => ext.id !== exclude && declared(ext) && !!read(ext))
+        // Optional listeners may subscribe before approval. An installed
+        // listener is a candidate only, recheck its grant at delivery.
+        .filter(
+          (ext) =>
+            ext.id !== exclude &&
+            (optionalRights(ext.manifest).includes(permission) || (declared(ext) && !!read(ext))),
+        )
         .map((ext) => ext.id)
       if (!targets.length) return
       unwatch = watch((event, ...args) => {
@@ -66,12 +81,19 @@ export function collectionAccess(permission: Collection, label: string) {
     }
     const change: Controls['change'] = (id, mode) => {
       const entries = grants()
+      const optional = optionalPermissions(ses)
+      const active = ses.extensions.getExtension(id)
       if (mode === 'off') {
+        if (!declared(active)) optional?.revoke(id, permission)
         if (!Object.hasOwn(entries, id)) return
         delete entries[id]
       } else {
-        const ext = ses.extensions.getExtension(id)
-        if (!declared(ext) || !ext.path || !ext.version)
+        const ext = active
+        if (ext && mode !== 'read' && optional?.collection(ext, permission)) {
+          optional.edit(id, permission, mode === 'write')
+          return
+        }
+        if (!ext || !declared(ext) || !ext.path || !ext.version)
           throw Error('Enable an extension with the ' + permission + ' permission first.')
         // A delayed request to revoke edits cannot itself grant access.
         if (mode === 'limit' && !read(ext)) return

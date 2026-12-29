@@ -108,7 +108,7 @@ export function bindExtensionListeners(ses: Session) {
         (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes(permission)) &&
         // Workers subscribe at startup. A declared optional listener can
         // stay dormant until approval. Delivery rechecks live access.
-        !(permission === 'webNavigation' && optionalRights(ext.manifest).includes(permission))
+        !optionalRights(ext.manifest).includes(permission)
       )
         return
     if (listener.type === 'frame') {

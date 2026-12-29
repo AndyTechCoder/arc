@@ -22,6 +22,14 @@ test('required origins and API permissions stay separate from removable access',
   assert.deepEqual(optionalRights({ optional_permissions: 'tabs' }), [])
 })
 
+test('a collection can be optional without making a required permission revocable', () => {
+  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'history', 'nativeMessaging']
+  assert.deepEqual(optionalRights({ optional_permissions: permissions }), ['bookmarks', 'readingList'])
+  assert.deepEqual(optionalRights({ permissions: ['readingList'], optional_permissions: permissions }), [
+    'bookmarks',
+  ])
+})
+
 test('runtime requests cannot smuggle an unreviewable permission or an extra field into an approval', () => {
   assert.deepEqual(permissionSet({ permissions: ['tabs', 'tabs'], origins: ['https://mail.test/*'] }), {
     permissions: ['tabs'],

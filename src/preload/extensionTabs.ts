@@ -465,7 +465,12 @@ function install(api: {
   const articles = Reflect.get(chrome, 'readingList')
   if (
     articles &&
-    (chrome.runtime.getManifest().permissions as readonly string[] | undefined)?.includes('readingList')
+    ((chrome.runtime.getManifest().permissions as readonly string[] | undefined)?.includes(
+      'readingList',
+    ) ||
+      (chrome.runtime.getManifest().optional_permissions as readonly string[] | undefined)?.includes(
+        'readingList',
+      ))
   ) {
     const list = api.readingList
     const edit = (change: typeof list.addEntry) => (entry: unknown, callback?: () => void) =>
@@ -480,7 +485,11 @@ function install(api: {
       onEntryRemoved: event(list.onEntryRemoved),
     })
   }
-  if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
+  if (
+    chrome.bookmarks &&
+    (chrome.runtime.getManifest().permissions?.includes('bookmarks') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('bookmarks'))
+  ) {
     const bookmark = api.bookmarks
     type Callback = (result: unknown) => void
     const edit =

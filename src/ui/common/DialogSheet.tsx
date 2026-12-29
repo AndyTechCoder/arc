@@ -301,14 +301,22 @@ export function DialogSheet({
   )
 }
 
-function GrantList({ access, changes = false }: { access: string[]; changes?: boolean }) {
+function GrantList({
+  access,
+  changes = false,
+  optional = false,
+}: {
+  access: string[]
+  changes?: boolean
+  optional?: boolean
+}) {
   return access.length ? (
     <>
       <b>{changes ? 'New access requested by this update' : 'This extension requests access to'}</b>
       <ul>
         {access.map((item, i) => (
           <li key={i}>
-            <bdi>{permissionLabel(item)}</bdi>
+            <bdi>{permissionLabel(item, optional)}</bdi>
           </li>
         ))}
       </ul>
@@ -373,7 +381,15 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
               : 'You can remove this access in Manage Extensions.'}
           </div>
         )}
-        <GrantList access={review.access} changes={review.action === 'update'} />
+        <GrantList
+          access={review.access}
+          changes={review.action === 'update'}
+          optional={review.action === 'request'}
+        />
+        {review.action === 'request' &&
+          review.access.some((s) => s === 'bookmarks' || s === 'readingList') && (
+            <div>Changes require separate approval in Manage Extensions.</div>
+          )}
       </section>
     </>
   )
