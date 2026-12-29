@@ -3802,3 +3802,9 @@ The protected window locks on focus loss, sleep and screen lock. An interruption
 In the [light Profiles capture](https://raw.githubusercontent.com/kKr1Xx/cra/pr-images/settings-window/arc-light-profiles.png), the centers of Profiles, Links and Shortcuts are at 99.93, 95.70 and 96.99 physical pixels from the top. They had been 1.59 to 1.90 pixels low on the Retina surface. The toolbar now positions the cells on whole points and adjusts the artwork inside each cell. The 1× toolbar uses vector strokes. On Retina displays it uses system symbols for General, Profiles, Links, Shortcuts and Advanced where available.
 
 [The Settings test](../tests/e2e/settings.spec.ts) changes backing scale in the same window and measures position and weight for all eight icons. The 1× targets come from the 2× reference. We have no independent 1× Arc capture of that toolbar. The test allows half a physical pixel in each direction and 7% variation in weight.
+
+### 0.79.0 · Extension tab openers
+
+The [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#property-Tab-openerTabId) identifies the opening tab while it exists. In a separate Chrome for Testing 159 Profile with an unpacked extension and local web pages, a site link reported the opener in `onCreated`. With an explicit `tabs.create` request, the first event had no opener and the returned tab did. A self-reference, missing tab and cross-window parent failed. Updating a closed target also failed.
+
+[The desktop checks](../tests/e2e/extensionOpeners.spec.ts) exercise both event paths, worker callbacks, changing the parent, pinning, duplication, closing and moving windows. A live pane’s ID belongs to one window and Profile. A Today tab keeps its Arc Back destination through intervening selections. A pin keeps its own history until unpinned. The extension relationship by itself sets neither `window.opener` nor the HTTP referrer.

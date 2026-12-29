@@ -1,3 +1,4 @@
+import { pendingOpener } from './extensionTabs'
 import { hasOptional } from './extensionPermissions'
 import { offerCapture, revokeCapture } from './extensionCapture'
 import { whenExtensionUnloads } from './extensionEvents'
@@ -172,8 +173,10 @@ export function bindTabAccess(ses: Session) {
       const ext = ses.extensions.getExtension(id)
       if (!ext) continue
       const result = forExtension(ext, tab, guest)
-      if (name === 'tabs.onCreated') send(id, name, result)
-      else {
+      if (name === 'tabs.onCreated') {
+        if (guest && pendingOpener(guest)) delete result.openerTabId
+        send(id, name, result)
+      } else {
         const change = args[1] as Tab
         const safe = pageAllowed(ext, tab, guest) ? change : withoutPage(change)
         if (Object.keys(safe).length) send(id, name, args[0], safe, result)
