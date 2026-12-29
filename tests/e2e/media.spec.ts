@@ -1369,9 +1369,6 @@ if (process.platform === 'darwin') {
         nonactivating: true,
         active: false,
       })
-    } catch (e) {
-      console.log('Control state', id, JSON.stringify(await frames()))
-      throw e
     } finally {
       await uncover()
       await owner.dispose()

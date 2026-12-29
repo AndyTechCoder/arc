@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check AppKit coverage and media input with system speech and link editing
+      - name: Check active and background video input and extension speech on Sequoia
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts commandEditing.spec.ts voiceProbe.spec.ts extensionSpeech.spec.ts -g 'the AppKit video controls|window Picture in Picture|local speech engine availability|extensionSpeech.spec.ts|Copy URL as Markdown agrees|double-click edits one' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts extensionSpeech.spec.ts -g 'the AppKit video controls|window Picture in Picture|extensionSpeech.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

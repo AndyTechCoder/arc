@@ -24,15 +24,19 @@ function changed() {
   ipcRenderer.send('arc:speech:voices', local)
 }
 system.addEventListener('voiceschanged', changed)
-if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded',changed,{once:true})
+if (document.readyState === 'loading')
+  window.addEventListener('DOMContentLoaded', changed, { once: true })
 else changed()
 if (!ready)
-  window.setTimeout(() => {
-    if (!ready) {
-      ready = true
-      changed()
-    }
-  }, process.platform==='darwin'?5500:2000)
+  window.setTimeout(
+    () => {
+      if (!ready) {
+        ready = true
+        changed()
+      }
+    },
+    process.platform === 'darwin' ? 5500 : 2000,
+  )
 
 // Chrome can strip Speech Synthesis Markup Language for a voice which
 // does not process it. Read text nodes from an inert document. Never
