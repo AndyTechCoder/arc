@@ -3784,3 +3784,9 @@ Chrome documents the [content settings API](https://developer.chrome.com/docs/ex
 [Mixed-case localhost input](https://github.com/crabrowser/cra/issues/3082) already opened the local server. A DNS root dot could turn the same address into a search and an internationalized label before `.localhost` could choose HTTPS. The Command Bar now checks the host after Chromium’s URL normalization, including the [special-use suffix](https://www.rfc-editor.org/rfc/rfc6761#section-6.3). The path retains its case, as do the query and fragment. An explicit scheme still wins.
 
 [The loopback test](../tests/e2e/secureConnections.spec.ts) opens `Bücher。LocalHost.` at the local server’s port, checks the complete address and looks for Developer Mode. [Address tests](../tests/unit/typedLinks.test.ts) check the selected command, suppression of online suggestions and the explicit port 443. Hostname choices remain separate from per-origin permissions.
+
+### 0.78.0 · Optional extension commands
+
+A page or worker can request [contextMenus](https://developer.chrome.com/docs/extensions/reference/api/contextMenus) if the publisher listed it as optional. Returning that permission retires open menu items, removes saved definitions and clears local callbacks. The next grant starts empty.
+
+[The menu test](../tests/e2e/extensionMenus.spec.ts) holds a native command across removal and approval, then registers the same ID from another extension context. Only the new command delivers a link. [The restart test](../tests/e2e/extensionPermissions.spec.ts) restores a managed worker’s command after relaunch and removes it when the user withdraws the saved grant while the extension is disabled.

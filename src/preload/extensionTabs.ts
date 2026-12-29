@@ -917,13 +917,24 @@ function install(api: {
         invoke(setIcon(details), callback),
     })
   }
-  if (chrome.contextMenus && manifest.permissions?.includes('contextMenus')) {
+  const optionalMenu =
+    manifest.optional_permissions?.includes('contextMenus') &&
+    !manifest.permissions?.includes('contextMenus')
+  if (chrome.contextMenus && (manifest.permissions?.includes('contextMenus') || optionalMenu)) {
     type Key = string | number
     type Handler = NonNullable<chrome.contextMenus.CreateProperties['onclick']>
     const handlers = new Map<Key, Handler>()
     const parents = new Map<Key, Key>()
     let next = 0
     let listening = false
+    const clearMenu = () => {
+      handlers.clear()
+      parents.clear()
+    }
+    if (optionalMenu)
+      chrome.permissions.onRemoved.addListener(({ permissions }) => {
+        if (permissions?.includes('contextMenus')) clearMenu()
+      })
     const remove = (id: Key) => {
       handlers.delete(id)
       parents.delete(id)
@@ -966,13 +977,7 @@ function install(api: {
         )
       },
       removeAll(callback?: () => void) {
-        return invoke(
-          api.editMenu('removeAll').then(() => {
-            handlers.clear()
-            parents.clear()
-          }),
-          callback,
-        )
+        return invoke(api.editMenu('removeAll').then(clearMenu), callback)
       },
     })
   }

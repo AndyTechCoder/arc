@@ -52,7 +52,11 @@ export function hasOptional(ses: Session, ext: Identity, permission: string) {
 type Tracked = 'downloads' | 'tts' | 'tabGroups'
 const invalidations = new WeakMap<Session, Map<string, (id: string) => void>>()
 
-export function hasExtensionPermission(ses: Session, ext: Extension, permission: Tracked) {
+export function hasExtensionPermission(
+  ses: Session,
+  ext: Extension,
+  permission: Tracked | 'contextMenus',
+) {
   const list = ext.manifest.permissions
   return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)
 }

@@ -109,6 +109,7 @@ export function bindExtensionListeners(ses: Session) {
       'readingList',
       'tts',
       'tabGroups',
+      'contextMenus',
     ])
       if (
         event.startsWith(permission + '.') &&
