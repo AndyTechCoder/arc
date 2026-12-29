@@ -14,6 +14,17 @@ async function openEditor(d: Desktop, fixture: string) {
   return panel
 }
 
+async function refreshDuringTransition(d: Desktop) {
+  await d.guest(`new Promise(done=>{
+    let count=0
+    const step=()=>{window.dispatchEvent(new Event('resize'))
+      if(++count<4)requestAnimationFrame(step)
+      else done(true)}
+    step()
+  })`)
+  await d.guest('new Promise(done=>setTimeout(()=>done(true),200))')
+}
+
 test('Boost tints wide-gamut colors, gradient stops, shadows and open web components without changing images', async ({
   desktop: d,
 }, info) => {
@@ -100,6 +111,229 @@ test('Boost tints wide-gamut colors, gradient stops, shadows and open web compon
   await expect.poll(state).toEqual(before)
 })
 
+test('Boost keeps inline SVG diagrams legible without recoloring masks, gradients or image pixels', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(
+    d,
+    `
+  document.body.innerHTML=\`<article id="figure" style="position:fixed;inset:0;background:white;color:black">
+    <svg width="280" height="160" style="display:block">
+      <defs>
+        <mask id="cut"><rect id="paper" x="140" width="40" height="80" fill="white"/>
+          <rect id="hole" x="160" width="20" height="80" fill="black"/></mask>
+        <linearGradient id="wash"><stop id="start" stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
+        <symbol id="icon"><circle cx="10" cy="10" r="10"/></symbol>
+      </defs>
+      <g fill="#000">
+        <path id="shape" d="M0 0H80V80H0Z" style="transition: fill 80ms linear"/>
+        <line id="axis" x1="108" x2="108" y1="0" y2="80" fill="none" stroke="oklab(0 0 0)" stroke-width="16"/>
+        <rect x="140" width="40" height="80" mask="url(#cut)"/>
+        <rect id="ramp" x="200" width="80" height="80" fill="url(#wash) black"/>
+        <text id="title" x="20" y="126" font-size="24">Figure <tspan id="label" fill="currentColor">1</tspan></text>
+        <use id="key" href="#icon" x="160" y="110"/>
+      </g>
+    </svg>
+    <img id="image" width="80" height="80" style="position:absolute;left:300px;top:0">
+  </article>\`
+  const image=document.getElementById('image')
+  image.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="black"/></svg>')
+  return image.decode()
+  `,
+  )
+  const state = () =>
+    d.guest<Record<string, string>>(`(()=>{
+    const css=id=>getComputedStyle(document.getElementById(id))
+    return {ink:css('figure').color, background:css('figure').backgroundColor,
+      shape:css('shape').fill, axis:css('axis').stroke, lineFill:css('axis').fill,
+      paper:css('paper').fill, hole:css('hole').fill, ramp:css('ramp').fill,
+      stop:css('start').stopColor, title:css('title').fill, label:css('label').fill,
+      key:css('key').fill, image:css('image').filter}
+  })()`)
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  const row = () =>
+    d.app.evaluate(async ({ webContents }, id) => {
+      const image = await webContents.fromId(id)!.capturePage({ x: 0, y: 0, width: 400, height: 80 })
+      const pixels = image.toBitmap()
+      const { width, height } = image.getSize()
+      return [40, 108, 150, 170, 220, 260, 340].map(
+        (x) => pixels[4 * (Math.floor(height / 2) * width + Math.floor((x * width) / 400)) + 1],
+      )
+    }, id)
+  const before = await state()
+  await expect.poll(async () => (await row()).slice(0, 4)).toEqual([0, 0, 0, 255])
+  const original = await row()
+  expect(original.at(-1)).toBe(0)
+  await panel.getByRole('button', { name: 'Invert lightness' }).click()
+  const white = 'rgb(255, 255, 255)'
+  const inverted = {
+    ...before,
+    ink: white,
+    background: 'rgb(0, 0, 0)',
+    shape: white,
+    axis: white,
+    title: white,
+    label: white,
+    key: white,
+  }
+  await expect.poll(state).toEqual(inverted)
+  await refreshDuringTransition(d)
+  expect(await state()).toEqual(inverted)
+  await expect.poll(row).toEqual([255, 255, 255, 0, ...original.slice(4)])
+  await d.snap(info.outputPath('boost-diagram.png'))
+  await d.guest("document.getElementById('shape').setAttribute('fill', '#202122')")
+  await expect.poll(async () => (await state()).shape).toBe('rgb(221, 222, 223)')
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(state).toEqual({ ...before, shape: 'rgb(32, 33, 34)' })
+  await expect.poll(row).toEqual([33, ...original.slice(1)])
+})
+
+test('Boost keeps carets, placeholders and selected text visible while editing', async ({
+  desktop: d,
+}, info) => {
+  const panel = await openEditor(
+    d,
+    `
+  document.body.innerHTML=\`<section id="fields">
+    <input id="name" type="text" placeholder="Add a title">
+    <textarea id="notes" placeholder="Write a description"></textarea>
+    <div id="body" contenteditable="true">Edit this paragraph</div>
+    <input id="check" type="checkbox" checked>
+    <input id="silent" type="text" value="Custom cursor">
+    <input id="plain" type="text" value="Standard selection">
+  </section>\`
+  const style=document.createElement('style')
+  style.textContent=\`
+    #fields {position:fixed;inset:0;background:white;color:black;padding:24px}
+    #fields > * {display:block; font-size:20px; margin-bottom:16px; background:white;
+      border:1px solid black; color:black; padding:8px; width:270px; caret-color:#121212}
+    #fields #check {accent-color:#222; width:20px; height:20px}
+    #fields #silent {caret-color: transparent}
+    #fields #notes:focus {caret-color:#222}
+    #fields #name::placeholder,#fields #notes::placeholder {color:#212121;opacity:.7}
+    #fields #body::selection,#fields #notes::selection {color:white; background:#333}
+  \`
+  document.head.append(style)
+  `,
+  )
+  const state = () =>
+    d.guest<Record<string, string>>(`(()=>{
+    const css=(id,pseudo=null)=>getComputedStyle(document.getElementById(id),pseudo)
+    return {paper:css('fields').backgroundColor, ink:css('body').color,
+      name:css('name').caretColor,notes:css('notes').caretColor,body:css('body').caretColor,
+      silent:css('silent').caretColor, accent:css('check').accentColor,
+      nameHint:css('name','::placeholder').color,noteHint:css('notes','::placeholder').color,
+      hintAlpha:css('name','::placeholder').opacity, standard:css('plain','::selection').backgroundColor,
+      selection:css('body','::selection').color,highlight:css('body','::selection').backgroundColor,
+      noteSelection:css('notes','::selection').color,noteHighlight:css('notes','::selection').backgroundColor}
+  })()`)
+  const before = await state()
+  const rgb = (value: number) => 'rgb(' + [value, value, value].join(', ') + ')'
+  expect(before).toMatchObject({
+    name: rgb(18),
+    noteHint: rgb(33),
+    highlight: rgb(51),
+    selection: rgb(255),
+  })
+  await panel.getByRole('button', { name: 'Invert lightness' }).click()
+  const after = {
+    ...before,
+    ink: rgb(255),
+    paper: rgb(0),
+    name: rgb(237),
+    notes: rgb(237),
+    body: rgb(237),
+    accent: rgb(221),
+    nameHint: rgb(222),
+    noteHint: rgb(222),
+    selection: rgb(0),
+    highlight: rgb(204),
+    noteSelection: rgb(0),
+    noteHighlight: rgb(204),
+  }
+  await expect.poll(state).toEqual(after)
+  await d.guest("document.getElementById('notes').focus()")
+  await expect.poll(state).toEqual({ ...after, notes: rgb(221) })
+  await d.guest(`(()=>{
+    const body=document.getElementById("body")
+    body.focus()
+    window.getSelection().selectAllChildren(body)
+  })()`)
+  await expect.poll(state).toEqual(after)
+  await d.snap(info.outputPath('boost-fields.png'))
+  expect(await d.guest('window.getSelection().toString()')).toBe('Edit this paragraph')
+  await panel.getByLabel('Reset to original colors').click()
+  await expect.poll(state).toEqual(before)
+})
+
+test('Little Arc paints and moves the insertion point in a boosted field after a long feed', async ({
+  desktop: d,
+}) => {
+  const panel = await openEditor(d, "document.body.style.backgroundColor='white'")
+  await panel.getByRole('button', { name: 'Invert lightness' }).click()
+  await panel.getByLabel('Done', { exact: true }).click()
+  await expect(panel).toBeHidden()
+  const next = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Alt+n')
+  d.page = await next
+  const address = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
+  await address.fill(d.url + 'next')
+  await address.press('Enter')
+  await d.ready('Italian Gardens')
+  await d.guest(`(()=>{
+    document.body.innerHTML='<section></section>'.repeat(2200)+'<input id="card" type="text">'
+    const style=document.createElement('style')
+    style.textContent='section { height: 36px } #card { position:fixed; left:20px; top:20px; background:white; color:black; caret-color:#121212; outline:0; border:0; padding:0 12px; font:24px/44px monospace; width:220px; height:44px; }'
+    document.head.append(style)
+  })()`)
+  await expect
+    .poll(() => d.guest("getComputedStyle(document.getElementById('card')).backgroundColor"))
+    .toBe('rgb(0, 0, 0)')
+  await d.guestClick('#card')
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  // No letters or borders in this strip. Only the focused field's blinking
+  // cursor can make a bright vertical line. Sample across a full blink.
+  const cursor = () =>
+    d.app.evaluate(async ({ webContents }, id) => {
+      const image = await webContents.fromId(id)!.capturePage({ x: 22, y: 22, width: 110, height: 40 })
+      const pixels = image.toBitmap()
+      const { width, height } = image.getSize()
+      const columns: number[] = []
+      for (let x = 0; x < width; x++) {
+        let ink = 0
+        for (let y = 0; y < height; y++) if (pixels[4 * (y * width + x) + 1] > 120) ink++
+        if (ink > height / 3) columns.push(x)
+      }
+      return columns.length && columns.length <= width / 12 ? (columns[0] * 110) / width : -1
+    }, id)
+  const advance = await d.guest<number>(`(()=>{
+    const ctx=document.createElement('canvas').getContext('2d')
+    ctx.font=getComputedStyle(document.getElementById('card')).font
+    return ctx.measureText(' ').width
+  })()`)
+  expect(advance).toBeGreaterThan(10)
+  const at = (offset: number) =>
+    expect
+      .poll(async () => Math.abs((await cursor()) - (10 + offset * advance)), {
+        message: 'painted cursor at offset ' + offset,
+        timeout: 5000,
+        intervals: [50, 90, 120, 125],
+      })
+      .toBeLessThanOrEqual(2)
+  await at(0)
+  await d.app.evaluate(({ webContents }, id) => webContents.fromId(id)!.insertText('  '), id)
+  await at(2)
+  await d.guestKey('Left')
+  await expect.poll(() => d.guest('document.activeElement.selectionStart')).toBe(1)
+  await at(1)
+})
+
 test('Boost follows a long feed past 16,000 elements and scrubs the palette without rewriting each card', async ({
   desktop: d,
 }) => {
@@ -181,14 +415,7 @@ test('transitions and focus do not retint an existing Boost and new Code CSS is 
   await expect.poll(() => colors('motion')).toEqual(expected)
   // The startup transition has finished. Each style refresh must sample
   // the underlying page, even when reading it would itself start a fade.
-  await d.guest(`new Promise(done=>{
-    let count=0
-    const step=()=>{window.dispatchEvent(new Event('resize'))
-      if(++count<4)requestAnimationFrame(step)
-      else done(true)}
-    step()
-  })`)
-  await d.guest('new Promise(done=>setTimeout(()=>done(true),200))')
+  await refreshDuringTransition(d)
   expect(await colors('motion')).toEqual(expected)
   await d.guest("document.querySelector('#motion').focus()")
   await expect.poll(() => colors('motion')).toEqual([...expected].reverse())

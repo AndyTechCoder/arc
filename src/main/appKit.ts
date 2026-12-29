@@ -63,6 +63,7 @@ type WindowAddon = {
   imagePreview: (fd: number, side: number) => Promise<Buffer | undefined> | undefined
   begin: (view: Buffer) => boolean
   feedback: (pattern: number) => boolean
+  boostMaterial: (view: Buffer, scale: number, opacity: number, dark: boolean) => boolean
   themeMaterial: (view: Buffer, scale: number, pivot: number, flip: boolean, dark: boolean) => boolean
   sidebarArea: (
     view: Buffer,

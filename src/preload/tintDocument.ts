@@ -1,6 +1,6 @@
 import type { Tint } from '../shared/boost'
 import { darkCanvas } from './canvasAppearance'
-import { naturalPaint, tintRules } from './tintColors'
+import { naturalPaint, paintSelectors, tintRules } from './tintColors'
 
 // Group elements by their natural paint. Moving the two handles only
 // recompiles the palette. The page keeps its classes and inline styles.
@@ -60,7 +60,19 @@ export function tintDocument(
       const tree = owner.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
         acceptNode(node) {
           const element = node as Element
-          return /^(HEAD|SCRIPT|STYLE|NOSCRIPT|LINK|IMG|VIDEO|AUDIO|CANVAS|PICTURE|IFRAME|OBJECT|svg)$/.test(
+          if (element instanceof view.SVGElement) {
+            // Inline figures paint directly on the page. Leave independent
+            // images and definition trees (especially luminance masks) alone.
+            if (element.parentNode === owner) return NodeFilter.FILTER_REJECT
+            const tag = element.localName
+            if (/^(a|g|switch|foreignObject)$/.test(tag)) return NodeFilter.FILTER_SKIP
+            return /^(svg|use|path|rect|circle|ellipse|line|polygon|polyline|text|tspan|textPath)$/.test(
+              tag,
+            )
+              ? NodeFilter.FILTER_ACCEPT
+              : NodeFilter.FILTER_REJECT
+          }
+          return /^(HEAD|SCRIPT|STYLE|NOSCRIPT|LINK|IMG|VIDEO|AUDIO|CANVAS|PICTURE|IFRAME|OBJECT)$/.test(
             element.tagName,
           )
             ? NodeFilter.FILTER_REJECT
@@ -157,7 +169,7 @@ export function tintDocument(
     for (const [declarations, id] of groups) {
       const selector = '[' + key + '="' + id + '"]'
       const parts = declarations.split('\n')
-      for (const [i, pseudo] of ['', '::before', '::after'].entries()) {
+      for (const [i, pseudo] of paintSelectors.entries()) {
         if (parts[i]) css.push(selector + pseudo + '{' + parts[i] + '}')
       }
     }

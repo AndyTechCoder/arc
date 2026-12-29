@@ -53,7 +53,7 @@ function destinations(el: Element, style: CSSStyleDeclaration, pseudo?: string) 
     if (!(anim instanceof view.CSSTransition) || !(anim.effect instanceof view.KeyframeEffect)) continue
     if ((anim.effect.pseudoElement || '') !== (pseudo || '')) continue
     const property = anim.transitionProperty
-    if (!/(?:color|shadow)$/.test(property)) continue
+    if (property !== 'fill' && property !== 'stroke' && !/(?:color|shadow)$/.test(property)) continue
     const name = property
       .replace(/^-webkit-/, 'webkit-')
       .replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase())
@@ -86,6 +86,11 @@ function declarations(el: Element, style: CSSStyleDeclaration, canvas?: string, 
     add('background-image', image)
   }
   add('color', paint('color'))
+  if (!pseudo) {
+    if (editable(el) && style.caretColor !== 'auto') add('caret-color', paint('caretColor'))
+    if (style.accentColor !== 'auto' && (el.localName === 'input' || el.localName === 'progress'))
+      add('accent-color', paint('accentColor'))
+  }
   if (style.webkitTextFillColor !== style.color)
     add('-webkit-text-fill-color', paint('webkitTextFillColor'))
   if (style.webkitTextStrokeWidth !== '0px')
@@ -113,17 +118,55 @@ function declarations(el: Element, style: CSSStyleDeclaration, canvas?: string, 
   return rules.join(';')
 }
 
+function figurePaint(el: Element, style: CSSStyleDeclaration) {
+  const targets = destinations(el, style)
+  // Paint individual marks, never inherited fill/stroke at the root.
+  // A URL with a fallback color is still a paint server, not a swatch.
+  const properties = el.localName === 'svg' ? ['background-color'] : ['fill', 'stroke']
+  const rules: string[] = []
+  for (const property of properties) {
+    const key = property === 'background-color' ? 'backgroundColor' : property
+    const paint = targets?.get(key) ?? style.getPropertyValue(property)
+    if (paint !== 'none' && paint !== transparent && CSS.supports('color', paint))
+      rules.push(property + ':' + paint + '!important')
+  }
+  return rules.join(';')
+}
+
+function field(el: Element) {
+  return el.localName === 'input' || el.localName === 'textarea'
+}
+
+function editable(el: Element) {
+  return field(el) || ('isContentEditable' in el && el.isContentEditable)
+}
+
+const generated = ['::before', '::after']
+export const paintSelectors = ['', ...generated, '::placeholder', '::selection']
+
 export function naturalPaint(el: Element, canvas?: string) {
   const base = getComputedStyle(el)
   if (base.display === 'none') return ''
+  if (el.namespaceURI === 'http://www.w3.org/2000/svg') return figurePaint(el, base)
   const parts = [declarations(el, base, canvas)]
-  for (const pseudo of ['::before', '::after']) {
+  for (const pseudo of generated) {
     const style = getComputedStyle(el, pseudo)
     parts.push(
       style.content === 'none' || style.content === 'normal'
         ? ''
         : declarations(el, style, undefined, pseudo),
     )
+  }
+  if (editable(el)) {
+    const hint = field(el) && el.hasAttribute('placeholder')
+    parts.push(
+      hint ? declarations(el, getComputedStyle(el, '::placeholder'), undefined, '::placeholder') : '',
+    )
+    // A transparent computed background is also how Chromium represents
+    // its system highlight. Preserve that selection, including its text.
+    const selected = getComputedStyle(el, '::selection')
+    if (selected.backgroundColor !== transparent)
+      parts.push(declarations(el, selected, undefined, '::selection'))
   }
   return parts.some(Boolean) ? parts.join('\n') : ''
 }

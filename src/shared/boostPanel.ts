@@ -61,6 +61,7 @@ export type PanelInput =
   | { kind: 'move'; x: number; y: number }
   | { kind: 'action'; sequence: number; action: EditorAction }
   | { kind: 'layout'; layout: BoostLayout }
+  | { kind: 'glass'; scale: number; opacity: number }
 
 export function editorMenu(saved: boolean, edited: boolean) {
   return [

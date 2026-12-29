@@ -136,41 +136,64 @@ test('all three quiet buttons keep their hit areas while the window fills the de
   }
 })
 
-test('native close still operates after the sidebar buttons return and the other window stays open', async ({
-  desktop: d,
-}) => {
-  await d.skip()
-  const path = buildFixture(d)
-  const first = d.page
-  for (const toggle of [false, true]) {
-    const opening = d.app.waitForEvent('window')
-    await first.keyboard.press(mod + '+n')
-    const second = await opening
-    const handle = await d.app.browserWindow(second)
-    try {
-      await expect(second.getByRole('dialog', { name: 'Command Bar' })).toBeVisible()
-      await second.keyboard.press('Escape')
-      await second.mouse.move(260, 360)
-      if (toggle) {
-        const chrome = second.locator('.app')
-        await second.keyboard.press(mod + '+s')
-        await expect(chrome).toHaveClass(/sidebar-hidden/)
-        await expect(chrome).not.toHaveClass(/sidebar-toggling/)
-        await second.keyboard.press(mod + '+s')
-        await expect(chrome).not.toHaveClass(/sidebar-hidden|sidebar-toggling/)
+for (const mode of [0, 1, 2])
+  test(
+    'method ' +
+      mode +
+      ' native close still operates after the sidebar buttons return and the other window stays open',
+    async ({ desktop: d }) => {
+      await d.skip()
+      const path = buildFixture(d)
+      const first = d.page
+      for (const toggle of [false, true]) {
+        const opening = d.app.waitForEvent('window')
+        await first.keyboard.press(mod + '+n')
+        const second = await opening
+        const handle = await d.app.browserWindow(second)
+        try {
+          await expect(second.getByRole('dialog', { name: 'Command Bar' })).toBeVisible()
+          await second.keyboard.press('Escape')
+          await expect(second.getByRole('dialog', { name: 'Command Bar' })).toHaveCount(0)
+          await second.mouse.move(260, 360)
+          if (toggle) {
+            const chrome = second.locator('.app')
+            await second.keyboard.press(mod + '+s')
+            await expect(chrome).toHaveClass(/sidebar-hidden/)
+            await expect(chrome).not.toHaveClass(/sidebar-toggling/)
+            await second.keyboard.press(mod + '+s')
+            await expect(chrome).not.toHaveClass(/sidebar-hidden|sidebar-toggling/)
+          }
+          await handle.evaluate(
+            (win, tag) => {
+              win.on('close', (event) =>
+                console.log('CLOSE REQUEST', tag, win.id, event.defaultPrevented),
+              )
+              win.once('closed', () => console.log('CLOSE TERMINATED', tag))
+            },
+            mode + '-' + toggle,
+          )
+          console.log('CLOSE START', mode, toggle)
+          const click = () =>
+            handle.evaluate(
+              (win, { path, mode }) => {
+                const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+                const id = Number(win.getMediaSourceId().split(':')[1])
+                return fixture.clickCloseLight(id, mode)
+              },
+              { path, mode },
+            )
+          await expect.poll(click).toBe(true)
+          await expect.poll(() => second.isClosed()).toBe(true)
+          expect(first.isClosed()).toBe(false)
+          const remaining = await d.app.browserWindow(first)
+          try {
+            await expect.poll(() => remaining.evaluate((win) => win.isFocused())).toBe(true)
+          } finally {
+            await remaining.dispose()
+          }
+        } finally {
+          await handle.dispose()
+        }
       }
-      const click = () =>
-        handle.evaluate((win, path) => {
-          const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
-          const id = Number(win.getMediaSourceId().split(':')[1])
-          return fixture.clickCloseLight(id)
-        }, path)
-      await expect.poll(click).toBe(true)
-      await expect.poll(() => second.isClosed()).toBe(true)
-      expect(first.isClosed()).toBe(false)
-      await d.waitForWindowFocus(first)
-    } finally {
-      await handle.dispose()
-    }
-  }
-})
+    },
+  )

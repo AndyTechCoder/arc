@@ -408,12 +408,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check attached settings windows and native close after sidebar changes
+      - name: Validate Boost popovers at two scales and guest rendering on Intel Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts windowButtons.spec.ts extensionGroups.spec.ts extensionPermissions.spec.ts extensionDownloads.spec.ts extensionSpeech.spec.ts -g 'windowButtons.spec.ts|settings window yields|approved organizer|approving groups again|optional downloads start|optional read aloud needs|withdrawn while|disabling a reader|returning optional tabs|authentication retry starts blank' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test advancedSample.spec.ts boostTint.spec.ts boostPanel.spec.ts themePanel.spec.ts windowButtons.spec.ts -g 'Advanced popover under actual AppKit|boostTint.spec.ts|themePanel.spec.ts|floating Boost editor spans|Boost title menu|windowButtons.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
