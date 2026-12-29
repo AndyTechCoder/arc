@@ -3615,3 +3615,20 @@ Another test opens the imported two-color theme in the editor and checks the ful
 [Form filling](../src/preload/formFields.ts) can offer an empty username next to a password when both inputs belong to the same POST form. The browser only offers the pair from the password field. The account picker never receives the password. It shows the website, port, account label and an unchecked option. The [browser checks](../tests/e2e/savedData.spec.ts) replace one element with a clone while the picker is open, change the destination, hide or duplicate the username and override the form action with an external submit button. The positive case fills both inputs and leaves the form open.
 
 A local HTTP server could reject a login before the window manager returned focus to the parent. The browser correctly refused the second sheet in an inactive window. [Delaying focus by 250 ms](../tests/e2e/httpAuth.spec.ts) reproduced the missing retry. The browser now waits up to one second for the same window before answering Chromium. Navigation, dismissal and ownership checks still apply.
+
+### 0.75.0 · Speech on selected page text
+
+[Arc’s page menus](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5731-L5735) include system actions alongside Chromium commands. The [Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52554967176) inspected the live NSMenu on a heading, a text input and a plain link. The first two selections had a Speech submenu with targets for `startSpeaking:` and `stopSpeaking:`. The unselected link had Copy and Search but no Speech submenu. The check covered the menu and responder chain. It did not play audio.
+
+On macOS 15.2 and later, the [native check](../src/mac/edit.m) asks [AppKit about Writing Tools availability](https://developer.apple.com/documentation/appkit/nswritingtoolscoordinator/iswritingtoolsavailable) and validates [the action](<https://developer.apple.com/documentation/appkit/nsresponder/showwritingtools(_:)>) against the current responder. The [page menu](../src/main/menus.ts) rechecks the focused document before dispatch. The Intel runner had a responder but no Apple Intelligence. A supported Mac with Writing Tools enabled is still needed for a positive check.
+
+### 0.74.0 · First launch after ejecting the installer
+
+The [0.74 installers](https://github.com/AndyTechCoder/arc/actions/runs/52536507989) produced identical settled welcome captures from the mounted image and the installed copy after eject on each processor. Against Arc, both sizes matched the title and Continue bounds. Foreground overlap below is the intersection divided by the union of the two masks. The background comparison averages RGB values over 24 × 24 pt squares outside the title, button and corner controls.
+
+| Mac           | Arc reference | Window at 1× | Title overlap | Continue overlap | Mean absolute channel difference in the full frame | Mean in background squares | 95th percentile in squares |
+| ------------- | ------------- | ------------ | ------------: | ---------------: | -------------------------------------------------: | -------------------------: | -------------------------: |
+| Intel         | 1.178.2       | 1280 × 800   |        99.00% |           99.16% |                                               3.42 |                       0.43 |                       1.05 |
+| Apple Silicon | 1.177.0       | 952 × 696    |        99.15% |           99.35% |                                               3.29 |                       0.41 |                       0.97 |
+
+Channel differences are on a 0–255 scale. Both Intel captures carried the same display profile. The smaller captures had different embedded profiles, so both were converted in memory to sRGB using Little CMS with relative colorimetric intent before measurement. The smaller reference is the December 16 capture. These results cover one settled frame per size. They say nothing about motion or timing.

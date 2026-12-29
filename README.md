@@ -302,6 +302,8 @@ On a foreign-language page, choose **Translation Available** under the URL, then
 
 To translate a passage, select text on a web page and right-click **Translate Selection to…**. Switch between the language tabs, copy the result or choose **Translate Full Page**. Under **Translate Options**, correct the source language or choose another target. The choices apply to this passage.
 
+On Mac, select some text on a page or in a text field. Right-click and choose **Speech → Start Speaking**. To stop, use **Edit → Speech → Stop Speaking**. On macOS 15.2 and later, **Writing Tools…** can also appear when the Mac and the focused view support it.
+
 Open **More Settings → Accessibility** to turn on **Navigate pages with a text cursor**. On a webpage, F7 (fn-F7 on some keyboards) also switches this on or off. Move the cursor with the arrow keys and hold Shift to select text. An assigned F7 shortcut takes priority. To make focus easier to follow, turn on **Show a quick highlight on the focused object**. Try Tab and Shift-Tab on a form. On a Mac, **Caption preferences** and **Swipe between pages** take you to System Settings.
 
 Turn off **Copied to clipboard confirmations** in Accessibility to silence page menu confirmations for links, images and video frames across all Profiles. A failed clipboard write still shows an error.
