@@ -501,8 +501,8 @@ async function openWindowVideo(d: Desktop, direct = false) {
   await expect(over).toHaveAttribute('aria-checked', 'true')
   await d.open()
   await d.ready('Hotel de Russie')
-  // Make real encoded video. Live capture streams use a different policy.
-  const movie = await movieFixture(p, 800)
+  // Use a real encoded movie. Live capture streams use a different policy.
+  const movie = Array.from(await movieFixture('long'))
   await d.guest(`(async()=>{
     const video = window.movie = document.createElement('video')
     video.muted = video.loop = video.controls = true

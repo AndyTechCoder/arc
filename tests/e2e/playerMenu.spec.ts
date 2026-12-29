@@ -7,7 +7,7 @@ test('a Finder movie plays at a selected speed and hides its controls while idle
 }, info) => {
   await d.skip()
   const path = join(d.profile, 'Downloads', 'Trail.webm')
-  await writeFile(path, Buffer.from(await movieFixture(d.page, 620, 4)))
+  await writeFile(path, await movieFixture('wide'))
   const main = d.page
   const little = () => d.app.windows().find((w) => w !== main && w.url() === main.url())
   await d.app.evaluate(({ app }, path) => app.emit('open-file', { preventDefault() {} }, path), path)
