@@ -33,6 +33,8 @@ export function ExtensionShortcuts({
     editProfile(profile.id, (p) => {
       const assigned = (p.extensionShortcuts ??= {})
       assigned[id] = stroke
+      if (p.importedGlobalShortcuts && p.importedGlobalShortcuts[id] !== stroke)
+        delete p.importedGlobalShortcuts[id]
     })
   }
   return (
@@ -62,6 +64,7 @@ export function ExtensionShortcuts({
                 item={item}
                 profileId={profile.id}
                 currentKey={keys.get(command.id) ?? ''}
+                saved={profile.importedGlobalShortcuts?.[command.id]}
                 assign={(key) => {
                   if (key && (!validExtensionStroke(key, isMac()) || actionFor(key, custom, isMac())))
                     return 'Choose a shortcut that the browser doesn’t use.'
@@ -89,12 +92,14 @@ function ShortcutRow({
   profileId,
   command,
   currentKey,
+  saved,
   assign,
 }: {
   item: ExtensionInfo
   profileId: string
   command: { id: string; name?: string; description: string; label: string }
   currentKey: string
+  saved?: string
   assign: (key: string) => string
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -103,6 +108,19 @@ function ShortcutRow({
   const id = 'extension:' + command.id
   const [pending, setPending] = useState(false)
   const global = !!command.name && item.globalCommands?.includes(command.name)
+  const hint = command.name && saved && validExtensionStroke(saved, isMac()) ? saved : undefined
+  function dismiss() {
+    warn('')
+    editProfile(profileId, (p) => {
+      if (p.importedGlobalShortcuts && p.importedGlobalShortcuts[command.id] === hint)
+        delete p.importedGlobalShortcuts[command.id]
+    })
+  }
+  useEffect(() => {
+    // A granted system binding is authoritative. Revoking it later must
+    // not bring the old suggestion back.
+    if (global && hint) dismiss()
+  }, [global, hint, profileId, command.id])
   async function changeScope(enabled: boolean) {
     if (!command.name || !currentKey || pending) return
     setPending(true)
@@ -210,6 +228,34 @@ function ShortcutRow({
           <option value="global">Global</option>
         </select>
       </label>
+      {hint && !global && (
+        <aside className="ex-global-hint">
+          <span>
+            <strong>Global in Arc · {shortcutText(hint, true)}</strong>
+            {hint === currentKey
+              ? 'Choose Global and confirm to use this shortcut in other apps.'
+              : 'You can set this shortcut in Arc before enabling it in other apps.'}
+          </span>
+          {hint !== currentKey && (
+            <button
+              className="ws-button"
+              aria-label={'Use saved shortcut for ' + command.label}
+              disabled={pending}
+              onClick={() => warn(assign(hint))}
+            >
+              Use in Arc
+            </button>
+          )}
+          <button
+            className="ws-round"
+            aria-label={'Dismiss shortcut reminder for ' + command.label}
+            disabled={pending}
+            onClick={dismiss}
+          >
+            <X size={16} />
+          </button>
+        </aside>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   )

@@ -259,6 +259,8 @@ export interface Profile {
   dismissedBlockers?: string
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
+  // Inert reminders. Only explicit, local confirmation can enable a global command.
+  importedGlobalShortcuts?: Record<string, string>
   suggest?: boolean
   dataTimePeriod?: import('./browsingData').TimePeriod
   askDownload?: boolean

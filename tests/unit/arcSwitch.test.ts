@@ -190,6 +190,56 @@ test('Switch restores a removed Mac shortcut only when Chromium recorded an assi
   assert.equal(omitted.data.profiles.find((p) => p.name === 'Studio')!.extensionShortcuts, undefined)
 })
 
+test('Global command reminders are separate from assigned or global shortcuts and skip ambiguous keys', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'User Data', 'Profile 2', 'Preferences')
+  const prefs = JSON.parse(readFileSync(path, 'utf8'))
+  const more = {
+    'mac:Command+Shift+7': 'quick',
+    'mac:Alt+K': 'duplicate',
+    'mac:Alt+L': 'duplicate',
+    'mac:Command+H': 'reserved',
+    'mac:Command+Shift+5': '_execute_action',
+    'mac:Command+Shift+4': 'clip',
+    'mac:Alt+Shift+J': 'ignored',
+    'ios:Command+Shift+3': 'other',
+  }
+  for (const [key, name] of Object.entries(more)) {
+    prefs.extensions.commands[key] = {
+      command_name: name,
+      extension: arcAddon,
+      global: name === 'ignored' ? 'true' : true,
+    }
+  }
+  writeFileSync(path, JSON.stringify(prefs))
+  const plan = read()
+  const p = plan.profiles[1]
+  assert.deepEqual(p.profile.globalKeyHints, {
+    [arcAddon + ':global']: 'Mod+Shift+6',
+    [arcAddon + ':quick']: 'Mod+Shift+7',
+  })
+  assert(!plan.preview.defaults.includes('globalKeyHints'))
+  assert.equal(p.summary.counts.globalKeyHints, 2)
+  const run = (categories: SwitchChoice['categories']) => {
+    const bundle = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [p.id],
+      categories,
+      reopen: false,
+    })
+    const profile = bundle.data.profiles.find((v) => v.name === 'Studio')!
+    return { profile, report: bundle.report }
+  }
+  const active = run(['extensions', 'globalKeyHints'])
+  assert.deepEqual(active.profile.importedGlobalShortcuts, p.profile.globalKeyHints)
+  assert.equal(active.profile.extensionShortcuts, undefined)
+  assert.equal(active.report.counts.globalKeyHints, 2)
+  for (const skipped of [run(['globalKeyHints']), run(['extensions', 'extensionKeys'])]) {
+    assert.equal(skipped.report.counts.globalKeyHints, undefined)
+    assert.equal(skipped.profile.importedGlobalShortcuts, undefined)
+  }
+})
+
 test('Switch labels a localized extension from the active version in its own Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const folder = join(root, 'User Data', 'Profile 2')

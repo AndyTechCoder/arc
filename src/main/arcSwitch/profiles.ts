@@ -220,6 +220,7 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
   const shortcuts: Record<string, string> = {}
   const used = new Set<string>()
   const bound = new Set<string>()
+  const global = new Map<string, string | null>()
   const normal = dict(preferences.extensions)
   const protectedPrefs = dict(secure.extensions)
   const entries = {
@@ -236,8 +237,13 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
     // An unsupported, conflicting or global binding is not evidence that
     // the user cleared a key. Never claim a global shortcut during a switch.
     bound.add(target)
-    if (row.global !== false || used.size >= 1024) continue
     const stroke = extensionStroke(key.slice(4), true)
+    if (row.global === true && target !== id && global.size < 1024) {
+      // Only a named command can be enabled outside the browser. Do not
+      // choose between conflicting saved shortcuts for the same command.
+      global.set(target, global.has(target) ? null : (stroke ?? null))
+    }
+    if (row.global !== false || used.size >= 1024) continue
     if (
       !stroke ||
       !validExtensionStroke(stroke, true) ||
@@ -269,7 +275,16 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
       room--
     }
   }
-  return shortcuts
+  const globalKeyHints: Record<string, string> = {}
+  for (const [target, key] of global) {
+    if (!room) break
+    if (!key || !validExtensionStroke(key, true) || used.has(key) || Object.hasOwn(shortcuts, target))
+      continue
+    globalKeyHints[target] = key
+    used.add(key)
+    room--
+  }
+  return { extensionKeys: shortcuts, globalKeyHints }
 }
 function zoomLevel(raw: unknown) {
   const level = dict(raw).zoom_level ?? raw
@@ -678,7 +693,7 @@ export function readProfile(
     ...profilePreferences(p, s, arc, developer),
     extensions: list,
     pinNewExtensions: typeof pin === 'boolean' ? pin : undefined,
-    extensionKeys: extensionBindings(list, p, s),
+    ...extensionBindings(list, p, s),
     name: label(dict(p.profile).name, 80),
   }
 }

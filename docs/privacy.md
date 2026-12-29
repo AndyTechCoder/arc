@@ -603,6 +603,8 @@ The matcher skips unsupported conditions and actions, including other redirects 
 
 In **Manage Extensions**, open **Details** to inspect permissions and site patterns. A right-click on the extension's icon also shows its requested access to the current site. These are read-only descriptions of manifest requests. Electron does not implement Chrome’s controls for withholding individual site permissions.
 
+The optional **Global shortcut reminders** choice in Switch keeps supported Mac keys for named commands in that Profile. A reminder cannot register a system shortcut, assign a local key or grant site access. Use **Keyboard shortcuts** to apply or dismiss each reminder. Removing an extension clears its reminders.
+
 Extension shortcuts start **In Arc** and are saved per Profile. For a named command with an assigned shortcut, choosing **Global** asks for approval on this computer. The operating system reserves just that key combination while Arc Rebuilt is running and the Profile is loaded. Other apps may no longer receive it. A Global command receives its name without the current tab or a temporary `activeTab` grant. The extension keeps its existing permissions.
 
 Switch back to **In Arc** to release the key. Recording a shortcut or disabling the extension temporarily suspends the registration. Removing the extension or changing the approved command, description or key clears approval. Toolbar actions stay in the browser. A manifest suggestion, imported data or a synced shortcut cannot grant global access.

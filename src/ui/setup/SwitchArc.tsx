@@ -329,7 +329,9 @@ function Options({
     assigned.media = (counts.media ?? 0) - omitted
   }
   const categories = switchCategories.filter(
-    ([id]) => counts[id] && (id !== 'extensionKeys' || choice.categories.includes('extensions')),
+    ([id]) =>
+      counts[id] &&
+      ((id !== 'extensionKeys' && id !== 'globalKeyHints') || choice.categories.includes('extensions')),
   )
   return (
     <>

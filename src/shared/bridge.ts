@@ -358,6 +358,7 @@ export type SheetRequest =
       version: string
       bindings?: string[]
       clearedShortcuts?: number
+      globalKeyHints?: string[]
       disabled?: boolean
       limitedSites?: boolean
       search?: boolean

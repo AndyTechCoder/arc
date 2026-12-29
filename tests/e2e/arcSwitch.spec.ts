@@ -441,6 +441,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
           action: {},
           commands: {
             _execute_action: { suggested_key: { default: 'Ctrl+Shift+8' } },
+            global: { description: 'Quick note' },
             clip: { description: 'Clip the page', suggested_key: { default: 'Alt+Shift+J' } },
             annotate: { description: 'Annotate', suggested_key: { default: 'Alt+Shift+7' } },
             newCommand: { description: 'Write note', suggested_key: { default: 'Alt+Shift+9' } },
@@ -489,6 +490,9 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await button(d, 'Continue').click()
   const keys = modal(d).getByRole('checkbox', { name: /Extension shortcuts/ })
   await expect(keys).not.toBeChecked()
+  const globalHints = modal(d).getByRole('checkbox', { name: /Global shortcut reminders/ })
+  await expect(globalHints).not.toBeChecked()
+  await globalHints.click()
   await keys.click()
   await button(d, 'Start Switch').click()
   const report = modal(d)
@@ -502,6 +506,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(report).not.toContainText('Previous Copy')
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
+  expect(studio.importedGlobalShortcuts).toEqual({ [id + ':global']: 'Mod+Shift+6' })
   expect(studio.extensionShortcuts).toEqual({
     [id]: 'Mod+Shift+9',
     [id + ':clip']: 'Alt+Shift+K',
@@ -534,6 +539,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
     'https://example.test/*',
     'Saved Mac shortcuts',
     '1 shortcut will stay unassigned',
+    'Global in Arc · ⇧⌘6',
     id,
   ])
     await expect(prompt).toContainText(name)
@@ -599,6 +605,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect.poll(bindings).toMatchObject({
     _execute_action: mac ? '⇧⌘9' : 'Ctrl+Shift+9',
     clip: mac ? '⌥⇧K' : 'Alt+Shift+K',
+    global: '',
     annotate: '',
     newCommand: mac ? '⌥⇧9' : 'Alt+Shift+9',
   })
@@ -631,6 +638,33 @@ test('only an explicitly approved publisher-matched store package is installed, 
       (await d.snapshot()).profiles.find((p) => p.name === 'Home')!.id,
     ),
   ).toHaveLength(0)
+  // Open the command in the same Profile that owns the package. A
+  // reminder alone never sets a key or enables the Global scope.
+  const owner = (await d.snapshot()).spaces.find((s) => s.profileId === studio.id)!
+  const dot = d.page.locator('.sidebar .space-dot[data-space="' + owner.id + '"]')
+  await dot.click()
+  await expect(dot).toHaveAttribute('aria-pressed', 'true')
+  await d.open('arc://extensions/shortcuts')
+  const web = d.page.locator('.web-extensions')
+  const field = web.getByLabel('Shortcut for Verified Notebook Quick note', { exact: true })
+  const scope = web.getByLabel('Scope of Quick note for Verified Notebook')
+  await expect(field).toHaveValue('Not set')
+  await expect(scope).toBeDisabled()
+  await expect(scope).toHaveValue('in')
+  const use = web.getByRole('button', { name: 'Use saved shortcut for Verified Notebook Quick note' })
+  await use.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-global-shortcut.png'))
+  await use.click()
+  await expect(scope).toBeEnabled()
+  await expect(scope).toHaveValue('in')
+  await expect(field).toHaveValue(mac ? '⇧⌘6' : 'Ctrl + Shift + 6')
+  await expect(web.getByText('Choose Global and confirm', { exact: false })).toBeVisible()
+  await web.getByLabel('Dismiss shortcut reminder for Verified Notebook Quick note').click()
+  await expect(web.locator('.ex-global-hint')).toHaveCount(0)
+  const updated = (await d.snapshot()).profiles.find((p) => p.id === studio.id)!
+  expect(updated.importedGlobalShortcuts?.[id + ':global']).toBeUndefined()
+  expect(updated.extensionShortcuts?.[id + ':global']).toBe('Mod+Shift+6')
+  await expect(scope).toHaveValue('in')
 })
 
 test('the names and icons of switched panes remain searchable after a restart and separation', async ({

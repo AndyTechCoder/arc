@@ -925,6 +925,21 @@ test('global shortcut scope requires approval for a named command and never pass
     }
   }, key)
   const target = await commandFixture(d, true)
+  // A reminder may already match the current key. Neither a reminder nor
+  // a manifest's global flag constitutes approval on this computer.
+  await p.evaluate(async (id) => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      {
+        op: 'add',
+        path: ['profiles', 0, 'importedGlobalShortcuts'],
+        value: { [id + ':save']: 'Mod+Shift+9', [id + ':read']: 'Mod+Shift+8' },
+      },
+    ])
+  }, target.id)
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].importedGlobalShortcuts?.[target.id + ':save'])
+    .toBe('Mod+Shift+9')
   const registered = () => desktop.evaluate((t) => t.current())
   expect(await registered()).toBe(false)
   const next = d.app.waitForEvent('window')
@@ -945,6 +960,13 @@ test('global shortcut scope requires approval for a named command and never pass
   await expect(web.getByLabel('Scope of Activate the extension for Daybook')).toBeDisabled()
   await expect(web.getByLabel('Scope of Read the entries for Daybook')).toBeDisabled()
   await expect(scope).toHaveValue('in')
+  const hints = web.locator('.ex-global-hint')
+  await expect(hints).toHaveCount(2)
+  await web.getByLabel('Use saved shortcut for Daybook Read the entries').click()
+  await expect(web.getByRole('alert')).toContainText('Another extension')
+  await web.getByLabel('Dismiss shortcut reminder for Daybook Read the entries').click()
+  await expect(web.getByRole('alert')).toHaveCount(0)
+  await expect(hints).toHaveCount(1)
   const approval = await d.app.evaluateHandle(({ dialog }) => {
     const messages: string[] = []
     dialog.showMessageBox = async (...args: unknown[]) => {
@@ -956,6 +978,7 @@ test('global shortcut scope requires approval for a named command and never pass
   })
   await scope.selectOption('global')
   await expect.poll(() => approval.evaluate((list) => list.length)).toBe(1)
+  await expect(hints).toHaveCount(1)
   await expect(scope).toBeEnabled()
   await expect(scope).toHaveValue('in')
   expect(await registered()).toBe(false)
@@ -967,6 +990,8 @@ test('global shortcut scope requires approval for a named command and never pass
   await scope.selectOption('global')
   await expect(scope).toHaveValue('global')
   await expect.poll(registered).toBe(true)
+  await expect(hints).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).profiles[0].importedGlobalShortcuts).toEqual({})
   await d.snap(info.outputPath('global-command.png'))
   const input = web.getByLabel('Shortcut for Daybook Save a place')
   await input.focus()
@@ -1001,6 +1026,7 @@ test('global shortcut scope requires approval for a named command and never pass
   await p.locator('.side-row.tab').filter({ hasText: 'Extensions' }).click()
   await expect(scope).toHaveValue('global')
   await scope.selectOption('in')
+  await expect(hints).toHaveCount(0)
   await expect.poll(registered).toBe(false)
   await expect(scope).toHaveValue('in')
   await scope.selectOption('global')

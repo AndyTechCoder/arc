@@ -85,6 +85,14 @@ export async function reviewExtension(
       if (value === '') clearedShortcuts++
       else if (validExtensionStroke(value, true)) bindings.push(shortcutText(value, true))
     }
+    const globalKeyHints = Object.entries(profile.importedGlobalShortcuts ?? {})
+      .filter(
+        ([key, stroke]) =>
+          key.startsWith(id + ':') &&
+          Object.hasOwn(commands, key.slice(id.length + 1)) &&
+          validExtensionStroke(stroke, true),
+      )
+      .map(([, stroke]) => shortcutText(stroke, true))
     // Electron cannot install a store package with Chromium’s user-selected
     // site restrictions. Stage it without running any code, even if it
     // was enabled in Arc. Manage Extensions reviews the difference again.
@@ -109,6 +117,7 @@ export async function reviewExtension(
       search: !!searchOverride(next.manifest),
       bindings,
       clearedShortcuts,
+      globalKeyHints,
       access,
     })
     if (

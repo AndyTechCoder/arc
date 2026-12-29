@@ -374,6 +374,14 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
           </div>
         )}
         {!!review.bindings?.length && <div>Saved Mac shortcuts · {review.bindings.join(', ')}</div>}
+        {!!review.globalKeyHints?.length && (
+          <div>
+            Global in Arc · {review.globalKeyHints.join(', ')}
+            <br />
+            Review these keys in Keyboard shortcuts after installing. They won’t be enabled in other
+            apps.
+          </div>
+        )}
         {!!review.clearedShortcuts && (
           <div>
             {review.clearedShortcuts === 1

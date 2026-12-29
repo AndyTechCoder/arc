@@ -123,6 +123,11 @@ export const switchCategories = [
     'Extension shortcuts',
     'Keep local Mac shortcuts and cleared keys for reinstalled extensions. Browser shortcuts take priority.',
   ],
+  [
+    'globalKeyHints',
+    'Global shortcut reminders',
+    'Show keys you used in other apps under Manage Extensions → Keyboard shortcuts. You choose which keys to enable.',
+  ],
 ] as const
 export type SwitchCategory = (typeof switchCategories)[number][0]
 export type SwitchCounts = Partial<Record<SwitchCategory, number>>
