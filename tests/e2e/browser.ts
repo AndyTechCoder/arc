@@ -2,6 +2,7 @@ import { sound } from './sound'
 import { captureNative, captureViews } from './windowCapture'
 import { test as base, expect } from '@playwright/test'
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright'
+import { createRequire } from 'node:module'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -457,7 +458,16 @@ export class Desktop {
     }
   }
 }
+// A native probe starts its own Electron process without an inspector.
+// Give it the same disposable profile and loopback documents as Desktop
+// without launching a second app or creating any first-run state.
+export interface FixtureHost {
+  profile: string
+  url: string
+  executable: string
+}
 type Fixtures = {
+  host: FixtureHost
   boostWindow: boolean
   desktop: Desktop
   mapSecureFixture: boolean
@@ -470,7 +480,7 @@ export const test = base.extend<Fixtures>({
   mapSecureFixture: [false, { option: true }],
   firstLaunchDefaults: [false, { option: true }],
   boostWindow: [false, { option: true }],
-  desktop: async ({ mapSecureFixture, firstLaunchDefaults, boostWindow }, use, testInfo) => {
+  host: async ({}, use) => {
     const profile = await mkdtemp(join(tmpdir(), 'arc-e2e-'))
     let hits = 0
     const server = createServer((req, res) => {
@@ -631,9 +641,22 @@ export const test = base.extend<Fixtures>({
       }
     })
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    try {
+      await use({
+        profile,
+        url: 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
+        executable: createRequire(import.meta.url)('electron') as string,
+      })
+    } finally {
+      server.close()
+      server.closeAllConnections()
+      await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+    }
+  },
+  desktop: async ({ host, mapSecureFixture, firstLaunchDefaults, boostWindow }, use, testInfo) => {
     const desktop = new Desktop(
-      profile,
-      'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/',
+      host.profile,
+      host.url,
       mapSecureFixture,
       firstLaunchDefaults,
       boostWindow,
@@ -648,19 +671,13 @@ export const test = base.extend<Fixtures>({
       if (cold) testInfo.setTimeout(original + Math.min(Date.now() - started, 45_000))
       await use(desktop)
     } finally {
-      try {
-        if (desktop.running) {
-          if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
-            const screenshot = await desktop.page.screenshot({ timeout: 2500 }).catch(() => undefined)
-            if (screenshot)
-              await testInfo.attach('Window at failure', { body: screenshot, contentType: 'image/png' })
-          }
-          await desktop.shutdown()
+      if (desktop.running) {
+        if (testInfo.status !== testInfo.expectedStatus && desktop.page && !desktop.page.isClosed()) {
+          const screenshot = await desktop.page.screenshot({ timeout: 2500 }).catch(() => undefined)
+          if (screenshot)
+            await testInfo.attach('Window at failure', { body: screenshot, contentType: 'image/png' })
         }
-      } finally {
-        server.close()
-        server.closeAllConnections()
-        await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 })
+        await desktop.shutdown()
       }
     }
     expect(desktop.errors).toEqual([])

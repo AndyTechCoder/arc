@@ -1,4 +1,4 @@
-import { test, expect, fixtureArgs, type Desktop } from './browser'
+import { test, expect, fixtureArgs, type FixtureHost } from './browser'
 import { buildFixture } from './macFixture'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 
 // Playwright enables focus emulation and disables Chromium's background
 // throttling. Run an uninstrumented browser in the same isolated profile.
-async function backgroundFixture(d: Desktop, cpu = false) {
+async function backgroundFixture(d: FixtureHost, cpu = false) {
   const data = createWorkspace()
   data.onboarded = true
   data.settings.devLocalhost = false
@@ -18,8 +18,7 @@ async function backgroundFixture(d: Desktop, cpu = false) {
   const editor = cpu ? openTab(data, d.url + 'editor', target, 'Editor', false) : undefined
   const kept = cpu ? openTab(data, d.url + 'keep', target, 'Keep', false) : undefined
   if (cpu) data.profiles[0].activeSites = [d.url + 'keep']
-  const executable = d.app.process().spawnfile
-  await d.shutdown()
+  const { executable } = d
   if (!cpu && process.platform === 'darwin') buildFixture(d)
   if (cpu) {
     const folder = join(d.profile, 'State reporter')
@@ -53,7 +52,7 @@ async function backgroundFixture(d: Desktop, cpu = false) {
   return JSON.parse(stdout.split('ARC-VISIBILITY ').at(-1)!.split('\n')[0])
 }
 
-test('leaving a tab pauses its visual updates until the tab returns', async ({ desktop: d }) => {
+test('leaving a tab pauses its visual updates until the tab returns', async ({ host: d }) => {
   const report = await backgroundFixture(d)
   // Time from the controls' load event, not the whole app launch.
   // A four-second watchdog should never be the normal path to show.
@@ -68,7 +67,7 @@ test('leaving a tab pauses its visual updates until the tab returns', async ({ d
 })
 
 test('sustained CPU pauses only an eligible background page and resumes its own scroll and live state', async ({
-  desktop: d,
+  host: d,
 }) => {
   test.setTimeout(110_000)
   const report = await backgroundFixture(d, true)

@@ -8,11 +8,10 @@ import { join } from 'node:path'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 
 test('Chromium detects a blocked tab and releases the unresponsive sheet on recovery', async ({
-  desktop: d,
+  host: d,
 }) => {
   test.setTimeout(80000)
-  const executable = d.app.process().spawnfile
-  await d.shutdown()
+  const { executable } = d
   let waiting: ServerResponse | undefined
   const server = createServer((request, response) => {
     if (request.url === '/hold') {

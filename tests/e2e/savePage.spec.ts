@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
-import { test, expect, primary, fixtureArgs, type Desktop } from './browser'
+import { test, expect, primary, fixtureArgs, type Desktop, type FixtureHost } from './browser'
 import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
 import { postcardPDF } from './pdfFixture'
@@ -187,7 +187,7 @@ test('saving a selected local document writes the actual bytes and keeps the ori
 test(
   'the Mac Save Page As sheet changes the suggested suffix and cancels without writing',
   { tag: '@system-file-chooser' },
-  async ({ desktop: d }) => {
+  async ({ host: d }) => {
     test.skip(process.platform !== 'darwin', 'Requires the native AppKit format picker.')
     expect(await cancelSheet(d, false)).toEqual([
       'Webpage, Complete|Document rules.html',
@@ -200,20 +200,19 @@ test(
 test(
   'the Mac Save Image As sheet offers the suggested filename and cancels without writing',
   { tag: '@system-file-chooser' },
-  async ({ desktop: d }) => {
+  async ({ host: d }) => {
     test.skip(process.platform !== 'darwin', 'Requires an AppKit save panel.')
     expect(await cancelSheet(d, true)).toEqual(['sheet|content-pixel.svg'])
   },
 )
 
-async function cancelSheet(d: Desktop, image: boolean) {
+async function cancelSheet(d: FixtureHost, image: boolean) {
   const data = createWorkspace()
   data.onboarded = true
   data.settings.devLocalhost = false
   const url = d.url + 'content-sample'
   openTab(data, url, { spaceId: data.lastSpaceId, zone: 'today' }, 'Document rules')
-  const executable = d.app.process().spawnfile
-  await d.shutdown()
+  const { executable } = d
   const dir = join(d.profile, 'documents')
   await mkdir(dir)
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
