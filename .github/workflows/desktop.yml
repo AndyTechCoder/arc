@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extended color rendering in card previews and windows at two widths on Mac
+      - name: Measure Escape overlay geometry and player clipping on macOS
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test themeTexture.spec.ts themePanel.spec.ts -g 'a three-color Space|a light Arc gradient|a dark Space on a light|the theme pad uses|the intensity wave|a dark swatch uses|the Library brush' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts -g 'the full-screen video keeps advancing' --repeat-each=6 --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

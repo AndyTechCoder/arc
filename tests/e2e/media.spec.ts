@@ -1816,6 +1816,21 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   // Arm the observer before the click. A slow compositor or a round
   // trip through the video frame can outlast the 2.6-second notice.
   const reminder = p.getByRole('status').filter({ hasText: 'To exit full screen' })
+  const beforeClick = Date.now()
+  const windowHandle = await d.app.browserWindow(p)
+  await p.evaluate(() => {
+    let last = ''
+    const trace = (window as any).reminderSizes = [] as unknown[]
+    const end = performance.now() + 9000
+    function record() {
+      const t = document.querySelector<HTMLElement>('.toast.fullscreen-reminder')
+      const box = t?.getBoundingClientRect()
+      const key = [innerWidth, innerHeight, box?.x,box?.y===8, t?.offsetTop, t?.matches(':popover-open')].join(',')
+      if (key !== last) trace.push([Date.now(),last=key])
+      if (performance.now()<end) requestAnimationFrame(record)
+    }
+    record()
+  })
   async function checkTint() {
     // Start the native capture as soon as the animation settles. Waiting
     // for the click to return can miss the entire notice on a busy Mac.
@@ -1825,13 +1840,20 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
     // black letterbox. The DOM can be correct beneath a native page.
     await expect
       .poll(async () => {
-        const [red, green] = await windowPixel(d, box.x + 26, box.y + 7)
+        const start = Date.now()
+        const [red, green, blue] = await windowPixel(d, box.x + 26, box.y + 7)
+        const end = Date.now()
+        const [frame, timeline] = await Promise.all([
+          windowHandle.evaluate(w=>[w.getContentSize(),w.isSimpleFullScreen(),w.contentView.children.filter(v=>v.getVisible()).map(v=>v.getBounds())]),
+          p.evaluate(()=>(window as any).reminderSizes as [number,string][]),
+        ])
+        console.log('REMINDER',JSON.stringify({rect:box,from:start-beforeClick,until:end-beforeClick,rgb:[red,green,blue],frame,timeline:timeline.map(([stamp,coords])=>[stamp-beforeClick,coords])}))
         return red - green
       })
       .toBeGreaterThan(8)
   }
   await Promise.all([
-    checkTint(),
+    checkTint().finally(()=>windowHandle.dispose()),
     expect(reminder).toBeVisible(),
     expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.'),
     expect.poll(() => reminder.evaluate((el) => el.matches(':popover-open'))).toBe(true),

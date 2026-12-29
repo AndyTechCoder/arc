@@ -1,4 +1,5 @@
 import { zlibSync } from 'fflate'
+import { toDisplayP3 } from './gamut'
 
 // The same tiny, opaque RGB ramp is used by CSS in windows, thumbnail
 // cards and the theme editor. Encode it without a DOM, a GPU readback or
@@ -19,6 +20,12 @@ export function rampPNG(
   strength: number,
   ground: number,
 ) {
+  // A matrix round trip can put pure red a fraction below zero in
+  // another channel. Only switch spaces beyond half a sample.
+  const wide = colors.some((v) => {
+    const channel = 255 * (ground + strength * v)
+    return channel < -0.5 || channel > 255.5
+  })
   const header = new Uint8Array(13)
   const size = new DataView(header.buffer)
   size.setUint32(0, width)
@@ -30,14 +37,24 @@ export function rampPNG(
   let src = 0,
     dest = 0
   for (let y = 0; y < height; y++) {
-    lines[dest++] = 1
-    for (let x = 0; x < stride; x++) {
-      row[x] = 255 * (ground + strength * colors[src++])
-      lines[dest++] = x < 3 ? row[x] : row[x] - row[x - 3]
+    if (wide) {
+      for (let x = 0; x < stride; x += 3) {
+        const color = toDisplayP3([
+          ground + strength * colors[src],
+          ground + strength * colors[src + 1],
+          ground + strength * colors[src + 2],
+        ])
+        src += 3
+        for (let i = 0; i < 3; i++) row[x + i] = 255 * color[i]
+      }
+    } else {
+      for (let x = 0; x < stride; x++) row[x] = 255 * (ground + strength * colors[src++])
     }
+    lines[dest++] = 1
+    for (let x = 0; x < stride; x++) lines[dest++] = x < 3 ? row[x] : row[x] - row[x - 3]
   }
   const compressed = zlibSync(lines, { level: 1 })
-  const image = new Uint8Array(8 + 3 * 12 + header.length + compressed.length)
+  const image = new Uint8Array(8 + 3 * 12 + header.length + compressed.length + (wide ? 16 : 0))
   image.set([137, 80, 78, 71, 13, 10, 26, 10])
   const data = new DataView(image.buffer)
   let offset = 8
@@ -50,6 +67,8 @@ export function rampPNG(
     offset = end + 4
   }
   chunk('IHDR', header)
+  // PNG cICP: Display P3 primaries, sRGB transfer, full-range RGB pixels.
+  if (wide) chunk('cICP', new Uint8Array([12, 13, 0, 1]))
   chunk('IDAT', compressed)
   chunk('IEND', new Uint8Array(0))
   return 'data:image/png;base64,' + btoa(String.fromCharCode(...image))
