@@ -303,9 +303,25 @@ const generic = new Set(
     ' ',
   ),
 )
-function groupIndex(data: Workspace, space: Space) {
-  const labels = new Map<string, string>()
-  type Match = { id: ID; title: string; count: number }
+// The same heading may belong to several different groups. Keep the
+// title for suggestions, but only offer a direct target when it is unique.
+function headings(data: Workspace, space: Space) {
+  const names = new Map<string, { title: string; group?: TodayGroup }>()
+  for (const id of space.today) {
+    const group = tabById(data, id)?.todayGroup
+    if (!group) continue
+    const title = plainLabel(group.title, 48)
+    if (!title) continue
+    const normalized = key(title)
+    const previous = names.get(normalized)
+    if (!previous) names.set(normalized, { title, group })
+    else if (previous.group?.id !== group.id) previous.group = undefined
+  }
+  return names
+}
+
+function groupIndex(data: Workspace, space: Space, names = headings(data, space)) {
+  type Match = { group: TodayGroup; count: number }
   const index = new Map<string, Match | null>()
   for (const id of space.today) {
     const tab = tabById(data, id)
@@ -313,32 +329,35 @@ function groupIndex(data: Workspace, space: Space) {
     if (!group || !tab) continue
     const label = plainLabel(group.title, 48)
     if (!label || key(label) === 'miscellaneous') continue
-    labels.set(key(label), label)
     for (const word of terms(details(tab)).keys()) {
       if ((word.length < 4 && !unspaced.test(word)) || generic.has(word)) continue
       const previous = index.get(word)
-      if (previous === undefined) index.set(word, { id: group.id, title: label, count: 1 })
-      else if (previous?.id === group.id) previous.count++
+      if (previous === undefined) index.set(word, { group, count: 1 })
+      else if (previous?.group.id === group.id) previous.count++
       else index.set(word, null)
     }
   }
   function match(row: TopicInput) {
-    let choice: string | undefined,
+    let choice: TodayGroup | undefined,
       score = 0
     for (const [word, { phrase }] of terms(row)) {
-      const label = labels.get(word)
+      const label = word === 'miscellaneous' ? undefined : names.get(word)?.group
       const evidence = index.get(word)
-      const name = label ?? (evidence && evidence.count >= 2 ? evidence.title : undefined)
-      if (!name) continue
+      const group = label ?? (evidence && evidence.count >= 2 ? evidence.group : undefined)
+      if (!group) continue
       const rank = (label ? 3 : 1) + Number(phrase)
       if (rank > score) {
         score = rank
-        choice = name
-      } else if (rank === score && name !== choice) choice = undefined
+        choice = group
+      } else if (rank === score && group.id !== choice?.id) choice = undefined
     }
     return choice
   }
-  return { groups: [...labels.values()].sort(), match }
+  const groups = [...names.values()]
+    .map(({ title }) => title)
+    .filter((title) => key(title) !== 'miscellaneous')
+    .sort()
+  return { groups, match }
 }
 
 // Stable page order for the OS model. Keep identifiers and the permutation
@@ -350,7 +369,7 @@ export function topicRequest(data: Workspace, space: Space) {
   if (known.groups.length)
     for (const row of rows) {
       const match = known.match(row)
-      if (match) matches.set(row.id, match)
+      if (match) matches.set(row.id, match.title)
     }
   const ask = rows.length > matches.size && rows.length <= 40
   const order = Array.from(rows.keys())
@@ -390,26 +409,40 @@ export function arrangeToday(data: Workspace, space: Space, plan: Assignment[]) 
     plan.some(({ id, title }, i) => id !== loose[i] || !plainLabel(title, 48))
   )
     return false
-  const byName = new Map<string, TodayGroup>()
-  const runs = new Map<string, ID[]>()
+  const byName = headings(data, space)
+  const runs = new Map<string | symbol, ID[]>()
   const names = new Map(plan.map(({ id, title }) => [id, plainLabel(title, 48)]))
-  for (const id of space.today) {
-    const group = tabById(data, id)?.todayGroup
-    if (group && !byName.has(key(group.title))) byName.set(key(group.title), { ...group })
-  }
+  // Index before assigning anything. A newly moved tab must never become
+  // evidence for a later tab in the same pass.
+  const duplicates = [...byName.values()].some((heading) => !heading.group)
+    ? groupIndex(data, space, new Map(byName))
+    : undefined
+  let changed = false
   for (const id of space.today) {
     const tab = tabById(data, id)!
     let group = tab.todayGroup
     if (!group) {
       const title = names.get(id)!
       const normalized = key(title)
-      group = byName.get(normalized) ?? { id: uid(), title }
-      byName.set(normalized, group)
+      const heading = byName.get(normalized)
+      if (!heading) {
+        group = { id: uid(), title }
+        byName.set(normalized, { title, group })
+      } else {
+        group = heading.group ?? duplicates?.match(details(tab))
+        if (!group || key(group.title) !== normalized) {
+          // A label alone cannot pick one of two same-named groups.
+          runs.set(Symbol(), [id])
+          continue
+        }
+      }
+      changed = true
       tab.todayGroup = { ...group }
     }
     if (!runs.has(group.id)) runs.set(group.id, [])
     runs.get(group.id)!.push(id)
   }
+  if (!changed) return false
   space.today = [...runs.values()].flat()
   return true
 }

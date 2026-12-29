@@ -3,11 +3,12 @@ import { join } from 'node:path'
 import { test, expect, primary, type Desktop } from './browser'
 import { createWorkspace, openTab, tabById } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
+import type { TodayGroup } from '../../src/shared/types'
 import { optInMax } from './max'
 import { pick } from './nativeMenu'
 
 const names = ['Mars', 'Flights to Rome', 'Venus', 'Movie showtimes', 'Jupiter', 'Hotels in Rome']
-async function setup(d: Desktop, count = 6, titles = names) {
+async function setup(d: Desktop, count = 6, titles = names, groups: TodayGroup[] = []) {
   const data = createWorkspace()
   const space = data.spaces[0]
   data.items = {}
@@ -26,6 +27,7 @@ async function setup(d: Desktop, count = 6, titles = names) {
       !index,
     )
     tab.name = name
+    if (groups[index]) tab.todayGroup = { ...groups[index] }
     if (index) tab.sleeping = true
     return tab.id
   })
@@ -317,4 +319,38 @@ test('Tidy reads unspaced Japanese and Chinese titles and preserves their group 
   await d.launch()
   await expect(d.page.locator('.today-group')).toHaveText(labels)
   expect((await d.snapshot()).spaces[0].today).toEqual(order)
+})
+
+test('Tidy keeps a folded namesake distinct and Undo restores only the new assignments', async ({
+  desktop: d,
+}) => {
+  const dune: TodayGroup = { id: 'novel-a', title: 'Reading', color: 'blue' }
+  const foundation: TodayGroup = { id: 'novel-b', title: 'Reading', color: 'purple' }
+  const titles = [
+    'Dune series',
+    'Dune interviews',
+    'Foundation artwork',
+    'Foundation novels',
+    'Foundation bibliography',
+    'Dune cast',
+  ]
+  const { p, button, rule, ids } = await setup(d, 6, titles, [dune, dune, foundation, foundation])
+  const second = p.locator('.today-group').nth(1).getByRole('button', { name: 'Reading', exact: true })
+  await second.click()
+  await expect(second).toHaveAttribute('aria-expanded', 'false')
+  await rule.hover()
+  await button.click()
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(3)
+  await expect(second).toHaveAttribute('aria-expanded', 'false')
+  const result = await d.snapshot()
+  expect(tabById(result, ids[4])?.todayGroup).toEqual(foundation)
+  expect(tabById(result, ids[5])?.todayGroup).toEqual(dune)
+  expect(result.spaces[0].today).toEqual([ids[0], ids[1], ids[5], ids[2], ids[3], ids[4]])
+  await d.guestKey('Z', [primary])
+  await expect(p.locator('.today .side-row.tab')).toHaveCount(4)
+  const restored = await d.snapshot()
+  expect(restored.spaces[0].today).toEqual(ids)
+  expect(tabById(restored, ids[2])?.todayGroup).toEqual(foundation)
+  expect(tabById(restored, ids[4])?.todayGroup).toBeUndefined()
+  await expect(second).toHaveAttribute('aria-expanded', 'false')
 })

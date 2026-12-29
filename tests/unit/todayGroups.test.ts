@@ -474,3 +474,52 @@ test('Tidy joins a short East Asian subject to the matching imported heading and
     'Other',
   )
 })
+
+test('two Reading groups stay separate when a new page names the subject of the second', () => {
+  const { data, space, ids } = fixture()
+  const west = { id: 'dune', title: 'Reading', color: 'blue' as const }
+  const east = { id: 'foundation', title: 'Reading', color: 'purple' as const }
+  const names = [
+    'Dune series',
+    'Dune interviews',
+    'Foundation artwork',
+    'Foundation novels',
+    'Foundation bibliography',
+    'Dune cast',
+  ]
+  for (const [i, id] of ids.entries()) {
+    const tab = tabById(data, id)!
+    tab.name = names[i]
+    if (i < 4) tab.todayGroup = { ...(i < 2 ? west : east) }
+  }
+  const plan = topicRequest(data, space)
+  assert.equal(plan.input, undefined)
+  const resolved = plan.resolve()
+  assert.ok(arrangeToday(data, space, resolved))
+  assert.deepEqual(groupMembers(data, space, ids[0]), [ids[0], ids[1], ids[5]])
+  assert.deepEqual(groupMembers(data, space, ids[2]), [ids[2], ids[3], ids[4]])
+  assert.deepEqual(tabById(data, ids[4])!.todayGroup, east)
+  assert.deepEqual(tabById(data, ids[5])!.todayGroup, west)
+  const open = (name: string) =>
+    openTab(
+      data,
+      'https://discuss.test/' + name,
+      { zone: 'today', spaceId: space.id, index: space.today.length },
+      name,
+      false,
+    )
+  const unclear = open('Reading Dune and Foundation')
+  const direct = open('Reading Foundation')
+  const next = topicRequest(data, space)
+  assert.ok(next.input)
+  assert.deepEqual(next.input.groups, ['Reading'])
+  assert.doesNotMatch(JSON.stringify(next.input), /bibliography|"purple"|artwork/)
+  assert.ok(arrangeToday(data, space, next.resolve(['Reading', 'Reading'])))
+  assert.equal(unclear.todayGroup, undefined)
+  assert.deepEqual(direct.todayGroup, east)
+  const order = [...space.today]
+  assert.equal(arrangeToday(data, space, topicRequest(data, space).resolve(['READING'])), false)
+  assert.equal(unclear.todayGroup, undefined)
+  assert.deepEqual(space.today, order)
+  validateWorkspace(data)
+})
