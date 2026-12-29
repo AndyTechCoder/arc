@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { mkdtemp, readFile, readdir, rm, symlink, writeFile, rename, mkdir } from 'node:fs/promises'
 import type { WebContents } from 'electron'
 import {
@@ -122,4 +122,25 @@ test('staging beside Downloads keeps unrelated files when its directory is repla
   pending.discard()
   assert.equal(await readFile(pending.path, 'utf8'), 'Personal')
   assert.equal(await readFile(join(root, 'Moved', 'Rome.txt'), 'utf8'), 'Original')
+})
+
+test('conflict numbers fit in the final component and preserve whole characters and extensions', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'download-limit-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const name = 'g'.repeat(251) + '.txt'
+  const first = freeDownloadPath(root, name, [])
+  assert.equal(first, join(root, name))
+  const second = freeDownloadPath(root, name, [first])
+  assert.equal(second, join(root, 'g'.repeat(247) + ' (1).txt'))
+  const pending = holdDownload(root, name, true)
+  assert.ok(Buffer.byteLength(basename(pending.path) + '.crdownload') <= 255)
+  await writeFile(pending.path, 'Rome')
+  await pending.publish({ path: first }, 4, () => true)
+  pending.discard()
+  assert.equal(await readFile(first, 'utf8'), 'Rome')
+  assert.equal(freeDownloadPath(root, name, []), second)
+  const long = 'ぎ'.repeat(160) + '.png'
+  const shorter = freeDownloadPath(root, long, [])
+  assert.match(basename(shorter), /^(?:ぎ)+\.png$/u)
+  assert.equal(basename(shorter), 'ぎ'.repeat(process.platform === 'linux' ? 41 : 125) + '.png')
 })
