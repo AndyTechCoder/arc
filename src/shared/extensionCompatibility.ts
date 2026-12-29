@@ -17,6 +17,7 @@ export function permissionLabel(permission: string) {
     return 'management · See installed extensions in this Profile, including disabled ones'
   if (permission === 'declarativeContent')
     return 'declarativeContent · Change the toolbar button on matching pages'
+  if (permission === 'tts') return 'tts · Read text aloud with installed voices'
   if (permission === 'notifications') return 'notifications · Show desktop notifications'
   if (permission === 'offscreen') return 'offscreen · Run a hidden extension page in the background'
   if (permission === 'readingList') return 'readingList · Read and change entries in the Reading List'

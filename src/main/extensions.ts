@@ -12,6 +12,7 @@ import { bindExtensionManagement } from './extensionManagement'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
 import { bindPageRules } from './extensionPageRules'
+import { bindExtensionSpeech } from './extensionSpeech'
 import { bindExtensionBookmarks } from './extensionBookmarks'
 import { bindExtensionReadingList } from './extensionReadingList'
 import { bindExtensionOmnibox } from './extensionOmnibox'
@@ -121,6 +122,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindPageRules(ses, library, ctx.shared, profileId)
+  bindExtensionSpeech(ses, ctx.shared, profileId)
   bindExtensionReadingList(ses, library, profileId)
   bindExtensionContent(ses, ctx, profileId)
   bindExtensionFonts(ses, ctx, profileId)

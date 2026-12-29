@@ -654,6 +654,10 @@ Update checks send the extension ID, its version and the Chromium version to `cl
 
 An extension can retain settings in its own local storage, IndexedDB or the browser’s extension storage. The name `chrome.storage.sync` does not mean these settings travel between devices. The browser does not connect extensions to a Google account or copy their data into Sidebar Sync. Switch installs fresh packages without importing Arc’s private extension databases.
 
+An extension with `tts` can read text aloud and list the local voices Chromium offers. Someone nearby may hear the text, even after you close the extension’s popup. Closing the popup does not stop speech. Use the reader’s controls or disable the extension to stop its current and queued speech.
+
+The browser sends the text to a sandboxed local page for playback. It chooses an installed voice and leaves online voices and third-party speech engines out of this API. It keeps the queue in memory. An extension can still use its own network service with its other permissions. Check the extension’s privacy policy before using it with private documents.
+
 With `declarativeContent`, an extension can ask the browser to enable its button or change the icon on pages that meet certain conditions. The browser checks web addresses and displayed elements in the page and its same-origin frames. A bookmark condition also requires **Allow access to bookmarks** in this Profile. Revoking access stops both positive and negative bookmark checks. The browser sends the extension its rule definitions without any record of which sites matched. Clicking the button can separately grant access to the page if the extension requests `activeTab`.
 
 The browser saves added rules locally for the installed version in this Profile. Disabling the extension stops those rules. Removing it forgets them. The package can also include fixed rules. These run again when you enable the extension.

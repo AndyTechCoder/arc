@@ -13,6 +13,9 @@ function install(api: {
   navigation: ReturnType<typeof navigationSignals>
   notifications: Record<string, (...args: unknown[]) => Promise<unknown>>
   notificationEvents: Record<string, Signal>
+  speech: (op: string, token?: string, text?: string, options?: unknown) => Promise<unknown>
+  speechEvent: Signal
+  voicesChanged: Signal
   inactive: () => Promise<chrome.management.ExtensionInfo[]>
   installed: Signal
   uninstalled: Signal
@@ -545,6 +548,55 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  if (chrome.tts && manifest.permissions?.includes('tts') && !chrome.tts.speak) {
+    type SpeechEvent = (value: chrome.tts.TtsEvent) => void
+    const callbacks = new Map<string, SpeechEvent>()
+    let unsubscribe: (() => void) | undefined
+    function remove(token: string) {
+      callbacks.delete(token)
+      if (!callbacks.size) {
+        unsubscribe?.()
+        unsubscribe = undefined
+      }
+    }
+    function listen(token: string, fn: SpeechEvent) {
+      callbacks.set(token, fn)
+      unsubscribe ??= api.speechEvent((key, evt, final) => {
+        if (typeof key !== 'string') return
+        const send = callbacks.get(key)
+        if (!send) return
+        if (final) remove(key)
+        if (evt) send(evt as chrome.tts.TtsEvent)
+      })
+    }
+    const control = (name: string) => () => {
+      void api.speech(name).catch(() => {})
+    }
+    Object.assign(chrome.tts, {
+      speak(text: string, options: chrome.tts.SpeakOptions | (() => void) = {}, callback?: () => void) {
+        if (typeof options === 'function') {
+          callback = options
+          options = {}
+        }
+        const { onEvent, ...settings } = options
+        if (onEvent !== undefined && typeof onEvent !== 'function')
+          throw new TypeError('Expected an event callback.')
+        const token = onEvent ? crypto.randomUUID() : undefined
+        if (onEvent && token) listen(token, onEvent)
+        const result = api.speech('speak', token, text, settings).catch((error) => {
+          if (token) remove(token)
+          throw error
+        })
+        return invoke(result, callback)
+      },
+      getVoices: (callback?: Listener) => invoke(api.speech('voices'), callback),
+      isSpeaking: (callback?: Listener) => invoke(api.speech('speaking'), callback),
+      onVoicesChanged: event(api.voicesChanged),
+      pause: control('pause'),
+      resume: control('resume'),
+      stop: control('stop'),
+    })
+  }
   if (
     chrome.declarativeContent &&
     manifest.permissions?.includes('declarativeContent') &&
@@ -993,6 +1045,10 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     frame: (details: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
     navigation: navigationSignals(signal),
+    speech: (op: string, token?: string, text?: string, options?: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'arc.speech', op, token, text, options),
+    speechEvent: signal('tts.onEvent'),
+    voicesChanged: signal('tts.onVoicesChanged'),
     pageRules: (op: string, value: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'arc.pageRules', op, value),
     lifecycle:
