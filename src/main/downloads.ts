@@ -12,7 +12,7 @@ import {
 } from 'electron'
 import { lstat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { basename, join, parse } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { dragFileIcon, fileIconURL } from './fileIcons'
 import { withDeadline } from './deadline'
 import type { DownloadOp } from '../shared/bridge'
@@ -21,7 +21,13 @@ import { uid } from '../shared/workspace'
 import { hostOf } from '../shared/urls'
 import { onDevice } from './localModel'
 import { downloadInteraction, multipleDownloadDecision, type AskDownload } from './automaticDownloads'
-import { chosenDownload, holdDownload, type DownloadTarget } from './downloadHolding'
+import {
+  chosenDownload,
+  downloadSlot,
+  freeDownloadPath,
+  holdDownload,
+  type DownloadTarget,
+} from './downloadHolding'
 import { claimExtensionDownload } from './extensionDownloadRequest'
 import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
@@ -49,6 +55,7 @@ import {
 
 interface Transfer {
   item?: DownloadItem
+  staged?: string
   discard?: (cancelled: boolean) => void
   data: Download
   owner: WindowContext
@@ -130,16 +137,11 @@ export async function chooseDirectory(
 }
 
 export function availablePath(directory: string, filename: string) {
-  const safe =
-    basename(filename)
-      .replace(/[\\/:*?"<>|\x00-\x1f]/g, '_')
-      .replace(/^[.\s]+|[.\s]+$/g, '') || 'Download'
-  const { name, ext } = parse(safe)
-  const reserved = new Set([...running.values()].map((r) => r.data.path))
-  let path = join(directory, safe)
-  for (let i = 1; existsSync(path) || reserved.has(path); i++)
-    path = join(directory, name + ' (' + i + ')' + ext)
-  return path
+  return freeDownloadPath(
+    directory,
+    filename,
+    [...running.values()].map(({ data }) => data.path),
+  )
 }
 
 // Chromium reports this tab's origin even for WebContents.downloadURL.
@@ -236,28 +238,31 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       explicit ||
       (ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
         ctx.store.data.settings.askDownload)
+    const automatic = access === true && !ask
     let hold: ReturnType<typeof holdDownload> | undefined
-    if (access !== true) {
+    if (automatic || access !== true) {
       try {
-        hold = holdDownload(app.getPath('temp'), basename(destination))
+        hold = automatic
+          ? holdDownload(dirname(destination), basename(destination), true)
+          : holdDownload(app.getPath('temp'), basename(destination))
         item.setSavePath(hold.path)
         // The extension chooser has already returned. Pausing an item
         // before Chromium has assigned its target and immediately resuming
         // can leave the network pipe stalled until the server closes it.
-        if (!request) item.pause()
+        if (!request && !automatic) item.pause()
       } catch {
         hold?.discard()
+        if (automatic && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
         request?.fail()
         event.preventDefault()
         return
       }
-    } else if (ask) item.setSaveDialogOptions({ defaultPath: destination })
-    else item.setSavePath(destination)
+    } else item.setSaveDialogOptions({ defaultPath: destination })
     const data: Download = {
       id: uid(),
       profileId,
-      name: filename,
-      path: ask || hold ? '' : destination,
+      name: automatic ? basename(destination) : filename,
+      path: automatic ? destination : '',
       source: savedURL ?? item.getURL(),
       mime: item.getMimeType(),
       ...(request && { requestedBy: request.requestedBy }),
@@ -276,7 +281,14 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
             hostOf(guest.getURL()) || hostOf(item.getURL()),
           )
         : undefined
-    const transfer: Transfer = { item, data, owner: ctx, source: guest.id, discard: hold?.discard }
+    const transfer: Transfer = {
+      item,
+      data,
+      owner: ctx,
+      source: guest.id,
+      discard: hold?.discard,
+      staged: automatic ? hold?.path : undefined,
+    }
     running.set(data.id, transfer)
     let launched = false
     // A native download can replace the very first navigation. Chromium
@@ -288,7 +300,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       launch.profileId === profileId &&
       (!guest.getURL() || guest.getURL() === 'about:blank') &&
       item.getURLChain().some((url) => url.split('#')[0] === launch.url.split('#')[0])
-    let target: DownloadTarget | undefined
+    let target: DownloadTarget | undefined = automatic ? { path: destination } : undefined
     const current = () => running.get(data.id) === transfer
     const snapshot = () => {
       if (!hold && item.getSavePath()) {
@@ -353,7 +365,27 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const finish = async () => {
       if (hold && target && data.state === 'completed') {
         try {
-          await hold.publish(target, data.bytes, current)
+          // A second app may save into the same folder during the
+          // transfer. Never reuse that file or replay the request. A
+          // name chosen in a Save dialog always needs fresh consent.
+          let output = target
+          for (let attempt = 0; ; attempt++) {
+            try {
+              await hold.publish(output, data.bytes, current)
+              break
+            } catch (error) {
+              if (
+                ask ||
+                attempt >= 10 ||
+                !current() ||
+                (error as NodeJS.ErrnoException).code !== 'EEXIST'
+              )
+                throw error
+              output = { path: availablePath(dirname(target.path), filename) }
+            }
+          }
+          data.path = output.path
+          data.name = basename(output.path)
         } catch {
           data.state = 'interrupted'
           if (current() && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
@@ -384,7 +416,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       snapshot()
       if (!hold || target) void finish()
     })
-    if (!hold) {
+    if (!hold || automatic) {
       snapshot()
       report(!ask)
       return
@@ -426,7 +458,8 @@ function expireName(id: ID) {
   reversible.delete(id)
   void pending.reference.handle.close().catch(() => {})
 }
-const inUse = (path: string) => Array.from(running.values()).some(({ data }) => data.path === path)
+const inUse = (path: string) =>
+  Array.from(running.values()).some(({ data }) => downloadSlot(data.path) === downloadSlot(path))
 function record(ctx: WindowContext, data: Download, path: string) {
   const updated = { ...data, name: basename(path), path }
   ctx.library.saveDownload(updated)
@@ -588,8 +621,9 @@ export async function controlDownload(
     case 'show':
       if (data.path && !data.imported) {
         if (data.arcDownload?.linked) await checkDownload(ctx, data)
-        const part = data.path + '.crdownload'
-        shell.showItemInFolder(item && existsSync(part) ? part : data.path)
+        const path = item && transfer?.staged ? transfer.staged : data.path
+        const part = path + '.crdownload'
+        shell.showItemInFolder(item && existsSync(part) ? part : path)
       }
       break
     case 'open':

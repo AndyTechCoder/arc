@@ -1,10 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { mkdtemp, readFile, readdir, rm, symlink, writeFile, rename, mkdir } from 'node:fs/promises'
 import type { WebContents } from 'electron'
-import { chosenDownload, holdDownload } from '../../src/main/downloadHolding'
+import {
+  chosenDownload,
+  holdDownload,
+  freeDownloadPath,
+  downloadSlot,
+} from '../../src/main/downloadHolding'
 import {
   downloadInteraction,
   multipleDownloadDecision,
@@ -86,4 +91,35 @@ test('cancellation keeps the private target until the last writer drains and can
   await assert.rejects(pending.publish({ path: join(root, 'trip.txt') }, 4, () => true))
   t.mock.timers.tick(500)
   assert.deepEqual(await readdir(root), [])
+})
+
+test('automatic names account for aliases, partial files and other Profiles before publication', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'download-name-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const pending = join(root, 'Guide (2).zip')
+  await symlink(join(root, 'NoFile.zip'), join(root, 'Guide.zip'))
+  await writeFile(join(root, 'Guide (1).zip.crdownload'), 'Another browser')
+  assert.equal(freeDownloadPath(root, '../Guide.zip', [pending]), join(root, 'Guide (3).zip'))
+  assert.equal(freeDownloadPath(root, '..', []), join(root, 'Download'))
+  assert.equal(freeDownloadPath(root, 'Map:New.txt', []), join(root, 'Map_New.txt'))
+  assert.equal(downloadSlot('Été.ZIP', 'darwin'), downloadSlot('E\u0301te\u0301.zip', 'darwin'))
+  assert.notEqual(downloadSlot('Guide.zip', 'linux'), downloadSlot('guide.zip', 'linux'))
+})
+
+test('staging beside Downloads keeps unrelated files when its directory is replaced', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'download-staging-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const pending = holdDownload(root, 'Rome.txt', true)
+  const directory = dirname(pending.path)
+  await writeFile(pending.path, 'Original')
+  await rename(directory, join(root, 'Moved'))
+  await mkdir(directory)
+  await writeFile(pending.path, 'Personal')
+  await assert.rejects(
+    pending.publish({ path: join(root, 'new.txt') }, 8, () => true),
+    /unavailable/,
+  )
+  pending.discard()
+  assert.equal(await readFile(pending.path, 'utf8'), 'Personal')
+  assert.equal(await readFile(join(root, 'Moved', 'Rome.txt'), 'utf8'), 'Original')
 })
