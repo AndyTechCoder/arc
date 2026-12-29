@@ -1,4 +1,5 @@
 import { test, expect, mod, primary } from './browser'
+import { applicationAction } from './nativeMenu'
 import { sampleCommandLabels } from './commandLabels'
 import { activePage, tabById } from '../../src/shared/workspace'
 
@@ -168,6 +169,36 @@ test('IME marked text updates the preview without committing, completing or movi
   } finally {
     await cdp.detach()
   }
+})
+
+test('double-click edits one host label in the Command Bar and triple-click selects the address', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.keyboard.press(mod + '+t')
+  const field = p.locator('.command input')
+  const address = 'https://beta.example.test:8443/path?q=7'
+  await field.fill(address)
+  await expect(field).toHaveValue(address)
+  const position = await field.evaluate((input: HTMLInputElement) => {
+    const canvas = document.createElement('canvas').getContext('2d')!
+    const style = getComputedStyle(input)
+    canvas.font = style.font
+    canvas.letterSpacing = style.letterSpacing
+    return { x: canvas.measureText('https://be').width, y: input.clientHeight / 2 }
+  })
+  const selection = () =>
+    field.evaluate((input: HTMLInputElement) =>
+      input.value.slice(input.selectionStart!, input.selectionEnd!),
+    )
+  await field.dblclick({ position })
+  await expect.poll(selection).toBe('beta')
+  await field.pressSequentially('developer')
+  const next = address.replace('beta', 'developer')
+  await expect(field).toHaveValue(next)
+  await field.click({ position, clickCount: 3 })
+  await expect.poll(selection).toBe(next)
 })
 
 test('address completion preserves native editor undo and redo', async ({ desktop: d }) => {
@@ -487,6 +518,20 @@ test('Copy URL in an empty Space is available only for a web result in the curre
   await expect(field).toHaveCount(0)
   await expect.poll(canCopy).toBe(false)
   expect((await d.snapshot()).spaces[1].today).toEqual([])
+})
+
+test('Copy URL as Markdown agrees with Copy URL after a literal closing parenthesis', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const url = d.url + 'map?n=item)&id=7'
+  await d.open(url + '&utm_source=mail')
+  await d.ready('A postcard from Rome')
+  const clipboard = () => d.app.evaluate(({ clipboard }) => clipboard.readText())
+  await applicationAction(d, 'copy')
+  await expect.poll(clipboard).toBe(url)
+  await applicationAction(d, 'markdown')
+  await expect.poll(clipboard).toBe('[A postcard from Rome](<' + url + '>)')
 })
 
 test('Copy URL keeps the Command Bar draft selected and History gives the keys to the new tab', async ({
