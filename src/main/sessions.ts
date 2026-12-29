@@ -575,9 +575,10 @@ export async function extensions(
           globalCommands: commandScopes(ses)?.names(ext.id),
           historyAccess,
           topSitesAccess,
-          notificationAccess: ext.permissions?.includes('notifications')
-            ? extensionNotifications(ses)?.enabled(ext.id)
-            : undefined,
+          notificationAccess:
+            ext.permissions?.includes('notifications') || granted?.includes('notifications')
+              ? extensionNotifications(ses)?.enabled(ext.id)
+              : undefined,
           sessionsAccess,
           fontSettingsAccess: declaredFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,

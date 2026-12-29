@@ -315,3 +315,65 @@ test('notification promises report failures, retain the previous value and close
   )
   await expect.poll(() => d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(1)
 })
+
+test('optional notifications require review and close immediately on removal without reviving old alerts', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const page = await installNotebook(d, {
+    search: ['storage'],
+    optional: ['notifications'],
+    worker,
+    openPage: true,
+  })
+  await intercept(d)
+  const grant = { permissions: ['notifications'] }
+  const id = new URL(page.url()).hostname
+  await focusNativeWindow(d, d.page)
+  const request = async () => {
+    const pending = page.evaluate((grant) => chrome.permissions.request(grant), grant)
+    const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(sheet).toContainText('Show desktop notifications')
+    await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await pending).toBe(true)
+  }
+  expect(await create(page)).toMatch(/permission is required/i)
+  await request()
+  expect(await message(page, 'permission')).toBe('granted')
+  expect(await create(page)).toBe('today')
+  expect(await message(page, 'list')).toEqual({ today: true })
+  expect(await page.evaluate((grant) => chrome.permissions.remove(grant), grant)).toBe(true)
+  expect(await d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(1)
+  expect(await create(page)).toMatch(/permission is required/i)
+  await request()
+  expect(await message(page, 'list')).toEqual({})
+  expect(await create(page)).toBe('today')
+  await d.app.evaluate(() => {
+    const log = globalThis as Recorder
+    log.notices[0].emit('click', {})
+    log.notices[1].emit('click', {})
+  })
+  await expect.poll(() => message(page, 'events')).toEqual([['clicked', 'today']])
+  await d.open('arc://extensions/?id=' + id)
+  const toggle = d.page.getByRole('switch', { name: 'Allow notifications' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  expect(await message(page, 'permission')).toBe('denied')
+  expect(await d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(2)
+  const remove = d.page.getByRole('button', { name: 'Remove optional access' })
+  await remove.click()
+  await expect(toggle).toHaveCount(0)
+  expect(await create(page)).toMatch(/permission is required/i)
+  // Revoking and requesting the API again must not undo the separate mute.
+  await request()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  expect(await create(page)).toMatch(/turned off/i)
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  expect(await page.evaluate((msg) => chrome.runtime.sendMessage(msg), note)).toBeTruthy()
+  await remove.click()
+  await expect(toggle).toHaveCount(0)
+  expect(await d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(3)
+  expect(await page.evaluate((grant) => chrome.permissions.contains(grant), grant)).toBe(false)
+})

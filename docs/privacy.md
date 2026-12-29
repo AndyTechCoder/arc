@@ -428,7 +428,6 @@ The original request can reach the site and some or all of the file can arrive i
 
 Loopback destinations such as `localhost` are exempt. A short list of ordinary text, image, audio and video extensions can download over HTTP. That exception does not apply when an HTTPS page starts an insecure transfer or when **Always use secure connections** is set to **Warns you for insecure public & private sites**.
 
-
 **Automatic downloads** governs additional files from a site after the first download. A request may have already reached the server when this question appears. Chromium pauses those transfers and can buffer files in private system temporary directories. Approved transfers keep the original response. Declining, moving the page to another window or leaving while the prompt is open cancels the pending requests and discards their temporary files. Like other system temporary files, they can remain after an abrupt crash. The browser’s own Save As command has its own file picker.
 
 When the browser saves a file automatically, it writes to a private, hidden folder in the destination directory. It checks the byte count and publishes the file under an unused name. A file that appears while the download is running keeps its name. For example, a second copy of **Guide.zip** can arrive as **Guide (1).zip**. If the destination changes after you explicitly approve a replacement in a Save dialog, choose it again. A force quit or a disconnected disk can leave an incomplete file inside a hidden `.arc-download-` folder.
@@ -615,7 +614,9 @@ Extensions can see live browser tabs in their own Profile across Spaces and wind
 
 An extension with `management` can see which extensions are installed in its Profile, even when they are turned off. This includes public information such as their names, versions, permissions and declared websites. It can listen for installations, removals and changes in enabled status. Turning off an extension keeps its name in this list. Remove it to take it off the list.
 
-An extension with `notifications` can display desktop reminders. Open **Manage Extensions → Details → Allow notifications** to turn them off for that extension in the current Profile. Muting closes its active reminders. The choice survives a restart. If you select **Extensions** when switching from Arc, any notification mutes recorded for those extensions apply in the new Profile before installation. Another Profile can keep its own reminders. Disable or remove an extension to stop it running.
+An extension can declare `notifications` at installation or ask for it when you use a reminder feature. An optional request needs your approval before the extension can send alerts or check existing ones. Removing optional access closes the extension’s active reminders. Approving a later request keeps the Profile’s mute choice.
+
+Open **Manage Extensions → Details → Allow notifications** to turn them off for that extension in the current Profile. Muting closes its active reminders. The choice survives a restart. If you select **Extensions** when switching from Arc, any notification mutes recorded for those extensions apply in the new Profile before installation. Another Profile can keep its own reminders. Disable or remove an extension to stop it running.
 
 An alert can contain text supplied by an extension. Check the extension name before acting. macOS controls whether the browser can show notifications and where their contents appear. The extension can receive clicks, action selections and close events for its own alerts. The browser keeps the active list in memory. An extension can keep its own records. Only bounded PNG icons from the package or embedded in the request are read. The browser does not download notification images.
 

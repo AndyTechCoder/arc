@@ -692,7 +692,10 @@ function install(api: {
     })
   }
   if (chrome.notifications) {
-    if (manifest.permissions?.includes('notifications')) {
+    if (
+      manifest.permissions?.includes('notifications') ||
+      manifest.optional_permissions?.includes('notifications')
+    ) {
       for (const [name, fn] of Object.entries(api.notifications)) {
         Object.assign(chrome.notifications, {
           [name]: (...args: unknown[]) => {

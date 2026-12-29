@@ -1,3 +1,4 @@
+import { hasOptional } from './extensionPermissions'
 import { whenExtensionUnloads } from './extensionEvents'
 import { Notification, nativeImage, type Extension, type Session } from 'electron'
 import { extensionCaller, extensionHost, handleBrowserRequest } from './extensionHost'
@@ -14,14 +15,10 @@ type Controls = {
   enabled: (id: string) => boolean
   change: (id: string, allow: boolean) => void
   forget: (id: string) => void
+  permissionsChanged: (id: string) => void
 }
 const controls = new WeakMap<Session, Controls>()
 export const extensionNotifications = (ses: Session) => controls.get(ses)
-
-function declared(extension: Extension | null) {
-  const list = extension?.manifest.permissions
-  return Array.isArray(list) && list.includes('notifications')
-}
 
 export function bindExtensionNotifications(ses: Session, library: LibraryDB, profileId: string) {
   const router = extensionHost(ses)?.ctx?.router
@@ -29,10 +26,19 @@ export function bindExtensionNotifications(ses: Session, library: LibraryDB, pro
   const key = 'extension-notifications-' + profileId
   let muted = new Set(library.get<string[]>(key, []))
   const registry = new Map<string, Map<string, Reminder>>()
+  // Access to the API and the Profile's mute choice have independent
+  // lifetimes. Revoking a grant must not forget a mute copied from Arc.
+  function allowed(ext: Extension | null) {
+    if (!ext) return false
+    const list = ext.manifest.permissions
+    return (
+      (Array.isArray(list) && list.includes('notifications')) || hasOptional(ses, ext, 'notifications')
+    )
+  }
   const enabled = (id: string) => !muted.has(id)
   const permission = (id: string) => (enabled(id) && Notification.isSupported() ? 'granted' : 'denied')
   const send = (owner: string, event: string, ...args: unknown[]) => {
-    if (declared(ses.extensions.getExtension(owner)))
+    if (allowed(ses.extensions.getExtension(owner)))
       router.sendEvent(owner, 'notifications.' + event, ...args)
   }
   function dismiss(owner: string) {
@@ -51,12 +57,15 @@ export function bindExtensionNotifications(ses: Session, library: LibraryDB, pro
   controls.set(ses, {
     enabled,
     change(id, value) {
-      if (!declared(ses.extensions.getExtension(id)))
+      if (!allowed(ses.extensions.getExtension(id)))
         throw Error('This extension does not request notifications.')
       if (enabled(id) === value) return
       allow(id, value)
       if (!value) dismiss(id)
       send(id, 'onPermissionLevelChanged', permission(id))
+    },
+    permissionsChanged(id) {
+      if (!allowed(ses.extensions.getExtension(id))) dismiss(id)
     },
     forget(id) {
       dismiss(id)
@@ -145,7 +154,12 @@ export function bindExtensionNotifications(ses: Session, library: LibraryDB, pro
       const ext = extensionCaller(caller)
       const owner = ext.id
       const installed = ses.extensions.getExtension(owner)
-      if (!installed || installed.path !== ext.path || !declared(installed))
+      if (
+        !installed ||
+        installed.path !== ext.path ||
+        installed.version !== ext.version ||
+        !allowed(installed)
+      )
         throw Error('Notifications permission is required.')
       if (name === 'getPermissionLevel') return permission(owner)
       const list = registry.get(owner)

@@ -3,7 +3,7 @@ import { reviewAccess, requestsNativeMessaging } from '../shared/extensionCompat
 import { extensionLabel, manifestAccess, shortcutAccess } from './extensionAccess'
 import { bindExtensionPermissions } from './extensionPermissions'
 import { resources } from './extensionResources'
-import { bindExtensionNotifications } from './extensionNotifications'
+import { bindExtensionNotifications, extensionNotifications } from './extensionNotifications'
 import { bindExtensionManagement } from './extensionManagement'
 import { bindExtensionButtons } from './extensionButtons'
 import { bindExtensionPanels } from './extensionPanels'
@@ -141,6 +141,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   }
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
+    if (delta.includes('notifications')) extensionNotifications(ses)?.permissionsChanged(id)
     changed()
   })
   // Restore managed optional grants before subscribing to visits or

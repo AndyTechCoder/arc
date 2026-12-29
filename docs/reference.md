@@ -3575,3 +3575,9 @@ The [0.73 Mac browser run](https://github.com/AndyTechCoder/arc/actions/runs/525
 The notice now returns to the top layer when Chromium finishes promoting the webview. It stays nonmodal so the movie keeps keyboard focus. The [video test](../tests/e2e/media.spec.ts) measures the current position for each capture, checks the purple tint at 8 pt from the top plus a 7 pt inset, then opens the Sidebar over the playing movie. The Linux workflow exercises both webviews and native pages.
 
 The window uses a black background during HTML full screen and restores its previous color on exit, including transparency on Mac. This covers the gap between the browser growing and the movie submitting a larger frame. On X11 the window server can briefly expose the [desktop theme color](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/views/widget/desktop_aura/desktop_window_tree_host_linux.cc) before Electron paints.
+
+### 0.75.0 · Optional extension notifications
+
+[Chrome’s notifications API](https://developer.chrome.com/docs/extensions/reference/api/notifications) separates an extension’s access to the API from the desktop permission level. An optional request can grant the API while notifications remain muted. Switching from Arc, returning the permission or restarting the Profile keeps that distinction.
+
+A [test extension](../tests/e2e/extensionNotifications.spec.ts) asks for access, creates an alert and returns its permission. Its first alert and a new one deliberately share an ID. The worker receives only one click when both native objects signal. The test intercepts the desktop presenter without sending a real notification.

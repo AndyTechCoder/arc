@@ -98,7 +98,7 @@ A pinned extension can light up or change its icon when the page offers somethin
 
 Check **Manage Extensions → Details → Permissions** before enabling a package. An extension with `webNavigation` can see the addresses of live web pages and embedded frames in its Profile, including changes made while its icon is closed. Access to saved browsing history is a separate choice.
 
-To silence a reminder extension for just one Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
+An extension can ask to show desktop notifications when you use a reminder feature. Check its name and Profile before choosing **Allow**. To silence it for just this Profile, open **Manage Extensions → Details** and turn off **Allow notifications**. This dismisses its current alerts and keeps its other features available.
 
 For an extension with the `fontSettings` permission, **Manage Extensions → Details → Allow font settings** lets it list your installed fonts and change the default type in new tabs. Under **Customize fonts**, you can follow the link back to its controls. Turning off access restores the defaults you saved in that Profile.
 
