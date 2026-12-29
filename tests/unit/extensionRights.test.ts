@@ -108,3 +108,10 @@ test('optional speech is limited to the local reader in Manifest V3', () => {
     [],
   )
 })
+
+test('optional group metadata is independent of tab titles and cannot revoke a required right', () => {
+  const optional_permissions = ['tabGroups', 'tabGroups', 'tabs', 'scripting']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['tabGroups', 'tabs'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['tabGroups'] }), ['tabs'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['tabs'] }), ['tabGroups'])
+})

@@ -162,9 +162,7 @@ export function bindExtensionSpeech(ses: Session, workspace: WorkspaceStore, pro
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
   const activeProfile = () => workspace.data.profiles.some((p) => p.id === profile)
-  const { permitted, access, accessChanged } = trackExtensionPermission(ses, 'tts', (id) =>
-    queue.stop(id, true),
-  )
+  const { permitted, access } = trackExtensionPermission(ses, 'tts', (id) => queue.stop(id, true))
   const speaker = new Speaker(() => {
     if (!activeProfile()) return
     for (const ext of ses.extensions.getAllExtensions())
@@ -211,5 +209,4 @@ export function bindExtensionSpeech(ses: Session, workspace: WorkspaceStore, pro
         throw Error('Unknown speech operation.')
     }
   })
-  return accessChanged
 }

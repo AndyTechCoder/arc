@@ -1,6 +1,6 @@
 import { test, expect } from './browser'
 import { focusNativeWindow } from './nativeMenu'
-import { notebook } from './notebook'
+import { installNotebook, notebook } from './notebook'
 
 test('extension groups use real Today headers, keep indexes and events in sync, and leave the page alive', async ({
   desktop: d,
@@ -215,4 +215,172 @@ test('queued group edits reject pins, mixed windows and malformed titles, then f
   await expect(d.page.locator('.today-group')).toHaveText('Ideas')
   await options.evaluate((a) => chrome.tabs.update(a, { pinned: true }), a)
   await expect.poll(() => options.evaluate(() => chrome.tabGroups.query({}))).toEqual([])
+})
+
+test('only an approved organizer can see group titles and events in its page and worker', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const page = await installNotebook(d, {
+    search: [],
+    optional: ['tabGroups'],
+    openPage: true,
+    worker: `
+      const events = []
+      chrome.tabGroups?.onUpdated.addListener(g => events.push(g.title))
+      chrome.tabGroups?.onRemoved.addListener(() => events.push('removed'))
+      chrome.runtime.onMessage.addListener((id, _, reply) => {
+        if (typeof id !== 'number') { reply(events); return }
+        chrome.tabGroups.get(id).then(g => reply(g.title), () => reply('denied'))
+        return true
+      })
+    `,
+  })
+  await focusNativeWindow(d, d.page)
+  expect(await page.evaluate(() => typeof chrome.tabGroups?.query)).toBe('function')
+  const { group, tab } = await page.evaluate(async () => {
+    const events: string[] = []
+    Object.assign(globalThis, { events })
+    chrome.tabGroups.onUpdated.addListener((g) => events.push(g.title!))
+    chrome.tabGroups.onRemoved.addListener(() => events.push('removed'))
+    const [{ id }] = await chrome.tabs.query({ active: true })
+    return { group: await chrome.tabs.group({ tabIds: id! }), tab: id! }
+  })
+  const access = { permissions: ['tabGroups'] }
+  const header = d.page.locator('.today-group')
+  const events = () =>
+    page.evaluate(async () => [
+      Reflect.get(globalThis, 'events'),
+      await chrome.runtime.sendMessage('events'),
+    ])
+  const denied = async () => {
+    const replies = await page.evaluate(async (id) => {
+      const tasks = [
+        chrome.tabGroups.get(id),
+        chrome.tabGroups.query({}),
+        chrome.tabGroups.update(id, { title: 'Unapproved' }),
+        chrome.tabGroups.move(id, { index: 0 }),
+      ]
+      return Promise.all([
+        ...tasks.map((p) =>
+          p.then(
+            () => 'allowed',
+            () => 'denied',
+          ),
+        ),
+        chrome.runtime.sendMessage(id),
+      ])
+    }, group)
+    expect(replies).toEqual(Array(5).fill('denied'))
+  }
+  const approve = async (choice: 'Allow' | 'Cancel') => {
+    const request = page.evaluate((grant) => chrome.permissions.request(grant), access)
+    const prompt = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(prompt).toContainText('See and organize groups of open tabs')
+    if (choice === 'Cancel') await d.snap(info.outputPath('optional-tab-groups.png'))
+    await prompt.getByRole('button', { name: choice, exact: true }).click()
+    expect(await request).toBe(choice === 'Allow')
+  }
+  await denied()
+  await approve('Cancel')
+  await denied()
+  await expect(header).toHaveText('Tab Group')
+  await approve('Allow')
+  const after = await page.evaluate(async (id) => {
+    const changed = await chrome.tabGroups.update(id, { title: 'Reading', color: 'green' })
+    const [tab] = await chrome.tabs.query({ active: true })
+    return [changed.title, await chrome.runtime.sendMessage(id), tab.title ?? null, tab.url ?? null]
+  }, group)
+  expect(after).toEqual(['Reading', 'Reading', null, null])
+  await expect(header).toHaveText('Reading')
+  await expect.poll(events).toEqual([['Reading'], ['Reading']])
+  expect(await page.evaluate((grant) => chrome.permissions.remove(grant), access)).toBe(true)
+  await denied()
+  await expect(header).toHaveText('Reading')
+  // Chrome allows tabs.ungroup without the separate group metadata API.
+  // Removing the actual group must not leak its last title via onRemoved.
+  await page.evaluate((tab) => chrome.tabs.ungroup(tab), tab)
+  await expect(header).toHaveCount(0)
+  await approve('Allow')
+  expect(await events()).toEqual([['Reading'], ['Reading']])
+  expect(await page.evaluate(() => chrome.tabGroups.query({}))).toEqual([])
+})
+
+test('approving groups again never releases edits queued on the previous grant', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const page = await installNotebook(d, { optional: ['tabGroups'], search: [], openPage: true })
+  await focusNativeWindow(d, d.page)
+  const { group, tab } = await page.evaluate(async () => {
+    const [{ id }] = await chrome.tabs.query({ active: true })
+    return { group: await chrome.tabs.group({ tabIds: id! }), tab: id! }
+  })
+  const access = { permissions: ['tabGroups'] }
+  const approve = async () => {
+    const request = page.evaluate((grant) => chrome.permissions.request(grant), access)
+    const prompt = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await prompt.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await request).toBe(true)
+  }
+  await approve()
+  // Hold a real, unrelated zoom operation just before delivery. The
+  // first edit will wait on this tab and the second on the first edit.
+  await d.app.evaluate(({ webContents }, url) => {
+    const shell = webContents.getAllWebContents().find((wc) => wc.getURL() === url)!
+    const send = shell.send
+    let forward: (() => void) | undefined
+    shell.send = (channel, ...args) => {
+      if (channel === 'arc:notice:extensionTabState' && args[0]?.zoom && !forward) {
+        forward = () => send.call(shell, channel, ...args)
+        return
+      }
+      send.call(shell, channel, ...args)
+    }
+    Object.assign(globalThis, {
+      zoomWaiting: () => !!forward,
+      finishZoom: () => {
+        shell.send = send
+        forward?.()
+      },
+    })
+  }, d.page.url())
+  try {
+    await page.evaluate((tab) => {
+      Object.assign(globalThis, {
+        zoom: chrome.tabs.setZoom(tab, 1.25).then(
+          () => true,
+          () => false,
+        ),
+      })
+    }, tab)
+    await expect.poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'zoomWaiting')())).toBe(true)
+    const before = await page.evaluate(async (id) => {
+      const tasks = [
+        chrome.tabGroups.update(id, { title: 'Held edit' }),
+        chrome.tabGroups.update(id, { title: 'Queued edit' }),
+      ].map((job) =>
+        job.then(
+          () => 'accepted',
+          (e) => e.message,
+        ),
+      )
+      Object.assign(globalThis, { edits: Promise.all(tasks) })
+      // Also wait for a read sent after the mutations to reach the host.
+      return (await chrome.tabGroups.get(id)).title
+    }, group)
+    expect(before).toBe('')
+    expect(await page.evaluate((grant) => chrome.permissions.remove(grant), access)).toBe(true)
+    await approve()
+  } finally {
+    await d.app.evaluate(() => Reflect.get(globalThis, 'finishZoom')())
+  }
+  expect(await page.evaluate(() => Reflect.get(globalThis, 'zoom'))).toBe(true)
+  expect(await page.evaluate(() => Reflect.get(globalThis, 'edits'))).toEqual([
+    expect.stringContaining('tabGroups permission'),
+    expect.stringContaining('tabGroups permission'),
+  ])
+  await expect(d.page.locator('.today-group')).toHaveText('Tab Group')
+  await page.evaluate((id) => chrome.tabGroups.update(id, { title: 'Fresh edit' }), group)
+  await expect(d.page.locator('.today-group')).toHaveText('Fresh edit')
 })

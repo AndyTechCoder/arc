@@ -3664,3 +3664,9 @@ The initial summary and receipt contain counts. [Opening the review](../src/ui/s
 On [the Intel Mac running 0.75](https://github.com/AndyTechCoder/arc/actions/runs/52557126489/job/162614431055), Tab in a second HTTP sign-in sheet raised an AppKit exception. AutoFill attempted to remove a window visibility observer that was no longer registered. Playwright’s automatic retry passed. The [native sheet](../src/mac/sitePrompt.m) now ends editing before dismissal on Return, Escape, a button click or navigation away. This gives AppKit the chance to end the text session while the original sheet is still visible.
 
 The [loopback test](../tests/e2e/httpAuth.spec.ts) rejects two attempts on one navigation. It checks that each replacement sheet starts blank, types both fields again and cancels. The [Mac test control](../tests/mac/appleEvents.m) observes when password editing ends and checks that the original sheet is still visible and attached. It returns no sign-in text.
+
+### 0.77.0 · Optional access to group names
+
+Chrome’s [tabGroups API](https://developer.chrome.com/docs/extensions/reference/api/tabGroups) requires a separate permission from [grouping tabs by number](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-group). An organizer can declare the permission as optional. The [browser checks](../tests/e2e/extensionGroups.spec.ts) cover denial, approval, events in the settings window and worker, revocation and approval again. They check that group names are available without disclosing the titles or addresses of the pages inside them.
+
+An edit can wait twice, behind a sidebar move and behind a change to the same tab. A test holds a zoom change, submits two renames, removes access and approves it again. Both original edits must fail. A new edit still works. [The permission check](../src/main/extensionPermissions.ts) ties each request to the original grant and runs again before handing a queued change to the sidebar.

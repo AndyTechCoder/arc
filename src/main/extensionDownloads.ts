@@ -38,9 +38,7 @@ export function bindExtensionDownloads(
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
 
-  const { permitted, access, accessChanged } = trackExtensionPermission(ses, 'downloads', () =>
-    subscribe(),
-  )
+  const { permitted, access } = trackExtensionPermission(ses, 'downloads', () => subscribe())
   const allowed = () => ses.extensions.getAllExtensions().filter(permitted)
   function changed(before?: Download, after?: Download) {
     try {
@@ -192,5 +190,4 @@ export function bindExtensionDownloads(
     check()
     return get(filter.id) ? [] : [filter.id]
   })
-  return accessChanged
 }

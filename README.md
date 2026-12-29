@@ -108,6 +108,8 @@ Some extensions have a **Command Bar shortcut** under **Manage Extensions → De
 
 Tab organizers can group live Today tabs from a single Space. The groups appear as regular headers in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it within the Space. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
+Some organizers ask for **tabGroups** when you first use them. Check the extension and Profile before choosing **Allow**. You can withdraw that permission under **Manage Extensions → Details**. If it’s the only optional permission, choose **Remove optional access**.
+
 An extension can also open a page in Split View, pair adjacent live tabs or separate a split. Use tabs from the same Space and the same Today group or pinned folder. The split keeps each tab’s custom name and icon. A Live Folder connection or a change to the selected tabs during the request prevents a merge.
 
 Press ⌘T and choose **Add to Reading List** to save a web page. Choose **Reading List** to show the panel beside the current tab. Hover over a row to change its read status or delete it. In this panel, ⌘-click opens an article in the background, ⇧⌘-click brings it forward and ⌥⌘-click opens a split. Use ↑ and ↓ for articles and ← and → for their controls. Expand **Pages you've read** to revisit a page. An extension that uses `chrome.readingList` needs **Allow access to Reading List** under **Manage Extensions → Details**. Editing saved pages has a second switch.

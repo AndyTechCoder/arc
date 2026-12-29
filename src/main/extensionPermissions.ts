@@ -35,22 +35,32 @@ export function hasOptional(ses: Session, ext: Identity, permission: string) {
   return controls.get(ses)?.read(ext).includes(permission) ?? false
 }
 
+type Tracked = 'downloads' | 'tts' | 'tabGroups'
+const invalidations = new WeakMap<Session, Map<string, (id: string) => void>>()
+
+export function hasExtensionPermission(ses: Session, ext: Extension, permission: Tracked) {
+  const list = ext.manifest.permissions
+  return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)
+}
+
 // An operation can outlive a permission. A fresh grant must never resume
-// an old file selection, voice lookup or speech event for the same ID.
+// an old file selection, voice lookup or group edit for the same ID.
 export function trackExtensionPermission(
   ses: Session,
-  permission: 'downloads' | 'tts',
-  reset: (id: string) => void,
+  permission: Tracked,
+  reset?: (id: string) => void,
 ) {
-  function permitted(ext: Extension) {
-    const list = ext.manifest.permissions
-    return (Array.isArray(list) && list.includes(permission)) || hasOptional(ses, ext, permission)
-  }
+  const permitted = (ext: Extension) => hasExtensionPermission(ses, ext, permission)
   const grants = new Map<string, symbol>()
   const accessChanged = (id: string) => {
     grants.delete(id)
-    reset(id)
+    reset?.(id)
   }
+  // Bind invalidation with the API itself. Groups register before the
+  // optional ledger, downloads and speech after it.
+  const tracked = invalidations.get(ses) ?? new Map<string, (id: string) => void>()
+  tracked.set(permission, accessChanged)
+  invalidations.set(ses, tracked)
   whenExtensionLoads(ses, ({ id }) => accessChanged(id))
   whenExtensionUnloads(ses, ({ id }) => accessChanged(id))
 
@@ -74,7 +84,7 @@ export function trackExtensionPermission(
     check()
     return { current, check }
   }
-  return { permitted, access, accessChanged }
+  return { permitted, access }
 }
 
 export function bindExtensionPermissions(
@@ -82,10 +92,15 @@ export function bindExtensionPermissions(
   library: LibraryDB,
   profile: string,
   owner: () => WindowContext | undefined,
-  changed: (id: string, delta: string[]) => void,
+  notify: (id: string, delta: string[]) => void,
 ) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router || controls.has(ses)) return
+  function changed(id: string, delta: string[]) {
+    const tracked = invalidations.get(ses)
+    for (const permission of delta) tracked?.get(permission)?.(id)
+    notify(id, delta)
+  }
   const key = 'extension-optional-' + profile
   const stored = library.get<Record<string, Grant>>(key, {})
   const grants = new Map<string, Grant>()

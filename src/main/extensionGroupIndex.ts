@@ -1,4 +1,5 @@
-import type { Extension, Session, WebContents } from 'electron'
+import type { Session, WebContents } from 'electron'
+import { hasExtensionPermission } from './extensionPermissions'
 import type { TodayGroup } from '../shared/types'
 import type { WindowContext } from './windows'
 import { extensionHost } from './extensionHost'
@@ -13,8 +14,6 @@ export type ListedGroup = {
 }
 const windows = new WeakMap<WindowContext, Map<Session, Map<string, ListedGroup>>>()
 let nextGroupId = 1
-export const canListGroups = (ext: Extension) =>
-  Array.isArray(ext.manifest.permissions) && ext.manifest.permissions.includes('tabGroups')
 
 export function dropGroupIndex(ses: Session, context: WindowContext) {
   const groups = windows.get(context)
@@ -34,7 +33,7 @@ function send(
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
   for (const extension of ses.extensions.getAllExtensions())
-    if (canListGroups(extension)) {
+    if (hasExtensionPermission(ses, extension, 'tabGroups')) {
       try {
         router.sendEvent(extension.id, 'tabGroups.' + event, entry.info)
       } catch {

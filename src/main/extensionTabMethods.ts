@@ -17,7 +17,7 @@ export function bindTabMethods(
   ses: Session,
   candidates: () => WindowContext[],
   owner: () => WindowContext | undefined,
-  change: (guest: WebContents, details: TabChange) => Promise<void>,
+  change: (guest: WebContents, details: TabChange, check?: () => void) => Promise<void>,
   duplicate: (context: WindowContext, guest: WebContents, caller: Extension) => Promise<WebContents>,
 ) {
   const store = extensionHost(ses)?.ctx?.store

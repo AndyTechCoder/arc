@@ -102,7 +102,14 @@ export function bindExtensionListeners(ses: Session) {
     if (listener.extensionId !== id || typeof event !== 'string') return
     const ext = ses.extensions.getExtension(id)
     if (!ext) return
-    for (const permission of ['webNavigation', 'management', 'bookmarks', 'readingList', 'tts'])
+    for (const permission of [
+      'webNavigation',
+      'management',
+      'bookmarks',
+      'readingList',
+      'tts',
+      'tabGroups',
+    ])
       if (
         event.startsWith(permission + '.') &&
         (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes(permission)) &&
