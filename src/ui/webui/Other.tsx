@@ -78,6 +78,11 @@ function Downloads({ profile: p }: SectionProps) {
       />
       <Jump label="Restore default download location" action={() => choose(true)} />
       <Jump label="Show downloads" action={() => execute('downloads')} />
+      <Setting
+        name="saveCaptureToLibrary"
+        label="Save Captures to Library"
+        detail="Keep the finished image and its web address in the current Profile. Applies across Profiles, except in Incognito and Portrait Mode."
+      />
     </Group>
   )
 }

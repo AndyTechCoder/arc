@@ -103,6 +103,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   littleArc: 'Open external links in Little Arc',
   pictureInPicture: 'Automatic Picture in Picture',
   pictureOnAppSwitch: 'Picture in Picture over other apps',
+  saveCaptureToLibrary: 'Save Captures to Library',
   videoPosition: 'Mini Video Player',
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',

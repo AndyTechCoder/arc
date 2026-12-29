@@ -194,6 +194,8 @@ Open **Library → Media** and choose **Show Media** to include local pictures a
 
 To keep part of a website, take a Capture with ⇧⌘2. Drag a rectangle or click an element. Choose **Edit** to add text, arrows, shapes or images. To add a caption, click or drag out a text box. Shift–Return starts a new line. Use **Aa** to cycle through typefaces. Right-click an annotation to change its layer order, copy it or duplicate it. Click outside the editor to keep the changes. Press ⌘C to copy or ⌘S to save. The menu stays open so you can keep the same image in **Library**, type in **Send To** to find an Easel, or choose **Retake**. Click the dimmed page to finish.
 
+To save future captures automatically, turn on **Save Captures to Library** in **More Settings → Downloads**. Clear the checkmark in a capture’s menu to skip just that image. Finishing with a click on the dimmed page, a second press of Escape or a selection of an Easel saves the final image. Retake discards the selection. Incognito and Portrait Mode are excluded.
+
 Select **New Easel** or an existing board to keep a Capture with its source. Right-click the saved picture and choose **Show Live Website** to [load its current contents](docs/privacy.md#live-captures). Choose **Show Screenshot** to return to the original.
 
 Open a new **Easel** with ⌃⇧E. Name it, pick a drawing tool or paste an image or web address. Double-click empty paper and type to add text. Press Escape to dismiss an untouched example. Pinch in to zoom toward the pointer and out to keep the middle of the view steady.

@@ -3175,6 +3175,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   <key>themeToCSSSharingAllowed</key><true/>
   <key>arcMaxAutoOptInEnabled</key><true/>
   <key>gptSiteSearchEnabled</key><true/>
+  <key>saveCaptureToLibrary</key><true/>
   <key>instantLinksEnabled</key><true/>
   <key>renamePinnedTabsEnabled</key><true/>
   <key>renameDownloadsEnabled</key><true/>
@@ -3198,6 +3199,9 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   await expect(pick(/Instant Links/)).not.toBeChecked()
   await expect(pick(/Automatically enable new Max features/)).not.toBeChecked()
   await expect(pick(/Share Space colors/)).not.toBeChecked()
+  await expect(pick(/Save Captures to Library/)).not.toBeChecked()
+  await expect(more).toContainText('Keep the finished image and its web address')
+  await pick(/Save Captures to Library/).click()
   await pick(/Tidy Tab Titles/).click()
   await pick(/ChatGPT in the Command Bar/).click()
   await more.evaluate((el) => el.scrollIntoView({ block: 'center' }))
@@ -3212,6 +3216,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
     shiftPeek: true,
     tidyTitles: true,
     chatGPT: true,
+    saveCaptureToLibrary: true,
     shareTheme: false,
     instantLinks: false,
     hoverCards: false,

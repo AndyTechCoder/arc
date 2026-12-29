@@ -156,3 +156,23 @@ test('a busy system shortcut fails the whole import and lets the user deselect o
   assert.equal(ctx.store.data.settings.globalLittle, false)
   assert.equal(ctx.store.data.settings.hoverCards, true)
 })
+
+test('reading an Arc capture preference never silently starts saving page images', () => {
+  const read = (value: string) => readArcPreferences(plist('<key>saveCaptureToLibrary</key>' + value))
+  assert.equal(defaults().saveCaptureToLibrary, false)
+  const on = read('<true/>')
+  assert.deepEqual(on.values, { saveCaptureToLibrary: true })
+  assert.deepEqual(suggestedSwitches(defaults(), { ticket: '', ...on }), [])
+  const off = read('<false/>')
+  assert.deepEqual(off.values, { saveCaptureToLibrary: false })
+  assert.deepEqual(
+    suggestedSwitches({ ...defaults(), saveCaptureToLibrary: true }, { ticket: '', ...off }),
+    ['saveCaptureToLibrary'],
+  )
+  for (const other of [
+    '<integer>1</integer>',
+    '<string>true</string>',
+    '<dict><key>saveCaptureToLibrary</key><true/></dict>',
+  ])
+    assert.deepEqual(read(other).values, {})
+})

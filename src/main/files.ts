@@ -11,7 +11,7 @@ import { previewSettings, cancelSettings } from './preferenceImport'
 import { maxPreferencesSize } from './preferenceReader'
 import { localPreview } from './libraryMedia'
 import { appKit } from './appKit'
-import { uid } from '../shared/workspace'
+import { profileFor, uid } from '../shared/workspace'
 import type { WindowContext } from './windows'
 
 function mediaPath(id: string) {
@@ -125,7 +125,10 @@ export async function copyPortrait(_ctx: WindowContext, bytes: Uint8Array) {
   ])
 }
 
-export async function capture(ctx: WindowContext, { image, copy, store }: Requests['capture'][0]) {
+export async function capture(
+  ctx: WindowContext,
+  { image, copy, store, autoProfile }: Requests['capture'][0],
+) {
   const shot = nativeImage.createFromDataURL(image)
   if (shot.isEmpty()) throw Error('Empty capture')
   if (copy)
@@ -137,7 +140,19 @@ export async function capture(ctx: WindowContext, { image, copy, store }: Reques
   const id = uid()
   if (store && ctx.options.mode !== 'incognito') {
     await mkdir(join(app.getPath('userData'), 'Captures'), { recursive: true })
-    await writeFile(mediaPath(id), shot.toPNG(), { mode: 0o600 })
+    if (autoProfile !== undefined) {
+      // A preference change may have reached the store while the Capture
+      // menu was finishing in another window.
+      const data = ctx.store.data
+      const space = data.spaces.find((s) => s.id === ctx.state.spaceId)
+      if (
+        !space ||
+        data.settings.saveCaptureToLibrary !== true ||
+        profileFor(data, space, ctx.options).id !== autoProfile
+      )
+        throw Error('This Profile is no longer saving Captures automatically.')
+    }
+    await writeFile(mediaPath(id), shot.toPNG(), { mode: 0o600, flag: 'wx' })
   }
   return id
 }

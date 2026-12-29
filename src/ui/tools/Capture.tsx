@@ -31,7 +31,13 @@ import { Portrait } from './Portrait'
 import { shutter } from '../common/sound'
 
 type CaptureMode = Extract<Panel, { kind: 'capture' }>
-type Source = { image: HTMLImageElement; frame: Box; page: Page; metrics?: CapturedViewport }
+type Source = {
+  image: HTMLImageElement
+  frame: Box
+  page: Page
+  metrics?: CapturedViewport
+  autoProfile?: string
+}
 type Target = { box: Box; image: string; from?: Box; revision?: number; layers?: CaptureLayers }
 
 export function Capture({ panel }: { panel: CaptureMode }) {
@@ -49,6 +55,13 @@ export function Capture({ panel }: { panel: CaptureMode }) {
       return
     }
     const frame = view.getBoundingClientRect()
+    // Never opt an already-open Capture into saving. An explicit setting
+    // change in another window applies to the next Capture.
+    const state = get()
+    const autoProfile =
+      state.options.mode !== 'incognito' && state.data.settings.saveCaptureToLibrary === true
+        ? current(state).profile.id
+        : undefined
     let canceled = false
     const close = () => dismiss()
     window.addEventListener('resize', close)
@@ -65,7 +78,7 @@ export function Capture({ panel }: { panel: CaptureMode }) {
         return
       }
       const image = await loadImage(data)
-      if (!canceled) setSource({ image, frame, page, metrics })
+      if (!canceled) setSource({ image, frame, page, metrics, autoProfile })
     }
     void capture().catch((e) => {
       if (!canceled) {
@@ -78,7 +91,7 @@ export function Capture({ panel }: { panel: CaptureMode }) {
       window.removeEventListener('resize', close)
     }
   }, [page?.id, key, panel.mode])
-  if (!source)
+  if (!source || page?.id !== source.page.id)
     return (
       <div className="capture-busy" onClick={dismiss}>
         {panel.mode === 'full' && <span>Capturing full page…</span>}
@@ -88,6 +101,7 @@ export function Capture({ panel }: { panel: CaptureMode }) {
   if (panel.mode === 'portrait') return <Portrait source={image} page={source.page} frame={frame} />
   return (
     <Region
+      key={source.page.id}
       source={source}
       panel={panel}
       retake={() => {
@@ -156,6 +170,20 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
   const [hover, setHover] = useState<Box>()
   const [drag, setDrag] = useState<Box>()
   const [editing, edit] = useState(false)
+  const [keep, setKeep] = useState(true)
+  const allowed = useUI(
+    (s) => s.data.settings.saveCaptureToLibrary === true && current(s).profile.id === source.autoProfile,
+  )
+  const [autoProfile, clearAutomatic] = useState(source.autoProfile)
+  // Re-enabling from another window shouldn't revive an earlier decision.
+  useEffect(() => {
+    if (!allowed) clearAutomatic(undefined)
+  }, [allowed])
+  const finish = useRef<(() => void) | null>(null)
+  function done() {
+    if (finish.current) finish.current()
+    else dismiss()
+  }
   const [hint] = useState(get().data.settings.captureGesture && !get().data.settings.captureHintSeen)
   const start = useRef<Point | undefined>(undefined)
   const pending = useRef(0)
@@ -183,9 +211,21 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
       )
     }
     const key = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || editing || !target || escape.current) return
+      if (
+        event.key !== 'Escape' ||
+        editing ||
+        !target ||
+        event.isComposing ||
+        event.shiftKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      )
+        return
       event.stopImmediatePropagation()
       event.preventDefault()
+      if (event.repeat) return
+      if (escape.current) return done()
       root.current?.focus()
       escape.current = true
     }
@@ -208,7 +248,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     if (target) {
       const { x, y } = point(e)
       const b = target.box
-      if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) dismiss()
+      if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) done()
       return
     }
     e.preventDefault()
@@ -251,7 +291,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
       tabIndex={-1}
       ref={root}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) dismiss()
+        if (e.button === 0 && e.target === e.currentTarget) done()
       }}
     >
       <div
@@ -328,6 +368,12 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
       {target && origin && (
         <CaptureMenu
           key={target.revision}
+          finish={finish}
+          automatic={
+            allowed && autoProfile
+              ? { keep, toggle: () => setKeep(!keep), profileId: autoProfile }
+              : undefined
+          }
           image={target.image}
           centered={!!target.from}
           viewport={frame}
@@ -337,6 +383,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           page={page}
           edit={() => edit(true)}
           retake={() => {
+            setKeep(true)
             if (whole) retake()
             else {
               setTarget(undefined)

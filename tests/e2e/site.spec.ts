@@ -284,6 +284,10 @@ test('full-page and portrait captures use real Chromium pixels', async ({ deskto
 })
 test('Incognito captures cannot be saved into the normal Library', async ({ desktop: d }) => {
   await d.skip()
+  await d.open('arc://settings/downloads')
+  const toggle = d.page.getByRole('switch', { name: 'Save Captures to Library' })
+  await toggle.click()
+  await expect(toggle).toBeChecked()
   const privateWindow = d.app.waitForEvent('window')
   await d.page.keyboard.press(mod + '+Shift+n')
   const page = await privateWindow

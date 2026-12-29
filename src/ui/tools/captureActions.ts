@@ -26,19 +26,31 @@ export function copiedScreenshot(image: string | Blob, page: Page) {
 export async function saveCapture(
   image: string,
   page: Page,
-  flags: { copy?: boolean; store?: boolean; layout?: CaptureLayout },
+  flags: { copy?: boolean; store?: boolean; layout?: CaptureLayout; autoProfile?: string },
 ) {
   const name = captureName(page)
   const profileId = current().profile.id
   const store = !!flags.store && get().options.mode !== 'incognito'
-  const id = await request('capture', { name, image, copy: !!flags.copy, store })
+  const id = await request('capture', {
+    name,
+    image,
+    copy: !!flags.copy,
+    store,
+    autoProfile: flags.autoProfile,
+  })
   if (store)
     patchWorkspace((d) => {
       d.media.unshift({ id, name, created: Date.now(), url: page.url, profileId, layout: flags.layout })
     })
   return id
 }
-export async function sendToEasel(image: string, page: Page, id?: string, layout?: CaptureLayout) {
+export async function sendToEasel(
+  image: string,
+  page: Page,
+  id?: string,
+  layout?: CaptureLayout,
+  keep = false,
+) {
   if (get().options.mode === 'incognito') return
   const profileId = current().profile.id
   const result = await loadImage(image)
@@ -58,7 +70,17 @@ export async function sendToEasel(image: string, page: Page, id?: string, layout
   patchWorkspace((data) => {
     if (!id) data.docs[docId] = doc
     const target = data.docs[docId]
-    if (!target || target.type !== 'easel') return
+    if (!target || target.type !== 'easel' || target.profileId !== profileId) return
+    // A single finished Capture can belong to both the Easel and Library.
+    if (keep && data.settings.saveCaptureToLibrary === true)
+      data.media.unshift({
+        id: media,
+        name: captureName(page),
+        created: Date.now(),
+        url: page.url,
+        profileId,
+        layout,
+      })
     const top = target.objects.reduce((top, obj) => Math.max(top, obj.y + obj.height + 30), 116)
     target.objects.push({
       kind: 'image',
