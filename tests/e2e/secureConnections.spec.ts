@@ -6,6 +6,28 @@ import { test, expect, type Desktop } from './browser'
 
 test.use({ mapSecureFixture: true })
 
+test('the Command Bar opens a local IDN over HTTP and keeps the address spelling after the host', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  // Confine the test to loopback even if a regression chooses Search.
+  await d.app.evaluate(
+    ({ session }, id) =>
+      session.fromPartition('persist:arc-' + id).setProxy({
+        mode: 'fixed_servers',
+        proxyRules: '127.0.0.1:1',
+        proxyBypassRules: 'xn--bcher-kva.localhost.,xn--bcher-kva.localhost',
+      }),
+    profile,
+  )
+  const suffix = ':' + new URL(d.url).port + '/Admin?Page=One#Here'
+  await d.open('Bücher。LocalHost.' + suffix)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe('http://xn--bcher-kva.localhost.' + suffix)
+  await expect(d.page.locator('.page-frame.active .dev-toolbar')).toBeVisible()
+})
+
 test('single-label addresses visit the local port and an invalid port stays in the field', async ({
   desktop: d,
 }) => {

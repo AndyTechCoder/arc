@@ -232,6 +232,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
           'history',
           'notifications',
           'fontSettings',
+          'contentSettings',
         ],
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
@@ -255,7 +256,15 @@ test('a managed grant follows a Profile restart but never a changed version or a
   }
   const page = await restart('1.0.0')
   const combined = {
-    permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications', 'fontSettings'],
+    permissions: [
+      'tabs',
+      'bookmarks',
+      'readingList',
+      'history',
+      'notifications',
+      'fontSettings',
+      'contentSettings',
+    ],
   }
   const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
@@ -288,8 +297,30 @@ test('a managed grant follows a Profile restart but never a changed version or a
     readingListAccess: true,
     readingListEdit: false,
   })
+  const restrictions = () =>
+    d.page.evaluate(
+      (profileId) =>
+        window.arc.request('siteRestrictions', {
+          profileId,
+          origin: 'https://example.test',
+        }),
+      profileId,
+    )
+  const restrict = () =>
+    new Promise<void>((resolve, reject) => {
+      chrome.contentSettings.javascript.set(
+        { primaryPattern: 'https://example.test/*', setting: 'block' },
+        () => {
+          if (chrome.runtime.lastError) reject(Error(chrome.runtime.lastError.message))
+          else resolve()
+        },
+      )
+    })
+  await page.evaluate(restrict)
+  expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   await page.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 }))
   const restored = await restart('1.0.0')
+  expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   expect(await restored.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
     pixelSize: 24,
     levelOfControl: 'controlled_by_this_extension',
@@ -310,12 +341,15 @@ test('a managed grant follows a Profile restart but never a changed version or a
   })
   expect((await status())?.notificationAccess).toBe(true)
   expect(await saved('disable')).toEqual(combined.permissions)
+  expect(await restrictions()).toEqual({})
+  expect(await status()).toMatchObject({ siteRulesAccess: true, siteRuleCount: 1 })
   expect(await saved('revokeHistory')).toEqual([
     'tabs',
     'bookmarks',
     'readingList',
     'notifications',
     'fontSettings',
+    'contentSettings',
   ])
   expect((await status())?.historyAccess).toBeUndefined()
   expect(await saved('revokeBookmarks')).toEqual([
@@ -323,12 +357,15 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'readingList',
     'notifications',
     'fontSettings',
+    'contentSettings',
   ])
   expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 1 })
   expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
   expect((await status())?.notificationAccess).toBeUndefined()
   expect((await status())?.fontSettingsAccess).toBeUndefined()
+  expect((await status())?.siteRulesAccess).toBeUndefined()
+  expect(await restrictions()).toEqual({})
   expect(await saved('enable')).toEqual([])
   const enabled = await restart('1.0.0')
   expect(await enabled.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)
@@ -336,7 +373,15 @@ test('a managed grant follows a Profile restart but never a changed version or a
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()
   expect(await second).toBe(true)
   expect((await status())?.bookmarksEdit).toBe(false)
-  expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 0 })
+  expect(await status()).toMatchObject({
+    fontSettingsAccess: true,
+    fontSettingCount: 0,
+    siteRulesAccess: true,
+    siteRuleCount: 0,
+  })
+  expect(await restrictions()).toEqual({})
+  await enabled.evaluate(restrict)
+  expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   expect(await enabled.evaluate(() => chrome.fontSettings.getDefaultFontSize())).toMatchObject({
     pixelSize: 16,
     levelOfControl: 'controllable_by_this_extension',
@@ -345,10 +390,13 @@ test('a managed grant follows a Profile restart but never a changed version or a
   expect((await status('grantBookmarkEdits'))?.bookmarksEdit).toBe(true)
   await version('1.0.1')
   expect(await state('1.0.1')).toBe(false)
+  expect(await restrictions()).toEqual({})
   expect(await saved('list')).toEqual([])
   await version('1.0.0')
   expect(await state('1.0.0')).toBe(false)
   expect((await status())?.fontSettingsAccess).toBeUndefined()
+  expect((await status())?.siteRulesAccess).toBeUndefined()
+  expect(await restrictions()).toEqual({})
   expect((await status())?.bookmarksAccess).toBeUndefined()
   expect((await status())?.historyAccess).toBeUndefined()
 })

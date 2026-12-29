@@ -1,6 +1,6 @@
 import { isIP } from 'node:net'
 import { parse } from 'tldts'
-import { secureWebOrigin, webURL } from '../shared/urls'
+import { localhostName, secureWebOrigin, webURL } from '../shared/urls'
 import type { Profile } from '../shared/types'
 import { publicAddress } from './publicPreview'
 
@@ -19,7 +19,7 @@ export function secureDestination(mode: Profile['httpsFirst'], address: string, 
   // different origin. Localhost is already a potentially trustworthy origin.
   if (!mode || method !== 'GET' || !address.startsWith('http:')) return
   const url = webURL(address)
-  if (!url || secureWebOrigin(address) || /(^|\.)localhost\.$/i.test(url.hostname)) return
+  if (!url || secureWebOrigin(address) || localhostName(url.hostname)) return
   if (mode !== 'strict' && (mode !== 'balanced' || !publicSite(url.hostname))) return
   url.protocol = 'https:'
   return url.href

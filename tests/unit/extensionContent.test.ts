@@ -11,6 +11,7 @@ import {
   editRules,
   maxRules,
   ruleCount,
+  validContentRules,
   type ContentRules,
 } from '../../src/shared/extensionContent'
 
@@ -138,4 +139,44 @@ test('limit scope to a regular web Profile and never elevate site permissions', 
     ),
     maxRules,
   )
+})
+
+test('restoring site restrictions checks category, pattern, count and the type of the rule', () => {
+  let rules = {}
+  for (const primaryPattern of [
+    '*://*.example.com/*',
+    'https://example.com/*',
+    'http://[::1]:81/*',
+    '<all_urls>',
+    'http://127.0.0.1:*/*',
+  ]) {
+    rules = editRules(
+      rules,
+      'javascript',
+      contentRule('javascript', { primaryPattern, setting: 'block' }),
+    )
+  }
+  assert.equal(validContentRules(rules), true)
+  assert.equal(validContentRules({ sound: { '*': false } }), true)
+  for (const invalid of [
+    null,
+    undefined,
+    1,
+    '',
+    [],
+    { javascript: [] },
+    { 'media:midi': {} },
+    { constructor: { '*': true } },
+    { images: { '*': 'false' } },
+    { sound: { 'http://exAmple.org': true } },
+    { popups: { '\n': true } },
+    { javascript: { 'https://example.org/private/': false } },
+    { camera: { '*': true } },
+    {
+      sound: Object.fromEntries(
+        Array.from({ length: maxRules + 1 }, (_, i) => ['https://s' + i + '.example', true]),
+      ),
+    },
+  ])
+    assert.equal(validContentRules(invalid), false)
 })

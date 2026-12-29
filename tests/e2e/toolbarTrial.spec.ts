@@ -90,13 +90,21 @@ test('toolbar optical samples at two display scales', async ({ desktop: d }, inf
             ] as const) {
               const icon = symbol(name)
               if (!icon) continue
-              const x = scale === 2 ? dx : 0,
-                y = scale === 2 ? dy : 0
-              const k = scale === 2 ? 1 : 1.75
+              const x = dx,
+                y = dy
+              const rx = parseFloat(icon.style.width),
+                ry = parseFloat(icon.style.height)
+              if (scale === 2 && page === 1) {
+                icon.style.minWidth = '24px'
+                icon.style.minHeight = '24px'
+              }
+              const k = scale === 2 ? 0.65 : 1.1
               const a = ((sample % 5) - 2) * 0.12 * k,
                 b = ((Math.floor(sample / 5) % 4) - 2) * 0.155 * k
-              const zx = page === 0 ? sx : page === 1 ? 1 : page === 2 ? sx * 0.985 : sx * 1.013
-              const zy = page === 0 ? sy : page === 1 ? 1 : page === 2 ? sy * 0.985 : sy * 1.013
+              const w = scale === 1 || page === 1 ? rx / 24 : 1,
+                h = scale === 1 || page === 1 ? ry / 24 : 1
+              const zx = sx * w * (page === 0 || page === 1 ? 1 : page === 2 ? 0.985 : 1.013)
+              const zy = sy * h * (page === 0 || page === 1 ? 1 : page === 2 ? 0.985 : 1.013)
               icon.style.transform =
                 'translate3d(' + (x + a) + 'px,' + (y + b) + 'px,0) scale(' + zx + ',' + zy + ')'
             }

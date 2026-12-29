@@ -190,68 +190,57 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  margin-right: 0.5px;
-}
-#pref-General .settings-glyph {
+  /* Keep the artwork on whole points before applying optical shifts.
+     A half-point offset rounds differently when the window moves
+     between a Retina display and a 1x display. */
   margin-right: 1px;
 }
-#pref-Advanced .settings-glyph,
-#pref-Max .settings-glyph {
+:is(#pref-Account, #pref-Icon) .settings-glyph {
+  margin-left: 1px;
   margin-right: 0;
 }
-#pref-Max .settings-glyph {
-  position: relative;
+:is(#pref-Advanced, #pref-Max) .settings-glyph {
+  margin-right: 0;
+}
+#pref-Max .settings-glyph > svg {
+  align-self: end;
   transform: translateY(-0.65px);
 }
-#pref-Profiles .settings-glyph,
-#pref-Shortcuts .settings-glyph {
-  margin-right: 1px;
-  position: relative;
-  top: 0.5px;
+/* Vector fallbacks don't have the whitespace of a system mask. */
+:is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
+  transform: translateX(-0.5px);
 }
-#pref-Account .settings-glyph,
-#pref-Icon .settings-glyph {
-  margin-right: 0;
-}
-#pref-Links .settings-glyph {
-  position: relative;
-  top: 0.5px;
+:is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
+  transform: translateX(0.2px);
 }
 @media (resolution < 1.5dppx) {
-  /* At 1x Chromium snaps the drawings to the next whole pixel. Use a
-     paint offset so the label, chip and click target stay put. */
-  :is(#pref-Account, #pref-Icon) .settings-glyph {
-    transform: translateX(-0.45px);
-  }
-  :is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
-    transform: translate(0.2px, -1px);
-  }
-  #pref-Links .settings-glyph > svg {
-    transform: translateY(-1.1px);
-  }
   #pref-Advanced .settings-glyph > svg {
     transform: translate(-0.5px, 0.17px);
   }
+  /* Paint the mask across one whole cell before reducing it to its
+     optical size. Rounding a 15.5 pt symbol up or down changes its
+     apparent weight noticeably at 1x. */
+  .settings-glyph [data-system-symbol] {
+    min-width: 24px;
+    min-height: 24px;
+  }
+  .settings-glyph [data-system-symbol='settingsGeneral'] {
+    transform: translate3d(-0.35px, 0, 0) scale(0.804, 0.792);
+  }
+  .settings-glyph [data-system-symbol='settingsProfiles'] {
+    transform: translate3d(0.3px, -0.09px, 0) scale(0.628, 0.663);
+  }
+  .settings-glyph [data-system-symbol='settingsLinks'] {
+    transform: translate3d(-0.23px, 0.08px, 0) scale(0.907, 0.742);
+  }
+  .settings-glyph [data-system-symbol='settingsShortcuts'] {
+    transform: translate3d(-0.28px, -0.055px, 0) scale(0.919, 0.579);
+  }
+  .settings-glyph [data-system-symbol='settingsAdvanced'] {
+    transform: translate3d(-0.37px, 0.19px, 0) scale(0.759, 0.631);
+  }
 }
 @media (min-resolution: 1.5dppx) {
-  /* Place the artwork on whole points before applying optical shifts.
-     A half-point offset rounds differently on a native Retina surface and
-     when Chromium moves a 1x surface to a Retina display. */
-  #pref-Account .settings-glyph,
-  #pref-Icon .settings-glyph {
-    margin-left: 1px;
-  }
-  #pref-Links .settings-glyph {
-    margin-right: 1px;
-  }
-  #pref-Links .settings-glyph,
-  #pref-Profiles .settings-glyph,
-  #pref-Shortcuts .settings-glyph {
-    top: 0;
-  }
-  #pref-Max .settings-glyph > svg {
-    align-self: end;
-  }
   /* AppKit's 17 pt symbols have fractional optical bounds. Keep their
      rasterization independent of rounding in the 24 pt grid cell. */
   .settings-glyph [data-system-symbol='settingsGeneral'] {
@@ -268,13 +257,6 @@
   }
   .settings-glyph [data-system-symbol='settingsAdvanced'] {
     transform: translate3d(-0.37px, 0.19px, 0) scale(1.012, 0.977);
-  }
-  /* Vector fallbacks don't have the whitespace of a system mask. */
-  :is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
-    transform: translateX(-0.5px);
-  }
-  :is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
-    transform: translateX(0.2px);
   }
 }
 .settings-window > [role='tablist'] button > span {

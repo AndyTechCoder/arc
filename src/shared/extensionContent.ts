@@ -82,6 +82,33 @@ export function contentRule(type: ContentType, value: unknown) {
   return { primary, block: setting === 'block' }
 }
 
+// Validate a restored layer independently of the extension's version.
+// In particular an arbitrary key must never become a permission name.
+export function validContentRules(raw: unknown): raw is ContentRules {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false
+  let count = 0
+  for (const [key, rules] of Object.entries(raw)) {
+    if (
+      !Object.values<string>(contentTypes).includes(key) ||
+      !rules ||
+      typeof rules !== 'object' ||
+      Array.isArray(rules)
+    )
+      return false
+    for (const [name, block] of Object.entries(rules)) {
+      if (++count > maxRules || typeof block !== 'boolean') return false
+      if (name === '*') continue
+      const parsed = contentPattern(name)
+      if (!parsed || ('pattern' in parsed ? parsed.pattern : parsed.origin) !== name) {
+        // A canonical default-port origin has no explicit port. The
+        // preference parser interprets an omitted port as a wildcard.
+        if (webURL(name)?.origin !== name) return false
+      }
+    }
+  }
+  return true
+}
+
 export function ruleCount(rules: ContentRules) {
   return Object.values(rules).reduce((sum, group) => sum + Object.keys(group).length, 0)
 }

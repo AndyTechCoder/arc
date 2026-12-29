@@ -4,7 +4,7 @@ import { developerMode } from '../../src/shared/developerMode'
 
 test('Developer Mode defaults to local servers with separate choices for each hostname', () => {
   const profile = { sites: {} }
-  for (const host of ['localhost', 'shop.localhost', '127.0.0.1']) {
+  for (const host of ['localhost', 'shop.localhost', 'localhost.', 'Shop.Localhost.', '127.0.0.1']) {
     assert.equal(developerMode(profile, { url: 'http://' + host + ':8080' }, true), true)
     assert.equal(developerMode(profile, { url: 'http://' + host + ':8080' }, false), false)
   }

@@ -9,6 +9,7 @@ export const contentControls = new WeakMap<
     read: (ext: { id: string; path?: string; version: string }) => number | undefined
     change: (id: string, enabled: boolean) => void
     owners: (origin: string) => ContentOwners
+    permissionsChanged: (id: string) => void
   }
 >()
 

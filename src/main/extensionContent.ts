@@ -2,6 +2,7 @@ import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import { type Session, type Extension, webContents } from 'electron'
 import {
   contentDetails,
+  validContentRules,
   contentOrigin,
   contentResult,
   contentOwners,
@@ -13,6 +14,7 @@ import {
   type ContentRules,
   type ContentOwners,
 } from '../shared/extensionContent'
+import { optionalPermissions } from './extensionPermissions'
 import { addExtensionMethod } from './extensionHost'
 import { contentControls, updateGuestSound } from './extensionLimits'
 import { guestPreferences } from './guestInfo'
@@ -30,6 +32,7 @@ function declared(ext: Extension | null): ext is Extension {
 // Loading a different build cannot inherit an old grant or its exceptions.
 export function bindExtensionContent(ses: Session, ctx: WindowContext, profileId: string) {
   const { library, shared } = ctx
+  const optional = optionalPermissions(ses)
   const key = (id: string) => 'extension-content-' + profileId + '-' + id
   const saved = (id: string) => library.get<Saved | null>(key(id), null)
   const active = new Map<string, Saved & { name: string }>()
@@ -69,7 +72,9 @@ export function bindExtensionContent(ses: Session, ctx: WindowContext, profileId
   }
   function save(ext: Extension, rules: ContentRules) {
     const row = { path: ext.path, version: ext.version, rules }
-    library.put(key(ext.id), row)
+    if (declared(ext)) library.put(key(ext.id), row)
+    else if (optional) optional.setSiteRules(ext, rules)
+    else throw Error('Site restrictions are unavailable.')
     active.set(ext.id, { ...row, name: ext.name })
     refresh()
   }
@@ -84,13 +89,26 @@ export function bindExtensionContent(ses: Session, ctx: WindowContext, profileId
       throw Error('Enable an extension with the contentSettings permission first.')
     if (!same(ext, active.get(id))) save(ext, {})
   }
-  contentControls.set(ses, { read, change, owners })
+  function permissionsChanged(id: string) {
+    const ext = ses.extensions.getExtension(id)
+    const rules = ext && optional?.siteRules(ext)
+    if (ext && rules) {
+      active.set(id, { path: ext.path, version: ext.version, rules, name: ext.name })
+      refresh()
+    } else if (active.delete(id)) refresh()
+  }
+  contentControls.set(ses, { read, change, owners, permissionsChanged })
   function load(ext: Extension) {
     const row = saved(ext.id)
-    if (!row) return
-    if (!declared(ext) || !same(ext, row)) return change(ext.id, false)
-    active.set(ext.id, { ...row, name: ext.name })
-    refresh()
+    if (row && declared(ext) && same(ext, row) && validContentRules(row.rules)) {
+      active.set(ext.id, { ...row, name: ext.name })
+      refresh()
+      return
+    }
+    // Required and optional grants have independent lifetimes. A change
+    // of manifest must not turn a previous rule set into a fresh approval.
+    if (row) library.put(key(ext.id), null)
+    permissionsChanged(ext.id)
   }
   whenExtensionLoads(ses, load)
   whenExtensionUnloads(ses, (ext) => {
@@ -102,7 +120,9 @@ export function bindExtensionContent(ses: Session, ctx: WindowContext, profileId
     addExtensionMethod(ses, 'contentSettings.' + action, (ext, type, details) => {
       const row = active.get(ext.id)
       const current = ses.extensions.getExtension(ext.id)
-      if (!declared(current) || !same(current, row) || !same(ext, row))
+      if (current && !declared(current) && !optional?.siteRules(current))
+        throw Error('Request the contentSettings permission first.')
+      if (!current || !same(current, row) || !same(ext, row))
         throw Error('Allow site restrictions in Extensions → Details first.')
       const profile = shared.data.profiles.find((p) => p.id === profileId)
       if (!profile) throw Error('This Profile is no longer available.')

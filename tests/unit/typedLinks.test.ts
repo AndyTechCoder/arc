@@ -50,10 +50,20 @@ test('A typed app address is never a search, a host with a port or a remembered 
     assert.doesNotMatch(JSON.stringify(rows), /private|fake|user@|localhost|attach|1234/)
   }
 })
-test('single-label devices use HTTP with a port and preserve explicitly typed schemes', () => {
+test('localhost names and single-label devices with a port preserve paths and explicit schemes', () => {
   const data = createWorkspace()
   const profile = data.profiles[0]
   for (const [input, expected] of [
+    ['LOCALHOST', 'http://localhost/'],
+    ['127.0.0.1.:9090/API', 'http://127.0.0.1:9090/API'],
+    ['LocalHost/Admin', 'http://localhost/Admin'],
+    ['LOCALHOST./Admin?Page=One#Here', 'http://localhost./Admin?Page=One#Here'],
+    ['bücher。LocalHost:443/Über', 'http://xn--bcher-kva.localhost:443/%C3%9Cber'],
+    ['ｌｏｃａｌｈｏｓｔ｡', 'http://localhost./'],
+    ['demo_app.LOCALHOST.:8080/Api', 'http://demo_app.localhost.:8080/Api'],
+    ['https://Demo.LocalHost.:80/Path', 'https://demo.localhost.:80/Path'],
+    ['LOCALHOST.example/Path', 'https://localhost.example/Path'],
+    ['demo.notlocalhost./Path', 'https://demo.notlocalhost./Path'],
     ['openwrt:8080', 'http://openwrt:8080/'],
     ['nas:5000/admin?view=local#info', 'http://nas:5000/admin?view=local#info'],
     ['https://openwrt:8080', 'https://openwrt:8080/'],
@@ -86,6 +96,8 @@ test('an out-of-range device port never searches for a local path or invokes an 
   const profile = createWorkspace().profiles[0]
   for (const value of [
     'openwrt:65536/admin',
+    'LOCALHOST.:99999/Private',
+    'bücher。localhost.:77777/Private',
     'nas:123456/private?view=7',
     'nas.local:00070000/',
     'bücher:70000/book',
