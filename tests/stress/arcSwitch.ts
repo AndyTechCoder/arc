@@ -72,6 +72,13 @@ async function main() {
           n +
           ')+7 WHERE id>16; COMMIT',
       )
+      // A single, older document among hundreds of thousands of other
+      // hosts. Keep all visit counts, transitions and download links.
+      db.prepare('UPDATE urls SET url=?, title=? WHERE id=?').run(
+        'https://app.notion.com/p/weekend',
+        'Weekend – Notion',
+        n - 19,
+      )
       db.close()
     }
     const path = join(root, 'StorableSidebar.json'),
@@ -334,6 +341,18 @@ async function main() {
         for (const row of popular.entries) assert.match(row.url, /^https:\/\/u\.test\/\d+$/)
       } else assert.equal(popular.entries[0].url, garden)
       log('verified most visited addresses in ' + Math.round(performance.now() - started) + ' ms')
+      if (distinct) {
+        const before = performance.now()
+        reader.postMessage({ id: 3, args: { profileId: profile, recent: 'notion' } })
+        const [preview] = await once(reader, 'message')
+        assert.deepEqual(
+          preview.entries.history.map((page: { url: string; title: string }) => [page.url, page.title]),
+          [['https://app.notion.com/p/weekend', 'Weekend']],
+        )
+        log(
+          'verified recent document after Switch in ' + (performance.now() - before).toFixed(1) + ' ms',
+        )
+      }
       log(
         'verified ' +
           typed +

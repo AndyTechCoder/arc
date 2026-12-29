@@ -383,7 +383,7 @@ export class LibraryDB {
     // nonfunctional pause buttons or a spinning badge after a restart.
     this.db.exec(`UPDATE downloads SET payload = json_remove(
         json_set(payload, '$.state', 'interrupted'), '$.bytesPerSecond', '$.openWhenDone')
-      WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused')`)
+      WHERE json_valid(payload) AND json_extract(payload, '$.state') IN ('progressing', 'paused', 'blocked')`)
     prepareSearch(this.db)
     prepareActions(this.db)
     this.visits = new VisitLog(this.db)
@@ -545,7 +545,7 @@ export class LibraryDB {
   }
 
   private pages(windowId: number, args: SearchQuery) {
-    if (!this.file || (!args.keywordOrigin && (!args.ranked || !args.query?.trim())))
+    if (!this.file || (!args.recent && !args.keywordOrigin && (!args.ranked || !args.query?.trim())))
       return searchPages(this.db, args)
     // Small profiles can return in less time than a thread round trip.
     if (!this.reader) {

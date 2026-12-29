@@ -7,6 +7,7 @@ import {
   previewAge,
   recentItems,
   recentService,
+  recentTarget,
 } from '../../src/shared/preview'
 
 test('all descendants of a folder sort by time and match a combination of title and URL', () => {
@@ -92,4 +93,67 @@ test('first-run folder preserves its reading order until one of its pages is vis
   assert.equal(rows[0].tab.lastActive, rows[1].tab.lastActive)
   rows[1].tab.lastActive++
   assert.equal(folderTabs(data, folder)[0].title, 'Essential Shortcuts')
+})
+
+test('Notion pages follow the app domain move without surfacing Calendars, auth or vendor lookalikes', () => {
+  const page = '038699c4bfca4b51bee4117bc8d3f040'
+  const first = 'https://app.notion.com/p/Project-' + page
+  assert.equal(recentService(first), 'notion')
+  assert.equal(recentService('https://www.notion.so/work'), 'notion')
+  assert.equal(recentService('https://studio.notion.so/projects'), 'notion')
+  for (const host of [
+    'calendar.notion.com',
+    'calendar.notion.so',
+    'app.notion.com.evil.example',
+    'fakeapp.notion.com',
+    'notion.com',
+  ]) {
+    assert.equal(recentService('https://' + host + '/pages'), undefined)
+  }
+  for (const url of [
+    'http://app.notion.com/x',
+    'https://someone@app.notion.com/p/demo',
+    'https://app.notion.com:8443/work',
+  ]) {
+    assert.equal(recentService(url), undefined)
+  }
+  const items = [
+    first + '#block',
+    'https://www.notion.so/Project-' + page + '?pvs=2',
+    'https://app.notion.com/googlepopupcallback',
+    'https://app.notion.com/oauth2callback',
+    'https://app.notion.com/login',
+    'https://app.notion.com/new',
+    'https://calendar.notion.com/today',
+    'https://notion.so/design',
+    'https://studio.notion.so/design',
+    'https://app.notion.com/p/Trip',
+  ].map((url, i) => ({ url, title: 'Page ' + i + ' – Notion', visits: 2, lastVisit: 200 - i }))
+  assert.deepEqual(
+    recentItems('notion', items).map((p) => p.title),
+    ['Page 0', 'Page 7', 'Page 8', 'Page 9'],
+  )
+  assert.equal(recentItems('notion', items)[0].url, first + '#block')
+})
+
+test('a document preview must still belong to the same pinned home, Space and Profile', () => {
+  const data = createWorkspace('blank')
+  const spaceId = data.spaces[0].id
+  data.settings.recentPreview = true
+  const url = 'https://app.notion.com/p/work'
+  const pin = openTab(data, url, { spaceId, zone: 'pinned' })
+  const today = openTab(data, url, { spaceId, zone: 'today' })
+  const query = { id: pin.id, profileId: data.profiles[0].id, service: 'notion' as const }
+  assert.equal(recentTarget(data, spaceId, query), url)
+  assert.equal(recentTarget(data, spaceId, { ...query, id: today.id }), undefined)
+  assert.equal(recentTarget(data, spaceId, { ...query, profileId: 'other' }), undefined)
+  assert.equal(recentTarget(data, spaceId, { ...query, service: 'linear' }), undefined)
+  assert.equal(recentTarget(data, 'other', query), undefined)
+  const other = openTab(data, 'https://example.test/', { spaceId, zone: 'pinned' })
+  assert.equal(
+    recentTarget(data, spaceId, { ...query, id: other.id, service: undefined as never }),
+    undefined,
+  )
+  data.settings.recentPreview = false
+  assert.equal(recentTarget(data, spaceId, query), undefined)
 })

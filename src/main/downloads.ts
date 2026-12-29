@@ -1,4 +1,6 @@
 import { askApplicationSync } from './browserQuestions'
+import { insecureDownload } from './insecureDownload'
+import { downloadReview } from './downloadReview'
 import { canUseMax } from './maxPolicy'
 import {
   app,
@@ -55,6 +57,8 @@ import {
 
 interface Transfer {
   item?: DownloadItem
+  review?: ReturnType<typeof downloadReview>
+  discardReview?: () => void
   staged?: string
   discard?: (cancelled: boolean) => void
   data: Download
@@ -233,14 +237,22 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const fromClick =
       explicit || (item.hasUserGesture() && Date.now() - (pointerDown.get(guest) ?? 0) < 30_000)
     pointerDown.delete(guest)
-    const ask =
-      !!request ||
-      explicit ||
-      (ctx.store.data.profiles.find((p) => p.id === profileId)?.askDownload ??
-        ctx.store.data.settings.askDownload)
-    const automatic = access === true && !ask
+    const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
+    const ask = !!request || explicit || (profile?.askDownload ?? ctx.store.data.settings.askDownload)
+    // An extension grant is limited to one secure origin. For a page
+    // download, check the initiator and every hop before assigning a path.
+    const insecure = request
+      ? undefined
+      : insecureDownload(
+          filename,
+          item.getURL(),
+          item.getURLChain(),
+          item.getInitiatorOrigin() || guest.getURL(),
+          profile?.httpsFirst,
+        )
+    const automatic = !insecure && access === true && !ask
     let hold: ReturnType<typeof holdDownload> | undefined
-    if (automatic || access !== true) {
+    if (automatic || insecure || access !== true) {
       try {
         hold = automatic
           ? holdDownload(dirname(destination), basename(destination), true)
@@ -249,7 +261,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         // The extension chooser has already returned. Pausing an item
         // before Chromium has assigned its target and immediately resuming
         // can leave the network pipe stalled until the server closes it.
-        if (!request && !automatic) item.pause()
+        if (!request && !automatic && !insecure) item.pause()
       } catch {
         hold?.discard()
         if (automatic && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
@@ -273,6 +285,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     }
     const input =
       !ask &&
+      !insecure &&
       (ctx.options.mode === 'browser' || ctx.options.mode === 'little') &&
       canUseMax(ctx, 'tidyDownloads')
         ? nameInput(
@@ -313,25 +326,25 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       else delete data.bytesPerSecond
     }
     let started = request?.started
-    const report = (confirmed = true) => {
+    const report = (confirmed = true, row = data) => {
       if (confirmed && provisional && launch) {
         provisional = false
         if (!guest.isDestroyed() && (!guest.getURL() || guest.getURL() === 'about:blank'))
           send(ctx, 'downloadNavigation', { pageId: launch.pageId, guestId: guest.id })
       }
-      if (!confirmed || (!data.path && (ask || data.state === 'cancelled'))) return
-      ctx.library.saveDownload(data)
+      if (!confirmed || (row.state !== 'blocked' && !row.path && (ask || row.state === 'cancelled')))
+        return
+      ctx.library.saveDownload(row)
       if (started) {
         started(ctx.library.downloadNumber(data.id))
         started = undefined
       }
-      broadcast(ctx.store, 'download', data)
+      broadcast(ctx.store, 'download', row)
       windowProgress(ctx)
       if (
         !launched &&
-        data.path &&
         !ctx.window.isDestroyed() &&
-        (data.state === 'progressing' || data.state === 'paused' || data.state === 'completed')
+        (row.state === 'blocked' || (row.path && (runningDownload(row) || row.state === 'completed')))
       ) {
         launched = true
         send(ctx, 'downloadStarted', { id: data.id, profileId, point: fromClick ? point : undefined })
@@ -347,7 +360,14 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       report()
     }
     item.on('updated', (_, state) => {
-      if (!current() || (hold && !target)) return
+      if (!current()) return
+      if (hold && !target) {
+        // Wait for Chromium to assign a target before pausing for
+        // review. A pause in will-download can strand the first chunk.
+        if (insecure && state === 'progressing' && !item.isPaused() && item.getReceivedBytes() > 0)
+          item.pause()
+        return
+      }
       // Only a terminal interruption is a failure. A stalled item with
       // resumable data must keep its Resume action and progress ring.
       const next = item.isPaused() || (state === 'interrupted' && item.canResume()) ? 'paused' : state
@@ -415,6 +435,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       data.finished = Date.now()
       snapshot()
       if (!hold || target) void finish()
+      else if (state !== 'completed') transfer.discardReview?.()
     })
     if (!hold || automatic) {
       snapshot()
@@ -426,18 +447,50 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (!running.delete(data.id)) return
       transfer.item?.cancel()
       hold?.discard(true)
+      if (transfer.review) {
+        transfer.review.discard()
+        ctx.library.forgetDownload(data.id)
+        broadcast(ctx.store, 'removeDownload', [data.id])
+      }
     }
     const authorize = async () => {
       if (!(await access) || !current() || ctx.window.isDestroyed()) return cancel()
+      let chooser = ctx
+      if (insecure) {
+        if (!transfer.item && data.state !== 'completed') return cancel()
+        // The network may already have finished, even after pause().
+        // Keep its state separate from the pathless row shown for review.
+        const review = (transfer.review = downloadReview(ctx, data, insecure))
+        transfer.discardReview = cancel
+        report(true, {
+          ...data,
+          state: 'blocked',
+          bytes: 0,
+          bytesPerSecond: undefined,
+          finished: undefined,
+        })
+        const approved = await review.decision
+        if (
+          !approved ||
+          !current() ||
+          approved.window.isDestroyed() ||
+          !approved.store.data.profiles.some((p) => p.id === profileId)
+        )
+          return cancel()
+        chooser = approved
+        data.insecure = true
+      }
       const chosen =
         request?.target ??
-        (ask ? await chooseHeldFile(ctx, nextDestination, current) : { path: nextDestination() })
+        (ask ? await chooseHeldFile(chooser, nextDestination, current) : { path: nextDestination() })
       if (!chosen || !current() || inUse(chosen.path)) return cancel()
+      delete transfer.review
+      delete transfer.discardReview
       target = chosen
       destination = data.path = chosen.path
       data.name = basename(chosen.path)
       if (!transfer.item) return finish()
-      if (!request) item.resume()
+      if (!request && item.isPaused()) item.resume()
       if (transfer.item) {
         snapshot()
         report()
@@ -589,6 +642,11 @@ export async function controlDownload(
   if (['open', 'show', 'drag', 'remove'].includes(action)) pendingNames.delete(id)
   if (action === 'remove') expireName(id)
   const transfer = running.get(id)
+  if (data.state === 'blocked') {
+    if (!transfer?.review || transfer.owner.library !== ctx.library) return
+    if (action === 'cancel') return transfer.discardReview?.()
+    return transfer.review.respond(ctx, action)
+  }
   const item = transfer?.item
   switch (action) {
     case 'toggleOpen':
@@ -689,8 +747,12 @@ export function downloadCloseCheck(privateWindow?: WindowContext) {
 // Only run once site prompts have also approved the close. A delayed
 // Chromium callback must not write through an already closed database.
 export function cancelDownloads(privateWindow?: WindowContext) {
-  for (const [id, { item, owner, data, open, discard }] of running) {
+  for (const [id, { item, owner, data, open, discard, discardReview }] of running) {
     if (privateWindow && owner !== privateWindow) continue
+    if (discardReview) {
+      discardReview()
+      continue
+    }
     running.delete(id)
     open?.clear()
     item?.cancel()

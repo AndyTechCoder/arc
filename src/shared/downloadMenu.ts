@@ -25,6 +25,11 @@ export function downloadItems(data: Download, mac: boolean, systemKind?: string)
   const show = { label: mac ? 'Show in Finder' : 'Show in Folder', id: 'show' }
   const hide = { label: 'Hide from Arc', id: 'remove' }
   const link = webURL(data.source)
+  if (data.state === 'blocked')
+    return [
+      { label: 'Download insecure file…', id: 'review' },
+      { label: 'Discard', id: 'cancel' },
+    ]
   if (runningDownload(data))
     return [
       ...(data.path ? [show, {}] : []),

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { historyRank as rank } from './historyWords'
+import { recentItems, type RecentService } from '../shared/preview'
 import { termReader } from '../shared/siteHistory'
 import { ENGINES } from '../shared/urls'
 import { nonASCII, searchText } from '../shared/searchTerms'
@@ -13,6 +14,7 @@ export type APIQuery = HistoryRequest | TopSitesRequest
 export type APIResult = HistoryAnswer | TopSitesAnswer
 export type SearchQuery = Requests['history'][0] & {
   keywordOrigin?: string
+  recent?: RecentService
   withBookmarks?: boolean
   searchTemplate?: string
 }
@@ -30,6 +32,9 @@ const text = "lower(coalesce(title,'') || ' ' || url)"
 // The index is maintained in the same transaction as a visit or deletion.
 export function prepareSearch(db: DatabaseSync) {
   db.exec(`CREATE INDEX IF NOT EXISTS history_rank ON history(profile,(${rank}) DESC,${text})`)
+  db.exec(
+    `CREATE INDEX IF NOT EXISTS history_preview ON history(profile,lastVisit) WHERE ${previewFilter}`,
+  )
 }
 
 // Chromium's Google template places original input, suggestion statistics
@@ -106,10 +111,47 @@ export function searchPages(db: DatabaseSync, args: SearchQuery, index?: Bookmar
   }
 }
 
+// A matching word in a title is not a visit to a service. Filter URL
+// candidates in SQLite before the limit, then validate each parsed URL.
+// The patterns below are constants. The request never supplies a glob.
+const pagePatterns: Record<RecentService, string[]> = {
+  notion: ['https://app.notion.com/*', 'https://notion.so/*', 'https://*.notion.so/*'],
+  confluence: ['https://*.atlassian.net/wiki/*'],
+  figma: ['https://www.figma.com/*', 'https://figma.com/*'],
+  linear: ['https://linear.app/*', 'https://www.linear.app/*'],
+}
+// The partial index stores only Profile, time and row ID. Clearing a
+// visit removes it without a separate cache or additional cleanup.
+// A backwards scan orders equal millisecond timestamps by newest row.
+const previewFilter =
+  '(' +
+  Object.values(pagePatterns)
+    .flat()
+    .map((pattern) => "url GLOB '" + pattern + "'")
+    .join(' OR ') +
+  ')'
+
+function recentPages(db: DatabaseSync, profile: string, service: RecentService) {
+  if (!Object.hasOwn(pagePatterns, service)) return []
+  const patterns = pagePatterns[service]
+  const candidates = db.prepare(`
+    SELECT url, coalesce(title,'') AS title, favicon, lastVisit, visits FROM history
+    WHERE profile=? AND ${previewFilter} AND (${patterns.map(() => 'url GLOB ?').join(' OR ')})
+      AND url NOT GLOB 'https://calendar.notion.so/*'
+      AND visits > coalesce((SELECT sum(f.weight) FROM visitFailures f
+        WHERE f.profile=history.profile AND f.url=history.url),0)
+    ORDER BY lastVisit DESC, rowid DESC LIMIT 512`)
+  return recentItems(
+    service,
+    candidates.iterate(profile, ...patterns) as unknown as Iterable<HistoryEntry>,
+  )
+}
+
 export function historySearch(
   db: DatabaseSync,
-  { profileId, query = '', limit = 100, offset = 0, ranked = false, keywordOrigin }: SearchQuery,
+  { profileId, query = '', limit = 100, offset = 0, ranked = false, keywordOrigin, recent }: SearchQuery,
 ) {
+  if (recent) return recentPages(db, profileId, recent)
   // 9 and 10 are Chromium's KEYWORD and KEYWORD_GENERATED visits. A
   // regular link or form submission to a lookalike URL is not a search.
   // Limit before joining titles. The partial index is updated by the

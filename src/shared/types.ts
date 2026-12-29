@@ -544,6 +544,8 @@ export interface Download {
   // Bind file operations to the version that actually finished downloading.
   fileVersion?: string
   openWhenDone?: true
+  // Released for this one transfer after an insecure connection warning.
+  insecure?: true
   // A record from a former browser has no local file capability until
   // the user selects a local file or reviews matches in a chosen folder.
   imported?: true
@@ -563,7 +565,7 @@ export interface Download {
   bytes: number
   bytesPerSecond?: number
   size: number
-  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted' | 'paused'
+  state: 'progressing' | 'completed' | 'cancelled' | 'interrupted' | 'paused' | 'blocked'
   started: number
   path: string
 }

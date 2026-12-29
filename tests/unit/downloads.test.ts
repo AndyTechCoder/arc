@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { insecureDownload } from '../../src/main/insecureDownload'
 import assert from 'node:assert/strict'
 import { downloadKind, downloadItems } from '../../src/shared/downloadMenu'
 import {
@@ -254,4 +255,72 @@ test('a steep download launch stretches, turns through vertical and settles with
   }
   close(hidden.frame(hidden.duration).angle, 0)
   close(hidden.frame(hidden.duration).height, 21)
+})
+
+test('an insecure download never advertises a file, pause, or open-on-completion action', () => {
+  const d = {
+    id: 'one',
+    name: 'Report.pdf',
+    profileId: 'p',
+    state: 'blocked' as const,
+    size: 12,
+    bytes: 0,
+    started: 100,
+    source: 'http://example.test/Report.pdf',
+    path: '',
+  }
+  assert.equal(transferStatus(d), 'Insecure download blocked')
+  assert.equal(libraryProgress(d), 'Insecure download blocked')
+  assert.equal(runningDownload(d), true)
+  assert.deepEqual(
+    downloadItems(d, true).map((item) => item.id),
+    ['review', 'cancel'],
+  )
+  assert.deepEqual(
+    downloadItems(d, false).map((item) => item.label),
+    ['Download insecure file…', 'Discard'],
+  )
+  const saved = { ...d, state: 'completed' as const, insecure: true as const, path: '/saved/Report.pdf' }
+  assert.equal(transferStatus(saved), 'Downloaded insecure file')
+  assert.equal(openableDownload(saved), false)
+})
+
+test('insecure download decisions cover the initiating site, final URL and intervening redirects', () => {
+  const http = 'http://files.example.test:8080/doc?secret=1234'
+  const https = 'https://files.example.test/doc'
+  const host = 'files.example.test:8080'
+  const classify = (name: string, url = http, start = http, via: string[] = []) =>
+    insecureDownload(name, url, via, start, undefined)
+  for (const name of [
+    'Arc.dmg',
+    'Guide.zip',
+    'Notes.PDF',
+    'Image.png.zip',
+    'file',
+    'Code.js',
+    'test.svg',
+    'Page.html',
+  ]) {
+    assert.equal(classify(name), host)
+    assert.equal(classify(name, https), host)
+    assert.equal(classify(name, https, https), undefined)
+    assert.equal(classify(name, https, https, [https, http, https]), host)
+    assert.equal(classify(name, 'blob:http://files.example.test:8080/key'), host)
+  }
+  for (const name of ['Photo.jpg', 'Clip.MP4', 'Read Me.txt', 'Mail.csv', 'Clip.webm', 'Photo.avif']) {
+    assert.equal(classify(name), undefined)
+    assert.equal(classify(name, http, https), host)
+    assert.equal(classify(name, https, https, [http]), host)
+    assert.equal(insecureDownload(name, http, [], http, 'strict'), host)
+    assert.equal(insecureDownload(name, http, [], http, 'balanced'), undefined)
+  }
+  assert.equal(classify('Guide.zip', 'http://name:password@openwrt:8888/a?q=1', https), 'openwrt:8888')
+  for (const local of ['127.1', '127.0.0.1', '[::1]', 'localhost.', 'app.localhost']) {
+    const site = 'http://' + local + ':9090'
+    assert.equal(classify('Local.zip', site, https), undefined)
+    assert.equal(classify('Local.zip', https, site), undefined)
+  }
+  assert.equal(classify('Guide.zip', 'http://localhost.example/', https), 'localhost.example')
+  assert.equal(classify('Guide.zip', 'http://127.1.example/', https), '127.1.example')
+  assert.equal(classify('Guide.zip', 'blob:https://files.example.test/key', https), undefined)
 })

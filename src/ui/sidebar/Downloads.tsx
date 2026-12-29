@@ -7,7 +7,7 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from 'react'
-import { FileText, X } from 'lucide-react'
+import { FileText, TriangleAlert, X } from 'lucide-react'
 import { springTiming } from '../../shared/spring'
 import {
   binHold,
@@ -114,7 +114,7 @@ export function DownloadFlights() {
   const file = popup && s.downloads.find((d) => d.id === popup.id)
   const phase = file?.state
   useEffect(() => {
-    if (!popup || !phase || phase === 'progressing' || phase === 'paused') return
+    if (!popup || !phase || runningDownload({ state: phase })) return
     const { id, profileId, appeared } = popup
     const clear = () =>
       update((d) => {
@@ -185,13 +185,15 @@ function badgeFile(s: ReturnType<typeof get>) {
         d.id === s.downloadPopup?.id &&
         d.profileId === profileId &&
         (d.state === 'completed' || runningDownload(d)),
-    ) ?? s.downloads.find((d) => d.profileId === profileId && d.path && runningDownload(d))
+    ) ?? s.downloads.find((d) => d.profileId === profileId && runningDownload(d))
   )
 }
 
 // The compact and expanded indicators use a shared 24 pt drawing. Leave
 // the ring open while Chromium finishes a transfer with all bytes received.
 function ProgressDisc({ file }: { file: Download }) {
+  if (file.state === 'blocked')
+    return <TriangleAlert size={20} color="#613200" fill="#ffbd36" strokeWidth={2} aria-hidden />
   const amount = downloadFraction(file)
   const paused = file.state === 'paused'
   return (
@@ -389,6 +391,7 @@ function RecentFiles({
       {cards.map((d, i) => {
         const live = 'state' in d && runningDownload(d)
         const ready = !('state' in d) || d.state === 'completed'
+        const blocked = 'state' in d && d.state === 'blocked'
         const canSchedule = live && openableDownload(d)
         return (
           <div
@@ -401,14 +404,24 @@ function RecentFiles({
           >
             <button
               className="file-label"
-              aria-disabled={!ready && !canSchedule}
+              aria-disabled={!ready && !canSchedule && !blocked}
+              aria-label={blocked ? d.name + ', ' + transferStatus(d, now) : undefined}
               aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
               onClick={() => {
-                if (ready) act(d, 'open')
+                if (blocked) void request('download', { op: 'review', id: d.id }).catch(notifyError)
+                else if (ready) act(d, 'open')
                 else if (canSchedule)
                   void request('download', { op: 'toggleOpen', id: d.id }).catch(notifyError)
               }}
-              title={canSchedule ? 'Open when done' : 'path' in d && d.path ? d.path : d.name}
+              title={
+                blocked
+                  ? 'Review insecure download…'
+                  : canSchedule
+                    ? 'Open when done'
+                    : 'path' in d && d.path
+                      ? d.path
+                      : d.name
+              }
               draggable={ready}
               onDragStart={(e) => {
                 e.preventDefault()
@@ -430,15 +443,21 @@ function RecentFiles({
               </div>
               <span className="recent-details">
                 <strong className="truncate">{d.name}</strong>
-                <small className="truncate">
-                  {'state' in d ? transferStatus(d, now) : trayClock(dateOf(d), now)}
-                </small>
+                {blocked ? (
+                  <small className="connection-warning">
+                    <span>Download </span>blocked
+                  </small>
+                ) : (
+                  <small className="truncate">
+                    {'state' in d ? transferStatus(d, now) : trayClock(dateOf(d), now)}
+                  </small>
+                )}
               </span>
             </button>
             {live && (
               <div className="recent-actions">
                 <button
-                  aria-label="Cancel Download"
+                  aria-label={blocked ? 'Discard' : 'Cancel Download'}
                   onClick={() => void request('download', { id: d.id, op: 'cancel' }).catch(notifyError)}
                 >
                   <X size={16} strokeWidth={1.5} />
@@ -519,7 +538,9 @@ export function DownloadDock() {
     .map((d) => d.id)
     .join(',')
   const unsettled = downloads
-    .filter((d) => d.profileId === profileId && d.path && d.state !== 'completed')
+    .filter(
+      (d) => d.profileId === profileId && (d.path || d.state === 'blocked') && d.state !== 'completed',
+    )
     .slice(0, 32)
     .map((d) => d.id)
     .join(',')
@@ -639,6 +660,7 @@ export function DownloadDock() {
             (d) =>
               d.profileId === profileId &&
               (available.has(d.id) ||
+                d.state === 'blocked' ||
                 (d.state !== 'completed' &&
                   d.path &&
                   (runningDownload(d) || d.started > Date.now() - 86_400_000))),

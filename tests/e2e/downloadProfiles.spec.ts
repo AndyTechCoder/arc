@@ -98,11 +98,33 @@ test('overlapping HTTP archive downloads keep both first transfers and their Pro
       { folder: d.profile, ids },
     )
     const link = 'http://openwrt:' + (server.address() as AddressInfo).port + '/Guide.zip'
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async (...args: unknown[]) => {
+        const warning = args.at(-1) as Electron.MessageBoxOptions
+        if (
+          warning.message !== 'Insecure download blocked' ||
+          warning.cancelId !== 0 ||
+          warning.defaultId !== 0 ||
+          !warning.detail?.includes('openwrt') ||
+          !warning.detail.includes('Guide.zip') ||
+          warning.buttons?.[1] !== 'Download insecure file'
+        )
+          return { response: 0, checkboxChecked: false }
+        return { response: 1, checkboxChecked: false }
+      }
+    })
     const download = async () => {
       await d.open(d.url.replace('127.0.0.1', 'openwrt'))
       await d.ready('Hotel de Russie')
       await d.guest('document.querySelector("#file").href=' + JSON.stringify(link))
       await d.guestClick('#file')
+      const bin = d.page.locator('.download-bin')
+      await expect(bin).toHaveAttribute('data-state', 'blocked')
+      const id = await bin.getAttribute('data-download-id')
+      // Review without opening the hover tray. Leaving that tray
+      // acknowledges a completed item and consumes its badge.
+      await d.page.evaluate((id) => window.arc.request('download', { op: 'review', id }), id!)
+      await expect(bin).not.toHaveAttribute('data-state', 'blocked')
     }
     const rows = () =>
       d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads)

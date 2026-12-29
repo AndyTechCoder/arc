@@ -153,7 +153,7 @@ export type GuestOp =
   | 'captureVisible'
   | 'selectAll'
 export type DownloadOp =
-  'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
+  'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag' | 'review'
 export type WindowOp =
   | 'activateDrop'
   | 'close'
@@ -496,6 +496,7 @@ export interface Requests {
   pasteURL: [{ change: number }, string | null]
   desktopPicture: [undefined, Uint8Array | undefined]
   calendarPreview: [import('./appPreview').PreviewQuery, import('./calendar').CalendarResult]
+  recentPreview: [import('./preview').RecentQuery, HistoryEntry[]]
   mailPreview: [import('./appPreview').PreviewQuery, import('./appPreview').MailResult]
   toolbarColor: [{ id: number; dark: boolean }, string | undefined]
   captureViewport: [number, import('./capture').CapturedViewport | undefined]

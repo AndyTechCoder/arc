@@ -207,3 +207,48 @@ test('folder preview times its two delays separately and scales around the left 
   await expect(card).toHaveCount(0)
   await p.clock.resume()
 })
+
+test('a Notion Favorite shows both eras of the app from this Profile without loading a page', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const path = join(d.profile, 'Notion.md')
+  await writeFile(path, '# Notes\n\n## Favorites\n- https://app.notion.com/\n')
+  await d.app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] })
+  }, path)
+  await d.beginSetup()
+  await p.getByRole('button', { name: /Import Spaces/ }).click()
+  await p.getByRole('button', { name: /Choose File/ }).click()
+  await p.getByText('Use the first links as shared Favorites').click()
+  await p.getByRole('button', { name: 'Import', exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Notes')
+  const profileId = (await d.snapshot()).spaces.find((s) => s.name === 'Notes')!.profileId
+  await p.evaluate(async (profileId) => {
+    const visit = async (url: string, title: string) =>
+      window.arc.request('visit', { profileId, count: true, page: { url, title } })
+    await visit('https://notion.so/old', 'Studio handbook – Notion')
+    await visit('https://www.notion.so/First-330048003cdf48c0a08cbc8608c34eb9', 'Earlier title')
+    await visit('https://app.notion.com/p/New-330048003cdf48c0a08cbc8608c34eb9', 'New title – Notion')
+    await visit('https://app.notion.com/p/one', 'Team trip – Notion')
+    await visit('https://app.notion.com/login', 'Sign in to Notion')
+    await visit('https://calendar.notion.so/today', 'Calendar')
+    for (let i = 0; i < 130; i++)
+      await visit('https://example.test/guide/' + i, 'Help for app.notion.com and notion.so')
+  }, profileId)
+  await p.locator('.favorite').first().hover()
+  const card = p.getByRole('dialog', { name: 'Recent Notion Pages' })
+  await expect(card.getByRole('option')).toHaveCount(3)
+  await expect(card.getByRole('option').first()).toContainText('Team trip')
+  await expect(card).toContainText('New title')
+  await expect(card).toContainText('Studio handbook')
+  await expect(card).not.toContainText('Earlier title')
+  await expect(card).not.toContainText('Sign in')
+  await expect(p.locator('webview')).toHaveCount(0)
+  await d.snap(info.outputPath('notion-favorite.png'))
+  await p.evaluate(
+    (profileId) => window.arc.request('clear', { profileId, kinds: ['history'] }),
+    profileId,
+  )
+  await expect(card).toHaveCount(0)
+})

@@ -1,6 +1,7 @@
 import type { WindowContext } from './windows'
 import { previewGuest } from './ownership'
 import { profileSession } from './sessions'
+import { recentTarget, type RecentQuery } from '../shared/preview'
 import { previewSource, previewTarget, type PreviewQuery, type MailResult } from '../shared/appPreview'
 import { atomMail, mailbox, type MailSummary } from '../shared/mailPreview'
 import { calendarEvents, type CalendarRow, type CalendarResult } from '../shared/calendar'
@@ -9,6 +10,20 @@ import { limitedBody } from '../shared/linkMetadata'
 
 // Accept a tab ID, never an endpoint, from the shell. Recheck consent,
 // Profile and home address after any asynchronous work.
+export async function recentPreview(ctx: WindowContext, query: RecentQuery) {
+  const valid = () =>
+    ctx.options.mode === 'browser' &&
+    !ctx.window.isDestroyed() &&
+    recentTarget(ctx.store.data, ctx.state.spaceId, query)
+  const address = valid()
+  if (!address) return []
+  const rows = await ctx.library.search(ctx.window.id, {
+    profileId: query.profileId,
+    recent: query.service,
+  })
+  return address === valid() ? rows : []
+}
+
 export function previewContext(ctx: WindowContext, query: PreviewQuery) {
   function current() {
     if (ctx.options.mode !== 'browser' || ctx.window.isDestroyed()) return
