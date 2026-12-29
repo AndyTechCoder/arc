@@ -1,5 +1,6 @@
 import type { HistoryEntry } from './types'
 import { expandSearch, searchOrigin } from './urls'
+import { searchText } from './searchTerms'
 import { webURL } from './webURL'
 
 export type SiteVisit = { term: string; title: string; last: number; count: number }
@@ -52,7 +53,7 @@ export function siteVisits(template: string, rows: HistoryEntry[]): SiteVisit[] 
   for (const row of rows) {
     const term = read(row.url)
     if (!term) continue
-    const key = term.toLowerCase()
+    const key = searchText(term)
     const previous = found.get(key)
     if (previous) previous.count += row.visits
     else {
@@ -69,10 +70,29 @@ export function siteVisits(template: string, rows: HistoryEntry[]): SiteVisit[] 
   return [...found.values()]
 }
 
+// The field contains the user's spelling. Locate its end in the saved
+// term, which can use a different number of UTF-16 units for the same
+// text (e.g. a composed é vs e + combining acute). Only append a suffix
+// at a real character boundary, never part of a case expansion.
+export function siteCompletion(input: string, term?: string) {
+  if (!input || !term) return ''
+  const prefix = searchText(input)
+  if (searchText(term.slice(0, input.length)) === prefix) return term.slice(input.length)
+  if (!searchText(term).startsWith(prefix)) return ''
+  let remaining = prefix.normalize('NFD').length
+  let end = 0
+  for (const char of term) {
+    remaining -= searchText(char).normalize('NFD').length
+    end += char.length
+    if (remaining <= 0) break
+  }
+  return !remaining && searchText(term.slice(0, end)) === prefix ? term.slice(end) : ''
+}
+
 export function recentSearches(entries: SiteVisit[], query: string) {
-  const prefix = query.toLowerCase()
+  const prefix = searchText(query)
   if (!prefix) return entries.slice(0, 1)
-  const candidates = entries.filter((row) => row.term.toLowerCase().startsWith(prefix))
+  const candidates = entries.filter((row) => searchText(row.term).startsWith(prefix))
   // In the Mac recording 's' favors a repeated 'swi' over a more
   // recent 'swift'. From 'sw' on, recency wins until an exact match.
   const short = Array.from(prefix).length === 1
@@ -80,7 +100,7 @@ export function recentSearches(entries: SiteVisit[], query: string) {
   return candidates
     .sort(
       (a, b) =>
-        Number(b.term.toLowerCase() === prefix) - Number(a.term.toLowerCase() === prefix) ||
+        Number(searchText(b.term) === prefix) - Number(searchText(a.term) === prefix) ||
         score(b) - score(a) ||
         b.last - a.last,
     )

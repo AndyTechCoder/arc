@@ -4393,6 +4393,22 @@ test('the switched Command Bar respects a removed Site Search after restart and 
 }) => {
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
+  const source = join(root, 'User Data/Profile 2/History')
+  const history = new DatabaseSync(source)
+  try {
+    history.exec(`
+      CREATE TABLE urls(id INTEGER PRIMARY KEY,url TEXT,title TEXT,hidden INTEGER);
+      CREATE TABLE visits(id INTEGER PRIMARY KEY,url INTEGER,visit_time INTEGER,transition INTEGER);
+      INSERT INTO urls VALUES(1,'https://work.example/search?q=Caf%C3%A9+shelves','Catalog',0);
+      INSERT INTO urls VALUES(2,'https://work.example/search?q=Caf%C3%A9+link','Not a search',0);
+    `)
+    const insert = history.prepare('INSERT INTO visits(url,visit_time,transition) VALUES (?,?,?)')
+    insert.run(1, chromiumTime(base + 10), 10)
+    insert.run(2, chromiumTime(base + 20), 0)
+  } finally {
+    history.close()
+  }
+  const originalHistory = await readFile(source)
   const path = join(root, 'User Data/Profile 2/Web Data')
   const before = await readFile(path)
   await folderPicker(d, root)
@@ -4420,6 +4436,17 @@ test('the switched Command Bar respects a removed Site Search after restart and 
   const input = bar.locator('input')
   await input.fill('work')
   await expect(bar.locator('.site-hint')).toContainText('Studio archive')
+  await input.press('Tab')
+  await expect(bar.locator('.scope')).toHaveText('Studio archive')
+  const prefix = 'cafe\u0301'
+  await p.keyboard.insertText(prefix)
+  await expect(input).toHaveValue(prefix + ' shelves')
+  await expect
+    .poll(() => input.evaluate((field: HTMLInputElement) => field.selectionStart))
+    .toBe(prefix.length)
+  await input.press('Escape')
+  await expect(bar.locator('.scope')).toHaveCount(0)
+  expect(await readFile(source)).toEqual(originalHistory)
   await input.fill('youtube')
   await expect(bar.locator('.site-hint')).toHaveCount(0)
   await input.press('Tab')

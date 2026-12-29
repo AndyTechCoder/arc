@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { LibraryDB } from '../../src/main/storage'
-import { siteVisits, type SiteVisit } from '../../src/shared/siteHistory'
+import { siteCompletion, siteVisits, type SiteVisit } from '../../src/shared/siteHistory'
 import { createWorkspace } from '../../src/shared/workspace'
 import { matches, resultPreview } from '../../src/shared/ranking'
 import { chatSite } from '../../src/shared/search'
@@ -274,4 +274,75 @@ test('Google recalls only the submitted term in a Chromium default-engine addres
   assert.equal(await find('https://www.bing.com/search?q=%s'), undefined)
   assert.equal((await db.commandPages(1, 'me', 'lyreb', template)).searches, undefined)
   assert.deepEqual(siteVisits(template, [{ ...old, lastVisit: 1, visits: 1 }]), [])
+})
+
+test('equivalent searches share counts and exact matches keep the spelling in the field', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  const site = profile.searches.find((s) => s.name === 'GitHub')!
+  const visits = siteVisits(
+    site.template,
+    ['cafe\u0301 garden', 'CAFÉ GARDEN', 'cafe garden', 'κόσμος', 'κόσμοσ', 'İstanbul'].map(
+      (term, i) => ({
+        url: searchURL(term, profile, site)!,
+        title: term,
+        lastVisit: 10 - i,
+        visits: 1,
+      }),
+    ),
+  )
+  assert.deepEqual(
+    visits.map((v) => [v.term, v.count]),
+    [
+      ['cafe\u0301 garden', 2],
+      ['cafe garden', 1],
+      ['κόσμος', 2],
+      ['İstanbul', 1],
+    ],
+  )
+  const list = (input: string) =>
+    matches({
+      data,
+      space: data.spaces[0],
+      mode: 'new',
+      site,
+      input,
+      siteVisits: visits,
+      actionsOnly: false,
+      recent: [],
+      suggestions: [],
+      history: [],
+    })
+  assert.deepEqual(
+    list('CAFÉ').map((r) => r.title),
+    ['cafe\u0301 garden', 'CAFÉ'],
+  )
+  assert.deepEqual(
+    list('cafe').map((r) => r.title),
+    ['cafe garden', 'cafe'],
+  )
+  const exact = list('Café garden')
+  assert.deepEqual(
+    exact.map((r) => r.title),
+    ['Café garden'],
+  )
+  assert.ok(exact[0].kind === 'search' && exact[0].url === searchURL('Café garden', profile, site))
+  // Lowercasing the first character produces two code points. Matching
+  // only the first must not silently run a search the field cannot show.
+  assert.equal(list('i')[0].title, 'i')
+})
+
+test('the selected suffix starts after the same spelling in either Unicode encoding', () => {
+  for (const word of ['Café', 'Ứng', '서울', 'Ångström', '🏡 Ἀθήνα']) {
+    for (const form of ['NFD', 'NFC']) {
+      const prefix = word.normalize(form)
+      const stored = word.toLowerCase().normalize(form === 'NFC' ? 'NFD' : 'NFC')
+      assert.equal(siteCompletion(prefix, stored + ' Perú'), ' Perú')
+      assert.equal(siteCompletion(prefix, stored), '')
+    }
+  }
+  assert.equal(siteCompletion('κόσμος', 'ΚΌΣΜΟΣ!'), '!')
+  assert.equal(siteCompletion('i', 'İstanbul'), '')
+  assert.equal(siteCompletion('i\u0307', 'İstanbul'), 'stanbul')
+  assert.equal(siteCompletion('Cafe', 'Café lounge'), '')
 })

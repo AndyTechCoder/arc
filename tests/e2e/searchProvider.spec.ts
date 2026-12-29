@@ -724,3 +724,55 @@ test('another letter keeps matching text suggestions in place until the engine r
     ),
   ).toEqual(['orch', 'orchid'])
 })
+
+test('Site Search selects just the remaining characters when the saved and typed accents use different encodings', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await create(d)
+  const p = d.page
+  const field = p.locator('.command input')
+  const open = async () => {
+    await p.keyboard.press(mod + '+t')
+    await field.fill('tour')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Garden tours')
+  }
+  const saved = 'cafe\u0301 garden'
+  const prefix = 'Café'
+  await open()
+  await field.fill(saved)
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  const profile = (await d.snapshot()).profiles[0]
+  const { id, template } = profile.searches.find((s) => s.keyword === 'tour')!
+  const terms = () =>
+    p.evaluate((key) => window.arc.request('siteSearchHistory', key), {
+      profileId: profile.id,
+      id,
+      template,
+    })
+  await expect.poll(terms).toMatchObject([{ term: saved, count: 1 }])
+  await open()
+  await p.keyboard.insertText(prefix)
+  await expect(field).toHaveValue(prefix + ' garden')
+  await expect
+    .poll(() =>
+      field.evaluate((el: HTMLInputElement) => [
+        el.selectionStart,
+        el.value.slice(el.selectionStart!, el.selectionEnd!),
+      ]),
+    )
+    .toEqual([prefix.length, ' garden'])
+  await field.press('Backspace')
+  await expect(field).toHaveValue(prefix)
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue(saved)
+  await field.press('ArrowUp')
+  await expect(field).toHaveValue(prefix)
+  await field.press('Enter')
+  await expect.poll(terms).toMatchObject([
+    { term: prefix, count: 1 },
+    { term: saved, count: 1 },
+  ])
+})
