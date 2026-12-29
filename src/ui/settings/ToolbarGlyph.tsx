@@ -102,5 +102,12 @@ export function ToolbarGlyph({ name }: { name: keyof typeof symbols | 'Max' }) {
     </svg>
   )
   if (name === 'Account' || name === 'Icon') return glyph
-  return <SystemSymbol name={`settings${name}`}>{glyph}</SystemSymbol>
+  // CSS can switch artwork in the same paint as a change of display
+  // scale. Keep the vector when this Mac lacks a particular symbol.
+  return (
+    <>
+      <SystemSymbol name={`settings${name}`}>{null}</SystemSymbol>
+      {glyph}
+    </>
+  )
 }

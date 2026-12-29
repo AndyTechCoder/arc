@@ -217,30 +217,16 @@
   #pref-Advanced .settings-glyph > svg {
     transform: translate(-0.5px, 0.17px);
   }
-  /* Paint the mask across one whole cell before reducing it to its
-     optical size. Rounding a 15.5 pt symbol up or down changes its
-     apparent weight noticeably at 1x. */
+  /* Fractional symbol masks round in different directions at 1x. The
+     vector strokes keep their weight on either side of a display move. */
   .settings-glyph [data-system-symbol] {
-    min-width: 24px;
-    min-height: 24px;
-  }
-  .settings-glyph [data-system-symbol='settingsGeneral'] {
-    transform: translate3d(-0.35px, 0, 0) scale(0.804, 0.792);
-  }
-  .settings-glyph [data-system-symbol='settingsProfiles'] {
-    transform: translate3d(0.3px, -0.09px, 0) scale(0.628, 0.663);
-  }
-  .settings-glyph [data-system-symbol='settingsLinks'] {
-    transform: translate3d(-0.23px, 0.08px, 0) scale(0.907, 0.742);
-  }
-  .settings-glyph [data-system-symbol='settingsShortcuts'] {
-    transform: translate3d(-0.28px, -0.055px, 0) scale(0.919, 0.579);
-  }
-  .settings-glyph [data-system-symbol='settingsAdvanced'] {
-    transform: translate3d(-0.37px, 0.19px, 0) scale(0.759, 0.631);
+    display: none !important;
   }
 }
 @media (min-resolution: 1.5dppx) {
+  .settings-glyph [data-system-symbol] + svg {
+    display: none;
+  }
   /* AppKit's 17 pt symbols have fractional optical bounds. Keep their
      rasterization independent of rounding in the 24 pt grid cell. */
   .settings-glyph [data-system-symbol='settingsGeneral'] {
