@@ -32,7 +32,16 @@ static napi_value monitor(napi_env env, napi_callback_info info) {
             }
           }
         }
+        NSUInteger served=0, supported=0;
+        NSMenu *services=NSApp.servicesMenu;
+        for(NSMenuItem *leaf in services.itemArray) {
+          if (leaf.isSeparatorItem || !leaf.action) continue;
+          served++;
+          if (leaf.enabled) supported++;
+        }
         NSDictionary *snapshot = @{ @"commands":titles,
+            @"respondsToText":([NSApp.keyWindow validRequestorForSendType:NSPasteboardTypeString returnType:nil] ? @YES : @NO),
+            @"services":@(served), @"serviceActive":@(supported),
             @"system":[menu.title isEqualToString:@"Text"] ? @YES : @NO,
             @"view":NSStringFromClass(NSApp.keyWindow.firstResponder.class)?:@"none",
             @"allows":@(menu.allowsContextMenuPlugIns),

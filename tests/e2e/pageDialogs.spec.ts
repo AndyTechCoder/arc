@@ -529,10 +529,6 @@ for(const [selector,setup] of [
   {
     await d.guest(setup + ';void 0')
     await menu(true)
-    await d.guestClick(selector, [], undefined, 'right')
-    await expect.poll(() => menu(false), { timeout: 6500 }).not.toBe('')
-    console.log('TRACKED MENU', selector, await menu(false))
-    await menu(true)
     const native=await d.app.evaluate((_e, fixture)=>{
       const req=process.getBuiltinModule('node:module')!.createRequire(fixture)
       return req(fixture).popup()

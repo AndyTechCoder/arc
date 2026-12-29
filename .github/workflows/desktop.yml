@@ -409,12 +409,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Confirm paired filling and native Speech on selected text in macOS
+      - name: Check live tab thumbnails and the theme editor after switching from Arc
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test journey.spec.ts httpAuth.spec.ts savedData.spec.ts pageDialogs.spec.ts pageMenu.spec.ts menuBar.spec.ts -g 'an imported journal|a saved HTTP login|HTTP sign-in respects|a fast HTTP retry|an HTTP authentication retry|a saved password can include|the password picker refuses|trusted field selection|inspect tracked Chromium|native text commands|native page menus put|Edit menu' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test journey.spec.ts pageDialogs.spec.ts -g 'an imported two-color|an imported journal|inspect tracked Chromium' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

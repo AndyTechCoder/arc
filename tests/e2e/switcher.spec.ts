@@ -5,25 +5,10 @@ import { createWorkspace, openTab, combine, selectTab } from '../../src/shared/w
 import { emptyTheme } from '../../src/shared/themes'
 import { sampleSwitcherLabels } from './switcherLabels'
 
-async function pressControlTab(d: Desktop) {
-  await d.page.keyboard.down('Control')
-  await d.guestKey('Tab', ['control'])
-  await expect(d.page.getByRole('listbox', { name: 'Recent Tabs' })).toBeVisible()
-}
+import { pressControlTab, waitForPreview } from './tabPreview'
+
 async function command(d: Desktop, id: string) {
   await d.page.evaluate((id) => window.arc.request('command', { id }), id)
-}
-async function waitForPreview(d: Desktop) {
-  await expect
-    .poll(() =>
-      d.page.evaluate(async () => {
-        const id = document.querySelector<HTMLElement>('.page-frame.active.visible')?.dataset.page
-        if (!id) return false
-        const images = await window.arc.request('previews', { ids: [id] })
-        return images[id]?.startsWith('data:image/jpeg') ?? false
-      }),
-    )
-    .toBe(true)
 }
 
 test('recent tab previews match the live page, arrows wrap, Escape cancels and releasing Control switches Spaces', async ({
