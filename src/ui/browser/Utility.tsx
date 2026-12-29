@@ -97,12 +97,12 @@ export function useExtensions(profileId: string, enabled = true, manager = false
   const items = result?.profileId === profileId ? result.items : []
   const [busy, load] = useState(true)
   const [error, setError] = useState('')
-  function run(op: Requests['extensions'][0]['op'], id?: ID) {
+  function run(op: Requests['extensions'][0]['op'], id?: ID, permission?: string) {
     load(true)
     setError('')
     const n = ++sequence.current
     if (op !== 'list') mutating.current = true
-    void request('extensions', { profileId, op, id, manager })
+    void request('extensions', { profileId, op, id, manager, permission })
       .then((items) => {
         if (n !== sequence.current) return
         show({ profileId, items })

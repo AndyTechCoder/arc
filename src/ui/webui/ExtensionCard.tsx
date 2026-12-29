@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings, X } from 'lucide-react'
 import {
   limitedSitesNotice,
   nativeMessagingNotice,
@@ -58,7 +58,7 @@ export interface ExtensionControls {
   item: ExtensionInfo
   profile: Profile
   busy: boolean
-  run: (op: Requests['extensions'][0]['op'], id?: string) => void
+  run: (op: Requests['extensions'][0]['op'], id?: string, permission?: string) => void
   remove: (item: ExtensionInfo) => void
   go: (view: string) => void
 }
@@ -282,8 +282,22 @@ export function ExtensionDetails(props: ExtensionControls) {
       {!!item.optionalPermissions?.length && (
         <Info label="Optional permissions">
           <ul>
-            {item.optionalPermissions.map((s) => (
-              <li key={s}>{permissionLabel(s, true)}</li>
+            {item.optionalPermissions.map((s, _, permissions) => (
+              <li key={s} className="ex-optional-permission">
+                <span>{permissionLabel(s, true)}</span>
+                {permissions.length > 1 && (
+                  <button
+                    className="ws-round"
+                    type="button"
+                    title={`Remove ${s} permission`}
+                    aria-label={`Remove ${s} permission`}
+                    disabled={props.busy}
+                    onClick={() => run('revokeOptional', item.id, s)}
+                  >
+                    <X size={16} aria-hidden />
+                  </button>
+                )}
+              </li>
             ))}
           </ul>
           <button

@@ -318,16 +318,16 @@ test('notification promises report failures, retain the previous value and close
 
 test('optional notifications require review and close immediately on removal without reviving old alerts', async ({
   desktop: d,
-}) => {
+}, info) => {
   await d.skip()
   const page = await installNotebook(d, {
     search: ['storage'],
-    optional: ['notifications'],
+    optional: ['notifications', 'tabs'],
     worker,
     openPage: true,
   })
   await intercept(d)
-  const grant = { permissions: ['notifications'] }
+  const grant = { permissions: ['notifications', 'tabs'] }
   const id = new URL(page.url()).hostname
   await focusNativeWindow(d, d.page)
   const request = async () => {
@@ -361,9 +361,16 @@ test('optional notifications require review and close immediately on removal wit
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   expect(await message(page, 'permission')).toBe('denied')
   expect(await d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(2)
-  const remove = d.page.getByRole('button', { name: 'Remove optional access' })
-  await remove.click()
+  const remove = d.page.getByRole('button', { name: 'Remove optional access', exact: true })
+  const single = d.page.getByRole('button', { name: 'Remove notifications permission' })
+  await expect(single).toBeVisible()
+  await d.snap(info.outputPath('optional-notifications.png'))
+  await single.click()
   await expect(toggle).toHaveCount(0)
+  expect(await page.evaluate(() => chrome.permissions.contains({ permissions: ['tabs'] }))).toBe(true)
+  expect(
+    await page.evaluate(() => chrome.permissions.contains({ permissions: ['notifications'] })),
+  ).toBe(false)
   expect(await create(page)).toMatch(/permission is required/i)
   // Revoking and requesting the API again must not undo the separate mute.
   await request()
@@ -376,4 +383,5 @@ test('optional notifications require review and close immediately on removal wit
   await expect(toggle).toHaveCount(0)
   expect(await d.app.evaluate(() => (globalThis as Recorder).closedNotices)).toBe(3)
   expect(await page.evaluate((grant) => chrome.permissions.contains(grant), grant)).toBe(false)
+  expect(await page.evaluate(() => chrome.permissions.contains({ permissions: ['tabs'] }))).toBe(false)
 })

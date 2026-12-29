@@ -434,6 +434,16 @@
 .ex-detail-section ul {
   padding-left: 20px;
 }
+.ex-optional-permission {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ex-detail-section ul:has(.ex-optional-permission) {
+  padding: 0;
+  margin: 4px 0 8px;
+}
 .ex-detail-section .ex-switch {
   min-height: 24px;
   width: 100%;

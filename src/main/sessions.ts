@@ -311,7 +311,7 @@ export async function extensions(
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  if (op === 'revokeOptional' && id) optionalPermissions(ses)?.revoke(id)
+  if (op === 'revokeOptional' && id) optionalPermissions(ses)?.revoke(id, args.permission)
   if (op === 'grantNotifications' || op === 'revokeNotifications') {
     const controls = extensionNotifications(ses)
     if (!id || !controls) throw Error('Extension notifications are unavailable.')

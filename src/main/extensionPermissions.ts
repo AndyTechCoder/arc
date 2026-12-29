@@ -22,7 +22,7 @@ type Controls = {
   read(ext: Identity, disabled?: boolean): string[]
   collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
   edit(id: string, permission: Collection, allowed: boolean): void
-  revoke(id: string, permission?: Collection | 'history' | 'sessions' | 'topSites'): void
+  revoke(id: string, permission?: string): void
 }
 const controls = new WeakMap<Session, Controls>()
 
@@ -126,7 +126,7 @@ export function bindExtensionPermissions(
     const ext = ses.extensions.getExtension(id)
     const row = grants.get(id) ?? stored[id]
     if (!row) return
-    const delta = row.permissions.filter((p) => !permission || permission === p)
+    const delta = row.permissions.filter((p) => permission === undefined || permission === p)
     if (!delta.length) return
     const keep = row.permissions.filter((p) => !delta.includes(p))
     if (ext && read(ext).length) save(ext, keep, false, delta)
