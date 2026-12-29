@@ -375,8 +375,10 @@ This is an independent reconstruction in development. The Browser Company has no
 npm run check
 npm test
 npm run test:e2e
-# Run on a Mac to produce both .dmg and .zip files in release/
-npm run package -- --mac dmg zip --arm64 --x64
+# Run on a Mac to produce Apple Silicon and Intel disk images in release/
+npm run package:mac
+# Optional ZIP archives for the two architectures
+npm run package -- --mac zip --arm64 --x64
 ```
 
 To verify a large migration independently, run `npm run test:switch`. The [three test sizes](docs/reference.md#large-switch-tests) use generated files and check restart, source integrity, archive and history counts. No Arc installation is needed. A separate [large sidebar benchmark](docs/reference.md#050--large-workspaces-window-buttons-and-editable-easels) exercises selecting tabs, searching and restarting with up to 30,000 entries.

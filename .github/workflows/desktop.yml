@@ -298,7 +298,7 @@ jobs:
         run: node_modules/.bin/electron scripts/mac-materials.cjs
       - name: Build Apple Silicon and Intel disk images
         if: github.event_name != 'pull_request'
-        run: npm run package -- --mac dmg --arm64 --x64
+        run: npm run package:mac
       - name: Verify both app bundles and disk images
         id: verify-mac
         if: github.event_name != 'pull_request'
