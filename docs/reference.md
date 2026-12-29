@@ -3603,3 +3603,15 @@ The [tests](../tests/e2e/httpAuth.spec.ts) import three synthetic logins and use
 The [narrow header measurements](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5952-L5965) place the first icon at x = 27.5 pt, the first letter at x = 50.5 and the right edge of the shortcut 21 pt from the popover edge. The first enabled command is highlighted on opening. Moving the pointer transfers that highlight, and passing over disabled Reload, padding or the page clears it.
 
 The [window tests](../tests/e2e/windows.spec.ts) check the 200 × 96 and 200 × 176 pt versions. They also move a pointer away from a [floating sidebar with its menu open](https://github.com/crabrowser/cra/issues/1939) and dismiss the menu from both sides of the sidebar boundary. The original measurements saw no Escape action. This browser retains [Escape as a dismissal](https://github.com/crabrowser/cra/issues/1938) and preserves the window and the edited page.
+
+### 0.75.0 · Following a switch into a browsing session
+
+The [journal](../tests/e2e/journey.spec.ts) starts with one synthetic Profile, three Spaces and four Favorites. It opens the setup picker, switches, then visits pages served directly in that Profile. These examples use photographs from the local setup tour. The test checks the original sidebar bytes after browsing. [The first Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52552360617) kept the same page and its draft through Peek and a Space change. A Boost changed the paper without filtering the photo or rewriting the Space theme.
+
+Another test opens the imported two-color theme in the editor and checks the full theme on exit. It opens five pages, checks the preview images and their order, and releases Control to return to a Favorite with a draft.
+
+### 0.75.0 · Reviewing both sign-in fields
+
+[Form filling](../src/preload/formFields.ts) can offer an empty username next to a password when both inputs belong to the same POST form. The browser only offers the pair from the password field. The account picker never receives the password. It shows the website, port, account label and an unchecked option. The [browser checks](../tests/e2e/savedData.spec.ts) replace one element with a clone while the picker is open, change the destination, hide or duplicate the username and override the form action with an external submit button. The positive case fills both inputs and leaves the form open.
+
+A local HTTP server could reject a login before the window manager returned focus to the parent. The browser correctly refused the second sheet in an inactive window. [Delaying focus by 250 ms](../tests/e2e/httpAuth.spec.ts) reproduced the missing retry. The browser now waits up to one second for the same window before answering Chromium. Navigation, dismissal and ownership checks still apply.

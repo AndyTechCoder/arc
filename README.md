@@ -210,7 +210,7 @@ On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. 
 | ----------------------------------------------------------- | -------------------------------------------------------------------------- |
 | ![Peek over a local sample page](docs/screenshots/peek.png) | ![Five recent tabs in the Tab Switcher](docs/screenshots/tab-switcher.png) |
 
-The [first launch](docs/screenshots/first-launch.png) and [folder preview](docs/screenshots/folder-preview.png) show two more states. These screenshots come from [the Intel Mac run of 77e39bf](https://github.com/AndyTechCoder/arc/actions/runs/50681357233). The launch image shows the packaged app running from its disk image. The other six show the app during browser tests with a local sample site and a new workspace.
+The [first launch](docs/screenshots/first-launch.png) shows [0.74 on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/52536507989) after installation and disk ejection. The [folder preview](docs/screenshots/folder-preview.png) and five views above come from [the browser tests on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/50681357233) with a local sample site and a new workspace.
 
 On a managed Mac, an administrator can turn off Max with the [Arc Max policy](docs/privacy.md#managed-macs). In that case the switches stay off and your saved choices are preserved.
 
