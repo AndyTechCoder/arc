@@ -802,6 +802,64 @@ export function addTabVisits(
   }
 }
 
+export function addPinVisits(
+  root: string,
+  home = url + 'f',
+  reading = url + 'reading',
+  later = url + 'later',
+  item = 'favorite',
+) {
+  const visits = addTabVisits(root, reading, home, later)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const items = sidebar.sidebar.containers[1].items
+  items.parent.data.tab.savedURL = url + 'parent'
+  items[item].data.tab.savedURL = home
+  writeFileSync(file, JSON.stringify(sidebar))
+  const path = join(root, 'StorableSessionRestorationData.json')
+  const data = JSON.parse(readFileSync(path, 'utf8'))
+  const list = data.mapping.keysToValues
+  list[0].itemId = item
+  if (item === 'left') list.splice(2, 2)
+  writeFileSync(path, JSON.stringify(data))
+  return visits
+}
+
+// Populate more than one review page with independent navigation in a
+// second Space. Do not read from a real browser profile in these tests.
+export function addReadingPins(root: string, count: number) {
+  const { path } = addPinVisits(root)
+  const file = join(root, 'StorableSidebar.json')
+  const map = join(root, 'StorableSessionRestorationData.json')
+  const sidebar = JSON.parse(readFileSync(file, 'utf8'))
+  const items = sidebar.sidebar.containers[1].items
+  const bindings = JSON.parse(readFileSync(map, 'utf8'))
+  const db = new DatabaseSync(path)
+  try {
+    const page = db.prepare('INSERT INTO urls(url,title,hidden) VALUES (?,?,0)')
+    const link = db.prepare('INSERT INTO visits(url,visit_time,transition,from_visit) VALUES (?,?,0,?)')
+    const match = db.prepare('INSERT INTO context_annotations VALUES (?,?,?,200)')
+    for (let i = 1; i <= count; i++) {
+      const name = 'journal-' + i
+      items.books.childrenIds.push(name)
+      items[name] = tab(name, 'Article ' + i)
+      bindings.mapping.keysToValues.push({ ...bindings.mapping.keysToValues[0], itemId: name }, 120 + i)
+      let prior = 0
+      for (const path of [name, name + '/notes']) {
+        const row = page.run(url + path, 'Chapter ' + i).lastInsertRowid
+        prior = Number(
+          link.run(row, chromiumTime(base + 6000 + 2 * i + Number(!!prior)), prior).lastInsertRowid,
+        )
+        match.run(prior, 21, 120 + i)
+      }
+    }
+  } finally {
+    db.close()
+  }
+  writeFileSync(file, JSON.stringify(sidebar))
+  writeFileSync(map, JSON.stringify(bindings))
+}
+
 export function addActionUsage(root: string) {
   const name = join(root, 'StorableCommandBarAdditionalRanking.json')
   const ranking = JSON.parse(readFileSync(name, 'utf8'))

@@ -1,0 +1,44 @@
+name: Upload verified Mac installer
+description: Publish a single raw disk image with one independent retry
+inputs:
+  image:
+    description: Filename of the disk image that passed verification in release/
+    required: true
+outputs:
+  image:
+    description: Name of the uploaded installer, empty if neither upload finished
+    value: ${{ steps.first.outputs.artifact-id && inputs.image || steps.retry.outputs.artifact-id && steps.copy.outputs.name || '' }}
+runs:
+  using: composite
+  steps:
+    - id: first
+      uses: actions/upload-artifact@v7.0.2
+      continue-on-error: true
+      with:
+        archive: false
+        path: release/${{ inputs.image }}
+        if-no-files-found: error
+        retention-days: 30
+    # The upload service may retain an unfinished artifact after the
+    # connection is lost. Raw uploads take their name from the file.
+    - id: copy
+      if: ${{ !cancelled() && steps.first.outcome == 'failure' }}
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+      run: |
+        set -eu
+        [[ "$IMAGE" =~ ^Arc-Rebuilt-[0-9]+\.[0-9]+\.[0-9]+-mac-(x64|arm64)\.dmg$ ]]
+        name="Retry-$IMAGE"
+        cp "release/$IMAGE" "$RUNNER_TEMP/$name"
+        cmp "release/$IMAGE" "$RUNNER_TEMP/$name"
+        echo "name=$name" >> "$GITHUB_OUTPUT"
+        sleep 30
+    - id: retry
+      if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        archive: false
+        path: ${{ runner.temp }}/${{ steps.copy.outputs.name }}
+        if-no-files-found: error
+        retention-days: 30

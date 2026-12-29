@@ -5,19 +5,28 @@ export interface DownloadReview {
   ticket: ID
   profileId: ID
   folder: string
-  files: { id: ID; name: string; originalName?: string; bytes: number; verified: boolean }[]
+  subfolders?: number
+  files: {
+    id: ID
+    name: string
+    originalName?: string
+    subfolder?: string
+    bytes: number
+    verified: boolean
+  }[]
 }
-export interface DownloadCheck {
-  profileId: ID
-  current: number
-  total: number
-  percent?: number
-}
+export type DownloadCheck =
+  | { profileId: ID; folders: number }
+  | { profileId: ID; current: number; total: number; percent?: number }
 export type DownloadChoice =
-  | { op: 'choose' | 'cancel'; profileId: ID }
+  | { op: 'choose'; profileId: ID; subfolders?: boolean }
+  | { op: 'cancel'; profileId: ID }
   | { op: 'link'; profileId: ID; ticket: ID; ids: ID[]; setDefault?: boolean }
 export type DownloadResult =
-  DownloadReview | { stage: 'done'; linked: number; remaining: number; defaultSet?: boolean } | null
+  | DownloadReview
+  | { stage: 'limit' }
+  | { stage: 'done'; linked: number; remaining: number; defaultSet?: boolean }
+  | null
 
 export const switchCategories = [
   [
@@ -147,6 +156,7 @@ export interface SwitchProfile {
   archiveIcons?: number
   littleIcons?: number
   littleNavigation?: number
+  pinVisits?: number
   archiveNotes?: number
   optionalIcons?: { sources: SwitchCategory[]; count: number }[]
   previous?: string
@@ -197,6 +207,7 @@ export interface SwitchPreview {
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
+  resumePins?: Record<ID, ID[]>
   littleSites?: string[]
   restoreLittlePrompt?: boolean
   ticket: ID
@@ -301,6 +312,18 @@ export interface NotePreview {
   }[]
 }
 
+export const pinReviewSize = 8
+export interface PinVisitReview {
+  location: string
+  id: ID
+  name: string
+  saved: string
+  current: string
+  time: number
+  back: number
+  forward: number
+}
+
 export type NoteRequest =
   | { op: 'reviewNotes'; ticket: ID; profileId: ID }
   | { op: 'importNotes'; ticket: ID; targets: ID[] }
@@ -310,6 +333,7 @@ export type SwitchRequest =
   | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
   | { op: 'sidebar'; ticket: ID; name: string }
+  | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }
   | { op: 'report' }
@@ -320,6 +344,7 @@ export type SwitchRequest =
 export type SwitchResult =
   | { stage: 'chosen'; ticket: ID }
   | { stage: 'review'; preview: SwitchPreview }
+  | { stage: 'pinVisits'; visits: PinVisitReview[] }
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
   | { stage: 'unchanged'; message: string }

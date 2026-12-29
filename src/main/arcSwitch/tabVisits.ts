@@ -1,4 +1,6 @@
+import { pinReviewSize, type PinVisitReview } from '../../shared/arcSwitch'
 import type { PageHistory } from '../../shared/bridge'
+import { uid } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
 import { navigationSnapshot } from '../navigation'
 import { fromTables } from './chromium'
@@ -19,11 +21,11 @@ type VisitTitle = (url: string, time: number) => string | undefined
 // Only replay recorded relationships. Missing links, unsupported entries
 // and uncertain transitions cut the chain. Never guess based on a domain,
 // a title or a visit to a matching address in another tab.
-function navigation(rows: Stack, expected: string) {
+function navigation(rows: Stack): PageHistory {
   const entries: PageHistory['entries'] = []
   let index = -1
   let previous: Visit | undefined
-  for (const visit of rows.reverse()) {
+  for (const visit of rows.toReversed()) {
     const { url, title, transition, from } = visit
     const reset = () => {
       entries.length = 0
@@ -47,13 +49,71 @@ function navigation(rows: Stack, expected: string) {
     } else if (!last || !from || from !== last.id) reset()
     entries.splice(++index, Infinity, { url, title })
   }
-  return navigationSnapshot({ entries, index }, expected)
+  return { entries, index }
+}
+
+export interface PinVisit {
+  id: string
+  name: string
+  location: string
+  time: number
+  stack: PageHistory
+}
+
+// A pin records where Reset should take you. Only offer a different
+// current page if this exact pin occurs once in Back, with every page
+// from that point onward on its own origin. Never guess from a host.
+function pinVisit(
+  { entries, index }: PageHistory,
+  target: TabTarget,
+  time: number,
+): PinVisit | undefined {
+  const { pin, address } = target
+  if (!pin || index < 1) return
+  const start = entries.findIndex((entry) => entry.url === address)
+  if (start < 0 || start >= index || entries.findLastIndex((entry) => entry.url === address) !== start)
+    return
+  const origin = webURL(address)?.origin
+  const trip = entries.slice(start)
+  if (!origin || trip.some((entry) => webURL(entry.url)?.origin !== origin)) return
+  const stack = navigationSnapshot({ entries: trip, index: index - start }, entries[index].url)
+  // The saved address must still be reachable after applying disk limits.
+  if (!stack || stack.entries[0].url !== address) return
+  return { id: uid(), ...pin, time, stack }
+}
+
+// The normal preview is count-only. Release at most one page of labels
+// and endpoints to the owning switch dialog on explicit review.
+export function reviewPinVisits(pins: Map<string, PinVisit>, offset: number): PinVisitReview[] {
+  const rows: PinVisitReview[] = []
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset >= pins.size) return rows
+  let position = 0
+  for (const { id, name, location, time, stack } of pins.values()) {
+    if (position++ < offset) continue
+    rows.push({
+      id,
+      name,
+      location,
+      time,
+      saved: stack.entries[0].url,
+      current: stack.entries[stack.index].url,
+      back: stack.index,
+      forward: stack.entries.length - 1 - stack.index,
+    })
+    if (rows.length === pinReviewSize) break
+  }
+  return rows
 }
 
 // Membership must be verified against the exact visits accepted during
 // History preview. No Chromium session files, page state, form inputs,
 // request bodies, cookies or authentication data are needed.
-export function readTabVisits(path: string, targets: Map<number, TabTarget>, visitTitle: VisitTitle) {
+export function readTabVisits(
+  path: string,
+  targets: Map<number, TabTarget>,
+  visitTitle: VisitTitle,
+  pinVisits: Map<string, PinVisit>,
+) {
   if (!targets.size) return
   return fromTables(
     path,
@@ -142,10 +202,16 @@ export function readTabVisits(path: string, targets: Map<number, TabTarget>, vis
         visits.push({ id, time: stamp, from: prior, transition: kind, url, title })
       }
       const result = new Map<string, PageHistory>()
-      for (const [tab, { visits }] of stacks) {
+      for (const [tab, { visits, window }] of stacks) {
+        if (window === -1) continue
         const target = targets.get(tab)!
-        const stack = navigation(visits, target.address)
+        const history = navigation(visits)
+        const stack = navigationSnapshot(history, target.address)
         if (stack) result.set(target.item, stack)
+        else if (target.pin) {
+          const candidate = pinVisit(history, target, visits[0].time)
+          if (candidate) pinVisits.set(target.item, candidate)
+        }
       }
       return result
     },

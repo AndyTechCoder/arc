@@ -77,16 +77,17 @@ export function sourcePageKey(tab: SourceTab, index: number) {
   return key ? itemKey(key) : ''
 }
 
-function eachTab(spaces: ImportSpace[], accept: (tab: SourceTab) => void) {
-  function visit(items: ImportItem[]) {
+function eachTab(spaces: ImportSpace[], accept: (tab: SourceTab, location?: string) => void) {
+  function visit(items: ImportItem[], location?: string) {
     for (const row of items) {
-      if (row.type === 'group') visit(row.children)
-      else accept(row)
+      if (row.type === 'group')
+        visit(row.children, location && !row.live ? location + ' › ' + row.name : undefined)
+      else accept(row, row.liveItemId || row.livePull ? undefined : location)
     }
   }
-  visit(spaces[0]?.favorites ?? [])
+  visit(spaces[0]?.favorites ?? [], 'Favorites')
   for (const space of spaces) {
-    visit(space.pinned)
+    visit(space.pinned, space.name || 'Pinned tabs')
     visit(space.today)
   }
 }
@@ -118,6 +119,7 @@ export function boundSwitches(switches: Map<string, number[]> | undefined, space
 export interface TabTarget {
   item: string
   address: string
+  pin?: { name: string; location: string }
 }
 export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: LittlePage[] = []) {
   const targets = new Map<number, TabTarget>()
@@ -137,7 +139,7 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: L
     used.set(item, binding)
   }
   const pages = new Set<string>()
-  function attach(item: string, url: string, window?: string) {
+  function attach(item: string, url: string, window?: string, pin?: TabTarget['pin']) {
     const binding = used.get(item)
     if (!binding || ambiguous.has(item)) return
     if (pages.has(item)) {
@@ -149,10 +151,21 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: L
     // also needs an exact match to the window that owns its container.
     if (binding.little ? binding.window !== window : window !== undefined) return
     const address = webURL(url)?.href
-    if (address && address === url) targets.set(binding.tab, { item, address })
+    if (address && address === url) targets.set(binding.tab, { item, address, pin })
   }
-  eachTab(spaces, (row) => {
-    for (const [i, page] of row.pages.entries()) attach(sourcePageKey(row, i), page.url)
+  eachTab(spaces, (row, location) => {
+    for (const [i, page] of row.pages.entries()) {
+      const pin =
+        location && !page.document
+          ? {
+              name: (page.pane?.name || row.name || page.title || page.url).slice(0, 256),
+              location:
+                location.slice(0, 512) +
+                (row.pages.length > 1 ? ' · Pane ' + (i + 1) + ' of ' + row.pages.length : ''),
+            }
+          : undefined
+      attach(sourcePageKey(row, i), page.url, undefined, pin)
+    }
   })
   for (const page of little) attach(page.item, page.url, page.window)
   return targets

@@ -14,6 +14,7 @@ type Entry = {
   stop: () => void
   opening: Promise<boolean>
   handedOff?: boolean
+  incoming?: boolean
 }
 let current: Entry | undefined
 
@@ -22,6 +23,13 @@ function finish(entry: Entry, inline: boolean) {
   current = undefined
   entry.stop()
   if (inline && !entry.guest.isDestroyed()) void picture(entry.guest, 'return')
+}
+
+// A foreground link or a moved page can raise the window before the
+// renderer has changed tabs. Keep the existing player until configureGuest
+// reports that change. A plain Dock click should still return it at once.
+export function expectWindowTab(ctx: WindowContext) {
+  if (current?.ctx === ctx) current.incoming = true
 }
 
 // A tab switch while the whole window is out of sight hands the ongoing
@@ -120,6 +128,12 @@ export function observeWindowPicture(ctx: WindowContext) {
   const hide = () => {
     if (!shown) return
     shown = false
+    clearTimeout(timer)
+    if (current?.ctx === ctx) {
+      // Covered again while a tab was arriving. Drop the pending return.
+      current.incoming = false
+      return
+    }
     const guest = candidate(ctx)
     if (!guest) return
     const url = guest.getURL()
@@ -134,9 +148,16 @@ export function observeWindowPicture(ctx: WindowContext) {
     if (current?.ctx === ctx) finish(current, true)
   }
   const show = () => {
-    if (win.isDestroyed() || win.isMinimized()) return
+    if (win.isDestroyed() || win.isMinimized() || shown) return
     shown = true
-    cancel()
+    const entry = current
+    if (entry?.ctx === ctx && entry.incoming) {
+      // If the move was cancelled, the destination reused the active tab,
+      // or the renderer is hung, never strand an automatic player.
+      entry.incoming = false
+      clearTimeout(timer)
+      timer = setTimeout(() => finish(entry, true), 1200)
+    } else cancel()
   }
   win.on('show', show)
   win.on('restore', show)

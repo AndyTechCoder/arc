@@ -38,6 +38,7 @@ export function ReviewDownloads({
       ? files.filter(
           (f) =>
             f.name.toLocaleLowerCase().includes(term) ||
+            f.subfolder?.toLocaleLowerCase().includes(term) ||
             f.originalName?.toLocaleLowerCase().includes(term),
         )
       : files
@@ -67,6 +68,12 @@ export function ReviewDownloads({
         <strong>
           <bdi>{plan.folder}</bdi>
         </strong>{' '}
+        {!!plan.subfolders && (
+          <>
+            and {plan.subfolders.toLocaleString()}{' '}
+            {plan.subfolders === 1 ? 'subfolder' : 'subfolders'}{' '}
+          </>
+        )}
         to link to{' '}
         <strong>
           <bdi>{name}</bdi>
@@ -85,12 +92,12 @@ export function ReviewDownloads({
           onChange={(setDefault) => update({ ...plan, setDefault })}
         />
       </div>
-      {files.length > 8 && (
+      {(files.length > 8 || !!plan.subfolders) && (
         <div className="switch-filter">
           <input
             type="search"
             aria-label="Find a download"
-            placeholder="Find a download"
+            placeholder={plan.subfolders ? 'Find a download or subfolder' : 'Find a download'}
             value={query}
             onChange={(e) => {
               filter(e.target.value)
@@ -135,7 +142,7 @@ export function ReviewDownloads({
                   label={
                     <>
                       <span
-                        className="truncate"
+                        className={f.subfolder ? undefined : 'truncate'}
                         title={f.originalName ? f.originalName + ' → ' + f.name : f.name}
                       >
                         <bdi>{f.name}</bdi>
@@ -144,6 +151,11 @@ export function ReviewDownloads({
                             {' '}
                             (was <bdi>{f.originalName}</bdi>)
                           </>
+                        )}
+                        {f.subfolder && (
+                          <small>
+                            <bdi>{f.subfolder}</bdi>
+                          </small>
                         )}
                       </span>
                       <b>{sizeText(f.bytes)}</b>

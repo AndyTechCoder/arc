@@ -527,7 +527,14 @@ for(const [selector,setup] of [
       { fixture, on },
     )
   {
+    if(selector !== '#link') await d.guestClick(selector)
     await d.guest(setup + ';void 0')
+    await d.page.waitForTimeout(300)
+    console.log("SELECTION",selector, await d.guest('[document.hasFocus(),String(getSelection()).length]'))
+    await menu(true)
+    await d.guestClick(selector, [], undefined, 'right')
+    await expect.poll(() => menu(false), { timeout: 6500 }).not.toBe('')
+    console.log('TRACKED MENU', selector, await menu(false))
     await menu(true)
     const native=await d.app.evaluate((_e, fixture)=>{
       const req=process.getBuiltinModule('node:module')!.createRequire(fixture)

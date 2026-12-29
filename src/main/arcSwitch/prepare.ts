@@ -92,6 +92,27 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
   const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  if (choice.resumePins !== undefined) {
+    const groups = choice.resumePins
+    if (
+      !groups ||
+      typeof groups !== 'object' ||
+      Array.isArray(groups) ||
+      !choice.categories.includes('history') ||
+      !choice.categories.includes('navigation') ||
+      !only(Object.keys(groups), choice.profiles) ||
+      selected.some(
+        (p) =>
+          Object.hasOwn(groups, p.id) &&
+          !only(
+            groups[p.id],
+            Array.from(p.pinVisits.values(), (entry) => entry.id),
+          ),
+      )
+    )
+      throw new SwitchError('Review the pages to resume in your pins again.')
+  }
+
   if (
     (choice.restoreLittlePrompt !== undefined &&
       (typeof choice.restoreLittlePrompt !== 'boolean' ||
@@ -218,6 +239,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     ...(choice.reviewDNS && plan.preview.dnsReview && { dnsReview: plan.preview.dnsReview }),
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
+  const resumePins = new Set(Object.values(choice.resumePins ?? {}).flat())
   const approvedSites = new Set(choice.littleSites)
   const littleSites = new Map<ID, string[]>()
   const choices = new Map<ID, CommandChoice[]>()
@@ -402,16 +424,28 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         for (const [index, page] of tab.pages.entries()) {
           stageBookmarkPage(page, bookmarks.get(p.id))
           const key = sourcePageKey(source, index)
-          if (use('history') && use('navigation') && p.navigation) {
-            const stack = p.navigation.get(key)
-            if (stack && stack.entries[stack.index]?.url === page.url)
-              navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
-          }
           if (use('icons')) {
             const icon = source.pages[index]?.favicon ?? p.tables.icons.get(page.url)
             if (icon) {
               page.favicon = icon
               if (page.home) page.home.favicon = icon
+            }
+          }
+          if (use('history') && use('navigation')) {
+            const pin = p.pinVisits.get(key)
+            if (pin && resumePins.delete(pin.id)) {
+              if (!page.home || page.home.url !== pin.stack.entries[0].url || page.home.url !== page.url)
+                throw new SwitchError('The destination for one of the selected pins changed.')
+              const current = pin.stack.entries[pin.stack.index]
+              page.url = current.url
+              page.title = current.title
+              page.favicon = use('icons') ? p.tables.icons.get(page.url) : undefined
+              navigation.push({ profile: p.id, page: page.id, url: page.url, stack: pin.stack })
+              dest.counts.navigation = (dest.counts.navigation ?? 0) + 1
+            } else {
+              const stack = p.navigation?.get(key)
+              if (stack && stack.entries[stack.index]?.url === page.url)
+                navigation.push({ profile: p.id, page: page.id, url: page.url, stack })
             }
           }
         }
@@ -597,6 +631,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         frames.length - windows.length + ' windows had no matching Space in the selected Profiles.',
       )
   }
+  if (resumePins.size)
+    throw new SwitchError('Some selected pins were missing. Review your selection again.')
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
   const card = use('card') ? plan.preview.card : undefined
   if (card) report.counts.card = 1

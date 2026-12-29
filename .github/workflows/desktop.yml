@@ -167,7 +167,9 @@ jobs:
     timeout-minutes: 150
     outputs:
       other-runner: ${{ steps.verify-mac.outputs.runner }}
-      other-image: ${{ steps.verify-mac.outputs.image }}
+      other-image: >-
+        ${{ steps.verify-mac.outputs.arch == 'arm64' && steps.upload-arm.outputs.image ||
+            steps.verify-mac.outputs.arch == 'x64' && steps.upload-intel.outputs.image || '' }}
       other-sha: ${{ steps.verify-mac.outputs.sha }}
     # Hosted Intel sessions can acknowledge a resize but never finish
     # switching desktop Spaces. Test full-screen entry and exit in place
@@ -313,6 +315,7 @@ jobs:
             files=( *-mac-"$target".dmg )
             test "${#files[@]}" = 1
             hdiutil verify "${files[0]}"
+            echo "$target=${files[0]}" >> "$GITHUB_OUTPUT"
             mountpoint="$(mktemp -d)"
             hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "${files[0]}"
             trap 'hdiutil detach "$mountpoint" -quiet || true' EXIT
@@ -353,24 +356,20 @@ jobs:
           { echo '### SHA-256 for the Mac installers'; echo; sed 's/^/    /' SHA256SUMS; } >> "$GITHUB_STEP_SUMMARY"
           image=( *-mac-"$other".dmg )
           echo "runner=$runner" >> "$GITHUB_OUTPUT"
-          echo "image=${image[0]}" >> "$GITHUB_OUTPUT"
+          echo "arch=$other" >> "$GITHUB_OUTPUT"
           echo "sha=$(shasum -a 256 "${image[0]}" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Upload the Apple Silicon installer
-        uses: actions/upload-artifact@v7.0.2
-        if: github.event_name != 'pull_request'
+        id: upload-arm
+        if: ${{ !cancelled() && steps.verify-mac.outcome == 'success' }}
+        uses: ./.github/actions/upload-installer
         with:
-          archive: false
-          path: release/*-mac-arm64.dmg
-          if-no-files-found: error
-          retention-days: 30
+          image: ${{ steps.verify-mac.outputs.arm64 }}
       - name: Upload the Intel installer
-        uses: actions/upload-artifact@v7.0.2
-        if: github.event_name != 'pull_request'
+        id: upload-intel
+        if: ${{ !cancelled() && steps.verify-mac.outcome == 'success' }}
+        uses: ./.github/actions/upload-installer
         with:
-          archive: false
-          path: release/*-mac-x64.dmg
-          if-no-files-found: error
-          retention-days: 30
+          image: ${{ steps.verify-mac.outputs.x64 }}
       - name: Start the native app from the read-only disk image
         if: ${{ !cancelled() && steps.verify-mac.outcome == 'success' }}
         run: bash scripts/mac-smoke.sh
@@ -409,12 +408,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extension access and selected text in a switched Mac session
+      - name: Check automatic video handoff and visit review on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test journey.spec.ts pageDialogs.spec.ts extensionPermissions.spec.ts extensionDownloads.spec.ts extensionSpeech.spec.ts -g 'an imported two-color|an imported journal|inspect tracked Chromium|optional downloads|restoring optional access|an extension options window|an optional request can|optional read aloud|reader can pause|reader lists installed' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts arcSwitch.spec.ts pageDialogs.spec.ts -g 'window Picture in Picture|leaves the movie in Picture|Switch can check subfolders|resume a reviewed Favorite|keeps pin choices|inspect tracked Chromium' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

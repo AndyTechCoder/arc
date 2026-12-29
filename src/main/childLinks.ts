@@ -4,6 +4,7 @@ import { webURL } from '../shared/urls'
 import { littleSpace } from '../shared/workspace'
 import { guestPreferences } from './guestInfo'
 import { nativeEnabled } from './nativePage'
+import { expectWindowTab } from './windowPicture'
 import { fromGuest, send, whenMainNavigation, whenMoved, type WindowContext } from './windows'
 
 type Placement = 'peek' | 'foreground' | 'background' | 'split' | 'window' | 'little'
@@ -109,6 +110,7 @@ function showSource(ctx: WindowContext, guest: WebContents, page: URL) {
     return
   }
   send(target, 'link', { where: 'foreground', spaceId: space.id, url })
+  expectWindowTab(target)
   target.window.show()
   target.window.focus()
 }

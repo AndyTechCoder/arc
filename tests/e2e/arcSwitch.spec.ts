@@ -34,6 +34,8 @@ import {
   arcAddon,
   writeArcFolder,
   addTabVisits,
+  addPinVisits,
+  addReadingPins,
   addRecentSwitches,
   addActionUsage,
   addCalendarFixture,
@@ -2519,6 +2521,110 @@ test('Back and Forward from an Arc switch work on the page and across restart', 
   await d.ready('Jardin de Paris')
   await go('Forward').click()
   await d.ready('Hotel de Russie')
+})
+
+test('Switch can resume a reviewed Favorite, keep its forward page, and reset to the original after restart', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addPinVisits(root, d.url, d.url + 'fr', d.url + 'feed')
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const review = dialog.locator('.switch-resume summary')
+  const history = dialog.getByRole('checkbox', { name: /Browsing history/ })
+  const navigation = dialog.getByRole('checkbox', { name: /Back and Forward/ })
+  const pin = dialog.getByRole('checkbox', { name: /My Journal/ })
+  await expect(navigation).toContainText('1 of 2')
+  await expect(dialog.getByText(d.url + 'fr', { exact: true })).toHaveCount(0)
+  await review.click()
+  await expect(pin).toHaveAttribute('aria-checked', 'false')
+  await expect(pin).toContainText('Saved ' + d.url)
+  await expect(pin).toContainText('Resume at ' + d.url + 'fr')
+  await expect(pin).toContainText('Back 1 · Forward 1')
+  await pin.click()
+  await expect(navigation).toContainText('2 of 2')
+  await history.click()
+  await expect(review).toHaveCount(0)
+  await history.click()
+  await review.click()
+  await expect(pin).toHaveAttribute('aria-checked', 'false')
+  await pin.click()
+  await expect(navigation).toContainText('2 of 2')
+  await pin.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-pin-visits.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  const favorite = async () => {
+    const data = await d.snapshot()
+    return data.items[data.profiles[0].favorites[0]]
+  }
+  await expect.poll(favorite).toMatchObject({
+    name: 'My Journal',
+    sleeping: true,
+    pages: [{ url: d.url + 'fr', home: { url: d.url } }],
+  })
+  await d.page.locator('.favorite').first().click()
+  await d.ready('Jardin de Paris')
+  const go = (name: string) => d.page.getByRole('button', { name, exact: true }).first()
+  await expect(go('Back')).toBeEnabled()
+  await go('Forward').click()
+  await d.ready('Reading list')
+  await go('Back').click()
+  await d.ready('Jardin de Paris')
+  await d.restart()
+  await d.ready('Jardin de Paris')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'reset' }))
+  await d.ready('Hotel de Russie')
+  await expect
+    .poll(favorite)
+    .toMatchObject({ name: 'My Journal', pages: [{ url: d.url, home: { url: d.url } }] })
+})
+
+test('Switch keeps pin choices across review pages and clears them when their Profile is removed', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addReadingPins(root, 9)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const list = dialog.locator('.switch-resume')
+  const review = list.locator('summary')
+  const pins = list.getByRole('checkbox')
+  await expect(review).toContainText('0 of 10')
+  await review.click()
+  await expect(pins).toHaveCount(8)
+  await expect(pins.first()).toContainText('Reading')
+  await pins.first().click()
+  await list.getByRole('button', { name: 'Next' }).click()
+  await expect(pins).toHaveCount(2)
+  await expect(pins.last()).toContainText('Favorites')
+  await pins.last().click()
+  await expect(review).toContainText('2 of 10')
+  await d.snap(info.outputPath('switch-pin-visits-many.png'))
+  await list.getByRole('button', { name: 'Previous' }).click()
+  await expect(pins).toHaveCount(8)
+  await expect(pins.first()).toBeChecked()
+  await button(d, 'Back').click()
+  const home = dialog.getByRole('checkbox', { name: /Home/ })
+  await home.click()
+  await button(d, 'Continue').click()
+  await expect(review).toHaveCount(0)
+  await button(d, 'Back').click()
+  await home.click()
+  await button(d, 'Continue').click()
+  await expect(review).toContainText('0 of 10')
 })
 
 test('Stop during a large switch waits for rollback before an immediate second picker can import', async ({
@@ -5132,4 +5238,91 @@ test('Switch leaves archived pages with a different Profile unassigned even with
   expect(await readFile(current, 'utf8')).toBe(sidebar(business))
   expect(await readFile(old, 'utf8')).toBe(sidebar({ default: true }))
   expect(await readFile(archive, 'utf8')).toBe(original)
+})
+
+test('Switch can check subfolders for this Profile and never follows a later change of folder', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Saved Arc')
+  writeArcFolder(root)
+  const folder = join(d.profile, 'Fieldwork')
+  const sub = join(folder, 'Travels', '2026')
+  await mkdir(sub, { recursive: true })
+  const pdf = join(sub, 'Guide.pdf')
+  const original = Buffer.alloc(1300, 42)
+  await writeFile(pdf, original)
+  const db = new DatabaseSync(join(root, 'User Data/Default/History'))
+  try {
+    db.exec('ALTER TABLE downloads ADD COLUMN hash BLOB')
+    db.prepare('UPDATE downloads SET hash=? WHERE id=1').run(
+      createHash('sha256').update(original).digest(),
+    )
+  } finally {
+    db.close()
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const receipt = modal(d)
+  const profile = receipt.getByLabel('Destination Profile')
+  await profile.selectOption({ label: 'Home · Default' })
+  const home = await profile.inputValue()
+  const nested = receipt.getByRole('checkbox', { name: 'Include subfolders' })
+  const scan = receipt.getByRole('button', { name: /^Reconnect Downloads/ })
+  const use = receipt.getByRole('checkbox', { name: /Use this folder/ })
+  const file = receipt.getByRole('checkbox', { name: /Guide\.pdf/ })
+  const apply = button(d, 'Reconnect Selected')
+  const folderFor = () => d.page.evaluate((id) => window.arc.request('downloadPath', id), home)
+  const destination = await folderFor()
+  await folderPicker(d, folder)
+  await expect(nested).not.toBeChecked()
+  await scan.click()
+  await expect(receipt.getByRole('status')).toContainText('No matches in this folder')
+  await nested.click()
+  await profile.selectOption({ label: 'Studio · Profile 2' })
+  await profile.selectOption(home)
+  await expect(nested).not.toBeChecked()
+  await nested.click()
+  await scan.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-folder-option.png'))
+  await scan.click()
+  await expect(file).toBeChecked()
+  await expect(file).toContainText('Travels/2026')
+  await expect(receipt).not.toContainText(d.profile)
+  await expect(receipt).toContainText('Fieldwork and 2 subfolders')
+  await expect(use).not.toBeChecked()
+  const search = receipt.getByLabel('Find a download')
+  await search.fill('2025')
+  await expect(file).toHaveCount(0)
+  await search.fill('TRAVELS')
+  await expect(file).toBeChecked()
+  await d.snap(info.outputPath('switch-subfolder-files.png'))
+  await use.click()
+  const away = join(d.profile, 'Offsite')
+  await rename(sub, away)
+  await mkdir(sub)
+  await rename(join(away, 'Guide.pdf'), pdf)
+  await apply.click()
+  await expect(receipt.getByRole('status')).toContainText('1 file or record changed during review')
+  expect(await folderFor()).toBe(destination)
+  await expect(nested).not.toBeChecked()
+  await nested.click()
+  await scan.click()
+  await expect(file).toBeChecked()
+  await use.click()
+  await apply.click()
+  await expect(receipt.getByRole('status')).toContainText('1 download reconnected')
+  expect(await folderFor()).toBe(await realpath(folder))
+  await button(d, 'Done').click()
+  await d.restart()
+  const rows = await d.page.evaluate(
+    async () => (await window.arc.request('downloadPage', { profiles: [], query: 'Guide' })).items,
+  )
+  expect(rows).toMatchObject([
+    { profileId: home, path: await realpath(pdf), arcDownload: { linked: true } },
+  ])
+  expect(await readFile(pdf)).toEqual(original)
 })

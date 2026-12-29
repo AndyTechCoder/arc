@@ -210,7 +210,7 @@ export function applyIcon(index: number) {
 
 export function serveIPC(
   open: (options: WindowOptions, reopen?: import('./windowSession').Reopening) => WindowContext,
-  main: (spaceId?: string) => WindowContext,
+  main: (spaceId?: string, incoming?: 'tab') => WindowContext,
   updateMenu: () => void,
   registerLittle: (value: boolean) => boolean,
   syncLittleShortcut: () => void,
@@ -218,6 +218,7 @@ export function serveIPC(
   showUpdates: () => void,
 ) {
   allowDisplayRequests()
+  const tabDestination = (spaceId?: string) => main(spaceId, 'tab')
   const suggestions = new WeakMap<WindowContext, AbortController>()
   const handlers: Handlers = {
     switchArc: (ctx, action) =>
@@ -431,7 +432,7 @@ export function serveIPC(
             const target =
               !win.isDestroyed() && ctx.options.mode !== 'settings' && ctx.options.mode !== 'little'
                 ? ctx
-                : main()
+                : tabDestination()
             target.window.show()
             target.window.focus()
             send(target, 'aboutLink', page)
@@ -499,7 +500,7 @@ export function serveIPC(
     muteTabs,
     tabDrag: previewTransfer,
     tabDrop: confirmDrop,
-    transferTabs: (ctx, options) => transferTabs(ctx, options, open, main),
+    transferTabs: (ctx, options) => transferTabs(ctx, options, open, tabDestination),
     essentialShortcuts: (ctx) =>
       showEssential(ctx, () => open({ mode: 'settings', section: 'Shortcuts' })),
     openWindow: (ctx, options) => {
@@ -509,7 +510,7 @@ export function serveIPC(
         options.profileId = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId
       open(options)
     },
-    promoteLittle: (ctx, options) => promoteLittle(ctx, options, main),
+    promoteLittle: (ctx, options) => promoteLittle(ctx, options, tabDestination),
     restoreLittle: (ctx, id) => restoreLittle(ctx, id, open),
     focusRestoredLittle,
     littleProfile: changeLittleProfile,

@@ -114,6 +114,7 @@ class Job {
   private finish(result: SwitchResult) {
     if (this.state === 'closed') return this.closing
     this.state = 'closed'
+    this.closePinRequest()
     clearTimeout(this.timer)
     const { window, store } = this.ctx
     if (!window.isDestroyed()) {
@@ -160,6 +161,34 @@ class Job {
       this.done = resolve
     })
   }
+  private pinRequest?: { id: string; resolve: (result: SwitchResult) => void }
+  private closePinRequest() {
+    this.pinRequest?.resolve(cancelled)
+    this.pinRequest = undefined
+  }
+  pinVisits(profile: string, offset: number) {
+    if (
+      !this.live() ||
+      this.state !== 'preview' ||
+      !this.worker ||
+      typeof profile !== 'string' ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      return error(unavailable)
+    this.closePinRequest()
+    const id = uid()
+    this.expire(15 * 60_000)
+    this.worker.postMessage({
+      pins: id,
+      profile,
+      offset,
+      ticket: this.location.ticket,
+    } satisfies SwitchInput)
+    return new Promise<SwitchResult>((resolve) => {
+      this.pinRequest = { id, resolve }
+    })
+  }
   compare(name: string) {
     if (
       !this.live() ||
@@ -170,6 +199,7 @@ class Job {
       name.length > 255
     )
       return error(unavailable)
+    this.closePinRequest()
     this.state = 'comparing'
     this.expire()
     this.worker.postMessage({ sidebar: name, ticket: uid() } satisfies SwitchInput)
@@ -180,6 +210,7 @@ class Job {
   apply(choice: SwitchChoice) {
     if (!this.live() || this.state !== 'preview' || !this.worker) return error(unavailable)
     this.share = choice.keepSync === true && !!this.sync?.enabled
+    this.closePinRequest()
     this.state = 'copying'
     this.expire()
     this.worker.postMessage({ choice } satisfies SwitchInput)
@@ -199,6 +230,14 @@ class Job {
     if (!this.live()) return
     try {
       if ('error' in message) return this.finish(error(message.error))
+      if ('pins' in message) {
+        const request = this.pinRequest
+        if (request && request.id === message.pins && this.state === 'preview') {
+          this.pinRequest = undefined
+          request.resolve({ stage: 'pinVisits', visits: message.visits })
+        }
+        return
+      }
       if ('progress' in message) {
         this.expire()
         this.progress(message.progress)
@@ -496,6 +535,7 @@ export async function switchArc(
       job.cancel()
       return error(quitArc)
     }
+    if (action.op === 'pinVisits') return await job.pinVisits(action.profileId, action.offset)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar') return await job.compare(action.name)
     if (action.op === 'apply') return await job.apply(action.choice)

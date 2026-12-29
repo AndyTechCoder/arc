@@ -37,6 +37,7 @@ import {
 import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
+import { ReviewPins } from './ReviewPins'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
@@ -287,6 +288,14 @@ function Options({
   // Keep the category available even if all of its groups are set to
   // Leave out. Show how many items the current choices actually include.
   const assigned: typeof counts = {}
+  const pins = selected.filter((p) => p.pinVisits && choice.categories.includes('history'))
+  if (pins.length) {
+    const matched = counts.navigation ?? 0
+    counts.navigation = matched + pins.reduce((n, p) => n + (p.pinVisits ?? 0), 0)
+    if (choice.categories.includes('navigation'))
+      assigned.navigation =
+        matched + pins.reduce((n, p) => n + (choice.resumePins?.[p.id]?.length ?? 0), 0)
+  }
   if (choice.categories.includes('archive') && preview.archiveGroups.length) {
     let count = counts.archive ?? 0
     for (const [i, group] of preview.archiveGroups.entries()) {
@@ -337,6 +346,7 @@ function Options({
                     ...choice,
                     categories: change(choice.categories, id),
                     ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                    ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
                   })
                 }
                 label={
@@ -373,6 +383,26 @@ function Options({
                   </>
                 }
               />
+              {id === 'navigation' &&
+                choice.categories.includes(id) &&
+                pins.map((profile) => {
+                  const checked = choice.resumePins?.[profile.id] ?? []
+                  return (
+                    <ReviewPins
+                      key={profile.id}
+                      ticket={choice.ticket}
+                      profile={profile}
+                      checked={checked}
+                      reveal={revealNotes}
+                      select={(entry) =>
+                        update({
+                          ...choice,
+                          resumePins: { ...choice.resumePins, [profile.id]: change(checked, entry) },
+                        })
+                      }
+                    />
+                  )
+                })}
               {id === 'shortcuts' && <Notes items={preview.shortcuts} summary="Review shortcuts" />}
               {id === 'bookmarks' && choice.categories.includes(id) && (
                 <CheckBox
@@ -709,6 +739,18 @@ function PendingDocuments({
 function releaseNotes(ticket: string) {
   void request('switchArc', { op: 'cancelNotes', ticket }).catch(() => {})
 }
+function checkingFiles(progress?: DownloadCheck) {
+  if (!progress) return 'Checking the selected folder…'
+  if ('folders' in progress) return 'Checking folder ' + progress.folders.toLocaleString() + '…'
+  return (
+    'Checking file ' +
+    progress.current.toLocaleString() +
+    ' of ' +
+    progress.total.toLocaleString() +
+    (progress.percent === undefined ? '…' : ' · ' + progress.percent + '%')
+  )
+}
+
 function Receipt({
   report,
   openReading,
@@ -750,6 +792,7 @@ function Receipt({
   const data = useUI((s) => s.data)
   const remaining = useMemo(() => remainingDocuments(data, id), [data, id])
   const [matching, showMatching] = useState(false)
+  const [subfolders, includeSubfolders] = useState(false)
   const [progress, track] = useState<DownloadCheck>()
   const pendingFiles = useRef<string>(undefined)
   useEffect(
@@ -809,9 +852,11 @@ function Receipt({
     inform('')
     warn('')
     try {
-      const answer = await request('reconnectDownloads', { profileId: id, op: 'choose' })
+      const answer = await request('reconnectDownloads', { profileId: id, op: 'choose', subfolders })
       if (!answer || !alive.current) return
-      if (answer.stage === 'review') {
+      if (answer.stage === 'limit') {
+        warn('Too many files or nested folders. Choose a smaller folder or turn off Include subfolders.')
+      } else if (answer.stage === 'review') {
         pendingFiles.current = undefined
         reviewDownloads(answer)
       } else {
@@ -828,6 +873,7 @@ function Receipt({
       pendingFiles.current = undefined
       if (alive.current) {
         showMatching(false)
+        includeSubfolders(false)
         working(false)
       }
     }
@@ -979,6 +1025,7 @@ function Receipt({
           value={id}
           onChange={(e) => {
             select(e.target.value)
+            includeSubfolders(false)
             inform('')
             warn('')
           }}
@@ -1060,24 +1107,26 @@ function Receipt({
           </button>
         )}
         {!!p.counts.downloads && (
-          <button disabled={busy && !matching} onClick={findDownloads}>
-            <FolderOpen size={17} />
-            <span>
-              {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
-              <small>
-                {matching
-                  ? progress
-                    ? 'Checking file ' +
-                      progress.current.toLocaleString() +
-                      ' of ' +
-                      progress.total.toLocaleString() +
-                      (progress.percent === undefined ? '…' : ' · ' + progress.percent + '%')
-                    : 'Checking the selected folder…'
-                  : 'Choose a folder and review matching files from Arc'}
-              </small>
-            </span>
-            <ChevronRight size={14} />
-          </button>
+          <div className="switch-find-files">
+            <button disabled={busy && !matching} onClick={findDownloads}>
+              <FolderOpen size={17} />
+              <span>
+                {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
+                <small>
+                  {matching
+                    ? checkingFiles(progress)
+                    : 'Choose a folder and review matching files from Arc'}
+                </small>
+              </span>
+              <ChevronRight size={14} />
+            </button>
+            <CheckBox
+              label="Include subfolders"
+              checked={subfolders}
+              disabled={busy}
+              onChange={includeSubfolders}
+            />
+          </div>
         )}
         <PendingDocuments key={'documents-' + id} rows={remaining} busy={busy} choose={chooseDocument} />
         {p.liveFolders?.map((key) => {
@@ -1542,6 +1591,11 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    resumePins:
+                      choice.resumePins &&
+                      Object.fromEntries(
+                        Object.entries(choice.resumePins).filter(([id]) => profiles.includes(id)),
+                      ),
                     littleSites: profiles.includes(p.id)
                       ? choice.littleSites
                       : choice.littleSites?.filter((site) => !p.littleSites?.includes(site)),

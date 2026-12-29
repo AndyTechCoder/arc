@@ -1,7 +1,8 @@
 import { app, dialog } from 'electron'
-import { basename } from 'node:path'
+import { basename, dirname, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { DownloadChoice, DownloadResult } from '../shared/arcSwitch'
+import { FolderLimit } from './arcSwitch/downloadTree'
+import type { DownloadCheck, DownloadChoice, DownloadResult } from '../shared/arcSwitch'
 import { setImmediate } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import type { DownloadCursor } from '../shared/downloads'
@@ -113,8 +114,8 @@ export async function locateArcFile(ctx: WindowContext, row: Download) {
     throw Error('The file or download record changed. Choose it again.')
 }
 
-// The review shows only known names and sizes. File paths and identities
-// stay in the browser process until the user accepts particular matches.
+// Show the relative folder only for an actual match in an opted-in
+// subfolder. Full paths and file identities stay in the browser process.
 export async function reconnectDownloads(
   ctx: WindowContext,
   input: DownloadChoice,
@@ -164,10 +165,12 @@ export async function reconnectDownloads(
   const valid = () => scans.get(ctx) === job && permitted(ctx, profileId)
   try {
     const destination = downloadsDirectory(ctx, profileId)
+    const subfolders = input.subfolders === true
     const picker = await dialog.showOpenDialog(ctx.window, {
       title: 'Reconnect Downloads',
-      message:
-        'Choose a folder to compare its files with downloads from Arc. Only files at the top level will be checked.',
+      message: subfolders
+        ? 'Check this folder and its subfolders for downloads from Arc. Files stay where they are. Review matches before reconnecting.'
+        : 'Choose a folder to compare its files with downloads from Arc. Only files at the top level will be checked.',
       defaultPath: app.getPath('downloads'),
       properties: ['openDirectory', 'noResolveAliases'],
       buttonLabel: 'Check Folder',
@@ -175,31 +178,45 @@ export async function reconnectDownloads(
     if (picker.canceled || picker.filePaths.length !== 1 || !valid()) return null
     const folder = picker.filePaths[0]
     let next = 0
-    const progress = (current: number, total: number, percent?: number) => {
+    const report = (progress: DownloadCheck) => {
       const now = performance.now()
       if (now < next || !valid()) return
       next = now + 125
-      send(ctx, 'downloadCheck', { profileId, current, total, percent })
+      send(ctx, 'downloadCheck', progress)
     }
-    const plan = await folderDownloads(folder, records(ctx, profileId), valid, progress)
+    const plan = await folderDownloads(folder, records(ctx, profileId), valid, {
+      subfolders,
+      onFolder: (folders) => report({ profileId, folders }),
+      onFile: (current, total, percent) => report({ profileId, current, total, percent }),
+    })
     if (!plan || !valid()) return null
     if (!plan.matches.length) return { stage: 'done', linked: 0, remaining: plan.count }
     const ticket = randomUUID()
     const files = plan.matches.map(({ record, proof, path }) => {
       const name = downloadKey(basename(path))!
       const renamed = name !== downloadKey(record.name)
+      const subfolder = subfolders && relative(plan.root, dirname(path))
       return {
         id: record.id,
         name: renamed ? name : record.name,
         ...(renamed && { originalName: record.name }),
+        ...(subfolder && { subfolder }),
         bytes: record.bytes,
         verified: proof === 'content',
       }
     })
     job.plan = { ...plan, ticket, destination }
-    return { stage: 'review', ticket, profileId, folder: basename(folder) || folder, files }
-  } catch {
+    return {
+      stage: 'review',
+      ticket,
+      profileId,
+      folder: basename(folder) || folder,
+      files,
+      ...(subfolders && { subfolders: plan.subfolders }),
+    }
+  } catch (error) {
     if (!valid()) return null
+    if (error instanceof FolderLimit) return { stage: 'limit' }
     throw Error('Couldn’t check that folder. Choose a readable folder that contains the original files.')
   } finally {
     if (!job.plan && scans.get(ctx) === job) scans.delete(ctx)
