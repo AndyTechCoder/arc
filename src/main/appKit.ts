@@ -37,7 +37,8 @@ type WindowAddon = {
     token: string,
     origin: string,
     retry: boolean,
-  ) => Promise<{ username: string; password: string } | null> | undefined
+    saved: boolean,
+  ) => Promise<{ username: string; password: string } | 'saved' | null> | undefined
   dismissSitePrompt: (token: string) => void
   savePagePanel: (
     view: Buffer,

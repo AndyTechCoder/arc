@@ -7,13 +7,20 @@ import type { PasskeyPrompt } from './passkeyAccount'
 import { sheetActionDelay } from '../shared/bridge'
 
 // Platforms without AppKit use this sheet for HTTP authentication.
-export function signInWindow(parent: BaseWindow, origin: string, retry: boolean, signal: AbortSignal) {
-  return signInModal<SignIn>(parent, signal, {
+export function signInWindow(
+  parent: BaseWindow,
+  origin: string,
+  retry: boolean,
+  signal: AbortSignal,
+  saved: boolean,
+) {
+  return signInModal<SignIn | 'saved'>(parent, signal, {
     page: 'http-auth',
     title: 'Sign In',
     height: 282 + Math.floor(origin.length / 28) * 19,
-    args: [origin, retry],
-    answer: signInValues,
+    args: [origin, retry, saved],
+    answer: (name, password, choice) =>
+      saved && choice === 'saved' ? 'saved' : signInValues(name, password),
   })
 }
 

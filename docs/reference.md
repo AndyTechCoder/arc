@@ -2213,7 +2213,7 @@ The [deleted Space case](https://github.com/crabrowser/cra/issues/2811) prompted
 
 [Arc’s HTTP sign-in box](https://github.com/crabrowser/cra/issues/2492) appears during navigation, before there’s a page with a form. [Electron’s login handler](https://github.com/electron/electron/blob/v45.8.2/shell/browser/login_handler.cc) reports a navigation flag and a separate main frame flag. An iframe can set the first one. Arc Rebuilt requires both and compares the host, port and full URL to the pending navigation, including redirects.
 
-Sign-in is manual for Basic and Digest on HTTPS or loopback. The sheet shows the actual origin. Saved passwords and imports stay out of this dialog. The [browser checks](../tests/e2e/httpAuth.spec.ts) sign in to a local fixture, exercise a retry, refuse an image and a frame, replace a Digest navigation with an unfinished draft, and check that clearing the Profile’s site data signs out.
+In 0.46.0 Basic and Digest on HTTPS or loopback used manual entry. The sheet shows the actual origin. Version 0.75.0 adds a separate account chooser on HTTPS. The [browser checks](../tests/e2e/httpAuth.spec.ts) sign in to a local fixture, exercise a retry, refuse an image and a frame, replace a Digest navigation with an unfinished draft, and check that clearing the Profile’s site data signs out.
 
 ### 0.46.0 · Retina measurements in the Create menu
 
@@ -3581,3 +3581,9 @@ The window uses a black background during HTML full screen and restores its prev
 [Chrome’s notifications API](https://developer.chrome.com/docs/extensions/reference/api/notifications) separates an extension’s access to the API from the desktop permission level. An optional request can grant the API while notifications remain muted. Switching from Arc, returning the permission or restarting the Profile keeps that distinction.
 
 A [test extension](../tests/e2e/extensionNotifications.spec.ts) asks for access, creates an alert and returns its permission. Its first alert and a new one deliberately share an ID. The worker receives only one click when both native objects signal. The test intercepts the desktop presenter without sending a real notification.
+
+### 0.75.0 · Accounts for browser sign-in prompts
+
+An [Arc export and an HTTP challenge](https://github.com/crabrowser/cra/issues/2492) can refer to the same host without identifying the same account. Arc’s CSV does not record an HTTP realm or distinguish a form login from Basic or Digest. The new action always requires unlocking, selecting an eligible account for the exact HTTPS origin and confirming. The existing challenge stays bound to the current Profile, navigation and window. The browser never offers this action for an embedded resource, a proxy, cleartext HTTP, Incognito or a Profile with filling turned off.
+
+The [tests](../tests/e2e/httpAuth.spec.ts) import three synthetic logins and use a temporary loopback HTTPS server. One password is for the same host on another port. The other belongs to a different hostname. Only the exact match appears. The server counts answers without retaining headers. Changing pages during Digest selection, or returning to manual entry and cancelling, sends no answer.

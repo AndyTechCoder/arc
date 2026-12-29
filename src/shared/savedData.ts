@@ -103,18 +103,23 @@ export type ManagerView = {
   imported?: number
 }
 
+// Only a live, browser-owned HTTP challenge can create this picker.
+// It is not a form field or an argument of the general openManager IPC.
+export type SignInDestination = { field: 'http'; origin: string; scheme: 'Basic' | 'Digest' }
+export type ManagerDestination = import('./formFields').FillDestination | SignInDestination
+
 export type ManagerInfo = {
   profile: string
   section: ManagerSection
   fromSwitch?: boolean
   dark: boolean
-  destination?: import('./formFields').FillDestination
+  destination?: ManagerDestination
 }
 export type ManagerAPI = {
   start: () => Promise<ManagerInfo>
   request: (input: ManagerRequest) => Promise<ManagerView>
   onLock: (handler: () => void) => () => void
-  close: () => void
+  close: (choice?: 'manual') => void
 }
 
 // Passwords belong to an exact HTTPS origin, including non-default ports.

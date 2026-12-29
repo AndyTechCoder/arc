@@ -822,7 +822,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   if (!sheet.sheetParent || !sheet.visible || !sheet.contentView) return result;
   NSTextField *field = nil, *username = nil, *password = nil;
   BOOL signIn = [sheet.identifier isEqualToString:@"ArcHttpAuthPanel"];
-  NSButton *accept = nil, *cancel = nil, *quiet = nil;
+  NSButton *accept = nil, *cancel = nil, *quiet = nil, *saved = nil;
   NSMutableArray<NSString *> *labels = [NSMutableArray array];
   NSMutableArray<NSView *> *views = [NSMutableArray arrayWithObject:sheet.contentView];
   while (views.count) {
@@ -832,6 +832,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     if ([view isKindOfClass:NSButton.class]) {
       NSButton *button = (NSButton *)view;
       if ([button.title isEqualToString:signIn ? @"Sign In" : @"OK"]) accept = button;
+      if (signIn && [button.identifier isEqualToString:@"ArcChooseLogin"]) saved = button;
       if ([button.title isEqualToString:@"Cancel"]) cancel = button;
       if ([button.title isEqualToString:@"Prevent this page from asking again"]) quiet = button;
     } else if ([view isKindOfClass:NSTextField.class]) {
@@ -854,6 +855,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
     // reports JSON booleans for both architectures.
     @"labels": labels, @"repeat": quiet ? @YES : @NO,
     @"secure": [password isKindOfClass:NSSecureTextField.class] ? @YES : @NO,
+    @"saved": saved && saved.enabled ? @YES : @NO,
     @"usernameFocused": username.currentEditor && username.currentEditor == sheet.firstResponder ? @YES : @NO,
     @"passwordFocused": password.currentEditor && password.currentEditor == sheet.firstResponder ? @YES : @NO,
     @"panel": [sheet.identifier isEqualToString:@"ArcQuestionPanel"] ? @YES : @NO,
@@ -870,6 +872,7 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
   if (!json || napi_create_string_utf8(env, json.bytes, json.length, &result) != napi_ok) return result;
   NSString *action = [NSString stringWithUTF8String:command];
   if ([action isEqualToString:@"quiet"]) [quiet performClick:nil];
+  if ([action isEqualToString:@"saved"]) [saved performClick:nil];
   if ([action isEqualToString:@"cancel"]) [(cancel ?: accept) performClick:nil];
   if ([action isEqualToString:@"accept"]) [accept performClick:nil];
   if ([action isEqualToString:@"type"] && editor && editor == sheet.firstResponder)

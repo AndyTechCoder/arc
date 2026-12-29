@@ -303,6 +303,9 @@ static void finishSignIn(napi_env env, napi_value unused, void *context, void *d
   if (!env) return;
   napi_value result, fields, username, password;
   napi_get_null(env, &result);
+  // Only the explicit account chooser action returns an empty array.
+  // A cancelled or dismissed sheet passes nil.
+  if (pair && pair.count == 0) napi_create_string_utf8(env, "saved", NAPI_AUTO_LENGTH, &result);
   if (pair.count == 2 &&
       napi_create_string_utf8(env, pair[0].UTF8String, [pair[0] lengthOfBytesUsingEncoding:NSUTF8StringEncoding], &username) == napi_ok &&
       napi_create_string_utf8(env, pair[1].UTF8String, [pair[1] lengthOfBytesUsingEncoding:NSUTF8StringEncoding], &password) == napi_ok &&
@@ -313,13 +316,14 @@ static void finishSignIn(napi_env env, napi_value unused, void *context, void *d
 }
 
 static napi_value httpAuth(napi_env env, napi_callback_info info) {
-  size_t count = 4;
-  napi_value args[4], fallback, label, promise;
+  size_t count = 5;
+  napi_value args[5], fallback, label, promise;
   napi_get_undefined(env, &fallback);
-  bool retry;
+  bool retry, saved;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 4 ||
-      napi_get_value_bool(env, args[3], &retry) != napi_ok) return fallback;
+      napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 5 ||
+      napi_get_value_bool(env, args[3], &retry) != napi_ok ||
+      napi_get_value_bool(env, args[4], &saved) != napi_ok) return fallback;
   NSWindow *owner = promptOwner(env, args[0]);
   NSString *token = readText(env, args[1], 128);
   NSString *origin = readText(env, args[2], 512);
@@ -332,9 +336,10 @@ static napi_value httpAuth(napi_env env, napi_callback_info info) {
       napi_create_threadsafe_function(env, NULL, NULL, label, 1, 1, NULL, NULL,
                                       (void *)completion, finishSignIn, &reply) != napi_ok) return fallback;
 
-  NSView *area = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, 62)];
-  NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(8, 35, 264, 26)];
-  NSSecureTextField *secret = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(8, 1, 264, 26)];
+  CGFloat footer = saved ? 34 : 0;
+  NSView *area = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 280, 62 + footer)];
+  NSTextField *name = [[NSTextField alloc] initWithFrame:NSMakeRect(8, 35 + footer, 264, 26)];
+  NSSecureTextField *secret = [[NSSecureTextField alloc] initWithFrame:NSMakeRect(8, 1 + footer, 264, 26)];
   name.identifier = @"ArcHttpUsername";
   secret.identifier = @"ArcHttpPassword";
   for (NSTextField *field in @[name, secret]) {
@@ -347,6 +352,14 @@ static napi_value httpAuth(napi_env env, napi_callback_info info) {
   }
   [(NSSecureTextFieldCell *)secret.cell setEchosBullets:YES];
   ArcSiteQuestion *question = [[ArcSiteQuestion alloc] init];
+  if (saved) {
+    NSButton *choose = [NSButton buttonWithTitle:@"Use Saved Password…" target:question action:@selector(answer:)];
+    choose.tag = NSAlertThirdButtonReturn;
+    choose.frame = NSMakeRect(8, 1, 264, 28);
+    choose.identifier = @"ArcChooseLogin";
+    [area addSubview:choose];
+    secret.nextKeyView = choose;
+  }
   NSString *detail = retry ? [origin stringByAppendingString:@"\nCheck your username and password. Try again."] : origin;
   [question preparePanel:@"Sign In" detail:detail area:area field:secret suppression:nil
                   action:@"Sign In" cancel:@"Cancel" preferCancel:NO warning:NO];
@@ -361,8 +374,9 @@ static napi_value httpAuth(napi_env env, napi_callback_info info) {
   prompts[token] = question;
   [owner beginSheet:sheet completionHandler:^(NSModalResponse result) {
     BOOL confirmed = prompts[token] && result == NSAlertFirstButtonReturn;
+    BOOL choose = saved && prompts[token] && result == NSAlertThirdButtonReturn;
     [prompts removeObjectForKey:token];
-    void *payload = NULL;
+    void *payload = choose ? (void *)CFBridgingRetain(@[]) : NULL;
     if (confirmed && [sheet makeFirstResponder:nil] &&
         name.stringValue.length <= 2048 && secret.stringValue.length <= 4096) {
       payload = (void *)CFBridgingRetain(@[name.stringValue, secret.stringValue]);

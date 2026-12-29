@@ -428,6 +428,7 @@ dialog.editor footer {
   color: var(--action);
 }
 .picker .destination {
+  overflow-wrap: anywhere;
   font-size: 15px;
   user-select: text;
   line-height: 20px;
@@ -441,6 +442,14 @@ dialog.editor footer {
   gap: 8px;
   justify-content: flex-end;
   padding-top: 10px;
+}
+.picker .manual {
+  color: var(--action);
+  margin-right: auto;
+  font-weight: 500;
+}
+.picker .manual:hover {
+  text-decoration: underline;
 }
 .matches {
   max-height: 162px;

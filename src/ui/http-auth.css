@@ -53,6 +53,16 @@ button {
   padding: 8px 19px;
   border: 0;
 }
+#saved {
+  margin-right: auto;
+  padding-inline: 8px;
+  color: light-dark(#155bc7, #92bdff);
+  background: transparent;
+  white-space: nowrap;
+}
+#saved:hover {
+  text-decoration: underline;
+}
 button[type='submit'] {
   background: #1362d4;
   color: white;

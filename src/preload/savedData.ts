@@ -11,6 +11,6 @@ const api: ManagerAPI = {
       ipcRenderer.removeListener('entries:locked', call)
     }
   },
-  close: () => ipcRenderer.send('entries:close'),
+  close: (choice) => ipcRenderer.send('entries:close', choice),
 }
 contextBridge.exposeInMainWorld('savedData', api)
