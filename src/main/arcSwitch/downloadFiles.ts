@@ -1,9 +1,16 @@
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
-import { lstat, open, opendir, realpath } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { open } from 'node:fs/promises'
+import { basename } from 'node:path'
 import type { Download } from '../../shared/types'
-import { archiveIdentity, archiveVersion } from '../archiveResources'
+import { archiveVersion } from '../archiveResources'
+import {
+  downloadCandidates,
+  downloadRoot,
+  sameDirectory,
+  type DownloadCandidate,
+  type DownloadScan,
+} from './downloadTree'
 import { fileStamp } from '../downloadRename'
 import { downloadKey, sameDownloadType } from './downloadNames'
 
@@ -13,6 +20,7 @@ export interface DownloadMatch {
   proof: 'content' | 'details' | 'choice'
   version: string
   changed: bigint
+  parent?: DownloadCandidate['parent']
 }
 
 export function linkable(record: Download) {
@@ -38,7 +46,10 @@ function unchanged(stat: BigIntStats | undefined, match: DownloadMatch) {
 }
 
 export async function matchesFile(match: DownloadMatch) {
-  return unchanged(await fileStamp(match.path), match)
+  return (
+    (!match.parent || (await sameDirectory(match.parent))) &&
+    unchanged(await fileStamp(match.path), match)
+  )
 }
 
 // Hash only files with a corresponding saved checksum, matching base
@@ -47,9 +58,10 @@ export async function matchesFile(match: DownloadMatch) {
 async function checksum(match: DownloadMatch, valid: () => boolean, report?: (percent: number) => void) {
   const handle = await open(match.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
+    if (match.parent && !(await sameDirectory(match.parent))) return
     if (!unchanged(await handle.stat({ bigint: true }), match)) return
     const hash = createHash('sha256')
-    const chunk = Buffer.allocUnsafe(256 * 1024)
+    const chunk = Buffer.allocUnsafe(Math.min(256 * 1024, match.record.bytes))
     let remaining = match.record.bytes
     while (remaining > 0 && valid()) {
       const { bytesRead } = await handle.read(chunk, 0, Math.min(chunk.length, remaining), null)
@@ -76,7 +88,9 @@ async function matchFile(
   single: boolean,
   valid: () => boolean,
   report?: (percent: number) => void,
+  parent?: DownloadCandidate['parent'],
 ) {
+  if (parent && !(await sameDirectory(parent))) return
   const stat = await fileStamp(path)
   if (!stat || stat.mode & 0o111n || !valid()) return
   const candidates = rows.filter((r) => BigInt(r.bytes) === stat.size)
@@ -84,6 +98,7 @@ async function matchFile(
   const match: DownloadMatch = {
     record: candidates[0],
     path,
+    parent,
     proof: 'choice',
     version: archiveVersion(stat),
     changed: stat.ctimeNs,
@@ -122,16 +137,10 @@ export async function folderDownloads(
   folder: string,
   records: AsyncIterable<Download> | Download[],
   valid: () => boolean,
-  progress?: (current: number, total: number, percent?: number) => void,
+  options: DownloadScan = {},
 ) {
-  const reference = await lstat(folder, { bigint: true })
-  if (!reference.isDirectory()) throw Error('Choose a folder.')
-  const root = await realpath(folder)
-  const current = async () => {
-    const now = await lstat(root, { bigint: true })
-    return now.isDirectory() && archiveIdentity(now) === archiveIdentity(reference)
-  }
-  if (!(await current())) throw Error('The folder changed.')
+  if (!valid()) return
+  const selected = await downloadRoot(folder)
   const byName = new Map<string, Download[]>()
   let count = 0
   for await (const row of records) {
@@ -149,34 +158,50 @@ export async function folderDownloads(
       else byName.set(key, [row])
     }
   }
-  const paths = new Map<string, string | undefined>()
-  const directory = await opendir(root)
-  for await (const item of directory) {
-    if (!valid()) return
-    const id = downloadKey(item.name)
-    if (!id || !byName.has(id) || !item.isFile()) continue
-    // Canonically equivalent names can coexist on a case-sensitive disk.
-    paths.set(id, paths.has(id) ? undefined : join(root, item.name))
-  }
+  const scan = await downloadCandidates(selected, byName, valid, options)
+  if (!scan || !valid()) return
+  const { root, current, paths, subfolders } = scan
   // Both the original and the renamed file may exist. Offer neither if
   // both match. Locate Download can resolve that ambiguity individually.
   const matches = new Map<string, DownloadMatch | undefined>()
-  let index = 0
-  for (const [id, path] of paths) {
-    index++
+  // Bound open handles and digest buffers. Report progress for the first
+  // unfinished file in each batch, even when smaller files finish early.
+  const width = 4
+  for (let start = 0; start < paths.length; start += width) {
     if (!valid()) return
-    if (!path) continue
-    if (!(await current())) throw Error('The folder changed.')
-    const report = (percent?: number) => progress?.(index, paths.size, percent)
-    report()
-    const match = await matchFile(path, byName.get(id)!, false, valid, report).catch(() => undefined)
-    if (match) {
+    const batch = paths.slice(start, start + width)
+    let first = 0
+    const progress: (number | undefined)[] = []
+    const results = await Promise.all(
+      batch.map(async ({ key, path, parent }, index) => {
+        const report = (percent?: number) => {
+          progress[index] = percent
+          if (index !== first || !valid()) return
+          while (progress[first] === 100) ++first
+          if (first < batch.length) options.onFile?.(start + first + 1, paths.length, progress[first])
+        }
+        report()
+        const match = await matchFile(path, byName.get(key)!, false, valid, report, parent).catch(
+          () => undefined,
+        )
+        report(100)
+        return match
+      }),
+    )
+    for (const match of results) {
+      if (!match) continue
       const id = match.record.id
       matches.set(id, matches.has(id) ? undefined : match)
     }
   }
   if (!valid() || !(await current())) return
-  return { count, matches: [...matches.values()].filter((m) => m !== undefined), root, current }
+  return {
+    count,
+    matches: [...matches.values()].filter((m) => m !== undefined),
+    root,
+    current,
+    subfolders,
+  }
 }
 
 export function reconnect(match: DownloadMatch): Download {

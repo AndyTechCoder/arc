@@ -356,3 +356,140 @@ test('only saved checksums can match Tidy Downloads, with duplicate copies left 
   assert.equal((await scan()).length, 0)
   assert.equal((await selectedDownload(found, row, ok))?.proof, 'content')
 })
+
+test('optional subfolder review verifies each name and content and withholds duplicate copies', async (t) => {
+  const { folder, put, row } = files(t)
+  const exact = { ...row, arcDownload: { sha256: digest.toString('hex') } }
+  const stories = join('Year 1', 'Travel')
+  mkdirSync(join(folder, stories), { recursive: true })
+  const paper = put(join(stories, row.name))
+  const copy = Buffer.alloc(row.bytes, 22)
+  const other = {
+    ...row,
+    id: 'b',
+    arcDownload: { sha256: createHash('sha256').update(copy).digest('hex') },
+  }
+  const rows = [exact, other]
+  assert.deepEqual((await folderDownloads(folder, rows, ok))?.matches, [])
+  const nested = () => folderDownloads(folder, rows, ok, { subfolders: true })
+  const first = await nested()
+  assert.equal(first?.subfolders, 2)
+  assert.equal(first?.matches.length, 1)
+  assert.equal(first?.matches[0].path, paper)
+  assert.equal(first?.matches[0].record.id, exact.id)
+  assert.equal(first?.matches[0].proof, 'content')
+  const second = put(row.name, copy)
+  const both = (await nested())!.matches
+  assert.deepEqual(
+    new Map(both.map((m) => [m.record.id, m.path])),
+    new Map([
+      ['a', paper],
+      ['b', second],
+    ]),
+  )
+  put(join('Year 1', row.name))
+  const unique = (await nested())!.matches
+  assert.deepEqual(
+    unique.map((m) => m.path),
+    [second],
+  )
+  assert.equal(await matchesFile(unique[0]), true)
+})
+
+test('subfolder scans skip links, hidden folders and packages, and reject a replaced parent during review', async (t) => {
+  const { folder, row, root, put } = files(t)
+  const dated = { ...row, arcDownload: { completed: base } }
+  for (const dir of ['.Hidden', 'Tasks.APP', 'Images.photoslibrary', 'Links.bundle', 'Report.pages']) {
+    mkdirSync(join(folder, dir))
+    put(join(dir, row.name))
+  }
+  const elsewhere = join(root, 'Elsewhere')
+  mkdirSync(elsewhere)
+  writeFileSync(join(elsewhere, row.name), bytes)
+  utimesSync(join(elsewhere, row.name), base / 1000, base / 1000)
+  symlinkSync(elsewhere, join(folder, 'Outside'))
+  symlinkSync(folder, join(folder, 'Again'))
+  const check = () => folderDownloads(folder, [dated], ok, { subfolders: true })
+  assert.deepEqual((await check())?.matches, [])
+  const sub = join(folder, 'Tickets')
+  mkdirSync(sub)
+  const paper = put(join('Tickets', row.name))
+  const plan = (await check())!
+  assert.equal(plan.subfolders, 1)
+  assert.equal(plan.matches.length, 1)
+  const [match] = plan.matches
+  assert.equal(match.proof, 'details')
+  assert.equal(match.path, paper)
+  assert.equal(await matchesFile(match), true)
+  // Reach the very same file via a link with the same spelling. Its
+  // inode and timestamps still match but the folder grant must not.
+  renameSync(sub, join(root, 'Moved'))
+  symlinkSync(join(root, 'Moved'), sub)
+  assert.equal(await matchesFile(match), false)
+  assert.deepEqual((await check())?.matches, [])
+})
+
+test('stopping a folder walk returns no partial download review and nested checks have a depth limit', async (t) => {
+  const { folder, put, row } = files(t)
+  const exact = { ...row, arcDownload: { sha256: digest.toString('hex') } }
+  put(row.name)
+  const nested = join(folder, ...Array(10).fill('Trips'))
+  mkdirSync(nested, { recursive: true })
+  let folders = 0
+  const stopped = await folderDownloads(folder, [exact], () => folders < 2, {
+    subfolders: true,
+    onFolder: (n) => {
+      folders = n
+    },
+  })
+  assert.equal(stopped, undefined)
+  assert.equal(folders, 2)
+  await assert.rejects(folderDownloads(folder, [exact], ok, { subfolders: true }), /smaller folder/i)
+  assert.equal((await folderDownloads(folder, [exact], ok))?.matches.length, 1)
+})
+
+test('the chosen root is pinned before paging through imported download history', async (t) => {
+  const { root, folder, put, row } = files(t)
+  async function* history() {
+    renameSync(folder, join(root, 'Former Files'))
+    mkdirSync(folder)
+    put(row.name)
+    yield { ...row, arcDownload: { sha256: digest.toString('hex') } }
+  }
+  await assert.rejects(folderDownloads(folder, history(), ok, { subfolders: true }), /folder changed/i)
+})
+
+test('batch progress never moves backwards and cancellation discards every earlier verified file', async (t) => {
+  const { put, folder, row } = files(t)
+  const rows = Array.from({ length: 11 }, (_, i) => {
+    const name = 'Report ' + i + '.pdf'
+    const content = Buffer.alloc(i % 2 ? 1200 : 550000, i)
+    put(name, content)
+    return {
+      ...row,
+      name,
+      id: name,
+      bytes: content.length,
+      size: content.length,
+      arcDownload: { sha256: createHash('sha256').update(content).digest('hex') },
+    }
+  })
+  let active = true
+  const indices: number[] = []
+  const interrupted = await folderDownloads(folder, rows, () => active, {
+    onFile(index, total) {
+      assert.equal(total, rows.length)
+      indices.push(index)
+      if (index >= 5) active = false
+    },
+  })
+  assert.equal(interrupted, undefined)
+  assert.equal(indices[0], 1)
+  assert.ok(indices.at(-1)! >= 5)
+  assert.deepEqual(
+    indices,
+    [...indices].sort((a, b) => a - b),
+  )
+  const complete = await folderDownloads(folder, rows, ok, { subfolders: true })
+  assert.equal(complete?.matches.length, rows.length)
+})

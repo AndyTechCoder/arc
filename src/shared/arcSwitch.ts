@@ -5,19 +5,28 @@ export interface DownloadReview {
   ticket: ID
   profileId: ID
   folder: string
-  files: { id: ID; name: string; originalName?: string; bytes: number; verified: boolean }[]
+  subfolders?: number
+  files: {
+    id: ID
+    name: string
+    originalName?: string
+    subfolder?: string
+    bytes: number
+    verified: boolean
+  }[]
 }
-export interface DownloadCheck {
-  profileId: ID
-  current: number
-  total: number
-  percent?: number
-}
+export type DownloadCheck =
+  | { profileId: ID; folders: number }
+  | { profileId: ID; current: number; total: number; percent?: number }
 export type DownloadChoice =
-  | { op: 'choose' | 'cancel'; profileId: ID }
+  | { op: 'choose'; profileId: ID; subfolders?: boolean }
+  | { op: 'cancel'; profileId: ID }
   | { op: 'link'; profileId: ID; ticket: ID; ids: ID[]; setDefault?: boolean }
 export type DownloadResult =
-  DownloadReview | { stage: 'done'; linked: number; remaining: number; defaultSet?: boolean } | null
+  | DownloadReview
+  | { stage: 'limit' }
+  | { stage: 'done'; linked: number; remaining: number; defaultSet?: boolean }
+  | null
 
 export const switchCategories = [
   [

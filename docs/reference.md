@@ -3632,3 +3632,15 @@ The [0.74 installers](https://github.com/AndyTechCoder/arc/actions/runs/52536507
 | Apple Silicon | 1.177.0       | 952 × 696    |        99.15% |           99.35% |                                               3.29 |                       0.41 |                       0.97 |
 
 Channel differences are on a 0–255 scale. Both Intel captures carried the same display profile. The smaller captures had different embedded profiles, so both were converted in memory to sRGB using Little CMS with relative colorimetric intent before measurement. The smaller reference is the December 16 capture. These results cover one settled frame per size. They say nothing about motion or timing.
+
+### 0.76.0 · Optional extension access
+
+Chrome allows [optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions) for features an extension offers later. Both an extension page and a service worker can ask to manage [downloads](https://developer.chrome.com/docs/extensions/reference/api/downloads) or use [speech synthesis](https://developer.chrome.com/docs/extensions/reference/api/tts). The [permission check](../src/main/extensionPermissions.ts) ties pending operations to the same Profile, installation, version and grant. An approval from a later request cannot revive an earlier operation.
+
+An [Options window test](../tests/e2e/extensionPermissions.spec.ts) failed on all six runs under Xfwm when the browser tried to show a sheet immediately after an activation request. It passed all six after [waiting for the original parent window](../src/main/windowFocus.ts). The test suite also withdraws a request during the handoff. The [download tests](../tests/e2e/extensionDownloads.spec.ts) check event delivery and a stale Save dialog. The [speech tests](../tests/e2e/extensionSpeech.spec.ts) queue a silent line in a regular page of the extension and another in its worker, then check both after removing and restoring access.
+
+### 0.76.0 · Reconnecting a set of project folders
+
+The [folder search](../src/main/arcSwitch/downloadTree.ts) takes the selected folder's identity before the first page of history. An optional walk checks ordinary subfolders on the same volume. Only directory entries whose names match an eligible record reach the [file comparison](../src/main/arcSwitch/downloadFiles.ts). It checks up to four files concurrently. Files with the same name can match different saved checksums. Two copies matching the same record stay unresolved.
+
+The [tests](../tests/unit/arcDownloads.test.ts) replace both a root during history lookup and a subfolder after file verification. In the latter test a link would still lead to the same file with the same identity and timestamps. Rechecking the parent rejects it. A [browser test](../tests/e2e/arcSwitch.spec.ts) searches by folder, selects a destination Profile, withdraws a changed match and checks the file and default location again after restart.
