@@ -1,0 +1,71 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  declaredRights,
+  optionalRights,
+  permissionSet,
+  coversOrigin,
+} from '../../src/shared/extensionRights'
+
+test('required origins and API permissions stay separate from removable access', () => {
+  const manifest = {
+    permissions: ['storage', 'tabs', 'https://legacy.example/*', 'tabs'],
+    host_permissions: ['https://mail.example/*', 'https://legacy.example/*'],
+    optional_permissions: ['tabs', 'webNavigation', 'webNavigation', 'scripting', 'nativeMessaging'],
+  }
+  assert.deepEqual(declaredRights(manifest), {
+    permissions: ['storage', 'tabs'],
+    origins: ['https://mail.example/*', 'https://legacy.example/*'],
+  })
+  assert.deepEqual(optionalRights(manifest), ['webNavigation'])
+  assert.deepEqual(optionalRights({ optional_permissions: ['tabs'] }), ['tabs'])
+  assert.deepEqual(optionalRights({ optional_permissions: 'tabs' }), [])
+})
+
+test('runtime requests cannot smuggle an unreviewable permission or an extra field into an approval', () => {
+  assert.deepEqual(permissionSet({ permissions: ['tabs', 'tabs'], origins: ['https://mail.test/*'] }), {
+    permissions: ['tabs'],
+    origins: ['https://mail.test/*'],
+  })
+  for (const input of [
+    null,
+    undefined,
+    1234,
+    'tabs',
+    [],
+    { permissions: 'tabs' },
+    { instructions: 'unlisted' },
+    { permissions: ['tabs', null] },
+    { permissions: ['tabs', ''] },
+    { permissions: ['tabs', ' webNavigation'] },
+    { permissions: ['tabs', 'tabs\nbookmarks'] },
+    { origins: ['https://ab\u202ecd.example/*'] },
+    { origins: ['https://example.test/' + 'a'.repeat(500)] },
+    { permissions: Array(8193).fill('tabs') },
+  ])
+    assert.equal(permissionSet(input), undefined)
+})
+
+test('host permission queries respect schemes, complete labels and the direction of subdomain coverage', () => {
+  const shared = ['https://*.example.org/*']
+  for (const url of [
+    'https://example.org/books/*',
+    'https://a.b.example.org/*',
+    'https://*.example.org/',
+  ])
+    assert.equal(coversOrigin(shared, url), true)
+  for (const url of [
+    'http://example.org/*',
+    '*://example.org/*',
+    'https://notexample.org/*',
+    'https://example.org.other/*',
+    'https://*/*',
+    '<all_urls>',
+    'file:///x',
+    'https://example.org@other.org/*',
+  ])
+    assert.equal(coversOrigin(shared, url), false)
+  assert.equal(coversOrigin(['https://calendar.example.org/*'], 'https://*.example.org/*'), false)
+  assert.equal(coversOrigin(['*://mail.example.org/*'], 'https://mail.example.org/*'), true)
+  assert.equal(coversOrigin(['<all_urls>'], 'http://127.0.0.1/*'), true)
+})

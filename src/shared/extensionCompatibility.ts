@@ -77,21 +77,3 @@ export function reviewAccess(permissions: readonly string[] = [], hosts: readonl
     }
   return [...access]
 }
-
-// A runtime grant must be shown in full, including the final host. Do
-// not let a long list, a line break or bidirectional formatting hide it.
-export function permissionRequest(permissions: readonly string[] = [], origins: readonly string[] = []) {
-  if (!Array.isArray(permissions) || !Array.isArray(origins)) return
-  const lines: string[] = []
-  let length = 0
-  for (const list of [permissions, origins]) {
-    for (const item of list) {
-      if (!reviewable(item)) return
-      const line = list === permissions ? permissionLabel(item) : item
-      length += line.length + (lines.length ? 1 : 0)
-      if (length > 3500) return
-      lines.push(line)
-    }
-  }
-  return lines.join('\n')
-}

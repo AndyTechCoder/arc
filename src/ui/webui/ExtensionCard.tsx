@@ -279,6 +279,23 @@ export function ExtensionDetails(props: ExtensionControls) {
           'No special permissions'
         )}
       </Info>
+      {!!item.optionalPermissions?.length && (
+        <Info label="Optional permissions">
+          <ul>
+            {item.optionalPermissions.map((s) => (
+              <li key={s}>{permissionLabel(s)}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="ex-review-link"
+            disabled={props.busy}
+            onClick={() => run('revokeOptional', item.id)}
+          >
+            Remove optional access
+          </button>
+        </Info>
+      )}
       {item.nativeMessaging && <Info label="Desktop app">{nativeMessagingNotice}</Info>}
       {item.searchOverride && (
         <div className="ex-detail-section">

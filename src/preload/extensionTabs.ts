@@ -335,7 +335,11 @@ function install(api: {
         return invoke(api.windows.update(id, options), callback)
       },
     })
-  if (chrome.webNavigation && chrome.runtime.getManifest().permissions?.includes('webNavigation')) {
+  if (
+    chrome.webNavigation &&
+    (chrome.runtime.getManifest().permissions?.includes('webNavigation') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('webNavigation'))
+  ) {
     Object.assign(chrome.webNavigation, {
       getFrame(details: unknown, callback?: (result: unknown) => void) {
         return invoke(api.frame(details), callback)

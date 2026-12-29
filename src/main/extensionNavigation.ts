@@ -1,3 +1,4 @@
+import { hasOptional } from './extensionPermissions'
 import { randomBytes } from 'node:crypto'
 import { webFrameMain, type Session, type WebContents, type WebFrameMain } from 'electron'
 import { sourceURL, webURL } from '../shared/urls'
@@ -66,7 +67,11 @@ export function bindExtensionNavigation(ses: Session) {
   const { store, router } = host
   const permitted = (id: string) => {
     const ext = ses.extensions.getExtension(id)
-    return Array.isArray(ext?.manifest.permissions) && ext.manifest.permissions.includes('webNavigation')
+    return (
+      !!ext &&
+      ((Array.isArray(ext.manifest.permissions) && ext.manifest.permissions.includes('webNavigation')) ||
+        hasOptional(ses, ext, 'webNavigation'))
+    )
   }
   const tracked = (tab: WebContents | undefined): tab is WebContents =>
     !!tab && !tab.isDestroyed() && tab.session === ses && store.tabs.has(tab)

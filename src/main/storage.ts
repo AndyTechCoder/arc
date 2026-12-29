@@ -764,6 +764,7 @@ export class LibraryDB {
     this.put('disabled-extensions-' + id, [])
     this.put('panel-action-' + id, {})
     this.put('extension-history-' + id, {})
+    this.put('extension-optional-' + id, {})
     this.put('extension-topSites-' + id, {})
     this.put('extension-notifications-' + id, [])
     this.put('extension-site-limits-' + id, [])

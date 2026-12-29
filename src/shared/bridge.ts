@@ -205,6 +205,7 @@ export interface ExtensionInfo {
   path: string
   description?: string
   permissions?: string[]
+  optionalPermissions?: string[]
   hosts?: string[]
   unpacked?: boolean
   worker?: string
@@ -344,7 +345,8 @@ export type SheetRequest =
   | {
       id: string
       kind: 'extensionReview'
-      action: 'install' | 'keepOff' | 'enable' | 'update'
+      action: 'install' | 'keepOff' | 'enable' | 'update' | 'request'
+      temporary?: boolean
       previousVersion?: string
       nextName?: string
       name: string
@@ -669,6 +671,7 @@ export interface Requests {
         | 'grantSearch'
         | 'revokeSearch'
         | 'replaceSearch'
+        | 'revokeOptional'
         | 'grantHistory'
         | 'revokeHistory'
         | 'grantFontSettings'

@@ -1,3 +1,4 @@
+import { optionalRights } from '../shared/extensionRights'
 import { BrowserWindow, type Session } from 'electron'
 import type { ActionDetails } from '../shared/extensionActions'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
@@ -104,7 +105,10 @@ export function bindExtensionListeners(ses: Session) {
     for (const permission of ['webNavigation', 'management', 'bookmarks', 'readingList', 'tts'])
       if (
         event.startsWith(permission + '.') &&
-        (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes(permission))
+        (!Array.isArray(ext.manifest.permissions) || !ext.manifest.permissions.includes(permission)) &&
+        // Workers subscribe at startup. A declared optional listener can
+        // stay dormant until approval. Delivery rechecks live access.
+        !(permission === 'webNavigation' && optionalRights(ext.manifest).includes(permission))
       )
         return
     if (listener.type === 'frame') {

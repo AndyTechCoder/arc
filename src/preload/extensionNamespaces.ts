@@ -9,6 +9,8 @@ function reserve() {
   const api = globalThis.chrome
   if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
+  if (!api.webNavigation && manifest.optional_permissions?.includes('webNavigation'))
+    Object.assign(api, { webNavigation: {} })
   if (!api.tts && manifest.permissions?.includes('tts')) Object.assign(api, { tts: {} })
   if (!api.declarativeContent && manifest.permissions?.includes('declarativeContent'))
     Object.assign(api, { declarativeContent: {} })

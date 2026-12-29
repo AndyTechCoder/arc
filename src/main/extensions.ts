@@ -1,11 +1,7 @@
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
-import {
-  reviewAccess,
-  permissionRequest,
-  requestsNativeMessaging,
-} from '../shared/extensionCompatibility'
+import { reviewAccess, requestsNativeMessaging } from '../shared/extensionCompatibility'
 import { extensionLabel, manifestAccess, shortcutAccess } from './extensionAccess'
-import { askApplication } from './browserQuestions'
+import { bindExtensionPermissions } from './extensionPermissions'
 import { resources } from './extensionResources'
 import { bindExtensionNotifications } from './extensionNotifications'
 import { bindExtensionManagement } from './extensionManagement'
@@ -27,7 +23,7 @@ import { bindTabAccess } from './extensionTabAccess'
 import { watchStore } from './extensionSchedule'
 import { bindExtensionMenus, extensionPageMenus } from './extensionPageMenus'
 import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from './extensionTabs'
-import { type BaseWindow, session, webContents, type Session, type WebContents } from 'electron'
+import { session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
 import { refreshExtensions } from './extensionIndex'
@@ -62,17 +58,6 @@ function browserSelection(guest: WebContents, change: () => void) {
   }
 }
 const ready = new WeakMap<Session, Promise<void>>()
-async function ask(win: BaseWindow, message: string, detail: string, ok = 'Allow') {
-  const { response } = await askApplication(win, {
-    type: 'question',
-    buttons: ['Cancel', ok],
-    defaultId: 0,
-    cancelId: 0,
-    message,
-    detail,
-  })
-  return response === 1
-}
 
 export function startExtensions(ctx: WindowContext, ses: Session, profileId: string) {
   if (ready.has(ses) || ctx.options.mode === 'incognito' || !ses.getStoragePath()) return
@@ -100,13 +85,9 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
       const c = fromGuest(tab)
       if (c && !tab.isDestroyed()) send(c, 'closeGuest', tab.id)
     },
-    requestPermissions: async (ext, { permissions, origins }) => {
-      const c = owner()
-      const detail = permissionRequest(permissions, origins)
-      return c && detail
-        ? ask(c.window, 'Allow additional access for “' + ext.name + '”?', detail)
-        : false
-    },
+    // Runtime permissions are handled below. Fail closed if the host
+    // cannot register the browser's revocable implementation.
+    requestPermissions: async () => false,
   })
   bindExtensionListeners(ses)
   // Chromium reads the selected list here, before HTTP fallbacks and
@@ -159,6 +140,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     refreshExtensions(ses, profileId, removed)
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  bindExtensionPermissions(ses, library, profileId, owner, changed)
   const installing = new Set<string>()
   whenExtensionLoads(ses, (ext) => {
     if (updates.applying(ext.id)) return
