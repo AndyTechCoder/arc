@@ -12,7 +12,15 @@ import { SitePermissionRows } from './Permissions'
 type Usage = { cookies: number; bytes?: number }
 type Operation = 'clear' | 'reset'
 
-export function SiteDetails({ profile, origin }: { profile: Profile; origin: string }) {
+export function SiteDetails({
+  profile,
+  origin,
+  visible,
+}: {
+  profile: Profile
+  origin: string
+  visible: boolean
+}) {
   const [usage, report] = useState<Usage>()
   const [revision, refresh] = useState(0)
   const [busy, working] = useState(false)
@@ -32,15 +40,15 @@ export function SiteDetails({ profile, origin }: { profile: Profile; origin: str
     return primary && webURL(primary.url)?.origin === origin ? s.awake[primary.id]?.guestId : undefined
   })
   useEffect(() => {
-    if (!focused) return
+    if (!focused || !visible) return
     let cancelled = false
-    void request('siteUsage', { profileId: profile.id, origin, guestId }).then((result) => {
+    void request('siteUsage', { profileId: profile.id, origin }).then((result) => {
       if (!cancelled) report(result)
     }, notifyError)
     return () => {
       cancelled = true
     }
-  }, [focused, origin, profile.id, guestId, revision])
+  }, [focused, visible, origin, profile.id, revision])
   async function confirm() {
     if (!operation || busy) return
     working(true)

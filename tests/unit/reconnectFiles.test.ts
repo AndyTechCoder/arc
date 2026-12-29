@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm, rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { enablePatches } from 'immer'
-import { fileAddress, localFile } from '../../src/shared/localFile'
+import { fileAddress, localFile, mediaTimeLabel } from '../../src/shared/localFile'
 import { switchLocalPage } from '../../src/shared/arcLocalPage'
 import { remainingDocuments, selectedFileURL } from '../../src/shared/documentLinks'
 import {
@@ -146,6 +146,74 @@ test('rechecks the reviewed PDF page and leaves nonmatching filenames on their o
     assert.equal(selectedFileURL(accented, other), other.url)
   }
   assert.equal(selectedFileURL({ ...accented, pdfPage: -2 }, choice), choice.url)
+})
+
+test('media positions accept numeric clocks and ranges only on video or audio files', () => {
+  const local = (fragment: string, name = 'Track.mp3') =>
+    switchLocalPage('file:///example/' + name + '#' + fragment)?.document
+  for (const [fragment, normalized, label] of [
+    ['t=03.5', '3.5', '0:03.5'],
+    ['t=npt:00:59.07,60.708', '59.07,60.708', '0:59.07–1:00.708'],
+    ['t=1:00:00.001', '3600.001', '1:00:00.001'],
+    ['t=,12', '0,12', '0:00–0:12'],
+    ['t=0,00:00:02.500', '0,2.5', '0:00–0:02.5'],
+  ]) {
+    const link = local(fragment)!
+    assert.equal(mediaTimeLabel(link.mediaTime!), label)
+    const file = pick('Track.mp3').choice.address
+    assert.equal(selectedFileURL(link, file), file.url + '#t=' + normalized)
+    const other = pick('Track.m4a').choice.address
+    assert.equal(selectedFileURL(link, other), other.url)
+  }
+  for (const fragment of [
+    't=0',
+    't=-1',
+    't=1e2',
+    't=Infinity',
+    't=NaN',
+    't=1.0001',
+    't=2147483648',
+    't=1:60:00',
+    't=00:60',
+    't=10,10',
+    't=3,1',
+    't=1,',
+    't=,',
+    't=%31',
+    't=1&track=secret',
+    't=12#name',
+    'page=3',
+    't=2,3,4',
+  ])
+    assert.deepEqual(local(fragment), { type: 'file', title: 'Track.mp3' })
+  for (const title of ['Book.PDF', 'Index.html', 'Read.txt', 'Logo.png']) {
+    const link = local('t=2.3', title)!
+    assert.deepEqual(link, { type: 'file', title })
+    const file = pick(title).choice.address
+    assert.equal(selectedFileURL({ ...link, mediaTime: { startMs: 1500 } }, file), file.url)
+  }
+  const link = local('t=4.5', 'Trail.WEBM')!
+  const file = pick('Trail.WEBM').choice.address
+  assert.equal(selectedFileURL(link, file), file.url + '#t=4.5')
+  assert.equal(selectedFileURL({ ...link, mediaTime: { startMs: 3, endMs: NaN } }, file), file.url)
+})
+
+test('changing either end of a proposed media selection invalidates the batch', () => {
+  const { data, profile, second } = sample()
+  const link = profile.pendingDocuments![second]
+  link.title = 'Film.mp4'
+  link.mediaTime = { startMs: 1000, endMs: 5000 }
+  const choices = [pick(link.title)]
+  const review = matchDocumentFiles(data, profile.id, choices)
+  assert.equal(review.files.length, 1)
+  for (const time of [
+    { startMs: 2000, endMs: 5000 },
+    { startMs: 1000, endMs: 4999 },
+    { startMs: 1000 },
+  ]) {
+    link.mediaTime = time
+    assert.throws(() => documentPatches(data, profile.id, choices, review.files))
+  }
 })
 
 test('duplicate filenames, unsupported files and case differences never acquire a suggested link', () => {

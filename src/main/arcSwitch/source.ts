@@ -607,6 +607,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         icons: cachedIcons.size + littleIcons,
         extensions: profile.extensions.length,
         extensionKeys: Object.keys(profile.extensionKeys).length,
+        globalKeyHints: Object.keys(profile.globalKeyHints).length,
         boosts: boosts.filter((b) => b.profileId === id).length,
         media: captures.filter((c) => c.data.profileId === id).length,
       },
@@ -666,6 +667,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'previews' ||
     k === 'pulls' ||
     k === 'littlePages' ||
+    k === 'globalKeyHints' ||
     (k === 'shortcuts' && shortcutRemovals > 0) ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []

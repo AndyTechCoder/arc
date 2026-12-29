@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { BookOpen, NotebookPen, FileText } from 'lucide-react'
+import { mediaTimeLabel } from '../../shared/localFile'
 import { reconnectDocument, reconnectLocalFile } from '../../shared/documentLinks'
 import { current, patchWorkspace, request, useUI } from '../store'
 import { importEasels } from '../tools/importEasels'
@@ -83,6 +84,9 @@ export function Reconnect({ id, children }: { id: string; children: ReactNode })
             This tab pointed to a local file in Arc. Choose the file to open it here and keep its place
             in the sidebar.
             {link.pdfPage && <> Choose the same filename to return to page {link.pdfPage}.</>}
+            {link.mediaTime && (
+              <> Choose the same filename to play at {mediaTimeLabel(link.mediaTime)}.</>
+            )}
           </p>
         ) : (
           <p>

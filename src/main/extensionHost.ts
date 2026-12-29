@@ -78,7 +78,6 @@ export function extensionHost(ses: Session) {
         onFocusChanged(id: number): void
         onBoundsChanged(id: number): void
       }
-      commands?: { commandMap: Map<string, { name: string; shortcut: string }[]> }
       browserAction?: {
         actionMap: Map<string, Button>
         getAction(id: string): Button

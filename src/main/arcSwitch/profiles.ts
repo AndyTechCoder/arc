@@ -205,6 +205,13 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   return result.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity))
 }
 
+function commandTarget(id: string, command: string) {
+  if (!command || command !== label(command, 160)) return
+  if (['_execute_action', '_execute_browser_action', '_execute_page_action'].includes(command)) return id
+  if (command.startsWith('_')) return
+  return id + ':' + command
+}
+
 // Chromium CommandService stores bindings as mac:<accelerator>. Transfer
 // only browser-local bindings for extensions listed in this Profile.
 // chrome/browser/extensions/commands/command_service.cc
@@ -212,22 +219,31 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
   const known = new Set(list.map((item) => item.id))
   const shortcuts: Record<string, string> = {}
   const used = new Set<string>()
+  const bound = new Set<string>()
+  const global = new Map<string, string | null>()
+  const normal = dict(preferences.extensions)
+  const protectedPrefs = dict(secure.extensions)
   const entries = {
-    ...dict(dict(preferences.extensions).commands),
-    ...dict(dict(secure.extensions).commands),
+    ...dict(normal.commands),
+    ...dict(protectedPrefs.commands),
   }
   for (const [key, entry] of Object.entries(entries)) {
-    if (!key.startsWith('mac:') || used.size >= 1024) continue
+    if (!key.startsWith('mac:')) continue
     const row = dict(entry)
     const id = string(row.extension)
-    const command = string(row.command_name)
-    if (!known.has(id) || row.global !== false || !command || command !== label(command, 160)) continue
-    const action = ['_execute_action', '_execute_browser_action', '_execute_page_action'].includes(
-      command,
-    )
-    if (!action && command.startsWith('_')) continue
-    const target = action ? id : id + ':' + command
+    if (!known.has(id)) continue
+    const target = commandTarget(id, string(row.command_name))
+    if (!target) continue
+    // An unsupported, conflicting or global binding is not evidence that
+    // the user cleared a key. Never claim a global shortcut during a switch.
+    bound.add(target)
     const stroke = extensionStroke(key.slice(4), true)
+    if (row.global === true && target !== id && global.size < 1024) {
+      // Only a named command can be enabled outside the browser. Do not
+      // choose between conflicting saved shortcuts for the same command.
+      global.set(target, global.has(target) ? null : (stroke ?? null))
+    }
+    if (row.global !== false || used.size >= 1024) continue
     if (
       !stroke ||
       !validExtensionStroke(stroke, true) ||
@@ -238,7 +254,37 @@ function extensionBindings(list: SwitchExtension[], preferences: Dict, secure: D
     shortcuts[target] = stroke
     used.add(stroke)
   }
-  return shortcuts
+
+  // Removing a key deletes its active binding but keeps the original
+  // suggestion and was_assigned under settings[extension].commands.
+  // Empty suggestions also carry this flag, even on a fresh install.
+  let room = 1024 - used.size
+  for (const id of known) {
+    if (!room) break
+    const saved = {
+      ...dict(dict(dict(normal.settings)[id]).commands),
+      ...dict(dict(dict(protectedPrefs.settings)[id]).commands),
+    }
+    for (const [command, value] of Object.entries(saved)) {
+      if (!room) break
+      const target = commandTarget(id, command)
+      if (!target || bound.has(target) || Object.hasOwn(shortcuts, target)) continue
+      const old = dict(value)
+      if (old.was_assigned !== true || !extensionStroke(old.suggested_key, true)) continue
+      shortcuts[target] = ''
+      room--
+    }
+  }
+  const globalKeyHints: Record<string, string> = {}
+  for (const [target, key] of global) {
+    if (!room) break
+    if (!key || !validExtensionStroke(key, true) || used.has(key) || Object.hasOwn(shortcuts, target))
+      continue
+    globalKeyHints[target] = key
+    used.add(key)
+    room--
+  }
+  return { extensionKeys: shortcuts, globalKeyHints }
 }
 function zoomLevel(raw: unknown) {
   const level = dict(raw).zoom_level ?? raw
@@ -647,7 +693,7 @@ export function readProfile(
     ...profilePreferences(p, s, arc, developer),
     extensions: list,
     pinNewExtensions: typeof pin === 'boolean' ? pin : undefined,
-    extensionKeys: extensionBindings(list, p, s),
+    ...extensionBindings(list, p, s),
     name: label(dict(p.profile).name, 80),
   }
 }

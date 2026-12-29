@@ -775,6 +775,74 @@ test('Reset settings checks active extensions, keeps site data by default and is
   ])
 })
 
+test('command listings from a worker and a page track shortcut edits without a menu rebuild', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { dir, manifest } = await fixture(d, 'Daybook')
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      ...manifest,
+      background: { service_worker: 'worker.js' },
+      commands: {
+        save: { description: 'Save a place', suggested_key: { default: 'Ctrl+Shift+9' } },
+        read: { description: 'Read the entries' },
+      },
+    }),
+  )
+  await writeFile(
+    join(dir, 'worker.js'),
+    `
+    chrome.runtime.onMessage.addListener((_,sender,respond)=>{
+      chrome.commands.getAll(commands=>respond(commands))
+      return true
+    })`,
+  )
+  await choose(d, [dir])
+  const profileId = (await d.snapshot()).profiles[0].id
+  const [item] = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'add' }),
+    profileId,
+  )
+  const target = { profileId, id: item.id }
+  const opened = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    (target) => window.arc.request('extensions', { ...target, op: 'options' }),
+    target,
+  )
+  const options = await opened
+  await expect(options.getByRole('heading')).toHaveText('Options for Daybook')
+  const answer = (shortcut: string) => [
+    { name: '_execute_action', description: '', shortcut: '' },
+    { name: 'read', description: 'Read the entries', shortcut: '' },
+    { name: 'save', description: 'Save a place', shortcut },
+  ]
+  const commands = () =>
+    options.evaluate(async () => [
+      await chrome.commands.getAll(),
+      await chrome.runtime.sendMessage('keys'),
+    ])
+  const mac = process.platform === 'darwin'
+  const first = answer(mac ? '⇧⌘9' : 'Ctrl+Shift+9')
+  await expect.poll(commands).toEqual([first, first])
+  const listener = await d.app.browserWindow(options)
+  await listener.evaluate((w) => w.hide())
+  await listener.dispose()
+  const owner = await d.app.browserWindow(d.page)
+  await owner.evaluate((w) => w.focus())
+  await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(true)
+  await owner.dispose()
+  await d.open('arc://extensions/shortcuts')
+  const web = d.page.locator('.web-extensions')
+  await web.getByLabel('Shortcut for Daybook Save a place').press(mod + '+Shift+8')
+  const edited = answer(mac ? '⇧⌘8' : 'Ctrl+Shift+8')
+  await expect.poll(commands).toEqual([edited, edited])
+  await web.getByLabel('Clear Daybook Save a place shortcut').click()
+  await expect.poll(commands).toEqual([answer(''), answer('')])
+  await options.close()
+})
+
 async function commandFixture(d: Desktop, worker = false) {
   const { dir, manifest } = await fixture(d, 'Daybook')
   await writeFile(
@@ -857,6 +925,21 @@ test('global shortcut scope requires approval for a named command and never pass
     }
   }, key)
   const target = await commandFixture(d, true)
+  // A reminder may already match the current key. Neither a reminder nor
+  // a manifest's global flag constitutes approval on this computer.
+  await p.evaluate(async (id) => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [
+      {
+        op: 'add',
+        path: ['profiles', 0, 'importedGlobalShortcuts'],
+        value: { [id + ':save']: 'Mod+Shift+9', [id + ':read']: 'Mod+Shift+8' },
+      },
+    ])
+  }, target.id)
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].importedGlobalShortcuts?.[target.id + ':save'])
+    .toBe('Mod+Shift+9')
   const registered = () => desktop.evaluate((t) => t.current())
   expect(await registered()).toBe(false)
   const next = d.app.waitForEvent('window')
@@ -877,6 +960,13 @@ test('global shortcut scope requires approval for a named command and never pass
   await expect(web.getByLabel('Scope of Activate the extension for Daybook')).toBeDisabled()
   await expect(web.getByLabel('Scope of Read the entries for Daybook')).toBeDisabled()
   await expect(scope).toHaveValue('in')
+  const hints = web.locator('.ex-global-hint')
+  await expect(hints).toHaveCount(2)
+  await web.getByLabel('Use saved shortcut for Daybook Read the entries').click()
+  await expect(web.getByRole('alert')).toContainText('Another extension')
+  await web.getByLabel('Dismiss shortcut reminder for Daybook Read the entries').click()
+  await expect(web.getByRole('alert')).toHaveCount(0)
+  await expect(hints).toHaveCount(1)
   const approval = await d.app.evaluateHandle(({ dialog }) => {
     const messages: string[] = []
     dialog.showMessageBox = async (...args: unknown[]) => {
@@ -888,6 +978,7 @@ test('global shortcut scope requires approval for a named command and never pass
   })
   await scope.selectOption('global')
   await expect.poll(() => approval.evaluate((list) => list.length)).toBe(1)
+  await expect(hints).toHaveCount(1)
   await expect(scope).toBeEnabled()
   await expect(scope).toHaveValue('in')
   expect(await registered()).toBe(false)
@@ -899,6 +990,8 @@ test('global shortcut scope requires approval for a named command and never pass
   await scope.selectOption('global')
   await expect(scope).toHaveValue('global')
   await expect.poll(registered).toBe(true)
+  await expect(hints).toHaveCount(0)
+  await expect.poll(async () => (await d.snapshot()).profiles[0].importedGlobalShortcuts).toEqual({})
   await d.snap(info.outputPath('global-command.png'))
   const input = web.getByLabel('Shortcut for Daybook Save a place')
   await input.focus()
@@ -933,6 +1026,7 @@ test('global shortcut scope requires approval for a named command and never pass
   await p.locator('.side-row.tab').filter({ hasText: 'Extensions' }).click()
   await expect(scope).toHaveValue('global')
   await scope.selectOption('in')
+  await expect(hints).toHaveCount(0)
   await expect.poll(registered).toBe(false)
   await expect(scope).toHaveValue('in')
   await scope.selectOption('global')

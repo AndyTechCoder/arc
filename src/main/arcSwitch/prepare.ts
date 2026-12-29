@@ -310,6 +310,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       if (p.profile.pinNewExtensions !== undefined) profile.pinNewExtensions = p.profile.pinNewExtensions
       if (use('extensionKeys') && Object.keys(p.profile.extensionKeys).length)
         profile.extensionShortcuts = p.profile.extensionKeys
+      if (use('globalKeyHints') && Object.keys(p.profile.globalKeyHints).length)
+        profile.importedGlobalShortcuts = p.profile.globalKeyHints
     }
     data.profiles.push(profile)
     // Archive icons are tallied after deduplication and assignment of
@@ -322,7 +324,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     for (const [key] of switchCategories)
       if (
         key !== 'archive' &&
-        (key !== 'extensionKeys' || use('extensions')) &&
+        ((key !== 'extensionKeys' && key !== 'globalKeyHints') || use('extensions')) &&
         use(key) &&
         possible[key]
       )

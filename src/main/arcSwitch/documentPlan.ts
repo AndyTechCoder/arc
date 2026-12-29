@@ -46,6 +46,7 @@ export function matchDocumentFiles(data: Workspace, profileId: ID, picked: Docum
         where: link.where,
         name,
         ...(link.pdfPage ? { pdfPage: link.pdfPage } : {}),
+        ...(link.mediaTime ? { mediaTime: link.mediaTime } : {}),
       })
       choices.set(link.id, choice)
     }
@@ -92,6 +93,8 @@ export function documentPatches(
       !pending ||
       !link ||
       link.pdfPage !== row.pdfPage ||
+      link.mediaTime?.startMs !== row.mediaTime?.startMs ||
+      link.mediaTime?.endMs !== row.mediaTime?.endMs ||
       link.where !== row.where ||
       link.name !== row.name ||
       !file ||

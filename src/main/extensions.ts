@@ -27,7 +27,7 @@ import { assignTabDetails, extensionAccessChanged, registerExtensionTab } from '
 import { session, webContents, type Session, type WebContents } from 'electron'
 import { askSheet } from './sheets'
 import { changeExtensionPin, restoreContentBlocker } from './extensionPreferences'
-import { refreshExtensions } from './extensionIndex'
+import { bindExtensionCommands, refreshExtensions } from './extensionIndex'
 import { startCommandScopes } from './extensionScope'
 import { reconcileSearch } from './extensionSearch'
 import { join, isAbsolute } from 'node:path'
@@ -102,6 +102,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     return selected.length ? selected : undefined
   })
   startCommandScopes(ctx, ses, profileId)
+  bindExtensionCommands(ses, ctx.shared, profileId)
   bindExtensionManagement(ses, () => disabledExtensions(ctx, profileId))
   bindRequestRules(ses, ctx, profileId)
   windowAPI.bind()

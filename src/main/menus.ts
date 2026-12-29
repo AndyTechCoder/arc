@@ -21,7 +21,7 @@ import {
   type WebContents,
   type ContextMenuParams,
 } from 'electron'
-import { bindCommands, invokeCommand } from './extensionMenu'
+import { invokeCommand } from './extensionMenu'
 import { extensionKeys, namedExtensionCommands } from '../shared/extensionActions'
 import { currentExtensions, refreshWhenChanged } from './extensionIndex'
 import { javascriptMenuItem } from './scripting/consent'
@@ -298,7 +298,6 @@ export function installMenu(
     browser &&
     profileFor(browser.store.data, spaceById(browser.store.data, browser.state.spaceId), browser.options)
   const suggested = extensionKeys(bound, keys, mac, prefs?.extensionShortcuts)
-  if (browser && prefs) bindCommands(browser, prefs.id, bound, suggested)
   extensionBindings.clear()
   const namedCommands: MenuEntry[] = []
   const nativeExtensions = bound.map((ext): MenuEntry => {

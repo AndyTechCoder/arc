@@ -7,7 +7,6 @@ import { commandScopes } from './extensionScope'
 import { extensionPageMenus } from './extensionPageMenus'
 import { extensionAccess } from '../shared/extensionActions'
 import { grantActiveTab, readable } from './extensionTabAccess'
-import { shortcutText } from '../shared/commands'
 import type { ExtensionInfo, Requests } from '../shared/bridge'
 import { extensions, profileSession } from './sessions'
 import type { WindowContext } from './windows'
@@ -15,26 +14,6 @@ import type { WindowContext } from './windows'
 type Choice = Requests['extensionMenu'][1]
 type Command = Choice | 'remove' | 'options'
 type Row = Electron.MenuItemConstructorOptions
-
-export function bindCommands(
-  ctx: WindowContext,
-  profileId: string,
-  items: ExtensionInfo[],
-  keys: Map<string, string>,
-) {
-  if (!items.length) return
-  const commands = extensionHost(profileSession(ctx, profileId))?.api?.commands?.commandMap
-  if (!commands) return
-  for (const { id } of items) {
-    for (const row of commands.get(id) ?? []) {
-      const key =
-        row.name === '_execute_action' || row.name === '_execute_browser_action'
-          ? id
-          : id + ':' + row.name
-      row.shortcut = shortcutText(keys.get(key) ?? '', process.platform === 'darwin')
-    }
-  }
-}
 
 export function invokeCommand(ctx: WindowContext, profileId: string, ext: ExtensionInfo, name: string) {
   if (ctx.options.mode === 'incognito' || ctx.window.isDestroyed()) return

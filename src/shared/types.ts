@@ -211,7 +211,10 @@ export interface SitePreferences {
   muted?: boolean
 }
 
+export type ArcMediaTime = { startMs: number; endMs?: number }
+
 export interface ArcDocumentLink {
+  mediaTime?: ArcMediaTime
   type: 'easel' | 'note' | 'file'
   pdfPage?: number
   source?: string
@@ -256,6 +259,8 @@ export interface Profile {
   dismissedBlockers?: string
   pinNewExtensions?: boolean
   extensionShortcuts?: Record<string, string>
+  // Inert reminders. Only explicit, local confirmation can enable a global command.
+  importedGlobalShortcuts?: Record<string, string>
   suggest?: boolean
   dataTimePeriod?: import('./browsingData').TimePeriod
   askDownload?: boolean

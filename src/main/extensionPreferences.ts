@@ -36,9 +36,10 @@ export function changeExtensionPin(ctx: WindowContext, profileId: string, id: st
     } else {
       const pins = profile.pinnedExtensions
       if (pins?.includes(id)) pins.splice(pins.indexOf(id), 1)
-      if (profile.extensionShortcuts) {
-        for (const name of Object.keys(profile.extensionShortcuts)) {
-          if (name === id || name.startsWith(id + ':')) delete profile.extensionShortcuts[name]
+      for (const saved of [profile.extensionShortcuts, profile.importedGlobalShortcuts]) {
+        if (!saved) continue
+        for (const name of Object.keys(saved)) {
+          if (name === id || name.startsWith(id + ':')) delete saved[name]
         }
       }
     }

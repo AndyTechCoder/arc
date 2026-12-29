@@ -140,6 +140,106 @@ function fixture(t: TestContext, extra = 0) {
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
 
+test('Switch restores a removed Mac shortcut only when Chromium recorded an assignment and no current binding', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = (file: string) => join(root, 'User Data', 'Profile 2', file)
+  const prefs = JSON.parse(readFileSync(path('Preferences'), 'utf8'))
+  const secure = JSON.parse(readFileSync(path('Secure Preferences'), 'utf8'))
+  const assigned = { suggested_key: 'Alt+Shift+J', was_assigned: true }
+  const commands = (secure.extensions.settings[arcAddon].commands = {
+    _execute_action: assigned,
+    clip: assigned,
+    global: assigned,
+    quit: assigned,
+    notes: assigned,
+    other: assigned,
+    _private: assigned,
+    'invalid name ': assigned,
+    ['x'.repeat(161)]: assigned,
+    number: { ...assigned, was_assigned: 1 },
+    automatic: { ...assigned, was_assigned: false },
+    none: { ...assigned, suggested_key: '' },
+    bogus: { ...assigned, suggested_key: 'unknown' },
+  })
+  prefs.extensions.settings = {
+    [arcAddon]: { commands: { prefsOnly: assigned, automatic: assigned } },
+    ['f'.repeat(32)]: { commands },
+  }
+  writeFileSync(path('Preferences'), JSON.stringify(prefs))
+  writeFileSync(path('Secure Preferences'), JSON.stringify(secure))
+  const before = hash()
+  const data = read()
+  assert.deepEqual(data.profiles[1].profile.extensionKeys, {
+    [arcAddon]: 'Mod+Shift+9',
+    [arcAddon + ':clip']: 'Alt+Shift+K',
+    [arcAddon + ':notes']: '',
+    [arcAddon + ':other']: '',
+    [arcAddon + ':prefsOnly']: '',
+  })
+  assert.deepEqual(data.profiles[0].profile.extensionKeys, {})
+  assert.equal(data.profiles[1].summary.counts.extensionKeys, 5)
+  assert.deepEqual(hash(), before)
+  delete prefs.extensions.commands['mac:Command+Shift+9']
+  writeFileSync(path('Preferences'), JSON.stringify(prefs))
+  const after = read()
+  const choices = { ticket: after.preview.ticket, profiles: [after.profiles[1].id], reopen: false }
+  const switched = prepareSwitch(after, { ...choices, categories: ['extensions', 'extensionKeys'] })
+  const studio = switched.data.profiles.find((p) => p.name === 'Studio')!
+  assert.equal(studio.extensionShortcuts?.[arcAddon], '')
+  const omitted = prepareSwitch(after, { ...choices, categories: ['extensions'] })
+  assert.equal(omitted.data.profiles.find((p) => p.name === 'Studio')!.extensionShortcuts, undefined)
+})
+
+test('Global command reminders are separate from assigned or global shortcuts and skip ambiguous keys', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'User Data', 'Profile 2', 'Preferences')
+  const prefs = JSON.parse(readFileSync(path, 'utf8'))
+  const more = {
+    'mac:Command+Shift+7': 'quick',
+    'mac:Alt+K': 'duplicate',
+    'mac:Alt+L': 'duplicate',
+    'mac:Command+H': 'reserved',
+    'mac:Command+Shift+5': '_execute_action',
+    'mac:Command+Shift+4': 'clip',
+    'mac:Alt+Shift+J': 'ignored',
+    'ios:Command+Shift+3': 'other',
+  }
+  for (const [key, name] of Object.entries(more)) {
+    prefs.extensions.commands[key] = {
+      command_name: name,
+      extension: arcAddon,
+      global: name === 'ignored' ? 'true' : true,
+    }
+  }
+  writeFileSync(path, JSON.stringify(prefs))
+  const plan = read()
+  const p = plan.profiles[1]
+  assert.deepEqual(p.profile.globalKeyHints, {
+    [arcAddon + ':global']: 'Mod+Shift+6',
+    [arcAddon + ':quick']: 'Mod+Shift+7',
+  })
+  assert(!plan.preview.defaults.includes('globalKeyHints'))
+  assert.equal(p.summary.counts.globalKeyHints, 2)
+  const run = (categories: SwitchChoice['categories']) => {
+    const bundle = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [p.id],
+      categories,
+      reopen: false,
+    })
+    const profile = bundle.data.profiles.find((v) => v.name === 'Studio')!
+    return { profile, report: bundle.report }
+  }
+  const active = run(['extensions', 'globalKeyHints'])
+  assert.deepEqual(active.profile.importedGlobalShortcuts, p.profile.globalKeyHints)
+  assert.equal(active.profile.extensionShortcuts, undefined)
+  assert.equal(active.report.counts.globalKeyHints, 2)
+  for (const skipped of [run(['globalKeyHints']), run(['extensions', 'extensionKeys'])]) {
+    assert.equal(skipped.report.counts.globalKeyHints, undefined)
+    assert.equal(skipped.profile.importedGlobalShortcuts, undefined)
+  }
+})
+
 test('Switch labels a localized extension from the active version in its own Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const folder = join(root, 'User Data', 'Profile 2')

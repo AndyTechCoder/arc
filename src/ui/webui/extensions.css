@@ -536,6 +536,33 @@
   opacity: 0.6;
   cursor: default;
 }
+.ex-global-hint {
+  grid-column: 1/-1;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--ws-toggle-bg);
+  color: var(--ws-second);
+  font-size: 12px;
+  line-height: 17px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ex-global-hint > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ex-global-hint strong {
+  display: block;
+  font-weight: 500;
+  color: var(--ws-fg);
+}
+.ex-global-hint button {
+  flex-shrink: 0;
+}
 .ex-combo > p {
   grid-column: 1/-1;
 }

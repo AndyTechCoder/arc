@@ -1,4 +1,4 @@
-import type { Appearance, ID, Theme } from './types'
+import type { Appearance, ID, Theme, ArcMediaTime } from './types'
 
 export interface DownloadReview {
   stage: 'review'
@@ -121,7 +121,12 @@ export const switchCategories = [
   [
     'extensionKeys',
     'Extension shortcuts',
-    'Keep local Mac shortcuts for the extensions you reinstall. Browser shortcuts take priority.',
+    'Keep local Mac shortcuts and cleared keys for reinstalled extensions. Browser shortcuts take priority.',
+  ],
+  [
+    'globalKeyHints',
+    'Global shortcut reminders',
+    'Show keys you used in other apps under Manage Extensions → Keyboard shortcuts. You choose which keys to enable.',
   ],
 ] as const
 export type SwitchCategory = (typeof switchCategories)[number][0]
@@ -334,7 +339,7 @@ export type NoteRequest =
 export interface DocumentFilePreview {
   ticket: ID
   profileId: ID
-  files: { id: ID; name: string; where: string; pdfPage?: number }[]
+  files: { id: ID; name: string; where: string; pdfPage?: number; mediaTime?: ArcMediaTime }[]
   ambiguous: number
   skipped: number
 }

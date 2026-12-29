@@ -1,3 +1,4 @@
+import { dict } from '../../shared/arcFormat'
 import { reviewAccess } from '../../shared/extensionCompatibility'
 import { uid } from '../../shared/workspace'
 import { askSheet } from '../sheets'
@@ -69,11 +70,29 @@ export async function reviewExtension(
     if (!profile) return cancelled
     const reviewedName = profile.name
     const shortcuts = profile.extensionShortcuts
-    const bindings = Object.entries(shortcuts ?? {})
+    // The verified package can add and drop commands between versions.
+    // Review only shortcuts that still have a destination.
+    const manifest = dict(next.manifest)
+    const commands = dict(manifest.commands)
+    const bindings: string[] = []
+    let clearedShortcuts = 0
+    for (const [key, value] of Object.entries(shortcuts ?? {})) {
+      const matches =
+        key === id
+          ? manifest.action || manifest.browser_action
+          : key.startsWith(id + ':') && Object.hasOwn(commands, key.slice(id.length + 1))
+      if (!matches) continue
+      if (value === '') clearedShortcuts++
+      else if (validExtensionStroke(value, true)) bindings.push(shortcutText(value, true))
+    }
+    const globalKeyHints = Object.entries(profile.importedGlobalShortcuts ?? {})
       .filter(
-        ([key, value]) => (key === id || key.startsWith(id + ':')) && validExtensionStroke(value, true),
+        ([key, stroke]) =>
+          key.startsWith(id + ':') &&
+          Object.hasOwn(commands, key.slice(id.length + 1)) &&
+          validExtensionStroke(stroke, true),
       )
-      .map(([, value]) => shortcutText(value, true))
+      .map(([, stroke]) => shortcutText(stroke, true))
     // Electron cannot install a store package with Chromium’s user-selected
     // site restrictions. Stage it without running any code, even if it
     // was enabled in Arc. Manage Extensions reviews the difference again.
@@ -97,6 +116,8 @@ export async function reviewExtension(
       nativeMessaging: accessInfo.nativeMessaging,
       search: !!searchOverride(next.manifest),
       bindings,
+      clearedShortcuts,
+      globalKeyHints,
       access,
     })
     if (

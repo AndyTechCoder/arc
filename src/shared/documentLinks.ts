@@ -1,6 +1,6 @@
 import type { ArcDocumentLink, Easel, ID, Profile, Workspace, Tab } from './types'
 import { tabsIn, tabById } from './workspace'
-import { localFile, validPDFPage } from './localFile'
+import { localFile, validPDFPage, validMediaTime, mediaKind } from './localFile'
 import { dict, unwrap, string } from './arcFormat'
 
 // IDs are used solely for association. Each actual browser URL and
@@ -69,13 +69,13 @@ export function reconnectDocument(data: Workspace, profileId: ID, from: ID, to: 
 }
 
 export function selectedFileURL(link: ArcDocumentLink, file: { url: string; title: string }) {
-  if (
-    link.type === 'file' &&
-    validPDFPage(link.pdfPage) &&
-    /\.pdf$/i.test(file.title) &&
-    link.title.normalize('NFC') === file.title.normalize('NFC')
-  )
-    return file.url + '#page=' + link.pdfPage
+  if (link.type !== 'file' || link.title.normalize('NFC') !== file.title.normalize('NFC'))
+    return file.url
+  if (validPDFPage(link.pdfPage) && /\.pdf$/i.test(file.title)) return file.url + '#page=' + link.pdfPage
+  if (validMediaTime(link.mediaTime) && mediaKind(file.title)) {
+    const { startMs, endMs } = link.mediaTime
+    return file.url + '#t=' + startMs / 1000 + (endMs === undefined ? '' : ',' + endMs / 1000)
+  }
   return file.url
 }
 

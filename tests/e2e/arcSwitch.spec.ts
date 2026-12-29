@@ -1,5 +1,7 @@
 import { join } from 'node:path'
 import { localDay, membership } from '../../src/shared/membership'
+import { wave } from './sound'
+import { movieFixture } from './movieFixture'
 import { postcardPDF } from './pdfFixture'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
@@ -389,6 +391,10 @@ test('only an explicitly approved publisher-matched store package is installed, 
     if (file === 'Secure Preferences') {
       const row = source.extensions.settings[id]
       row.path = id + '/1.0_1'
+      row.commands = {
+        annotate: { suggested_key: 'Alt+Shift+7', was_assigned: true },
+        older: { suggested_key: 'Alt+Shift+8', was_assigned: true },
+      }
       Object.assign(row.manifest, {
         name: '__MSG_SavedName__',
         current_locale: 'en_US',
@@ -433,6 +439,13 @@ test('only an explicitly approved publisher-matched store package is installed, 
           name: '__MSG_label__',
           version: '2.0.1',
           action: {},
+          commands: {
+            _execute_action: { suggested_key: { default: 'Ctrl+Shift+8' } },
+            global: { description: 'Quick note' },
+            clip: { description: 'Clip the page', suggested_key: { default: 'Alt+Shift+J' } },
+            annotate: { description: 'Annotate', suggested_key: { default: 'Alt+Shift+7' } },
+            newCommand: { description: 'Write note', suggested_key: { default: 'Alt+Shift+9' } },
+          },
           options_page: 'options.html#restore',
           permissions: ['storage', 'notifications'],
           host_permissions: Array.from(
@@ -477,6 +490,9 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await button(d, 'Continue').click()
   const keys = modal(d).getByRole('checkbox', { name: /Extension shortcuts/ })
   await expect(keys).not.toBeChecked()
+  const globalHints = modal(d).getByRole('checkbox', { name: /Global shortcut reminders/ })
+  await expect(globalHints).not.toBeChecked()
+  await globalHints.click()
   await keys.click()
   await button(d, 'Start Switch').click()
   const report = modal(d)
@@ -490,7 +506,13 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(report).not.toContainText('Previous Copy')
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
-  expect(studio.extensionShortcuts).toEqual({ [id]: 'Mod+Shift+9', [id + ':clip']: 'Alt+Shift+K' })
+  expect(studio.importedGlobalShortcuts).toEqual({ [id + ':global']: 'Mod+Shift+6' })
+  expect(studio.extensionShortcuts).toEqual({
+    [id]: 'Mod+Shift+9',
+    [id + ':clip']: 'Alt+Shift+K',
+    [id + ':annotate']: '',
+    [id + ':older']: '',
+  })
   const list = () =>
     d.page.evaluate(
       (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
@@ -516,6 +538,8 @@ test('only an explicitly approved publisher-matched store package is installed, 
     'storage · Save extension data in this Profile',
     'https://example.test/*',
     'Saved Mac shortcuts',
+    '1 shortcut will stay unassigned',
+    'Global in Arc · ⇧⌘6',
     id,
   ])
     await expect(prompt).toContainText(name)
@@ -573,6 +597,18 @@ test('only an explicitly approved publisher-matched store package is installed, 
     )
     .toBe('denied')
   await expect(settings()[0].getByRole('heading', { name: 'Import backup' })).toBeVisible()
+  const mac = process.platform === 'darwin'
+  const bindings = () =>
+    settings()[0].evaluate(async () =>
+      Object.fromEntries((await chrome.commands.getAll()).map((cmd) => [cmd.name, cmd.shortcut])),
+    )
+  await expect.poll(bindings).toMatchObject({
+    _execute_action: mac ? '⇧⌘9' : 'Ctrl+Shift+9',
+    clip: mac ? '⌥⇧K' : 'Alt+Shift+K',
+    global: '',
+    annotate: '',
+    newCommand: mac ? '⌥⇧9' : 'Alt+Shift+9',
+  })
   expect(
     await d.app.evaluate(
       ({ BrowserWindow, session }, { id, profile }) => {
@@ -602,6 +638,33 @@ test('only an explicitly approved publisher-matched store package is installed, 
       (await d.snapshot()).profiles.find((p) => p.name === 'Home')!.id,
     ),
   ).toHaveLength(0)
+  // Open the command in the same Profile that owns the package. A
+  // reminder alone never sets a key or enables the Global scope.
+  const owner = (await d.snapshot()).spaces.find((s) => s.profileId === studio.id)!
+  const dot = d.page.locator('.sidebar .space-dot[data-space="' + owner.id + '"]')
+  await dot.click()
+  await expect(dot).toHaveAttribute('aria-pressed', 'true')
+  await d.open('arc://extensions/shortcuts')
+  const web = d.page.locator('.web-extensions')
+  const field = web.getByLabel('Shortcut for Verified Notebook Quick note', { exact: true })
+  const scope = web.getByLabel('Scope of Quick note for Verified Notebook')
+  await expect(field).toHaveValue('Not set')
+  await expect(scope).toBeDisabled()
+  await expect(scope).toHaveValue('in')
+  const use = web.getByRole('button', { name: 'Use saved shortcut for Verified Notebook Quick note' })
+  await use.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('switch-global-shortcut.png'))
+  await use.click()
+  await expect(scope).toBeEnabled()
+  await expect(scope).toHaveValue('in')
+  await expect(field).toHaveValue(mac ? '⇧⌘6' : 'Ctrl + Shift + 6')
+  await expect(web.getByText('Choose Global and confirm', { exact: false })).toBeVisible()
+  await web.getByLabel('Dismiss shortcut reminder for Verified Notebook Quick note').click()
+  await expect(web.locator('.ex-global-hint')).toHaveCount(0)
+  const updated = (await d.snapshot()).profiles.find((p) => p.id === studio.id)!
+  expect(updated.importedGlobalShortcuts?.[id + ':global']).toBeUndefined()
+  expect(updated.extensionShortcuts?.[id + ':global']).toBe('Mod+Shift+6')
+  await expect(scope).toHaveValue('in')
 })
 
 test('the names and icons of switched panes remain searchable after a restart and separation', async ({
@@ -1973,6 +2036,62 @@ test('reconnecting one PDF from the receipt keeps the page on both the pin and i
       webContents.getAllWebContents().some((w) => w.getURL().startsWith('arc-file://')),
     ),
   ).toBe(false)
+})
+
+test('choosing a matching sound file in its tab reopens it at the saved time', async ({
+  desktop: d,
+}) => {
+  const name = 'Interview.wav'
+  await localDocumentReview(d, [{ name, fragment: '#t=npt:12.75' }])
+  await button(d, 'Done').click()
+  await d.page.getByText(name, { exact: true }).first().click()
+  const panel = d.page.locator('.reconnect-document')
+  await expect(panel).toContainText('0:12.75')
+  const file = join(d.profile, name)
+  await writeFile(file, wave(30).fill(0, 44))
+  await folderPicker(d, file)
+  await panel.getByRole('button', { name: 'Choose File…' }).click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#t=12.75')
+  // Chromium's standalone media document can use a video element even for WAV audio.
+  expect(await d.guest('document.contentType')).toBe('audio/wav')
+  await expect
+    .poll(() => d.guest('document.querySelector("audio,video")?.currentTime').catch(() => 0))
+    .toBeGreaterThanOrEqual(12.74)
+  const position = await d.guest(
+    `(()=>{const a=document.querySelector('audio,video');a.pause();return a.played.length?a.played.start(0):a.currentTime})()`,
+  )
+  expect(position).toBeCloseTo(12.75, 1)
+})
+
+test('a restored local movie uses the reviewed start and end times inside Chromium', async ({
+  desktop: d,
+}, info) => {
+  const name = 'Trail.webm'
+  const { review, dialog } = await localDocumentReview(d, [
+    { name, fragment: '#t=00:00:03.5,00:00:04.5' },
+  ])
+  const file = join(d.profile, name)
+  await writeFile(file, await movieFixture('long'))
+  await review([file])
+  await expect(dialog.getByRole('checkbox', { name: /Trail.webm/ })).toContainText('0:03.5–0:04.5')
+  await button(d, 'Select All').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('1 local file reconnected.')
+  await button(d, 'Done').click()
+  await d.page.getByText(name, { exact: true }).first().click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#t=3.5,4.5')
+  await expect
+    .poll(() => d.guest('document.querySelector("video")?.currentTime').catch(() => 0))
+    .toBeGreaterThanOrEqual(3.49)
+  await d.guest(
+    `(async()=>{const v=document.querySelector('video'); v.muted=true; if(v.paused&&v.currentTime<4.4)await v.play()})()`,
+  )
+  await expect.poll(() => d.guest('document.querySelector("video").paused')).toBe(true)
+  const time = await d.guest('document.querySelector("video").currentTime')
+  expect(time).toBeGreaterThanOrEqual(4.44)
+  expect(time).toBeLessThan(5.2)
+  expect(await d.guest('document.querySelector("video").played.start(0)')).toBeCloseTo(3.5, 1)
+  await d.snap(info.outputPath('switch-movie-time.png'))
 })
 
 test('a reconnected local PDF opens on the imported page after a restart', async ({

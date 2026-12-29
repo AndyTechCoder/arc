@@ -235,8 +235,8 @@
   .settings-glyph [data-system-symbol='settingsProfiles'] {
     transform: translate3d(0.3px, -0.09px, 0) scale(0.972, 0.965);
   }
-  .settings-glyph [data-system-symbol='settingsLinks'] {
-    transform: translate3d(-0.23px, 0.08px, 0) scale(0.967, 0.962);
+  #pref-Links .settings-glyph > svg {
+    transform: translateX(0.1px);
   }
   .settings-glyph [data-system-symbol='settingsShortcuts'] {
     transform: translate3d(-0.28px, -0.055px, 0) scale(0.98, 0.958);
