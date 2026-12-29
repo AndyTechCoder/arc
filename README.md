@@ -2,7 +2,7 @@
 
 An independent desktop browser modeled on Arc for macOS. It uses Electron and Chromium for real pages, a custom interface written in TypeScript and React, and a local workspace. It runs without an Arc account.
 
-![The Command Bar in a new workspace](docs/screenshots/command-bar.png)
+![The Fieldwork Space after importing its theme, Favorites, folder and tabs](docs/screenshots/switched-space.png)
 
 ## Install on your Mac
 
@@ -204,15 +204,19 @@ In **Settings → Shortcuts**, search for a command by name or keys, such as `co
 
 On Linux most Command shortcuts use Control. Alt plus a number switches Spaces. Ctrl+Shift+1 through 4 choose split panes, and Ctrl+Alt+Shift+2 starts Capture. In **Settings → Shortcuts**, **Use Both** gives the site first use of a shortcut. This is the default for Show/Hide Sidebar and Add Split View. If the site handles the shortcut, press it again while the prompt is visible to use the browser action, or click **Edit the shortcut** to change its priority. **Prefer Websites** skips that prompt and is the default for Preferences. **Prefer Arc** runs the browser action first. Under **Advanced**, turn on **Allow window dragging from the top of webpages** to move the browser from the page itself. Text fields, links with hand cursors and the scrollbar remain available. On a Mac with a supported trackpad, the **Haptic feedback when reordering tabs** switch controls the ticks at drop positions and sidebar snap points.
 
-| Edit a Space                                          | Change a website with a Boost                                            |
-| ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| ![The Space theme picker](docs/screenshots/theme.png) | ![The Boost editor over a local sample page](docs/screenshots/boost.png) |
+| Find an open tab                                                                     | Search inside a folder                                                                            |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| ![The Command Bar with suggestions from Fieldwork](docs/screenshots/command-bar.png) | ![Folder preview with a search field and three pinned pages](docs/screenshots/folder-preview.png) |
 
-| Peek at a link                                              | Switch between tabs                                                        |
-| ----------------------------------------------------------- | -------------------------------------------------------------------------- |
-| ![Peek over a local sample page](docs/screenshots/peek.png) | ![Five recent tabs in the Tab Switcher](docs/screenshots/tab-switcher.png) |
+| Peek at a link                                                                    | Switch between tabs                                                        |
+| --------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| ![A garden photo essay in Peek over the original page](docs/screenshots/peek.png) | ![Five recent tabs in the Tab Switcher](docs/screenshots/tab-switcher.png) |
 
-The [first launch](docs/screenshots/first-launch.png) shows [0.74 on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/52536507989) after installation and disk ejection. The [folder preview](docs/screenshots/folder-preview.png) and five views above come from [the browser tests on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/50681357233) with a local sample site and a new workspace.
+| Edit a Space                                                                              | Change a website with a Boost                                            |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![The Space theme picker showing both colors from the import](docs/screenshots/theme.png) | ![The Boost editor changing the page colors](docs/screenshots/boost.png) |
+
+The [Mac browser tests](https://github.com/AndyTechCoder/arc/actions/runs/52561405462) captured these views after switching from a [sample Arc workspace](tests/e2e/journey.spec.ts). The journal pages run offline with [photos from Pexels](scripts/notices.mjs#L58). See also the [first launch](docs/screenshots/first-launch.png) of [0.74 on an Intel Mac](https://github.com/AndyTechCoder/arc/actions/runs/52536507989) after installation and disk ejection.
 
 On a managed Mac, an administrator can turn off Max with the [Arc Max policy](docs/privacy.md#managed-macs). In that case the switches stay off and your saved choices are preserved.
 
