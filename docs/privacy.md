@@ -420,6 +420,13 @@ Clicking a downloaded PNG, JPEG, GIF, WebP, AVIF or HEIF image opens a local pre
 
 The viewer can open an image in Preview or a video in QuickTime Player on your Mac. Open from the file menu continues to use the default app. Only the image types listed above have in-place previews from Downloads. Some very large files and formats that need a native decoder may have no preview on other systems.
 
+**Insecure download blocked** means the page, file or a redirect used HTTP. To review a file, click its warning in the Library or in the tray over the Library button. The browser shows the host, filename and Profile. **Discard** is the default. **Download insecure file** accepts that single transfer. If you ask where to save files, the Save sheet comes next. A reviewed download keeps an insecure file label. Tidy Downloads and Open when done stay off for it.
+
+The original request can reach the site and some or all of the file can arrive in a private temporary directory before the warning. No file is published to your selected folder until you approve it. Discarding the transfer removes the pending file. An abrupt crash can leave temporary files behind. This warning checks the connection and cannot tell whether a file is safe to open.
+
+Loopback destinations such as `localhost` are exempt. A short list of ordinary text, image, audio and video extensions can download over HTTP. That exception does not apply when an HTTPS page starts an insecure transfer or when **Always use secure connections** is set to **Warns you for insecure public & private sites**.
+
+
 **Automatic downloads** governs additional files from a site after the first download. A request may have already reached the server when this question appears. Chromium pauses those transfers and can buffer files in private system temporary directories. Approved transfers keep the original response. Declining, moving the page to another window or leaving while the prompt is open cancels the pending requests and discards their temporary files. Like other system temporary files, they can remain after an abrupt crash. The browser’s own Save As command has its own file picker.
 
 When the browser saves a file automatically, it writes to a private, hidden folder in the destination directory. It checks the byte count and publishes the file under an unused name. A file that appears while the download is running keeps its name. For example, a second copy of **Guide.zip** can arrive as **Guide (1).zip**. If the destination changes after you explicitly approve a replacement in a Save dialog, choose it again. A force quit or a disconnected disk can leave an incomplete file inside a hidden `.arc-download-` folder.

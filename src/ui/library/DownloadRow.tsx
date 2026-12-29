@@ -1,4 +1,4 @@
-import { Ellipsis, File } from 'lucide-react'
+import { Ellipsis, File, TriangleAlert } from 'lucide-react'
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   imageDownload,
@@ -59,6 +59,7 @@ function detail(d: Download, file?: DownloadFile) {
   if (d.state !== 'completed') return libraryProgress(d)
   if (file?.unavailable === 'missing') return 'File deleted or moved'
   if (file?.unavailable === 'changed') return 'File changed'
+  if (d.insecure) return 'Downloaded insecure file · ' + displayURL(d.source)
   if (imageDownload(d)) return 'Image'
   return (
     (d.imported || d.arcDownload?.linked ? 'From Arc · ' : '') +
@@ -80,6 +81,7 @@ export const DownloadRow = memo(function DownloadRow({
   const { holder, file, refresh } = useFile(d)
   const search = useRef<HTMLInputElement | undefined>(undefined)
   const active = runningDownload(d)
+  const blocked = d.state === 'blocked'
   const available = d.state === 'completed' && !!d.path && !d.imported && !file?.unavailable
   const canSchedule = active && openableDownload(d)
   const filenameTip = available && !d.arcDownload
@@ -87,7 +89,7 @@ export const DownloadRow = memo(function DownloadRow({
     refresh()
     notifyError(error)
   }
-  function run(op: 'open' | 'drag' | 'toggleOpen') {
+  function run(op: 'open' | 'drag' | 'toggleOpen' | 'review') {
     void request('download', { id: d.id, op }).catch(failed)
   }
   function menu() {
@@ -112,9 +114,21 @@ export const DownloadRow = memo(function DownloadRow({
             : undefined
         }
         aria-haspopup={
-          available && imageDownload(d) ? 'dialog' : !available && !canSchedule ? 'menu' : undefined
+          blocked || (available && imageDownload(d))
+            ? 'dialog'
+            : !available && !canSchedule
+              ? 'menu'
+              : undefined
         }
-        title={canSchedule ? 'Open when done' : filenameTip ? undefined : d.path || d.source}
+        title={
+          blocked
+            ? 'Review insecure download…'
+            : canSchedule
+              ? 'Open when done'
+              : filenameTip
+                ? undefined
+                : d.path || d.source
+        }
         data-tip={filenameTip ? d.name : undefined}
         data-tip-cursor={filenameTip ? '' : undefined}
         aria-pressed={canSchedule ? !!d.openWhenDone : undefined}
@@ -133,7 +147,8 @@ export const DownloadRow = memo(function DownloadRow({
           if (available) run('drag')
         }}
         onClick={(event) => {
-          if (canSchedule) run('toggleOpen')
+          if (blocked) run('review')
+          else if (canSchedule) run('toggleOpen')
           else if (available && imageDownload(d))
             preview(d.id, event.detail ? search.current : undefined)
           else if (available) run('open')
@@ -141,7 +156,9 @@ export const DownloadRow = memo(function DownloadRow({
         }}
       >
         <i className="archive-image">
-          {file?.image ? (
+          {blocked ? (
+            <TriangleAlert size={20} color="#613200" fill="#ffbd36" strokeWidth={2} aria-hidden />
+          ) : file?.image ? (
             <img width="24" height="24" draggable={false} alt="" src={file.image} />
           ) : (
             <File size={19} />
@@ -163,7 +180,7 @@ export const DownloadRow = memo(function DownloadRow({
           </IconButton>
         )}
       </div>
-      {active && d.size > 0 && (
+      {active && !blocked && d.size > 0 && (
         <i className="download-track" style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }} />
       )}
     </div>

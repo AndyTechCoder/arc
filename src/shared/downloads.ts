@@ -144,14 +144,15 @@ export function trayClock(started: number, now = Date.now(), locale?: string) {
 }
 
 export function runningDownload(d: Pick<Download, 'state'>) {
-  return d.state === 'progressing' || d.state === 'paused'
+  return d.state === 'progressing' || d.state === 'paused' || d.state === 'blocked'
 }
 
 // An explicit click on a single transfer may open ordinary documents
 // and media. Never schedule an application, script, archive or disk image.
-export function openableDownload(d: Pick<Download, 'path' | 'imported'>) {
+export function openableDownload(d: Pick<Download, 'path' | 'imported' | 'insecure'>) {
   return (
     !d.imported &&
+    !d.insecure &&
     /\.(?:txt|pdf|jpe?g|png|gif|webp|heic|avif|mov|mp4|m4v|mp3|wav|m4a|flac)$/i.test(d.path)
   )
 }
@@ -179,7 +180,8 @@ export function transferSize(received: number, total: number) {
 }
 
 export function transferStatus(d: Download, now = Date.now()) {
-  if (d.state === 'completed') return trayClock(d.started, now)
+  if (d.state === 'blocked') return 'Insecure download blocked'
+  if (d.state === 'completed') return d.insecure ? 'Downloaded insecure file' : trayClock(d.started, now)
   if (!runningDownload(d)) {
     const host = hostOf(d.source)
     return (

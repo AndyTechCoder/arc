@@ -504,6 +504,20 @@
 .recent-details {
   flex: 1;
 }
+.recent-details:has(.connection-warning) {
+  container: transfer-status / inline-size;
+}
+.file-label .connection-warning {
+  white-space: nowrap;
+}
+@container transfer-status (width < 115px) {
+  .connection-warning span {
+    display: none;
+  }
+  .connection-warning::first-letter {
+    text-transform: uppercase;
+  }
+}
 .file-label strong,
 .file-label small {
   display: block;

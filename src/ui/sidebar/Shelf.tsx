@@ -1,4 +1,4 @@
-import { Folder, Pause, Play, X } from 'lucide-react'
+import { Folder, Pause, Play, ShieldAlert, X } from 'lucide-react'
 import type { Download } from '../../shared/types'
 import { request, useUI } from '../store'
 import { IconButton } from '../common/Controls'
@@ -10,6 +10,20 @@ export function sizeText(n: number) {
 }
 
 export function DownloadControls({ download: d }: { download: Download }) {
+  if (d.state === 'blocked')
+    return (
+      <div className="download-controls">
+        <IconButton
+          label="Review insecure download…"
+          onClick={() => void request('download', { id: d.id, op: 'review' })}
+        >
+          <ShieldAlert size={14} />
+        </IconButton>
+        <IconButton label="Discard" onClick={() => void request('download', { id: d.id, op: 'cancel' })}>
+          <X size={13} />
+        </IconButton>
+      </div>
+    )
   const active = d.state === 'progressing' || d.state === 'paused'
   return (
     <div className="download-controls">

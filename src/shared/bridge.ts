@@ -153,7 +153,7 @@ export type GuestOp =
   | 'captureVisible'
   | 'selectAll'
 export type DownloadOp =
-  'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag'
+  'open' | 'toggleOpen' | 'show' | 'cancel' | 'pause' | 'resume' | 'remove' | 'drag' | 'review'
 export type WindowOp =
   | 'activateDrop'
   | 'close'

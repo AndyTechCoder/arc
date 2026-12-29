@@ -223,7 +223,7 @@ test('a restarted Library marks orphaned transfers interrupted and never replays
   const folder = mkdtempSync(join(tmpdir(), 'transfer-history-'))
   try {
     const previous = new LibraryDB(folder)
-    for (const state of ['paused', 'progressing', 'completed', 'cancelled'] as const)
+    for (const state of ['paused', 'progressing', 'blocked', 'completed', 'cancelled'] as const)
       previous.saveDownload({
         id: state,
         state,
@@ -241,7 +241,7 @@ test('a restarted Library marks orphaned transfers interrupted and never replays
     previous.close()
     const restored = new LibraryDB(folder)
     try {
-      for (const id of ['paused', 'progressing']) {
+      for (const id of ['paused', 'progressing', 'blocked']) {
         const entry = restored.download(id)
         assert.equal(entry?.state, 'interrupted')
         assert.equal(entry?.bytes, 7)

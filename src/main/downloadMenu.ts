@@ -31,6 +31,7 @@ export async function downloadMenu(ctx: WindowContext, id: string) {
     case 'remove':
     case 'pause':
     case 'resume':
+    case 'review':
     case 'cancel':
       return controlDownload(ctx, id, choice)
     case 'link':
