@@ -507,6 +507,10 @@
   flex-direction: column;
   gap: 9px;
 }
+.mac .advanced-colors label {
+  text-indent: 0.5px;
+  -webkit-text-stroke-width: 0.075px;
+}
 .advanced-colors input {
   display: block;
   appearance: none;

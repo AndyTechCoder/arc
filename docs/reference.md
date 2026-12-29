@@ -3697,6 +3697,8 @@ In the 382 × 900 reference, the three slider centers are at y = 499, 594 and 68
 
 The 224 × 206 pt popover extends beyond the opaque part of the window. Without a background there, a dark vertical seam ran through the labels on a transparent surface. On Mac the [native material](../src/mac/themePanel.m) follows the popover’s scale and opacity and ignores clicks. The panel removes the mask before shrinking. The fallback uses a solid fill.
 
+At 1× and 2×, [the panel samples on Apple Silicon](https://github.com/AndyTechCoder/arc/actions/runs/52591507040) placed the slider tracks at 55, 117 and 179 pt within 0.02 pt. Offsetting label text by half a point and adding a 0.075 pt stroke on macOS reduced squared edge differences for all three labels at both scales against the resized Arc capture. This comparison uses grayscale samples aligned to the popover. It does not measure differences in the window material or backdrop.
+
 ### 0.77.0 · Tidy across writing systems
 
 The fallback treated a title without spaces as a single word. In a set of 16 Japanese, Chinese and Thai titles on search and reference sites it returned Miscellaneous for all 16. It now uses the local Unicode word breaker for runs in scripts where whitespace alone does not identify words. Consecutive words in a title such as 札幌観光シーズン can suggest 札幌観光 without inserting a space. The same matching works for existing group titles and repeated evidence from at least two of their members. Word boundaries can vary with the installed version of Chromium.
