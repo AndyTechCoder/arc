@@ -14,14 +14,17 @@ function parentReady(win: BaseWindow, signal: AbortSignal) {
   if (signal.aborted || win.isDestroyed()) return false
   if (win.isFocused()) return true
   return new Promise<boolean>((resolve) => {
+    function focused() {
+      if (win.isDestroyed() || win.isFocused()) finish()
+    }
     function finish() {
       clearTimeout(timer)
-      win.off('focus', finish)
+      win.off('focus', focused)
       signal.removeEventListener('abort', finish)
       resolve(!signal.aborted && !win.isDestroyed() && win.isFocused())
     }
     const timer = setTimeout(finish, 1000)
-    win.once('focus', finish)
+    win.on('focus', focused)
     signal.addEventListener('abort', finish, { once: true })
   })
 }
@@ -91,8 +94,12 @@ export function watchHttpAuth(
           if (result && mac) signal.addEventListener('abort', dismiss, { once: true })
           const answer = await result
           signal.removeEventListener('abort', dismiss)
+          // A fast server can challenge the very same navigation again
+          // before the sheet has handed back focus. Wait before replying
+          // to Chromium so the retry can claim its original parent safely.
+          if (!answer || !(await parentReady(win, signal))) return
           if (answer !== 'saved') return answer
-          if (!ctx || !saved || !live() || !(await parentReady(win, signal))) return
+          if (!ctx || !saved || !live()) return
           if (!canChooseSignIn(ctx, profileId)) continue
           const choice = await chooseSignIn(
             ctx,
@@ -101,8 +108,8 @@ export function watchHttpAuth(
             signal,
             live,
           )
+          if (!choice || !(await parentReady(win, signal)) || !live()) return
           if (choice !== 'manual') return choice
-          if (!(await parentReady(win, signal)) || !live()) return
         }
       },
       (answer) => {

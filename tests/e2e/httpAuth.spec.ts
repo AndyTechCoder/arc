@@ -314,6 +314,7 @@ async function importChallengeLogins(d: Desktop, origin: string) {
     window.arc.request('openWindow', { mode: 'settings', section: 'Profiles' }),
   )
   const settings = await opened
+  await focusNativeWindow(d, settings)
   await d.waitForWindowFocus(settings)
   const picked = d.app.waitForEvent('window')
   await settings.getByRole('button', { name: 'Passwords', exact: true }).click()
@@ -490,6 +491,43 @@ test('Enter Manually returns to the same unanswered challenge with empty fields'
     await expect.poll(site.showing).toBe(false)
     expect(site.count.answered).toBe(0)
   } finally {
+    await site.close()
+  }
+})
+
+test('a fast HTTP retry waits for the sheet to return focus to its original window', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const site = await challenge(d)
+  const parent = await d.app.browserWindow(d.page)
+  try {
+    await d.open(site.origin + '/private')
+    await site.expectDialog()
+    await site.fill(false)
+    // Reproduce a delayed focus notification from the window manager.
+    // The test can only withhold focus, never grant it to a background app.
+    await parent.evaluate((win) => {
+      const focused = win.isFocused
+      let held = false
+      win.isFocused = () => {
+        if (!held) {
+          held = true
+          setTimeout(() => {
+            win.isFocused = focused
+            if (!win.isDestroyed() && win.isFocused()) win.emit('focus')
+          }, 250)
+        }
+        return false
+      }
+    })
+    await site.press('Enter')
+    await site.expectDialog(true)
+    await site.press('Escape')
+    await d.ready('No entry')
+    expect(site.count).toEqual({ refused: 2, answered: 1, accepted: 0 })
+  } finally {
+    await parent.dispose()
     await site.close()
   }
 })
