@@ -95,7 +95,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
-  downloads: 'folder ask save location files',
+  downloads: 'folder ask save location files capture screenshots automatically library',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7 show a quick highlight on the focused object clipboard confirmations copy images videos captions swipe trackpad gestures accessibility features chrome web store',
   system:

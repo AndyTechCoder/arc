@@ -100,3 +100,15 @@ test('Arc switch previews the side panel width without baking in a narrow window
   binary.writeDoubleBE(Infinity, 47)
   assert.equal(decodePreferences(binary).settings.extensionPanelWidth, undefined)
 })
+
+test('only MV3 panels can use a separate grant and the manifest must still declare it', () => {
+  const panel = (manifest_version: number, optional_permissions: unknown) =>
+    ({ manifest: { manifest_version, optional_permissions } }) as Electron.Extension
+  const ext = panel(3, ['sidePanel'])
+  assert.equal(allowsPanel(ext), false)
+  assert.equal(allowsPanel(ext, true), true)
+  assert.equal(allowsPanel(panel(2, ['sidePanel']), true), false)
+  assert.equal(allowsPanel(panel(3, 'sidePanel'), true), false)
+  assert.equal(allowsPanel(panel(3, []), true), false)
+  assert.equal(allowsPanel(undefined, true), false)
+})

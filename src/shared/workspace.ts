@@ -111,6 +111,7 @@ export function defaults(): Preferences {
     includeFavorites: true,
     ninthItem: false,
     captureGesture: true,
+    saveCaptureToLibrary: false,
     shortcuts: {},
     askDownload: false,
     restoreTabs: true,

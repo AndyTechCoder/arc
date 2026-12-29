@@ -540,6 +540,7 @@ export async function extensions(
     if (ext && op === 'options') await showOptions(ses, ext.id, ctx)
     else if (ext) await extensionWindow(ctx, ses, ext, args)
   }
+  const optional = optionalPermissions(ses)
   if (args.manager)
     return [
       ...all,
@@ -550,7 +551,6 @@ export async function extensions(
         const declaredFonts = ext.permissions?.includes('fontSettings')
         const declaredRules = ext.permissions?.includes('contentSettings')
         const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
-        const optional = optionalPermissions(ses)
         const declaredReading = ext.permissions?.includes('readingList')
         const readingGrant = declaredReading
           ? extensionReadingList(ses)?.read(ext)
@@ -598,7 +598,12 @@ export async function extensions(
         }
       })
       .sort((a, b) => a.name.localeCompare(b.name))
-  return all
+  // Site Control, pinned icons and the Command Bar all use the live list.
+  // Read grants at dispatch time without changing the cached manifest.
+  return all.map((ext) => {
+    const granted = optional?.read(ext)
+    return granted?.length ? { ...ext, optionalPermissions: granted } : ext
+  })
 }
 
 export async function extensionSize(

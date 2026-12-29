@@ -642,7 +642,7 @@ export interface Requests {
   cardPrint: [{ op: 'get' } | { op: 'set'; image: string | null }, string | null]
   saveFile: [{ name: string; data: string | Uint8Array }, boolean]
   copyPortrait: [Uint8Array, void]
-  capture: [{ image: string; name: string; copy: boolean; store: boolean }, ID]
+  capture: [{ image: string; name: string; copy: boolean; store: boolean; autoProfile?: ID }, ID]
   libraryMedia: [import('./libraryMedia').MediaRequest, import('./libraryMedia').LibraryMedia]
   media: [
     {

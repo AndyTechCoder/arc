@@ -201,7 +201,7 @@
 }
 #pref-Max .settings-glyph {
   position: relative;
-  filter: blur(0.36px);
+  transform: translateY(-0.65px);
 }
 #pref-Profiles .settings-glyph,
 #pref-Shortcuts .settings-glyph {
@@ -217,6 +217,22 @@
   position: relative;
   top: 0.5px;
 }
+@media (resolution < 1.5dppx) {
+  /* At 1x Chromium snaps the drawings to the next whole pixel. Use a
+     paint offset so the label, chip and click target stay put. */
+  :is(#pref-Account, #pref-Icon) .settings-glyph {
+    transform: translateX(-0.45px);
+  }
+  :is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
+    transform: translate(0.2px, -1px);
+  }
+  #pref-Links .settings-glyph > svg {
+    transform: translateY(-1.1px);
+  }
+  #pref-Advanced .settings-glyph > svg {
+    transform: translate(-0.5px, 0.17px);
+  }
+}
 @media (min-resolution: 1.5dppx) {
   /* Place the artwork on whole points before applying optical shifts.
      A half-point offset rounds differently on a native Retina surface and
@@ -231,7 +247,7 @@
   #pref-Links .settings-glyph,
   #pref-Profiles .settings-glyph,
   #pref-Shortcuts .settings-glyph {
-    top: 1px;
+    top: 0;
   }
   #pref-Max .settings-glyph > svg {
     align-self: end;
@@ -242,30 +258,23 @@
     transform: translate3d(-0.35px, 0, 0) scaleX(1.016);
   }
   .settings-glyph [data-system-symbol='settingsProfiles'] {
-    transform: translate3d(0.3px, -0.18px, 0) scale(0.972, 0.965);
+    transform: translate3d(0.3px, -0.09px, 0) scale(0.972, 0.965);
   }
   .settings-glyph [data-system-symbol='settingsLinks'] {
-    transform: translate3d(-0.38px, -0.125px, 0) scale(0.967, 0.962);
+    transform: translate3d(-0.23px, 0.08px, 0) scale(0.967, 0.962);
   }
   .settings-glyph [data-system-symbol='settingsShortcuts'] {
-    transform: translate3d(-0.245px, -0.105px, 0) scale(0.98, 0.958);
+    transform: translate3d(-0.28px, -0.055px, 0) scale(0.98, 0.958);
   }
   .settings-glyph [data-system-symbol='settingsAdvanced'] {
     transform: translate3d(-0.37px, 0.19px, 0) scale(1.012, 0.977);
-  }
-  #pref-Max .settings-glyph {
-    transform: translateY(-0.67px);
-    filter: blur(0.47px);
-  }
-  #pref-Icon .settings-glyph {
-    filter: blur(0.33px);
   }
   /* Vector fallbacks don't have the whitespace of a system mask. */
   :is(#pref-Account, #pref-Icon, #pref-Advanced) .settings-glyph > svg {
     transform: translateX(-0.5px);
   }
-  :is(#pref-Profiles, #pref-Shortcuts, #pref-Links) .settings-glyph > svg {
-    transform: translateY(-1px);
+  :is(#pref-Profiles, #pref-Shortcuts) .settings-glyph > svg {
+    transform: translateX(0.2px);
   }
 }
 .settings-window > [role='tablist'] button > span {

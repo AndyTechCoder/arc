@@ -121,3 +121,13 @@ test('optional font access stays separate from a required permission', () => {
   assert.deepEqual(optionalRights({ optional_permissions }), ['fontSettings'])
   assert.deepEqual(optionalRights({ optional_permissions, permissions: ['fontSettings'] }), [])
 })
+
+test('sidePanel is requestable once in MV3 and never treated as optional if required', () => {
+  const optional_permissions = ['sidePanel', 'sidePanel', 'tts']
+  assert.deepEqual(optionalRights({ manifest_version: 3, optional_permissions }), ['sidePanel', 'tts'])
+  assert.deepEqual(
+    optionalRights({ manifest_version: 3, optional_permissions, permissions: ['sidePanel'] }),
+    ['tts'],
+  )
+  assert.deepEqual(optionalRights({ manifest_version: 2, optional_permissions }), [])
+})

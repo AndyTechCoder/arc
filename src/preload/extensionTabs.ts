@@ -972,7 +972,10 @@ function install(api: {
       },
     })
   }
-  if (manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel')) {
+  if (
+    manifest.manifest_version === 3 &&
+    (manifest.permissions?.includes('sidePanel') || manifest.optional_permissions?.includes('sidePanel'))
+  ) {
     const sidePanel = {
       getLayout: (callback?: (value: unknown) => void) => invoke(api.panelLayout(), callback),
       getPanelBehavior: (callback?: (value: unknown) => void) => invoke(api.panelBehavior(), callback),

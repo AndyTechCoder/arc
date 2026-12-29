@@ -32,6 +32,12 @@ export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
       'Tidy Tab Titles',
       preview.values.tidyTitles ? 'Rename tabs when you pin them.' : undefined,
     ],
+    saveCaptureToLibrary: [
+      'Save Captures to Library',
+      preview.values.saveCaptureToLibrary
+        ? 'Keep the finished image and its web address in its Profile on this Mac. Excludes Incognito and Portrait Mode.'
+        : undefined,
+    ],
     pictureOnAppSwitch: [
       'Picture in Picture over other apps',
       preview.values.pictureOnAppSwitch

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import {
   CircleCheck,
   Circle,
@@ -11,7 +11,17 @@ import {
 } from 'lucide-react'
 import type { Page, MediaItem } from '../../shared/types'
 import type { Box, CaptureLayout } from '../../shared/capture'
-import { current, get, isMac, notifyError, patchWorkspace, request, toast, useUI } from '../store'
+import {
+  current,
+  dismiss,
+  get,
+  isMac,
+  notifyError,
+  patchWorkspace,
+  request,
+  toast,
+  useUI,
+} from '../store'
 import { exportScreenshot, saveCapture, sendToEasel } from './captureActions'
 import { EaselIcon } from '../common/Icons'
 import { SystemSymbol } from '../common/SystemSymbol'
@@ -28,6 +38,8 @@ const symbols = {
 
 export function CaptureMenu({
   page,
+  finish,
+  automatic,
   frame,
   viewport,
   image,
@@ -38,6 +50,8 @@ export function CaptureMenu({
   retake,
 }: {
   page: Page
+  finish: Ref<() => void>
+  automatic?: { keep: boolean; toggle: () => void; profileId: string }
   frame: Box
   viewport: Box
   image: string
@@ -52,6 +66,32 @@ export function CaptureMenu({
   const [busy, wait] = useState(false)
   const [stored, remember] = useState<MediaItem>()
   const saved = !!stored && s.data.media.some((m) => m.id === stored.id)
+  const checked = automatic?.keep ?? saved
+  const finishing = useRef(false)
+  // Only deliberately finishing a selection commits a pending copy. In
+  // particular, unmounting on Retake, resize or Edit can't write a file.
+  useImperativeHandle(finish, () => () => {
+    if (editing || finishing.current || busy) return
+    if (!automatic?.keep) return dismiss()
+    const { profile, page: visible } = current()
+    if (
+      visible?.id !== page.id ||
+      profile.id !== automatic.profileId ||
+      get().data.settings.saveCaptureToLibrary !== true
+    )
+      return dismiss()
+    finishing.current = true
+    wait(true)
+    void saveCapture(image, page, { store: true, layout, autoProfile: automatic.profileId })
+      .then(() => {
+        if (get().panel === s.panel) dismiss()
+      })
+      .catch(() => {
+        finishing.current = false
+        wait(false)
+        toast('Couldn’t save to Library. Copy the image or use Save…')
+      })
+  })
   const [copied, markCopied] = useState(0)
   useEffect(() => {
     if (!copied) return
@@ -75,7 +115,8 @@ export function CaptureMenu({
   const max = Math.min(innerWidth - 283, viewport.x + viewport.width - 283)
   const left = Math.max(10, x <= max ? x : Math.max(min, frame.x - 281.5))
   async function perform(action: string, id?: string) {
-    if (busy) return
+    if (busy || finishing.current) return
+    if (action === 'library' && automatic) return automatic.toggle()
     if (action === 'edit') {
       edit()
       return
@@ -104,7 +145,7 @@ export function CaptureMenu({
         await saveCapture(image, page, { copy: true })
         markCopied((sequence) => sequence + 1)
       }
-      if (action === 'easel') await sendToEasel(image, page, id, layout)
+      if (action === 'easel') await sendToEasel(image, page, id, layout, automatic?.keep)
     } catch (e) {
       notifyError(e)
     } finally {
@@ -137,7 +178,7 @@ export function CaptureMenu({
           [
             'library',
             saved ? 'Saved to Library' : 'Save to Library',
-            saved ? CircleCheck : Circle,
+            checked ? CircleCheck : Circle,
           ] as const,
         ]
       : []),
@@ -232,7 +273,14 @@ export function CaptureMenu({
             role="menuitem"
             key={key}
             disabled={busy}
-            aria-pressed={action === 'library' ? saved : undefined}
+            aria-pressed={action === 'library' ? checked : undefined}
+            title={
+              action === 'library' && automatic
+                ? checked
+                  ? 'Save when finished. Click to skip this Capture.'
+                  : 'Click to save this Capture when finished.'
+                : undefined
+            }
             onMouseDown={(event) => {
               if (event.button === 0) event.preventDefault()
             }}
@@ -244,7 +292,7 @@ export function CaptureMenu({
               {id ? (
                 <Icon size={17} />
               ) : (
-                <SystemSymbol name={action === 'library' && saved ? 'captureSaved' : symbols[action]}>
+                <SystemSymbol name={action === 'library' && checked ? 'captureSaved' : symbols[action]}>
                   <Icon
                     size={action === 'library' ? 16 : 17}
                     strokeWidth={action === 'library' ? 1.8 : 2.05}

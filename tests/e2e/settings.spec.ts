@@ -844,10 +844,11 @@ test('Settings retains point geometry at double backing scale in both desktop ap
         expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1368, 1300])
         if (name === 'Profiles' && !dark) {
           // A centered 24 pt cell can hide a one-pixel error in the actual
-          // symbol. Compare the three custom glyphs to the Mac reference.
+          // symbol. Compare all eight with the Profiles reference, including
+          // the five AppKit masks and their vector fallbacks.
           const glyphs = await d.app.evaluate(({ nativeImage }, png) => {
             const image = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
-            return [275, 611, 963].map((center) => {
+            return [275, 611, 963, 386, 498, 722, 842, 1083].map((center) => {
               const x = center - 26,
                 y = 70
               const crop = image.crop({ x, y, width: 52, height: 52 }).toBitmap()
@@ -872,10 +873,25 @@ test('Settings retains point geometry at double backing scale in both desktop ap
             [0, 274.23, 96.5, 704],
             [1, 610.87, 95.76, 669],
             [2, 963.09, 97.97, 575],
+            [3, 386.11, 96.96, 534],
+            [4, 498.45, 99.93, 341],
+            [5, 721.27, 95.7, 617],
+            [6, 842.37, 96.99, 643],
+            [7, 1083.45, 96.59, 411],
           ]) {
-            expect(Math.abs(glyphs[i].x - x)).toBeLessThan(0.5)
-            expect(Math.abs(glyphs[i].y - y)).toBeLessThan(0.5)
-            expect(Math.abs(glyphs[i].ink / ink - 1)).toBeLessThan(0.07)
+            const symbol = [
+              'Account',
+              'Max',
+              'Icon',
+              'General',
+              'Profiles',
+              'Links',
+              'Shortcuts',
+              'Advanced',
+            ][i]
+            expect(Math.abs(glyphs[i].x - x), symbol + ' horizontal').toBeLessThan(0.5)
+            expect(Math.abs(glyphs[i].y - y), symbol + ' vertical').toBeLessThan(0.5)
+            expect(Math.abs(glyphs[i].ink / ink - 1), symbol + ' ink').toBeLessThan(0.07)
           }
           // No accidental closing stroke across the open top of the icon.
           expect(glyphs[2].hole).toBeLessThan(1)

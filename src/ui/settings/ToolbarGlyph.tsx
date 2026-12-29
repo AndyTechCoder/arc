@@ -3,10 +3,10 @@ import { MaxGlyph } from './MaxArt'
 
 // Each symbol has its own optical width inside the same 24 pt cell.
 const cog = Array.from({ length: 8 }, (_, i) =>
-  [-22.5, -13, -9, 9, 13, 22.5].map((a, j) => {
+  [-22.5, -17, -9, 9, 17, 22.5].map((a, j) => {
     const angle = ((45 * i + a) * Math.PI) / 180
-    const r = j === 2 || j === 3 ? 8.85 : 6.45
-    return [12 + r * Math.cos(angle), 12.35 + r * Math.sin(angle)].map((n) => n.toFixed(3)).join(',')
+    const r = j === 2 || j === 3 ? 8.89 : 6.58
+    return [12.05 + r * Math.cos(angle), 12.48 + r * Math.sin(angle)].map((n) => n.toFixed(3)).join(',')
   }),
 )
   .flat()
@@ -15,7 +15,7 @@ const cog = Array.from({ length: 8 }, (_, i) =>
 const symbols = {
   Account: (
     <>
-      <rect x="2.38" y="4.96" width="19.07" height="14.66" rx="1.88" strokeWidth="1.72" />
+      <rect x="2.38" y="4.96" width="19.07" height="14.66" rx="1.88" strokeWidth="1.78" />
       <path
         d="M4.42 9.91Q4.42 8.73 5.61 8.73H10.37Q11.55 8.73 11.55 9.91V14.71Q11.55 15.9 10.37 15.9H5.61Q4.42 15.9 4.42 14.71ZM6.65 11.43a1.34 1.48 0 1 0 2.68 0 1.34 1.48 0 1 0-2.68 0ZM5.49 15.02h5c0-1.91-5-1.91-5 0Z"
         stroke="none"
@@ -29,9 +29,9 @@ const symbols = {
     </>
   ),
   General: (
-    <g strokeWidth="1.5">
+    <g strokeWidth="1.53">
       <polygon points={cog} />
-      <circle cx="12" cy="12.35" r="2.95" />
+      <circle cx="12.05" cy="12.48" r="2.56" />
     </g>
   ),
   Profiles: (
@@ -41,7 +41,7 @@ const symbols = {
     </>
   ),
   Links: (
-    <g strokeWidth="1.93">
+    <g strokeWidth="1.77">
       <path d="M6 16.45H4.2q-2.35 0-2.35-2.25V6.45q0-2.25 2.4-2.25h11.1q2.45 0 2.45 2.25v2" />
       <rect x="6.36" y="8.48" width="15.84" height="12.05" rx="2.15" />
       <path d="M9.4 11.5h.1m2.46 0h.1m2.46 0h.1" strokeWidth="1.4" />
@@ -49,7 +49,7 @@ const symbols = {
   ),
   Shortcuts: (
     <>
-      <rect x="1.75" y="6.15" width="20.5" height="12.4" rx="1.65" strokeWidth="1.82" />
+      <rect x="1.75" y="6.15" width="20.5" height="12.4" rx="1.65" strokeWidth="1.86" />
       <g fill="currentColor" stroke="none">
         {Array.from({ length: 18 }, (_, i) =>
           i > 12 && i < 17 ? null : (

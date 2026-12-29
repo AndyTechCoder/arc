@@ -60,7 +60,11 @@ function reserve() {
     (manifest.permissions?.includes('history') || manifest.optional_permissions?.includes('history'))
   )
     Object.assign(api, { history: {} })
-  if (!api.sidePanel && manifest.manifest_version === 3 && manifest.permissions?.includes('sidePanel'))
+  if (
+    !api.sidePanel &&
+    manifest.manifest_version === 3 &&
+    (manifest.permissions?.includes('sidePanel') || manifest.optional_permissions?.includes('sidePanel'))
+  )
     Object.assign(api, { sidePanel: {} })
 }
 

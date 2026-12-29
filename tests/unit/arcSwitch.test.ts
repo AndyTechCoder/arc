@@ -3793,6 +3793,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   <key>themeToCSSSharingAllowed</key><true/>
   <key>globalLittleBrowserHotkeyEnabled</key><false/>
   <key>instantLinksEnabled</key><false/>
+  <key>saveCaptureToLibrary</key><true/>
   <key>hoverCardsEnabled</key><true/>
   <key>unknown</key><true/>
   </dict></plist>`,
@@ -3801,6 +3802,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   assert.deepEqual(src.preview.optional, {
     values: {
       chatGPT: true,
+      saveCaptureToLibrary: true,
       pictureOnAppSwitch: true,
       maxAutoOptIn: true,
       shiftPeek: false,
@@ -3823,17 +3825,19 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   const bundle = prepareSwitch(src, {
     ...base,
     categories: [],
-    optional: ['shareTheme', 'chatGPT', 'shiftPeek', 'pictureOnAppSwitch'],
+    optional: ['shareTheme', 'chatGPT', 'shiftPeek', 'pictureOnAppSwitch', 'saveCaptureToLibrary'],
   })
   assert.deepEqual(bundle.settings, {
     shareTheme: true,
     chatGPT: true,
     shiftPeek: false,
     pictureOnAppSwitch: true,
+    saveCaptureToLibrary: true,
   })
   const merged = combine(store.data, bundle)
   assert.equal(merged.settings.shareTheme, true)
   assert.equal(merged.settings.pictureOnAppSwitch, true)
+  assert.equal(merged.settings.saveCaptureToLibrary, true)
   assert.equal(merged.settings.shiftPeek, false)
   assert.equal(merged.settings.chatGPT, true)
   assert.equal(merged.settings.maxAutoOptIn, false)

@@ -1,12 +1,13 @@
 import type { Extension } from 'electron'
 import { panelURL, type PanelOptions } from '../shared/extensionPanel'
 
-export function allowsPanel(ext?: Extension | null) {
+export function allowsPanel(ext?: Extension | null, granted = false) {
   const permissions = ext?.manifest.permissions
+  const optional = ext?.manifest.optional_permissions
   return (
     ext?.manifest.manifest_version === 3 &&
-    Array.isArray(permissions) &&
-    permissions.includes('sidePanel')
+    ((Array.isArray(permissions) && permissions.includes('sidePanel')) ||
+      (granted && Array.isArray(optional) && optional.includes('sidePanel')))
   )
 }
 

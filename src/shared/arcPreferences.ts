@@ -5,6 +5,7 @@ export const arcSwitches = [
   ['shiftPeek', 'shiftClickModalEntryPointEnabled'],
   ['optionLittle', 'optionCommandClickLittleArcEntryPointEnabled'],
   ['globalLittle', 'globalLittleBrowserHotkeyEnabled'],
+  ['saveCaptureToLibrary', 'saveCaptureToLibrary'],
   ['pictureOnAppSwitch', 'autoPIPOnAppSwitchDisabled', true],
   ['tidyTabs', 'tidyTabsEnabled'],
   ['tidyTitles', 'renamePinnedTabsEnabled'],

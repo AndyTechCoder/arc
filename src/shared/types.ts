@@ -370,6 +370,7 @@ export interface Preferences {
   includeFavorites: boolean
   ninthItem: boolean
   captureGesture: boolean
+  saveCaptureToLibrary: boolean
   shortcuts: Record<string, string>
   askDownload: boolean
   restoreTabs: boolean
