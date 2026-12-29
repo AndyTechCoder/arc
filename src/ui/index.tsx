@@ -255,7 +255,7 @@ async function start() {
     const { page, status } = current(state)
     if (
       sheet.kind === 'extensionReview'
-        ? sheet.action !== 'enable' && state.panel?.kind !== 'switchArc'
+        ? (sheet.action === 'install' || sheet.action === 'keepOff') && state.panel?.kind !== 'switchArc'
         : sheet.kind !== 'quit' &&
           sheet.kind !== 'profileMove' &&
           (state.intro ||

@@ -344,7 +344,9 @@ export type SheetRequest =
   | {
       id: string
       kind: 'extensionReview'
-      action: 'install' | 'keepOff' | 'enable'
+      action: 'install' | 'keepOff' | 'enable' | 'update'
+      previousVersion?: string
+      nextName?: string
       name: string
       icon?: string
       profile: string

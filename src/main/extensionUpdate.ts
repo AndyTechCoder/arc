@@ -1,14 +1,16 @@
-import { askApplication } from './browserQuestions'
-import { type Extension, type Session } from 'electron'
+import { askSheet, cancelSheet } from './sheets'
+import { uid } from '../shared/workspace'
+import { packageIcon, packageTitle } from './arcSwitch/extensionNames'
+import { app, type Extension, type Session } from 'electron'
 import { basename, dirname, join } from 'node:path'
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import type { WindowContext } from './windows'
 import { Worker } from 'node:worker_threads'
 import type { unpackUpdate } from './verifyExtension'
 import { storeRootFor } from './extensionPaths'
-import { requestsNativeMessaging, nativeMessagingNotice } from '../shared/extensionCompatibility'
+import { requestsNativeMessaging, reviewAccess } from '../shared/extensionCompatibility'
 import { extensionLoaded } from './extensionLifecycle'
-import { additionalAccess } from './extensionAccess'
+import { additionalAccess, extensionLabel } from './extensionAccess'
 
 const endpoint = 'https://clients2.google.com/service/update2/crx'
 const allowed = new Set(['clients2.google.com', 'clients2.googleusercontent.com', 'dl.google.com'])
@@ -111,6 +113,7 @@ type Result = { state: 'current' | 'updated' | 'review'; version: string }
 export async function updateStorePackage(
   ctx: WindowContext,
   ses: Session,
+  profileId: string,
   ext: Extension,
   interactive: boolean,
   signal: AbortSignal,
@@ -130,22 +133,42 @@ export async function updateStorePackage(
   if (added.length) {
     const review = { state: 'review', version: next.manifest.version } as const
     if (!interactive) return review
-    const detail = (
-      requestsNativeMessaging(next.manifest) ? [nativeMessagingNotice, '', ...added] : added
-    )
-      .map((v) => v.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/gu, ' '))
-      .join('\n')
-    if (detail.length > 3500) throw Error('Review this update on the Chrome Web Store.')
-    const { response } = await askApplication(ctx.window, {
-      type: 'warning',
-      buttons: ['Cancel', 'Update Extension'],
-      cancelId: 0,
-      defaultId: 0,
-      message: 'Allow additional access for “' + ext.name + '”?',
-      detail,
-    })
-    if (!current()) return
-    if (response !== 1) return review
+    const access = reviewAccess(added)
+    if (!access) throw Error('Review this update on the Chrome Web Store.')
+    const profileName = ctx.shared.data.profiles.find((p) => p.id === profileId)?.name
+    if (!profileName || !ctx.window.isFocused()) return review
+    const name = extensionLabel(ext.name) || id
+    const title = packageTitle(next.manifest, next.files, app.getLocale())
+    const requestId = uid()
+    // Stopping the update or disabling the extension in a different
+    // window must also release this window's pending review.
+    const dismiss = () => cancelSheet(ctx, requestId)
+    signal.addEventListener('abort', dismiss, { once: true })
+    try {
+      const result = await askSheet(ctx, {
+        id: requestId,
+        kind: 'extensionReview',
+        action: 'update',
+        extensionId: id,
+        version: next.manifest.version,
+        previousVersion: version,
+        name,
+        nextName: title && title !== name ? title : undefined,
+        profile: extensionLabel(profileName),
+        icon: packageIcon(next.manifest, next.files),
+        nativeMessaging: requestsNativeMessaging(next.manifest),
+        access,
+      })
+      if (!current()) return
+      if (
+        result !== 'accept' ||
+        !ctx.window.isFocused() ||
+        !ctx.shared.data.profiles.some((p) => p.id === profileId && p.name === profileName)
+      )
+        return review
+    } finally {
+      signal.removeEventListener('abort', dismiss)
+    }
   }
   const storage = await realpath(ses.getStoragePath()!)
   if ((await realpath(directory)) !== join(storage, 'Web Store Extensions', id))

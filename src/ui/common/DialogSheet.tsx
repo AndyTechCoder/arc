@@ -301,10 +301,10 @@ export function DialogSheet({
   )
 }
 
-function GrantList({ access }: { access: string[] }) {
+function GrantList({ access, changes = false }: { access: string[]; changes?: boolean }) {
   return access.length ? (
     <>
-      <b>This extension requests access to</b>
+      <b>{changes ? 'New access requested by this update' : 'This extension requests access to'}</b>
       <ul>
         {access.map((item, i) => (
           <li key={i}>
@@ -339,10 +339,21 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
       )}
       <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">
         <div className="sheet-source">
-          Chrome Web Store · <bdi>{review.version}</bdi>
+          Chrome Web Store ·{' '}
+          {review.previousVersion && (
+            <>
+              <bdi>{review.previousVersion}</bdi> →{' '}
+            </>
+          )}
+          <bdi>{review.version}</bdi>
           <br />
           <bdi>{review.extensionId}</bdi>
         </div>
+        {review.nextName && (
+          <div>
+            New name · <bdi>{review.nextName}</bdi>
+          </div>
+        )}
         {review.disabled && (
           <div>
             This extension was off in Arc. It will stay off until you enable it in Manage Extensions.
@@ -355,7 +366,7 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
           </div>
         )}
         {!!review.bindings?.length && <div>Saved Mac shortcuts · {review.bindings.join(', ')}</div>}
-        <GrantList access={review.access} />
+        <GrantList access={review.access} changes={review.action === 'update'} />
       </section>
     </>
   )
@@ -518,9 +529,15 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
     )
   if (sheet.kind === 'extensionReview') {
     const enable = sheet.action === 'enable'
-    const lead = enable ? 'Turn on “' : 'Add the “'
-    const end = enable ? '” without Arc’s site limits?' : '” extension to Arc?'
-    const label = enable ? 'Turn On' : sheet.action === 'keepOff' ? 'Add and Keep Off' : 'Add Extension'
+    const changes = sheet.action === 'update'
+    const lead = changes ? 'Allow additional access for “' : enable ? 'Turn on “' : 'Add the “'
+    const end = changes ? '”?' : enable ? '” without Arc’s site limits?' : '” extension to Arc?'
+    const label = {
+      update: 'Update Extension',
+      enable: 'Turn On',
+      keepOff: 'Add and Keep Off',
+      install: 'Add Extension',
+    }[sheet.action]
     return (
       <DialogSheet
         variant="install"

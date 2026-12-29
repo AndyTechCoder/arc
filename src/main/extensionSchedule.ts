@@ -169,6 +169,7 @@ class Schedule {
         const result = await updateStorePackage(
           ctx,
           this.ses,
+          this.profile,
           ext,
           interactive,
           job.abort.signal,
