@@ -1,4 +1,5 @@
-import type { WebContents, BaseWindow } from 'electron'
+import type { WebContents } from 'electron'
+import { waitForWindowFocus } from './windowFocus'
 import { appKit } from './appKit'
 import { challengeOrigin, signInValues, type SignIn } from './httpChallenge'
 import { signInWindow } from './signInWindow'
@@ -6,28 +7,6 @@ import { cancelChallenge, type SignInSheet } from './signInSheet'
 import { whenMainCommit, whenMainNavigation, whenMoved, type WindowContext } from './windows'
 import { canChooseSignIn, chooseSignIn } from './savedDataWindow'
 import { loginOrigin } from '../shared/savedData'
-
-// The sheet that just closed can still be the key window for one turn
-// of the run loop. Wait for the same parent without activating another
-// window or bringing the browser forward after the user switches apps.
-function parentReady(win: BaseWindow, signal: AbortSignal) {
-  if (signal.aborted || win.isDestroyed()) return false
-  if (win.isFocused()) return true
-  return new Promise<boolean>((resolve) => {
-    function focused() {
-      if (win.isDestroyed() || win.isFocused()) finish()
-    }
-    function finish() {
-      clearTimeout(timer)
-      win.off('focus', focused)
-      signal.removeEventListener('abort', finish)
-      resolve(!signal.aborted && !win.isDestroyed() && win.isFocused())
-    }
-    const timer = setTimeout(finish, 1000)
-    win.on('focus', focused)
-    signal.addEventListener('abort', finish, { once: true })
-  })
-}
 
 // Handle only the live WebContents that owns this top-level navigation.
 // Chromium verifies the challenge and owns its Profile's HTTP auth cache.
@@ -97,7 +76,7 @@ export function watchHttpAuth(
           // A fast server can challenge the very same navigation again
           // before the sheet has handed back focus. Wait before replying
           // to Chromium so the retry can claim its original parent safely.
-          if (!answer || !(await parentReady(win, signal))) return
+          if (!answer || !(await waitForWindowFocus(win, signal))) return
           if (answer !== 'saved') return answer
           if (!ctx || !saved || !live()) return
           if (!canChooseSignIn(ctx, profileId)) continue
@@ -108,7 +87,7 @@ export function watchHttpAuth(
             signal,
             live,
           )
-          if (!choice || !(await parentReady(win, signal)) || !live()) return
+          if (!choice || !(await waitForWindowFocus(win, signal)) || !live()) return
           if (choice !== 'manual') return choice
         }
       },

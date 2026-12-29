@@ -2,6 +2,7 @@ import type { Extension, Session } from 'electron'
 import { uid } from '../shared/workspace'
 import { coversOrigin, declaredRights, optionalRights, permissionSet } from '../shared/extensionRights'
 import { askSheet, cancelSheet } from './sheets'
+import { waitForWindowFocus } from './windowFocus'
 import { extensionLabel } from './extensionAccess'
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import {
@@ -190,13 +191,24 @@ export function bindExtensionPermissions(
       const profileName = ctx.shared.data.profiles.find((p) => p.id === profile)?.name
       if (!profileName) return false
       const requestId = uid()
+      const focus = new AbortController()
+      const reviewing = () =>
+        pending.get(id) === dismiss &&
+        current() &&
+        selectedExtensionProfile(ctx, profile) &&
+        ctx.window.isFocused() &&
+        ctx.shared.data.profiles.some((p) => p.id === profile && p.name === profileName)
       const dismiss = () => {
         pending.delete(id)
+        focus.abort()
         cancelSheet(ctx, requestId)
       }
       pending.set(id, dismiss)
       try {
-        if (!ctx.window.isFocused()) ctx.window.focus()
+        if (!ctx.window.isFocused()) {
+          ctx.window.focus()
+          if (!(await waitForWindowFocus(ctx.window, focus.signal)) || !reviewing()) return false
+        }
         const result = await askSheet(ctx, {
           id: requestId,
           kind: 'extensionReview',
@@ -208,15 +220,7 @@ export function bindExtensionPermissions(
           access: delta,
           temporary: !storeRootFor(ses, ext.path),
         })
-        if (
-          result !== 'accept' ||
-          pending.get(id) !== dismiss ||
-          !current() ||
-          !selectedExtensionProfile(ctx, profile) ||
-          !ctx.window.isFocused() ||
-          !ctx.shared.data.profiles.some((p) => p.id === profile && p.name === profileName)
-        )
-          return false
+        if (result !== 'accept' || !reviewing()) return false
         save(ext, [...optional, ...delta], true, delta)
         return true
       } finally {

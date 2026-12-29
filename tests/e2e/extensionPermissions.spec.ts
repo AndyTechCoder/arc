@@ -625,3 +625,33 @@ test('returning optional history cancels a pending edit even if the extension ge
   expect(await pending).toBe(false)
   expect(await visits()).toMatchObject([{ url: d.url }])
 })
+
+test('an optional request can be withdrawn while the browser is waiting for its own window', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const options = await installNotebook(d, { search: ['storage'], optional: ['tabs'], openPage: true })
+  const parent = await d.app.browserWindow(d.page)
+  await focusNativeWindow(d, options)
+  try {
+    await parent.evaluate((win) => {
+      // Hold the window manager's focus transition, leaving Options in front.
+      // No callback can synthesize focus on a background app.
+      const activate = win.focus
+      Reflect.set(win, 'pendingFocus', false)
+      win.focus = () => {
+        win.focus = activate
+        Reflect.set(win, 'pendingFocus', true)
+      }
+    })
+    const pending = options.evaluate((grant) => chrome.permissions.request(grant), tabs)
+    await expect.poll(() => parent.evaluate((win) => Reflect.get(win, 'pendingFocus'))).toBe(true)
+    await options.evaluate((grant) => chrome.permissions.remove(grant), tabs)
+    expect(await pending).toBe(false)
+    await focusNativeWindow(d, d.page)
+    await expect(review(d)).toHaveCount(0)
+    expect(await options.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)
+  } finally {
+    await parent.dispose()
+  }
+})
