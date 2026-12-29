@@ -12,7 +12,7 @@ export function extensionWindowType(win: BaseWindow) {
 
 // Chromium's "current" window is the window that hosts the calling
 // extension tab. A worker or separate settings page has no such tab.
-function callingTab(ses: Session, event: ExtensionCaller) {
+export function callingTab(ses: Session, event: ExtensionCaller) {
   if (event.type !== 'frame') return
   const tab = event.sender
   if (tab.isDestroyed() || tab.session !== ses) return

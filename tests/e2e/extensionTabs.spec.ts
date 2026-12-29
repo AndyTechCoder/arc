@@ -2,7 +2,7 @@ import { addStudioProfile } from './studio'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { notebook } from './notebook'
+import { installNotebook, notebook } from './notebook'
 import { test, expect, type Desktop } from './browser'
 
 test('a background extension tab keeps its opener active and reports the real selection and sidebar positions', async ({
@@ -568,7 +568,7 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
   ).toEqual([1.25, 1.25, zoomSettings, zoomSettings])
   await focusNativeWindow(d, d.page)
   await applicationAction(d, 'zoomOut')
-  await expect.poll(() => options.evaluate(() => chrome.tabs.getZoom(-1))).toBe(1.1)
+  await expect.poll(() => options.evaluate(() => chrome.tabs.getZoom())).toBe(1.1)
   await options.evaluate((id) => new Promise<void>((resolve) => chrome.tabs.setZoom(id, 0, resolve)), id)
   await expect.poll(ratio).toBeCloseTo(baseline, 3)
   await expect.poll(recorded).toBeUndefined()
@@ -581,7 +581,12 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
     await options.evaluate(
       async (id) =>
         Promise.all(
-          [chrome.tabs.setZoom(id, 6), chrome.tabs.setZoom(-9, 1.2), chrome.tabs.setZoom(0.1)].map((p) =>
+          [
+            chrome.tabs.setZoom(id, 6),
+            chrome.tabs.setZoom(-9, 1.2),
+            chrome.tabs.setZoom(0.1),
+            chrome.tabs.getZoom(-1),
+          ].map((p) =>
             p.then(
               () => false,
               () => true,
@@ -590,7 +595,7 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
         ),
       id,
     ),
-  ).toEqual([true, true, true])
+  ).toEqual([true, true, true, true])
   expect(await recorded()).toBeUndefined()
 })
 
@@ -795,18 +800,22 @@ test('a bad highlight index leaves the current selection intact and later reques
   await expect.poll(ids).toEqual([gardens.id])
 })
 
-async function gardenSearch(d: Desktop) {
-  const options = await notebook(
-    d,
-    true,
-    [
-      'chrome.runtime.onMessage.addListener((query,_,respond)=>{',
-      '  chrome.search.query(query,()=>respond(chrome.runtime.lastError?.message??"done"))',
-      '  return true',
-      '})',
-    ].join('\n'),
-    true,
-  )
+async function gardenSearch(d: Desktop, optional = false) {
+  await d.skip()
+  await addStudioProfile(d)
+  const options = await installNotebook(d, {
+    worker: `
+    let saved
+    chrome.runtime.onMessage.addListener((query,_,respond)=>{
+      if(query==='available') { respond(typeof chrome.search); return }
+      saved ??= chrome.search.query
+      saved(query,()=>respond(chrome.runtime.lastError?.message??"done"))
+      return true
+    })`,
+    search: !optional,
+    optional: optional ? ['search'] : undefined,
+    openPage: true,
+  })
   await focusNativeWindow(d, d.page)
   await d.open('arc://settings/searchEngines')
   const web = d.page.locator('.web-settings')
@@ -1514,4 +1523,145 @@ test('package document requests reject another extension, browser addresses and 
   expect(refused).toEqual(Array(6).fill(false))
   expect((await d.snapshot()).spaces[0].today).toEqual(existing)
   await d.ready('Hotel de Russie')
+})
+
+function watchReplacements(options: Awaited<ReturnType<typeof notebook>>) {
+  return options.evaluateHandle(() => {
+    const ids: number[][] = []
+    chrome.tabs.onReplaced.addListener((added, removed) => ids.push([added, removed]))
+    return ids
+  })
+}
+
+async function backgroundSearch(d: Desktop) {
+  const { options } = await gardenSearch(d)
+  const sender = await options.evaluate(() => chrome.tabs.create({ url: 'start.html', active: true }))
+  await d.ready('Notebook welcome')
+  const opening = d.app.waitForEvent('window')
+  const other = await options.evaluate((url) => chrome.windows.create({ url }), d.url + 'next')
+  const front = await opening
+  await focusNativeWindow(d, front)
+  await expect.poll(() => d.guest('chrome.windows.getLastFocused().then(w=>w.id)')).toBe(other.id)
+  return { options, sender, other, front }
+}
+
+test('an extension tab searches in its own window while another window is in front', async ({
+  desktop: d,
+}) => {
+  const { options, sender, other, front } = await backgroundSearch(d)
+  const results = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map(({ id, windowId, url }) => ({ id, windowId, url })),
+    )
+  const changes = await watchReplacements(options)
+  const before = (await d.snapshot()).spaces[0].today
+  // Replace only the issuing tab. Its document vanishes on navigation.
+  await d.guest('chrome.search.query({text:"lilies"});true')
+  await expect
+    .poll(results)
+    .toContainEqual({ id: expect.any(Number), windowId: sender.windowId, url: d.url + '?plants=lilies' })
+  const result = (await results()).find((t) => t.url === d.url + '?plants=lilies')!
+  await expect.poll(() => changes.jsonValue()).toEqual([[result.id, sender.id]])
+  expect((await d.snapshot()).spaces[0].today).toEqual(before)
+  expect((await results()).filter((t) => t.windowId === other.id).map((t) => t.url)).toEqual([
+    d.url + 'next',
+  ])
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + '?plants=lilies')
+  await options.evaluate((id) => chrome.windows.remove(id!), other.id)
+  await expect.poll(() => front.isClosed()).toBe(true)
+})
+
+test('new search results from a background extension window open beside the sender', async ({
+  desktop: d,
+}) => {
+  const { options, sender, other, front } = await backgroundSearch(d)
+  await d.guest('chrome.search.query({text:"bulbs",disposition:"NEW_TAB"})')
+  const result = () =>
+    options.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((t) => t.url === url),
+      d.url + '?plants=bulbs',
+    )
+  await expect.poll(result).toMatchObject({ windowId: sender.windowId, active: true })
+  expect((await result())?.id).not.toBe(sender.id)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + '?plants=bulbs')
+  await options.evaluate((id) => chrome.windows.remove(id!), other.id)
+  await expect.poll(() => front.isClosed()).toBe(true)
+})
+
+test('updating a background extension tab to a website preserves its pin and replaces the isolated view', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const tab = await options.evaluate(() =>
+    chrome.tabs.create({ url: 'start.html', active: false, pinned: true }),
+  )
+  const inspect = (id: number) => options.evaluate((id) => chrome.tabs.get(id), id)
+  await expect
+    .poll(() => inspect(tab.id!))
+    .toMatchObject({ title: 'Notebook welcome', pinned: true, active: false })
+  const space = (await d.snapshot()).spaces[0]
+  const changes = await watchReplacements(options)
+  const updated = await options.evaluate(({ id, url }) => chrome.tabs.update(id!, { url }), {
+    id: tab.id,
+    url: d.url + 'next',
+  })
+  expect(updated).toMatchObject({ windowId: tab.windowId, active: false, pinned: true })
+  expect(updated!.id).not.toBe(tab.id)
+  await expect
+    .poll(() => inspect(updated!.id!))
+    .toMatchObject({ url: d.url + 'next', title: 'Italian Gardens', active: false, pinned: true })
+  await expect.poll(() => changes.jsonValue()).toEqual([[updated!.id, tab.id]])
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(space.pinned)
+  expect((await inspect(first.id!)).active).toBe(true)
+  await d.ready('Hotel de Russie')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), updated!.id)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('typeof window.chrome?.tabs')).toBe('undefined')
+})
+
+test('optional search access appears only after approval and revocation also blocks saved functions', async ({
+  desktop: d,
+}) => {
+  const { options, worker, active } = await gardenSearch(d, true)
+  const permission = { permissions: ['search'] }
+  const state = () =>
+    options.evaluate(
+      async (grant) => [
+        await chrome.permissions.contains(grant),
+        typeof chrome.search,
+        await chrome.runtime.sendMessage('available'),
+      ],
+      permission,
+    )
+  const request = async (allow: boolean) => {
+    await focusNativeWindow(d, d.page)
+    const result = options.evaluate((grant) => chrome.permissions.request(grant), permission)
+    const prompt = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(prompt).toContainText('Send searches to the default search engine')
+    await prompt.getByRole('button', { name: allow ? 'Allow' : 'Cancel', exact: true }).click()
+    expect(await result).toBe(allow)
+  }
+  expect(await state()).toEqual([false, 'undefined', 'undefined'])
+  await request(false)
+  expect(await state()).toEqual([false, 'undefined', 'undefined'])
+  await request(true)
+  await expect.poll(state).toEqual([true, 'object', 'object'])
+  const saved = await options.evaluateHandle(() => chrome.search.query)
+  expect(await worker({ text: 'blue iris' })).toBe('done')
+  await d.ready('A postcard from Rome')
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=blue%20iris' })
+  await options.evaluate(() => chrome.search.query({ text: 'roses' }))
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=roses' })
+  expect(await options.evaluate((grant) => chrome.permissions.remove(grant), permission)).toBe(true)
+  await expect.poll(state).toEqual([false, 'undefined', 'undefined'])
+  await expect(saved.evaluate((query) => query({ text: 'stale' }))).rejects.toThrow(/search permission/)
+  expect(await worker({ text: 'stale' })).toMatch(/search permission/)
+  expect((await active()).url).toBe(d.url + '?plants=roses')
+  await request(true)
+  await expect.poll(state).toEqual([true, 'object', 'object'])
+  expect(await worker({ text: 'peony' })).toBe('done')
+  await expect.poll(active).toMatchObject({ url: d.url + '?plants=peony' })
 })

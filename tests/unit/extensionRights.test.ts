@@ -143,3 +143,10 @@ test('optional menus never change a required menu grant or grant active tab acce
   assert.deepEqual(optionalRights({ optional_permissions }), ['contextMenus'])
   assert.deepEqual(optionalRights({ permissions: ['contextMenus'], optional_permissions }), [])
 })
+
+test('optional search access excludes undeclared and required rights', () => {
+  const optional_permissions = ['search', 'search', 'activeTab', 'scripting']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['search'])
+  assert.deepEqual(optionalRights({ permissions: ['search'], optional_permissions }), [])
+  assert.deepEqual(optionalRights({ permissions: ['tabs'] }), [])
+})

@@ -117,6 +117,38 @@ test('cancelling a capture consumes its click and a different window cannot use 
   expect(await reviews()).toHaveLength(1)
 })
 
+test('a background extension tab cannot spend a capture click from the front window by default', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, undefined, ['activeTab', 'contextMenus', 'tabs'])
+  const reviews = await prompts(d, [0])
+  const opening = d.app.waitForEvent('window')
+  const other = await panel.evaluate(() => chrome.windows.create({ url: 'start.html' }))
+  const otherPage = await opening
+  const background = other.tabs![0].id!
+  await expect
+    .poll(() => panel.evaluate(async (id) => (await chrome.tabs.get(id)).title, background))
+    .toBe('Notebook welcome')
+  await requestCapture(d, panel)
+  for (const windowId of ['', 'chrome.windows.WINDOW_ID_CURRENT']) {
+    const reply = await d.app.evaluate(
+      ({ webContents }, { background, windowId }) =>
+        webContents
+          .fromId(background)!
+          .executeJavaScript(
+            'chrome.tabs.captureVisibleTab(' + windowId + ').then(()=>"image",error=>error.message)',
+          ),
+      { background, windowId },
+    )
+    expect(reply).toContain('Choose the extension')
+  }
+  expect(await reviews()).toHaveLength(0)
+  await expect(panel.evaluate(() => chrome.tabs.captureVisibleTab())).rejects.toThrow(/cancelled/)
+  expect(await reviews()).toHaveLength(1)
+  await panel.evaluate((id) => chrome.windows.remove(id), other.id!)
+  await expect.poll(() => otherPage.isClosed()).toBe(true)
+})
+
 test('tabs metadata and a context menu do not grant any capture permission', async ({ desktop: d }) => {
   const panel = await notebook(d, false, undefined, ['tabs', 'contextMenus'])
   const reviews = await prompts(d, [1])

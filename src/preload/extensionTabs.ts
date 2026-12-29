@@ -30,6 +30,9 @@ function install(api: {
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) => Promise<string>
   detectLanguage: (id?: number) => Promise<string>
+  goBack: (id?: number) => Promise<void>
+  goForward: (id?: number) => Promise<void>
+  reload: (id?: number, options?: chrome.tabs.ReloadProperties) => Promise<void>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   windows: {
     get: (id: number, options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
@@ -154,11 +157,14 @@ function install(api: {
   // For callback-style calls Chrome exposes the error only for the
   // duration of that callback. Preserve Chromium's own descriptor (and
   // leave a sealed runtime alone). Promise callers get the rejection.
+  function errorMessage(error: unknown) {
+    const reason = error instanceof Error ? error.message : String(error)
+    return reason.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  }
   function onError(error: unknown, callback: () => void) {
     const runtime = chrome.runtime
     const prior = Object.getOwnPropertyDescriptor(runtime, 'lastError')
-    const reason = error instanceof Error ? error.message : String(error)
-    const message = reason.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    const message = errorMessage(error)
     if ((prior && !prior.configurable) || (!prior && !Object.isExtensible(runtime))) return callback()
     Object.defineProperty(runtime, 'lastError', { value: { message }, configurable: true })
     try {
@@ -292,6 +298,22 @@ function install(api: {
       ),
       onUninstalled: event(api.uninstalled),
     })
+  }
+  // Back, Forward and Reload supply zero callback arguments, including
+  // on failure. Only a callback can see runtime.lastError.
+  function navigate(result: Promise<void>, callback?: () => void) {
+    if (callback)
+      return void result.then(
+        () => callback(),
+        (error) => onError(error, callback),
+      )
+    return result.catch((error) => {
+      throw Error(errorMessage(error))
+    })
+  }
+  function historyStep(request: (id?: number) => Promise<void>) {
+    return (id?: number | (() => void), callback?: () => void) =>
+      typeof id === 'function' ? navigate(request(), id) : navigate(request(id), callback)
   }
   function read<T>(request: (id?: number) => Promise<T>) {
     type Callback = (value: T | undefined) => void
@@ -814,12 +836,35 @@ function install(api: {
       ),
     })
   }
-  if (chrome.search && manifest.permissions?.includes('search')) {
-    Object.assign(chrome.search, {
+  if (manifest.permissions?.includes('search') || manifest.optional_permissions?.includes('search')) {
+    const search = {
       Disposition: { CURRENT_TAB: 'CURRENT_TAB', NEW_TAB: 'NEW_TAB', NEW_WINDOW: 'NEW_WINDOW' },
       query: (options: chrome.search.QueryInfo, callback?: () => void) =>
         invoke(api.searchQuery(options), callback),
-    })
+    }
+    if (chrome.search) Object.assign(chrome.search, search)
+    else if (manifest.optional_permissions?.includes('search')) {
+      // Chrome hides the optional namespace while the permission is off.
+      // Saved methods still go through the main process on every call.
+      let allowed = false
+      let changed = false
+      const update =
+        (grant: boolean) =>
+        ({ permissions }: chrome.permissions.Permissions) => {
+          if (!permissions?.includes('search')) return
+          changed = true
+          allowed = grant
+        }
+      Reflect.set(chrome, 'search', () => (allowed ? search : undefined))
+      chrome.permissions.onAdded.addListener(update(true))
+      chrome.permissions.onRemoved.addListener(update(false))
+      void chrome.permissions.contains({ permissions: ['search'] }).then(
+        (granted) => {
+          if (!changed) allowed = granted
+        },
+        () => {},
+      )
+    }
   }
   if (manifest.manifest_version === 3 && manifest.action && chrome.action) {
     type Done = (value: unknown) => void
@@ -1030,6 +1075,22 @@ function install(api: {
     },
     createSplit: method(api.createSplit),
     unsplit: method(api.unsplit),
+    goBack: historyStep(api.goBack),
+    goForward: historyStep(api.goForward),
+    reload(
+      first?: number | chrome.tabs.ReloadProperties | (() => void),
+      second?: chrome.tabs.ReloadProperties | (() => void),
+      callback?: () => void,
+    ) {
+      const id = typeof first === 'number' ? first : undefined
+      if (first !== undefined && !['number', 'object', 'function'].includes(typeof first))
+        throw TypeError('Expected a tab ID or reload properties.')
+      if (second !== undefined && typeof second !== 'object' && typeof second !== 'function')
+        throw TypeError('Expected reload properties or a callback.')
+      const options = typeof first === 'object' ? first : typeof second === 'object' ? second : undefined
+      const done = typeof first === 'function' ? first : typeof second === 'function' ? second : callback
+      return navigate(api.reload(id, options), done)
+    },
     detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
     getZoomSettings: read(api.getZoomSettings),
@@ -1157,6 +1218,10 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
     captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.captureVisibleTab', id, options),
+    goBack: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.goBack', id),
+    goForward: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.goForward', id),
+    reload: (id?: number, options?: chrome.tabs.ReloadProperties) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.reload', id, options),
     detectLanguage: (id?: number) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.detectLanguage', id),
     highlight: (options: chrome.tabs.HighlightInfo) =>

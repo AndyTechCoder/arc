@@ -796,6 +796,7 @@ export interface Events {
     pinned: boolean
     index?: number
     duplicate?: number
+    replaceExtension?: number
     openerTabId?: number
     split?: import('./extensionSplits').SplitEdit
     optionsTitle?: string

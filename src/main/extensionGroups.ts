@@ -10,6 +10,7 @@ import { groupColor } from '../shared/groupColors'
 import { tabById, uid } from '../shared/workspace'
 import type { TabChange } from '../shared/bridge'
 import { addExtensionMethod, extensionHost } from './extensionHost'
+import type { WindowMethod } from './extensionTabMethods'
 import { listedGroups } from './extensionGroupIndex'
 import { trackExtensionPermission } from './extensionPermissions'
 import { extensionRows } from './extensionTabs'
@@ -18,7 +19,7 @@ import type { WindowContext } from './windows'
 export function bindGroups(
   ses: Session,
   candidates: () => WindowContext[],
-  owner: () => WindowContext | undefined,
+  inWindow: WindowMethod,
   change: (guest: WebContents, details: TabChange, check?: () => void) => Promise<void>,
   enqueue: <T>(fn: () => Promise<T>) => Promise<T>,
 ) {
@@ -44,8 +45,8 @@ export function bindGroups(
       return run(check)
     })
   }
-  function checkTarget(context: WindowContext, value: unknown) {
-    if (value !== undefined && (value === -2 ? owner() !== context : value !== context.window.id))
+  function checkTarget(context: WindowContext, current: WindowContext | undefined, value: unknown) {
+    if (value !== undefined && (value === -2 ? current !== context : value !== context.window.id))
       throw Error('A tab group must stay in the same window.')
   }
   function liveRows(ids: unknown) {
@@ -119,7 +120,7 @@ export function bindGroups(
     }
     return undefined
   }
-  addExtensionMethod(ses, 'tabs.group', (ext, raw) =>
+  inWindow('tabs.group', (ext, current, raw) =>
     enqueue(async () => {
       registered(ext)
       const { groupId, tabIds, createProperties } = (raw ?? {}) as chrome.tabs.GroupOptions
@@ -132,7 +133,7 @@ export function bindGroups(
       )
         throw Error('Choose an existing group or create a new group.')
       const { guest, spaceId, context, rows } = liveRows(tabIds)
-      checkTarget(context, createProperties?.windowId)
+      checkTarget(context, current, createProperties?.windowId)
       const existing = groupId === undefined ? undefined : lookup(groupId)
       if (existing && (existing.context !== context || spaceId !== existing.spaceId))
         throw Error('Choose a group in the same Space.')
@@ -157,7 +158,7 @@ export function bindGroups(
     access(ext)
     return lookup(id).info
   })
-  addExtensionMethod(ses, 'tabGroups.query', (ext, raw) => {
+  inWindow('tabGroups.query', (ext, current, raw) => {
     access(ext)
     const { windowId, collapsed, color, title, shared } = (raw ?? {}) as chrome.tabGroups.QueryInfo & {
       shared?: boolean
@@ -170,7 +171,7 @@ export function bindGroups(
       (shared !== undefined && typeof shared !== 'boolean')
     )
       throw Error('Invalid tab group filter.')
-    const wanted = windowId === -2 ? (owner()?.window.id ?? -1) : windowId
+    const wanted = windowId === -2 ? (current?.window.id ?? -1) : windowId
     return all()
       .map((g) => g.info)
       .filter(
@@ -194,11 +195,11 @@ export function bindGroups(
       )
     }),
   )
-  addExtensionMethod(ses, 'tabGroups.move', (ext, id, raw) =>
+  inWindow('tabGroups.move', (ext, current, id, raw) =>
     edit(ext, async (check) => {
       const { group, spaceId, context, first } = lookup(id)
       const { index, windowId } = (raw ?? {}) as chrome.tabGroups.MoveProperties
-      checkTarget(context, windowId)
+      checkTarget(context, current, windowId)
       const ordered = extensionRows(ses, context).map((s) => s.pageId)
       return commit(context, first, spaceId, { action: 'Move Tab Group', group, ordered, index }, check)
     }),

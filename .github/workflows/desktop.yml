@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Profile shortcut recovery and Settings on macOS 15 and local movie destinations with site storage on Intel
+      - name: Check Settings artwork and movement, tab controls in a background window, search permissions and IPv6
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test settings.spec.ts extensionManager.spec.ts arcSwitch.spec.ts siteDetails.spec.ts -g 'Settings retains point geometry|only an explicitly approved publisher|command listings from a worker|global shortcut scope|approved global command works|an extension action menu dispatches|a trusted saved sound|choosing a matching sound|a restored local movie|siteDetails.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test settings.spec.ts secureConnections.spec.ts extensionTabs.spec.ts extensionPermissions.spec.ts extensionWindows.spec.ts extensionCapture.spec.ts extensionNavigation.spec.ts -g 'IPv6 keeps|optional search access|new search results from|searches in its own|updating a background extension tab|a managed grant follows|Settings retains point geometry|Settings switch thumbs|a background controller|cannot spend a capture click|failed Back' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

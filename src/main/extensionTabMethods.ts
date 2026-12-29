@@ -10,8 +10,20 @@ import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { describeExtensionTab } from './extensionTabAccess'
-import { addExtensionMethod, extensionHost } from './extensionHost'
+import {
+  addExtensionMethod,
+  addExtensionRequest,
+  extensionHost,
+  handleBrowserRequest,
+  type ExtensionCaller,
+} from './extensionHost'
+import { callingTab } from './extensionWindowQueries'
 import { fromGuest, type WindowContext } from './windows'
+
+export type WindowMethod = (
+  name: string,
+  run: (extension: Extension, current: WindowContext | undefined, ...args: unknown[]) => unknown,
+) => void
 
 export function bindTabMethods(
   ses: Session,
@@ -22,31 +34,72 @@ export function bindTabMethods(
 ) {
   const store = extensionHost(ses)?.ctx?.store
   if (!store) return
-  bindCapture(ses, candidates, owner)
+  // Resolve the calling window before queuing a sidebar edit. A tab in
+  // a background window still addresses that window's selected page.
+  // Workers and separate extension documents have no containing tab.
+  const currentWindow = (event: ExtensionCaller) => {
+    const caller = callingTab(ses, event)
+    if (!caller) return owner()
+    const ctx = fromGuest(caller)
+    return ctx && candidates().includes(ctx) ? ctx : undefined
+  }
+  const inWindow: WindowMethod = (name, run) =>
+    addExtensionRequest(ses, name, (event, ...args) =>
+      run(event.extension, currentWindow(event), ...args),
+    )
+  bindCapture(ses, candidates, inWindow)
   const liveTab = (id: unknown) => {
     const guest = typeof id === 'number' && Number.isSafeInteger(id) ? store.getTabById(id) : undefined
     const context = guest && !guest.isDestroyed() && guest.session === ses ? fromGuest(guest) : undefined
     if (!guest || !context || !candidates().includes(context)) throw Error('Tab is no longer available.')
     return { guest, context }
   }
-  addExtensionMethod(ses, 'tabs.detectLanguage', (_, id) => {
-    const guest = liveTab(id === undefined ? store.getActiveTabOfCurrentWindow()?.id : id).guest
+  const target = (current: WindowContext | undefined, id: unknown) =>
+    liveTab(id === undefined && current ? store.getActiveTabFromWindow(current.window)?.id : id).guest
+
+  for (const method of ['tabs.reload', 'tabs.goBack', 'tabs.goForward']) {
+    handleBrowserRequest(ses, method, (original, event, first, second) => {
+      const reload = method === 'tabs.reload'
+      const options = reload && typeof first === 'object' && first !== null
+      const id = options ? undefined : first
+      if (id !== undefined && (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0))
+        throw Error('Invalid tab ID.')
+      if (typeof id === 'number' && !store.getTabById(id)) throw Error('No tab with id: ' + id + '.')
+      const guest = target(currentWindow(event), id)
+      if (reload) {
+        const properties = options ? first : second
+        if (
+          properties !== undefined &&
+          (!properties ||
+            typeof properties !== 'object' ||
+            Array.isArray(properties) ||
+            Object.entries(properties).some(([k, v]) => k !== 'bypassCache' || typeof v !== 'boolean'))
+        )
+          throw Error('Expected reload properties.')
+        return original(event, guest.id, properties)
+      }
+      const history = guest.navigationHistory
+      if (method === 'tabs.goBack' ? !history.canGoBack() : !history.canGoForward())
+        throw Error('Cannot find a next page in history.')
+      return original(event, guest.id)
+    })
+  }
+  inWindow('tabs.detectLanguage', (_, current, id) => {
+    const guest = target(current, id)
     if (!webURL(guest.getURL())) throw Error('Language detection requires a web page.')
     return detectTabLanguage(guest)
   })
-  const zoomTarget = (id: unknown) =>
-    liveTab(id === undefined || id === -1 ? store.getActiveTabOfCurrentWindow()?.id : id).guest
-  addExtensionMethod(ses, 'tabs.getZoom', (_, id) => {
-    const guest = zoomTarget(id)
+  inWindow('tabs.getZoom', (_, current, id) => {
+    const guest = target(current, id)
     return guestPreferences.get(guest.id)?.zoom ?? guest.getZoomFactor()
   })
   watchZoomOwners(ses)
-  addExtensionMethod(ses, 'tabs.getZoomSettings', (_, id) => {
-    const guest = zoomTarget(id)
+  inWindow('tabs.getZoomSettings', (_, current, id) => {
+    const guest = target(current, id)
     return zoomSettings(guestPreferences.get(guest.id)?.defaultZoom, tabZoom(guest))
   })
-  addExtensionMethod(ses, 'tabs.setZoomSettings', async (extension, id, settings) => {
-    const guest = zoomTarget(id)
+  inWindow('tabs.setZoomSettings', async (extension, current, id, settings) => {
+    const guest = target(current, id)
     const host = zoomHost(guest)
     if (!host) throw Error('Zoom is unavailable on this page.')
     const mode = readZoomMode(settings)
@@ -54,8 +107,8 @@ export function bindTabMethods(
     if (guest.isDestroyed() || zoomHost(guest) !== host || (tabZoom(guest)?.mode ?? 'default') !== mode)
       throw Error('The tab changed before zoom settings could be set.')
   })
-  addExtensionMethod(ses, 'tabs.setZoom', async (_, id, factor) => {
-    const guest = zoomTarget(id)
+  inWindow('tabs.setZoom', async (_, current, id, factor) => {
+    const guest = target(current, id)
     const host = zoomHost(guest)
     if (!host) throw Error('Zoom is unavailable on this page.')
     if (
@@ -79,9 +132,9 @@ export function bindTabMethods(
     )
     return result
   }
-  bindGroups(ses, candidates, owner, change, enqueue)
+  bindGroups(ses, candidates, inWindow, change, enqueue)
   bindSplits(ses, candidates, change, enqueue)
-  addExtensionMethod(ses, 'tabs.move', (extension, ids, options) => {
+  inWindow('tabs.move', (extension, current, ids, options) => {
     const run = async () => {
       const requested = Array.isArray(ids) ? ids : [ids]
       const { windowId, index } = (options ?? {}) as chrome.tabs.MoveProperties
@@ -97,7 +150,7 @@ export function bindTabMethods(
       const context = tabs[0].context
       if (tabs.some((t) => t.context !== context)) throw Error('Choose tabs in one window.')
       const guests = tabs.map((t) => t.guest)
-      const id = windowId === -2 ? store.lastFocusedWindowId : windowId
+      const id = windowId === -2 ? (current?.window.id ?? -1) : windowId
       if (windowId === undefined || id === context.window.id) {
         const move = planExtensionMove(context, guests, index)
         if (!move) throw Error('Choose tabs in the same part of the sidebar.')
@@ -117,5 +170,5 @@ export function bindTabMethods(
     const created = await duplicate(context, guest, extension)
     return describeExtensionTab(created, extension)
   })
-  return bindHighlights(ses, candidates, owner, change, describeExtensionTab)
+  return bindHighlights(ses, candidates, inWindow, change, describeExtensionTab)
 }

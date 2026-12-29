@@ -102,6 +102,7 @@ test('an out-of-range device port never searches for a local path or invokes an 
     'nas.local:00070000/',
     'bücher:70000/book',
     '[::1]:65536/',
+    '[::ffff:127.0.0.1]:65536/private',
     '127.0.0.1:77777/stats',
   ]) {
     assert.equal(asAddress(value), null)
@@ -189,4 +190,57 @@ test('A chosen web handler wins only in its own regular Profile', () => {
   assert.equal(typedLink(createWorkspace().profiles[0], 'browser', text)?.type, 'native')
   profile.blockProtocolHandlers = true
   assert.equal(typedLink(profile, 'browser', text)?.type, 'native')
+})
+
+test('bracketed IPv6 with dotted decimal endings uses the same address row as compressed IPv6', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  for (const [input, url] of [
+    ['[::ffff:127.0.0.1]:8080/Private', 'http://[::ffff:7f00:1]:8080/Private'],
+    ['[::192.0.2.1]', 'http://[::c000:201]/'],
+    [
+      '[2001:DB8::192.0.2.10]:443/Case?q=My Space#View',
+      'http://[2001:db8::c000:20a]:443/Case?q=My%20Space#View',
+    ],
+    ['[::1]:8080', 'http://[::1]:8080/'],
+    ['[0:0:0:0:0:FFFF:192.0.2.8]?index=1', 'http://[::ffff:c000:208]/?index=1'],
+    ['https://[::ffff:192.0.2.5]/Test', 'https://[::ffff:c000:205]/Test'],
+  ]) {
+    assert.equal(suggestionText(input), false, input)
+    assert.equal(asAddress(input), url, input)
+    assert.equal(navigateTo(input, profile), url, input)
+    for (const mode of ['new', 'location'] as const) {
+      const [row] = matches({
+        data,
+        space: data.spaces[0],
+        input,
+        mode,
+        history: [],
+        suggestions: [],
+        recent: [],
+        actionsOnly: false,
+      })
+      assert.equal(row.kind, 'address', input)
+      assert.equal(row.url, url, input)
+    }
+  }
+  for (const input of [
+    '[::ffff:300.1.1.1]',
+    '[127.0.0.1]',
+    '[::1@other.test]',
+    '[2001::1::2]',
+    '[::ffff:192.00.2.1]',
+  ]) {
+    assert.equal(asAddress(input), null, input)
+  }
+  for (const target of [
+    '[::ffff:127.0.0.1]:70000/private',
+    '[2001:DB8::192.0.2.10]:443/Case?q=My Space#View',
+  ]) {
+    for (let i = 1; i <= target.length; i++) {
+      const prefix = target.slice(0, i)
+      assert.equal(suggestionText(prefix), false, prefix)
+    }
+  }
+  assert.equal(suggestionText('[CSS] nav'), true)
 })

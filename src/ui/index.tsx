@@ -75,6 +75,7 @@ import {
   focusTab,
   openURL,
   handleLink,
+  replaceExtensionPage,
   watchTabVisits,
 } from './browser/navigation'
 import './base.css'
@@ -490,6 +491,17 @@ async function start() {
   on('extensionTab', (details) => {
     const { url, profileId, active, pinned, index, key, duplicate, optionsTitle, split, openerTabId } =
       details
+    if (details.replaceExtension !== undefined) {
+      const guest = details.replaceExtension
+      const page = guestPageId(guest)
+      const cancel = () => request('cancelTabRequest', key)
+      if (!page) void cancel().catch(notifyError)
+      else
+        void replaceExtensionPage(page, guest, profileId, url, key)
+          .then((ok) => (ok ? undefined : cancel()), cancel)
+          .catch(notifyError)
+      return
+    }
     const opener = extensionOpener(openerTabId, profileId)
     if (openerTabId !== undefined && !opener) {
       void request('cancelTabRequest', key).catch(notifyError)

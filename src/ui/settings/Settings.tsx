@@ -59,13 +59,16 @@ const sections = [
 export function Settings() {
   const section = useUI((s) => s.settingsSection)
   const name = useUI((s) => s.data.settings.accountName)
+  const accent = useUI((s) => s.accent)
+  // Older macOS releases and Tahoe report different default blues.
+  const customAccent = accent && !/^#(?:007aff|0a84ff|0088ff|0091ff)$/i.test(accent)
   const display = name.split(' ')[0] || 'Account'
   const [selected, Pane] = sections.find(([id]) => id === section.split('/')[0]) ?? sections[0]
   useEffect(() => {
     void request('setTitle', selected === 'Account' ? display : selected)
   }, [selected, display])
   return (
-    <section className="settings-window">
+    <section className="settings-window" data-custom-accent={customAccent || undefined}>
       <header>
         <Lights />
         {selected === 'Account' ? display : selected}

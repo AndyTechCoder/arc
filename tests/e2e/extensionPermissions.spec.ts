@@ -226,6 +226,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
       'fontSettings',
       'contentSettings',
       'contextMenus',
+      'search',
     ],
   }
   const version = async (version: string) =>
@@ -326,6 +327,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
   expect(await restrictions()).toEqual({ javascript: ['Notebook'] })
   await page.evaluate(() => chrome.fontSettings.setDefaultFontSize({ pixelSize: 24 }))
   const restored = await restart('1.0.0')
+  await expect.poll(() => restored.evaluate(() => typeof chrome.search?.query)).toBe('function')
   await pick(d, () => d.guestClick('#link', [], undefined, 'right'), ['Save for walking'])
   await expect
     .poll(() => restored.evaluate(() => chrome.storage.local.get('clicked')))
@@ -361,6 +363,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'fontSettings',
     'contentSettings',
     'contextMenus',
+    'search',
   ])
   expect((await status())?.historyAccess).toBeUndefined()
   expect(await saved('revokeBookmarks')).toEqual([
@@ -370,6 +373,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     'fontSettings',
     'contentSettings',
     'contextMenus',
+    'search',
   ])
   expect(await status()).toMatchObject({ fontSettingsAccess: true, fontSettingCount: 1 })
   expect((await status())?.bookmarksEdit).toBeUndefined()
@@ -380,6 +384,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
   expect(await restrictions()).toEqual({})
   expect(await saved('enable')).toEqual([])
   const enabled = await restart('1.0.0')
+  expect(await enabled.evaluate(() => typeof chrome.search)).toBe('undefined')
   expect(await enabled.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)
   const second = enabled.evaluate((grant) => chrome.permissions.request(grant), combined)
   await review(d).getByRole('button', { name: 'Allow', exact: true }).click()

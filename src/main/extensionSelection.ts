@@ -2,7 +2,7 @@ import type { Extension, Session, WebContents } from 'electron'
 import type { TabChange } from '../shared/bridge'
 import { extensionHighlight } from '../shared/extensionHighlight'
 import { findPage } from '../shared/workspace'
-import { addExtensionMethod } from './extensionHost'
+import type { WindowMethod } from './extensionTabMethods'
 import { extensionRows } from './extensionTabs'
 import { browserFullScreen } from './fullscreen'
 import { fromGuest, type WindowContext } from './windows'
@@ -12,7 +12,7 @@ type Row = ReturnType<typeof extensionRows>[number]
 export function bindHighlights(
   ses: Session,
   candidates: () => WindowContext[],
-  owner: () => WindowContext | undefined,
+  inWindow: WindowMethod,
   change: (guest: WebContents, details: TabChange) => Promise<void>,
   describe: (guest: WebContents, extension: Extension) => object,
 ) {
@@ -55,12 +55,12 @@ export function bindHighlights(
       throw Error('Tab selection is no longer available.')
   }
 
-  addExtensionMethod(ses, 'tabs.highlight', (extension, options) =>
+  inWindow('tabs.highlight', (extension, currentWindow, options) =>
     enqueue(async () => {
       const { tabs, windowId } = (options ?? {}) as chrome.tabs.HighlightInfo
       const context =
         windowId === undefined || windowId === -2
-          ? owner()
+          ? currentWindow
           : candidates().find((c) => c.window.id === windowId)
       if (!context) throw Error('Window is no longer available.')
       const live = extensionRows(ses, context)

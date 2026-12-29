@@ -4,7 +4,7 @@ import { webURL } from '../shared/webURL'
 import { askApplication } from './browserQuestions'
 import { activeExtensionTab } from './extensionButtons'
 import { whenExtensionUnloads } from './extensionEvents'
-import { addExtensionMethod } from './extensionHost'
+import type { WindowMethod } from './extensionTabMethods'
 import { extensionQuestionOwner, withExtensionQuestion } from './extensionWindow'
 import { taskDocument } from './guestInfo'
 import { sheetActive } from './sheets'
@@ -79,18 +79,14 @@ function imageOptions(raw: unknown = {}) {
   return { format, quality }
 }
 
-export function bindCapture(
-  ses: Session,
-  candidates: () => WindowContext[],
-  owner: () => WindowContext | undefined,
-) {
+export function bindCapture(ses: Session, candidates: () => WindowContext[], inWindow: WindowMethod) {
   const recent = new Map<string, number[]>()
   whenExtensionUnloads(ses, (ext) => recent.delete(ext.id))
-  addExtensionMethod(ses, 'tabs.captureVisibleTab', async (extension, windowId, options) => {
+  inWindow('tabs.captureVisibleTab', async (extension, currentWindow, windowId, options) => {
     const { format, quality } = imageOptions(options)
     const ctx =
       windowId === undefined || windowId === -2
-        ? owner()
+        ? currentWindow
         : candidates().find((win) => win.window.id === windowId)
     const guest = ctx && activeExtensionTab(ses, ctx)
     const choice = guest && choices.get(guest)
