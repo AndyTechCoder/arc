@@ -813,3 +813,47 @@ test('Easel spacing respects the title, tool changes and the top of the page', a
   await p.keyboard.press(mod + '+z')
   await expect.poll(async () => (await rect(title)).y - first.y).toBeCloseTo(47, 0)
 })
+
+test('Home returns a zoomed Easel to its title without nudging the selected object', async ({
+  desktop: d,
+}) => {
+  const { p, canvas, title, frame, tool } = await easel(d)
+  const paper = p.locator('.easel-scroll')
+  const position = () => paper.evaluate((el) => [el.scrollLeft, el.scrollTop])
+  await title.fill('Return to Rome')
+  await title.press(process.platform === 'darwin' ? 'Meta+ArrowUp' : 'Home')
+  await title.press(process.platform === 'darwin' ? 'Meta+Shift+ArrowDown' : 'Shift+End')
+  await expect(title).toBeFocused()
+  expect(
+    await title.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]),
+  ).toEqual([0, 14])
+  await title.press('Enter')
+  await tool('Rectangle').click()
+  await canvas.click({ position: { x: 268, y: 233 } })
+  await expect(frame).toHaveClass(/rectangle/)
+  await expect.poll(async () => (await current(d)).objects).toHaveLength(1)
+  const original = (await current(d)).objects[0]
+  const width = (await rect(frame)).width
+  await applicationAction(d, 'zoomIn')
+  await expect.poll(async () => (await rect(frame)).width).toBeCloseTo(width * 1.25, 0)
+  await canvas.focus()
+  await paper.evaluate((el) => el.scrollTo(125, 786))
+  await expect.poll(position).toEqual([125, 786])
+  await p.keyboard.press('Home')
+  await expect.poll(position).toEqual([0, 0])
+  await expect(title).toBeInViewport()
+  await p.keyboard.press('End')
+  const bottom = await paper.evaluate((el) => el.scrollHeight - el.clientHeight)
+  await expect.poll(position).toEqual([0, bottom])
+  await p.keyboard.press('Meta+ArrowUp')
+  await expect.poll(position).toEqual([0, 0])
+  await p.keyboard.press('Meta+ArrowDown')
+  await expect.poll(position).toEqual([0, bottom])
+  await p.keyboard.press('Home')
+  await expect.poll(position).toEqual([0, 0])
+  expect((await current(d)).objects[0]).toEqual(original)
+  await p.keyboard.press('ArrowDown')
+  await expect.poll(async () => (await current(d)).objects[0].y).toBe(original.y + 1)
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(async () => (await current(d)).objects[0]).toEqual(original)
+})

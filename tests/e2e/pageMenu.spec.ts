@@ -816,3 +816,32 @@ test('Copy Link Text is a touch-only choice distinct from Copy Link Address', as
     .poll(() => d.page.evaluate(() => window.arc.request('clipboard', {})))
     .toBe('Explore the gardens')
 })
+
+test('Go to opens the complete selected address and omits a duplicate action on the same link', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const target = d.url + 'next#' + 'a'.repeat(68)
+  const shortened = d.url + 'next#…'
+  await d.guest(`{
+    const h=document.querySelector('h1'),a=document.querySelector('#link')
+    h.textContent=${JSON.stringify(target)}
+    h.style.cssText='font-size:12px;overflow-wrap:anywhere'
+    a.textContent=a.href
+    document.getSelection().selectAllChildren(h)
+  }`)
+  const text = await labels(d, 'h1')
+  expect(text).toContain('Go to ' + shortened)
+  expect(text.some((item) => item.startsWith('Search Google for'))).toBe(false)
+  await choose(d, 'h1', 'Go to ' + shortened)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('location.href')).toBe(target)
+  await d.page.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.getSelection().removeAllRanges()')
+  const link = await labels(d, '#link')
+  expect(link).toContain('Open Link in New Tab')
+  expect(link.some((item) => /^(Go to |Search Google for)/.test(item))).toBe(false)
+})

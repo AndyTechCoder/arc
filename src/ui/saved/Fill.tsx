@@ -4,7 +4,9 @@ import { fieldNames, isCard, isAddress } from '../../shared/formFields'
 import type { ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
 
 export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerView }) {
-  const { origin, field } = start.destination!
+  const destination = start.destination!
+  const { origin, field } = destination
+  const challenge = field === 'http'
   const [busy, wait] = useState(false)
   const [view, update] = useState(initial)
   const [id, choose] = useState('')
@@ -39,37 +41,42 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
         update(data)
         // Selecting or unlocking a single match never sends it. The second
         // action names both the field being filled and the receiving origin.
-        choose(data.items.length === 1 ? data.items[0].id : '')
+        choose(!challenge && data.items.length === 1 ? data.items[0].id : '')
         wait(false)
       }
     } catch {
       api.close()
     }
   }
-  const label = 'Fill ' + fieldNames[field]
+  const label = challenge ? 'Sign In' : 'Fill ' + fieldNames[field]
   return (
     <div className="picker">
       <h1>
         {isAddress(field) ? (
           <MapPin size={21} />
-        ) : isCard(field) ? (
+        ) : !challenge && isCard(field) ? (
           <CreditCard size={21} />
         ) : (
           <KeyRound size={21} />
         )}
-        {label}
+        {challenge ? 'Use Saved Password' : label}
       </h1>
       <strong className="destination" dir="ltr">
         {origin}
       </strong>
-      <p className="sub">{start.profile} · This site can read the value after you fill it.</p>
+      <p className="sub">
+        <bdi>{start.profile}</bdi> ·{' '}
+        {destination.field === 'http'
+          ? `HTTP ${destination.scheme} authentication. Choose an account for this site and port. Sign In sends it to the server.`
+          : 'This site can read the value after you fill it.'}
+      </p>
       {view.error && <p role="alert">{view.error}</p>}
       {empty ? (
         <p>
           In Settings, choose Profiles, then{' '}
           {isAddress(field)
             ? 'Passwords → Menu → Addresses'
-            : isCard(field)
+            : !challenge && isCard(field)
               ? 'Credit Cards'
               : 'Passwords'}{' '}
           to add an entry first.
@@ -85,7 +92,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
                 onClick={() => choose(item.id)}
               >
                 <strong>{item.title}</strong>
-                <span>{item.subtitle}</span>
+                <span dir="auto">{item.subtitle || (challenge ? 'No username' : '')}</span>
               </button>
             ))}
           </div>
@@ -93,7 +100,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
           <p>
             {isAddress(field)
               ? 'No saved addresses match this field.'
-              : isCard(field)
+              : !challenge && isCard(field)
                 ? 'No saved cards match this field.'
                 : 'No saved login matches this exact website and port.'}
           </p>
@@ -124,6 +131,18 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
         </form>
       )}
       <footer>
+        {challenge && (
+          <button
+            type="button"
+            className="manual"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.isTrusted) api.close('manual')
+            }}
+          >
+            Enter Manually
+          </button>
+        )}
         <button type="button" className="outline" onClick={() => api.close()}>
           Cancel
         </button>
@@ -138,7 +157,9 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
               type="button"
               className="positive"
               disabled={!selection || busy}
-              onClick={() => void run({ op: 'fill', id })}
+              onClick={(event) => {
+                if (event.isTrusted && selection) void run({ op: 'fill', id })
+              }}
             >
               {label}
             </button>

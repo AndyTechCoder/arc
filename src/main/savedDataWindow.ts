@@ -9,9 +9,10 @@ import { join, basename, dirname, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 import type { Requests } from '../shared/bridge'
-import type { ManagerRequest, ManagerView, ManagerInfo } from '../shared/savedData'
+import type { ManagerRequest, ManagerView, ManagerInfo, SignInDestination } from '../shared/savedData'
 import type { WindowContext } from './windows'
 import { Vault } from './vault'
+import type { SignIn } from './httpChallenge'
 import { managerForPage } from '../shared/settingsManager'
 
 export interface FillTarget {
@@ -19,14 +20,49 @@ export interface FillTarget {
   live: () => boolean
   send: (value: string) => Promise<boolean>
 }
-const open = new Map<string, BrowserWindow>()
+interface SignInTarget {
+  destination: SignInDestination
+  signal: AbortSignal
+  live: () => boolean
+  closed: (answer?: SignIn | 'manual') => void
+}
+
+const open = new Map<string, { window: BrowserWindow; choosing: boolean }>()
+
+// An existing manager belongs to its original window and request. Leave
+// manual sign-in available instead of transferring focus or a callback.
+export function canChooseSignIn(ctx: WindowContext, profileId: string) {
+  return !open.has(profileId) && ctx.library.hasProtectedData(profileId)
+}
+
 export function closeManager(profileId: string) {
-  const win = open.get(profileId)
+  const win = open.get(profileId)?.window
   if (win && !win.isDestroyed()) win.destroy()
 }
 
 export function openManager(ctx: WindowContext, input: Requests['openManager'][0], fill?: FillTarget) {
   openTrustedManager(ctx, input, fill)
+}
+
+// The browser process creates this request after the user chooses
+// “Use Saved Password…” in an HTTP authentication sheet. No general
+// renderer IPC can supply an origin or a reply callback.
+export function chooseSignIn(
+  ctx: WindowContext,
+  profileId: string,
+  destination: SignInDestination,
+  signal: AbortSignal,
+  live: () => boolean,
+) {
+  return new Promise<SignIn | 'manual' | undefined>((resolve) => {
+    if (signal.aborted || !live()) return resolve(undefined)
+    const opened = openTrustedManager(
+      ctx,
+      { profileId, section: 'passwords' },
+      { destination, signal, live, closed: resolve },
+    )
+    if (!opened) resolve(undefined)
+  })
 }
 
 export function openSettingsManager(ctx: WindowContext, pageId: string) {
@@ -59,7 +95,7 @@ function chosenFile(path: string, addresses: boolean) {
 function openTrustedManager(
   ctx: WindowContext,
   { profileId, section }: Requests['openManager'][0],
-  fill?: FillTarget,
+  fill?: FillTarget | SignInTarget,
   source: 'preferences' | 'switch' | 'page' = 'preferences',
   directory?: string,
   sourceRoot?: string,
@@ -73,8 +109,11 @@ function openTrustedManager(
     (section !== 'passwords' && section !== 'cards' && section !== 'addresses')
   )
     return
-  const existing = open.get(profileId)
+  const challenge = fill && 'signal' in fill ? fill : undefined
+  const entry = open.get(profileId)
+  const existing = entry?.window
   if (existing && !existing.isDestroyed()) {
+    if (challenge || entry.choosing) return
     if (existing.isMinimized()) existing.restore()
     existing.show()
     existing.focus()
@@ -109,17 +148,19 @@ function openTrustedManager(
   )
 
   const win = new BrowserWindow({
-    title: fill
-      ? 'Fill from ' + profile.name
-      : (section === 'addresses'
-          ? 'Addresses'
-          : section === 'cards'
-            ? 'Payment methods'
-            : 'Password Manager') +
-        ' — ' +
-        profile.name,
+    title: challenge
+      ? 'Sign In — ' + profile.name
+      : fill
+        ? 'Fill from ' + profile.name
+        : (section === 'addresses'
+            ? 'Addresses'
+            : section === 'cards'
+              ? 'Payment methods'
+              : 'Password Manager') +
+          ' — ' +
+          profile.name,
     width: fill ? 448 : 980,
-    height: fill ? 392 : 656,
+    height: challenge ? 425 : fill ? 392 : 656,
     minWidth: fill ? 390 : 490,
     minHeight: fill ? 305 : 460,
     useContentSize: true,
@@ -142,7 +183,7 @@ function openTrustedManager(
     },
   })
   if (process.platform === 'darwin' || process.platform === 'win32') win.setContentProtection(true)
-  open.set(profileId, win)
+  open.set(profileId, { window: win, choosing: !!challenge })
   const web = win.webContents
   web.setWindowOpenHandler(() => ({ action: 'deny' }))
   web.on('will-navigate', (e) => e.preventDefault())
@@ -160,6 +201,7 @@ function openTrustedManager(
   })
 
   let selected: { path: string; addresses: boolean; signature: string; until: number } | undefined
+  let confirmed: SignIn | 'manual' | undefined
   let picker = false
   let deadline: NodeJS.Timeout | undefined
   const lock = () => {
@@ -271,12 +313,21 @@ function openTrustedManager(
     if (picker) return locked
     if (command?.op === 'lock' || command?.op === 'cancelImport') selected = undefined
     if (command?.op === 'fill') {
-      if (!fill || !fill.live())
-        return { ...locked, error: 'The field changed. Close this window and try again.' }
+      if (!fill || !fill.live() || confirmed) {
+        vault.lock()
+        return { ...locked, error: 'The request changed. Close this window and try again.' }
+      }
       let success = false
       try {
-        const value = vault.selectedValue(command.id)
-        if (value) success = await fill.send(value)
+        if ('signal' in fill) {
+          // The renderer receives only a locked view. Only Chromium's
+          // pending challenge can receive the chosen pair, after close.
+          confirmed = vault.selectedSignIn(command.id)
+          success = !!confirmed
+        } else {
+          const value = vault.selectedValue(command.id)
+          if (value) success = await fill.send(value)
+        }
       } catch {}
       vault.lock()
       if (success) {
@@ -317,20 +368,34 @@ function openTrustedManager(
     }
     return result
   })
-  web.ipc.on('entries:close', (event) => {
-    if (valid(event)) win.close()
+  web.ipc.on('entries:close', (event, choice) => {
+    if (!valid(event)) return
+    if (challenge && choice === 'manual' && !confirmed && win.isFocused() && challenge.live())
+      confirmed = 'manual'
+    win.close()
   })
 
-  const destroy = () => closeManager(profileId)
+  const destroy = () => {
+    confirmed = undefined
+    if (!win.isDestroyed()) win.destroy()
+  }
+  challenge?.signal.addEventListener('abort', destroy, { once: true })
   ctx.window.once('closed', destroy)
   win.once('closed', () => {
-    open.delete(profileId)
+    if (open.get(profileId)?.window === win) open.delete(profileId)
     ctx.window.off('closed', destroy)
     clearTimeout(deadline)
     powerMonitor.off('lock-screen', lock)
     powerMonitor.off('suspend', lock)
     isolated.webRequest.onBeforeRequest(null)
     vault.lock()
+    if (challenge) {
+      challenge.signal.removeEventListener('abort', destroy)
+      challenge.closed(
+        confirmed && !challenge.signal.aborted && challenge.live() ? confirmed : undefined,
+      )
+      confirmed = undefined
+    }
   })
   web.on('render-process-gone', destroy)
   win.once('ready-to-show', () => {

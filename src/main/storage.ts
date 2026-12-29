@@ -1011,6 +1011,10 @@ export class LibraryDB {
     this.db.prepare('DELETE FROM downloadNumbers WHERE download=?').run(id)
   }
 
+  hasProtectedData(profileId: string) {
+    return !!this.db.prepare('SELECT 1 FROM prefs WHERE key=?').get('protected-data-' + profileId)
+  }
+
   hasMemberPrint() {
     return !!this.db.prepare('SELECT 1 FROM prefs WHERE key=?').get('member-print')
   }

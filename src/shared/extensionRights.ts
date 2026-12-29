@@ -18,9 +18,16 @@ export function optionalRights(manifest: Manifest) {
   const required = strings(manifest.permissions)
   return strings(manifest.optional_permissions).filter(
     (item) =>
-      ['tabs', 'webNavigation', 'bookmarks', 'readingList', 'history', 'sessions', 'topSites'].includes(
-        item,
-      ) && !required.includes(item),
+      [
+        'tabs',
+        'webNavigation',
+        'bookmarks',
+        'readingList',
+        'history',
+        'sessions',
+        'topSites',
+        'notifications',
+      ].includes(item) && !required.includes(item),
   )
 }
 

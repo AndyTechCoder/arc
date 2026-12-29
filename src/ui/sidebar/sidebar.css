@@ -1917,10 +1917,11 @@
   height: 40px;
   font-size: 13px;
   font-weight: 600;
-  gap: 3px;
+  gap: 3.5px;
   border-radius: 7px;
 }
-.sidebar-options button:hover {
+.sidebar-options.initial button:nth-child(1 of button:enabled),
+.sidebar-options:not(.initial) button:enabled:hover {
   background: var(--menu-hover);
 }
 .sidebar-options button svg {
@@ -1928,7 +1929,7 @@
 }
 .sidebar-options kbd {
   justify-self: end;
-  padding-right: 9px;
+  padding-right: 13px;
   color: var(--shortcuts);
   font-size: 12px;
 }

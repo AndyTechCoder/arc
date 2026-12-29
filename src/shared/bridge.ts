@@ -698,6 +698,7 @@ export interface Requests {
         | 'checkUpdate'
         | 'update'
       manager?: boolean
+      permission?: string
       scope?: { name: string; stroke: string; global: boolean }
       replacement?: { value: string; template?: string; expectedProvider: string }
       id?: ID

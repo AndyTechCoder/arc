@@ -1,4 +1,5 @@
 import type { ContextMenuParams } from 'electron'
+import { printableSelection } from './menuSelection'
 
 type Key = string | number
 type Kind = chrome.contextMenus.ContextItemType
@@ -139,12 +140,12 @@ function matches(item: ExtensionMenuItem, site: MenuSite) {
 }
 
 export function menuText(title: string, selection = '') {
-  const text = selection.replace(/\s+/g, ' ').trim()
-  const short = text.length <= 50 ? text : text.slice(0, 49).trimEnd() + '…'
+  const short = printableSelection(selection)
   return title
     .replace(/%s/g, () => short)
     .replace(/[\p{Cc}\u2028\u2029]/gu, ' ')
     .slice(0, 512)
+    .toWellFormed()
     .replaceAll('&', '&&')
 }
 

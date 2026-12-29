@@ -86,3 +86,9 @@ test('host permission queries respect schemes, complete labels and the direction
   assert.equal(coversOrigin(['*://mail.example.org/*'], 'https://mail.example.org/*'), true)
   assert.equal(coversOrigin(['<all_urls>'], 'http://127.0.0.1/*'), true)
 })
+
+test('optional notifications do not make a required notification permission revocable', () => {
+  const optional_permissions = ['notifications', 'notifications', 'nativeMessaging']
+  assert.deepEqual(optionalRights({ optional_permissions }), ['notifications'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['notifications'] }), [])
+})

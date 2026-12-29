@@ -1,5 +1,6 @@
 import { test, expect, type Desktop } from './browser'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, focusNativeWindow } from './nativeMenu'
+import { buildFixture } from './macFixture'
 
 const viewport = (d: Desktop) => d.guest<number[]>('[innerWidth,innerHeight]')
 const guestId = (d: Desktop) =>
@@ -93,10 +94,7 @@ if (process.env.ARC_NATIVE_PAGES !== '0') {
   })
 }
 
-test('undocked DevTools consumes Close and leaves the inspected page open', async ({ desktop: d }) => {
-  await d.skip()
-  await d.open()
-  await d.ready('Hotel de Russie')
+async function detach(d: Desktop) {
   const id = await guestId(d)
   await d.guest('window.unsent="running"')
   await d.app.evaluate(
@@ -118,9 +116,63 @@ test('undocked DevTools consumes Close and leaves the inspected page open', asyn
       )
     }, id)
   await expect.poll(focus, { timeout: 15000 }).toBe(true)
+  return id
+}
+
+test('undocked DevTools consumes Close and leaves the inspected page open', async ({ desktop: d }) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const id = await detach(d)
   await applicationAction(d, 'close')
   await expect.poll(() => open(d, id)).toBe(false)
   await expect(d.page.locator('.side-row.current')).toContainText('Hotel de Russie')
   expect(await guestId(d)).toBe(id)
   expect(await d.guest('window.unsent')).toBe('running')
+})
+
+test('closing the floating inspector at its own window survives leaving and returning to the tab', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const first = await guestId(d)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const fixture = process.platform === 'darwin' ? buildFixture(d) : undefined
+  const id = await detach(d)
+  const closed = await d.app.evaluate(
+    async ({ webContents, BaseWindow }, { id, fixture }) => {
+      const guest = webContents.fromId(id)!
+      const tools = guest.devToolsWebContents
+      if (
+        !tools ||
+        !guest.isDevToolsFocused() ||
+        webContents.getFocusedWebContents() !== tools ||
+        BaseWindow.getFocusedWindow()
+      )
+        return false
+      if (fixture) {
+        const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
+        return req(fixture).closeInspector()
+      }
+      await tools.executeJavaScript('setTimeout(() => InspectorFrontendHost.closeWindow(), 0); true')
+      return true
+    },
+    { id, fixture },
+  )
+  expect(closed).toBe(true)
+  await expect.poll(() => open(d, id)).toBe(false)
+  await focusNativeWindow(d, d.page)
+  await d.page.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).click()
+  await expect.poll(() => guestId(d)).toBe(first)
+  await d.page.locator('.side-row').filter({ hasText: 'Italian Gardens' }).click()
+  await expect.poll(() => guestId(d)).toBe(id)
+  expect(await d.guest('window.unsent')).toBe('running')
+  expect(await open(d, first)).toBe(false)
+  expect(await open(d, id)).toBe(false)
+  expect(
+    await d.app.evaluate(({ webContents }, id) => !!webContents.fromId(id)?.devToolsWebContents, id),
+  ).toBe(false)
 })

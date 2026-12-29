@@ -484,3 +484,53 @@ test('Mac website questions use the system alert until the file icon provider st
   await dialog.hidden()
   expect(await d.guest('window.answer')).toBe(null)
 })
+
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { createRequire } from 'node:module'
+
+test('inspect tracked Chromium page menus for native AppKit additions', async ({ desktop: d }) => {
+  test.setTimeout(46000)
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await focusNativeWindow(d, d.page)
+  const fixture = join(d.profile, 'menu_probe.node')
+  execFileSync('xcrun', [
+    'clang',
+    '-fobjc-arc',
+    '-DNAPI_VERSION=8',
+    '-I',
+    createRequire(import.meta.url)('node-api-headers').include_dir,
+    '-bundle',
+    '-undefined',
+    'dynamic_lookup',
+    '-framework',
+    'AppKit',
+    'scripts/menu-probe.m',
+    '-o',
+    fixture,
+  ])
+  const menu = (on: boolean) =>
+    d.app.evaluate(
+      (_electron, { fixture, on }) => {
+        const req = process.getBuiltinModule('node:module')!.createRequire(fixture)
+        return req(fixture).watch(on) as string
+      },
+      { fixture, on },
+    )
+  for (const [selector, setup] of [
+    ['h1', 'document.getSelection().selectAllChildren(document.querySelector("h1"))'],
+    [
+      'input',
+      'const field=document.querySelector("input");field.focus();field.value="An unimportant message";field.select()',
+    ],
+    ['#link', 'document.activeElement.blur();document.getSelection().removeAllRanges()'],
+  ]) {
+    await d.guest(setup + ';void 0')
+    await menu(true)
+    await d.guestClick(selector, [], undefined, 'right')
+    await expect.poll(() => menu(false), { timeout: 6500 }).not.toBe('')
+    console.log('TRACKED MENU', selector, await menu(false))
+  }
+})

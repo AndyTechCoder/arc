@@ -1816,50 +1816,40 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
   // Arm the observer before the click. A slow compositor or a round
   // trip through the video frame can outlast the 2.6-second notice.
   const reminder = p.getByRole('status').filter({ hasText: 'To exit full screen' })
-  const beforeClick = Date.now()
   const windowHandle = await d.app.browserWindow(p)
-  await p.evaluate(() => {
-    let last = ''
-    const trace = (window as any).reminderSizes = [] as unknown[]
-    const end = performance.now() + 9000
-    function record() {
-      const t = document.querySelector<HTMLElement>('.toast.fullscreen-reminder')
-      const box = t?.getBoundingClientRect()
-      const key = [innerWidth, innerHeight, box?.x,box?.y===8, t?.offsetTop, t?.matches(':popover-open')].join(',')
-      if (key !== last) trace.push([Date.now(),last=key])
-      if (performance.now()<end) requestAnimationFrame(record)
-    }
-    record()
-  })
+  const backing = () => windowHandle.evaluate((w) => w.getBackgroundColor().toLowerCase())
+  const browserColor = await backing()
   async function checkTint() {
-    // Start the native capture as soon as the animation settles. Waiting
-    // for the click to return can miss the entire notice on a busy Mac.
-    await expect.poll(() => reminder.boundingBox()).toMatchObject({ y: 8, height: 42 })
-    const box = (await reminder.boundingBox())!
-    // The purple Space tint must actually cover the blue movie or its
-    // black letterbox. The DOM can be correct beneath a native page.
+    // The movie can move to a wider display after the notice animates.
+    // Read the new right edge on every attempt. A correct DOM below the
+    // native video is insufficient, its purple tint must cover the movie.
     await expect
-      .poll(async () => {
-        const start = Date.now()
-        const [red, green, blue] = await windowPixel(d, box.x + 26, box.y + 7)
-        const end = Date.now()
-        const [frame, timeline] = await Promise.all([
-          windowHandle.evaluate(w=>[w.getContentSize(),w.isSimpleFullScreen(),w.contentView.children.filter(v=>v.getVisible()).map(v=>v.getBounds())]),
-          p.evaluate(()=>(window as any).reminderSizes as [number,string][]),
-        ])
-        console.log('REMINDER',JSON.stringify({rect:box,from:start-beforeClick,until:end-beforeClick,rgb:[red,green,blue],frame,timeline:timeline.map(([stamp,coords])=>[stamp-beforeClick,coords])}))
-        return red - green
-      })
-      .toBeGreaterThan(8)
+      .poll(
+        async () => {
+          const box = await reminder.evaluateAll(([el]) => {
+            if (!el) return null
+            const { x, y, height } = el.getBoundingClientRect()
+            return { x, y, height }
+          })
+          if (!box || box.y !== 8 || box.height !== 42) return box
+          const [red, green, blue] = await windowPixel(d, box.x + 26, box.y + 7)
+          return { ...box, red, green, blue, tinted: red - green > 8 }
+        },
+        { intervals: [50, 75, 100] },
+      )
+      .toMatchObject({ y: 8, height: 42, tinted: true })
   }
   await Promise.all([
-    checkTint().finally(()=>windowHandle.dispose()),
+    checkTint(),
     expect(reminder).toBeVisible(),
     expect(reminder).toHaveAccessibleName('To exit full screen, press Escape.'),
     expect.poll(() => reminder.evaluate((el) => el.matches(':popover-open'))).toBe(true),
     d.guestClick('h1'),
   ])
   await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
+  // The host can grow a frame ahead of the movie. Uncovered strips
+  // must look like the letterbox even in the light appearance.
+  expect(await backing()).toBe('#000000')
   await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
   await p.mouse.move(656, 400)
   await expect(p.getByRole('dialog', { name: 'Browser controls' })).not.toBeVisible()
@@ -1887,6 +1877,8 @@ test('the full-screen video keeps advancing behind Show Sidebar until a new page
       ),
     )
     .toBe(true)
+  await expect.poll(backing).toBe(browserColor)
+  await windowHandle.dispose()
 })
 
 test('a session that declares playback after registration works without a media tag', async ({

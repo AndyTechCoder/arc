@@ -6,6 +6,7 @@ import { browserFullScreen, presentationFrame } from './fullscreen'
 type Player = {
   guest: WebContents
   priorFullscreen: boolean
+  background: string
   prior?: { frame: Rectangle; maximized: boolean }
 }
 const current = new WeakMap<WindowContext, Player>()
@@ -34,8 +35,14 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
     if (win.isDestroyed()) return
     const previous = current.get(ctx)
     const priorFullscreen = previous?.priorFullscreen ?? !!ctx.nativeFullscreen
-    const player: Player = { guest, priorFullscreen, prior: previous?.prior }
+    // The host can grow before the web surfaces do. Fill those new
+    // pixels like a letterbox until Chromium submits the larger frame.
+    // Electron omits alpha from getBackgroundColor(). Mac browser and
+    // Little Arc windows both start transparent for under-window vibrancy.
+    const background = previous?.background ?? (mac ? '#00000000' : win.getBackgroundColor())
+    const player: Player = { guest, priorFullscreen, prior: previous?.prior, background }
     current.set(ctx, player)
+    win.setBackgroundColor('#000000')
     // Electron mirrors guest full screen into the host webContents.
     // When both request a Cocoa transition, Chromium can still report
     // "fullscreen pending" after the element exits. Keep the browser in
@@ -50,6 +57,7 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
     if (player?.guest !== guest) return
     current.delete(ctx)
     if (player.prior && !win.isDestroyed() && win.isSimpleFullScreen()) win.setSimpleFullScreen(false)
+    if (!win.isDestroyed() && !current.has(ctx)) win.setBackgroundColor(player.background)
   }
   whenMoved(guest, (next) => {
     clear()

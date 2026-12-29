@@ -97,6 +97,37 @@ test('native Little Arc close archives its latest location exactly once, promoti
   expect(state.spaces[1].today.length).toBe(1)
 })
 
+async function checkSidebarOptions(p: Page, count: number) {
+  const box = await p.locator('.sidebar-options').evaluate((menu) => {
+    const rect = menu.getBoundingClientRect()
+    const rows = [...menu.querySelectorAll('button')]
+    const first = rows[0]
+    const icon = first.querySelector('svg')!.getBoundingClientRect()
+    const range = document.createRange()
+    range.selectNodeContents([...first.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!)
+    const hint = first.querySelector('kbd')!
+    return {
+      width: rect.width,
+      height: rect.height,
+      rows: rows.map((row) => row.getBoundingClientRect().y - rect.y),
+      icon: icon.left + icon.width / 2 - rect.left,
+      title: range.getBoundingClientRect().x - rect.left,
+      inset:
+        rect.right -
+        hint.getBoundingClientRect().right +
+        parseFloat(getComputedStyle(hint).paddingRight),
+    }
+  })
+  expect(box).toEqual({
+    width: 200,
+    height: 16 + 40 * count,
+    rows: Array.from({ length: count }, (_, n) => 8 + n * 40),
+    ...(process.platform === 'darwin'
+      ? { icon: 27.5, title: 50.5, inset: 21 }
+      : { icon: 24, title: 42, inset: 14 }),
+  })
+}
+
 test('sidebar resizes past the compact breakpoint, hides and retains width during edge reveal', async ({
   desktop: d,
 }, info) => {
@@ -120,7 +151,19 @@ test('sidebar resizes past the compact breakpoint, hides and retains width durin
   const menu = p.locator('.sidebar-options')
   await expect(menu).toBeVisible()
   await d.snap(info.outputPath('compact.png'))
-  expect(await menu.boundingBox()).toMatchObject({ width: 200, height: 96 })
+  await checkSidebarOptions(p, 2)
+  const reload = menu.getByRole('button', { name: /Reload/ })
+  const toggle = menu.getByRole('button', { name: /Toggle Sidebar/ })
+  await expect(reload).toBeDisabled()
+  await expect(toggle).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Disabled rows pass pointer events through to the menu padding.
+  await reload.hover({ force: true })
+  await expect(reload).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await toggle.hover()
+  await expect(toggle).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await menu.hover({ position: { x: 98, y: 3 } })
+  await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await p.keyboard.press('Escape')
   await resize(100)
   await expect(handle).toHaveAttribute('aria-valuenow', '164')
@@ -690,4 +733,54 @@ test('extension window states follow native presentation, restore and keep the l
   }
   expect(await d.guest("document.querySelector('input').value")).toBe('Keep this message')
   await native.dispose()
+})
+
+test('Sidebar Options holds a floating sidebar until Escape and releases under a stationary pointer', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const root = p.locator('.app')
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  const box = (await handle.boundingBox())!
+  await p.mouse.move(box.x + box.width / 2, 170)
+  await p.mouse.down()
+  await p.mouse.move(box.x + box.width / 2 - 46, 170, { steps: 6 })
+  await p.mouse.up()
+  const options = p.getByRole('button', { name: 'Sidebar Options' })
+  const menu = p.locator('.sidebar-options')
+  await expect(options).toBeVisible()
+  await d.guest('window.unsaved = "still here"')
+  await p.keyboard.press(mod + '+s')
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  await expect(p.locator('.edge-sensor')).toBeVisible()
+  await p.mouse.move(2, 230)
+  await expect(root).toHaveClass(/edge/)
+  await options.click()
+  await expect(menu).toBeVisible()
+  await expect(options).toHaveAttribute('aria-expanded', 'true')
+  await d.snap(info.outputPath('sidebar-floating-options.png'))
+  await checkSidebarOptions(p, 4)
+  const reload = menu.getByRole('button').first()
+  await expect(reload).toBeEnabled()
+  await expect(reload).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await p.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(root).toHaveClass(/edge/)
+  await options.click()
+  await expect(menu).toBeVisible()
+  await p.mouse.move(412, 235, { steps: 12 })
+  await expect(reload).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(menu).toBeVisible()
+  await expect(root).toHaveClass(/edge/)
+  await p.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  await expect(root).not.toHaveClass(/edge/)
+  await expect(root).toHaveClass(/sidebar-hidden/)
+  expect(await d.guest('window.unsaved')).toBe('still here')
+  await p.mouse.move(2, 320)
+  await expect(root).toHaveClass(/edge/)
+  await expect(options).toHaveAttribute('aria-expanded', 'false')
 })

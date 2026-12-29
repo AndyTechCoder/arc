@@ -112,6 +112,9 @@ jobs:
           done
           xprop -root _NET_SUPPORTING_WM_CHECK | grep 'window id'
           node_modules/.bin/playwright test windows.spec.ts --output=test-windows
+          # A webview enters Chromium's top layer separately from the page event.
+          ARC_NATIVE_PAGES=0 node_modules/.bin/playwright test media.spec.ts \
+            -g 'the full-screen video keeps advancing' --reporter=list --output=test-windows/webview
           WINDOWS
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
@@ -406,12 +409,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Measure Escape overlay geometry and player clipping on macOS
+      - name: Check imported logins and native sheets with Profile permissions on macOS
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts -g 'the full-screen video keeps advancing' --repeat-each=6 --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts media.spec.ts extensionNotifications.spec.ts extensionPermissions.spec.ts devTools.spec.ts pageDialogs.spec.ts pageMenu.spec.ts easel.spec.ts windows.spec.ts -g 'inspect tracked Chromium|Sidebar Options holds|sidebar resizes past|Home returns|Go to opens|a saved HTTP login|replacing a Digest|HTTP sign-in respects|Enter Manually|a top-level HTTP authentication|an HTTP authentication retry|the full-screen video keeps|optional notifications|a managed grant|closing the floating inspector' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

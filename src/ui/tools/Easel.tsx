@@ -613,7 +613,14 @@ export function EaselEditor({ doc }: { doc: Easel }) {
     const primary = e.ctrlKey || e.metaKey
     const k = e.key.toLowerCase()
     const toolKey = !primary && !e.altKey && drawingKey(k)
-    if (toolKey && (usable || toolKey !== 'image')) {
+    // The sticky canvas can scroll on two axes at high zoom. Chromium's
+    // Home alone leaves the beginning of the title off the left edge.
+    const top = k === 'home' || (e.metaKey && k === 'arrowup')
+    const bottom = k === 'end' || (e.metaKey && k === 'arrowdown')
+    if ((top || bottom) && !e.altKey && !e.shiftKey && !drag.current && !spacingDrag.current) {
+      const area = surface.current
+      if (area) area.scrollTo(0, top ? 0 : area.scrollHeight)
+    } else if (toolKey && (usable || toolKey !== 'image')) {
       choose(toolKey)
     } else if (k === 'escape') {
       if (drag.current || spacingDrag.current) clear()

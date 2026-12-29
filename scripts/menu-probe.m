@@ -1,0 +1,48 @@
+#import <AppKit/AppKit.h>
+#include <node_api.h>
+
+static NSString *result;
+static id tap;
+static napi_value monitor(napi_env env, napi_callback_info info) {
+  napi_value value, arg;
+  size_t argc=1;
+  bool start = false;
+  napi_get_cb_info(env,info,&argc,&arg,NULL,NULL);
+  if (argc) napi_get_value_bool(env,arg,&start);
+  if (start) {
+    if(tap) [NSNotificationCenter.defaultCenter removeObserver:tap];
+    result = nil;
+    tap = [NSNotificationCenter.defaultCenter addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(NSNotification *event) {
+      NSMenu *menu = event.object;
+      if (![menu isKindOfClass:NSMenu.class] || menu == NSApp.mainMenu || menu.supermenu) return;
+      [NSNotificationCenter.defaultCenter removeObserver:tap];
+      tap = nil;
+      NSTimer *time = [NSTimer timerWithTimeInterval:0.18 repeats:NO block:^(NSTimer *timer) {
+        NSMutableArray *titles = [NSMutableArray array];
+        for (NSMenuItem *item in menu.itemArray) {
+          if (item.isSeparatorItem) { [titles addObject:@"-"]; continue; }
+          NSString *action = item.action ? NSStringFromSelector(item.action) : @"";
+          [titles addObject:@[item.title?:@"", action, @(item.isEnabled), @(item.isHidden),@(item.submenu.numberOfItems)]];
+        }
+        NSDictionary *snapshot = @{ @"commands":titles,
+            @"view":NSStringFromClass(NSApp.keyWindow.firstResponder.class)?:@"none",
+            @"allows":@(menu.allowsContextMenuPlugIns),
+            @"speech": [NSApp targetForAction:@selector(startSpeaking:)] ? @YES : @NO,
+            @"perform": [NSApp targetForAction:NSSelectorFromString(@"showWritingTools:")] ? @YES : @NO };
+        NSData *bytes = [NSJSONSerialization dataWithJSONObject:snapshot options:0 error:NULL];
+        result = [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
+        [menu cancelTracking];
+      }];
+      [NSRunLoop.mainRunLoop addTimer:time forMode:NSEventTrackingRunLoopMode];
+      [NSRunLoop.mainRunLoop addTimer:time forMode:NSDefaultRunLoopMode];
+    }];
+  }
+  napi_create_string_utf8(env, result.UTF8String ?: "", NAPI_AUTO_LENGTH, &value);
+  return value;
+}
+NAPI_MODULE_INIT() {
+  napi_value fn;
+  napi_create_function(env,"watch",NAPI_AUTO_LENGTH,monitor,NULL,&fn);
+  napi_set_named_property(env,exports,"watch",fn);
+  return exports;
+}

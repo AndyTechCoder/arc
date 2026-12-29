@@ -311,7 +311,7 @@ export async function extensions(
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
-  if (op === 'revokeOptional' && id) optionalPermissions(ses)?.revoke(id)
+  if (op === 'revokeOptional' && id) optionalPermissions(ses)?.revoke(id, args.permission)
   if (op === 'grantNotifications' || op === 'revokeNotifications') {
     const controls = extensionNotifications(ses)
     if (!id || !controls) throw Error('Extension notifications are unavailable.')
@@ -575,9 +575,10 @@ export async function extensions(
           globalCommands: commandScopes(ses)?.names(ext.id),
           historyAccess,
           topSitesAccess,
-          notificationAccess: ext.permissions?.includes('notifications')
-            ? extensionNotifications(ses)?.enabled(ext.id)
-            : undefined,
+          notificationAccess:
+            ext.permissions?.includes('notifications') || granted?.includes('notifications')
+              ? extensionNotifications(ses)?.enabled(ext.id)
+              : undefined,
           sessionsAccess,
           fontSettingsAccess: declaredFonts ? fontSettingCount !== undefined : undefined,
           fontSettingCount,

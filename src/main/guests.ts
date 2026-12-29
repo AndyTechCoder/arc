@@ -851,7 +851,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     watchPrompts(guest, launch.pageId, activeOwner)
     if (!extension) {
       const present = signInSheet(guest, launch.pageId, activeOwner)
-      watchHttpAuth(guest, present)
+      watchHttpAuth(guest, present, launch.profileId, activeOwner)
       watchPasskeys(guest, present)
     }
   }

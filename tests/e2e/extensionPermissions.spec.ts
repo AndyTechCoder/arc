@@ -225,7 +225,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
         name: 'Notebook',
         version,
         permissions: ['storage'],
-        optional_permissions: ['tabs', 'bookmarks', 'readingList', 'history'],
+        optional_permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications'],
         options_ui: { page: 'options.html', open_in_tab: false },
       }),
     )
@@ -247,7 +247,7 @@ test('a managed grant follows a Profile restart but never a changed version or a
     return options
   }
   const page = await restart('1.0.0')
-  const combined = { permissions: ['tabs', 'bookmarks', 'readingList', 'history'] }
+  const combined = { permissions: ['tabs', 'bookmarks', 'readingList', 'history', 'notifications'] }
   const request = page.evaluate((grant) => chrome.permissions.request(grant), combined)
   await expect(review(d)).toContainText('Manage Extensions')
   await expect(review(d).locator('.sheet-source')).toContainText('Chrome Web Store · 1.0.0')
@@ -294,12 +294,14 @@ test('a managed grant follows a Profile restart but never a changed version or a
     readingListAccess: true,
     readingListEdit: false,
   })
+  expect((await status())?.notificationAccess).toBe(true)
   expect(await saved('disable')).toEqual(combined.permissions)
-  expect(await saved('revokeHistory')).toEqual(['tabs', 'bookmarks', 'readingList'])
+  expect(await saved('revokeHistory')).toEqual(['tabs', 'bookmarks', 'readingList', 'notifications'])
   expect((await status())?.historyAccess).toBeUndefined()
-  expect(await saved('revokeBookmarks')).toEqual(['tabs', 'readingList'])
+  expect(await saved('revokeBookmarks')).toEqual(['tabs', 'readingList', 'notifications'])
   expect((await status())?.bookmarksEdit).toBeUndefined()
   expect(await saved('revokeOptional')).toEqual([])
+  expect((await status())?.notificationAccess).toBeUndefined()
   expect(await saved('enable')).toEqual([])
   const enabled = await restart('1.0.0')
   expect(await enabled.evaluate((grant) => chrome.permissions.contains(grant), tabs)).toBe(false)

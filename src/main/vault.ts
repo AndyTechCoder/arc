@@ -7,6 +7,7 @@ import {
   cardName,
   currentCard,
   type ManagerRequest,
+  type ManagerDestination,
   type ManagerView,
   type EntryDescription,
   type SavedEntry,
@@ -14,7 +15,8 @@ import {
 
 import { prepareAddresses, invalidAddressFile } from './addressImport'
 import { preparePasswords, invalidCsv } from './passwordExport'
-import { fieldContent, type FillDestination } from '../shared/formFields'
+import { fieldContent } from '../shared/formFields'
+import { signInValues } from './httpChallenge'
 
 type Access = {
   read(): unknown
@@ -60,6 +62,19 @@ function sanitize(entry: SavedEntry): SavedEntry {
     year: entry.year,
     month: entry.month,
   }
+}
+
+// CSV exports do not identify HTTP realms. Offer only an exact HTTPS
+// origin and never infer an account from the challenge or the form URL.
+function signInMatch(origin: string, entry: SavedEntry) {
+  if (
+    entry.kind === 'passwords' &&
+    entry.site === origin &&
+    loginOrigin(origin) === origin &&
+    !/[\p{Cc}\p{Bidi_Control}]/u.test(entry.username)
+  )
+    return signInValues(entry.username, entry.password)
+  return
 }
 
 function summary(entry: SavedEntry): EntryDescription {
@@ -122,7 +137,7 @@ export class Vault {
   constructor(
     profileId: string,
     private disk: Access,
-    private destination?: FillDestination,
+    private destination?: ManagerDestination,
   ) {
     this.context = Buffer.from('Arc Rebuilt / local data / v1 / ' + profileId)
   }
@@ -232,7 +247,11 @@ export class Vault {
       const encoded = this.disk.read()
       if (encoded !== undefined && encoded === this.current && this.key) {
         const items = this.read(this.key, encoded)
-          .filter((item) => !this.destination || !!fieldContent(this.destination, item))
+          .filter((item) => {
+            const dest = this.destination
+            if (!dest) return true
+            return dest.field === 'http' ? !!signInMatch(dest.origin, item) : !!fieldContent(dest, item)
+          })
           .map(summary)
         return { status: 'unlocked', items, error }
       }
@@ -281,10 +300,21 @@ export class Vault {
     }
   }
 
-  selectedValue(id: string) {
+  private selected(id: string) {
     if (!this.destination || !this.current || !this.key || this.disk.read() !== this.current) return
-    const match = this.read(this.key, this.current).find((e) => e.id === id)
+    return this.read(this.key, this.current).find((e) => e.id === id)
+  }
+
+  selectedValue(id: string) {
+    if (!this.destination || this.destination.field === 'http') return
+    const match = this.selected(id)
     return match && fieldContent(this.destination, match)
+  }
+
+  selectedSignIn(id: string) {
+    if (this.destination?.field !== 'http') return
+    const match = this.selected(id)
+    return match && signInMatch(this.destination.origin, match)
   }
 
   async request(command: ManagerRequest): Promise<ManagerView> {
