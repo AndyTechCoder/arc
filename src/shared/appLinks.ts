@@ -103,6 +103,15 @@ export function incomingEmail(text: string) {
 const searchOperator =
   /^(?:after|before|allinanchor|allintext|allintitle|allinurl|around|author|cache|contains|country|date|define|domain|ext|feed|filetype|group|has|hasfeed|imagesize|in|inanchor|info|intext|intitle|inurl|ip|is|lang|language|link|loc|location|map|movie|near|related|site|source|stocks|tag|title|url|weather)$/
 
+// An incomplete or out-of-range device URL can contain a private path.
+// Keep an overflowing port out of searches. Check recognized application
+// schemes separately so a phone number can still go to the right handler.
+export function invalidWebPort(value: string) {
+  if (!value.includes(':')) return false
+  const port = /^([\p{L}\p{M}\d._。．｡-]+|\[[0-9a-f:.]+\]):(\d{5,})(?:[/?#]|$)/iu.exec(value)
+  return !!port && !searchOperator.test(port[1].toLowerCase()) && Number(port[2]) > 65535
+}
+
 // Typing an app link is never permission to start any installed application.
 // An unrecognized protocol needs the same protection from search fallback.
 export function appAddress(text: string) {

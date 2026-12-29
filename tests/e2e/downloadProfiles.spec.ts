@@ -1,0 +1,147 @@
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { readFile, writeFile, symlink, lstat, rename } from 'node:fs/promises'
+import { join } from 'node:path'
+import { strToU8, zipSync } from 'fflate'
+import { test, expect } from './browser'
+import { addStudioProfile } from './studio'
+import { transfers } from './transfers'
+
+test('a document that arrives while a download is in progress keeps its name and bytes', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    await d.guestClick('#file')
+    const bin = d.page.locator('.download-bin')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    const existing = join(d.profile, 'Guide.txt')
+    const draft = join(d.profile, 'Draft.txt')
+    await writeFile(draft, 'A draft from another window', { flag: 'wx' })
+    await rename(draft, existing)
+    finish()
+    const rows = () =>
+      d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads)
+    await expect
+      .poll(async () => (await rows()).map((f) => f.state), { timeout: 25000 })
+      .toEqual(['completed'])
+    const [saved] = await rows()
+    expect(saved.name).toBe('Guide (1).txt')
+    expect(await readFile(existing, 'utf8')).toBe('A draft from another window')
+    expect(await readFile(saved.path, 'utf8')).toBe('A'.repeat(64000) + 'B'.repeat(96000))
+    await expect(bin).toHaveAttribute('data-file', 'Guide (1).txt')
+  })
+})
+
+test('an automatic download leaves a dangling file shortcut and an existing partial download alone', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const link = join(d.profile, 'Guide.txt')
+    const partial = join(d.profile, 'Guide (1).txt.crdownload')
+    await symlink(join(d.profile, 'Later.txt'), link)
+    await writeFile(partial, 'An unfinished file')
+    await d.guestClick('#file')
+    const bin = d.page.locator('.download-bin')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    finish()
+    await expect(bin).toHaveAttribute('data-file', 'Guide (2).txt')
+    expect((await lstat(link)).isSymbolicLink()).toBe(true)
+    expect(await readFile(partial, 'utf8')).toBe('An unfinished file')
+    expect((await lstat(join(d.profile, 'Guide (2).txt'))).size).toBe(160000)
+  })
+})
+
+test.use({ mapSecureFixture: true })
+
+test('overlapping HTTP archive downloads keep both first transfers and their Profile across restart', async ({
+  desktop: d,
+}) => {
+  test.slow()
+  const photos = (letter: string) =>
+    zipSync({ 'Guide.txt': strToU8(letter.repeat(192000)) }, { level: 0 })
+  const files = [photos('A'), photos('B')]
+  let first: ServerResponse | undefined
+  const server = createServer((req, res) => {
+    if (req.url !== '/Guide.zip') {
+      res.writeHead(404)
+      res.end()
+      return
+    }
+    const file = files[first ? 1 : 0]
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': 'attachment; filename=Guide.zip',
+      'Content-Length': file.byteLength,
+    })
+    if (first) res.end(file)
+    else {
+      first = res
+      res.write(file.slice(0, 64000))
+    }
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await d.skip()
+    await addStudioProfile(d)
+    const { profiles } = await d.snapshot()
+    const ids = profiles.map((p) => p.id)
+    await d.app.evaluate(
+      async ({ app, session }, { folder, ids }) => {
+        app.setPath('downloads', folder)
+        for (const id of ids)
+          await session.fromPartition('persist:arc-' + id).setProxy({
+            mode: 'fixed_servers',
+            proxyRules: '127.0.0.1:1',
+            proxyBypassRules: 'openwrt',
+          })
+      },
+      { folder: d.profile, ids },
+    )
+    const link = 'http://openwrt:' + (server.address() as AddressInfo).port + '/Guide.zip'
+    const download = async () => {
+      await d.open(d.url.replace('127.0.0.1', 'openwrt'))
+      await d.ready('Hotel de Russie')
+      await d.guest('document.querySelector("#file").href=' + JSON.stringify(link))
+      await d.guestClick('#file')
+    }
+    const rows = () =>
+      d.page.evaluate(async () => (await window.arc.request('bootstrap', undefined)).downloads)
+    const filesByProfile = async () => {
+      const list = await rows()
+      return ids.map((id) => list.find((f) => f.profileId === id))
+    }
+    await download()
+    await expect
+      .poll(filesByProfile)
+      .toMatchObject([{ name: 'Guide.zip', bytes: 64000, state: 'progressing' }, undefined])
+    await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+    await download()
+    await expect.poll(filesByProfile, { timeout: 25000 }).toMatchObject([
+      { name: 'Guide.zip', state: 'progressing' },
+      { name: 'Guide (1).zip', state: 'completed' },
+    ])
+    const bin = d.page.locator('.download-bin')
+    await expect(bin).toHaveAttribute('data-file', 'Guide (1).zip')
+    first!.end(files[0].slice(64000))
+    await expect.poll(async () => (await rows()).filter((f) => f.state === 'completed')).toHaveLength(2)
+    const saved = await filesByProfile()
+    expect(new Set(saved.map((f) => f?.id)).size).toBe(2)
+    for (const [index, row] of saved.entries()) {
+      expect(row?.bytes).toBe(files[index].byteLength)
+      expect(row?.path).toBe(join(d.profile, row!.name))
+      expect(await readFile(row!.path)).toEqual(Buffer.from(files[index]))
+    }
+    await expect(bin).toHaveAttribute('data-file', 'Guide (1).zip')
+    await d.restart()
+    expect((await filesByProfile()).map((f) => f?.id)).toEqual(saved.map((f) => f?.id))
+    await d.page.getByRole('button', { name: 'Library', exact: true }).hover()
+    await expect(d.page.locator('.file-label strong')).toHaveText(['Guide (1).zip'])
+    await d.page.mouse.move(400, 200)
+    await d.page.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+    await d.page.getByRole('button', { name: 'Library', exact: true }).hover()
+    await expect(d.page.locator('.file-label strong')).toHaveText(['Guide.zip'])
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>((resolve) => server.close(() => resolve()))
+  }
+})

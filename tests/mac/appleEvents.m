@@ -617,6 +617,8 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
         @"occluded": @((BOOL)!(win.occlusionState & NSWindowOcclusionStateVisible)),
         @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)), @"active": @(NSApp.isActive),
         @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
+        @"current": @(NSRunningApplication.currentApplication.isActive),
+        @"ours": @([NSWorkspace.sharedWorkspace.frontmostApplication isEqual:NSRunningApplication.currentApplication]),
         @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
         @"nonactivating": @((BOOL)((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0)),

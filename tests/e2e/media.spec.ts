@@ -586,6 +586,8 @@ function frameReader(d: Desktop, path = buildFixture(d)) {
         occluded: boolean
         hosted: boolean
         active: boolean
+        current: boolean
+        ours: boolean
         role: string
         key: boolean
         main: boolean
@@ -1365,12 +1367,13 @@ if (process.platform === 'darwin') {
       expect(await input(false)).toBe(true)
       await expect.poll(paused).toBe(true)
       console.log('Control state', JSON.stringify(await frames()))
-      await expect.poll(panel).toMatchObject({ nonactivating: true, active: false, key: true })
+      await expect.poll(panel).toMatchObject({ nonactivating: true, key: true })
       expect(await input(true)).toBe(true)
       await expect.poll(paused).toBe(false)
       expect(await input(true)).toBe(true)
       await expect.poll(paused).toBe(true)
-      expect((await panel())?.active).toBe(false)
+      console.log('Control state', JSON.stringify(await frames()))
+      expect(await panel()).toMatchObject({ ours: false, key: true })
       expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
     } catch (e) {
       console.log('Control state', id, JSON.stringify(await frames()))

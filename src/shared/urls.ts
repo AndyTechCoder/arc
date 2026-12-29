@@ -1,4 +1,4 @@
-import { appAddress } from './appLinks'
+import { appAddress, invalidWebPort } from './appLinks'
 import { webURL } from './webURL'
 import { internationalHost, nonASCII, searchText } from './searchTerms'
 import { fileHint, localFile } from './localFile'
@@ -130,12 +130,15 @@ export function asAddress(input: string): string | null {
   // before deciding whether input may be sent to a search provider.
   const authority = rawHost.replace(/[。．｡]/g, '.')
   const local =
-    /^(?:localhost|(?:[a-z\d-]+\.)*localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|[\w-]+:\d+)(?::\d+)?$/i.test(
+    /^(?:localhost|(?:[a-z\d-]+\.)*localhost|(?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\])(?::\d+)?$|^[\p{L}\p{M}\d_-]+:\d+$/iu.test(
       authority,
     )
   if (!local && !/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
   const parsed = webURL((local ? 'http://' : 'https://') + value)
   if (!parsed || parsed.hostname.startsWith('.') || parsed.hostname.includes('..')) return null
+  // Blink expands a single numeric label into an IPv4 address. A time
+  // like 9:30 is a search, even though the URL parser accepts 0.0.0.9:30.
+  if (/^\d+:\d+$/.test(value) && parsed.hostname.startsWith('0.')) return null
   return parsed.href
 }
 
@@ -222,7 +225,7 @@ export function navigateTo(text: string, profile: Profile, site?: SiteSearch) {
   if (!site) {
     const address = asAddress(query)
     if (address) return address
-    if (reservedScheme.test(query) || appAddress(query)) return null
+    if (reservedScheme.test(query) || appAddress(query) || invalidWebPort(query)) return null
   }
   return searchURL(query, profile, site)
 }

@@ -50,6 +50,56 @@ test('A typed app address is never a search, a host with a port or a remembered 
     assert.doesNotMatch(JSON.stringify(rows), /private|fake|user@|localhost|attach|1234/)
   }
 })
+test('single-label devices use HTTP with a port and preserve explicitly typed schemes', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  for (const [input, expected] of [
+    ['openwrt:8080', 'http://openwrt:8080/'],
+    ['nas:5000/admin?view=local#info', 'http://nas:5000/admin?view=local#info'],
+    ['https://openwrt:8080', 'https://openwrt:8080/'],
+    ['nas2:65535/Folder One', 'http://nas2:65535/Folder%20One'],
+    ['bücher:8000/Über', 'http://xn--bcher-kva:8000/%C3%9Cber'],
+    ['[::1]:5000/admin', 'http://[::1]:5000/admin'],
+  ]) {
+    assert.equal(navigateTo(input, profile), expected)
+    assert.equal(suggestionText(input), false)
+    const [row] = matches({
+      data,
+      space: data.spaces[0],
+      input,
+      mode: 'new',
+      history: [],
+      suggestions: [],
+      recent: [],
+      actionsOnly: false,
+    })
+    assert.equal(row.kind, 'address')
+    if (row.kind === 'address') assert.equal(row.url, expected)
+  }
+  for (const time of ['1:20', '9:05', '11:30', '19:45', '12:00', '0:00', 'openwrt']) {
+    assert.equal(asAddress(time), null)
+    assert.equal(new URL(navigateTo(time, profile)!).searchParams.get('q'), time)
+  }
+})
+
+test('an out-of-range device port never searches for a local path or invokes an app', () => {
+  const profile = createWorkspace().profiles[0]
+  for (const value of [
+    'openwrt:65536/admin',
+    'nas:123456/private?view=7',
+    'nas.local:00070000/',
+    'bücher:70000/book',
+    '[::1]:65536/',
+    '127.0.0.1:77777/stats',
+  ]) {
+    assert.equal(asAddress(value), null)
+    assert.equal(suggestionText(value), false)
+    assert.equal(navigateTo(value, profile), null)
+    assert.equal(typedLink(profile, 'browser', value)?.type, 'unsupported')
+  }
+  assert.equal(typedLink(profile, 'browser', 'tel:123456789')?.type, 'native')
+})
+
 test('Bare host ports and search-engine operators keep their meaning', () => {
   const profile = createWorkspace().profiles[0]
   assert.equal(navigateTo('localhost:3000', profile), 'http://localhost:3000/')
