@@ -26,7 +26,7 @@ body {
   font:
     16px -apple-system,
     BlinkMacSystemFont,
-    Inter,
+    'Easel Inter',
     'Segoe UI',
     sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -72,7 +72,7 @@ main {
   font:
     14rem/1.4 -apple-system,
     BlinkMacSystemFont,
-    Inter,
+    'Easel Inter',
     sans-serif;
 }
 .rich a {

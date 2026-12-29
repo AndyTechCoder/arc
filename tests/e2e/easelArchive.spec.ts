@@ -770,3 +770,189 @@ test('cancelling the export sheet releases the publisher and a second export can
   await expect(p.getByRole('status')).toHaveText('Easels exported')
   expect(unzipSync(await readFile(out))['Easel-1/easel.json']).toBeTruthy()
 })
+
+test('a short imported text frame fits all lines without moving its neighbors', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const input = join(d.profile, 'Fitted.json')
+  const out = join(d.profile, 'Fitted.zip')
+  const title = 'City guide'
+  const lines = 'First stop\nSecond stop\nThird stop'
+  const objects = [
+    {
+      frame: { x: 0.1, y: 0.055, width: 0.8, height: 0.05 },
+      zIndex: 0,
+      content: { type: 'text', string: title, paragraphStyle: 'h0', fontFamily: 'clean' },
+    },
+    {
+      frame: { x: 0.12, y: 0.16, width: 0.66, height: 0.082 },
+      zIndex: 1,
+      content: { type: 'text', string: lines, paragraphStyle: 'h1', fontFamily: 'mono' },
+    },
+    {
+      frame: { x: 0.12, y: 0.255, width: 0.66, height: 0.012 },
+      zIndex: 2,
+      content: { type: 'shape', kind: 'rectangle', color: 'lightBlue' },
+    },
+  ]
+  await writeFile(input, JSON.stringify({ title, objects }))
+  await choose(d, input, out)
+  await expect(p.getByRole('status')).toHaveText('1 Easel imported')
+  await pick(d, p.locator('.document-tile'), ['Open in Tab'])
+  const canvas = p.getByLabel('Easel canvas')
+  await expect(canvas).toBeVisible()
+  const width = (await canvas.boundingBox())!.width
+  const titleEditor = p.getByRole('textbox', { name: 'Easel title' })
+  await expect(titleEditor).toHaveValue(title)
+  const font = (name: string) =>
+    p.getByRole('textbox', { name }).evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+  await p.evaluate(async () => {
+    await document.fonts.ready
+  })
+  await d.snap(info.outputPath('fitted-easel.png'))
+  await canvas.dblclick({ position: { x: width * 0.44, y: width * 0.18 } })
+  const editor = p.getByRole('textbox', { name: 'Easel text' })
+  await expect(editor).toHaveValue(lines)
+  const height = await editor.evaluate((e) => [e.clientHeight, e.scrollHeight])
+  expect(height[0]).toBe(82)
+  expect(height[1]).toBeLessThanOrEqual(82 + 44 * 0.11)
+  const size = await font('Easel text')
+  expect(size).toBeCloseTo(19.4219, 2)
+  const titleSize = await font('Easel title')
+  const retina = await p.evaluate(() => devicePixelRatio === 2)
+  if (process.platform === 'linux') expect(titleSize).toBeCloseTo(retina ? 46.6406 : 46.9922, 2)
+  expect(titleSize).toBeGreaterThan(45)
+  expect(titleSize).toBeLessThan(48)
+  await editor.press('Escape')
+  const savedBoard = (await saved(d))[0]
+  expect(savedBoard.objects[0]).toMatchObject({ width: 660, height: 82, style: 'h1', text: lines })
+  expect(savedBoard.objects[1]).toMatchObject({ y: 255, height: 12 })
+  expect(savedBoard.titleFrame).toMatchObject({ height: 50, style: 'h0' })
+  await canvas.dblclick({ position: { x: width * 0.44, y: width * 0.18 } })
+  await editor.fill('Changed')
+  await expect.poll(() => font('Easel text')).toBe(44)
+  await editor.press('Escape')
+  await expect.poll(async () => (await saved(d))[0].objects[0].height).toBe(66)
+})
+
+test('an exported Easel fits fixed frames again after a resize and restores the original type at full width', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const source = await serveExport()
+  try {
+    const input = join(d.profile, 'City guide.json')
+    const out = join(d.profile, 'City guide.html')
+    const samples = [
+      ['City guide', 'clean', 'h0', 0.8, 0.05],
+      ['First stop\nSecond stop\nThird stop', 'mono', 'h1', 0.66, 0.082],
+      ['One Day in Rome', 'clean', 'ultra', 0.39, 0.1],
+      ['These words make a second line here.', 'hip', 'h1', 0.3, 0.08],
+      ['Find a hotel\nVisit the ice cream shop\nRide the tram', 'fancy', 'h2', 0.3, 0.055],
+      ['Summer', 'clean', 'h1', 0.5, 0.05],
+      ['An ordinary caption', 'mono', 'body', 0.85, 0.04],
+    ]
+    const objects = samples.map(([string, fontFamily, paragraphStyle, width, height], i) => ({
+      frame: { x: 0.1, y: 0.04 + i * 0.115, width, height },
+      zIndex: i,
+      content: { type: 'text', string, fontFamily, paragraphStyle },
+    }))
+    const png = info.outputPath('board.png')
+    await writeFile(input, JSON.stringify({ title: 'City guide', objects }))
+    await choose(d, input, png)
+    await expect(d.page.locator('.document-tile')).toHaveCount(1)
+    const thumbnail = d.page.locator('.document-tile img')
+    await expect(thumbnail).toHaveAttribute('src', /^data:image\/png/)
+    const preview = await thumbnail.getAttribute('src')
+    const thumb = info.outputPath('thumb.png')
+    await writeFile(thumb, Buffer.from(preview!.split(',')[1], 'base64'))
+    await pick(d, d.page.locator('.document-tile'), ['Export as Image…'])
+    // The exported board has a 48 pt margin, so the 155 pt caption
+    // starts at y = 163 after recentering on the first frame at y = 40.
+    // Count the three separate lines on the thumbnail and in the PNG.
+    const bands = (file: string) =>
+      d.app.evaluate(({ nativeImage }, file) => {
+        const image = nativeImage.createFromPath(file)
+        const { width } = image.getSize()
+        if (!width) return []
+        const scale = width / 946
+        const pixels = image.toBitmap()
+        const starts: number[] = []
+        let ink = false
+        for (let y = Math.floor(163 * scale); y < 245 * scale; y++) {
+          const row = pixels.subarray(y * width * 4, (y + 1) * width * 4)
+          const dark = row.some((value, i) => i % 4 === 0 && value < 190)
+          if (dark && !ink) starts.push(y / scale - 8)
+          ink = dark
+        }
+        return starts
+      }, file)
+    for (const image of [thumb, png]) {
+      await expect.poll(async () => (await bands(image)).length).toBe(3)
+      const starts = await bands(image)
+      for (const [i, expected] of [161, 190, 219].entries()) {
+        expect(Math.abs(starts[i] - expected)).toBeLessThan(image === thumb ? 4 : 2)
+      }
+    }
+    await d.app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath })
+    }, out)
+    await pick(d, d.page.locator('.document-tile'), ['Export as Web Page…'])
+    await expect
+      .poll(async () => (await readFile(out, 'utf8').catch(() => '')).endsWith('</html>'))
+      .toBe(true)
+    source.files.set('Board.html', await readFile(out))
+    source.files.set(
+      'Frame.html',
+      strToU8(
+        '<!doctype html><title>Frame</title><style>body{margin:0}iframe{border:none}</style><iframe src="Board.html" width="1000" height="900"></iframe>',
+      ),
+    )
+    await d.page.keyboard.press('Escape')
+    await d.open(source.url + 'Frame.html')
+    await d.ready('Frame')
+    const result = () =>
+      d.guest<number[]>(`(async()=>{
+      const f = document.querySelector("iframe").contentDocument
+      await f.fonts.ready
+      const viewport = f.defaultView
+      await new Promise(done=>viewport.requestAnimationFrame(()=>viewport.requestAnimationFrame(done)))
+      const scale = viewport.innerWidth/1000
+      return [...f.querySelectorAll(".text")].map(e=>{
+        const size = parseFloat(getComputedStyle(e).fontSize)
+        const valid = e.scrollHeight <= e.clientHeight + Number(e.dataset.size)*0.11*f.documentElement.clientWidth/1000
+        return valid ? Math.round(size/scale*100)/100 : -1
+      })
+    })()`)
+    // Arc 1.178.2's offline viewer at a 1,000 point viewport. The
+    // system typeface used for Clean can have a different width on Mac.
+    const retina = await d.guest<boolean>('devicePixelRatio === 2')
+    const rome = process.platform === 'linux' ? 46.09 : expect.any(Number)
+    const title = process.platform === 'linux' ? (retina ? 46.64 : 46.99) : expect.any(Number)
+    await expect.poll(result).toEqual([title, 19.42, rome, 31.45, 14.77, 44, 15])
+    const wide = await result()
+    expect(wide[0]).toBeGreaterThan(45)
+    expect(wide[0]).toBeLessThan(48)
+    expect(wide[2]).toBeGreaterThan(0)
+    await d.guest('document.querySelector("iframe").width=540')
+    await expect
+      .poll(result)
+      .toEqual([
+        process.platform === 'linux' ? 46.99 : expect.any(Number),
+        19.25,
+        rome,
+        31.45,
+        14.66,
+        44,
+        15,
+      ])
+    expect((await result()).every((n) => n > 0)).toBe(true)
+    await d.snap(info.outputPath('fitted-export.png'))
+    await d.guest('document.querySelector("iframe").width=1000')
+    await expect.poll(result).toEqual(wide)
+  } finally {
+    source.close()
+  }
+})

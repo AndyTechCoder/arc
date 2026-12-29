@@ -16,6 +16,14 @@
   font-display: swap;
   src: url('@fontsource-variable/eb-garamond/files/eb-garamond-latin-wght-normal.woff2') format('woff2');
 }
+/* The Arc viewer packages Inter 3.019 Regular and Bold. Keep the
+   corresponding weight range separate from the shell's UI type. */
+@font-face {
+  font-family: 'Easel Inter';
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('easel-inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
 .easel-editor {
   --selection: #6cbad9;
   --type-paper: white;

@@ -151,23 +151,82 @@ function linkCard(ctx: CanvasRenderingContext2D, item: EaselObject, { dark, imag
   ctx.stroke()
 }
 
-// Match the editable text area's pre-wrap and break-word behavior, including
-// blank lines and long words, for both the canvas and offline image export.
-export function textRows(ctx: CanvasRenderingContext2D, item: EaselObject) {
-  const metrics = textMetrics(item)
+// An imported Easel stores the frame and paragraph style separately.
+// Fit the original box without changing the saved style. Editing the
+// wording or width intentionally measures at the full size again.
+type TextLayout = {
+  metrics: ReturnType<typeof textMetrics>
+  rows: string[]
+  inset: number
+  density: number
+  baseline: number
+  bottom: number
+}
+const fitted = new WeakMap<EaselObject, TextLayout>()
+function textRows(ctx: CanvasRenderingContext2D, item: EaselObject, fit = true): TextLayout {
+  const constrain = fit && item.kind === 'text' && !item.fontSize && !item.formats
+  const density = window.devicePixelRatio
+  const cached = constrain && fitted.get(item)
+  if (cached && cached.density === density) {
+    ctx.font = cached.metrics.css
+    return cached
+  }
+  const text = item.text ?? ''
   const inset = item.kind === 'sticky' || item.fontSize ? 10 : 5
-  const width = item.width - inset * 2
-  ctx.font = metrics.css
-  return { rows: wrapRows(ctx, item.text ?? '', width), inset, metrics }
+  const width = Math.max(1, item.width - inset * 2)
+  const normal = textMetrics(item)
+  const limit = Math.round(item.height) + 0.11 * normal.size
+  function measure(metrics: TextLayout['metrics']): TextLayout {
+    // Blink rounds ascent and descent at display density. The last
+    // descender can extend below the nominal line box by half a point.
+    ctx.textBaseline = 'alphabetic'
+    ctx.font =
+      density === 1 ? metrics.css : textMetrics({ ...item, fontSize: metrics.size * density }).css
+    const { fontBoundingBoxAscent: above, fontBoundingBoxDescent: below } = ctx.measureText('M')
+    const baseline = (above + Math.floor((metrics.line * density - above - below) / 2)) / density
+    ctx.font = metrics.css
+    const maxRows = constrain ? Math.ceil((limit + 0.5) / metrics.line) : Infinity
+    const rows = wrapRows(ctx, text, width, maxRows)
+    const bottom = rows.length * metrics.line + Math.max(0, baseline + below / density - metrics.line)
+    return { metrics, rows, inset, density, baseline, bottom }
+  }
+  const fits = ({ bottom }: TextLayout) => Math.round(bottom) <= limit
+  let layout = measure(normal)
+  if (!constrain) return layout
+  if (!fits(layout)) {
+    let high = normal.size
+    let low = 0
+    // Arc's export viewer uses the height of the text with 11% of
+    // the original point size for descenders, down to a fifth of a point.
+    while (high - low > 0.2) {
+      const size = (low + high) / 2
+      const next = measure(textMetrics({ ...item, fontSize: size }))
+      if (fits(next)) {
+        layout = next
+        low = size
+      } else high = size
+    }
+    ctx.font = layout.metrics.css
+  }
+  // Easel edits produce new objects. Do not retain fallback font
+  // measurements while a board's typefaces are still loading.
+  if (document.fonts.status === 'loaded' && document.fonts.check(normal.css)) fitted.set(item, layout)
+  return layout
 }
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: number) {
+export function wrapRows(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+  maxRows = Infinity,
+) {
   const rows: string[] = []
   for (const paragraph of text.split('\n')) {
     let row = ''
     for (const word of paragraph.match(/\S+|\s+/gu) ?? []) {
       if (row && word.trim() && ctx.measureText(row + word).width > width) {
         rows.push(row.trimEnd())
+        if (rows.length >= maxRows) return rows
         row = ''
       }
       if (!word.trim() || ctx.measureText(word).width <= width) row += word
@@ -175,6 +234,7 @@ export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: num
         for (const { segment: glyph } of graphemes.segment(word)) {
           if (row && ctx.measureText(row + glyph).width > width) {
             rows.push(row)
+            if (rows.length >= maxRows) return rows
             row = ''
           }
           row += glyph
@@ -182,6 +242,7 @@ export function wrapRows(ctx: CanvasRenderingContext2D, text: string, width: num
       }
     }
     rows.push(row.trimEnd())
+    if (rows.length >= maxRows) break
   }
   return rows
 }
@@ -225,7 +286,7 @@ export function reflow(item: EaselObject) {
   if (item.kind !== 'text') return item
   if (item.formats) return { ...item, height: richLayout(item).height }
   measurement ??= document.createElement('canvas').getContext('2d')!
-  const { rows, metrics } = textRows(measurement, item)
+  const { rows, metrics } = textRows(measurement, item, false)
   const height = Math.max(1, Math.ceil(rows.length * metrics.line) + (item.fontSize ? 20 : 0))
   return height === item.height ? item : { ...item, height }
 }
@@ -320,16 +381,12 @@ export function draw(ctx: CanvasRenderingContext2D, item: EaselObject, options: 
         ctx.restore()
         return
       }
-      const { rows, inset, metrics } = textRows(ctx, item)
+      const { rows, inset, metrics, baseline } = textRows(ctx, item)
       ctx.textAlign = metrics.center ? 'center' : 'left'
-      ctx.textBaseline = 'middle'
+      ctx.textBaseline = 'alphabetic'
       const top = y + (kind === 'sticky' || item.fontSize ? 10 : 0)
       rows.forEach((text, i) =>
-        ctx.fillText(
-          text,
-          metrics.center ? x + w / 2 : x + inset,
-          top + (i + 0.5) * metrics.line + metrics.size * 0.035,
-        ),
+        ctx.fillText(text, metrics.center ? x + w / 2 : x + inset, top + baseline + i * metrics.line),
       )
     }
   }
@@ -341,7 +398,9 @@ export function drawEasel(ctx: CanvasRenderingContext2D, doc: Easel, images: Ima
 }
 
 export function textStyle(item: EaselObject, scale: number, dark: boolean): CSSProperties {
-  const font = textMetrics(item)
+  measurement ??= document.createElement('canvas').getContext('2d')!
+  const font =
+    item.kind === 'text' && !item.formats ? textRows(measurement, item).metrics : textMetrics(item)
   return {
     width: item.width,
     height: item.height,

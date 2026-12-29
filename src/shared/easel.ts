@@ -71,12 +71,17 @@ export const textStyles: EaselStyle[] = ['body', 'h2', 'h1', 'h0', 'ultra']
 export const textFaces: EaselFace[] = ['clean', 'hip', 'fancy', 'mono']
 const fonts: Record<EaselFace, { name: string; sizes: number[]; heights: number; weight: number }> = {
   clean: {
-    name: '-apple-system, BlinkMacSystemFont, Inter, sans-serif',
+    name: '-apple-system, BlinkMacSystemFont, "Easel Inter", sans-serif',
     sizes: [15, 24, 44, 60, 80],
     heights: 1.2,
     weight: 800,
   },
-  hip: { name: 'Inter, sans-serif', sizes: [18, 21, 44, 60, 80], heights: 1.28, weight: 900 },
+  hip: {
+    name: '"Easel Inter", -apple-system, BlinkMacSystemFont, sans-serif',
+    sizes: [18, 21, 44, 60, 80],
+    heights: 1.28,
+    weight: 900,
+  },
   fancy: {
     name: '"EB Garamond", Garamond, Georgia, serif',
     sizes: [16, 28, 48, 60, 80],

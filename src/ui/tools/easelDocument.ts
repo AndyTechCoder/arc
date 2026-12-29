@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import type { CardImage } from '../../shared/linkMetadata'
-import { elements, headingId } from '../../shared/easel'
+import { elements, headingId, textMetrics } from '../../shared/easel'
 import type { Easel, EaselObject, ID, Workspace } from '../../shared/types'
 import { get, patchWorkspace, request, toast } from '../store'
 import { loadImage, illustrations, drawEasel } from './easelDrawing'
@@ -148,8 +148,17 @@ export async function easelPNG(doc: Easel, max = 8192) {
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = '#fefdfe'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
-  const images = await illustrations(doc)
-  await document.fonts.ready
+  // Library previews and exports can run before this Easel has ever
+  // appeared in a tab. Request its fonts before measuring the first row.
+  const fonts = new Set(
+    elements(doc)
+      .filter((item) => item.kind === 'text' || item.kind === 'sticky')
+      .map((item) => textMetrics(item).css),
+  )
+  const [images] = await Promise.all([
+    illustrations(doc),
+    Promise.allSettled([...fonts].map((font) => document.fonts.load(font))),
+  ])
   ctx.scale(ratio, ratio)
   ctx.translate(-left, -top)
   drawEasel(ctx, doc, images)

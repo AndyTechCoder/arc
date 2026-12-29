@@ -12,19 +12,24 @@
   // a layout for every single paragraph in a large collection.
   const labels = [...document.querySelectorAll('.text[data-size]')]
   function adjust() {
+    const point = document.documentElement.clientWidth / 1000
     const ranges = labels.map((element) => {
       const high = Number(element.dataset.size)
       element.style.fontSize = high + 'rem'
-      return { element, high, low: Math.min(1, high) }
+      return { element, high, low: 0, allowance: high * 0.11 * point }
     })
-    const tall = ({ element }) =>
-      element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1
-    const clipped = ranges.filter(tall)
+    const tall = ({ element, allowance }) => element.scrollHeight > element.clientHeight + allowance
+    let clipped = ranges.filter(tall)
+    // The largest imported font is 160 pt. Ten passes place even that
+    // size within a fifth of a point.
     for (let pass = 0; pass < 10 && clipped.length; pass++) {
       for (const { element, high, low } of clipped) element.style.fontSize = (high + low) / 2 + 'rem'
       for (const r of clipped) r[tall(r) ? 'high' : 'low'] = (r.high + r.low) / 2
+      clipped = clipped.filter(({ high, low }) => high - low > 0.2)
     }
-    for (const { element, low } of clipped) element.style.fontSize = low + 'rem'
+    for (const { element, low } of ranges) {
+      element.style.fontSize = (low || element.dataset.size) + 'rem'
+    }
   }
   let frame = 0
   function redraw() {
