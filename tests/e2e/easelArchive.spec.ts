@@ -414,7 +414,13 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
             '<!doctype html><meta charset="utf-8"><title>Spring movie</title><style>body{margin:0;background:#111}video{display:block;width:100%;height:100vh}</style>' +
               '<video title="Spring" muted loop onclick="this.play()" src="data:video/webm;base64,' +
               clip +
-              '"></video>',
+              `"></video><script>
+                const video = document.querySelector('video')
+                video.requestVideoFrameCallback(function frame(_, {presentedFrames, mediaTime}) {
+                  if (!video.paused && presentedFrames >= 3 && mediaTime > 0) video.dataset.advanced = 'yes'
+                  else video.requestVideoFrameCallback(frame)
+                })
+              </script>`,
             { headers: { 'Content-Type': 'text/html' } },
           ),
       )
@@ -457,11 +463,11 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
           .getAllWebContents()
           .find((s) => s.getURL() === url)
           ?.executeJavaScript(
-            '(()=>{const v=document.querySelector("video");return [v.videoWidth,v.videoHeight,v.paused,v.getVideoPlaybackQuality().totalVideoFrames]})()',
+            '(()=>{const v=document.querySelector("video");return [v.videoWidth,v.videoHeight,v.paused,v.dataset.advanced === "yes"]})()',
           ),
       url,
     )
-  await expect.poll(async () => (await status())?.slice(0, 3)).toEqual([160, 96, true])
+  await expect.poll(status).toEqual([160, 96, true, false])
   await d.app.evaluate(({ webContents }, url) => {
     const site = webContents.getAllWebContents().find((w) => w.getURL() === url)!
     const xy = { x: 120, y: 80 }
@@ -470,8 +476,9 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
     site.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...xy })
     site.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...xy })
   }, url)
-  await expect.poll(async () => (await status())?.[3]).toBeGreaterThan(2)
-  expect((await status())?.[2]).toBe(false)
+  // Chromium can decode four frames while still paused. Check for actual
+  // presentation after input, reading the play state in the same sample.
+  await expect.poll(status).toEqual([160, 96, false, true])
   await d.snap(info.outputPath('movie-in-easel.png'))
   await p
     .getByRole('dialog', { name: 'Video' })
