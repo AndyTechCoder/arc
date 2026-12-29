@@ -85,6 +85,19 @@ export function localMedia(url: string) {
   return { ...file, kind } as const
 }
 
+export function validPDFPage(page: unknown): page is number {
+  return typeof page === 'number' && Number.isInteger(page) && page > 0 && page <= 0x7fff_ffff
+}
+
+// Only a numeric page from a PDF destination survives a switch. Never
+// replay arbitrary fragments in an HTML, SVG or other local document.
+export function importedPDFPage(address: string, name: string) {
+  if (!/\.pdf$/i.test(name)) return
+  const hash = URL.parse(address)?.hash
+  const page = hash ? Number(/^#page=(\d{1,10})$/i.exec(hash)?.[1]) : 0
+  return validPDFPage(page) ? page : undefined
+}
+
 // An imported sidebar never authorizes a path. Keep only a display name
 // for a supported document and let the user choose the actual file later.
 export function importedFilename(value: string) {

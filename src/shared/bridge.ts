@@ -398,6 +398,7 @@ export interface TabDestination {
   gap?: import('./standalone').DropGap
 }
 export interface TabChange {
+  openerTabId?: number
   split?: import('./extensionSplits').SplitEdit
   highlight?: { pages: ID[]; spaceId: ID }
   zoom?:
@@ -786,12 +787,14 @@ export interface Events {
   extensionRestore: { key: string; profileId: ID; entryId: ID; when: number; pages: string[] }
   extensionTab: {
     key: string
+    pageId?: ID
     profileId: ID
     url: string
     active: boolean
     pinned: boolean
     index?: number
     duplicate?: number
+    openerTabId?: number
     split?: import('./extensionSplits').SplitEdit
     optionsTitle?: string
   }

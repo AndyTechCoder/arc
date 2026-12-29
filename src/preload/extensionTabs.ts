@@ -140,6 +140,7 @@ function install(api: {
   setZoomSettings: (id: number | undefined, settings: chrome.tabs.ZoomSettings) => Promise<void>
   setZoom: (id: number | undefined, factor: number) => Promise<void>
   createTab: (options?: chrome.tabs.CreateProperties) => Promise<unknown>
+  updateTab: (id: number | undefined, options: chrome.tabs.UpdateProperties) => Promise<unknown>
   createSplit: (ids: number[]) => Promise<number>
   unsplit: (id: number) => Promise<void>
   duplicate: (id: number) => Promise<unknown>
@@ -1016,6 +1017,17 @@ function install(api: {
       return invoke(api.captureVisibleTab(id, options), done)
     },
     create: optional(api.createTab),
+    update(
+      first: number | chrome.tabs.UpdateProperties,
+      second?: chrome.tabs.UpdateProperties | ((tab: unknown) => void),
+      callback?: (tab: unknown) => void,
+    ) {
+      if (typeof first === 'number') {
+        if (!second || typeof second === 'function') throw TypeError('Expected tab update properties.')
+        return invoke(api.updateTab(first, second), callback)
+      }
+      return invoke(api.updateTab(undefined, first), typeof second === 'function' ? second : callback)
+    },
     createSplit: method(api.createSplit),
     unsplit: method(api.unsplit),
     detectLanguage: read(api.detectLanguage),
@@ -1316,6 +1328,10 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.move', ids, options),
     createTab: (options?: chrome.tabs.CreateProperties) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.create', options),
+    updateTab: (id: number | undefined, options: chrome.tabs.UpdateProperties) =>
+      id === undefined
+        ? ipcRenderer.invoke('crx-msg', extensionId, 'tabs.update', options)
+        : ipcRenderer.invoke('crx-msg', extensionId, 'tabs.update', id, options),
     createSplit: (ids: number[]) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.createSplit', ids),
     unsplit: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.unsplit', id),
     duplicate: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.duplicate', id),

@@ -38,7 +38,7 @@ import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlocke
 import { filePartition, localFile } from '../shared/localFile'
 import { documentSession, documentLocation } from './localDocuments'
 import { trackOfflinePage } from './offlinePage'
-import { configureExtensionTab } from './extensionTabs'
+import { configureExtensionTab, openingPane } from './extensionTabs'
 import { pageTheme, siteThemeCSS } from '../shared/siteTheme'
 import { backToReferrer, littleSpace, uid } from '../shared/workspace'
 import { partition, send, type WindowContext } from './windows'
@@ -415,6 +415,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
               where,
               ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
             })
+          if (!separate && target === ctx && where !== 'peek') openingPane(child, guest)
           bindPage(target, child, launch, true)()
           createdNavigationTarget(guest, child, url)
           return child

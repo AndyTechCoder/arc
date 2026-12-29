@@ -5,6 +5,7 @@ import { createWorkspace, newFolder, openTab } from '../../src/shared/workspace'
 import { THEMES } from '../../src/shared/themes'
 import { nativeCaptureAvailable } from './windowCapture'
 import { buildFixture } from './macFixture'
+import { expectPageOrigin } from './pageOrigin'
 
 // Use the same two Favorites, three folders, two tabs and window size
 // as the pinning film. The actual page and its title come from loopback.
@@ -838,12 +839,15 @@ test('Toggle Sidebar carries all three window controls with the header in both d
           page: pane.getBoundingClientRect().x,
         }
       }, time)
+    // Arc at 60 Hz, following the page edge across four runs in
+    // each direction. Showing starts more slowly than hiding.
     for (const [time, progress] of [
       [0.01, 0],
-      [1000 / 60, 0.659],
-      [2000 / 60, 0.866],
-      [3000 / 60, 0.957],
-      [4000 / 60, 0.994],
+      [1000 / 60, hide ? 0.43 : 0.3],
+      [2000 / 60, hide ? 0.72 : 0.69],
+      [3000 / 60, 0.89],
+      [4000 / 60, 0.97],
+      [5000 / 60, 1],
     ]) {
       const shape = await sample(time)
       expect(shape.durations.length).toBeGreaterThanOrEqual(2)
@@ -855,6 +859,7 @@ test('Toggle Sidebar carries all three window controls with the header in both d
       const amount = hide ? progress : 1 - progress
       expect(Math.abs(shape.x + width * amount)).toBeLessThan(3)
       expect(Math.abs(shape.page - (width - (width - 10) * amount))).toBeLessThan(3)
+      await expectPageOrigin(d, Math.round(shape.page))
     }
     await sample(hide ? 2 : 43)
     await d.snap(info.outputPath('sidebar-toggle-' + (hide ? 'hide' : 'show') + '.png'))

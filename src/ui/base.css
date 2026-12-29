@@ -29,7 +29,6 @@
   --curve-12: calc(12px * var(--continuous-scale));
   --spring: cubic-bezier(0.18, 0.83, 0.25, 1.12);
   --ease: cubic-bezier(0.19, 0.81, 0.21, 1);
-  --sidebar-toggle: 85ms cubic-bezier(0.11, 0.87, 0.46, 1);
   --out: cubic-bezier(0.16, 1, 0.33, 1);
   --panel-shadow: 0 1px 2px #0002, 0 0 0 0.5px #0002, 0 12px 38px #14102629, 0 2px 10px #0001;
   --ui: #151518;
@@ -136,7 +135,13 @@ a {
   border: 2px solid transparent;
   background-clip: padding-box;
 }
+/* Fitted to the page edge, which accelerates more gently when showing.
+   The sidebar, empty page and live panes must use the same timeline. */
+.app.sidebar-hidden {
+  --sidebar-toggle: 85ms cubic-bezier(0.337, 0.862, 0.628, 0.979);
+}
 .app {
+  --sidebar-toggle: 85ms cubic-bezier(0.382, 0.439, 0.267, 0.963);
   display: flex;
   position: relative;
   isolation: isolate;

@@ -488,12 +488,18 @@ async function start() {
       void request('cancelTabRequest', key).catch(notifyError)
   })
   on('extensionTab', (details) => {
-    const { url, profileId, active, pinned, index, key, duplicate, optionsTitle, split } = details
+    const { url, profileId, active, pinned, index, key, duplicate, optionsTitle, split, openerTabId } =
+      details
+    const opener = extensionOpener(openerTabId, profileId)
+    if (openerTabId !== undefined && !opener) {
+      void request('cancelTabRequest', key).catch(notifyError)
+      return
+    }
+    const page = pageFor(url, optionsTitle)
+    if (details.pageId) page.id = details.pageId
+    if (opener) page.referrerPageId = opener.page.id
     if (split) {
-      if (
-        profileId !== split.profileId ||
-        !editExtensionSplit(split, key, { page: pageFor(url), active })
-      )
+      if (profileId !== split.profileId || !editExtensionSplit(split, key, { page, active }))
         void request('cancelTabRequest', key).catch(notifyError)
       return
     }
@@ -526,7 +532,6 @@ async function start() {
         return
       }
     }
-    const page = pageFor(url, optionsTitle)
     let destination: Position = { zone: pinned ? 'pinned' : 'today', index, spaceId: space.id }
     if (duplicate !== undefined) {
       // Preserve the source's Space and folder. A caller addressing one
@@ -547,7 +552,13 @@ async function start() {
         }).catch(notifyError)
       }
     }
-    openURL(url, { page, background: !active, destination })
+    openURL(url, {
+      page,
+      background: !active,
+      destination,
+      referrerId: opener?.tab.id,
+      referrerPageId: opener?.page.id,
+    })
     update((s) => {
       if (s.awake[page.id]) s.awake[page.id].ticket = key
     })
@@ -559,6 +570,15 @@ async function start() {
   function matchGuest(id: number) {
     const pageId = guestPageId(id)
     return pageId ? findPage(get().data, pageId) : undefined
+  }
+  // Resolve the live pane again after IPC. The user can close it or
+  // move it into another window before the queued edit arrives.
+  function extensionOpener(id: number | undefined, profile: string | undefined) {
+    if (id === undefined || !profile) return
+    const opener = matchGuest(id)
+    if (!opener) return
+    const live = get().awake[opener.page.id]
+    return live?.profileId === profile && !live.elsewhere ? opener : undefined
   }
   on('clearTabZoom', ({ id, owner }) => {
     const pageId = guestPageId(id)
@@ -651,7 +671,8 @@ async function start() {
     if (item.tab.pages.length > 1) void separate(item.tab.id, item.page.id, true)
     else void closeTabs([item.tab.id])
   })
-  on('extensionTabState', ({ key, id, pinned, muted, move, group, zoom, highlight, split }) => {
+  on('extensionTabState', (change) => {
+    const { key, id, pinned, muted, move, group, zoom, highlight, split, openerTabId } = change
     if (split) {
       if (!editExtensionSplit(split, key)) void request('cancelTabRequest', key).catch(notifyError)
       return
@@ -659,6 +680,14 @@ async function start() {
     const pageId = guestPageId(id)
     if (!pageId) return
     const here = get()
+    const opener = extensionOpener(openerTabId, here.awake[pageId]?.profileId)
+    if (
+      openerTabId !== undefined &&
+      (!opener || opener.page.id === pageId || !findPage(here.data, pageId))
+    ) {
+      void request('cancelTabRequest', key).catch(notifyError)
+      return
+    }
     if (highlight && !here.drag && !here.sheet && !here.permissions.length && !here.editing) {
       const { pages, spaceId } = highlight
       const profile = here.awake[pageId]?.profileId
@@ -712,6 +741,13 @@ async function start() {
       const live = s.awake[pageId]
       if (live?.guestId !== id) return
       const page = pageById(s, pageId)
+      if (opener) {
+        const child = findPage(s.data, pageId)
+        if (child) {
+          child.page.referrerPageId = opener.page.id
+          if (child.tab.pages.length === 1) child.tab.referrerId = opener.tab.id
+        }
+      }
       if (page && muted !== undefined) page.muted = muted
       if (page && zoom) {
         const profile = s.data.profiles.find((p) => p.id === live.profileId)

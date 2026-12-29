@@ -1,6 +1,6 @@
 import type { ArcDocumentLink, Easel, ID, Profile, Workspace, Tab } from './types'
 import { tabsIn, tabById } from './workspace'
-import { localFile } from './localFile'
+import { localFile, validPDFPage } from './localFile'
 import { dict, unwrap, string } from './arcFormat'
 
 // IDs are used solely for association. Each actual browser URL and
@@ -68,11 +68,55 @@ export function reconnectDocument(data: Workspace, profileId: ID, from: ID, to: 
   )
 }
 
+export function selectedFileURL(link: ArcDocumentLink, file: { url: string; title: string }) {
+  if (
+    link.type === 'file' &&
+    validPDFPage(link.pdfPage) &&
+    /\.pdf$/i.test(file.title) &&
+    link.title.normalize('NFC') === file.title.normalize('NFC')
+  )
+    return file.url + '#page=' + link.pdfPage
+  return file.url
+}
+
 export function reconnectLocalFile(data: Workspace, profileId: ID, from: ID, address: string) {
   const profile = data.profiles.find((p) => p.id === profileId)
   const file = localFile(address)
-  if (!file || profile?.pendingDocuments?.[from]?.type !== 'file' || data.docs[from]) return false
-  return replaceDocumentLinks(data, profile, from, 'arc://file/' + from, file.url, file.title)
+  const link = profile?.pendingDocuments?.[from]
+  if (!profile || !file || link?.type !== 'file' || data.docs[from]) return false
+  return replaceDocumentLinks(
+    data,
+    profile,
+    from,
+    'arc://file/' + from,
+    selectedFileURL(link, file),
+    file.title,
+  )
+}
+
+// A Favorite can appear in several Spaces. Its document has one owner
+// and is reviewed and edited only once, including a pin's saved home.
+export function visitDocumentTabs(
+  data: Workspace,
+  owner: ID,
+  visit: (tab: Tab, where: string, archiveIndex?: number) => void,
+  done?: () => boolean,
+) {
+  let favorites = true
+  for (const space of data.spaces) {
+    if (space.profileId !== owner) continue
+    for (const id of tabsIn(data, space, false, favorites)) {
+      const tab = tabById(data, id)
+      if (tab) visit(tab, space.name)
+      if (done?.()) return
+    }
+    favorites = false
+  }
+  for (let i = 0; i < data.archive.length; i++) {
+    const record = data.archive[i]
+    if (record.profileId === owner) visit(record.tab, 'Archive', i)
+    if (done?.()) return
+  }
 }
 
 function replaceDocumentLinks(
@@ -95,13 +139,7 @@ function replaceDocumentLinks(
         }
     }
   }
-  for (const space of data.spaces)
-    if (space.profileId === profileId)
-      for (const id of tabsIn(data, space)) {
-        const tab = tabById(data, id)
-        if (tab) replace(tab)
-      }
-  for (const archived of data.archive) if (archived.profileId === profileId) replace(archived.tab)
+  visitDocumentTabs(data, profileId, replace)
   if (changed) delete profile.pendingDocuments![from]
   return changed
 }
@@ -159,16 +197,6 @@ export function remainingDocuments(data: Workspace, owner: ID) {
       }
     }
   }
-  for (const space of data.spaces) {
-    if (space.profileId !== owner) continue
-    for (const id of tabsIn(data, space)) {
-      const tab = tabById(data, id)
-      if (tab) add(tab, space.name)
-    }
-  }
-  if (rows.size < total)
-    for (const record of data.archive) {
-      if (record.profileId === owner) add(record.tab, 'Archive')
-    }
+  visitDocumentTabs(data, owner, add, () => rows.size === total)
   return [...rows.values()]
 }

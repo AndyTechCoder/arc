@@ -6,7 +6,7 @@ import { bindOptions } from './extensionOptions'
 import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
-import { changeTabWindow, extensionInsertion } from './extensionTabs'
+import { changeTabWindow, createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
 import { splitForNewTab, type TabCreate } from './extensionSplits'
 import { bindTabMethods } from './extensionTabMethods'
 import { bindWindowQueries, callingWindow, markPopup } from './extensionWindowQueries'
@@ -58,6 +58,15 @@ export function tabReady(ctx: WindowContext, key: string, id: number) {
   ticket.finish(tab)
 }
 
+function checkOpener(ses: Session, target: WindowContext | undefined, id: number, child?: WebContents) {
+  const parent = Number.isSafeInteger(id) && id > 0 && extensionHost(ses)?.ctx?.store.getTabById(id)
+  if (!parent || parent.isDestroyed() || parent.session !== ses)
+    throw Error('No tab with id: ' + id + '.')
+  if (parent === child) throw Error("Cannot set a tab's opener to itself.")
+  if (!target || fromGuest(parent) !== target)
+    throw Error('Tab opener must be in the same window as the updated tab.')
+}
+
 function openTab(
   target: WindowContext,
   ses: Session,
@@ -68,23 +77,29 @@ function openTab(
   const { url = 'about:blank', active, pinned, index } = request
   if (target.window.isDestroyed() || !(validURL(url) || resources(ses)?.requested(url)))
     throw Error('This tab cannot be opened.')
+  const { openerTabId } = request
+  if (openerTabId !== undefined) checkOpener(ses, target, openerTabId)
   const split = splitForNewTab(ses, target, request)
   const pin = split
     ? split.position.zone === 'pinned'
     : target.options.mode === 'browser' && pinned === true
   const position = split ? undefined : extensionInsertion(target, ses, profileId, pin, index)
-  return requestTab(target, ses, (key) =>
-    send(target, 'extensionTab', {
-      profileId,
-      key,
-      url,
-      active: active !== false,
-      pinned: pin,
-      index: position,
-      split,
-      duplicate,
-    }),
-  )
+  const create = (pageId?: string) =>
+    requestTab(target, ses, (key) =>
+      send(target, 'extensionTab', {
+        profileId,
+        pageId,
+        key,
+        url,
+        active: active !== false,
+        pinned: pin,
+        index: position,
+        split,
+        duplicate,
+        openerTabId,
+      }),
+    )
+  return openerTabId !== undefined && duplicate === undefined ? createWithOpener(create) : create()
 }
 
 export function cancelTabRequest(ctx: WindowContext, key: string) {
@@ -253,13 +268,20 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
     const highlight = bindTabMethods(ses, candidates, owner, change, async (context, guest, caller) => {
+      const openerTabId = tabOpenerId(guest)
       const current = currentExtensionDocument(guest)
       if (!current)
-        return openTab(context, ses, profileId, { url: guest.getURL(), active: true }, guest.id)
+        return openTab(
+          context,
+          ses,
+          profileId,
+          { url: guest.getURL(), active: true, openerTabId },
+          guest.id,
+        )
       if (packageId(current.address) !== caller.id) throw Error('This tab cannot be duplicated.')
       const url = packages.request(caller.id, guest.getURL())
       try {
-        return await openTab(context, ses, profileId, { url, active: true }, guest.id)
+        return await openTab(context, ses, profileId, { url, active: true, openerTabId }, guest.id)
       } finally {
         packages.release(url)
       }
@@ -384,7 +406,10 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
           : caller
             ? store.getActiveTabFromWindow(caller)
             : store.getActiveTabOfCurrentWindow()
-      if (!tab || tab.isDestroyed()) return
+      if (!tab || tab.isDestroyed()) {
+        if (typeof first === 'number') throw Error('No tab with id: ' + first + '.')
+        throw Error('No active tab.')
+      }
       const props = (typeof first === 'number' ? second : first) as
         chrome.tabs.UpdateProperties | undefined
       let url = props?.url
@@ -397,10 +422,15 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       }
       if (props?.autoDiscardable !== undefined && typeof props.autoDiscardable !== 'boolean')
         throw Error('Expected a boolean autoDiscardable value.')
+      const openerTabId = props?.openerTabId
+      const validate =
+        openerTabId === undefined ? undefined : () => checkOpener(ses, fromGuest(tab), openerTabId, tab)
+      validate?.()
       if (typeof props?.highlighted === 'boolean') await highlight?.(tab, props.highlighted)
       const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
       const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
-      if (pin !== undefined || mute !== undefined) await change(tab, { pinned: pin, muted: mute })
+      if (pin !== undefined || mute !== undefined || openerTabId !== undefined)
+        await change(tab, { pinned: pin, muted: mute, openerTabId }, validate)
       if (tab.isDestroyed()) return
       if (
         typeof props?.autoDiscardable === 'boolean' &&

@@ -2,7 +2,7 @@ import type { ArcDocumentLink } from './types'
 import { dict, string, unwrap, type Dict } from './arcFormat'
 import { windowSidebar } from './arcContainers'
 import { documentSource } from './documentLinks'
-import { importedFilename } from './localFile'
+import { importedFilename, importedPDFPage } from './localFile'
 import { webDocumentURL, webUIEntry } from './webUI'
 import { uid } from './workspace'
 
@@ -42,7 +42,14 @@ export function switchLocalPage(address: string): ArcLocalPage | undefined {
     // window. Site Settings can carry one validated web origin.
     return webUIEntry(webDocumentURL(url))
   const title = importedFilename(address)
-  if (title) return { url: 'arc://file/' + uid(), title, document: { type: 'file', title } }
+  if (title) {
+    const pdfPage = importedPDFPage(address, title)
+    return {
+      url: 'arc://file/' + uid(),
+      title,
+      document: { type: 'file', title, ...(pdfPage ? { pdfPage } : {}) },
+    }
+  }
   return
 }
 

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Recreate Mac display changes before measuring the toolbar and protected Switch flow
+      - name: Check file review and PDF destinations alongside tab openers and standalone Mac dialogs
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test settings.spec.ts savedData.spec.ts arcSwitch.spec.ts -g 'a locked import|Settings retains point geometry|Settings uses a fixed frame|the switch receipt opens only|a separate address review' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test settings.spec.ts extensionOpeners.spec.ts arcSwitch.spec.ts paging.spec.ts sidebarScroll.spec.ts savePage.spec.ts backgroundPage.spec.ts stallServer.spec.ts -g 'reconnecting one PDF|a reconnected local PDF|multiple local files stay|repeated local file names|searching matching files|Toggle Sidebar carries|the Library translates|extensionOpeners.spec.ts|Settings retains point geometry|backgroundPage.spec.ts|savePage.spec.ts|stallServer.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

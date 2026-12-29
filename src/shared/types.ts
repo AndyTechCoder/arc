@@ -213,6 +213,7 @@ export interface SitePreferences {
 
 export interface ArcDocumentLink {
   type: 'easel' | 'note' | 'file'
+  pdfPage?: number
   source?: string
   title: string
 }

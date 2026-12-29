@@ -8,7 +8,7 @@ import { backgroundFrozen } from './backgroundCPU'
 import { applyZoomMode, committedZoom } from './extensionZoom'
 import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
-import { descendants, findPage, tabById } from '../shared/workspace'
+import { descendants, findPage, tabById, uid } from '../shared/workspace'
 import { moveLiveTabs } from './standalone'
 import { scanGroups, dropGroupIndex } from './extensionGroupIndex'
 import { extensionMove } from '../shared/extensionMove'
@@ -30,6 +30,7 @@ interface Slot {
   pageId: string
   pinned: boolean
   groupId?: number
+  openerTabId?: number
   split?: LiveSplit
   wasActive?: boolean
   lastAccessed: number
@@ -97,7 +98,38 @@ export function extensionSelectionChanged(context: WindowContext, previous?: str
   }
 }
 
-function apply(slot: Slot, details: object) {
+// For tabs.create Chrome publishes onCreated before assigning an
+// explicit opener. Links and duplicates already have one at creation.
+// Identify just this new page, even when several tabs open together.
+const pendingOpeners = new Set<string>()
+export async function createWithOpener(create: (pageId: string) => Promise<WebContents>) {
+  const pageId = uid()
+  pendingOpeners.add(pageId)
+  try {
+    return await create(pageId)
+  } finally {
+    pendingOpeners.delete(pageId)
+  }
+}
+
+export function pendingOpener(guest: WebContents) {
+  const slot = slots.get(guest)
+  return slot && pendingOpeners.has(slot.pageId)
+}
+
+// Chromium creates a native child synchronously. The sidebar learns its
+// page ID over IPC and cannot supply the relationship for onCreated yet.
+const openingPanes = new WeakMap<WebContents, Slot>()
+export function openingPane(child: WebContents, parent: WebContents) {
+  const opener = slots.get(parent)
+  if (opener && opener.ses === child.session) openingPanes.set(child, opener)
+}
+
+export function tabOpenerId(guest: WebContents) {
+  return slots.get(guest)?.openerTabId
+}
+
+function apply(slot: Slot, details: object & { openerTabId?: number }) {
   const { context, guest, ses, pageId, pinned, creating } = slot
   const active = creating
     ? context.state.activePageId === pageId
@@ -107,6 +139,10 @@ function apply(slot: Slot, details: object) {
   if (active && !slot.wasActive) slot.lastAccessed = Date.now()
   slot.wasActive = active
   const highlighted = selectedPages(context)?.has(pageId) ?? active
+  // The host reuses these objects after a move or close. A stale ID
+  // would incorrectly point into a different window.
+  if (slot.openerTabId === undefined) delete details.openerTabId
+  else details.openerTabId = slot.openerTabId
   Object.assign(details, {
     active,
     selected: active,
@@ -167,6 +203,9 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   }
   const first = visible.values().next().value
   if (!first) return headers.finish()
+  // Keep the full set while visit consumes the remaining rows. Links
+  // can point in either direction and to a specific pane of a split.
+  const byPage = new Map(visible)
   const data = context.store.data
   let index = 0
   // Include only live pages belonging to this Profile and window. Each
@@ -192,6 +231,10 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
         for (const page of item.pages) {
           const slot = visible.get(page.id)
           if (!slot) continue
+          const opener =
+            page.referrerPageId ??
+            (item.pages.length === 1 ? tabById(data, item.referrerId)?.activePage : undefined)
+          slot.openerTabId = opener && opener !== page.id ? byPage.get(opener)?.guest.id : undefined
           setSplit(slot, item.pages.length > 1 ? item.id : undefined)
           slot.index = index++
           slot.position = spaceId === undefined ? undefined : { spaceId, index: parent ?? i }
@@ -218,6 +261,7 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   for (const slot of visible.values()) {
     slot.index = index++
     slot.position = undefined
+    slot.openerTabId = undefined
     setSplit(slot)
     if (slot.groupId !== undefined && slot.groupId !== -1) changed.push(slot.guest)
     slot.groupId = -1
@@ -346,7 +390,8 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[],
           (!field ||
             field === 'children' ||
             field === 'todayGroup' ||
-            (field === 'pages' && (!property || property === 'id')))),
+            field === 'referrerId' ||
+            (field === 'pages' && (!property || property === 'id' || property === 'referrerPageId')))),
     )
   )
     return
@@ -423,6 +468,11 @@ export function registerExtensionTab(
   live.set(ses, group)
   slots.set(guest, slot)
   order(ses, context)
+  const opener = openingPanes.get(guest)
+  if (opener) {
+    openingPanes.delete(guest)
+    if (opener.context === context && !opener.guest.isDestroyed()) slot.openerTabId = opener.guest.id
+  }
   // Registering a WebContents and selecting it are separate operations.
   // Prevent the host's default add path from selecting a background page.
   // The real active change arrives with the initial guest configuration.

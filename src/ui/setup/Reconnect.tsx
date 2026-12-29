@@ -82,6 +82,7 @@ export function Reconnect({ id, children }: { id: string; children: ReactNode })
           <p>
             This tab pointed to a local file in Arc. Choose the file to open it here and keep its place
             in the sidebar.
+            {link.pdfPage && <> Choose the same filename to return to page {link.pdfPage}.</>}
           </p>
         ) : (
           <p>

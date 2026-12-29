@@ -646,6 +646,13 @@ export class LibraryDB {
     }
   }
 
+  // A rejected sidebar edit must not leave the new local file grants behind.
+  forgetDocuments(profile: ID, files: ChosenFile[]) {
+    this.db
+      .prepare('DELETE FROM documents WHERE profile=? AND id IN (SELECT value FROM json_each(?))')
+      .run(profile, JSON.stringify(files.map((file) => file.id)))
+  }
+
   document(profile: ID, id: ID): ChosenFile | undefined {
     const row = this.db
       .prepare('SELECT payload FROM documents WHERE id=? AND profile=?')

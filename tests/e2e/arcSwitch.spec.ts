@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { localDay, membership } from '../../src/shared/membership'
+import { postcardPDF } from './pdfFixture'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -1788,6 +1789,226 @@ test('the receipt can reconnect a split file and a Note in another Profile witho
   await expect(modal(d).locator('summary').filter({ hasText: 'Documents to reconnect' })).toContainText(
     '(2)',
   )
+})
+
+async function localDocumentReview(
+  d: Desktop,
+  extra: (string | { name: string; fragment: string })[] = [],
+) {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  addLocalFileLinks(root)
+  if (extra.length) {
+    const path = join(root, 'StorableSidebar.json')
+    const data = JSON.parse(await readFile(path, 'utf8'))
+    const items = data.sidebar.containers[1].items
+    for (const [i, entry] of extra.entries()) {
+      const { name, fragment } = typeof entry === 'string' ? { name: entry, fragment: '' } : entry
+      items.pin.childrenIds.push('local-' + i)
+      items['local-' + i] = {
+        data: {
+          tab: { savedURL: 'file:///example/' + encodeURIComponent(name) + fragment, savedTitle: name },
+        },
+      }
+    }
+    await writeFile(path, JSON.stringify(data))
+  }
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const dialog = modal(d)
+  const destination = dialog.getByLabel('Destination Profile')
+  await destination.selectOption({ label: 'Home · Default' })
+  const rows = dialog.locator('summary').filter({ hasText: 'Documents to reconnect' })
+  await expect(rows).toContainText('(' + (extra.length + 2) + ')')
+  const first = join(d.profile, 'Study #1 café.txt')
+  const second = join(d.profile, 'Design brief.PDF')
+  await writeFile(first, 'The chosen document')
+  await writeFile(second, 'Only a filename match')
+  async function review(paths: string[]) {
+    await d.app.evaluate(({ dialog }, paths) => {
+      dialog.showOpenDialog = async (_owner, options?: Electron.OpenDialogOptions) => {
+        if (
+          !options?.properties?.includes('multiSelections') ||
+          !options.properties.includes('openFile')
+        )
+          throw Error('Expected the multi-file picker')
+        return { canceled: !paths.length, filePaths: paths }
+      }
+    }, paths)
+    await rows.click()
+    await button(d, 'Choose Files…').click()
+    await expect(dialog.getByRole('heading', { name: 'Reconnect local files' })).toBeVisible()
+    await expect(button(d, 'Reconnect Selected')).toBeDisabled()
+  }
+  return { dialog, rows, first, second, review }
+}
+
+test('multiple local files stay unlinked until selected, then survive a restart without opening the split', async ({
+  desktop: d,
+}, info) => {
+  const { dialog, rows, first, second, review } = await localDocumentReview(d)
+  const before = await d.snapshot()
+  const extra = join(d.profile, 'Unmatched.txt')
+  await writeFile(extra, 'Not selected')
+  await review([second, extra, first])
+  await expect(dialog).toContainText('Matching files (2)')
+  await expect(dialog).not.toContainText('Unmatched.txt')
+  await expect(dialog).not.toContainText(d.profile)
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(0)
+  await button(d, 'Select All').click()
+  await expect(dialog.getByRole('status')).toContainText('2 of 2 selected')
+  await d.snap(info.outputPath('switch-file-review.png'))
+  await d.page.keyboard.press('Escape')
+  await expect(rows).toContainText('(2)')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('arc-file://')
+  await review([second, first])
+  await button(d, 'Select All').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toHaveText('2 local files reconnected.')
+  await expect(rows).toHaveCount(0)
+  await button(d, 'Done').click()
+  const workspace = await d.snapshot()
+  expect(workspace.spaces.map((s) => s.activeId)).toEqual(before.spaces.map((s) => s.activeId))
+  const home = workspace.profiles.find((p) => p.name === 'Home')!
+  expect(workspace.spaces.filter((s) => s.profileId === home.id).every((s) => !s.activeId)).toBe(true)
+  expect(
+    await d.app.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().some((v) => v.getURL().startsWith('arc-file://')),
+    ),
+  ).toBe(false)
+  expect(JSON.stringify(workspace)).not.toMatch(
+    /The chosen document|Only a filename match|Sensitive Directory/,
+  )
+  const split = Object.values(workspace.items).find(
+    (t) => t.kind === 'tab' && t.pages.some((p) => p.title === 'Design brief.PDF'),
+  )
+  expect(split?.kind === 'tab' && split.pages[1].home?.url).toMatch(
+    /^arc-file:\/\/.+\/Design%20brief\.PDF#page=3$/,
+  )
+  await d.restart()
+  await d.page.getByText('Study #1 café.txt', { exact: true }).first().click()
+  await expect
+    .poll(() => d.guest('document.body.innerText').catch(() => ''))
+    .toContain('The chosen document')
+})
+
+test('repeated local file names stay out of the list and replacing one selection stops the whole edit', async ({
+  desktop: d,
+}) => {
+  const { dialog, rows, first, second, review } = await localDocumentReview(d)
+  await review([second, first])
+  await button(d, 'Select All').click()
+  await rename(first, first + '.previous')
+  await writeFile(first, 'Changed')
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('changed')
+  await expect(rows).toContainText('(2)')
+  expect(JSON.stringify(await d.snapshot())).not.toContain('arc-file://')
+  const another = join(d.profile, 'Duplicate')
+  await mkdir(another)
+  const copy = join(another, 'Design brief.PDF')
+  await writeFile(copy, 'Duplicate')
+  await review([second, first, copy])
+  await expect(dialog).toContainText('2 files have a repeated name')
+  await expect(dialog.getByRole('checkbox')).toHaveCount(1)
+  await dialog.getByRole('checkbox', { name: /Study #1/ }).click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('1 local file reconnected.')
+  await expect(rows).toContainText('(1)')
+  await rows.click()
+  await expect(button(d, 'Reconnect Design brief.PDF')).toBeVisible()
+  await expect(button(d, 'Choose Files…')).toHaveCount(0)
+})
+
+test('searching matching files selects only the results and preserves a manual choice outside the search', async ({
+  desktop: d,
+}) => {
+  const names = Array.from({ length: 11 }, (_, i) => 'Guide ' + i + '.txt')
+  const { dialog, rows, first, second, review } = await localDocumentReview(d, names)
+  const paths = names.map((name) => join(d.profile, name))
+  await Promise.all(paths.map((file) => writeFile(file, 'Test guide')))
+  await review([second, first, ...paths])
+  const filter = dialog.getByRole('searchbox', { name: 'Find a local file' })
+  await dialog.getByRole('checkbox', { name: /Design brief/ }).click()
+  await filter.fill('CAFÉ'.normalize('NFD'))
+  await expect(dialog.getByRole('checkbox')).toHaveCount(1)
+  await button(d, 'Select All Results').click()
+  await expect(dialog.getByRole('status')).toContainText('2 of 13 selected')
+  await filter.fill('Guide 1')
+  await button(d, 'Select All Results').click()
+  await expect(dialog.getByRole('status')).toContainText('4 of 13 selected')
+  await filter.fill('no matching file')
+  await expect(dialog).toContainText('No matches for this search.')
+  await filter.fill('')
+  await expect(dialog.getByRole('checkbox', { checked: true })).toHaveCount(4)
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('4 local files reconnected.')
+  await expect(rows).toContainText('(9)')
+  await rows.click()
+  await expect(button(d, 'Reconnect Guide 0.txt')).toHaveCount(1)
+  await expect(button(d, 'Reconnect Guide 1.txt')).toHaveCount(0)
+  await expect(button(d, 'Reconnect Guide 10.txt')).toHaveCount(0)
+})
+
+test('reconnecting one PDF from the receipt keeps the page on both the pin and its saved home', async ({
+  desktop: d,
+}) => {
+  const { dialog, rows, second } = await localDocumentReview(d)
+  await rows.click()
+  await folderPicker(d, second)
+  await dialog.getByRole('button', { name: 'Reconnect Design brief.PDF' }).click()
+  await expect(dialog.getByRole('status')).toContainText('Design brief.PDF reconnected')
+  await button(d, 'Done').click()
+  const data = await d.snapshot()
+  const pages = Object.values(data.items).flatMap((t) => (t.kind === 'tab' ? t.pages : []))
+  const page = pages.find((p) => p.title === 'Design brief.PDF')!
+  expect(page.url).toMatch(/^arc-file:\/\/.+\/Design%20brief\.PDF#page=3$/)
+  expect(page.home?.url).toBe(page.url)
+  expect(
+    await d.app.evaluate(({ webContents }) =>
+      webContents.getAllWebContents().some((w) => w.getURL().startsWith('arc-file://')),
+    ),
+  ).toBe(false)
+})
+
+test('a reconnected local PDF opens on the imported page after a restart', async ({
+  desktop: d,
+}, info) => {
+  const name = 'Guide to Rome.pdf'
+  const { review, dialog } = await localDocumentReview(d, [{ name, fragment: '#page=3' }])
+  const file = join(d.profile, name)
+  await writeFile(file, postcardPDF({ extraPages: ['0.1 0.2 0.8', '0.9 0.15 0.1'] }))
+  await review([file])
+  await expect(dialog.getByRole('checkbox', { name: /Guide to Rome/ })).toContainText('Page 3')
+  await button(d, 'Select All').click()
+  await button(d, 'Reconnect Selected').click()
+  await expect(dialog.getByRole('status')).toContainText('1 local file reconnected.')
+  await button(d, 'Done').click()
+  await d.restart()
+  await d.page.getByText(name, { exact: true }).first().click()
+  await expect.poll(() => d.guest('location.hash').catch(() => '')).toBe('#page=3')
+  // Only the third page is red. Loading the correct URL alone does
+  // not guarantee that the embedded PDF viewer honored its fragment.
+  await expect
+    .poll(
+      () =>
+        d.app.evaluate(async ({ webContents }) => {
+          const pdf = webContents.getAllWebContents().find((w) => w.getURL().startsWith('arc-file://'))
+          if (!pdf) return 0
+          const pixels = (await pdf.capturePage()).resize({ width: 50, height: 40 }).toBitmap()
+          let red = 0
+          for (let i = 0; i < pixels.length; i += 4)
+            if (pixels[i + 2] > 190 && pixels[i] < 85 && pixels[i + 1] < 90) red++
+          return red
+        }),
+      { timeout: 15000 },
+    )
+    .toBeGreaterThan(150)
+  await d.snap(info.outputPath('switch-pdf-page.png'))
 })
 
 test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Space Favorites and restricts archive destinations', async ({
