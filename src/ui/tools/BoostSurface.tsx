@@ -100,6 +100,25 @@ export function BoostSurface({
     floating({ kind: 'layout', layout: code ? 'code' : control ? 'advanced' : 'palette' })
   }, [code, control, floating])
   useLayoutEffect(() => {
+    if (!floating || code || control !== 'advanced') return
+    const surface = panel.current
+    if (!surface?.closest('.mac')) return
+    const flyout = surface.querySelector<HTMLElement>('.advanced-colors')
+    if (!flyout) return
+    let frame = 0
+    const sync = () => {
+      const scale = flyout.getBoundingClientRect().width / flyout.offsetWidth
+      const opacity = Number(getComputedStyle(flyout).opacity)
+      floating({ kind: 'glass', scale, opacity })
+      // Opening the sliders during the editor's own entrance compounds
+      // both scales, even after the popover has finished animating.
+      if ([...flyout.getAnimations(), ...surface.getAnimations()].some((a) => a.playState === 'running'))
+        frame = requestAnimationFrame(sync)
+    }
+    frame = requestAnimationFrame(sync)
+    return () => cancelAnimationFrame(frame)
+  }, [code, control, floating, model.dark])
+  useLayoutEffect(() => {
     if (floating) return
     function constrain() {
       const inset = peekInset(innerWidth)

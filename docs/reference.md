@@ -3688,3 +3688,11 @@ On a white article, Boost’s Invert Lightness turned the page black while an in
 On a white form with an explicit dark cursor, the text and background exchanged colors when Invert Lightness was on. The cursor stayed at RGB (18, 18, 18). The painter now handles caret, placeholder, checkbox and custom selection colors. It preserves placeholder opacity, transparent carets and the operating system’s default selection. The [form test](../tests/e2e/boostTint.spec.ts) changes focus between a textarea and an editable paragraph and checks the selected text through a repaint.
 
 A [report about editing cards in a small window](https://github.com/crabrowser/cra/issues/3060) suggested checking the actual cursor on a large page. The Little Arc test opens the same boosted site with ⌥⌘N. It puts a field after 2,200 elements and samples a strip with no text or borders. It checks where the vertical line appears before typing, after inserting two spaces and after pressing Left. The tolerance is two CSS pixels from the measured text advance. This uses a local page without a Trello account.
+
+### 0.77.0 · Advanced color controls in the floating editor
+
+In the [Arc editor captures](https://github.com/VictorKildahl/cra/blob/main/docs/arc-parity.md#boosts-measured-arc-11721-victors-arc-7-nov-2026), the title menu sits over the still-open Advanced popover. A pointer press on the title previously dismissed the popover and shrank the panel before the menu opened. [The panel test](../tests/e2e/boostPanel.spec.ts) holds the menu open, cancels and then chooses Rename. It checks the original slider value, focus and window bounds.
+
+In the 382 × 900 reference, the three slider centers are at y = 499, 594 and 689 px. At 588 pt tall, those are 55, 117 and 179 pt from the popover’s upper edge. The browser test checks their 186 pt widths and 19 pt insets as well. Tight letter spacing inherited from the editor had shortened the Original Saturation label by about 5 pt on Mac.
+
+The 224 × 206 pt popover extends beyond the opaque part of the window. Without a background there, a dark vertical seam ran through the labels on a transparent surface. On Mac the [native material](../src/mac/themePanel.m) follows the popover’s scale and opacity and ignores clicks. The panel removes the mask before shrinking. The fallback uses a solid fill.

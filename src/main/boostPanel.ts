@@ -16,6 +16,7 @@ import {
 import type { WindowContext } from './windows'
 import { send } from './windows'
 import { utilityMenu } from './menus'
+import { appKit } from './appKit'
 import { systemMasks } from './systemSymbols'
 
 const mac = process.platform === 'darwin'
@@ -144,10 +145,30 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
       else place({ right: position.right + bounds.x - host.x, top: position.top + bounds.y - host.y })
       host = bounds
     }
+    let material = false
+    function glass(scale: number, opacity: number) {
+      if (
+        !mac ||
+        !appKit ||
+        layout !== 'advanced' ||
+        !Number.isFinite(scale) ||
+        !Number.isFinite(opacity)
+      )
+        return
+      const applied =
+        appKit.boostMaterial(panelWindow.getNativeWindowHandle(), scale, opacity, model.dark) &&
+        scale > 0
+      if (applied !== material) {
+        material = applied
+        web.send('boost-panel:glass', material)
+      }
+    }
     function arrange(next: BoostLayout) {
       clearTimeout(resize)
       const shrink = layout === 'code' && next !== 'code' && model.animations
       const apply = () => {
+        // Remove the mask while the handle still has the expanded bounds.
+        if (layout === 'advanced') glass(0, 0)
         layout = next
         place(position)
       }
@@ -187,6 +208,10 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
       }
       if (!ready) return
       switch (input.kind) {
+        case 'glass':
+          if (input.scale >= 0.9 && input.scale <= 1.05 && input.opacity >= 0 && input.opacity <= 1)
+            glass(input.scale, input.opacity)
+          break
         case 'paint':
           if (mac) panelWindow.invalidateShadow()
           break

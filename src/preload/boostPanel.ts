@@ -7,6 +7,9 @@ contextBridge.exposeInMainWorld('boostPanel', {
     model: (value: EditorModel, sequence: number) => void,
     inset: (offset: number) => void,
   ) {
+    ipcRenderer.on('boost-panel:glass', (_, enabled) =>
+      document.body.classList.toggle('boost-material', !!enabled),
+    )
     ipcRenderer.once('boost-panel:start', (_, data) => ready(data))
     ipcRenderer.on('boost-panel:model', (_, value, sequence) => model(value, sequence))
     ipcRenderer.on('boost-panel:inset', (_, offset) => inset(offset))

@@ -808,6 +808,11 @@
   gap: 15px;
   overflow: visible;
 }
+/* The extended window has transparent margins until AppKit provides
+   material for the popover. Avoid a hard edge through the labels. */
+body:not(.boost-material) .boost-utility .boost-flyout {
+  background: var(--boost-tip);
+}
 .boost-utility .boost-flyout.advanced-colors {
   left: 50%;
   right: auto;

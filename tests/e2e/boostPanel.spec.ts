@@ -77,6 +77,7 @@ test('the floating Boost editor spans the window edge, edits the live site and g
     expect(flyBox.x).toBeGreaterThanOrEqual(0)
     expect(flyBox.x + flyBox.width).toBeLessThanOrEqual(250)
     await captureNative(handle, info.outputPath('boost-advanced.png'), true)
+    if (process.platform === 'darwin') await expect(panel.locator('body')).toHaveClass(/boost-material/)
     const light = fly.getByLabel('Brightness')
     await light.press('ArrowRight')
     await expect(light).toHaveValue('60')
@@ -91,6 +92,7 @@ test('the floating Boost editor spans the window edge, edits the live site and g
     await expect.poll(async () => (await brush()).brightness).toBe(100)
     await panel.keyboard.press('Escape')
     await expect(fly).toBeHidden()
+    await expect(panel.locator('body')).not.toHaveClass(/boost-material/)
     await expect.poll(bounds).toEqual(expected.frame)
     await editor.getByRole('button', { name: 'Avenir', exact: true }).click()
     await expect.poll(() => d.guest('getComputedStyle(document.body).fontFamily')).toContain('Avenir')
@@ -133,6 +135,8 @@ test('the Boost title menu keeps Advanced in place until an action is chosen', a
         [19, 117, 186],
         [19, 179, 186],
       ])
+    await expect.poll(() => sliders.boundingBox()).toEqual({ x: 13, y: 271, width: 224, height: 206 })
+    if (process.platform === 'darwin') await expect(panel.locator('body')).toHaveClass(/boost-material/)
     await sliders.getByLabel('Contrast').press('ArrowRight')
     await expect(sliders.getByLabel('Contrast')).toHaveValue('60')
     // Hold the real popup request open so the test observes the window
