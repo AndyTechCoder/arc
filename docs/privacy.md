@@ -246,7 +246,7 @@ Only regular browser windows can change this setting. The app saves the choice s
 
 ## DNS and internal settings
 
-When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.
+When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. An installed extension’s own pages and background worker can read the preferred order with `chrome.i18n.getAcceptLanguages()` without an extra permission. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.
 
 Opening **Customize fonts** asks macOS for font family names. The browser keeps the chosen names and sizes in the Profile. Web pages do not gain local font access from these settings. An extension can request the font list only if you explicitly allow font settings for it.
 

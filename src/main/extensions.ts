@@ -39,7 +39,8 @@ import { readdir, readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import type { ExtensionInfo } from '../shared/bridge'
 import { bindActionPopups, positionActionPopup } from './extensionWindow'
-import { bindExtensionListeners } from './extensionHost'
+import { addExtensionMethod, bindExtensionListeners } from './extensionHost'
+import { languageOrder } from '../shared/webLanguages'
 import { bindRequestRules, initialRequestRules } from './netRules/controller'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import { installChromeWebStore, uninstallExtension, loadAllExtensions } from 'electron-chrome-web-store'
@@ -108,6 +109,16 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
     },
   })
   bindExtensionListeners(ses)
+  // Chromium reads the selected list here, before HTTP fallbacks and
+  // quality weights. Electron's session.setUserAgent only changes HTTP.
+  addExtensionMethod(ses, 'arc.acceptLanguages', (ext) => {
+    const active = ses.extensions.getExtension(ext.id)
+    const profile = ctx.shared.data.profiles.find((p) => p.id === profileId)
+    if (!profile || !active || active.path !== ext.path || active.version !== ext.version)
+      throw Error('Extension is no longer available.')
+    const selected = languageOrder(profile.webLanguages)
+    return selected.length ? selected : undefined
+  })
   startCommandScopes(ctx, ses, profileId)
   bindExtensionManagement(ses, () => disabledExtensions(ctx, profileId))
   bindRequestRules(ses, ctx, profileId)
