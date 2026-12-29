@@ -28,6 +28,7 @@ import {
 import { readCollection } from '../../src/shared/easelArchive'
 import { localDay } from '../../src/shared/membership'
 import { dnsProviders } from '../../src/shared/dns'
+import { packageTitle } from '../../src/main/arcSwitch/extensionNames'
 import { decodePreferences, dnsReview, preferenceLabels } from '../../src/main/arcSwitch/preferences'
 import {
   arcMarkdown,
@@ -137,6 +138,103 @@ function fixture(t: TestContext, extra = 0) {
   }
   return { temp, root, home, store, lib, plan, choice, stage, read, hash, before }
 }
+
+test('Switch labels a localized extension from the active version in its own Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const secure = join(folder, 'Secure Preferences')
+  const catalog = (
+    directory: string,
+    version: string,
+    language: string,
+    entries: Record<string, string>,
+  ) => {
+    const dir = join(root, 'User Data', directory, 'Extensions', arcAddon, version, '_locales', language)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'messages.json'),
+      JSON.stringify(
+        Object.fromEntries(Object.entries(entries).map(([k, message]) => [k, { message }])),
+      ),
+    )
+  }
+  catalog('Default', '1.0_1', 'fr', { label: 'Different Profile' })
+  catalog('Profile 2', '1.0_0', 'en', { label: 'Old copy' })
+  catalog('Profile 2', '1.0_1', 'fr', { LaBeL: 'Cahier' })
+  catalog('Profile 2', '1.0_1', 'en', { label: 'Notebook', tagline: 'Paper' })
+  const selected = arcAddon + '/1.0_1'
+  const testName = (path?: string, current_locale = 'fr_CA', name = '__MSG_label__') => {
+    writeFileSync(
+      secure,
+      JSON.stringify({
+        extensions: {
+          settings: {
+            [arcAddon]: {
+              path,
+              from_webstore: true,
+              location: 1,
+              state: 1,
+              manifest: { name, version: '1.0', default_locale: 'en', current_locale },
+            },
+          },
+        },
+      }),
+    )
+    const before = hash()
+    const result = read().profiles.find((p) => p.summary.directory === 'Profile 2')!.profile
+      .extensions[0]
+    assert.equal(result.id, arcAddon)
+    assert.equal(result.pinned, true)
+    assert.equal(result.store, true)
+    assert.deepEqual(hash(), before)
+    return result.name
+  }
+  assert.equal(testName(selected), 'Cahier')
+  assert.equal(
+    testName(selected.replaceAll('/', '\\'), 'fr-CA', '__MSG_label__ · __MSG_tagline__'),
+    'Cahier · Paper',
+  )
+  assert.equal(testName(selected, 'es_419'), 'Notebook')
+  for (const path of [
+    undefined,
+    '1.0_1',
+    arcAddon + '/1.0_01',
+    arcAddon + '/9.9_1',
+    arcAddon + '/1.0_2',
+    'b'.repeat(32) + '/1.0_1',
+    '/outside/' + selected,
+    arcAddon + '/../' + selected,
+  ])
+    assert.equal(testName(path), arcAddon)
+  catalog('Profile 2', '1.0_1', 'fr_CA', { label: 'Papier' })
+  assert.equal(testName(selected), 'Papier')
+  assert.equal(testName(arcAddon + '/1.0_0'), 'Old copy')
+  assert.equal(testName(selected, 'fr_CA', 'Ordinary name'), 'Ordinary name')
+})
+
+test('Switch uses only the fresh package to match message keys before a localized install', () => {
+  const files: Record<string, Uint8Array> = {}
+  const set = (lang: string, entries: Record<string, string>) => {
+    files['_locales/' + lang + '/messages.json'] = Buffer.from(
+      JSON.stringify(
+        Object.fromEntries(Object.entries(entries).map(([k, message]) => [k, { message }])),
+      ),
+    )
+  }
+  set('en', { one: 'Paper', two: 'Notes' })
+  set('fr', { one: 'Papier', two: 'Cahier' })
+  set('fr_CA', { ONE: 'Feuille' })
+  set('es_419', { one: 'Papel' })
+  set('../fr', { one: 'Other' })
+  const manifest = { name: '__MSG_One__ · __MSG_TWO__', default_locale: 'en', current_locale: 'fr' }
+  assert.equal(packageTitle(manifest, files, 'fr-CA'), 'Feuille · Cahier')
+  assert.equal(packageTitle(manifest, files, 'es-419'), 'Papel · Notes')
+  assert.equal(packageTitle(manifest, files, 'en_US'), 'Paper · Notes')
+  assert.equal(packageTitle(manifest, files, '../fr'), 'Paper · Notes')
+  assert.equal(packageTitle({ ...manifest, name: 'New version' }, files, 'fr_CA'), 'New version')
+  files['_locales/fr_CA/messages.json'] = Buffer.from([255, 0, 1])
+  assert.equal(packageTitle(manifest, files, 'fr_CA'), 'Papier · Cahier')
+})
 
 test('Switch carries site limits without copying extension grants or restricted website lists', (t) => {
   const { root, read, choice } = fixture(t)

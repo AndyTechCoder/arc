@@ -16,6 +16,7 @@ import { activeSites } from '../../shared/activeSites'
 import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
+import { savedExtensionTitle } from './extensionNames'
 
 const storeID = /^[a-p]{32}$/
 const engines = new Map<string, SearchEngine>([
@@ -128,31 +129,6 @@ export function localProfiles(files: SourceFolder, localState: Dict) {
   return names
 }
 
-function extLabel(
-  files: SourceFolder,
-  directory: string,
-  id: string,
-  name: string,
-  manifest: Dict,
-  version: string,
-) {
-  const key = /^__MSG_([a-zA-Z0-9_@-]{1,100})__$/i.exec(name)?.[1]
-  if (!key) return name || id
-  const language = string(manifest.default_locale) || 'en'
-  if (!/^[a-zA-Z_-]{2,20}$/.test(language) || !/^\d+(?:\.\d+){0,3}$/.test(version)) return id
-  const root = ['User Data', directory, 'Extensions', id]
-  const dir = files
-    .optional('Extension name', () => files.directories(root))
-    ?.find((s) => s === version || s === version + '_0')
-  if (!dir) return id
-  const messages = files.json(
-    [...root, dir, '_locales', language, 'messages.json'],
-    1024 * 1024,
-    'Extension name',
-  )
-  return label(dict(messages[key]).message, 120) || id
-}
-
 // Retain the identity and order for the installation checklist. A source
 // manifest, extension path, service worker, storage or permission is never
 // installed. A fresh signed store package must be reviewed separately.
@@ -189,7 +165,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
     const manifest = dict(row.manifest)
     if ((!row.path && !manifest.name) || manifest.theme) continue
     const version = label(manifest.version, 40)
-    const name = extLabel(files, directory, id, label(manifest.name), manifest, version)
+    const name = savedExtensionTitle(files, directory, id, manifest, version, row.path)
     const limitedSites =
       restricted || inputs.some((data) => dict(dict(data.settings)[id]).withholding_permissions === true)
     const enabled =

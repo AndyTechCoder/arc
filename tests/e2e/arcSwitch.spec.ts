@@ -380,7 +380,31 @@ test('only an explicitly approved publisher-matched store package is installed, 
   const id = publisherID(key.publicKey.export({ type: 'spki', format: 'der' }))
   for (const file of ['Preferences', 'Secure Preferences']) {
     const path = join(root, 'User Data', 'Profile 2', file)
-    await writeFile(path, (await readFile(path, 'utf8')).replaceAll(arcAddon, id))
+    const source = JSON.parse((await readFile(path, 'utf8')).replaceAll(arcAddon, id))
+    if (file === 'Secure Preferences') {
+      const row = source.extensions.settings[id]
+      row.path = id + '/1.0_1'
+      Object.assign(row.manifest, {
+        name: '__MSG_SavedName__',
+        current_locale: 'en_US',
+        default_locale: 'en',
+      })
+    }
+    await writeFile(path, JSON.stringify(source))
+  }
+  for (const [copy, title] of ['Previous Copy', 'Design Clipper'].entries()) {
+    const locale = join(
+      root,
+      'User Data',
+      'Profile 2',
+      'Extensions',
+      id,
+      '1.0_' + copy,
+      '_locales',
+      'en',
+    )
+    await mkdir(locale, { recursive: true })
+    await writeFile(join(locale, 'messages.json'), JSON.stringify({ savedname: { message: title } }))
   }
   const response = signedExtension(
     zipSync({
@@ -439,6 +463,10 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
   await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
+  await expect(
+    report.locator('.switch-extension-row strong').filter({ hasText: 'Design Clipper' }),
+  ).toBeVisible()
+  await expect(report).not.toContainText('Previous Copy')
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
   expect(studio.extensionShortcuts).toEqual({ [id]: 'Mod+Shift+9', [id + ':clip']: 'Alt+Shift+K' })
@@ -477,6 +505,8 @@ test('only an explicitly approved publisher-matched store package is installed, 
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs.length).toBe(2)
+  for (const prompt of (await calls()).dialogs)
+    expect(prompt).not.toMatch(/Previous Copy|Design Clipper|__MSG_/)
   const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
   await expect(options).toBeEnabled()
   const installed = report
