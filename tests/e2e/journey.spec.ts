@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { original, third, windowTheme } from '../arcSwitch'
 import { otherId, projectId } from '../arcRoutes'
 import { test, expect, mod, type Desktop } from './browser'
+import { focusNativeWindow } from './nativeMenu'
 
 // Follow the same imported window into a browsing session. All titles,
 // URLs, local files and the saved Profile below are synthetic.
@@ -142,6 +143,7 @@ test('an imported journal keeps its live page, Favorites and theme through Peek 
   expect(field.pinned).toHaveLength(3)
   expect(field.today).toHaveLength(2)
   await articles(d, field.profileId)
+  if (process.platform === 'darwin') await focusNativeWindow(d, p)
   const favorites = p.locator('.sidebar .favorite')
   await expect(favorites).toHaveCount(4)
   const read = async (title: string) => {
