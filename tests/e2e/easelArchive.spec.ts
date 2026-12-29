@@ -396,12 +396,14 @@ test('Arc browser cards stay offline until chosen, obey overlays and leave no ru
   }
 })
 
-test('a video opens the chosen player, plays inside the board and keeps the separate source link', async ({
+for (const variant of ['fixed-a','live-a','fixed-b','live-b','live-c','fixed-c']) test('a video opens the chosen player, plays inside the board and keeps the separate source link '+variant, async ({
   desktop: d,
 }, info) => {
   await d.skip()
   const p = d.page
-  const movie = Buffer.from(await movieFixture(p)).toString('base64')
+  const source = variant.startsWith('fixed') ? await readFile('tests/fixtures/hues.webm') : Buffer.from(await movieFixture(p))
+  console.log('MOVIE SOURCE', variant, source.length, source.subarray(0,8).toString('hex'))
+  const movie = source.toString('base64')
   // Only serve the player fixture in a new, temporary session. No
   // request is sent to a provider and Chromium decodes a real WebM.
   await d.app.evaluate(({ app }, clip) => {
@@ -467,7 +469,13 @@ test('a video opens the chosen player, plays inside the board and keeps the sepa
           ),
       url,
     )
-  await expect.poll(status).toEqual([160, 96, true, false])
+  try {
+    await expect.poll(status).toEqual([160, 96, true, false])
+  } finally {
+    console.log('MOVIE PLAYER', variant, await d.app.evaluate(({webContents}, url) => webContents.getAllWebContents().find(s => s.getURL()===url)?.executeJavaScript(
+    '(()=>{const v=document.querySelector("video");return JSON.stringify([v.videoWidth,v.videoHeight,v.paused,v.duration,v.readyState,v.networkState,v.error?.code,v.error?.message])})()'
+    ), url))
+  }
   await d.app.evaluate(({ webContents }, url) => {
     const site = webContents.getAllWebContents().find((w) => w.getURL() === url)!
     const xy = { x: 120, y: 80 }

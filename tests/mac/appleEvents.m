@@ -670,19 +670,16 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
-// Queue a down/up pair in this fixture's event loop. AppKit buttons can
-// track the mouse synchronously during mouseDown. Posting both first
-// lets the control find its up event without moving the system pointer.
+// Only exercise the standard button hit by the expected point in our
+// own active test window. No desktop-wide mouse movement or input.
 static napi_value clickCloseLight(napi_env env, napi_callback_info info) {
-  napi_value input[2], result;
-  int32_t mode = 0;
+  napi_value input, result;
   napi_get_boolean(env, false, &result);
-  size_t argc = 2;
+  size_t argc = 1;
   int32_t number = 0;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &argc, input, NULL, NULL) != napi_ok || argc != 2 ||
-      napi_get_value_int32(env, input[1], &mode) != napi_ok ||
-      napi_get_value_int32(env, input[0], &number) != napi_ok || number < 1) return result;
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_int32(env, input, &number) != napi_ok || number < 1) return result;
   NSWindow *win = [NSApp windowWithWindowNumber:number];
   if (win != NSApp.keyWindow || !win.isVisible || win.isMiniaturized || win.attachedSheet ||
       ![NSStringFromClass(win.class) isEqualToString:@"ElectronNSWindow"]) return result;
@@ -693,32 +690,7 @@ static napi_value clickCloseLight(napi_env env, napi_callback_info info) {
   while (root.superview) root = root.superview;
   NSView *hit = [root hitTest:point];
   if (hit != button && ![hit isDescendantOf:button]) return result;
-  NSLog(@"CLOSE PROBE %d win %d class %@ action %@ frame %@ ptr %@",
-      mode,number, button.class, NSStringFromSelector(button.action),
-      NSStringFromRect([button convertRect:button.bounds toView:nil]),
-      NSStringFromPoint([win mouseLocationOutsideOfEventStream]));
-  if (mode == 0) {
-    [button performClick:nil];
-    napi_get_boolean(env, true, &result);
-    return result;
-  }
-  id monitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown|NSEventMaskLeftMouseUp
-    handler:^NSEvent *(NSEvent *event) {
-      if (event.windowNumber == number)
-        NSLog(@"CLOSE EVENT %d win %d type %lu point %@",mode,number,(unsigned long)event.type,NSStringFromPoint(event.locationInWindow));
-      return event;
-    }];
-  NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
-  for (int i = 1; i >= 0; --i) {
-    NSEvent *event = [NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
-                              location:point modifierFlags:0 timestamp:now + i * 0.001
-                              windowNumber:number context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
-    if (i || mode == 1) [NSApp postEvent:event atStart:YES];
-    else [NSApp sendEvent:event];
-  }
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-    [NSEvent removeMonitor:monitor];
-  });
+  [button performClick:nil];
   napi_get_boolean(env, true, &result);
   return result;
 }

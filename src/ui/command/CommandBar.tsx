@@ -19,6 +19,7 @@ import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
+import { siteCompletion } from '../../shared/siteHistory'
 import { chatSite, completeAddress, editableAddress, matchSite } from '../../shared/search'
 import { webURL } from '../../shared/webURL'
 import { current, dismiss, get, isMac, pageAddress, request, useUI, update } from '../store'
@@ -250,10 +251,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const editPane = location && !bar.placement && !state.peek && tab && tab.pages.length > 1
   const placement = usePlacement(split ? 'split' : editPane ? 'pane' : bar.placement, initial)
   const siteTerm = site && top?.kind === 'search' ? top.siteTerm : undefined
-  const siteSuffix =
-    siteTerm && text && siteTerm.slice(0, text.length).toLowerCase() === text.toLowerCase()
-      ? siteTerm.slice(text.length)
-      : ''
+  const siteSuffix = siteCompletion(text, siteTerm)
   const suffix =
     completion && preview === undefined && site && selected === 0
       ? siteSuffix

@@ -142,11 +142,13 @@ export function asAddress(input: string): string | null {
   return parsed.href
 }
 
+export const SEARCH_TEMPLATE_LIMIT = 4096
+
 // A keyword without a term slot opens one ordinary web address. It
 // cannot be chosen as a search engine or receive text after the keyword.
 export function fixedAddress(template: string) {
   if (
-    template.length > 4096 ||
+    template.length > SEARCH_TEMPLATE_LIMIT ||
     template.includes('%s') ||
     /[{}\p{Cc}\p{Bidi_Control}\\]/u.test(template)
   )
@@ -157,7 +159,11 @@ export function fixedAddress(template: string) {
 // A default must keep the recipient fixed as the user types. A keyword
 // with %s in the hostname may still be used by invoking it explicitly.
 export function searchOrigin(template: string) {
-  if (!template.includes('%s') || template.length > 4096 || /[\p{Cc}\p{Bidi_Control}\\]/u.test(template))
+  if (
+    !template.includes('%s') ||
+    template.length > SEARCH_TEMPLATE_LIMIT ||
+    /[\p{Cc}\p{Bidi_Control}\\]/u.test(template)
+  )
     return
   const url = webURL(template.replaceAll('%s', 'arcquery'))
   if (!url || url.origin !== webURL(template.replaceAll('%s', 'arctest'))?.origin) return

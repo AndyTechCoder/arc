@@ -724,3 +724,156 @@ test('another letter keeps matching text suggestions in place until the engine r
     ),
   ).toEqual(['orch', 'orchid'])
 })
+
+test('Site Search selects just the remaining characters when the saved and typed accents use different encodings', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await create(d)
+  const p = d.page
+  const field = p.locator('.command input')
+  const open = async () => {
+    await p.keyboard.press(mod + '+t')
+    await field.fill('tour')
+    await field.press('Tab')
+    await expect(p.locator('.command .scope')).toHaveText('Garden tours')
+  }
+  const saved = 'cafe\u0301 garden'
+  const prefix = 'Café'
+  await open()
+  await field.fill(saved)
+  await field.press('Enter')
+  await d.ready('A postcard from Rome')
+  const profile = (await d.snapshot()).profiles[0]
+  const { id, template } = profile.searches.find((s) => s.keyword === 'tour')!
+  const terms = () =>
+    p.evaluate((key) => window.arc.request('siteSearchHistory', key), {
+      profileId: profile.id,
+      id,
+      template,
+    })
+  await expect.poll(terms).toMatchObject([{ term: saved, count: 1 }])
+  await open()
+  await p.keyboard.insertText(prefix)
+  await expect(field).toHaveValue(prefix + ' garden')
+  await expect
+    .poll(() =>
+      field.evaluate((el: HTMLInputElement) => [
+        el.selectionStart,
+        el.value.slice(el.selectionStart!, el.selectionEnd!),
+      ]),
+    )
+    .toEqual([prefix.length, ' garden'])
+  await field.press('Backspace')
+  await expect(field).toHaveValue(prefix)
+  await field.press('ArrowDown')
+  await expect(field).toHaveValue(saved)
+  await field.press('ArrowUp')
+  await expect(field).toHaveValue(prefix)
+  await field.press('Enter')
+  await expect.poll(terms).toMatchObject([
+    { term: prefix, count: 1 },
+    { term: saved, count: 1 },
+  ])
+})
+
+test('both Site Search editors keep the full shortcut and query slot for long provider URLs', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/searchEngines')
+  const web = d.page.locator('.web-settings')
+  await web.getByRole('button', { name: 'Add', exact: true }).click()
+  const form = web.locator('.ws-editor')
+  const title = 'Publications of the National Tropical Plant Research Institute'
+  const keyword = 'research-library-long-collection-shortcut'
+  const template = d.url + '?collection=' + 'a'.repeat(2200) + '&q=%s'
+  const address = form.getByLabel(/URL with/)
+  await form.getByLabel('Name', { exact: true }).fill(title)
+  await form.getByLabel('Shortcut', { exact: true }).fill(keyword)
+  await address.fill(template)
+  await form.getByRole('button', { name: 'Add' }).click()
+  const saved = () => d.snapshot().then((data) => data.profiles[0].searches.at(-1))
+  await expect.poll(async () => (await saved())?.template.endsWith('&q=%s')).toBe(true)
+  await expect.poll(saved).toMatchObject({ name: title, keyword, template })
+
+  const opening = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opening
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: 'Search Settings…' }).click()
+  await settings.getByRole('button', { name: 'Edit ' + title }).click()
+  const url = settings.getByRole('textbox', { name: /URL with/ })
+  await url.fill(template + '&next=1')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => (await saved())?.template.endsWith('&q=%s&next=1')).toBe(true)
+  await settings.getByRole('button', { name: 'Edit ' + title }).click()
+  await url.fill(d.url + '?collection=' + 'b'.repeat(4096) + '&q=%s')
+  await settings.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(settings.getByRole('alert')).toContainText('4096')
+  await expect(url).toHaveValue(/&q=%s$/)
+  expect((await saved())?.template).toBe(template + '&next=1')
+})
+
+test('a stale Site Search draft stays available to copy across a rename, deletion, or simultaneous settings edit', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const { web } = await create(d)
+  const edit = web.getByRole('button', { name: 'Edit Garden tours (tour)' })
+  await edit.click()
+  const form = web.locator('.ws-editor')
+  const name = form.getByLabel('Name', { exact: true })
+  await name.fill('Weekend plans')
+  const opening = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opening
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  await settings.getByRole('button', { name: 'Search Settings…' }).click()
+  await settings.getByRole('button', { name: 'Edit Garden tours' }).click()
+  const next = d.url + 'new-route?q=%s'
+  const otherURL = settings.getByRole('textbox', { name: /URL with/ })
+  await otherURL.fill(next)
+  const save = settings.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  const shortcut = async () =>
+    (await d.snapshot()).profiles[0].searches.find((s) => s.keyword === 'tour')
+  await expect.poll(shortcut).toMatchObject({ template: next })
+  await d.page.bringToFront()
+  await expect(form.getByRole('alert')).toContainText('changed')
+  await expect(name).toHaveValue('Weekend plans')
+  await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await name.press('Enter')
+  expect(await shortcut()).toMatchObject({ template: next, name: 'Garden tours' })
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await edit.click()
+  await expect(form.getByLabel(/URL with/)).toHaveValue(next)
+  await settings.bringToFront()
+  await settings.getByRole('button', { name: 'Edit Garden tours' }).click()
+  await otherURL.fill(d.url + 'second?q=%s')
+  await d.page.bringToFront()
+  await name.fill('Gallery')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await settings.bringToFront()
+  await expect(settings.getByRole('alert')).toContainText('changed')
+  await settings.screenshot({ path: info.outputPath('changed-site-draft.png'), animations: 'disabled' })
+  await expect(settings.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(otherURL).toHaveValue(d.url + 'second?q=%s')
+  await expect(save).toBeDisabled()
+  await settings.getByRole('button', { name: 'Cancel' }).click()
+  await d.page.bringToFront()
+  await web.getByRole('button', { name: 'Edit Gallery (tour)' }).click()
+  await name.fill('Keep this draft')
+  await settings.bringToFront()
+  await settings.getByRole('button', { name: 'Remove Gallery' }).click()
+  await d.page.bringToFront()
+  await expect(form.getByRole('alert')).toContainText('removed')
+  await d.page.screenshot({ path: info.outputPath('removed-site-draft.png'), animations: 'disabled' })
+  await expect(form.getByRole('alert')).toBeInViewport({ ratio: 1 })
+  await expect(name).toHaveValue('Keep this draft')
+  await expect(form.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await name.press('Enter')
+  expect(await shortcut()).toBeUndefined()
+  await form.getByRole('button', { name: 'Cancel' }).click()
+  await expect(form).toHaveCount(0)
+})

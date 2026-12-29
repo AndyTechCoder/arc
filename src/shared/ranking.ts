@@ -1,5 +1,5 @@
 import { typedLink } from './typedLink'
-import { recentSearches, type SiteVisit } from './siteHistory'
+import { recentSearches, siteCompletion, type SiteVisit } from './siteHistory'
 import { maxEnabled } from './max'
 import { allowsPageCommand, selectionCommands, sidebarCommand, type PageMenu } from './pageCommands'
 import { firstKey, letterMask, searchFields, tabIndex } from './tabSearch'
@@ -1095,10 +1095,11 @@ export function matches(args: Query): Result[] {
       : []
     if (!args.siteVisits || site === chatSite || site.inactive || args.windowMode === 'incognito')
       return literal
-    const previous: Result[] = []
+    const previous: (Result & { kind: 'search' })[] = []
+    const prefix = searchText(q)
     let exact = false
     for (const entry of recentSearches(args.siteVisits, q)) {
-      if (entry.term.toLowerCase() === q.toLowerCase()) {
+      if (searchText(entry.term) === prefix) {
         exact = true
         continue
       }
@@ -1114,7 +1115,10 @@ export function matches(args: Query): Result[] {
     }
     // A selected suffix is safe to accept with Return. If the user
     // deletes it or pastes a literal, preserve that explicit edit.
-    return exact || args.complete === false || input !== q
+    return exact ||
+      args.complete === false ||
+      input !== q ||
+      (q && !siteCompletion(q, previous[0]?.siteTerm))
       ? [...literal, ...previous]
       : [...previous, ...literal]
   }

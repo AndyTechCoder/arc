@@ -390,6 +390,9 @@ jobs:
   # even in an independent Cocoa app. Run the actual chooser on macOS 15.
   # Manual checks can exercise either image while an installer is building.
   mac-checks:
+    permissions:
+      contents: read
+      actions: read
     if: inputs.mac_checks || !inputs.reference_check
     runs-on: ${{ inputs.mac_checks && inputs.mac_runner || 'macos-15-intel' }}
     timeout-minutes: 90
@@ -405,15 +408,36 @@ jobs:
           cache: npm
       - *install-dependencies
       - *install-electron
+      - name: Fetch the original 0.76 Apple Silicon image
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: Arc-Rebuilt-0.76.0-mac-arm64.dmg
+          run-id: 52575517371
+          github-token: ${{ github.token }}
+          path: release
+      - name: Launch the verified original 0.76 installer and its copy on Apple Silicon
+        run: |
+          test "$(uname -m)" = arm64
+          echo "a7f301716e8545f35ce3cd29962b27d22711206158c1a611b38241700d6d69b5  release/Arc-Rebuilt-0.76.0-mac-arm64.dmg" | shasum -a 256 -c -
+          hdiutil verify release/Arc-Rebuilt-0.76.0-mac-arm64.dmg
+          sed 's@verify-switch.cjs@verify-switch-0760.cjs@' scripts/mac-smoke.sh > "$RUNNER_TEMP/launch0760.sh"
+          bash "$RUNNER_TEMP/launch0760.sh"
+      - name: Keep both launch checks
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: native-arm64-from-0760
+          path: test-results/*.png
+          retention-days: 7
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check learned words and downloads with maximized window controls on Apple Silicon
+      - name: Verify the original installer and compare recorded and fixed VP8 playback on Apple Silicon
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test advancedSample.spec.ts windowButtons.spec.ts spelling.spec.ts extensionFonts.spec.ts extensionPermissions.spec.ts downloadProfiles.spec.ts todayGroups.spec.ts easelArchive.spec.ts -g 'windowButtons.spec.ts|Advanced popover under actual AppKit|two Profiles can save|spelling.spec.ts|extensionFonts.spec.ts|a managed grant follows|unspaced|Tidy keeps a folded namesake|video opens the chosen' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts easelArchive.spec.ts searchProvider.spec.ts arcSwitch.spec.ts spelling.spec.ts savePage.spec.ts -g 'windowButtons.spec.ts|video opens the chosen|both Site Search editors|stale Site Search draft|remaining characters|the switched Command Bar|spelling.spec.ts|savePage.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

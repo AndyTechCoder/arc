@@ -2,7 +2,15 @@ import { pinQuery } from './folderSearch'
 import { fileHint } from './localFile'
 import type { Profile, SiteSearch, SearchEngine } from './types'
 import { invalidWebPort } from './appLinks'
-import { ENGINES, asAddress, fixedAddress, hostOf, webURL, searchOrigin } from './urls'
+import {
+  ENGINES,
+  asAddress,
+  fixedAddress,
+  hostOf,
+  webURL,
+  searchOrigin,
+  SEARCH_TEMPLATE_LIMIT,
+} from './urls'
 
 // Keyword, visible name, search URL and the accent of an active Site Search.
 // The keyword belongs to the Profile and can be edited independently.
@@ -201,6 +209,12 @@ export function validateSearch(profile: Profile, draft: SiteSearch) {
   }
   const { keyword, template } = result
   if (!result.name || !keyword || /\s/.test(keyword)) return 'Use a name and a shortcut without spaces.'
+  // Match the Arc importer in both editors. HTML maxLength silently
+  // clips pasted URLs and can drop a final %s, changing the destination.
+  if (result.name.length > 80) return 'Use a name with 80 characters or fewer.'
+  if (keyword.length > 80) return 'Use a shortcut with 80 characters or fewer.'
+  if (template.length > SEARCH_TEMPLATE_LIMIT)
+    return 'Use a URL with ' + SEARCH_TEMPLATE_LIMIT + ' characters or fewer.'
   if (profile.searches.some((s) => s.keyword === keyword && s.id !== result.id))
     return 'That shortcut is already in use.'
   if (template.includes('%s')) {

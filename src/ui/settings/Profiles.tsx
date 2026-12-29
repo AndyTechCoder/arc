@@ -5,18 +5,12 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { DataRow, FolderMark, ProfileRename } from './ProfileSymbols'
 import { DialogSheet } from '../common/DialogSheet'
-import {
-  defaultChoice,
-  offersSuggestions,
-  removeSearch,
-  setSearchActive,
-  upsertSearch,
-  validateSearch,
-} from '../../shared/search'
+import { defaultChoice, offersSuggestions, removeSearch, setSearchActive } from '../../shared/search'
 import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
 import { setProfileEngine } from './searchEngine'
-import { archivePeriod, newProfile, removeDocument, uid } from '../../shared/workspace'
-import type { Profile, SiteSearch } from '../../shared/types'
+import { archivePeriod, newProfile, removeDocument } from '../../shared/workspace'
+import { useSearchEditor } from './useSearchEditor'
+import type { Profile } from '../../shared/types'
 import {
   current,
   get,
@@ -41,25 +35,11 @@ function change(id: string, edit: (p: Profile) => void) {
 }
 
 function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
-  const [draft, edit] = useState<SiteSearch>()
-  const [error, fail] = useState('')
-  const update = (value: Partial<SiteSearch>) => {
-    if (draft) edit({ ...draft, ...value })
-    fail('')
-  }
-  function save(e: FormEvent) {
-    e.preventDefault()
-    if (!draft) return
-    const result = validateSearch(p, draft)
-    if (typeof result === 'string') return fail(result)
-    change(p.id, (profile) => upsertSearch(profile, result))
-    edit(undefined)
-    fail('')
-  }
+  const { draft, edit, change: update, cancel, save, stale, error } = useSearchEditor(p)
   return (
     <Sheet
       title={draft ? 'Edit Site Search' : 'Search Settings'}
-      close={() => (draft ? edit(undefined) : close())}
+      close={draft ? cancel : close}
       width={465}
     >
       {draft ? (
@@ -70,7 +50,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
               className="field"
               autoFocus
               required
-              maxLength={42}
+              autoComplete="off"
+              spellCheck={false}
               value={draft.name}
               onChange={(e) => update({ name: e.target.value })}
             />
@@ -80,7 +61,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
             <input
               className="field"
               required
-              maxLength={32}
+              autoComplete="off"
+              spellCheck={false}
               value={draft.keyword}
               onChange={(e) => update({ keyword: e.target.value })}
             />
@@ -90,7 +72,8 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
             <input
               className="field"
               required
-              maxLength={2000}
+              autoComplete="off"
+              spellCheck={false}
               placeholder="https://example.com/search?q=%s"
               value={draft.template}
               onChange={(e) => update({ template: e.target.value })}
@@ -98,17 +81,12 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
           </label>
           {error && <p role="alert">{error}</p>}
           <div className="actions">
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => {
-                edit(undefined)
-                fail('')
-              }}
-            >
+            <button type="button" className="secondary" onClick={cancel}>
               Cancel
             </button>
-            <button className="primary">Save</button>
+            <button disabled={!!stale} className="primary">
+              Save
+            </button>
           </div>
         </form>
       ) : (
@@ -143,10 +121,7 @@ function ManageSearch({ p, close }: { p: Profile; close: () => void }) {
             </Card>
           )}
           <div className="actions">
-            <button
-              className="secondary"
-              onClick={() => edit({ id: uid(), keyword: '', name: '', template: '' })}
-            >
+            <button className="secondary" onClick={() => edit()}>
               Add Site Search
             </button>
             <i className="spacer" />
@@ -699,7 +674,7 @@ export function Profiles() {
           </div>
         </Sheet>
       )}
-      {pane === 'search' && <ManageSearch p={p} close={close} />}
+      {pane === 'search' && <ManageSearch key={p.id} p={p} close={close} />}
       {(pane === 'security' || pane === 'notifications') && (
         <Privacy notifications={pane === 'notifications'} p={p} close={close} />
       )}
