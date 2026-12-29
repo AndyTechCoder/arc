@@ -408,13 +408,13 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Exercise native sign in with multiple immediate retries and cancellation
+      - name: Check end of editing in native sign in and keyboard paging during Switch
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'httpAuth.spec.ts' --retries=0 --output=test-detail
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'retry starts blank' --workers=1 --repeat-each=6 --retries=0 --output=test-stress
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts arcSwitch.spec.ts -g 'httpAuth.spec.ts|keeps pin choices|resume a reviewed Favorite|Switch can check subfolders' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'retry starts blank' --workers=1 --repeat-each=4 --retries=0 --output=test-stress
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -27,7 +27,6 @@ export function ReviewNotes({
   const names = new Map(profiles.map((profile) => [profile.id, profile.name]))
   return (
     <>
-      <h2>Choose where to save your Notes</h2>
       <p>
         Reconnect a matching title to its sidebar link or save a copy in a Profile’s Library. Identical
         Notes in that Profile will be skipped.

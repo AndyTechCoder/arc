@@ -154,8 +154,11 @@ async function challenge(d: Desktop, secure = false) {
       }
     },
     async press(key: 'Enter' | 'Escape') {
-      if (fixture) expect(await native(key.toLowerCase())).toBe(true)
-      else {
+      if (fixture) {
+        const previous = await native(key.toLowerCase())
+        if (key === 'Enter') expect(previous?.passwordFocused).toBe(true)
+        if (previous?.passwordFocused) await expect.poll(() => native('fieldEnded')).toBe(true)
+      } else {
         const dialog = panel()!
         // The window closes on keyDown, before Playwright can send keyUp.
         const closed = dialog.waitForEvent('close', { timeout: 5000 })

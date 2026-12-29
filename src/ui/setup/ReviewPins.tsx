@@ -15,11 +15,12 @@ export function ReviewPins({
   profile: SwitchProfile
   checked: string[]
   select: (id: string) => void
-  reveal: (list: HTMLDetailsElement) => void
+  reveal: (list: HTMLDetailsElement, paging: boolean) => void
 }) {
   const element = useRef<HTMLDetailsElement>(null)
   const [offset, show] = useState<number>()
   const [rows, fill] = useState<PinVisitReview[]>()
+  const paging = useRef(false)
   const total = profile.pinVisits ?? 0
   useEffect(() => {
     if (offset === undefined) return
@@ -37,9 +38,18 @@ export function ReviewPins({
     }
   }, [ticket, profile.id, offset])
   useLayoutEffect(() => {
-    if (rows && element.current) reveal(element.current)
+    const list = element.current
+    if (!rows || !list?.open) return
+    if (paging.current && document.activeElement === list.querySelector('summary'))
+      list.querySelector<HTMLButtonElement>('[role="checkbox"]')?.focus({ preventScroll: true })
+    reveal(list, paging.current)
+    paging.current = false
   }, [rows, reveal])
   function page(start?: number) {
+    // The page buttons disappear during the read. Keep focus inside
+    // the disclosure unless the user moves it elsewhere while waiting.
+    paging.current = start !== undefined && offset !== undefined
+    if (paging.current) element.current?.querySelector('summary')?.focus({ preventScroll: true })
     fill(undefined)
     show(start)
   }

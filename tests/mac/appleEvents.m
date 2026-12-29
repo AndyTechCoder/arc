@@ -807,6 +807,9 @@ static napi_value editProbe(napi_env env, napi_callback_info info) {
   return value;
 }
 
+static id signInObservation;
+static const char *endedWhileVisible = "null";
+
 // Only the synthetic document's AppKit response field in this test
 // process. No production code exposes a reader or a way to send a key.
 static napi_value pageQuestion(napi_env env, napi_callback_info info) {
@@ -821,6 +824,10 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
       !buffer || size != sizeof(handle) ||
       napi_get_value_string_utf8(env, args[0], command, sizeof command, NULL) != napi_ok ||
       napi_get_value_string_utf8(env, args[1], text, sizeof text, NULL) != napi_ok) return result;
+  if (strcmp(command, "fieldEnded") == 0) {
+    napi_create_string_utf8(env, endedWhileVisible, NAPI_AUTO_LENGTH, &result);
+    return result;
+  }
   // Locate the sheet through the tested parent, even during activation.
   // Report its key status separately so loss of keyboard focus fails the
   // assertion without making a still-visible modal impossible to dismiss.
@@ -899,13 +906,22 @@ static napi_value pageQuestion(napi_env env, napi_callback_info info) {
                             timestamp:NSProcessInfo.processInfo.systemUptime windowNumber:sheet.windowNumber
                             context:nil characters:key charactersIgnoringModifiers:key
                             isARepeat:NO keyCode:enter ? 36 : tab ? 48 : 53];
-    [NSApp sendEvent:event];
-    if (signIn && !tab) {
-      // Return only whether editing ended synchronously, before the
-      // AppKit dismissal animation or the next challenge can run.
-      const char *ended = !username.currentEditor && !password.currentEditor ? "true" : "false";
-      napi_create_string_utf8(env, ended, NAPI_AUTO_LENGTH, &result);
+    if (signIn && !tab && editor && editor == password.currentEditor) {
+      // AppKit can run the default button action after sendEvent returns.
+      // Observe the field at the end of editing, before the sheet leaves
+      // its parent. Retain neither the window nor the text being edited.
+      NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+      if (signInObservation) [center removeObserver:signInObservation];
+      endedWhileVisible = "null";
+      signInObservation = [center addObserverForName:NSControlTextDidEndEditingNotification
+                                             object:password queue:nil usingBlock:^(NSNotification *note) {
+        NSWindow *owner = ((NSTextField *)note.object).window;
+        endedWhileVisible = owner.visible && owner.sheetParent ? "true" : "false";
+        [NSNotificationCenter.defaultCenter removeObserver:signInObservation];
+        signInObservation = nil;
+      }];
     }
+    [NSApp sendEvent:event];
   }
   return result;
 }

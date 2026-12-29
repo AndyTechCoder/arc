@@ -62,7 +62,6 @@ export function ReviewDownloads({
   }
   return (
     <>
-      <h2>Reconnect downloads</h2>
       <p className="download-choice">
         Choose which files in{' '}
         <strong>
