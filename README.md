@@ -50,7 +50,7 @@ In **Library → Spaces**, use **Clear** on a card to archive its unused Today t
 
 Type a slash followed by a space to enter Actions. Try **Favorite Tab**, **Undo**, **New Google Sheet** or **Manage Search Settings**. Selecting a document provider opens its creation page in the active Profile. The service may ask you to sign in. Set the default for **New Note** under **Settings → Profiles → New documents**.
 
-To keep watching when you hide or minimize a browser window, enable **Use Picture in Picture over other apps** at `arc://settings/system`. On Mac this also works when another window fully covers the video’s window. A partially covered window stays inline. This option starts off and applies to regular browsing windows.
+To keep watching when you hide or minimize a browser window, enable **Use Picture in Picture over other apps** at `arc://settings/system`. On Mac this also works when another window fully covers the video’s window. A partially covered window stays inline. When a link opens in Little Arc, choose **Open in** to move the page into your Space and keep watching. Select the movie’s tab to bring it back inline. This option starts off and applies to regular browsing windows.
 
 Right-click a control on the floating video or the header of a floating document. Uncheck **Keep Window on Top** to let other windows cover it. Use **Open automatically** to change the site’s preference in this Profile. Choose **Turn Off for Today** to pause automatic entry until local midnight. You can resume early in Site Control Center. Both options follow **Settings → Advanced → Enable Picture in Picture when you leave a video tab**.
 

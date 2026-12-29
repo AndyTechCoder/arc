@@ -1,5 +1,5 @@
 import { openSiteCard, serveSites } from './siteOrigin'
-import { test, expect, type Desktop, primary } from './browser'
+import { test, expect, type Desktop, primary, mod } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
 import { nativeCaptureAvailable, windowPixel } from './windowCapture'
@@ -477,9 +477,19 @@ async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure', shadow?:
   await expect.poll(() => d.guest('window.movie.videoWidth')).toBe(300)
 }
 
-async function openWindowVideo(d: Desktop) {
+async function openWindowVideo(d: Desktop, direct = false) {
   await d.skip()
   const p = d.page
+  if (direct) {
+    const wait = d.app.waitForEvent('window')
+    await p.keyboard.press(mod + '+Comma')
+    const settings = await wait
+    await settings.getByRole('tab', { name: 'Links' }).click()
+    const little = settings.getByRole('switch', { name: 'Links from other apps open in Little Arc' })
+    await little.click()
+    await expect(little).toHaveAttribute('aria-checked', 'false')
+    await settings.close()
+  }
   await d.open('arc://settings/system')
   const auto = p.getByRole('switch', { name: 'Enable Picture in Picture when you leave a video tab' })
   const over = p.getByRole('switch', { name: 'Use Picture in Picture over other apps' })
@@ -499,8 +509,9 @@ async function openWindowVideo(d: Desktop) {
     video.src = URL.createObjectURL(new Blob([new Uint8Array(${JSON.stringify(movie)})], {type:'video/webm'}))
     document.body.appendChild(video)
     await video.play()
-    window.entries = 0
+    window.entries = window.returns = 0
     video.addEventListener('enterpictureinpicture', () => ++entries)
+    video.addEventListener('leavepictureinpicture', () => ++returns)
     return true
   })()`)
   await expect.poll(() => d.guest('movie.currentTime')).toBeGreaterThan(0.35)
@@ -644,6 +655,79 @@ test('window Picture in Picture stays over an outside link in Little Arc until t
   } finally {
     d.page = main
     await uncover?.()
+    await win.dispose()
+  }
+})
+
+for (const delivery of ['promoting a Little Arc link', 'receiving a direct outside link']) {
+  test(
+    delivery + ' leaves the movie in Picture in Picture until its own tab is visible',
+    async ({ desktop: d }) => {
+      const promote = delivery.startsWith('promoting')
+      const { win, floating } = await openWindowVideo(d, !promote)
+      const main = d.page
+      try {
+        await win.evaluate((w) => w.hide())
+        await expect.poll(floating).toBe(true)
+        const little = () => d.app.windows().find((w) => w !== main && w.url().endsWith('/index.html'))
+        await d.app.evaluate(
+          ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
+          d.url + 'next',
+        )
+        if (promote) {
+          await expect.poll(() => little()?.isClosed()).toBe(false)
+          d.page = little()!
+          await d.ready('Italian Gardens')
+          await d.guest("window.note = 'Check the opening hours'")
+          expect(await floating()).toBe(true)
+          const closed = d.page.waitForEvent('close')
+          await d.page.locator('.open-in button').first().click()
+          await closed
+          d.page = main
+        }
+        await expect.poll(() => win.evaluate((w) => w.isVisible())).toBe(true)
+        await d.ready('Italian Gardens')
+        if (promote && process.env.ARC_NATIVE_PAGES !== '0')
+          expect(await d.guest('window.note')).toBe('Check the opening hours')
+        expect(await floating()).toBe(true)
+        await main.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+        await d.ready('Hotel de Russie')
+        await expect.poll(floating).toBe(false)
+        await expect.poll(() => d.guest('[entries,returns,movie.paused]')).toEqual([1, 1, false])
+      } finally {
+        d.page = main
+        await win.evaluate((w) => w.show())
+        await win.dispose()
+      }
+    },
+  )
+}
+
+test('window Picture in Picture returns after a failed file open only while the movie is uncovered', async ({
+  desktop: d,
+}) => {
+  const { win, floating } = await openWindowVideo(d, true)
+  const missing = async () => {
+    await d.app.evaluate(
+      ({ app }, file) => app.emit('open-file', { preventDefault() {} }, file),
+      join(d.profile, 'Missing.pdf'),
+    )
+    await expect.poll(() => win.evaluate((w) => w.isVisible())).toBe(true)
+  }
+  try {
+    await win.evaluate((w) => w.hide())
+    await expect.poll(floating).toBe(true)
+    await missing()
+    // A second app covers the same movie again while the file is opening.
+    await win.evaluate((w) => w.hide())
+    await d.page.waitForTimeout(1400)
+    expect(await floating()).toBe(true)
+    expect(await d.guest('[entries,returns]')).toEqual([1, 0])
+    await missing()
+    await expect.poll(floating).toBe(false)
+    expect(await d.guest('[entries,returns,movie.paused]')).toEqual([1, 1, false])
+  } finally {
+    await win.evaluate((w) => w.show())
     await win.dispose()
   }
 })

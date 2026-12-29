@@ -17,6 +17,7 @@ import { localFile } from '../shared/localFile'
 import { documentURL, internalURL, littleArchivePage, restoreInLittle } from '../shared/urls'
 import { archivePatches, readArchive } from '../shared/archivePatches'
 import { canMovePage, stagePages } from './ownership'
+import { expectWindowTab } from './windowPicture'
 import { broadcast, send, windows, type WindowContext } from './windows'
 import { previewTransfer, readDestination, windowUnderDrag } from './tabTransferTarget'
 
@@ -435,6 +436,7 @@ function finishDrop({
   }
   send(target, 'arrivedTabs', { focus, live, profileId, spaceId: targetId })
   if (target.ready) {
+    expectWindowTab(target)
     target.window.show()
     target.window.focus()
   }

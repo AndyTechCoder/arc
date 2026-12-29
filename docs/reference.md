@@ -3644,3 +3644,11 @@ An [Options window test](../tests/e2e/extensionPermissions.spec.ts) failed on al
 The [folder search](../src/main/arcSwitch/downloadTree.ts) takes the selected folder's identity before the first page of history. An optional walk checks ordinary subfolders on the same volume. Only directory entries whose names match an eligible record reach the [file comparison](../src/main/arcSwitch/downloadFiles.ts). It checks up to four files concurrently. Files with the same name can match different saved checksums. Two copies matching the same record stay unresolved.
 
 The [tests](../tests/unit/arcDownloads.test.ts) replace both a root during history lookup and a subfolder after file verification. In the latter test a link would still lead to the same file with the same identity and timestamps. Rechecking the parent rejects it. A [browser test](../tests/e2e/arcSwitch.spec.ts) searches by folder, selects a destination Profile, withdraws a changed match and checks the file and default location again after restart.
+
+### 0.76.0 · Watching a video while opening another link
+
+The [outside-link example](https://github.com/crabrowser/cra/issues/3025) also needs a check after clicking **Open in Personal**. The browser window can come forward while the movie is still its selected tab. Returning the video immediately closed and reopened the player in quick succession, even though it looked correct by the time the new page was ready.
+
+[Window Picture in Picture](../src/main/windowPicture.ts) now leaves the player open for the incoming tab. Once the movie is in the background, normal tab switching takes over. A plain return to the movie still brings it inline immediately. If no tab arrives, a 1.2 second limit releases the hold while the movie window remains visible. Covering it again cancels that return.
+
+The [playback checks](../tests/e2e/media.spec.ts) count the page’s actual Picture in Picture events for both a Little Arc promotion and a direct link. Each records one entry and one exit across the entire trip. The promoted live page retains its unsaved text. A separate missing-file test covers a failed open and a second window hide.

@@ -5,7 +5,7 @@ import { grantFile } from './localDocuments'
 import { isWebLocation, readWebLocation } from './webLocation'
 import { moveDocumentPanel } from './documentMotion'
 import { videoScroll } from './videoPicture'
-import { observeWindowPicture } from './windowPicture'
+import { expectWindowTab, observeWindowPicture } from './windowPicture'
 import { startSidebarSync, syncFocusChanged } from './sync/service'
 import { nativeMode } from './nativePage'
 import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
@@ -101,9 +101,10 @@ function recentBrowser(spaceId?: string) {
   return [...windows.values()].filter(matches).sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))[0]
 }
 
-function mainBrowser(spaceId?: string): WindowContext {
+function mainBrowser(spaceId?: string, incoming?: 'tab'): WindowContext {
   const ctx = recentBrowser(spaceId) ?? recentBrowser() ?? open({ mode: 'browser', spaceId })
   if (ctx.firstPaint) return ctx
+  if (incoming) expectWindowTab(ctx)
   if (ctx.window.isMinimized()) ctx.window.restore()
   ctx.window.show()
   ctx.window.focus()
@@ -184,7 +185,9 @@ async function externalFile(path: string) {
     else send(mainBrowser(), 'toast', 'This shortcut does not contain a valid web address.')
     return
   }
-  const target = workspace.data.settings.littleArc ? open({ mode: 'little' }) : mainBrowser()
+  const target = workspace.data.settings.littleArc
+    ? open({ mode: 'little' })
+    : mainBrowser(undefined, 'tab')
   const file = await grantFile(target, path).catch(() => undefined)
   if (file) send(target, 'link', { url: file.url, where: 'foreground' })
   else send(target, 'toast', 'This file could not be opened.')
@@ -225,7 +228,7 @@ function external(url: string) {
     }
     open({ mode: 'little', url, spaceId: space.id, profileId: preferred?.id })
   } else
-    send(mainBrowser(route === 'current' ? undefined : route), 'link', {
+    send(mainBrowser(route === 'current' ? undefined : route, 'tab'), 'link', {
       url,
       spaceId: route === 'current' ? undefined : route,
       where: 'foreground',
@@ -639,7 +642,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
       // still report Settings as key while its web contents are closing.
       const showUpdates = () =>
         checkForUpdates(workspace.data.settings.icon, (url) =>
-          send(mainBrowser(), 'link', { where: 'foreground', url }),
+          send(mainBrowser(undefined, 'tab'), 'link', { where: 'foreground', url }),
         )
       const updateMenu = () => {
         const keys = workspace.data.settings.shortcuts
