@@ -1,15 +1,21 @@
 import { parentPort, workerData } from 'node:worker_threads'
-import type { SwitchChoice, SwitchProgress, SwitchPreview } from '../../shared/arcSwitch'
+import { reviewPinVisits } from './tabVisits'
+import type { SwitchChoice, SwitchProgress, SwitchPreview, PinVisitReview } from '../../shared/arcSwitch'
 import type { ImportedVisit } from '../../shared/historyImport'
 import { SwitchError } from './files'
 import { readSource, type Location, type SourcePlan } from './source'
 import { prepareSwitch, selectedSource, type StagedSwitch } from './prepare'
 
-export type SwitchInput = 'next' | { choice: SwitchChoice } | { sidebar: string; ticket: string }
+export type SwitchInput =
+  | 'next'
+  | { choice: SwitchChoice }
+  | { sidebar: string; ticket: string }
+  | { pins: string; profile: string; offset: number; ticket: string }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
   | { preview: SwitchPreview }
   | { unchanged: string }
+  | { pins: string; visits: PinVisitReview[] }
   | { error: string }
   | { bundle: StagedSwitch }
   | { rows: ImportedVisit[]; profile: string }
@@ -71,6 +77,13 @@ try {
   let plan = readSource(location, report)
   let stream: Generator<SwitchMessage> | undefined
   port.on('message', (input: SwitchInput) => {
+    if (input !== 'next' && 'pins' in input) {
+      const row =
+        !stream &&
+        input.ticket === plan.preview.ticket &&
+        plan.profiles.find((p) => p.id === input.profile)
+      return post({ pins: input.pins, visits: row ? reviewPinVisits(row.pinVisits, input.offset) : [] })
+    }
     if (input !== 'next' && 'sidebar' in input) {
       // A broken or removed copy must not replace the reviewed plan.
       // No history, documents or sidebar changes have been staged yet.

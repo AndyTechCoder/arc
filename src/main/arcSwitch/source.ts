@@ -41,7 +41,7 @@ import { readLittlePages } from './littlePages'
 import { calendarPins } from './calendars'
 import { livePulls } from './livePulls'
 import { boundPages, boundSwitches, readBindings } from './tabBindings'
-import { readTabVisits } from './tabVisits'
+import { readTabVisits, type PinVisit } from './tabVisits'
 import { readingLists } from './readingList'
 import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
@@ -504,13 +504,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       const frame = layout.windows.find((w) => w.id === entry.window)
       frame?.open.set(entry.item, { profile: id, when: times.get(entry.item) ?? 0 })
     }
+    const pinVisits = new Map<string, PinVisit>()
     const navigation =
       history &&
       linked &&
       files.optional(directory + ' · Back and Forward', () => {
         const path = files.path(['User Data', directory, 'History'])
         if (!path) return
-        return readTabVisits(path, linked, history.visitTitle)
+        return readTabVisits(path, linked, history.visitTitle, pinVisits)
       })
     const pinned = new Set(urls)
     if (bookmarks) pagesOf(bookmarks.pinned, urls)
@@ -606,6 +607,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       optionalIcons,
       ...(littleIcons && { littleIcons }),
       ...(littleNavigation && { littleNavigation }),
+      ...(pinVisits.size && { pinVisits: pinVisits.size }),
       history: history?.preview,
     }
     return {
@@ -627,6 +629,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       tables,
       history,
       navigation,
+      pinVisits,
     }
   })
   // Space and window order, including recovered and interleaved Spaces,

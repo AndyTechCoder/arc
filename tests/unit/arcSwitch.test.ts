@@ -43,6 +43,7 @@ import {
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
+  addPinVisits,
   addRecentSwitches,
   addActionUsage,
   addDocumentFixture,
@@ -2534,6 +2535,179 @@ test('Back and Forward lists require chosen History and matching window, Profile
   assert.equal(saved(), undefined)
   assert.deepEqual(lib.navigation(profile.id, first.page, first.url), first.stack)
   assert.deepEqual(hash(), before)
+})
+
+test('an optional visit inside a Favorite keeps its exact saved address and both history directions', (t) => {
+  const { root, read, hash, store, lib, home } = fixture(t)
+  addPinVisits(root)
+  const before = hash()
+  const plan = read()
+  const profile = plan.profiles.find((p) => p.directory === 'Default')!
+  const options: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['navigation', 'history', 'icons'],
+    reopen: false,
+  }
+  assert.equal(profile.summary.pinVisits, 1)
+  assert.equal(profile.summary.counts.navigation, 1)
+  assert.ok(!JSON.stringify(plan.preview).includes('journal.example'))
+  const match = profile.pinVisits.get('favorite')!
+  assert.ok(match)
+  const favorite = (copy: ReturnType<typeof prepareSwitch>) => {
+    const id = copy.data.profiles.find((p) => p.id === profile.id)!.favorites[0]
+    const tab = copy.data.items[id]
+    assert.ok(tab?.kind === 'tab')
+    assert.equal(tab.name, 'My Journal')
+    assert.equal(tab.sleeping, true)
+    assert.equal(tab.pages[0].home?.url, url + 'f')
+    assert.equal(tab.pages[0].home?.title, 'Journal f')
+    return tab.pages[0]
+  }
+  const ordinary = prepareSwitch(plan, options)
+  assert.equal(favorite(ordinary).url, url + 'f')
+  assert.equal(ordinary.report.counts.navigation, 1)
+  const resumePins = { [profile.id]: [match.id] }
+  for (const bad of [
+    { categories: ['navigation'] },
+    { categories: ['history'] },
+    { resumePins: { [profile.id]: [match.id, match.id] } },
+    { resumePins: { [profile.id]: ['favorite'] } },
+    { profiles: [plan.profiles.find((p) => p.directory === 'Profile 2')!.id] },
+  ] as Partial<SwitchChoice>[]) {
+    assert.throws(() => prepareSwitch(plan, { ...options, resumePins, ...bad }), /pins/i)
+  }
+  const copy = prepareSwitch(plan, { ...options, resumePins })
+  const page = favorite(copy)
+  assert.equal(page.url, url + 'reading')
+  assert.equal(page.title, match.stack.entries[1].title)
+  assert.equal(copy.report.counts.navigation, 2)
+  assert.equal(copy.navigation.length, 2)
+  assert.equal(JSON.stringify(copy.report).includes('journal.example'), false)
+  const transaction = new SwitchTransaction(home, store, lib, copy)
+  transaction.stage(profile.id, [...profile.history!.rows()])
+  transaction.finish()
+  const saved = lib.navigation(profile.id, page.id, page.url)!
+  assert.deepEqual(
+    saved.entries.map((entry) => entry.url),
+    ['f', 'reading', 'later'].map((p) => url + p),
+  )
+  assert.equal(saved.index, 1)
+  assert.deepEqual(hash(), before)
+})
+
+test('resuming a named split pane leaves the saved icon, its neighbour and the other matching Favorite alone', (t) => {
+  const { root, read } = fixture(t)
+  const { saved, historyIcon } = addWebsiteIcons(root)
+  const db = new DatabaseSync(join(root, 'User Data/Default/Favicons'))
+  try {
+    db.prepare('INSERT INTO icon_mapping VALUES(?,1)').run(url + 'reading')
+  } finally {
+    db.close()
+  }
+  addPinVisits(root, url + 'f', url + 'reading', url + 'later', 'left')
+  const plan = read()
+  const profile = plan.profiles.find((p) => p.directory === 'Default')!
+  const match = profile.pinVisits.get('left')!
+  assert.ok(match)
+  assert.equal(match.location, 'Fieldwork › Collection › Ideas · Pane 1 of 2')
+  const options: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['navigation', 'history', 'icons'],
+    reopen: false,
+    resumePins: { [profile.id]: [match.id] },
+  }
+  for (const icons of [true, false]) {
+    const copy = prepareSwitch(
+      plan,
+      icons ? options : { ...options, categories: ['navigation', 'history'] },
+    )
+    const split = Object.values(copy.data.items).find((t) => t.kind === 'tab' && t.pages.length === 2)
+    assert.ok(split?.kind === 'tab')
+    assert.equal(split.name, 'Side by side')
+    assert.equal(split.activePage, split.pages[1].id)
+    const [left, right] = split.pages
+    assert.equal(left.home?.url, url + 'f')
+    assert.equal(left.home?.favicon, icons ? saved : undefined)
+    assert.equal(left.url, url + 'reading')
+    assert.equal(left.favicon, icons ? historyIcon : undefined)
+    assert.equal(right.url, url + 'b')
+    assert.equal(right.home?.url, url + 'b')
+    assert.equal(copy.navigation.length, 1)
+    assert.equal(copy.navigation[0].page, left.id)
+    const favorite = copy.data.items[copy.data.profiles.find((p) => p.id === profile.id)!.favorites[0]]
+    assert.ok(favorite.kind === 'tab')
+    assert.equal(favorite.pages[0].url, url + 'f')
+    assert.equal(favorite.pages[0].favicon, icons ? saved : undefined)
+  }
+})
+
+test('a visit inside a pin requires a unique earlier home on a single origin and exact tab binding', (t) => {
+  const { root, read } = fixture(t)
+  const { path, first, second, third } = addPinVisits(root)
+  const candidates = () => read().profiles.find((p) => p.directory === 'Default')!.pinVisits.size
+  const edit = (sql: string) => {
+    const db = new DatabaseSync(path)
+    try {
+      db.exec(sql)
+    } finally {
+      db.close()
+    }
+  }
+  assert.equal(candidates(), 1)
+  const update = (id: number, value: string) =>
+    edit("UPDATE urls SET url='" + value + "' WHERE id=(SELECT url FROM visits WHERE id=" + id + ')')
+  update(first, url + 'unrelated')
+  assert.equal(candidates(), 0)
+  update(first, url + 'f')
+  update(third, 'https://different.example/later')
+  assert.equal(candidates(), 0)
+  update(third, url + 'f')
+  assert.equal(candidates(), 0)
+  update(third, url + 'later')
+  assert.equal(candidates(), 1)
+  edit('UPDATE visits SET from_visit=0 WHERE id=' + second)
+  assert.equal(candidates(), 0)
+  edit(
+    'UPDATE visits SET from_visit=' +
+      first +
+      ' WHERE id=' +
+      second +
+      '; UPDATE context_annotations SET window_id=4 WHERE visit_id=' +
+      third,
+  )
+  assert.equal(candidates(), 0)
+  edit(
+    'UPDATE context_annotations SET window_id=21 WHERE visit_id=' +
+      third +
+      '; UPDATE visits SET transition=7 WHERE id=' +
+      second,
+  )
+  assert.equal(candidates(), 0)
+})
+
+test('an older address in a Today tab is not a pin to resume', (t) => {
+  const { root, read } = fixture(t)
+  addPinVisits(root, url + 'child', url + 'reading', url + 'later', 'child')
+  assert.equal(read().profiles.find((p) => p.directory === 'Default')!.pinVisits.size, 0)
+})
+
+test('a different window earlier in a matched tab number invalidates even a plausible final stack', (t) => {
+  const { root, read } = fixture(t)
+  const { path, first } = addTabVisits(root)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('UPDATE context_annotations SET window_id=9338 WHERE visit_id=' + first)
+  } finally {
+    db.close()
+  }
+  assert.equal(
+    read()
+      .profiles.find((p) => p.directory === 'Default')!
+      .navigation?.has('parent'),
+    false,
+  )
 })
 
 test('a stale visit, a missing predecessor or a disallowed middle page breaks the tab chain', (t) => {

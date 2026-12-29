@@ -37,6 +37,7 @@ import {
 import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
+import { ReviewPins } from './ReviewPins'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
@@ -287,6 +288,14 @@ function Options({
   // Keep the category available even if all of its groups are set to
   // Leave out. Show how many items the current choices actually include.
   const assigned: typeof counts = {}
+  const pins = selected.filter((p) => p.pinVisits && choice.categories.includes('history'))
+  if (pins.length) {
+    const matched = counts.navigation ?? 0
+    counts.navigation = matched + pins.reduce((n, p) => n + (p.pinVisits ?? 0), 0)
+    if (choice.categories.includes('navigation'))
+      assigned.navigation =
+        matched + pins.reduce((n, p) => n + (choice.resumePins?.[p.id]?.length ?? 0), 0)
+  }
   if (choice.categories.includes('archive') && preview.archiveGroups.length) {
     let count = counts.archive ?? 0
     for (const [i, group] of preview.archiveGroups.entries()) {
@@ -337,6 +346,7 @@ function Options({
                     ...choice,
                     categories: change(choice.categories, id),
                     ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                    ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
                   })
                 }
                 label={
@@ -373,6 +383,26 @@ function Options({
                   </>
                 }
               />
+              {id === 'navigation' &&
+                choice.categories.includes(id) &&
+                pins.map((profile) => {
+                  const checked = choice.resumePins?.[profile.id] ?? []
+                  return (
+                    <ReviewPins
+                      key={profile.id}
+                      ticket={choice.ticket}
+                      profile={profile}
+                      checked={checked}
+                      reveal={revealNotes}
+                      select={(entry) =>
+                        update({
+                          ...choice,
+                          resumePins: { ...choice.resumePins, [profile.id]: change(checked, entry) },
+                        })
+                      }
+                    />
+                  )
+                })}
               {id === 'shortcuts' && <Notes items={preview.shortcuts} summary="Review shortcuts" />}
               {id === 'bookmarks' && choice.categories.includes(id) && (
                 <CheckBox
@@ -1561,6 +1591,11 @@ export function SwitchArc() {
                   update({
                     ...choice,
                     profiles,
+                    resumePins:
+                      choice.resumePins &&
+                      Object.fromEntries(
+                        Object.entries(choice.resumePins).filter(([id]) => profiles.includes(id)),
+                      ),
                     littleSites: profiles.includes(p.id)
                       ? choice.littleSites
                       : choice.littleSites?.filter((site) => !p.littleSites?.includes(site)),

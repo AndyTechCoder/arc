@@ -407,6 +407,58 @@
 .switch-notes div {
   padding: 4px 14px 6px 22px;
 }
+.switch-resume summary span {
+  flex: 1;
+  min-width: 0;
+}
+.switch-resume section {
+  margin: 0 4px 8px 17px;
+}
+.switch-resume section > span {
+  display: block;
+  padding: 2px 6px 6px 0;
+}
+.switch-resume .checkbox {
+  display: flex;
+  padding: 9px;
+  margin-left: -6px;
+  gap: 9px;
+  align-items: flex-start;
+  text-align: left;
+  border-radius: 9px;
+  width: calc(100% + 6px);
+  background: rgb(var(--rgb) / 0.045);
+}
+.switch-resume .checkbox + .checkbox {
+  margin-top: 5px;
+}
+.switch-resume .checkbox[aria-checked='true'] {
+  background: rgb(var(--rgb) / 0.075);
+}
+.switch-resume .checkbox i {
+  margin-top: 2px;
+}
+.switch-resume .checkbox small {
+  display: block;
+}
+.switch-resume .checkbox small:last-child {
+  font-variant-numeric: tabular-nums;
+}
+.switch-resume nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 7px;
+}
+.switch-resume nav button {
+  border-radius: 6px;
+  padding: 4px 9px;
+  background: rgb(var(--rgb) / 0.065);
+}
+.switch-resume nav button:hover:not(:disabled),
+.switch-resume .checkbox:hover {
+  background: rgb(var(--rgb) / 0.1);
+}
 .switch-notes summary svg,
 .switch-follow summary svg:last-child {
   transition: transform 0.15s;
