@@ -523,3 +523,24 @@ test('two Reading groups stay separate when a new page names the subject of the 
   assert.deepEqual(space.today, order)
   validateWorkspace(data)
 })
+
+test('fallback headings distinguish local devices and sites with the same first label', () => {
+  const sites = ['10.0.0.7', '10.0.1.7', '[::1]', 'docs.orange.test', 'docs.peach.test', 'indigo.test']
+  const titles = [
+    'Feathers',
+    'Azaleas',
+    'Quartz',
+    'Cabinets',
+    'Kumquat',
+    'Rabbits',
+    'Willows',
+    'Herons',
+    'Satchels',
+    'Snowflakes',
+    'Quince',
+    'Blankets',
+  ]
+  const rows = titles.map((title, i) => ({ id: String(i), title, host: sites[i % sites.length] }))
+  const expected = [...sites.slice(0, 5), 'Indigo']
+  assert.deepEqual(localTopics(rows), [...expected, ...expected])
+})

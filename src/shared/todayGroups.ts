@@ -211,6 +211,15 @@ export function localTopics(rows: TopicInput[]) {
     const host = rows[i].host
     if (host) hosts.set(host, (hosts.get(host) ?? 0) + 1)
   }
+  // Keep the short site label unless it would merge distinct hosts.
+  // Never split an IP address into a heading such as “10” or “127”.
+  const sites = new Map<string, number>()
+  const shortName = (host: string) => host.split('.')[0].slice(0, 32)
+  for (const [host, count] of hosts) {
+    if (count < 2 || generalHost.test(host)) continue
+    const name = shortName(host)
+    sites.set(name, (sites.get(name) ?? 0) + 1)
+  }
   const names = rows.map((row, i) => {
     const tag = tags[i]
     let best = '',
@@ -237,8 +246,12 @@ export function localTopics(rows: TopicInput[]) {
       return best + ' Shopping'
     if (tag && !(best && broad.has(tag))) return tag
     if (best) return best
-    if (!generalHost.test(row.host) && (hosts.get(row.host) ?? 0) > 1)
-      return capitalize(row.host.split('.')[0].slice(0, 32))
+    if (!generalHost.test(row.host) && (hosts.get(row.host) ?? 0) > 1) {
+      const name = shortName(row.host)
+      if (sites.get(name) !== 1 || /^\d+$/.test(name) || name.startsWith('['))
+        return row.host.slice(0, 48)
+      return capitalize(name)
+    }
     return tag ?? 'Miscellaneous'
   })
   return separateProjects(rows, names)
