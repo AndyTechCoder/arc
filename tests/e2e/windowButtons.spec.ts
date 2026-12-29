@@ -1,3 +1,4 @@
+import { buildFixture } from './macFixture'
 import { writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join } from 'node:path'
@@ -92,6 +93,44 @@ test('the quiet window buttons lose their colored edges when another window take
     await check(false, 'dim')
     await win.evaluate((w) => w.focus())
     await check(true, 'again')
+  } finally {
+    await win.dispose()
+  }
+})
+
+test('all three quiet buttons keep their hit areas while the window fills the desktop', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const path = buildFixture(d)
+  const win = await d.app.browserWindow(d.page)
+  const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+  const targets = () =>
+    d.app.evaluate(
+      (_e, { path, id }) => {
+        const local = process.getBuiltinModule('node:module')!.createRequire(path)
+        const rows = local(path).windowButtonTargets(id)
+        return rows
+          ? (JSON.parse(rows) as { x: number; y: number; opacity: number; hits: string[] }[])
+          : []
+      },
+      { path, id },
+    )
+  const expected = [20, 43, 66].map((x) => ({ x, y: 24, hits: Array(5).fill('button') }))
+  try {
+    await d.page.mouse.move(260, 360)
+    await expect.poll(targets).toMatchObject(expected)
+    for (const full of [true, false, true]) {
+      await win.evaluate((w, full) => (full ? w.maximize() : w.unmaximize()), full)
+      await expect.poll(() => win.evaluate((w) => w.isMaximized())).toBe(full)
+      await expect.poll(targets).toMatchObject(expected)
+      await d.page.mouse.move(43, 24)
+      await expect.poll(targets).toMatchObject(expected)
+      await d.page.mouse.move(260, 360)
+      await expect.poll(targets).toMatchObject(expected)
+    }
   } finally {
     await win.dispose()
   }
