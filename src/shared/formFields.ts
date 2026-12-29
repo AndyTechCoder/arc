@@ -12,7 +12,12 @@ export const fieldNames = {
   'cc-exp': 'Expiration Date',
 }
 export type FormField = keyof typeof fieldNames
-export type FillDestination = { field: FormField; origin: string }
+export type FillDestination = { field: FormField; origin: string; offerUsername?: boolean }
+export type FieldValues = { value: string; username?: string }
+// A second field should only receive a name the picker can display faithfully.
+export function pairableUsername(value: string) {
+  return !!value && value === value.trim() && !/[\p{Cc}\p{Bidi_Control}]/u.test(value)
+}
 export const isAddress = (field: string): field is AddressField | 'street-address' =>
   Object.hasOwn(addressFields, field) || field === 'street-address'
 export const isCard = (field: FormField) => field.startsWith('cc-')

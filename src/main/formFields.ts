@@ -9,13 +9,14 @@ import type {
   ContextMenuParams,
   IpcMainEvent,
 } from 'electron'
-import { fieldNames, isCard, isAddress, type FormField } from '../shared/formFields'
+import { fieldNames, isCard, isAddress, type FormField, type FieldValues } from '../shared/formFields'
 import { webURL } from '../shared/urls'
 import { openManager, type FillTarget } from './savedDataWindow'
 import type { WindowContext } from './windows'
 
 interface Hit {
   field: FormField
+  offerUsername: boolean
   token: string
   url: string
   frame: WebFrameMain
@@ -39,7 +40,7 @@ export function trackField(
     ctx = next
   })
   whenMainNavigation(guest, forget)
-  guest.ipc.on('entries:target', (event, field: FormField, token: string) => {
+  guest.ipc.on('entries:target', (event, field: FormField, token: string, pair: boolean) => {
     const page = webURL(guest.getURL())
     if (
       event.senderFrame !== guest.mainFrame ||
@@ -50,7 +51,15 @@ export function trackField(
       !/^[0-9a-f-]{36}$/.test(token)
     )
       return
-    target = { field, token, url: guest.getURL(), frame: guest.mainFrame, time: performance.now() }
+    const offerUsername = field === 'password' && pair === true
+    target = {
+      field,
+      offerUsername,
+      token,
+      url: guest.getURL(),
+      frame: guest.mainFrame,
+      time: performance.now(),
+    }
   })
   return (params: ContextMenuParams): MenuItemConstructorOptions | undefined => {
     const hit = target
@@ -72,10 +81,11 @@ export function trackField(
       guest.getURL() === url &&
       frame.url === url
     if (!live()) return
-    const destination = { field, origin: new URL(url).origin }
-    const send = (value: string) =>
+    const destination = { field, origin: new URL(url).origin, offerUsername: hit.offerUsername }
+    const send = (values: FieldValues) =>
       new Promise<boolean>((resolve) => {
-        if (!live() || !value) return resolve(false)
+        if (!live() || !values.value || (values.username !== undefined && !hit.offerUsername))
+          return resolve(false)
         const finish = (success: boolean) => {
           clearTimeout(timeout)
           if (!guest.isDestroyed()) guest.ipc.off('entries:filled', receipt)
@@ -88,7 +98,7 @@ export function trackField(
         guest.ipc.on('entries:filled', receipt)
         forget()
         try {
-          frame.send('entries:fill', token, value)
+          frame.send('entries:fill', token, values)
         } catch {
           finish(false)
         }

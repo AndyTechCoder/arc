@@ -436,6 +436,21 @@ dialog.editor footer {
 .picker .sub {
   color: var(--sub);
 }
+.picker:has(.pair-username) .matches {
+  max-height: 132px;
+}
+.picker .pair-username {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  cursor: pointer;
+}
+.picker .pair-username input {
+  all: revert;
+  margin: 0;
+  accent-color: var(--action);
+}
 .picker footer {
   margin-top: auto;
   display: flex;

@@ -170,11 +170,24 @@ test('a field picker sees matching labels only and cannot edit, save, decrypt ot
   const id = matches.items[0].id
   assert.equal((await picker.request({ op: 'edit', id })).entry, undefined)
   assert.equal((await picker.request({ op: 'remove', id })).items.length, 1)
-  assert.equal(picker.selectedValue(card.items[1].id), undefined)
-  assert.equal(picker.selectedValue(other.items[2].id), undefined)
-  assert.equal(picker.selectedValue(id), login.password)
+  assert.equal(picker.selectedFields(card.items[1].id), undefined)
+  assert.equal(picker.selectedFields(other.items[2].id), undefined)
+  assert.deepEqual(picker.selectedFields(id), { value: login.password })
+  assert.equal(picker.selectedFields(id, true), undefined)
+  const form = new Vault('one', db, {
+    field: 'password',
+    origin: 'https://example.org:8443',
+    offerUsername: true,
+  })
+  await form.request({ op: 'unlock', phrase })
+  assert.deepEqual(form.selectedFields(id), { value: login.password })
+  assert.deepEqual(form.selectedFields(id, true), { value: login.password, username: login.username })
+  assert.equal(form.selectedFields(other.items[2].id, true), undefined)
+  assert.equal(form.selectedFields(card.items[1].id, true), undefined)
+  form.lock()
+  assert.equal(form.selectedFields(id, true), undefined)
   picker.lock()
-  assert.equal(picker.selectedValue(id), undefined)
+  assert.equal(picker.selectedFields(id), undefined)
 })
 
 const passwordsFile = () =>
@@ -286,7 +299,7 @@ test('a sign-in picker only exposes eligible account labels and never answers a 
   assert.deepEqual(unlocked.items, passwords.items)
   assert.ok(!JSON.stringify(unlocked).includes(login.password))
   assert.equal((await picker.request({ op: 'edit', id })).entry, undefined)
-  assert.equal(picker.selectedValue(id), undefined)
+  assert.equal(picker.selectedFields(id), undefined)
   assert.equal(picker.selectedSignIn(port.items[1].id), undefined)
   assert.equal(picker.selectedSignIn(invalid.items[2].id), undefined)
   assert.equal(picker.selectedSignIn(cards.items[3].id), undefined)

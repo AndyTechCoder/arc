@@ -704,7 +704,11 @@ The manager uses a separate, sandboxed window without network traffic or extensi
 
 In a regular tab, right-click a supported field and choose **Select password**, **Fill Username…** or the matching address or payment field. Unlock and choose an entry. Check the displayed origin and confirm the field to fill. Logins must match the exact HTTPS origin, including the port. For addresses and cards, you decide which site should receive the selected value. A site and its scripts can read a value once filled. Never confirm on an unfamiliar site.
 
-This action only supports a visible top-level field on a secure page. Usernames, address and card fields must have the corresponding HTML autocomplete attribute. Third-party payment frames and many custom widgets won’t offer it. The picker checks the target again, fills one field and leaves submission to you. It doesn’t put the value on your clipboard. The page can still react to input, submit a form or change fields on its own.
+This action only supports a visible top-level field on a secure page. Usernames, address and card fields must have the corresponding HTML autocomplete attribute. Third-party payment frames and many custom widgets won’t offer it. By default the picker fills only the field you clicked.
+
+When you choose **Select password** on a sign-in form, you can also check **Include username**. Check the account and origin, then click **Fill Username and Password**. The box starts unchecked and clears when you choose a different account. You need a saved username, one password field and one empty, visible field marked `autocomplete="username"`. Both fields must be inside the same form that posts to the current HTTPS origin. A separate button that overrides the submission method or address prevents this option.
+
+Before filling both fields, the browser checks the original fields, form, submission address and length limits again. A change that makes either field ineligible stops the whole request. Neither value goes to the clipboard. Arc Rebuilt leaves submission to you. The site can still read the values, submit a form or change fields on its own.
 
 ## Task Manager
 

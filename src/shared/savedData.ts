@@ -91,7 +91,7 @@ export type ManagerRequest =
   | { op: 'change'; phrase: string; current: string }
   | { op: 'save'; entry: SavedEntry }
   | { op: 'edit' | 'remove'; id: string }
-  | { op: 'fill'; id: string }
+  | { op: 'fill'; id: string; includeUsername?: boolean }
 
 export type ManagerView = {
   status: 'empty' | 'locked' | 'unlocked'

@@ -15,7 +15,7 @@ import {
 
 import { prepareAddresses, invalidAddressFile } from './addressImport'
 import { preparePasswords, invalidCsv } from './passwordExport'
-import { fieldContent } from '../shared/formFields'
+import { fieldContent, pairableUsername, type FieldValues } from '../shared/formFields'
 import { signInValues } from './httpChallenge'
 
 type Access = {
@@ -305,10 +305,23 @@ export class Vault {
     return this.read(this.key, this.current).find((e) => e.id === id)
   }
 
-  selectedValue(id: string) {
-    if (!this.destination || this.destination.field === 'http') return
+  selectedFields(id: string, includeUsername = false): FieldValues | undefined {
+    const dest = this.destination
+    if (!dest || dest.field === 'http') return
     const match = this.selected(id)
-    return match && fieldContent(this.destination, match)
+    if (!match) return
+    const value = fieldContent(dest, match)
+    if (!value) return
+    if (!includeUsername) return { value }
+    if (
+      includeUsername === true &&
+      dest.field === 'password' &&
+      dest.offerUsername === true &&
+      match.kind === 'passwords' &&
+      pairableUsername(match.username)
+    )
+      return { value, username: match.username }
+    return
   }
 
   selectedSignIn(id: string) {
