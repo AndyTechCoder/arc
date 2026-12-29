@@ -43,6 +43,15 @@ export function Toast({
     // A nonmodal top-layer notice remains visible over a fullscreen
     // guest without pulling focus from video controls or its keyboard.
     if (floating && !el.matches(':popover-open')) el.showPopover()
+    // A webview can reach the top layer *after* enter-html-full-screen.
+    // Reinsert the nonmodal notice above it without moving keyboard focus.
+    const abovePlayer = () => {
+      if (document.fullscreenElement && el.matches(':popover-open')) {
+        el.hidePopover()
+        el.showPopover()
+      }
+    }
+    if (floating) document.addEventListener('fullscreenchange', abovePlayer)
     const off = toastSwipe(el, () => dismissToast(note.sequence, true))
     function end(event: AnimationEvent) {
       if (
@@ -53,6 +62,7 @@ export function Toast({
     }
     el.addEventListener('animationend', end)
     return () => {
+      document.removeEventListener('fullscreenchange', abovePlayer)
       el.removeEventListener('animationend', end)
       off()
     }

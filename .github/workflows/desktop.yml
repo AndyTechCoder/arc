@@ -112,6 +112,9 @@ jobs:
           done
           xprop -root _NET_SUPPORTING_WM_CHECK | grep 'window id'
           node_modules/.bin/playwright test windows.spec.ts --output=test-windows
+          # A webview enters Chromium's top layer separately from the page event.
+          ARC_NATIVE_PAGES=0 node_modules/.bin/playwright test media.spec.ts \
+            -g 'the full-screen video keeps advancing' --reporter=list --output=test-windows/webview
           WINDOWS
         env:
           ARC_TEST_VIRTUAL_SCREEN: '1'
