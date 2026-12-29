@@ -3443,3 +3443,9 @@ Extension pages and service workers now read the current Profile’s ordered lis
 [A report about unresponsive traffic lights](https://github.com/crabrowser/cra/issues/3030) prompted a check of the actual AppKit views. The [Mac test](../tests/e2e/windowButtons.spec.ts) queries the hit target at five points inside each button while the page is open. It repeats after filling the desktop, restoring the window and filling the desktop again, with the pointer inside and outside the group. In the [Tahoe run](https://github.com/AndyTechCoder/arc/actions/runs/52495796952) all three centers stayed at x = 20, 43 and 66 pt and y = 24 pt. All five points in each button reached that button or a view inside it.
 
 The same run included a separate test of [returning to a long page](https://github.com/crabrowser/cra/issues/3040). A second app covered a scrolled 10,000-row fixture for seven seconds. The green sample stayed at RGB (19, 131, 65) and scroll stayed at 200,000 px through the first capture after uncovering. This used two apps on the same desktop. Switching between full-screen macOS Spaces remains a separate case.
+
+### 0.72.0 · Editing long addresses
+
+[A search address edited with ⌘L](https://github.com/crabrowser/cra/issues/2927) prompted a comparison of visits and bookmarks. At 398 characters a matching visit appeared but a bookmark with the same prefix vanished. The [bookmark reader](../src/main/commandBookmarks.ts) now compares long address prefixes literally, with or without the scheme, up to the 32,768-character bookmark limit. Keyword and title searches keep their smaller bounds. No site is contacted to find a match.
+
+The [bookmark tests](../tests/unit/bookmarks.test.ts) cover punctuation, similar paths, different Profiles and a bookmark at the size limit. The [Command Bar test](../tests/e2e/commandEditing.spec.ts) edits the current address, checks the two suggestions, removes the scheme and opens the saved destination.

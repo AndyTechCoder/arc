@@ -82,8 +82,12 @@ export function matchingBookmarks(
   index?: BookmarkIndex,
 ): CommandBookmark[] {
   const query = searchText(input.trim())
-  if (!query || query.length > 256 || !word.test(query)) return []
-  const terms = query.split(/\s+/)
+  if (!query || query.length > 32768 || !word.test(query)) return []
+  // Keep the keyword matcher bounded. An edited URL can be as long as
+  // a saved bookmark, so compare its entire address prefix literally.
+  const longPrefix = query.length > 256 ? query.replace(/^https?:\/\//, '') : ''
+  if (longPrefix && (/\s/.test(longPrefix) || !/[./:?#]/.test(longPrefix))) return []
+  const terms = longPrefix ? [] : query.split(/\s+/)
   if (terms.length > 8) return []
   // Chromium allows prefixes throughout the query from the third character.
   // For shorter queries the default word parser permits two Hangul syllables.
@@ -98,6 +102,7 @@ export function matchingBookmarks(
     leading = new Map<string, Entry>(),
     other = new Map<string, Entry>()
   for (const row of index ? index.read(profile) : entries(db, profile)) {
+    if (longPrefix && !row.address.startsWith(longPrefix)) continue
     // Each group keeps its 50 most recently used distinct destinations.
     // A later exact hit can still outrank a newer prefix or path match.
     const target = row.label === query ? exact : row.label.startsWith(query) ? leading : other
