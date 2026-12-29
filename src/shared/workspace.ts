@@ -112,6 +112,7 @@ export function defaults(): Preferences {
     ninthItem: false,
     captureGesture: true,
     saveCaptureToLibrary: false,
+    offerGitHubFolder: true,
     shortcuts: {},
     askDownload: false,
     restoreTabs: true,

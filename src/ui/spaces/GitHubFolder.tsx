@@ -1,11 +1,23 @@
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { GitPullRequest, RefreshCw } from 'lucide-react'
+import type { Events } from '../../shared/bridge'
 import type { GitHubFeed, ID } from '../../shared/types'
-import { makeFolder, locate } from '../../shared/workspace'
+import { makeFolder, locate, descendants } from '../../shared/workspace'
 import { githubFolder } from '../../shared/spaceMenu'
-import { feedKey, syncPulls, validFeed, parsePull, wantsTeamReviews } from '../../shared/pulls'
+import {
+  feedKey,
+  acceptsOwnPull,
+  adoptCreatedPull,
+  syncPulls,
+  validFeed,
+  parsePull,
+  pullRoot,
+  wantsTeamReviews,
+} from '../../shared/pulls'
 import {
   dismiss,
+  current,
+  present,
   get,
   hidePanel,
   notifyError,
@@ -20,7 +32,71 @@ import { revealItem } from '../browser/navigation'
 import { Modal } from '../common/Controls'
 import { lastFetch } from '../sidebar/lastFetch'
 
-type FetchState = { key: string; loading: boolean; fetched?: number; failed?: boolean }
+type Creation = Events['pullCreated'] & { retried?: true }
+
+function creationTab(created: Creation, s = get()) {
+  const { tab, page, profile, status, space } = current(s)
+  if (
+    s.options.mode !== 'browser' ||
+    !s.focused ||
+    s.intro ||
+    s.drag ||
+    s.editing ||
+    s.peek ||
+    !tab ||
+    tab.pages.length !== 1 ||
+    !page ||
+    tab.todayGroup ||
+    tab.name ||
+    tab.icon ||
+    !space.today.includes(tab.id) ||
+    profile.id !== created.profileId ||
+    status?.guestId !== created.guestId ||
+    status.elsewhere ||
+    status.error ||
+    pullRoot(page.url)?.url !== created.url
+  )
+    return
+  return { tab, space }
+}
+
+function offerSetup(created: Creation) {
+  const s = get()
+  const match = creationTab(created, s)
+  if (!match || s.panel || !s.data.settings.offerGitHubFolder) return
+  const { space } = match
+  if (space.previousGitHub?.profileId === space.profileId) return
+  for (const id of descendants(s.data, space.pinned)) {
+    const item = s.data.items[id]
+    if (item?.kind === 'folder' && (item.pendingGitHub || item.github)) return
+  }
+  return space
+}
+
+const offered = new Set<ID>()
+export function pullCreated(created: Creation) {
+  const match = creationTab(created)
+  if (!match) return
+  const folder = githubFolder(get().data, match.space)
+  if (folder) {
+    if (acceptsOwnPull(folder, created.url)) void refreshPulls(folder.id, false, created)
+    return
+  }
+  if (offered.has(created.profileId) || !offerSetup(created)) return
+  offered.add(created.profileId)
+  toast('Follow your pull requests in a Live Folder?', 'Set Up', () => {
+    const space = offerSetup(created)
+    if (space?.id === match.space.id) present({ kind: 'github', spaceId: space.id, created })
+  })
+}
+
+type FetchState = {
+  key: string
+  loading: boolean
+  fetched?: number
+  failed?: boolean
+  created?: Creation
+}
 const states = new Map<ID, FetchState>()
 // Fetch state is window-local. Notify live rows without writing transient
 // errors into the user's persisted workspace or undo history.
@@ -58,25 +134,28 @@ export function pullStatus(id: ID) {
   }
 }
 
-export async function refreshPulls(id: ID, manual = false) {
+export async function refreshPulls(id: ID, manual = false, created?: Creation) {
   const target = liveTarget(id)
   if (!target) return
   const prior = states.get(id)
   if (prior?.key === target.key) {
-    if (prior.loading) return
+    if (prior.loading) {
+      if (created) prior.created = created
+      return
+    }
     // A folder created just before the focus poll already has its response.
     // Avoid flashing “Updating…” and disabling Refresh for a cached read.
-    if (!manual && prior.fetched !== undefined) {
+    if (!created && !manual && prior.fetched !== undefined) {
       const elapsed = Date.now() - prior.fetched
       if (elapsed >= 0 && elapsed < 12_000) return
     }
   }
-  const status: FetchState = { key: target.key, loading: true }
+  const status: FetchState = { key: target.key, loading: true, created }
   states.set(id, status)
   notifyStatus()
   const current = () => states.get(id) === status && liveTarget(id)?.key === target.key
   try {
-    const { pulls, error, fetched } = await request('pulls', { id, refresh: manual })
+    const { pulls, error, fetched } = await request('pulls', { id, refresh: manual || !!created })
     if (!current()) return
     if (error) {
       status.failed = true
@@ -86,10 +165,29 @@ export async function refreshPulls(id: ID, manual = false) {
     let hidden = 0
     update((s) => {
       if (liveTarget(id, s)?.key !== target.key) return
+      const match = status.created && creationTab(status.created, s)
+      if (match && adoptCreatedPull(s.data, id, pulls, match.tab.id)) revealItem(s, match.tab.id)
       syncPulls(s.data, id, target.feed, pulls)
       const row = s.data.items[id]
       if (row?.kind === 'folder') hidden = row.filteredPulls?.length ?? 0
     })
+    // A cached result or a search already in flight can predate the PR.
+    // Retry once after the shared 12-second cooldown. Never look up a
+    // possibly private repository or send a URL from the tab.
+    const arrival = status.created
+    if (
+      arrival &&
+      !arrival.retried &&
+      creationTab(arrival) &&
+      !pulls.some((p) => p.url.toLowerCase() === arrival.url.toLowerCase())
+    ) {
+      setTimeout(() => {
+        if (!current() || !creationTab(arrival)) return
+        const folder = get().data.items[id]
+        if (folder?.kind === 'folder' && acceptsOwnPull(folder, arrival.url))
+          void refreshPulls(id, false, { ...arrival, retried: true })
+      }, 13_000)
+    }
     status.fetched = fetched
     if (manual && current())
       toast(
@@ -105,6 +203,7 @@ export async function refreshPulls(id: ID, manual = false) {
     status.failed = true
     if (manual && current()) notifyError(error)
   } finally {
+    delete status.created
     status.loading = false
     if (states.get(id) === status && !current()) states.delete(id)
     notifyStatus()
@@ -133,7 +232,17 @@ export function useLiveFolders() {
   }, [enabled])
 }
 
-export function GitHubFolder({ spaceId, id, setupTeam }: { spaceId: ID; id?: ID; setupTeam?: true }) {
+export function GitHubFolder({
+  spaceId,
+  id,
+  setupTeam,
+  created,
+}: {
+  spaceId: ID
+  id?: ID
+  setupTeam?: true
+  created?: Creation
+}) {
   const s = useUI()
   const space = s.data.spaces.find((v) => v.id === spaceId)
   const found = id ? s.data.items[id] : space && githubFolder(s.data, space)
@@ -208,7 +317,7 @@ export function GitHubFolder({ spaceId, id, setupTeam }: { spaceId: ID; id?: ID;
       d.layout.folders[entry.id] = true
       revealItem(d, entry.id, spaceId)
     })
-    if (target) void refreshPulls(target, true)
+    if (target) void refreshPulls(target, true, created)
   }
   function disconnect() {
     if (!folder) return

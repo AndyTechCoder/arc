@@ -32,6 +32,12 @@ export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
       'Tidy Tab Titles',
       preview.values.tidyTitles ? 'Rename tabs when you pin them.' : undefined,
     ],
+    offerGitHubFolder: [
+      'Suggest GitHub Live Folders',
+      preview.values.offerGitHubFolder
+        ? 'Offer to set up a Live Folder after you create a pull request. You choose whether to connect.'
+        : 'Keep suggestions off. Existing Live Folders keep their settings.',
+    ],
     saveCaptureToLibrary: [
       'Save Captures to Library',
       preview.values.saveCaptureToLibrary

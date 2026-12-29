@@ -349,6 +349,11 @@ export function Other(props: SectionProps) {
       return (
         <Group title="System">
           <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
+          <Setting
+            label="Suggest GitHub Live Folders"
+            name="offerGitHubFolder"
+            detail="Offer to set up a Live Folder after you create a pull request. Existing folders keep their settings."
+          />
           <Setting label="Automatically enable Developer Mode on localhost" name="devLocalhost" />
           <Row label="JSON Formatter in Developer Mode">
             <select

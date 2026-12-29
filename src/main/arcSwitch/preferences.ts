@@ -104,6 +104,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   pictureInPicture: 'Automatic Picture in Picture',
   pictureOnAppSwitch: 'Picture in Picture over other apps',
   saveCaptureToLibrary: 'Save Captures to Library',
+  offerGitHubFolder: 'Suggest GitHub Live Folders',
   videoPosition: 'Mini Video Player',
   documentPosition: 'Floating call window',
   folderPreview: 'Folder previews',

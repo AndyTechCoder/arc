@@ -99,7 +99,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7 show a quick highlight on the focused object clipboard confirmations copy images videos captions swipe trackpad gestures accessibility features chrome web store',
   system:
-    'developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
+    'github live folders pull requests developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
   resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',
   help: 'version updates report issue chromium build privacy',
 }

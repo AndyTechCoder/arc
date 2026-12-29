@@ -814,6 +814,7 @@ export interface Events {
   }
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
+  pullCreated: { guestId: number; profileId: ID; url: string }
   visitRecorded: ID
   bookmarksChanged: { profileId: ID; revision: number }
   readingListChanged: { profileId: ID; revision: number }
