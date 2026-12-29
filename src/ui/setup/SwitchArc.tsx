@@ -94,7 +94,7 @@ function Story({ complete = false }: { complete?: boolean }) {
 // Opening a disclosure near the edge can leave its first item under the
 // footer or push the checkbox above the viewport. Keep the two together,
 // with the first entries visible when the list is taller than the dialog.
-function revealNotes(list: HTMLDetailsElement) {
+function revealNotes(list: HTMLDetailsElement, paging = false) {
   const panel = list.closest('.switch-body')
   if (!list.open || !panel) return
   const previous = list.previousElementSibling
@@ -103,6 +103,12 @@ function revealNotes(list: HTMLDetailsElement) {
   const above = header.getBoundingClientRect().top - bounds.top - 10
   const below = list.getBoundingClientRect().bottom - bounds.bottom + 10
   const top = Math.min(above, Math.max(0, below))
+  // Page replacement changes the list height twice. Finish positioning
+  // before the next row can be clicked, interrupting a smooth scroll.
+  if (paging) {
+    panel.scrollTo({ top: panel.scrollTop + top, behavior: 'instant' })
+    return
+  }
   if (Math.abs(top) < 1) return
   const smooth =
     get().data.settings.animations && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1178,6 +1184,15 @@ type Step =
   | 'options'
   | 'copying'
   | 'done'
+
+const switchHeadings: Partial<Record<Step, string>> = {
+  profiles: 'Choose your Profiles',
+  options: 'Choose what comes over',
+  downloads: 'Reconnect downloads',
+  'note-import': 'Choose where to save your Notes',
+  easels: 'Choose where to save your Easels',
+}
+
 export function SwitchArc() {
   const [step, show] = useState<Step>('welcome')
   const [backup, setBackup] = useState(false)
@@ -1444,9 +1459,22 @@ export function SwitchArc() {
     document.addEventListener('keydown', backToReceipt)
     return () => document.removeEventListener('keydown', backToReceipt)
   })
+  const heading = switchHeadings[step]
   return (
     <Modal label="Switch from Arc" className={'arc-switch switch-' + step} close={close}>
-      <div className="switch-body" ref={body} tabIndex={-1} key={step}>
+      {heading && (
+        <h2 className="switch-heading" id="switch-heading" key={'heading-' + step}>
+          {heading}
+        </h2>
+      )}
+      <div
+        className="switch-body"
+        ref={body}
+        tabIndex={-1}
+        key={step}
+        role={heading ? 'group' : undefined}
+        aria-labelledby={heading ? 'switch-heading' : undefined}
+      >
         {step === 'welcome' && (
           <>
             <div className="switch-center">
@@ -1514,7 +1542,6 @@ export function SwitchArc() {
         )}
         {step === 'profiles' && preview && choice && (
           <>
-            <h2>Choose your Profiles</h2>
             <p>
               Each Profile gets its own browsing data.{' '}
               {!preview.markdownSpaces
@@ -1678,10 +1705,7 @@ export function SwitchArc() {
           </>
         )}
         {step === 'options' && choice && preview && (
-          <>
-            <h2>Choose what comes over</h2>
-            <Options preview={preview} choice={choice} update={update} />
-          </>
+          <Options preview={preview} choice={choice} update={update} />
         )}
         {step === 'done' && report && reports.length > 1 && (
           <label className="switch-select switch-receipt">
@@ -1754,7 +1778,6 @@ export function SwitchArc() {
         )}
         {step === 'easels' && boards && report && (
           <>
-            <h2>Choose where to save your Easels</h2>
             <p>
               Check the destination for each board. A matching ID or a unique title can reconnect a link
               in your sidebar.
