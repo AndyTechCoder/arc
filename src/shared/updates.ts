@@ -176,7 +176,7 @@ export function macInstaller(
     const run = item?.workflow_run
     const match =
       typeof item?.name === 'string' &&
-      /^Arc-Rebuilt-(\d{1,5}\.\d{1,5}\.\d{1,5})-mac-(arm64|x64)\.dmg$/.exec(item.name)
+      /^(?:Retry-)?Arc-Rebuilt-(\d{1,5}\.\d{1,5}\.\d{1,5})-mac-(arm64|x64)\.dmg$/.exec(item.name)
     if (
       !match ||
       match[2] !== arch ||

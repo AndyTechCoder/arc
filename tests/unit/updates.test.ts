@@ -138,8 +138,22 @@ test('a Mac sees its native installer, including under Rosetta, from this workfl
     'https://github.com/AndyTechCoder/arc/actions/runs/247/artifacts/45',
   )
   assert.equal(macInstaller({ artifacts: [mac, { ...mac, id: 92 }] }, build, 'arm64', now), undefined)
+  // A raw upload interrupted after artifact creation must use a fresh name.
+  for (const [file, arch] of [
+    [mac, 'arm64'],
+    [x64, 'x64'],
+  ] as const) {
+    const retry = { ...file, name: 'Retry-' + file.name }
+    assert.deepEqual(
+      macInstaller({ artifacts: [retry] }, build, arch, now),
+      macInstaller(payload, build, arch, now),
+    )
+    assert.equal(macInstaller({ artifacts: [file, retry] }, build, arch, now), undefined)
+  }
   for (const change of [
     { id: '12' },
+    { name: 'Retry-Retry-' + mac.name },
+    { name: 'Retry-' + mac.name + '.zip' },
     { expired: true },
     { expires_at: new Date(now).toISOString() },
     { name: mac.name + '.zip' },
