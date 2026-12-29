@@ -1,3 +1,4 @@
+import { pullCreated } from './spaces/GitHubFolder'
 import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
 import { readArchive } from '../shared/archivePatches'
@@ -329,6 +330,7 @@ async function start() {
     }),
   )
   on('script', runScriptAction)
+  on('pullCreated', pullCreated)
   on('historyChanged', (profileId) => {
     forgetSearch(profileId)
     if (

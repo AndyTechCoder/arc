@@ -59,6 +59,7 @@ import { SpaceSwatch } from '../spaces/SpaceSwatch'
 import { BlockListInvitation, ReviewBlockLists } from './ReviewBlocking'
 import { LittleSites, SiteChoices } from './SiteChoices'
 import { DNSInvitation, ReviewDNS } from './ReviewDNS'
+import { GraphicsInvitation, ReviewGraphics } from './ReviewGraphics'
 import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
 import { ReviewExtensions } from './ReviewExtensions'
@@ -582,6 +583,13 @@ function Options({
           onChange={(blockExceptions) => update({ ...choice, blockExceptions })}
         />
       )}
+      {preview.graphicsReview !== undefined && (
+        <GraphicsInvitation
+          enabled={preview.graphicsReview}
+          checked={!!choice.reviewGraphics}
+          onChange={(reviewGraphics) => update({ ...choice, reviewGraphics })}
+        />
+      )}
       {preview.dnsReview && (
         <DNSInvitation
           id={preview.dnsReview}
@@ -1060,6 +1068,9 @@ function Receipt({
       )}
       {report.blockLists && (
         <ReviewBlockLists key={report.id} ticket={report.id} lists={report.blockLists} busy={busy} />
+      )}
+      {report.graphicsReview !== undefined && (
+        <ReviewGraphics enabled={report.graphicsReview} busy={busy} />
       )}
       {report.dnsReview && <ReviewDNS id={report.dnsReview} busy={busy} />}
       <label className="switch-select">

@@ -96,7 +96,7 @@ export type Panel =
     }
   | { kind: 'sidebarMenu' }
   | { kind: 'spaceDialog'; id: ID; action: 'rename' | 'delete' | 'export'; to?: ID }
-  | { kind: 'github'; spaceId: ID; id?: ID; setupTeam?: true }
+  | { kind: 'github'; spaceId: ID; id?: ID; setupTeam?: true; created?: Events['pullCreated'] }
   | { kind: 'translate'; id: ID }
   | { kind: 'translateSelection'; id: ID; url: string; document: string; text: string; target: string }
   | { kind: 'site'; cycle?: number; released?: boolean; details?: boolean }

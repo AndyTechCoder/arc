@@ -166,6 +166,7 @@ export type WindowOp =
   | 'hide'
   | 'quit'
   | 'applyCookieControls'
+  | 'applyGraphicsControls'
   | 'checkUpdates'
   | 'defaultBrowser'
   | 'stayOnTop'
@@ -422,6 +423,12 @@ export interface CommandMemory {
   activity?: Record<string, number>
 }
 
+export interface GraphicsControls {
+  // Whether acceleration was allowed at launch. Hardware may be unavailable.
+  active: boolean
+  enabled: boolean
+  managed: boolean
+}
 export interface CookieControls {
   active: boolean
   blocked: boolean
@@ -436,6 +443,7 @@ export interface Requests {
   revealDocument: [string, void]
   sidebarSync: [import('./sidebarSync').SyncRequest, import('./sidebarSync').SyncReply]
   cookieControls: [boolean | undefined, CookieControls]
+  graphicsControls: [boolean | undefined, GraphicsControls]
   secureDNS: [import('./dns').ResolverChoice | undefined, import('./dns').ResolverChoice]
   sheetAnswer: [
     { id: string; choice: SheetChoice | 'shown'; value?: string; silence?: boolean },
@@ -756,6 +764,7 @@ export interface Events {
   archiveEducation: { profileId: ID; hours: number }
   launchGlow: undefined
   cookieControlsChanged: CookieControls
+  graphicsControlsChanged: GraphicsControls
   resolverChanged: import('./dns').ResolverChoice
   sheet: SheetRequest
   sheetClosed: string
@@ -814,6 +823,7 @@ export interface Events {
   }
   historyImportProgress: import('./historyImport').HistoryProgress
   historyChanged: ID
+  pullCreated: { guestId: number; profileId: ID; url: string }
   visitRecorded: ID
   bookmarksChanged: { profileId: ID; revision: number }
   readingListChanged: { profileId: ID; revision: number }

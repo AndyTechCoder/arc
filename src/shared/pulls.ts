@@ -1,6 +1,6 @@
 import type { Folder, GitHubFeed, GitHubFilters, ID, PullRequest, Tab, Workspace } from './types'
 import { forgetVisit } from './tabTimes'
-import { locate, openTab, tabById } from './workspace'
+import { locate, moveItems, openTab, tabById } from './workspace'
 
 const userPattern = /^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i
 const repoPattern = /^(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/i
@@ -83,6 +83,101 @@ export function parsePull(link: string) {
     url: url.origin + '/' + match[1] + '/pull/' + match[2],
   }
 }
+export function pullRoot(url: string) {
+  const match = parsePull(url)
+  if (!match || new URL(url).pathname.replace(/\/$/, '') !== new URL(match.url).pathname) return
+  return match
+}
+
+// The create form and the resulting PR must belong to the same GitHub
+// repository. Opening an existing pull, posting a comment or following a
+// link from a comparison isn't a creation. Keep only the canonical PR URL.
+export function createdPull(
+  source: string,
+  redirect: {
+    url: string
+    method: string
+    resourceType: string
+    statusCode: number
+    initiatorOrigin?: string
+    redirectURL: string
+  },
+) {
+  if (
+    redirect.method !== 'POST' ||
+    (redirect.resourceType !== 'mainFrame' && redirect.resourceType !== 'xhr') ||
+    redirect.initiatorOrigin !== 'https://github.com' ||
+    ![302, 303].includes(redirect.statusCode)
+  )
+    return
+  const to = pullRoot(redirect.redirectURL)
+  if (!to) return
+  const from = URL.parse(source)
+  const form = URL.parse(redirect.url)
+  for (const page of [from, form])
+    if (!page || page.origin !== 'https://github.com' || page.username || page.password) return
+  const repo = '/' + to.repo.toLowerCase() + '/'
+  if (form?.pathname.toLowerCase() !== repo + 'pull/create') return
+  const path = from?.pathname.toLowerCase()
+  if (!path?.startsWith(repo) || !/^(?:compare|pull\/new)(?:\/|$)/.test(path.slice(repo.length))) return
+  return to.url
+}
+
+export function acceptsOwnPull(folder: Folder, url: string) {
+  const match = parsePull(url)
+  const feed = folder.github
+  if (!match || !feed?.authors) return false
+  const repo = match.repo.toLowerCase()
+  return (
+    (!feed.repo || feed.repo.toLowerCase() === repo) &&
+    !folder.hiddenRepositories?.some((hidden) => hidden.toLowerCase() === repo) &&
+    !folder.hiddenPulls?.includes(match.url.toLowerCase())
+  )
+}
+
+// Never infer ownership from the signed-in page. Reuse an existing Today
+// tab only when the configured public search returned the exact author and
+// PR. Preserve the Chromium guest, navigation history and selection.
+export function adoptCreatedPull(data: Workspace, folderId: ID, rows: PullRequest[], tabId: ID) {
+  const folder = data.items[folderId]
+  const tab = tabById(data, tabId)
+  if (
+    folder?.kind !== 'folder' ||
+    !folder.github ||
+    !tab ||
+    tab.pages.length !== 1 ||
+    tab.sleeping ||
+    tab.todayGroup ||
+    tab.name ||
+    tab.icon ||
+    tab.originalPull ||
+    tab.savedPull ||
+    tab.pull ||
+    tab.pages[0].home
+  )
+    return false
+  const location = locate(data, tabId)
+  if (location?.zone !== 'today' || location.spaceId !== locate(data, folderId)?.spaceId) return false
+  const page = tab.pages[0]
+  const link = pullRoot(page.url)
+  if (!link || !acceptsOwnPull(folder, link.url)) return false
+  const key = link.url.toLowerCase()
+  const author = folder.github.login.toLowerCase()
+  const row = rows.find((r) => r.url.toLowerCase() === key && r.author.toLowerCase() === author)
+  if (
+    !row ||
+    folder.children.some((id) =>
+      tabById(data, id)?.pages.some((p) => parsePull(p.home?.url ?? p.url)?.url.toLowerCase() === key),
+    )
+  )
+    return false
+  if (!moveItems(data, [tab.id], { spaceId: location.spaceId, zone: 'pinned', folderId }, false))
+    return false
+  tab.pull = { ...row, managedBy: folderId }
+  page.home = { url: row.url, title: row.title, favicon: page.favicon }
+  return true
+}
+
 export function sidebarPull(data: Workspace, tab: Tab | undefined, profileId: ID) {
   const pull = tab?.pull ?? tab?.savedPull
   if (!tab || !pull) return

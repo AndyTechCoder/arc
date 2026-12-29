@@ -33,6 +33,7 @@ import { importArchive, cancelArchiveImport } from './archiveImport'
 import { importChoices, cancelChoiceImport } from './commandImport'
 import { importSettings, cancelSettings } from './preferenceImport'
 import { packSource, savePackage } from './packDialog'
+import { graphicsControls } from './graphics'
 import { cookieControls } from './thirdPartyCookies'
 import { secureDNS } from './resolver'
 import { showAbout } from './about'
@@ -394,6 +395,11 @@ export function serveIPC(
         case 'close':
           win.close()
           break
+        case 'applyGraphicsControls': {
+          const state = graphicsControls(ctx)
+          if (win.isFocused() && !state.managed && state.enabled !== state.active) relaunchBrowser()
+          break
+        }
         case 'applyCookieControls': {
           const state = cookieControls(ctx)
           if (win.isFocused() && !state.managed && state.blocked !== state.active) relaunchBrowser()
@@ -627,6 +633,7 @@ export function serveIPC(
     },
     openTypedLink,
     cookieControls,
+    graphicsControls,
     secureDNS,
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),
     siteSearchHistory: async (ctx, { profileId, id, template }) => {

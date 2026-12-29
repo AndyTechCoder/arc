@@ -176,6 +176,7 @@ export interface SwitchPreview {
   blockLists?: SwitchBlockLists
   blockExceptions?: string[]
   dnsReview?: import('./dns').DNSReview
+  graphicsReview?: boolean
   ticket: ID
   profiles: SwitchProfile[]
   counts: SwitchCounts
@@ -221,6 +222,7 @@ export interface SwitchChoice {
   reviewBlockLists?: boolean
   blockExceptions?: string[]
   reviewDNS?: boolean
+  reviewGraphics?: boolean
   reviewCookieProfiles?: ID[]
   optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
@@ -283,6 +285,7 @@ export interface SwitchReport {
   blockLists?: SwitchBlockLists
   blockExceptionCount?: number
   dnsReview?: import('./dns').DNSReview
+  graphicsReview?: boolean
   device?: SwitchDeviceChoices
   id: ID
   when: number

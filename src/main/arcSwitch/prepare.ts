@@ -87,6 +87,7 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
     (choice.blockExceptions !== undefined &&
       !only(choice.blockExceptions, plan.preview.blockExceptions ?? [])) ||
     (choice.reviewDNS !== undefined && typeof choice.reviewDNS !== 'boolean') ||
+    (choice.reviewGraphics !== undefined && typeof choice.reviewGraphics !== 'boolean') ||
     (choice.pinBookmarks !== undefined && typeof choice.pinBookmarks !== 'boolean') ||
     (choice.otherWindows !== undefined && typeof choice.otherWindows !== 'boolean')
   )
@@ -237,6 +238,10 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     ...(choice.reviewBlockLists && plan.preview.blockLists && { blockLists: plan.preview.blockLists }),
     ...(choice.blockExceptions?.length && { blockExceptionCount: choice.blockExceptions.length }),
     ...(choice.reviewDNS && plan.preview.dnsReview && { dnsReview: plan.preview.dnsReview }),
+    ...(choice.reviewGraphics &&
+      typeof plan.preview.graphicsReview === 'boolean' && {
+        graphicsReview: plan.preview.graphicsReview,
+      }),
     ...(use('preferences') && Object.keys(plan.device).length && { device: plan.device }),
   }
   const resumePins = new Set(Object.values(choice.resumePins ?? {}).flat())

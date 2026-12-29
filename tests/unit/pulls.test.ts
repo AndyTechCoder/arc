@@ -13,6 +13,8 @@ import {
 } from '../../src/shared/workspace'
 import {
   arcPullFilters,
+  createdPull,
+  adoptCreatedPull,
   toggleFeedFilter,
   feedKey,
   filterRepository,
@@ -421,4 +423,137 @@ test('unread pull requests stay hidden after removal and reappear on restore wit
   assert.equal(tabById(data, first)?.pull, undefined)
   assert.equal(group.children.length, 4)
   validateWorkspace(data)
+})
+
+test('only same-repo GitHub form redirects can suggest a new Live Folder', () => {
+  const root = 'https://github.com/rome-travel/guides'
+  const source = root + '/compare/jan...feb?expand=1'
+  const redirect = {
+    resourceType: 'mainFrame',
+    method: 'POST',
+    initiatorOrigin: 'https://github.com',
+    url: root + '/pull/create',
+    statusCode: 303,
+    redirectURL: row(1).html_url + '?from=post#top',
+  }
+  assert.equal(createdPull(source, redirect), row(1).html_url)
+  assert.equal(
+    createdPull(root + '/pull/new/march', { ...redirect, statusCode: 302, resourceType: 'xhr' }),
+    row(1).html_url,
+  )
+  for (const previous of [
+    root,
+    root + '/issues/1',
+    root + '/compare-more',
+    root + '/pull/newer',
+    root + '/pull/10',
+    'https://github.com/rome-travel/other/compare',
+    source.replace('https', 'http'),
+    source.replace('github.com', 'github.com.example'),
+    source.replace('//', '//name@'),
+  ]) {
+    assert.equal(createdPull(previous, redirect), undefined)
+  }
+  for (const diff of [
+    { method: 'GET' },
+    { resourceType: 'subFrame' },
+    { resourceType: 'image' },
+    { statusCode: 307 },
+    { initiatorOrigin: undefined },
+    { initiatorOrigin: 'https://other.example' },
+    { url: root + '/issues' },
+    { url: root + '/pull/create/more' },
+    { url: redirect.url.replace('guides', 'maps') },
+    { url: redirect.url.replace('https://', 'https://user@') },
+    ...[
+      root + '/pull/0',
+      root + '/pull/1/files',
+      root + '/pull/1/commits',
+      root + '/pull/new',
+      root + '/pull/#1',
+      row(1).html_url.replace('Guides', 'Maps'),
+      row(1).html_url.replace('github.com', 'github.example'),
+    ].map((redirectURL) => ({ redirectURL })),
+  ])
+    assert.equal(createdPull(source, { ...redirect, ...diff }), undefined)
+})
+
+function newPullTab() {
+  const data = createWorkspace()
+  const spaceId = data.lastSpaceId
+  const folderId = makeFolder(data, { spaceId, zone: 'pinned' }, 'Open PRs')!
+  const folder = data.items[folderId]
+  if (folder.kind !== 'folder') throw Error()
+  folder.github = { ...feed }
+  const tab = openTab(data, row(1).html_url + '?created=1', { spaceId, zone: 'today' }, 'My first PR')
+  return { data, folder, folderId, tab, spaceId }
+}
+
+test('a matching public author result adopts only the original Today tab and leaves the page intact', () => {
+  const { data, folder, folderId, tab } = newPullTab()
+  const page = tab.pages[0]
+  assert.equal(adoptCreatedPull(data, folderId, list, tab.id), true)
+  syncPulls(data, folderId, key, list)
+  assert.equal(tab.pages[0], page)
+  assert.equal(page.url, row(1).html_url + '?created=1')
+  assert.equal(page.home?.url, row(1).html_url)
+  assert.equal(page.home?.title, list[0].title)
+  assert.equal(tab.sleeping, undefined)
+  assert.deepEqual(folder.children.slice(0, 1), [tab.id])
+  assert.equal(folder.children.length, list.length)
+  assert.equal(data.spaces[0].activeId, tab.id)
+  assert.equal(data.spaces[0].today.includes(tab.id), false)
+  assert.equal(adoptCreatedPull(data, folderId, list, tab.id), false)
+  validateWorkspace(data)
+})
+
+test('automatic pull placement respects hidden rows, identity, manual pins, and edits during refresh', () => {
+  for (const change of [
+    ({ folder }) => {
+      folder.github!.authors = false
+    },
+    ({ folder }) => {
+      folder.github!.repo = 'rome-travel/maps'
+    },
+    ({ folder }) => {
+      folder.github!.login = 'someone-else'
+    },
+    ({ folder }) => {
+      folder.hiddenRepositories = ['ROME-Travel/Guides']
+    },
+    ({ folder }) => {
+      folder.hiddenPulls = [row(1).html_url.toLowerCase()]
+    },
+    ({ tab }) => {
+      tab.todayGroup = { id: 'a', title: 'Review' }
+    },
+    ({ tab }) => {
+      tab.name = 'Revisit'
+    },
+    ({ tab }) => {
+      tab.icon = '✈️'
+    },
+    ({ tab }) => {
+      tab.sleeping = true
+    },
+    ({ tab }) => {
+      tab.pages[0].url = row(4).html_url
+    },
+    ({ tab }) => {
+      tab.pages[0].url = row(1).html_url + '/files'
+    },
+    ({ tab }) => {
+      tab.pages.push({ ...tab.pages[0], id: 'copy' })
+    },
+    ({ data, folderId, spaceId }) => {
+      openTab(data, row(1).html_url, { spaceId, zone: 'pinned', folderId })
+    },
+  ] as ((values: ReturnType<typeof newPullTab>) => void)[]) {
+    const values = newPullTab()
+    change(values)
+    const { data, folderId, tab } = values
+    const before = structuredClone(data)
+    assert.equal(adoptCreatedPull(data, folderId, list, tab.id), false)
+    assert.deepEqual(data, before)
+  }
 })

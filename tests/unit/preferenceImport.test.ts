@@ -176,3 +176,18 @@ test('reading an Arc capture preference never silently starts saving page images
   ])
     assert.deepEqual(read(other).values, {})
 })
+
+test('the Arc Live Folder opt-out suppresses suggestions without connecting a folder', () => {
+  const read = (value: string) =>
+    readArcPreferences(plist('<key>hasTurnedOffGithubLiveFolder</key>' + value))
+  const off = read('<true/>')
+  assert.deepEqual(off.values, { offerGitHubFolder: false })
+  assert.deepEqual(suggestedSwitches(defaults(), { ticket: '', ...off }), ['offerGitHubFolder'])
+  const on = read('<false/>')
+  assert.deepEqual(on.values, { offerGitHubFolder: true })
+  assert.deepEqual(
+    suggestedSwitches({ ...defaults(), offerGitHubFolder: false }, { ticket: '', ...on }),
+    [],
+  )
+  assert.deepEqual(read('<string>true</string>').values, {})
+})

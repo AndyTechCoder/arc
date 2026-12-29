@@ -4026,6 +4026,8 @@ test('saved GitHub cards are opt-in and hover shows only matching local checks w
   await expect(card).toContainText('stack of 4 pull requests')
   await expect(card).not.toContainText('private-source-branch')
   await d.snap(info.outputPath('switch-saved-stack.png'))
+  await pick(d, p.locator('.side-row.tab').filter({ hasText: 'My change' }), ['Copy PR #43'])
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('43')
   expect(
     await d.app.evaluate(
       () => (globalThis as typeof globalThis & { liveRequests: string[] }).liveRequests,
@@ -5371,4 +5373,46 @@ test('Switch can check subfolders for this Profile and never follows a later cha
     { profileId: home, path: await realpath(pdf), arcDownload: { linked: true } },
   ])
   expect(await readFile(pdf)).toEqual(original)
+})
+
+test('the graphics reminder changes the next launch only after explicit review in the saved switch report', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data/Local State')
+  const source = JSON.stringify({
+    ...JSON.parse(await readFile(file, 'utf8')),
+    hardware_acceleration_mode: { enabled: false },
+    hardware_acceleration_mode_previous: true,
+  })
+  await writeFile(file, source)
+  const graphics = () => d.page.evaluate(() => window.arc.request('graphicsControls', undefined))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const offer = dialog.getByRole('checkbox', { name: /Review graphics acceleration after switching/ })
+  await expect(offer).not.toBeChecked()
+  await expect(offer).toContainText('Arc turned off graphics acceleration.')
+  await offer.check()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  expect(await graphics()).toMatchObject({ active: true, enabled: true })
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  await dialog.locator('summary').filter({ hasText: 'Review graphics acceleration' }).click()
+  const review = dialog.locator('.switch-graphics')
+  await expect(review).toContainText('On when available')
+  await expect(review).toContainText('all Profiles and Incognito')
+  expect(await graphics()).toMatchObject({ active: true, enabled: true })
+  await d.snap(info.outputPath('switch-graphics-review.png'))
+  await review.getByRole('button', { name: 'Turn Off Graphics Acceleration' }).click()
+  await expect(review).toContainText('Acceleration will be off after you quit and reopen')
+  expect(await graphics()).toMatchObject({ active: true, enabled: false })
+  expect(await readFile(file, 'utf8')).toBe(source)
 })

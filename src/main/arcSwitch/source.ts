@@ -26,7 +26,13 @@ import { emptyTheme } from '../../shared/themes'
 import { uid, MAX_FAVORITES } from '../../shared/workspace'
 import { archiveIcons, archiveDocuments, readArchivedTabs } from '../arcArchive'
 import { readBlockLists } from './blockLists'
-import { preferences, preferenceLabels, localPreferences, dnsReview } from './preferences'
+import {
+  preferences,
+  preferenceLabels,
+  localPreferences,
+  dnsReview,
+  graphicsReview,
+} from './preferences'
 import { readCommandChoices } from '../commandChoices'
 import { historyFailure, readHistorySource } from '../historySource'
 import { SourceFolder, SwitchError, MB, label, directoryName, readRegular } from './files'
@@ -722,6 +728,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     settings: [...preferenceLabels(settings), ...device.labels],
     ...readBlockLists(files),
     dnsReview: dnsReview(localState),
+    graphicsReview: graphicsReview(localState),
     ...(card && { card }),
     ...(prefs.cardDate && { cardDate: prefs.cardDate }),
     ...(settings.appearance && { appearance: settings.appearance }),

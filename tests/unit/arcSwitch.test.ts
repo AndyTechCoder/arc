@@ -5678,3 +5678,42 @@ test('An older Space assignment cannot move current archived pages into a differ
   }
   assert.deepEqual(hash(), before)
 })
+
+test('Switch previews only the saved graphics choice, with a separate reminder and no automatic change', (t) => {
+  const { root, hash, read, plan: original } = fixture(t)
+  assert.equal(original.preview.graphicsReview, undefined)
+  const path = join(root, 'User Data/Local State')
+  const state = JSON.parse(readFileSync(path, 'utf8'))
+  for (const enabled of [false, true, 'false', 0, undefined]) {
+    writeFileSync(
+      path,
+      JSON.stringify({
+        ...state,
+        hardware_acceleration_mode: { enabled, extra: 'extra-renderer-data' },
+        hardware_acceleration_mode_previous: !enabled,
+        hardware_acceleration_enabled: !enabled,
+      }),
+    )
+    const before = hash()
+    const plan = read()
+    const expected = typeof enabled === 'boolean' ? enabled : undefined
+    assert.equal(plan.preview.graphicsReview, expected)
+    const choice: SwitchChoice = {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: ['preferences'],
+      reopen: false,
+    }
+    const regular = prepareSwitch(plan, choice)
+    assert.equal(regular.report.graphicsReview, undefined)
+    const requested = prepareSwitch(plan, { ...choice, reviewGraphics: true })
+    assert.equal(requested.report.graphicsReview, expected)
+    assert.deepEqual(requested.settings, regular.settings)
+    for (const value of [plan.preview, requested.report, requested.settings])
+      assert.ok(!JSON.stringify(value).includes('extra-renderer-data'))
+    assert.throws(() =>
+      prepareSwitch(plan, { ...choice, reviewGraphics: 'false' as unknown as boolean }),
+    )
+    assert.deepEqual(hash(), before)
+  }
+})

@@ -33,6 +33,7 @@ import { reconcileSearch, reviewSearch, revokeSearch } from './extensionSearch'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkSiteGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
+import { watchPullCreation } from './pullCreation'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
 import {
@@ -247,7 +248,10 @@ export function profileSession(ctx: WindowContext, profileId: ID): Session {
       requestSitePermission(owner, profileId, guest, origin, [multipleFiles], answer),
     )
     installBlocker(ses, ctx.shared, profileId)
-    if (!isPrivate) startExtensions(ctx, ses, profileId)
+    if (!isPrivate) {
+      watchPullCreation(ses, profileId)
+      startExtensions(ctx, ses, profileId)
+    }
   }
   return ses
 }

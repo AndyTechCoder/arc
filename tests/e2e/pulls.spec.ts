@@ -169,6 +169,18 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await expect(d.page.locator('webview')).toHaveCount(0)
 })
 
+test('Copy PR number on a sleeping Live Folder item leaves the tab asleep', async ({ desktop: d }) => {
+  const { p, rows } = await liveFolder(d)
+  const row = rows.filter({ hasText: 'New hotel guide' })
+  await pick(d, row, ['Copy PR #51'])
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('51')
+  await expect(p.locator('.toast')).toContainText('Copied PR #51')
+  await expect(p.locator('webview')).toHaveCount(0)
+  expect(
+    Object.values((await d.snapshot()).items).filter((i) => i.kind === 'tab' && i.pull && i.sleeping),
+  ).toHaveLength(2)
+})
+
 test('a pull card opens the selected public destination and does not promote partial results', async ({
   desktop: d,
 }) => {
