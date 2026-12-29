@@ -2,15 +2,8 @@ import { useState, type MouseEvent } from 'react'
 import { EllipsisVertical, Globe2, Pencil } from 'lucide-react'
 import type { SiteSearch } from '../../shared/types'
 import { ENGINES, searchOrigin, searchProvider } from '../../shared/urls'
-import {
-  defaultChoice,
-  offersSuggestions,
-  removeSearch,
-  setSearchActive,
-  upsertSearch,
-  validateSearch,
-} from '../../shared/search'
-import { uid } from '../../shared/workspace'
+import { defaultChoice, offersSuggestions, removeSearch, setSearchActive } from '../../shared/search'
+import { sameSearch, useSearchEditor } from '../settings/useSearchEditor'
 import { request, useUI } from '../store'
 import { setProfileEngine } from '../settings/searchEngine'
 import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows'
@@ -18,10 +11,9 @@ import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows
 export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   const [change, setChange] = useState(false)
   const [engine, choose] = useState(defaultChoice(p))
-  const [draft, edit] = useState<SiteSearch>()
+  const { draft, edit, change: changeDraft, cancel, save, stale, error, isNew } = useSearchEditor(p)
   const [remove, confirm] = useState<SiteSearch>()
   const [query, filter] = useState('')
-  const [error, fail] = useState('')
   const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
   const provider = searchProvider(p)
   const custom = provider?.site !== undefined
@@ -129,10 +121,12 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
         </Group>
       </>
     )
-  const matches = p.searches.filter((site) =>
-    (site.name + ' ' + site.keyword + ' ' + site.template)
-      .toLowerCase()
-      .includes(query.trim().toLowerCase()),
+  const matches = p.searches.filter(
+    (site) =>
+      site.id === draft?.id ||
+      (site.name + ' ' + site.keyword + ' ' + site.template)
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
   )
   const active = matches.filter((site) => !site.inactive)
   const inactive = matches.filter((site) => site.inactive)
@@ -141,7 +135,7 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
     editProfile(p.id, (profile) => {
       // The native menu or delete confirmation can outlive the row.
       const current = profile.searches.find((s) => s.id === site.id)
-      if (!current || current.template !== site.template || current.inactive !== site.inactive) return
+      if (!current || !sameSearch(site, current)) return
       if (action === 'delete') removeSearch(profile, site.id)
       else if (action === 'activate' || action === 'deactivate')
         setSearchActive(profile, site.id, action === 'activate')
@@ -167,22 +161,17 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
       ],
     })
     if (!action) return
-    edit(undefined)
+    cancel()
     setChange(false)
     if (action === 'delete') confirm(site)
     else apply(site, action)
   }
-  const isNew = draft && !p.searches.some((item) => item.id === draft.id)
+  const standalone = draft && !p.searches.some((item) => item.id === draft.id)
   const form = draft && (
     <form
       className="ws-editor"
       onSubmit={(e) => {
-        e.preventDefault()
-        const result = validateSearch(p, draft)
-        if (typeof result === 'string') return fail(result)
-        editProfile(p.id, (q) => upsertSearch(q, result))
-        edit(undefined)
-        filter('')
+        if (save(e)) filter('')
       }}
     >
       <h3>{isNew ? 'Add site search' : 'Edit site search'}</h3>
@@ -202,18 +191,19 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
             autoComplete="off"
             value={draft[key]}
             onChange={(e) => {
-              edit({ ...draft, [key]: e.target.value })
-              fail('')
+              changeDraft({ [key]: e.target.value })
             }}
           />
         </label>
       ))}
       {error && <p role="alert">{error}</p>}
       <div className="ws-actions">
-        <button type="button" className="ws-button" onClick={() => edit(undefined)}>
+        <button type="button" className="ws-button" onClick={cancel}>
           Cancel
         </button>
-        <button className="ws-button main">{isNew ? 'Add' : 'Save'}</button>
+        <button disabled={!!stale} className="ws-button main">
+          {isNew ? 'Add' : 'Save'}
+        </button>
       </div>
     </form>
   )
@@ -255,14 +245,13 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
           className="ws-button"
           onClick={() => {
             confirm(undefined)
-            fail('')
-            edit({ id: uid(), name: '', keyword: '', template: '' })
+            edit()
           }}
         >
           Add
         </button>
       </Row>
-      {isNew && form}
+      {standalone && form}
       <div className="ws-site-search">
         <input
           aria-label="Search site shortcuts"
@@ -330,7 +319,6 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
                 aria-label={'Edit ' + site.name + ' (' + site.keyword + ')'}
                 onClick={() => {
                   confirm(undefined)
-                  fail('')
                   edit(site)
                 }}
               >

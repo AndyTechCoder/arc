@@ -3730,3 +3730,7 @@ The [Site Search recordings](#0360--site-search-history) show Arc selecting just
 ### 0.77.0 · Long Site Search shortcuts
 
 Arc’s [Web Data reader](../src/main/arcSwitch/chromium.ts) accepts up to 80 characters for a shortcut and its name. The [URL reader](../src/shared/urls.ts) supports 4,096. Both editors previously let the input field cut pasted values to 32, 42 and 2,000 respectively. A [browser test](../tests/e2e/searchProvider.spec.ts) reproduced a lost `%s` marker. Both editors now validate on Save and keep the entered text available to correct. A rejected edit leaves the previous search intact.
+
+### 0.77.0 · One Site Search open in two windows
+
+A name change in one editor restored a previous address over a newer edit in the other. The [shared editor](../src/ui/settings/useSearchEditor.ts) keeps the original shortcut alongside the draft. A changed or removed shortcut leaves the draft visible for copying, with Save disabled. The workspace checks again when applying an edit after another window saves. The [two-window test](../tests/e2e/searchProvider.spec.ts) switches between Profiles settings and `arc://settings/searchEngines`, saves changes in both directions and checks that Return can’t bring back a removed shortcut.
