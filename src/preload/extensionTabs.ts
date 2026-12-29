@@ -728,7 +728,10 @@ function install(api: {
         Reflect.deleteProperty(chrome.notifications, key)
     }
   }
-  if (manifest.permissions?.includes('tabGroups')) {
+  if (
+    manifest.permissions?.includes('tabGroups') ||
+    manifest.optional_permissions?.includes('tabGroups')
+  ) {
     const groups = api.groups
     const edit =
       (fn: typeof groups.update) =>

@@ -225,9 +225,13 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   // new state. Serialize requests per guest to prevent a batched render
   // from swallowing the first acknowledgement.
   const changes = new WeakMap<WebContents, Promise<unknown>>()
-  function change(tab: WebContents, details: TabChange) {
+  function change(tab: WebContents, details: TabChange, check?: () => void) {
     const job = async () => {
+      // The per-tab queue can outlast the permission that submitted this
+      // request. Never defer a protected edit into a loading sidebar.
+      check?.()
       const context = fromGuest(tab)
+      if (check && !context?.ready) throw Error('The sidebar is unavailable.')
       if (!context || context.shared !== ctx.shared || tab.session !== ses) return
       // An earlier setZoomSettings can still be waiting for its render
       // when a worker submits the next zoom request without awaiting it.

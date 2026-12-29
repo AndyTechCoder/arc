@@ -10,7 +10,8 @@ import { groupColor } from '../shared/groupColors'
 import { tabById, uid } from '../shared/workspace'
 import type { TabChange } from '../shared/bridge'
 import { addExtensionMethod, extensionHost } from './extensionHost'
-import { canListGroups, listedGroups } from './extensionGroupIndex'
+import { listedGroups } from './extensionGroupIndex'
+import { trackExtensionPermission } from './extensionPermissions'
 import { extensionRows } from './extensionTabs'
 import type { WindowContext } from './windows'
 
@@ -18,7 +19,7 @@ export function bindGroups(
   ses: Session,
   candidates: () => WindowContext[],
   owner: () => WindowContext | undefined,
-  change: (guest: WebContents, details: TabChange) => Promise<void>,
+  change: (guest: WebContents, details: TabChange, check?: () => void) => Promise<void>,
   enqueue: <T>(fn: () => Promise<T>) => Promise<T>,
 ) {
   function all() {
@@ -35,8 +36,13 @@ export function bindGroups(
       throw Error('This extension is unavailable.')
     return active
   }
-  function access(ext: Extension) {
-    if (!canListGroups(registered(ext))) throw Error('The tabGroups permission is required.')
+  const { access } = trackExtensionPermission(ses, 'tabGroups')
+  function edit<T>(ext: Extension, run: (check: () => void) => Promise<T>) {
+    const { check } = access(ext)
+    return enqueue(() => {
+      check()
+      return run(check)
+    })
   }
   function checkTarget(context: WindowContext, value: unknown) {
     if (value !== undefined && (value === -2 ? owner() !== context : value !== context.window.id))
@@ -82,12 +88,14 @@ export function bindGroups(
     guest: WebContents,
     spaceId: string,
     request: GroupRequest,
+    check?: () => void,
   ) {
     const data = context.store.data
     const space = data.spaces.find((s) => s.id === spaceId)
     const group = space && planGroup(data, space, request)
     if (!group) throw Error('The tab group changed.')
-    await change(guest, { group })
+    await change(guest, { group }, check)
+    check?.()
     const after = context.store.data
     const now = after.spaces.find((s) => s.id === spaceId && s.profileId === group.profileId)
     const { order, target, folded } = group
@@ -175,20 +183,24 @@ export function bindGroups(
       )
   })
   addExtensionMethod(ses, 'tabGroups.update', (ext, id, raw) =>
-    enqueue(async () => {
-      access(ext)
+    edit(ext, async (check) => {
       const { group, spaceId, context, first } = lookup(id)
-      return commit(context, first, spaceId, { action: 'Edit Tab Group', ...changesToGroup(raw, group) })
+      return commit(
+        context,
+        first,
+        spaceId,
+        { action: 'Edit Tab Group', ...changesToGroup(raw, group) },
+        check,
+      )
     }),
   )
   addExtensionMethod(ses, 'tabGroups.move', (ext, id, raw) =>
-    enqueue(async () => {
-      access(ext)
+    edit(ext, async (check) => {
       const { group, spaceId, context, first } = lookup(id)
       const { index, windowId } = (raw ?? {}) as chrome.tabGroups.MoveProperties
       checkTarget(context, windowId)
       const ordered = extensionRows(ses, context).map((s) => s.pageId)
-      return commit(context, first, spaceId, { action: 'Move Tab Group', group, ordered, index })
+      return commit(context, first, spaceId, { action: 'Move Tab Group', group, ordered, index }, check)
     }),
   )
 }

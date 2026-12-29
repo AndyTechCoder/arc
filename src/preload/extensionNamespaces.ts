@@ -19,7 +19,10 @@ function reserve() {
     Object.assign(api, { tts: {} })
   if (!api.declarativeContent && manifest.permissions?.includes('declarativeContent'))
     Object.assign(api, { declarativeContent: {} })
-  if (!api.tabGroups && manifest.permissions?.includes('tabGroups'))
+  if (
+    !api.tabGroups &&
+    (manifest.permissions?.includes('tabGroups') || manifest.optional_permissions?.includes('tabGroups'))
+  )
     Object.assign(api, { tabGroups: {} })
   if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
   if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })

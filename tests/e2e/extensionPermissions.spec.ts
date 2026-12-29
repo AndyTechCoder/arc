@@ -655,3 +655,44 @@ test('an optional request can be withdrawn while the browser is waiting for its 
     await parent.dispose()
   }
 })
+
+test('an extension settings window yields to the review and keeps the unsaved draft on Cancel or Allow', async ({
+  desktop: d,
+}, info) => {
+  const page = await reader(d)
+  const win = await d.app.browserWindow(page)
+  const visible = () => win.evaluate((w) => !w.isDestroyed() && w.isVisible())
+  const parked = await installNotebook(d, { name: 'Hidden editor' })
+  const hidden = await d.app.browserWindow(parked)
+  try {
+    await hidden.evaluate((w) => w.hide())
+    await expect.poll(() => hidden.evaluate((w) => w.isVisible())).toBe(false)
+    await focusNativeWindow(d, page)
+    await page.evaluate(() => {
+      const field = document.createElement('textarea')
+      document.body.appendChild(field)
+      field.value = 'Draft from before review'
+    })
+    for (const choice of ['Cancel', 'Allow'] as const) {
+      await focusNativeWindow(d, page)
+      const request = page.evaluate((grant) => chrome.permissions.request(grant), tabs)
+      const prompt = review(d)
+      await expect(prompt).toBeVisible()
+      await expect.poll(visible).toBe(false)
+      // An existing settings window cannot lift itself over the browser's
+      // confirmation by calling openOptionsPage while the user is reading.
+      await page.evaluate(() => chrome.runtime.openOptionsPage().catch(() => undefined))
+      expect(await visible()).toBe(false)
+      await expect(prompt.getByRole('button', { name: 'Allow', exact: true })).toBeEnabled()
+      if (choice === 'Cancel') await d.snap(info.outputPath('options-yield-to-permission.png'))
+      await prompt.getByRole('button', { name: choice, exact: true }).click()
+      expect(await request).toBe(choice === 'Allow')
+      await expect.poll(visible).toBe(true)
+      await expect(page.locator('textarea')).toHaveValue('Draft from before review')
+      expect(await hidden.evaluate((w) => w.isVisible())).toBe(false)
+    }
+  } finally {
+    await hidden.dispose()
+    await win.dispose()
+  }
+})

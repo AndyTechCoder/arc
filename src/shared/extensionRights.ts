@@ -22,6 +22,7 @@ export function optionalRights(manifest: Manifest) {
       (item !== 'tts' || manifest.manifest_version === 3) &&
       [
         'tabs',
+        'tabGroups',
         'webNavigation',
         'bookmarks',
         'readingList',

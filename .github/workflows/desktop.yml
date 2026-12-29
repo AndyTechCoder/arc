@@ -408,13 +408,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check end of editing in native sign in and keyboard paging during Switch
+      - name: Check attached settings windows and native close after sidebar changes
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts arcSwitch.spec.ts -g 'httpAuth.spec.ts|keeps pin choices|resume a reviewed Favorite|Switch can check subfolders' --retries=0 --output=test-detail
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts -g 'retry starts blank' --workers=1 --repeat-each=4 --retries=0 --output=test-stress
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test httpAuth.spec.ts windowButtons.spec.ts extensionGroups.spec.ts extensionPermissions.spec.ts extensionDownloads.spec.ts extensionSpeech.spec.ts -g 'windowButtons.spec.ts|settings window yields|approved organizer|approving groups again|optional downloads start|optional read aloud needs|withdrawn while|disabling a reader|returning optional tabs|authentication retry starts blank' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

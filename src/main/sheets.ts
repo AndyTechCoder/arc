@@ -25,6 +25,30 @@ interface Pending {
 }
 const pending = new WeakMap<WindowContext, Pending>()
 const selected = new WeakMap<WebContents, boolean>()
+const extensionSettings = new WeakSet<Electron.BaseWindow>()
+
+export function markExtensionSettings(win: Electron.BaseWindow) {
+  extensionSettings.add(win)
+}
+
+// A child remains above its parent even when the browser takes focus.
+// Keep the original editor alive and never raise an already hidden or
+// minimized window, or a child belonging to another browser.
+function hideExtensionSettings(parent: Electron.BaseWindow) {
+  const editors = parent
+    .getChildWindows()
+    .filter(
+      (win) => extensionSettings.has(win) && !win.isDestroyed() && win.isVisible() && !win.isMinimized(),
+    )
+  for (const win of editors) win.hide()
+  return () => {
+    if (parent.isDestroyed() || !parent.isVisible() || parent.isMinimized()) return
+    for (const win of editors) {
+      if (!win.isDestroyed() && !win.isMinimized() && win.getParentWindow() === parent)
+        win.showInactive()
+    }
+  }
+}
 
 // A browser-owned sign-in sheet participates in the same focus and Escape
 // rules, but never accepts a renderer's sheetAnswer or sends it field data.
@@ -209,6 +233,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
     const acknowledged = setTimeout(() => {
       if (pending.get(ctx)?.shown === undefined) cancel()
     }, 4000)
+    let restoreSettings: (() => void) | undefined
     function finish(choice: SheetChoice, value?: string, silence?: boolean) {
       if (pending.get(ctx)?.sheet !== sheet) return
       pending.delete(ctx)
@@ -223,6 +248,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
       if (native) appKit?.dismissSitePrompt(sheet.id)
       else if (!win.isDestroyed() && !chrome.isDestroyed() && !chrome.isCrashed())
         send(ctx, 'sheetClosed', sheet.id)
+      restoreSettings?.()
       resolve({ choice, value, silence })
     }
     pending.set(ctx, { sheet, finish, guest, native })
@@ -262,6 +288,7 @@ function present(ctx: WindowContext, sheet: SheetRequest, guest?: WebContents) {
       }
       return
     }
+    if (sheet.kind === 'extensionReview') restoreSettings = hideExtensionSettings(win)
     focusChild(win, chrome)
     send(ctx, 'sheet', sheet)
   })

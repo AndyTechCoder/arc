@@ -670,6 +670,38 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   return value;
 }
 
+// Queue a down/up pair in this fixture's event loop. AppKit buttons can
+// track the mouse synchronously during mouseDown. Posting both first
+// lets the control find its up event without moving the system pointer.
+static napi_value clickCloseLight(napi_env env, napi_callback_info info) {
+  napi_value input, result;
+  napi_get_boolean(env, false, &result);
+  size_t argc = 1;
+  int32_t number = 0;
+  if (!NSThread.isMainThread ||
+      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
+      napi_get_value_int32(env, input, &number) != napi_ok || number < 1) return result;
+  NSWindow *win = [NSApp windowWithWindowNumber:number];
+  if (win != NSApp.keyWindow || !win.isVisible || win.isMiniaturized || win.attachedSheet ||
+      ![NSStringFromClass(win.class) isEqualToString:@"ElectronNSWindow"]) return result;
+  NSButton *button = [win standardWindowButton:NSWindowCloseButton];
+  if (button.window != win || !button.enabled || button.hidden) return result;
+  NSPoint point = NSMakePoint(20, NSHeight(win.frame) - 24);
+  NSView *root = win.contentView;
+  while (root.superview) root = root.superview;
+  NSView *hit = [root hitTest:point];
+  if (hit != button && ![hit isDescendantOf:button]) return result;
+  NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+  for (int i = 1; i >= 0; --i) {
+    NSEvent *event = [NSEvent mouseEventWithType:i ? NSEventTypeLeftMouseUp : NSEventTypeLeftMouseDown
+                              location:point modifierFlags:0 timestamp:now + i * 0.001
+                              windowNumber:number context:nil eventNumber:i+1 clickCount:1 pressure:i ? 0 : 1];
+    [NSApp postEvent:event atStart:YES];
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 // Ask the root view which objects would handle a click at the center
 // and four points inside each quiet window button. Do not send clicks
 // to the desktop or invoke actions on unrelated windows.
@@ -1226,6 +1258,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "spaceProbe", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
+  napi_create_function(env, "clickCloseLight", NAPI_AUTO_LENGTH, clickCloseLight, NULL, &fn);
+  napi_set_named_property(env, exports, "clickCloseLight", fn);
   napi_create_function(env, "windowButtonTargets", NAPI_AUTO_LENGTH, windowButtonTargets, NULL, &fn);
   napi_set_named_property(env, exports, "windowButtonTargets", fn);
   napi_create_function(env, "playerInput", NAPI_AUTO_LENGTH, playerInput, NULL, &fn);
