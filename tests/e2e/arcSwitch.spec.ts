@@ -391,6 +391,10 @@ test('only an explicitly approved publisher-matched store package is installed, 
     if (file === 'Secure Preferences') {
       const row = source.extensions.settings[id]
       row.path = id + '/1.0_1'
+      row.commands = {
+        annotate: { suggested_key: 'Alt+Shift+7', was_assigned: true },
+        older: { suggested_key: 'Alt+Shift+8', was_assigned: true },
+      }
       Object.assign(row.manifest, {
         name: '__MSG_SavedName__',
         current_locale: 'en_US',
@@ -435,6 +439,12 @@ test('only an explicitly approved publisher-matched store package is installed, 
           name: '__MSG_label__',
           version: '2.0.1',
           action: {},
+          commands: {
+            _execute_action: { suggested_key: { default: 'Ctrl+Shift+8' } },
+            clip: { description: 'Clip the page', suggested_key: { default: 'Alt+Shift+J' } },
+            annotate: { description: 'Annotate', suggested_key: { default: 'Alt+Shift+7' } },
+            newCommand: { description: 'Write note', suggested_key: { default: 'Alt+Shift+9' } },
+          },
           options_page: 'options.html#restore',
           permissions: ['storage', 'notifications'],
           host_permissions: Array.from(
@@ -492,7 +502,12 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await expect(report).not.toContainText('Previous Copy')
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
-  expect(studio.extensionShortcuts).toEqual({ [id]: 'Mod+Shift+9', [id + ':clip']: 'Alt+Shift+K' })
+  expect(studio.extensionShortcuts).toEqual({
+    [id]: 'Mod+Shift+9',
+    [id + ':clip']: 'Alt+Shift+K',
+    [id + ':annotate']: '',
+    [id + ':older']: '',
+  })
   const list = () =>
     d.page.evaluate(
       (profileId) => window.arc.request('extensions', { profileId, op: 'list' }),
@@ -518,6 +533,7 @@ test('only an explicitly approved publisher-matched store package is installed, 
     'storage · Save extension data in this Profile',
     'https://example.test/*',
     'Saved Mac shortcuts',
+    '1 shortcut will stay unassigned',
     id,
   ])
     await expect(prompt).toContainText(name)
@@ -575,6 +591,17 @@ test('only an explicitly approved publisher-matched store package is installed, 
     )
     .toBe('denied')
   await expect(settings()[0].getByRole('heading', { name: 'Import backup' })).toBeVisible()
+  const mac = process.platform === 'darwin'
+  const bindings = () =>
+    settings()[0].evaluate(async () =>
+      Object.fromEntries((await chrome.commands.getAll()).map((cmd) => [cmd.name, cmd.shortcut])),
+    )
+  await expect.poll(bindings).toMatchObject({
+    _execute_action: mac ? '⇧⌘9' : 'Ctrl+Shift+9',
+    clip: mac ? '⌥⇧K' : 'Alt+Shift+K',
+    annotate: '',
+    newCommand: mac ? '⌥⇧9' : 'Alt+Shift+9',
+  })
   expect(
     await d.app.evaluate(
       ({ BrowserWindow, session }, { id, profile }) => {

@@ -775,6 +775,74 @@ test('Reset settings checks active extensions, keeps site data by default and is
   ])
 })
 
+test('command listings from a worker and a page track shortcut edits without a menu rebuild', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { dir, manifest } = await fixture(d, 'Daybook')
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      ...manifest,
+      background: { service_worker: 'worker.js' },
+      commands: {
+        save: { description: 'Save a place', suggested_key: { default: 'Ctrl+Shift+9' } },
+        read: { description: 'Read the entries' },
+      },
+    }),
+  )
+  await writeFile(
+    join(dir, 'worker.js'),
+    `
+    chrome.runtime.onMessage.addListener((_,sender,respond)=>{
+      chrome.commands.getAll(commands=>respond(commands))
+      return true
+    })`,
+  )
+  await choose(d, [dir])
+  const profileId = (await d.snapshot()).profiles[0].id
+  const [item] = await d.page.evaluate(
+    (profileId) => window.arc.request('extensions', { profileId, op: 'add' }),
+    profileId,
+  )
+  const target = { profileId, id: item.id }
+  const opened = d.app.waitForEvent('window')
+  await d.page.evaluate(
+    (target) => window.arc.request('extensions', { ...target, op: 'options' }),
+    target,
+  )
+  const options = await opened
+  await expect(options.getByRole('heading')).toHaveText('Options for Daybook')
+  const answer = (shortcut: string) => [
+    { name: '_execute_action', description: '', shortcut: '' },
+    { name: 'read', description: 'Read the entries', shortcut: '' },
+    { name: 'save', description: 'Save a place', shortcut },
+  ]
+  const commands = () =>
+    options.evaluate(async () => [
+      await chrome.commands.getAll(),
+      await chrome.runtime.sendMessage('keys'),
+    ])
+  const mac = process.platform === 'darwin'
+  const first = answer(mac ? '⇧⌘9' : 'Ctrl+Shift+9')
+  await expect.poll(commands).toEqual([first, first])
+  const listener = await d.app.browserWindow(options)
+  await listener.evaluate((w) => w.hide())
+  await listener.dispose()
+  const owner = await d.app.browserWindow(d.page)
+  await owner.evaluate((w) => w.focus())
+  await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(true)
+  await owner.dispose()
+  await d.open('arc://extensions/shortcuts')
+  const web = d.page.locator('.web-extensions')
+  await web.getByLabel('Shortcut for Daybook Save a place').press(mod + '+Shift+8')
+  const edited = answer(mac ? '⇧⌘8' : 'Ctrl+Shift+8')
+  await expect.poll(commands).toEqual([edited, edited])
+  await web.getByLabel('Clear Daybook Save a place shortcut').click()
+  await expect.poll(commands).toEqual([answer(''), answer('')])
+  await options.close()
+})
+
 async function commandFixture(d: Desktop, worker = false) {
   const { dir, manifest } = await fixture(d, 'Daybook')
   await writeFile(

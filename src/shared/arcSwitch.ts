@@ -121,7 +121,7 @@ export const switchCategories = [
   [
     'extensionKeys',
     'Extension shortcuts',
-    'Keep local Mac shortcuts for the extensions you reinstall. Browser shortcuts take priority.',
+    'Keep local Mac shortcuts and cleared keys for reinstalled extensions. Browser shortcuts take priority.',
   ],
 ] as const
 export type SwitchCategory = (typeof switchCategories)[number][0]

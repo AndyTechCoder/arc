@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import type { ExtensionInfo } from '../shared/bridge'
 import { extensionKeyword } from '../shared/extensionOmnibox'
-import { extensionStroke } from '../shared/extensionActions'
+import { extensionCaller, handleBrowserRequest } from './extensionHost'
+import { shortcutText } from '../shared/commands'
+import { extensionKeys, namedExtensionCommands, extensionStroke } from '../shared/extensionActions'
 import { commandScopes } from './extensionScope'
 import type { WindowContext } from './windows'
 import { profileFor, spaceById } from '../shared/workspace'
@@ -93,4 +95,43 @@ export function currentExtensions(ctx?: WindowContext) {
   const { data } = ctx.store
   const profile = profileFor(data, spaceById(data, ctx.state.spaceId), ctx.options)
   return rows.get(profile.id) ?? empty
+}
+
+// The native menu belongs to the foreground window. An extension in a
+// different Profile can ask for shortcuts before that menu has ever been
+// built. Resolve on each request, using the same conflicts as menu dispatch.
+export function bindExtensionCommands(ses: Session, store: WindowContext['shared'], profileId: string) {
+  handleBrowserRequest(ses, 'commands.getAll', async (_original, event) => {
+    const ext = extensionCaller(event)
+    const items = await enabledExtensions(ses)
+    const { settings, profiles } = store.data
+    const profile = profiles.find((p) => p.id === profileId)
+    const active = ses.extensions.getExtension(ext.id)
+    const item = items.find((v) => v.id === ext.id && v.path === ext.path && v.version === ext.version)
+    if (!profile || !item || !active || active.path !== ext.path || active.version !== ext.version)
+      throw Error('Extension is no longer available.')
+    const mac = process.platform === 'darwin'
+    const keys = extensionKeys(items, settings.shortcuts, mac, profile.extensionShortcuts)
+    const entry = (id: string, name: string, description: string) => ({
+      name,
+      description,
+      shortcut: shortcutText(keys.get(id) ?? '', mac),
+    })
+    // Chrome lists the toolbar action first, including its empty shortcut
+    // when an action has no explicit _execute_action declaration.
+    const action = ext.manifest.action
+      ? '_execute_action'
+      : ext.manifest.browser_action
+        ? '_execute_browser_action'
+        : ext.manifest.page_action
+          ? '_execute_page_action'
+          : undefined
+    const named = namedExtensionCommands(item).sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+    )
+    return [
+      ...(action ? [entry(item.id, action, '')] : []),
+      ...named.map((cmd) => entry(cmd.id, cmd.name, cmd.description)),
+    ]
+  })
 }

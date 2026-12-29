@@ -357,6 +357,7 @@ export type SheetRequest =
       extensionId: string
       version: string
       bindings?: string[]
+      clearedShortcuts?: number
       disabled?: boolean
       limitedSites?: boolean
       search?: boolean
