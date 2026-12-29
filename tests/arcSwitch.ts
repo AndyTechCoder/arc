@@ -1035,7 +1035,23 @@ export function addSavedPulls(root: string) {
     id: key(number),
     data: github
       ? { github: { pullRequest: request(number) } }
-      : { pullRequest: { github: { _0: request(number) } } },
+      : {
+          pullRequest: {
+            github: {
+              _0: {
+                ...request(number),
+                number: String(number),
+                author: 'dan',
+                repo: { owner: 'sample-org', name: 'demo', provider: { github: {} } },
+                reviewStatus: { approved: {} },
+                myReviewStatus: { commented: {} },
+                hasUnresolvedConversations: true,
+                hasKnownStackMembership: true,
+                stack: { number: 301, position: 2, size: 4, baseRef: 'private-source-branch' },
+              },
+            },
+          },
+        },
   })
   const items = [
     key(42),

@@ -92,6 +92,7 @@ export function PullPreview({ id }: { id: string }) {
   const state = saved?.state ?? info?.state ?? (pull.draft ? 'draft' : 'open')
   const stats = saved?.stats ?? info
   const disposition = saved?.decision
+  const mine = saved?.myDecision
   const opinion = disposition
     ? opinions[disposition === 'changesRequested' ? 'changes' : disposition]
     : undefined
@@ -154,7 +155,20 @@ export function PullPreview({ id }: { id: string }) {
             </span>
           )}
         </div>
+        {saved?.stackSize && (
+          <small className="draft">Part of a stack of {saved.stackSize} pull requests</small>
+        )}
         {opinion && <small className={opinion[1]}>{opinion[0]}</small>}
+        {mine && (
+          <small className={mine === 'approved' ? 'open' : mine === 'commented' ? 'draft' : 'closed'}>
+            {mine === 'approved'
+              ? 'You approved'
+              : mine === 'commented'
+                ? 'You commented'
+                : 'You requested changes'}
+          </small>
+        )}
+        {saved?.unresolved && <small>Unresolved conversations</small>}
         {pull.review &&
           (state === 'open' || state === 'draft') &&
           info?.reviews[0]?.state !== 'requested' && <small>Review requested</small>}

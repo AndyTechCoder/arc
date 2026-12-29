@@ -4047,6 +4047,12 @@ test('saved Live Folder cards require the original Profile, the exact pin and a 
   assert.equal(sidebarPull(data, entry, home.id), undefined)
   assert.equal(mine.savedPull?.mine, true)
   assert.equal(mine.savedPull?.state, 'draft')
+  assert.equal(mine.savedPull?.number, 43)
+  assert.equal(mine.savedPull?.decision, 'approved')
+  assert.equal(mine.savedPull?.myDecision, 'commented')
+  assert.equal(mine.savedPull?.stackSize, 4)
+  assert.equal(mine.savedPull?.unresolved, true)
+  assert.doesNotMatch(JSON.stringify(data), /private-source-branch/)
   assert.equal(sidebarPull(data, manual, studio.id), undefined)
   assert.equal(entry.savedPull?.decision, 'changesRequested')
   assert.deepEqual(entry.savedPull?.checks, {
@@ -4104,6 +4110,22 @@ test('a stale, duplicated or mismatched GitHub cache never changes the pins or a
   check(live([items[0], items[3]]), 0)
   check(live([items[0], items[1], items[2]]), 0)
   for (const change of [
+    ...[
+      '',
+      '0',
+      '0042',
+      '42.0',
+      '+42',
+      '42e0',
+      '42 ',
+      ' 42',
+      '43',
+      42.3,
+      true,
+      [42],
+      '42\n',
+      '42/commits',
+    ].map((number) => ({ number })),
     { number: 43 },
     { repo: { owner: 'different', name: 'demo', provider: 'github' } },
     { author: 'https://test.example/' },
