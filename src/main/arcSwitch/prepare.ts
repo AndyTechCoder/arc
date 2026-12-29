@@ -58,6 +58,7 @@ export type StagedSwitch = {
   routes?: RoutePlan
   settings: SourcePlan['settings']
   card?: SourcePlan['preview']['card']
+  cardDate?: string
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
@@ -599,6 +600,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   report.counts = countSwitch(report.profiles.map((v) => v.counts))
   const card = use('card') ? plan.preview.card : undefined
   if (card) report.counts.card = 1
+  const cardDate = use('cardDate') ? plan.preview.cardDate : undefined
+  if (cardDate) report.counts.cardDate = 1
   if (use('previews') && Object.keys(plan.previews).length)
     report.counts.previews = Object.keys(plan.previews).length
   const optional: SourcePlan['settings'] = {}
@@ -621,6 +624,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
     card,
+    cardDate,
     settings: {
       ...(use('preferences') ? plan.settings : {}),
       ...(use('previews') ? plan.previews : {}),
@@ -684,6 +688,7 @@ export function combine(current: Workspace, bundle: StagedSwitch) {
     settings: {
       ...current.settings,
       ...settings,
+      ...(bundle.cardDate && { memberSince: bundle.cardDate }),
       ...(bundle.card && { memberDesign: bundle.card.design }),
       ...(bundle.card?.title && { memberNickname: bundle.card.title }),
       portrait: { ...current.settings.portrait, ...settings.portrait },

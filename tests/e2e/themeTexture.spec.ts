@@ -491,6 +491,68 @@ test('a light Arc gradient keeps the second color and mixes both dots underneath
   expect(difference, JSON.stringify({ ordinary, extended })).toBeGreaterThan(5)
 })
 
+test('a dark Space on a light desktop keeps the same material in Library, drafts and horizontal paging', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  for (const space of data.spaces)
+    space.theme = {
+      colors: ['#1a1a1a'],
+      angle: 45,
+      appearance: 'auto',
+      material: 'dark',
+      accent: space.theme.accent,
+      contentAppearance: 'dark',
+      intensity: 0.3,
+      grain: 0,
+    }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page,
+    win = await d.app.browserWindow(p)
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  const sample = (selector: string) =>
+    p.locator(selector).evaluate((node) => getComputedStyle(node).getPropertyValue('--base').trim())
+  const desktop = async (systemDark: boolean) => {
+    await win.evaluate(
+      (w, systemDark) => w.webContents.send('arc:notice:appearance', { dark: true, systemDark }),
+      systemDark,
+    )
+  }
+  try {
+    await desktop(true)
+    const dark = await sample('.app')
+    await desktop(false)
+    await expect.poll(() => sample('.app')).not.toBe(dark)
+    const light = await sample('.app')
+    await menu(d, 'newSpace')
+    await expect(p.locator('.sidebar.draft-origin')).toBeAttached()
+    expect(await sample('.sidebar.draft-origin')).toBe(light)
+    await p.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await expect(p.locator('.draft-sidebar')).toHaveCount(0)
+    await p.getByRole('button', { name: 'Library', exact: true }).click()
+    await p.locator('.library-rail').getByRole('button', { name: 'Spaces', exact: true }).click()
+    const card = '.manager-card[aria-label="Work Space"]'
+    await expect(p.locator(card)).toBeVisible()
+    expect(await sample(card)).toBe(light)
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.app')).not.toHaveClass(/with-library/)
+    await d.scrollPhase('begin')
+    const incoming = await p.locator('.sidebar').evaluate((el) => {
+      el.dispatchEvent(new WheelEvent('wheel', { deltaX: 64, bubbles: true, cancelable: true }))
+      const next = el.querySelector('.space-page.incoming')
+      return next && getComputedStyle(next).getPropertyValue('--base').trim()
+    })
+    await d.scrollPhase('end')
+    expect(incoming).toBe(light)
+  } finally {
+    await win.dispose()
+  }
+})
+
 test('the floating dark sidebar follows a live page through the blur and keeps its one point rim', async ({
   desktop: d,
 }, info) => {

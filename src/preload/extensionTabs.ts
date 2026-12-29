@@ -11,6 +11,7 @@ type Signal = (receive: Listener) => () => void
 function install(api: {
   frame: (details: unknown) => Promise<unknown>
   navigation: ReturnType<typeof navigationSignals>
+  acceptLanguages: () => Promise<string[] | undefined>
   notifications: Record<string, (...args: unknown[]) => Promise<unknown>>
   notificationEvents: Record<string, Signal>
   speech: (op: string, token?: string, text?: string, options?: unknown) => Promise<unknown>
@@ -169,6 +170,13 @@ function install(api: {
   const invoke = <T>(result: Promise<T>, callback?: (tab: T | undefined) => void) => {
     if (!callback) return result
     return void result.then(callback, (error) => onError(error, () => callback(undefined)))
+  }
+  if (chrome.i18n && Object.getOwnPropertyDescriptor(chrome.i18n, 'getAcceptLanguages')?.writable) {
+    const fallback = chrome.i18n.getAcceptLanguages.bind(chrome.i18n)
+    const preferred = async () => (await api.acceptLanguages()) ?? fallback()
+    Object.assign(chrome.i18n, {
+      getAcceptLanguages: (callback?: Listener) => invoke(preferred(), callback),
+    })
   }
   function event(subscribe: Signal) {
     const listeners = new Set<Listener>()
@@ -1045,6 +1053,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     frame: (details: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'webNavigation.getFrame', details),
     navigation: navigationSignals(signal),
+    acceptLanguages: () => ipcRenderer.invoke('crx-msg', extensionId, 'arc.acceptLanguages'),
     speech: (op: string, token?: string, text?: string, options?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'arc.speech', op, token, text, options),
     speechEvent: signal('tts.onEvent'),

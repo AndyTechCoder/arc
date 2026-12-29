@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify player keys with the active process and check window button hits and page redraw
+      - name: Check shared split selections and Apple Events on Mac alongside extension languages and long URLs
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts windowButtons.spec.ts -g 'the AppKit video controls|window Picture in Picture|windowButtons.spec.ts|native cover over' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test appleEvents.spec.ts handoff.spec.ts favorites.spec.ts extensionLanguages.spec.ts commandEditing.spec.ts -g 'two windows remember different panes|split Favorite|native Apple Event|read and select the local pane|preferred languages without|editing a long address' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

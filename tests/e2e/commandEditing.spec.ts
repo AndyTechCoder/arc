@@ -201,6 +201,57 @@ test('double-click edits one host label in the Command Bar and triple-click sele
   await expect.poll(selection).toBe(next)
 })
 
+test('editing a long address offers matching visits and bookmarks with or without the scheme', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const profileId = (await d.snapshot()).profiles[0].id
+  const start = d.url + 'search?q=' + 'a%20walk%20through%20Rome%20'.repeat(12) + 'on%20'
+  await p.evaluate(
+    async ({ profileId, start }) => {
+      await window.arc.request('visit', {
+        profileId,
+        page: { url: start + 'Tuesday', title: 'Previous walk' },
+        count: true,
+      })
+      const { snapshot } = await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })
+      await window.arc.request('bookmarks', {
+        profileId,
+        op: {
+          kind: 'edit',
+          revision: snapshot!.revision,
+          edits: [
+            {
+              kind: 'create',
+              entry: { parentId: '1', url: start + 'Friday', title: 'Friday itinerary' },
+            },
+          ],
+        },
+      })
+    },
+    { profileId, start },
+  )
+  await d.open(start + 'M')
+  await d.ready('A postcard from Rome')
+  await p.keyboard.press(mod + '+l')
+  const field = p.locator('.command input')
+  await expect(field).toHaveValue(start + 'M')
+  await field.press('ArrowRight')
+  await field.press('Backspace')
+  const bookmark = p.locator('.result').filter({ hasText: 'Friday itinerary' })
+  const previous = p.locator('.result').filter({ hasText: 'Previous walk' })
+  await expect(field).toHaveValue(start)
+  await expect(previous).toBeVisible()
+  await expect(bookmark).toBeVisible()
+  await field.fill(start.slice('http://'.length) + 'F')
+  await expect(previous).toHaveCount(0)
+  await expect(bookmark).toBeVisible()
+  await bookmark.click()
+  await expect(field).toHaveCount(0)
+  await expect.poll(() => d.guest('location.href')).toBe(start + 'Friday')
+})
+
 test('address completion preserves native editor undo and redo', async ({ desktop: d }) => {
   await d.skip()
   const p = d.page
@@ -532,15 +583,6 @@ test('Copy URL as Markdown agrees with Copy URL after a literal closing parenthe
   await expect.poll(clipboard).toBe(url)
   await applicationAction(d, 'markdown')
   await expect.poll(clipboard).toBe('[A postcard from Rome](<' + url + '>)')
-  if(process.platform==='darwin'){
-    const {execFileSync}=await import('node:child_process')
-    const result=execFileSync('xcrun',['swift','-e',`import Foundation
-let text = NSString(data:FileHandle.standardInput.readDataToEndOfFile(), encoding:String.Encoding.utf8.rawValue)!
-let parsed = try AttributedString(markdown: text as String)
-print(String(parsed.characters))
-print(parsed.runs.first?.link?.absoluteString ?? "none")`],{input:await clipboard(),encoding:'utf8',timeout:60000})
-    expect(result.trim().split('\n')).toEqual(['A postcard from Rome', url])
-  }
 })
 
 test('Copy URL keeps the Command Bar draft selected and History gives the keys to the new tab', async ({

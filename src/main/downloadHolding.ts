@@ -50,25 +50,32 @@ export async function chosenDownload(path: string): Promise<DownloadTarget> {
   return { path, replace: [stat.dev, stat.ino, stat.ctimeNs, stat.mtimeNs, stat.size].join(':') }
 }
 
-const holding = new Set<string>()
 // An automatic transfer writes beside its destination to keep the bytes
-// and Mac file metadata on the same volume. Only remove the browser's
-// original files in that directory. Never descend into a replacement.
-const local = new Map<string, { dev: bigint; ino: bigint; file: string }>()
+// and Mac file metadata on the same volume. Never publish from or remove
+// a directory that has been moved or replaced in the meantime.
+type Pending = { dev: bigint; ino: bigint; file: string; besideDestination: boolean }
+const holding = new Map<string, Pending>()
 let cleanupInstalled = false
+function original(directory: string, slot: Pending) {
+  const now = lstatSync(directory, { bigint: true, throwIfNoEntry: false })
+  return now?.isDirectory() && now.dev === slot.dev && now.ino === slot.ino
+}
 function discardDirectory(directory: string) {
-  if (!holding.has(directory)) return
+  const slot = holding.get(directory)
+  if (!slot) return
   try {
-    const slot = local.get(directory)
-    if (slot) {
-      const now = lstatSync(directory, { bigint: true, throwIfNoEntry: false })
-      if (now?.isDirectory() && now.dev === slot.dev && now.ino === slot.ino) {
+    if (original(directory, slot)) {
+      if (slot.besideDestination) {
         rmSync(slot.file, { force: true })
         rmSync(slot.file + '.crdownload', { force: true })
-        rmdirSync(directory)
-      }
-      local.delete(directory)
-    } else rmSync(directory, { recursive: true, force: true })
+        try {
+          rmdirSync(directory)
+        } catch (error) {
+          // A user can also put a new file beside the transfer.
+          if ((error as NodeJS.ErrnoException).code !== 'ENOTEMPTY') throw error
+        }
+      } else rmSync(directory, { recursive: true, force: true })
+    }
     holding.delete(directory)
   } catch {
     // A pending writer may still have the file open. Retry on exit.
@@ -84,15 +91,15 @@ export function holdDownload(root: string, filename: string, besideDestination =
     throw Error('Invalid download name.')
   if (!cleanupInstalled) {
     cleanupInstalled = true
-    process.once('exit', () => holding.forEach(discardDirectory))
+    process.once('exit', () => {
+      for (const directory of holding.keys()) discardDirectory(directory)
+    })
   }
   const directory = mkdtempSync(join(root, besideDestination ? '.arc-download-' : 'arc-pending-'))
   const path = join(directory, filename)
-  if (besideDestination) {
-    const { dev, ino } = lstatSync(directory, { bigint: true })
-    local.set(directory, { dev, ino, file: path })
-  }
-  holding.add(directory)
+  const { dev, ino } = lstatSync(directory, { bigint: true })
+  const slot = { dev, ino, file: path, besideDestination }
+  holding.set(directory, slot)
   let retiring = false
   function discard(cancelled = false) {
     if (retiring || !holding.has(directory)) return
@@ -109,7 +116,15 @@ export function holdDownload(root: string, filename: string, besideDestination =
     setTimeout(() => retire(3), 250).unref()
   }
   async function publish(target: DownloadTarget, bytes: number, current: () => boolean) {
-    if (retiring || !(await fileStamp(path, bytes)) || !current()) throw Error('Download unavailable.')
+    if (
+      retiring ||
+      holding.get(directory) !== slot ||
+      !original(directory, slot) ||
+      !(await fileStamp(path, bytes)) ||
+      !current() ||
+      !original(directory, slot)
+    )
+      throw Error('Download unavailable.')
     if (!target.replace) {
       await publishNew(path, target.path)
       return

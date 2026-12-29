@@ -268,8 +268,10 @@ test('two windows remember different panes of one live split as focus moves betw
   const a = d.page
   await d.open()
   await d.ready('Hotel de Russie')
+  await a.evaluate(() => window.arc.request('command', { id: 'devMode' }))
+  await expect(a.locator('.side-row.current .developer-outline')).toHaveCount(0)
   await d.guestKey('=', ['control', 'shift'])
-  await d.enter(d.url + 'next')
+  await d.enter(d.url.replace('127.0.0.1', 'localhost') + 'next')
   await d.ready('Italian Gardens')
   const chips = '.side-row.current .pane-chip.active'
   const pane = '.page-frame.active.visible'
@@ -297,6 +299,18 @@ test('two windows remember different panes of one live split as focus moves betw
     await expect(front.locator(chips)).toHaveAttribute('data-page', expected)
     await expect(back.locator(pane)).toHaveAttribute('data-page', other)
     await expect(back.locator(chips)).toHaveAttribute('data-page', other)
+    for (const [shell, page] of [
+      [front, expected],
+      [back, other],
+    ] as const) {
+      const row = shell.locator('.side-row.current')
+      await expect(row.locator('.developer-outline')).toHaveCount(page === right ? 1 : 0)
+      await expect(row).toHaveAttribute('data-row-page', page)
+      await expect(row.locator('.pane-chip[aria-pressed=true]')).toHaveAttribute('data-page', page)
+      await expect(row.locator('.pane-chip[aria-pressed=true]')).toHaveAccessibleName(
+        page === right ? 'Italian Gardens' : 'Hotel de Russie',
+      )
+    }
   }
 })
 

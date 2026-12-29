@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { localDay, membership } from '../../src/shared/membership'
 import { askSiteAccess } from './sitePermission'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -379,7 +380,31 @@ test('only an explicitly approved publisher-matched store package is installed, 
   const id = publisherID(key.publicKey.export({ type: 'spki', format: 'der' }))
   for (const file of ['Preferences', 'Secure Preferences']) {
     const path = join(root, 'User Data', 'Profile 2', file)
-    await writeFile(path, (await readFile(path, 'utf8')).replaceAll(arcAddon, id))
+    const source = JSON.parse((await readFile(path, 'utf8')).replaceAll(arcAddon, id))
+    if (file === 'Secure Preferences') {
+      const row = source.extensions.settings[id]
+      row.path = id + '/1.0_1'
+      Object.assign(row.manifest, {
+        name: '__MSG_SavedName__',
+        current_locale: 'en_US',
+        default_locale: 'en',
+      })
+    }
+    await writeFile(path, JSON.stringify(source))
+  }
+  for (const [copy, title] of ['Previous Copy', 'Design Clipper'].entries()) {
+    const locale = join(
+      root,
+      'User Data',
+      'Profile 2',
+      'Extensions',
+      id,
+      '1.0_' + copy,
+      '_locales',
+      'en',
+    )
+    await mkdir(locale, { recursive: true })
+    await writeFile(join(locale, 'messages.json'), JSON.stringify({ savedname: { message: title } }))
   }
   const response = signedExtension(
     zipSync({
@@ -438,6 +463,10 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
   await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
   await expect(report.getByRole('button', { name: 'Review…' })).toHaveCount(1)
+  await expect(
+    report.locator('.switch-extension-row strong').filter({ hasText: 'Design Clipper' }),
+  ).toBeVisible()
+  await expect(report).not.toContainText('Previous Copy')
   const studio = (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!
   expect(studio.pinnedExtensions).toEqual([id])
   expect(studio.extensionShortcuts).toEqual({ [id]: 'Mod+Shift+9', [id + ':clip']: 'Alt+Shift+K' })
@@ -476,6 +505,8 @@ test('only an explicitly approved publisher-matched store package is installed, 
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs.length).toBe(2)
+  for (const prompt of (await calls()).dialogs)
+    expect(prompt).not.toMatch(/Previous Copy|Design Clipper|__MSG_/)
   const options = report.getByRole('button', { name: 'Options for Verified Notebook' })
   await expect(options).toBeEnabled()
   const installed = report
@@ -2914,6 +2945,11 @@ test('Switch shows the saved membership cutout and title before consent and rest
     name: 'Original Name',
   })
   await writeFile(card, original)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  const signup = '2023-06-12T01:07:23Z'
+  const day = localDay(new Date(signup))
+  const preferences = '<plist><dict><key>localSignupDate</key><date>' + signup + '</date></dict></plist>'
+  await writeFile(plist, preferences)
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -2925,11 +2961,20 @@ test('Switch shows the saved membership cutout and title before consent and rest
   await expect(pick).not.toBeChecked()
   await pick.click()
   await expect(dialog.locator('.switch-member')).toHaveText('Leaf · Pool · The Rambler')
+  const date = dialog.getByRole('checkbox', { name: /Date on your card/ })
+  await expect(date).not.toBeChecked()
+  const printed = membership(day).joined
+  await expect(dialog.locator('time[datetime="' + day + '"]')).toHaveText(printed)
+  await date.click()
+  await expect(date).toBeChecked()
   await d.snap(info.outputPath('switch-membership.png'))
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await dialog.locator('summary').filter({ hasText: 'What was copied' }).click()
   await expect(dialog.getByText('Membership card (1)', { exact: true })).toBeVisible()
+  await expect(dialog.getByText('Date on your card (1)', { exact: true })).toBeVisible()
+  await expect(dialog).not.toContainText(printed)
+  expect(await readFile(plist, 'utf8')).toBe(preferences)
   await button(d, 'Done').click()
   await expect(dialog).toHaveCount(0)
   expect(await readFile(card, 'utf8')).toBe(original)
@@ -2940,10 +2985,15 @@ test('Switch shows the saved membership cutout and title before consent and rest
   const face = page.getByRole('img', { name: /Membership Card, Arc Member, The Rambler/ })
   await expect(face).toBeVisible()
   await expect(face).not.toHaveAttribute('aria-label', /February 1, 2023/)
+  await expect(face).toHaveAttribute(
+    'aria-label',
+    'Membership Card, Arc Member, The Rambler, joined ' + printed,
+  )
   await expect(page.locator('.member-light.cutout')).toHaveCSS('width', '208px')
   const edit = page.getByRole('button', { name: 'Edit Name…' })
   await edit.click()
   await expect(page.getByLabel('Card design')).toHaveValue('Leaf')
+  await expect(page.getByLabel('Date joined')).toHaveValue(day)
   await expect(page.getByRole('button', { name: 'Pool' })).toHaveAttribute('aria-pressed', 'true')
   await page.getByLabel('Display Name', { exact: true }).fill('Mara Ito')
   await page.getByLabel('Date joined').fill('2023-02-01')
@@ -3209,6 +3259,67 @@ test('unassigned Captures follow the reviewed Profile through switch and restart
   await pick(d, captures, ['Open URL'])
   await d.ready('Hotel de Russie')
   expect(await d.guest('location.href')).toBe(address)
+})
+
+test('Switch previews both sides of a Space in the appearance that will be restored', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Paired Space')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const source = JSON.parse(await readFile(file, 'utf8'))
+  const basic = (red: number) => ({
+    style: {
+      color: { _0: { basicColor: { _0: { color: { red, green: 0.25, blue: 0.5, alpha: 1 } } } } },
+    },
+  })
+  source.sidebar.containers[1].spaces.find(
+    (s: { title?: string }) => s.title === 'Fieldwork',
+  ).customInfo.windowTheme = {
+    background: { appearanceBased: { light: basic(0.875), dark: basic(0.125) } },
+    windowAppearance: { appearanceBased: { light: 'light', dark: 'dark' } },
+  }
+  await writeFile(file, JSON.stringify(source))
+  const original = await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
+  const incoming = original ? 'light' : 'dark'
+  await writeFile(
+    join(root, 'company.thebrowser.Browser.plist'),
+    '<plist><dict><key>appearance</key><string>' +
+      (original ? 'NSAppearanceNameAqua' : 'NSAppearanceNameDarkAqua') +
+      '</string></dict></plist>',
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const p = d.page,
+    dialog = modal(d)
+  const swatch = dialog
+    .locator('.switch-space')
+    .filter({ hasText: 'Fieldwork' })
+    .locator('.switch-swatch')
+  const color = (dark: boolean) => 'color(srgb ' + (dark ? '0.125' : '0.875') + ' 0.25 0.5)'
+  const painted = (el: Element) => getComputedStyle(el).getPropertyValue('--base').trim()
+  await p.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await expect(swatch).toBeVisible()
+  expect(await swatch.evaluate(painted)).toBe(color(!original))
+  expect(await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)).toBe(original)
+  await d.snap(info.outputPath('switch-appearance-pair.png'))
+  const preferences = dialog.getByRole('checkbox', { name: /Arc preferences/ })
+  await button(d, 'Continue').click()
+  await expect(preferences).toBeChecked()
+  await preferences.click()
+  await button(d, 'Back').click()
+  await expect(swatch).toBeVisible()
+  expect(await swatch.evaluate(painted)).toBe(color(original))
+  await button(d, 'Continue').click()
+  await preferences.click()
+  await expect(preferences).toBeChecked()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(() => d.app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(incoming)
+  await p.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  await expect.poll(() => p.locator('.app').evaluate(painted)).toBe(color(!original))
 })
 
 test('a plain Arc Space keeps its unblended color from the switch preview through slider undo and restart', async ({

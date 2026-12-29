@@ -550,6 +550,27 @@ test('bookmark suggestions match words across title, host and path without creat
   )
 })
 
+test('long address edits match the whole bookmark prefix without treating long text as a keyword', async (t) => {
+  const { db, create, second } = shelf(t)
+  const long = 'lookup.example/search?q=' + 'map%20'.repeat(50) + '(Rome)+[2].*'
+  const first = create('Trips', '1', 'https://' + long + 'west#city')
+  create('Other endpoint', '1', 'https://other.example/' + long + 'west')
+  create(long, '1', 'https://other.example/')
+  create('Another trip', '1', 'https://' + long.slice(0, -2) + 'north')
+  second.edit({ kind: 'create', entry: { title: 'Private', url: 'https://' + long + 'east' } })
+  const results = async (q: string) => (await db.commandPages(1, 'a', q)).bookmarks!.map((e) => e.id)
+  for (const query of [long, 'https://' + long, '  HTTPS://' + long.toUpperCase() + 'we  '])
+    assert.deepEqual(await results(query), [first.id])
+  assert.deepEqual(await results('https://' + long + 'north'), [])
+  assert.deepEqual(await results('Trips ' + long), [])
+  const prefix = 'https://example.test/' + 'a'.repeat(32768 - 21)
+  assert.equal(prefix.length, 32768)
+  const limit = create('At the limit', '1', prefix)
+  assert.deepEqual(await results(prefix.slice(0, -1)), [limit.id])
+  assert.deepEqual(await results(prefix + 'x'), [])
+  assert.deepEqual(db.history('a'), [])
+})
+
 test('the most relevant 50 distinct bookmarks survive duplicate imports, with exact and recently used titles first', async (t) => {
   const { db, book, create } = shelf(t)
   const exact = create('Orbit', '1', 'https://first.test/')

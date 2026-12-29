@@ -269,6 +269,23 @@ export function activePage(tab: Tab): Page {
   return tab.pages.find((p) => p.id === tab.activePage) ?? tab.pages[0]
 }
 
+// Apple Events name a tab through a specific Space and window. A split
+// Favorite can be selected in several of them, each on a different pane.
+// Never resolve a stale selection to a page outside the requested tab.
+export function pageInSpace(
+  tab: Tab,
+  space: Space,
+  window: { selected?: Record<ID, ID | null>; selectedPanes?: Record<ID, ID> },
+) {
+  const local = window.selected?.[space.id]
+  if (tab.pages.length > 1 && (local === undefined ? space.activeId : local) === tab.id) {
+    const pane = window.selectedPanes?.[space.id]
+    const remembered = pane && tab.pages.find((p) => p.id === pane)
+    if (remembered) return remembered
+  }
+  return activePage(tab)
+}
+
 export function titleOf(item: SidebarItem) {
   return item.kind === 'folder'
     ? item.name

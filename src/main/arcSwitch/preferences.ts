@@ -1,5 +1,6 @@
 import { providerID, type DNSReview } from '../../shared/dns'
 import { calendarChoices } from './calendars'
+import { localDay } from '../../shared/membership'
 import { appIconIndex, appIcons } from '../../shared/appIcons'
 import { panelWidth } from '../../shared/extensionPanel'
 import { archivePeriod } from '../../shared/workspace'
@@ -69,6 +70,7 @@ const keys = new Set<string>([
   'portraitCaptureColorPercentage',
   'portraitCaptureHidesWatermark',
   'currentAppIconName',
+  'localSignupDate',
   'translateNeverHosts',
   'translateSourceLanguagesAlwaysOrNever',
   'developerModeEnabledForHosts',
@@ -399,8 +401,16 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   const provider = choices.find((name) => name === app)
   const pip = hostList(extra.get('autoPipDisabledForHosts'))
   const bypass = extra.get('shouldBypassConfirmLittleBrowserProfileDialog')
+  // Only Arc's typed local preference is a candidate. Do not infer a day
+  // from an account, card file metadata, installation or first visit.
+  const signup = extra.get('localSignupDate')
+  const cardDate =
+    signup instanceof Date && signup.getTime() <= now && signup.getFullYear() >= 2019
+      ? localDay(signup)
+      : undefined
   return {
     settings,
+    cardDate,
     optional: Object.keys(optional).length
       ? { values: optional, inferredShift: !!value?.inferredShift }
       : undefined,

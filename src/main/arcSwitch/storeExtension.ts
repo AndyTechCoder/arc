@@ -18,33 +18,15 @@ import { extensionLoaded } from '../extensionLifecycle'
 import { manifestAccess, searchOverride, shortcutAccess } from '../extensionAccess'
 import { shortcutText } from '../../shared/commands'
 import { validExtensionStroke } from '../../shared/extensionActions'
-import { dict } from '../../shared/arcFormat'
-import { label, regularComponent } from './files'
+import { app } from 'electron'
+import { packageTitle } from './extensionNames'
+import { label } from './files'
 import { readReport } from './journal'
 
 const active = new Set<string>()
 const cancelled: SwitchResult = { stage: 'cancelled' }
 const error = (message: string): SwitchResult => ({ stage: 'error', message })
 
-// The package being installed supplies the name and permissions. Never
-// rely on the old Profile's cached manifest when authorizing new code.
-function packageTitle(manifest: Electron.Extension['manifest'], files: Record<string, Uint8Array>) {
-  const name = label(manifest.name, 256)
-  const match = /^__MSG_([a-z0-9_@]+)__$/i.exec(name)
-  if (!match) return name
-  for (const locale of ['en', 'en_US', manifest.default_locale]) {
-    if (typeof locale !== 'string' || !regularComponent(locale)) continue
-    const bytes = files['_locales/' + locale + '/messages.json']
-    if (!bytes || bytes.byteLength > 2 * 1024 * 1024) continue
-    try {
-      const entries = dict(JSON.parse(new TextDecoder().decode(bytes)))
-      const value = Object.entries(entries).find(([key]) => key.toLowerCase() === match[1].toLowerCase())
-      const title = label(dict(value?.[1]).message, 256)
-      if (title) return title
-    } catch {}
-  }
-  return name
-}
 const exists = (path: string) =>
   lstat(path).then(
     () => true,
@@ -82,7 +64,7 @@ export async function reviewExtension(
     const next = await freshStorePackage(id)
     if (!next) return error('The Chrome Web Store has no compatible package for this extension.')
     if (!live() || !ctx.window.isFocused() || api.getExtension(id) || inactive()) return cancelled
-    const title = packageTitle(next.manifest, next.files)
+    const title = packageTitle(next.manifest, next.files, app.getLocale())
     const accessInfo = manifestAccess(next.manifest)
     const { permissions, hosts } = accessInfo
     const access = [...new Set([...shortcutAccess(next.manifest), ...permissions, ...hosts])]

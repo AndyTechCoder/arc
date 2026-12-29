@@ -331,8 +331,8 @@ class FloatingVideo {
       screen.on('display-metrics-changed', this.adjust)
       screen.on('display-removed', this.adjust)
       window.showInactive()
-      // Wait until the panel has presented its views. Prevent the backing
-      // window from taking focus when it handles clicks in another app.
+      // Attach only after the control views have drawn. Leave keyboard
+      // focus to the movie or its nonactivating input panel.
       if (videoWindow?.(7, this.id)) window.setFocusable(false)
       this.showState()
       clearInterval(this.poller)

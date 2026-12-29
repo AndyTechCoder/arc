@@ -115,6 +115,10 @@ test('staging beside Downloads keeps unrelated files when its directory is repla
   await rename(directory, join(root, 'Moved'))
   await mkdir(directory)
   await writeFile(pending.path, 'Personal')
+  await assert.rejects(
+    pending.publish({ path: join(root, 'new.txt') }, 8, () => true),
+    /unavailable/,
+  )
   pending.discard()
   assert.equal(await readFile(pending.path, 'utf8'), 'Personal')
   assert.equal(await readFile(join(root, 'Moved', 'Rome.txt'), 'utf8'), 'Original')

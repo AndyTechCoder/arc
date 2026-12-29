@@ -147,7 +147,9 @@ function binary(data: Buffer, found: Found, extra?: Selection) {
         : data.toString('latin1', part.at, part.at + part.length)
     // Integers 0 and 1 are different objects from CFBoolean false and true.
     if (extra?.names.has(name)) {
-      if (extra.stringsOnly && (extra.values.has(name) || ![5, 6, 7].includes(data[value] >> 4)))
+      // As with the Boolean switches, a second copy of a selected key
+      // makes the preferences ambiguous. Do not silently use the last one.
+      if (extra.values.has(name) || (extra.stringsOnly && ![5, 6, 7].includes(data[value] >> 4)))
         invalid()
       extra.values.set(name, select(value))
     }
@@ -182,8 +184,12 @@ function xml(data: Buffer, found: Found, extra?: Selection) {
       const value = Number(text)
       return Number.isFinite(value) ? value : undefined
     }
-    if (tag === 'date' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(text))
-      return new Date(text)
+    if (tag === 'date' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?Z$/.test(text)) {
+      const date = new Date(text)
+      if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 19) !== text.slice(0, 19))
+        return
+      return date
+    }
     if (tag === 'data') return metadata(Buffer.from(text, 'base64'))
     if (tag === 'array') return children
     if (tag !== 'dict') return
@@ -208,10 +214,9 @@ function xml(data: Buffer, found: Found, extra?: Selection) {
     if (depth === 3) {
       if ((name === undefined) !== (tag.name === 'key')) invalid()
       if (
-        extra?.stringsOnly &&
         name !== undefined &&
-        extra.names.has(name) &&
-        (extra.values.has(name) || tag.name !== 'string')
+        extra?.names.has(name) &&
+        (extra.values.has(name) || (extra.stringsOnly && tag.name !== 'string'))
       )
         invalid()
       scalar = ['key', 'true', 'false'].includes(tag.name)

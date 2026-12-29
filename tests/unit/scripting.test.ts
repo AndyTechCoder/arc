@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { catalog, windowSequence } from '../../src/main/scripting/catalog'
 import { EventError, handleEvent, type Item } from '../../src/main/scripting/terms'
-import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
+import { createWorkspace, makeFolder, openTab, pageFor } from '../../src/shared/workspace'
 import type { WindowState } from '../../src/shared/bridge'
 
 test('AppKit ranks take priority over focus even across a Settings window', () => {
@@ -129,6 +129,55 @@ test('numbered tabs start in the active Space and include shared Favorites once 
     ),
     ids.length,
   )
+})
+
+test('a split keeps its window and Space selection without following stale references into other tabs', async () => {
+  const data = createWorkspace()
+  const [a, b] = data.spaces
+  const shared = openTab(data, 'https://west.example/', { zone: 'favorites', spaceId: a.id }, 'West')
+  const west = shared.pages[0]
+  const east = pageFor('https://east.example/', 'East')
+  shared.pages.push(east)
+  shared.weights = [0.5, 0.5]
+  const unrelated = openTab(data, 'https://other.example/', { zone: 'today', spaceId: a.id }, 'Other')
+  b.activeId = shared.id
+  function picture(id: string, selected: string | null, pane: string) {
+    const state: WindowState = {
+      spaceId: a.id,
+      selected: { [a.id]: selected },
+      selectedPanes: { [a.id]: pane, [b.id]: east.id },
+      layout: { sidebarWidth: 230, sidebarHidden: false, toolbar: false, folders: {}, collapsed: {} },
+      protectedIds: [],
+    }
+    return {
+      id,
+      data,
+      state,
+      mode: 'browser' as const,
+      fields: {},
+      pages: new Map([[east.id, { loading: true, title: 'East title' }]]),
+    }
+  }
+  const root = catalog('Arc Rebuilt', '0.72.0', false, [
+    picture('1', shared.id, east.id),
+    picture('2', shared.id, west.id),
+    picture('3', shared.id, unrelated.activePage),
+    picture('4', null, east.id),
+    picture('5', unrelated.id, east.id),
+  ])
+  const second = spec('WiND', 'indx', 2)
+  assert.equal(await read(root, attribute('URL ', attribute('acTa', first))), east.url)
+  assert.equal(await read(root, attribute('URL ', attribute('acTa', second))), west.url)
+  assert.equal(await read(root, attribute('pnam', first)), 'East title')
+  assert.equal(await read(root, attribute('ldng', attribute('acTa', first))), true)
+  assert.equal(await read(root, attribute('ldng', attribute('acTa', second))), false)
+  const otherSpace = spec('sPaC', 'name', b.name, second)
+  assert.equal(await read(root, attribute('URL ', spec('tAbB', 'indx', 1, otherSpace))), east.url)
+  for (const index of [3, 4, 5]) {
+    const fave = spec('tAbB', 'indx', 1, spec('WiND', 'indx', index))
+    assert.equal(await read(root, attribute('URL ', fave)), west.url)
+  }
+  assert.equal(shared.activePage, west.id)
 })
 
 test('whose filters apply only to scriptable properties and reject arbitrary object traversal', async () => {
