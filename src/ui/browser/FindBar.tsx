@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ID } from '../../shared/types'
 import { current, get, liveViews, update, useUI } from '../store'
@@ -109,8 +109,12 @@ export function FindBar({ id }: { id: ID }) {
   const find = useUI((s) => (s.find?.pageId === id ? s.find : undefined))
   const open = !!find
   const input = useRef<HTMLInputElement>(null)
+  const [marked, setMarked] = useState<string>()
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open) {
+      setMarked(undefined)
+      return
+    }
     const view = liveViews.get(id)
     input.current?.focus()
     return () => {
@@ -120,6 +124,14 @@ export function FindBar({ id }: { id: ID }) {
   }, [id, open])
   if (!find) return null
   const { matches, query, pending } = find
+  const commit = (text: string) => {
+    setMarked(undefined)
+    const active = get().find
+    // A real search can scroll the page and expand hidden content.
+    // Wait for the IME to commit. A cancellation keeps the match index.
+    if (active?.pageId === id && active.query !== text && current().page?.id === id)
+      findInPage(undefined, text)
+  }
   return (
     <div className={'find' + (find.left ? ' left' : '')} role="search" aria-label="Find in page">
       <svg
@@ -137,13 +149,17 @@ export function FindBar({ id }: { id: ID }) {
       </svg>
       <input
         ref={input}
-        value={query}
+        value={marked ?? query}
         aria-label="Find in page"
         placeholder="Find in page…"
         maxLength={2048}
         autoComplete="off"
         spellCheck={false}
-        onChange={(e) => findInPage(undefined, e.target.value)}
+        onChange={(e) => {
+          if ((e.nativeEvent as InputEvent).isComposing) setMarked(e.currentTarget.value)
+          else commit(e.currentTarget.value)
+        }}
+        onCompositionEnd={(e) => commit(e.currentTarget.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing || e.key !== 'Enter') return
           e.preventDefault()
