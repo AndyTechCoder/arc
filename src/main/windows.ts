@@ -11,6 +11,7 @@ export interface WindowContext {
   options: WindowOptions
   state: WindowState
   shieldPages?: boolean | 'zap'
+  commandBarShield?: number
   captureKeys?: boolean
   windowChanged?: () => void
   nativeFullscreen?: boolean

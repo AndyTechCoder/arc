@@ -463,7 +463,7 @@ export interface Requests {
   buildAction: [BuildNotice & { action: 'dismiss' | 'open' }, void]
   window: [WindowOp, void]
   windowState: [WindowState, void]
-  shieldPages: [boolean | 'zap', void]
+  shieldPages: [boolean | 'zap' | { commandBar: number }, void]
   protectedTabs: [undefined | 'otherWindows', ID[]]
   archivedAutomatically: [ID, void]
   rememberLibrary: [import('./libraryPages').LibraryPage, void]
@@ -850,6 +850,7 @@ export interface Events {
   shortcutPress: string
   shortcutRelease: string
   cancelSwitcher: undefined
+  dismissCommandBar: number
   context:
     | { id: number; link: string; action: 'quote' }
     | { id: number; link: string; action: 'translate'; target: string }

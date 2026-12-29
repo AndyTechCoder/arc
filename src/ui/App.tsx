@@ -10,7 +10,7 @@ import { usePaging } from './sidebar/paging'
 import { SpaceBlend, useSpaceBlend } from './spaces/SpaceBlend'
 import { useSidebarArea, useSidebarToggle } from './sidebar/sidebarInput'
 import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
-import { current, request, update, useUI } from './store'
+import { current, dismissBarOutside, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/LittleArc'
 import { ReadingPanel } from './browser/ReadingPanel'
@@ -211,9 +211,23 @@ export function App() {
         state.panel.kind,
       )) ||
     (state.panel?.kind === 'boost' && state.editingZap && !state.mediaFullscreen ? 'zap' : false)
+  const commandBar = !shield && state.panel?.kind === 'bar'
+  const commandEpoch = useRef(0)
   useLayoutEffect(() => {
-    void request('shieldPages', shield)
-  }, [shield])
+    if (!commandBar) {
+      void request('shieldPages', shield)
+      return
+    }
+    // A delayed press must never close the next editor in this window.
+    const token = ++commandEpoch.current
+    const off = window.arc.on('dismissCommandBar', (id) => {
+      if (id === token && !document.querySelector('dialog.dialog-sheet[open]')) dismissBarOutside(false)
+    })
+    void request('shieldPages', { commandBar: token })
+    return () => {
+      off()
+    }
+  }, [shield, commandBar])
   const empty = !primary && colors.dark && !little && !drafting
   const blend = useSpaceBlend(
     root,
@@ -257,7 +271,7 @@ export function App() {
   const classes = [
     livePanel ? 'live-sidebar' : '',
     blend ? (blend.finish ? 'space-mixing space-dissolve' : 'space-mixing') : '',
-    shield ? 'shield-pages' : '',
+    shield || commandBar ? 'shield-pages' : '',
     'app',
     full ? 'fullscreen' : '',
     drafting ? 'drafting' : '',
