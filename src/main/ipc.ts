@@ -902,7 +902,7 @@ export function serveIPC(
     },
     downloadMenu,
     reconnectDownloads,
-    download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, trayOrder),
+    download: (ctx, { id, op, trayOrder }) => controlDownload(ctx, id, op, { trayOrder }),
     revertDownloadName: (ctx, id) => revertDownloadName(ctx, id),
     recentFolder,
     downloadIcon: libraryDownloadIcon,

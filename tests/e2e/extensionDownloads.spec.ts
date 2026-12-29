@@ -25,7 +25,12 @@ async function openSettings(d: Desktop, profileId: string, id: string) {
   return options
 }
 
-async function manager(d: Desktop, profileId: string, allowed = true, worker = false) {
+async function manager(
+  d: Desktop,
+  profileId: string,
+  allowed: boolean | 'optional' = true,
+  worker = false,
+) {
   const name = allowed ? 'Transfer manager' : 'Notes'
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
@@ -33,7 +38,8 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
     manifest_version: 3,
     name,
     version: '1.0',
-    permissions: allowed ? ['downloads'] : [],
+    permissions: allowed === true ? ['downloads'] : [],
+    optional_permissions: allowed === 'optional' ? ['downloads'] : undefined,
     options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
@@ -43,9 +49,13 @@ async function manager(d: Desktop, profileId: string, allowed = true, worker = f
       join(dir, 'worker.js'),
       `
     const seen = []
+    const changes = []
     chrome.downloads.onCreated.addListener(item => seen.push(item.id))
+    chrome.downloads.onChanged.addListener(item => changes.push(item))
     chrome.runtime.onMessage.addListener((id, _, reply) => {
-      if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
+      if (id?.permissions) chrome.permissions.request(id).then(reply)
+      else if (id === 'changes') reply(changes)
+      else if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
       else if (id?.url) chrome.downloads.download(id, value => reply(value))
       else chrome.downloads.search({ id }, rows => reply({seen, rows}))
       return true
@@ -416,5 +426,93 @@ test('deleting download history notifies the manager once and leaves a live tran
       .toEqual([['erased', id]])
     expect(await search(options, id)).toEqual([])
     expect((await readFile(join(d.profile, 'Guide.txt'))).length).toBe(160000)
+  })
+})
+
+async function optionalManager(d: Desktop) {
+  const { options } = await manager(d, (await d.snapshot()).profiles[0].id, 'optional', true)
+  const grant = { permissions: ['downloads'] }
+  const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Transfer manager”?' })
+  const review = async (choice: 'Allow' | 'Cancel') => {
+    const pending = options.evaluate((grant) => chrome.runtime.sendMessage(grant), grant)
+    await expect(sheet).toContainText('downloads ·')
+    await expect(sheet).toContainText('Imported downloads stay private')
+    if (choice === 'Cancel') await d.snap(test.info().outputPath('optional-downloads.png'))
+    await sheet.getByRole('button', { name: choice, exact: true }).click()
+    expect(await pending).toBe(choice === 'Allow')
+  }
+  const remove = async () => {
+    expect(await options.evaluate((grant) => chrome.permissions.remove(grant), grant)).toBe(true)
+  }
+  return { options, review, remove }
+}
+
+test('optional downloads start after review and stop reporting to both the page and worker on removal', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const { options, review, remove } = await optionalManager(d)
+    const worker = (id: number) => options.evaluate((id) => chrome.runtime.sendMessage(id), id)
+    await expect(search(options)).rejects.toThrow(/downloads permission/i)
+    await review('Cancel')
+    await expect(search(options)).rejects.toThrow(/downloads permission/i)
+    await review('Allow')
+    expect(await search(options)).toEqual([])
+    await d.guestClick('#file')
+    await expect.poll(() => search(options)).toHaveLength(1)
+    const [{ id }] = await search(options)
+    await expect
+      .poll(() => worker(id))
+      .toMatchObject({ seen: [id], rows: [{ id, filename: 'Guide.txt' }] })
+    await expect.poll(() => events(options)).toContainEqual(['created', expect.objectContaining({ id })])
+    await remove()
+    await expect(options.evaluate((id) => chrome.downloads.cancel(id), id)).rejects.toThrow(
+      /downloads permission/i,
+    )
+    await expect(options.evaluate((id) => chrome.downloads.getFileIcon(id), id)).rejects.toThrow(
+      /downloads permission/i,
+    )
+    const changes = () => options.evaluate(() => chrome.runtime.sendMessage('changes'))
+    const priorWorker = await changes()
+    const prior = await events(options)
+    finish()
+    await expect(d.page.locator('.download-bin')).toHaveAttribute('data-state', 'completed')
+    expect(await events(options)).toEqual(prior)
+    expect(await worker(id)).toEqual({ seen: [id] })
+    expect(await changes()).toEqual(priorWorker)
+    await review('Allow')
+    await expect.poll(() => worker(id)).toMatchObject({ seen: [id], rows: [{ id, state: 'complete' }] })
+    await expect(options.evaluate((id) => chrome.downloads.erase({ id }), id)).resolves.toEqual([id])
+    await expect.poll(() => events(options)).toContainEqual(['erased', id])
+    expect(await readFile(join(d.profile, 'Guide.txt'), 'utf8')).toHaveLength(160000)
+  })
+})
+
+test('restoring optional access cannot revive a Save sheet from a previous download grant', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (_, requests) => {
+    const { options, review, remove } = await optionalManager(d)
+    await review('Allow')
+    const url = await d.guest<string>('document.querySelector("#file").href')
+    const output = join(d.profile, 'Former.txt')
+    await d.app.evaluate(({ dialog }, output) => {
+      dialog.showSaveDialog = async () =>
+        new Promise((resolve) =>
+          Reflect.set(globalThis, 'acceptOldFile', () => resolve({ canceled: false, filePath: output })),
+        )
+    }, output)
+    const pending = options.evaluate(
+      (url) => chrome.downloads.download({ url }).catch((e) => e.message),
+      url,
+    )
+    await expect.poll(() => d.app.evaluate(() => Reflect.has(globalThis, 'acceptOldFile'))).toBe(true)
+    await remove()
+    await review('Allow')
+    await d.app.evaluate(() => Reflect.get(globalThis, 'acceptOldFile')())
+    expect(await pending).toMatch(/cancelled|permission/i)
+    expect(requests()).toBe(0)
+    expect(await events(options)).toEqual([])
+    expect(await search(options)).toEqual([])
   })
 })

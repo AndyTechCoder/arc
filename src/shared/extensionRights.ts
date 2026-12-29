@@ -27,6 +27,7 @@ export function optionalRights(manifest: Manifest) {
         'sessions',
         'topSites',
         'notifications',
+        'downloads',
       ].includes(item) && !required.includes(item),
   )
 }

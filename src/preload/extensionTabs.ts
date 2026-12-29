@@ -562,7 +562,11 @@ function install(api: {
       onVisitRemoved: event(api.visitRemoved),
     })
   }
-  if (chrome.downloads && chrome.runtime.getManifest().permissions?.includes('downloads')) {
+  const manifest = chrome.runtime.getManifest()
+  if (
+    chrome.downloads &&
+    (manifest.permissions?.includes('downloads') || manifest.optional_permissions?.includes('downloads'))
+  ) {
     Object.assign(chrome.downloads, {
       download: method(api.downloadsDownload),
       search: method(api.downloadsSearch),
@@ -580,7 +584,6 @@ function install(api: {
       cancel: method(api.downloadsCancel),
     })
   }
-  const manifest = chrome.runtime.getManifest()
   if (chrome.tts && manifest.permissions?.includes('tts') && !chrome.tts.speak) {
     type SpeechEvent = (value: chrome.tts.TtsEvent) => void
     const callbacks = new Map<string, SpeechEvent>()

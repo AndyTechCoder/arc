@@ -118,7 +118,9 @@ To use an extension that reopens closed tabs, go to **Manage Extensions → Deta
 
 For a compatible extension, right-click its icon and choose **Open side panel**. Some extensions also open it when you click their icon or press their shortcut. Drag the divider to resize. Double-click it to restore the default width. A panel can follow a single tab or stay open across tabs in one window and Profile.
 
-A download manager with the **downloads** permission can request a file from an HTTPS link. Check the host and extension in the Save dialog and choose where the file should go. Cancelling leaves the link unopened. The manager can track web transfers in its Profile, request a file-type icon, pause, resume or cancel a transfer, and remove an individual finished entry from the tray and Library. Removing the entry leaves the file on disk.
+A download manager can ask for **downloads** access when you use it. Review the extension and Profile before choosing **Allow**. To withdraw optional access, go to **Manage Extensions → Details → Optional permissions**. Imported download records stay private even after you reconnect the files.
+
+With access, a download manager can request a file from an HTTPS link. Check the host and extension in the Save dialog and choose where the file should go. Cancelling leaves the link unopened. The manager can track web transfers in its Profile, request a file-type icon, pause, resume or cancel a transfer, and remove an individual finished entry from the tray and Library. Removing the entry leaves the file on disk.
 
 In the manager, choose **Keyboard shortcuts** to assign keys to an extension or one of its commands. To use a named command in other apps, change **In Arc** to **Global** and approve the key for this Profile. Choose **In Arc** again to release the system shortcut.
 

@@ -1,3 +1,4 @@
+import { hasOptional } from './extensionPermissions'
 import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
@@ -29,11 +30,6 @@ import {
 import type { LibraryDB } from './storage'
 import type { WindowContext } from './windows'
 
-function permitted(ext: Extension | null) {
-  const permissions = ext?.manifest.permissions
-  return Array.isArray(permissions) && permissions.includes('downloads')
-}
-
 export function bindExtensionDownloads(
   ses: Session,
   library: LibraryDB,
@@ -43,6 +39,10 @@ export function bindExtensionDownloads(
   const router = extensionHost(ses)?.ctx?.router
   if (!router) return
 
+  function permitted(ext: Extension) {
+    const list = ext.manifest.permissions
+    return (Array.isArray(list) && list.includes('downloads')) || hasOptional(ses, ext, 'downloads')
+  }
   const allowed = () => ses.extensions.getAllExtensions().filter(permitted)
   function changed(before?: Download, after?: Download) {
     try {
@@ -64,14 +64,36 @@ export function bindExtensionDownloads(
       // The Profile may have shut down. Never interrupt the download.
     }
   }
+  // Removing and re-granting permission while a sheet is open must
+  // never turn that old sheet into a request by the new grant.
+  const grants = new Map<string, symbol>()
   const subscribe = () => library.watchDownloads(profile, allowed().length ? changed : undefined)
-  whenExtensionLoads(ses, subscribe)
-  whenExtensionUnloads(ses, subscribe)
+  const accessChanged = (id: string) => {
+    grants.delete(id)
+    subscribe()
+  }
+  whenExtensionLoads(ses, ({ id }) => accessChanged(id))
+  whenExtensionUnloads(ses, ({ id }) => accessChanged(id))
   subscribe()
 
-  const requirePermission = (ext: Extension) => {
-    if (!permitted(ext) || !permitted(ses.extensions.getExtension(ext.id)))
-      throw Error('This extension requires the downloads permission.')
+  const access = (ext: Extension) => {
+    const { id, path, version } = ext
+    const grant = grants.get(id) ?? Symbol()
+    const current = () => {
+      const active = ses.extensions.getExtension(id)
+      return (
+        grants.get(id) === grant &&
+        active?.path === path &&
+        active.version === version &&
+        permitted(active)
+      )
+    }
+    const check = () => {
+      if (!permitted(ext) || !current()) throw Error('This extension requires the downloads permission.')
+    }
+    grants.set(id, grant)
+    check()
+    return { current, check }
   }
   const get = (id: unknown) => {
     if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0)
@@ -82,7 +104,7 @@ export function bindExtensionDownloads(
 
   let requesting = false
   addExtensionMethod(ses, 'downloads.download', async (ext, options) => {
-    requirePermission(ext)
+    const grant = access(ext)
     const { address, name } = extensionDownload(options)
     const ctx = owner()
     if (!ctx || ctx.library !== library || !selectedExtensionProfile(ctx, profile))
@@ -90,16 +112,8 @@ export function bindExtensionDownloads(
     if (requesting) throw Error('Another extension download is waiting.')
     const focused = () => extensionFocused(ctx, ses, ext.id)
     if (!focused()) throw Error('Use an active window to request a download.')
-    let unloaded = false
-    const invalidate = (other: Extension) => {
-      if (other.id === ext.id) unloaded = true
-    }
-    const current = () =>
-      !unloaded &&
-      selectedExtensionProfile(ctx, profile) &&
-      permitted(ses.extensions.getExtension(ext.id))
+    const current = () => grant.current() && selectedExtensionProfile(ctx, profile)
     requesting = true
-    const unsubscribe = whenExtensionUnloads(ses, invalidate)
     try {
       const by =
         ext.name
@@ -113,7 +127,7 @@ export function bindExtensionDownloads(
         'Download from ' + address.origin + ' requested by “' + by + '”',
       )
       if (!target || !current() || !focused()) throw Error()
-      return await beginExtensionDownload(ses, {
+      const id = await beginExtensionDownload(ses, {
         ctx,
         profileId: profile,
         address,
@@ -121,29 +135,30 @@ export function bindExtensionDownloads(
         requestedBy: { id: ext.id, name: by },
         current,
       })
+      grant.check()
+      return id
     } catch {
       // Do not surface local pathnames or filesystem errors to the caller.
       throw Error('The download was cancelled or could not be started.')
     } finally {
-      unsubscribe()
       requesting = false
     }
   })
 
   addExtensionMethod(ses, 'downloads.getFileIcon', async (ext, id, options) => {
-    requirePermission(ext)
+    const { check } = access(ext)
     const size = iconSize(options)
     const row = get(id)
     if (!row) throw Error('No such download.')
     const url = await extensionTypeIcon(row.name, size).catch(() => undefined)
-    requirePermission(ext)
+    check()
     if (get(id)?.id !== row.id) throw Error('No such download.')
     if (!url) throw Error('Unable to get the file icon.')
     return url
   })
 
   addExtensionMethod(ses, 'downloads.search', async (ext, query) => {
-    requirePermission(ext)
+    const { check } = access(ext)
     const filter = downloadFilter(query)
     const rows = filter.id === undefined ? library.downloads(profile) : [get(filter.id)]
     const items = await Promise.all(
@@ -153,12 +168,12 @@ export function bindExtensionDownloads(
         return item
       }),
     )
-    requirePermission(ext)
+    check()
     return filter.select(items)
   })
   for (const action of ['cancel', 'pause', 'resume'] as const) {
     addExtensionMethod(ses, 'downloads.' + action, async (ext, id) => {
-      requirePermission(ext)
+      const { check } = access(ext)
       const ctx = owner()
       const row = get(id)
       if (!ctx || ctx.library !== library || !row) throw Error('No such download.')
@@ -169,6 +184,7 @@ export function bindExtensionDownloads(
       if (action === 'pause' && row.state === 'paused') return
       if (action === 'resume' && row.state !== 'paused') throw Error('The transfer is not paused.')
       await controlDownload(ctx, row.id, action)
+      check()
       // Clients often await cancel(id) then erase({ id }). Chromium can
       // deliver the terminal event on a subsequent turn.
       for (let i = 0; i < 100; i++) {
@@ -181,13 +197,13 @@ export function bindExtensionDownloads(
         )
           return
         await wait(20)
-        requirePermission(ext)
+        check()
       }
       throw Error('The transfer did not change state.')
     })
   }
   addExtensionMethod(ses, 'downloads.erase', async (ext, query) => {
-    requirePermission(ext)
+    const { check } = access(ext)
     const filter = downloadFilter(query)
     // Only explicit IDs, with all additional constraints honored. An
     // extension can remove a history entry, never the underlying file.
@@ -198,9 +214,11 @@ export function bindExtensionDownloads(
     const item = describeTransfer(row, filter.id)
     if (item.exists) item.exists = typeof (await downloadFile(row)) !== 'string'
     if (!filter.select([item]).length) return []
-    requirePermission(ext)
+    check()
     if (get(filter.id)?.id !== row.id) return []
-    await controlDownload(ctx, row.id, 'remove')
+    await controlDownload(ctx, row.id, 'remove', { checkRemoval: check })
+    check()
     return get(filter.id) ? [] : [filter.id]
   })
+  return accessChanged
 }

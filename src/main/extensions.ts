@@ -110,7 +110,6 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionButtons(ses, ctx.shared, profileId)
   bindActionPopups(ses, profileId)
   bindExtensionMenus(ses, library, profileId)
-  bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionBookmarks(ses, library, profileId)
   bindPageRules(ses, library, ctx.shared, profileId)
   bindExtensionSpeech(ses, ctx.shared, profileId)
@@ -141,11 +140,13 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   }
   bindExtensionPermissions(ses, library, profileId, owner, (id, delta) => {
     extensionHistory(ses)?.permissionsChanged(id, delta)
+    if (delta.includes('downloads')) downloadAccessChanged?.(id)
     if (delta.includes('notifications')) extensionNotifications(ses)?.permissionsChanged(id)
     changed()
   })
-  // Restore managed optional grants before subscribing to visits or
-  // recently closed tabs on load, including the first load after restart.
+  // Restore managed optional grants before subscribing to downloads,
+  // visits or recently closed tabs on load, including after a restart.
+  const downloadAccessChanged = bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
   const installing = new Set<string>()
   whenExtensionLoads(ses, (ext) => {
