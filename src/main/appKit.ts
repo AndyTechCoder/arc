@@ -88,7 +88,7 @@ type WindowAddon = {
   watchDocument: (view: Buffer, id: number, headerHeight: number) => boolean
   holdingDocument: (id: number) => boolean
   pictureWindow: (
-    op: 0 | 1 | 2 | 3 | 4 | 5 | 6,
+    op: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7,
     id: number,
     ...args: (number | Buffer)[]
   ) => [number, number, number, number, number] | undefined

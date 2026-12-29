@@ -85,9 +85,9 @@ export function markPlayerOrigin(guest: WebContents, point?: Point) {
   }
 }
 
-// The transparent controls are a child of Chromium's video window on
-// macOS. The video itself never crosses this interface. No screen capture,
-// hidden player, media URL, site script or duplicated audio is involved.
+// On macOS, attach the controls to Chromium's original video widget.
+// While another app is active a nonactivating child panel handles input.
+// The video itself never crosses this interface.
 class FloatingVideo {
   private overlay?: BrowserWindow
   private attached = false
@@ -297,6 +297,9 @@ class FloatingVideo {
         sandbox: true,
         contextIsolation: true,
         webviewTag: false,
+        // On macOS the controls can live in the video widget while
+        // their backing BrowserWindow is ordered out.
+        backgroundThrottling: false,
         partition: 'arc-picture-controls',
         preload: join(__dirname, 'picture.cjs'),
       },
@@ -328,6 +331,9 @@ class FloatingVideo {
       screen.on('display-metrics-changed', this.adjust)
       screen.on('display-removed', this.adjust)
       window.showInactive()
+      // Attach only after the control views have drawn. Leave keyboard
+      // focus to the movie or its nonactivating input panel.
+      if (videoWindow?.(7, this.id)) window.setFocusable(false)
       this.showState()
       clearInterval(this.poller)
       this.poller = setInterval(this.check, 500)

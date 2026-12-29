@@ -2,12 +2,13 @@ import { openSiteCard, serveSites } from './siteOrigin'
 import { test, expect, type Desktop, primary } from './browser'
 import { applicationAction, pick } from './nativeMenu'
 import { buildFixture } from './macFixture'
-import { windowPixel } from './windowCapture'
+import { nativeCaptureAvailable, windowPixel } from './windowCapture'
 import { exitVia } from './pictureExit'
 import { movieFixture } from './movieFixture'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { writeFile } from 'node:fs/promises'
 import { createWorkspace } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -456,6 +457,7 @@ async function film(d: Desktop, mode?: 'allowed' | 'denied' | 'secure', shadow?:
     c.width=300;c.height=166
     const context=c.getContext('2d')
     context.fillStyle='#7dabc9'
+    window.tint = color => { context.fillStyle = color }
     const film=doc.createElement('video')
     window.movie=film
     film.muted=true
@@ -545,6 +547,103 @@ test('window Picture in Picture follows a hidden video and leaves a manual playe
     expect(await floating()).toBe(false)
   } finally {
     await win.evaluate((w) => w.show())
+    await win.dispose()
+  }
+})
+
+function coverWithAnotherApp(d: Desktop, bounds: Electron.Rectangle) {
+  const path = join(d.profile, 'video-cover')
+  execFileSync('xcrun', [
+    'clang',
+    '-fobjc-arc',
+    '-framework',
+    'AppKit',
+    'tests/mac/videoCover.m',
+    '-o',
+    path,
+  ])
+  const { x, y, width, height } = bounds
+  const cover = spawn(path, [x, y, width, height].map(String))
+  const ended = once(cover, 'close')
+  return async () => {
+    cover.stdin.end()
+    expect((await ended)[0]).toBe(0)
+  }
+}
+
+function frameReader(d: Desktop, path = buildFixture(d)) {
+  return async () =>
+    d.app.evaluate((_electron, path) => {
+      const req = process.getBuiltinModule('node:module')!.createRequire(path)
+      return JSON.parse(req(path).videoFrames()) as Array<{
+        kind: string
+        id: number
+        level: number
+        parent: number
+        shadow: boolean
+        nonactivating: boolean
+        visible: boolean
+        occluded: boolean
+        hosted: boolean
+        active: boolean
+        role: string
+        key: boolean
+        main: boolean
+        x: number
+        y: number
+        width: number
+        height: number
+      }>
+    }, path)
+}
+
+test('window Picture in Picture stays over an outside link in Little Arc until the movie window returns', async ({
+  desktop: d,
+}) => {
+  const { win, floating } = await openWindowVideo(d)
+  const main = d.page
+  let uncover: (() => Promise<void>) | undefined
+  let covered = () => win.evaluate((w) => !w.isVisible())
+  try {
+    if (process.platform === 'darwin') {
+      // A regular window from another app can be raised independently of
+      // our panels. The movie window stays ordered in, but fully occluded.
+      const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+      const frames = frameReader(d)
+      covered = async () => (await frames()).some((w) => w.id === id && w.visible && w.occluded)
+      uncover = coverWithAnotherApp(d, await win.evaluate((w) => w.getBounds()))
+    } else {
+      await win.evaluate((w) => w.hide())
+      uncover = () => win.evaluate((w) => w.show())
+    }
+    await expect.poll(floating).toBe(true)
+    await expect.poll(() => win.evaluate((w) => w.isFocused())).toBe(false)
+    await expect.poll(covered).toBe(true)
+    const little = () => d.app.windows().find((w) => w !== main && w.url().endsWith('/index.html'))
+    await d.app.evaluate(
+      ({ app }, url) => app.emit('open-url', { preventDefault() {} }, url),
+      d.url + 'next',
+    )
+    await expect.poll(() => little()?.isClosed()).toBe(false)
+    const page = little()!
+    await expect(page.locator('.little-toolbar')).toBeVisible()
+    d.page = page
+    await d.ready('Italian Gardens')
+    d.page = main
+    expect(await covered()).toBe(true)
+    expect(await floating()).toBe(true)
+    expect(await d.guest('entries')).toBe(1)
+    expect(await d.guest('movie.paused')).toBe(false)
+    const reveal = uncover
+    uncover = undefined
+    await reveal()
+    await expect.poll(covered).toBe(false)
+    await expect.poll(floating).toBe(false)
+    expect(await d.guest('entries')).toBe(1)
+    expect(await d.guest('movie.paused')).toBe(false)
+  } finally {
+    d.page = main
+    await uncover?.()
     await win.dispose()
   }
 })
@@ -1176,23 +1275,128 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
-  function frameReader(d: Desktop, path = buildFixture(d)) {
-    return async () =>
-      d.app.evaluate((_electron, path) => {
-        const req = process.getBuiltinModule('node:module')!.createRequire(path)
-        return JSON.parse(req(path).videoFrames()) as Array<{
-          kind: string
-          id: number
-          level: number
-          parent: number
-          shadow: boolean
-          nonactivating: boolean
-          x: number
-          y: number
-          width: number
-          height: number
-        }>
-      }, path)
+  async function nativePlayer(d: Desktop) {
+    const path = buildFixture(d)
+    const frames = frameReader(d, path)
+    await film(d)
+    await start(d)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
+    await expect.poll(() => !!player()).toBe(true)
+    const controls = player()!
+    await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+    const holder = await d.app.browserWindow(controls)
+    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+    await holder.dispose()
+    const input = (key: 'space' | 'click', ...point: number[]) =>
+      d.app.evaluate(
+        (_e, { path, key, id, point }) => {
+          const local = process.getBuiltinModule('node:module')!.createRequire(path)
+          return local(path).playerInput(id, key === 'space', ...point) as boolean
+        },
+        { path, key, id, point },
+      )
+    const paused = () =>
+      background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
+    const playerWindows = async () => (await frames()).filter((w) => w.visible && w.level === 3)
+    const owner = await d.app.browserWindow(d.page)
+    const panel = async () => (await playerWindows()).find((w) => w.kind === 'ArcVideoInputPanel')
+    const switchApps = async () => {
+      const bounds = await owner.evaluate((w) => w.getBounds())
+      return coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+    }
+    return { player, controls, input, paused, playerWindows, owner, panel, switchApps, frames }
+  }
+
+  test('the AppKit video controls receive native clicks and keys in one floating player while minimized', async ({
+    desktop: d,
+  }) => {
+    const { player, controls, input, paused, playerWindows, owner } = await nativePlayer(d)
+    try {
+      await expect
+        .poll(playerWindows)
+        .toMatchObject([{ hosted: true, role: 'AXSystemDialog', shadow: true }])
+      await owner.evaluate((w) => w.minimize())
+      await expect.poll(() => owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, role: 'AXSystemDialog' }])
+      expect(await paused()).toBe(false)
+      expect(await input('click')).toBe(true)
+      await expect.poll(paused).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, key: true, main: true }])
+      expect(await input('space')).toBe(true)
+      await expect.poll(paused).toBe(false)
+      expect(await owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await exitVia(controls, 'Minimize')
+      await expect.poll(() => inPicture(d)).toBe(false)
+      await expect.poll(playerWindows).toEqual([])
+      await expect.poll(() => !!player()).toBe(false)
+    } finally {
+      await owner.evaluate((w) => w.restore())
+      await owner.dispose()
+    }
+    await expect.poll(paused).toBe(false)
+  })
+
+  test('the AppKit video controls can pause without activating the browser in another app', async ({
+    desktop: d,
+  }) => {
+    const { controls, input, paused, playerWindows, owner, panel, switchApps } = await nativePlayer(d)
+    await expect.poll(playerWindows).toMatchObject([{ hosted: true, active: true }])
+    const uncover = await switchApps()
+    try {
+      await expect.poll(panel).toMatchObject({ nonactivating: true, active: false, key: false })
+      expect(await paused()).toBe(false)
+      expect(await input('click')).toBe(true)
+      await expect.poll(paused).toBe(true)
+      await expect.poll(panel).toMatchObject({ nonactivating: true, key: true, active: false })
+      expect(await input('space')).toBe(true)
+      await expect.poll(paused).toBe(false)
+      expect(await input('space')).toBe(true)
+      await expect.poll(paused).toBe(true)
+      expect(await panel()).toMatchObject({ active: false, key: true })
+      expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
+    } finally {
+      await uncover()
+      await owner.dispose()
+    }
+    await d.app.evaluate(({ app }) => app.focus({ steal: true }))
+    await expect.poll(playerWindows).toMatchObject([{ hosted: true, active: true }])
+    await controls.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect.poll(paused).toBe(false)
+    await exitVia(controls, 'Minimize')
+    await expect.poll(() => inPicture(d)).toBe(false)
+  })
+
+  for (const action of ['Minimize', 'Close']) {
+    test(
+      'the AppKit video controls leave another app in front after a click then ' + action,
+      async ({ desktop: d }) => {
+        const { controls, input, paused, owner, frames, panel, switchApps } = await nativePlayer(d)
+        const uncover = await switchApps()
+        try {
+          await expect.poll(panel).toMatchObject({ nonactivating: true, active: false })
+          expect(await input('click')).toBe(true)
+          await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+          expect(await input('click')).toBe(true)
+          await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
+          const [x, y] = await controls.getByLabel(action).evaluate((b) => {
+            const r = b.getBoundingClientRect()
+            return [r.x + r.width / 2, r.y + r.height / 2]
+          })
+          expect(await input('click', x, y)).toBe(true)
+          await expect.poll(() => controls.isClosed()).toBe(true)
+          await expect.poll(() => inPicture(d)).toBe(false)
+          await expect.poll(paused).toBe(action === 'Close')
+          expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
+          expect((await frames()).find((w) => w.kind === 'ElectronNSWindow' && w.visible)).toMatchObject(
+            { active: false },
+          )
+        } finally {
+          await uncover()
+          await owner.dispose()
+        }
+      },
+    )
   }
 
   test('the AppKit video controls pinch with the player after a scroll begins and remember the new size', async ({
@@ -1224,7 +1428,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.id === child.parent)!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
     }
     const [[, , right, top]] = await pair()
@@ -1297,7 +1501,7 @@ if (process.platform === 'darwin') {
     const pair = async () => {
       const rows = await frames()
       const child = rows.find((w) => w.id === id)!
-      const parent = rows.find((w) => w.id === child.parent)!
+      const parent = rows.find((w) => w.hosted && w.visible)!
       // AppKit's origin is the lower left. Keep the opposite top right
       // corner fixed through every change in size.
       return [child, parent].map((w) => [w.width, w.height, w.x + w.width, w.y + w.height])
@@ -1359,7 +1563,9 @@ if (process.platform === 'darwin') {
     const visible = await frames()
     console.log('Video window geometry', JSON.stringify(visible))
     const child = visible.find((row) => row.id === id)!
-    const parent = visible.find((row) => row.id === child.parent)!
+    const parent = visible.find((row) => row.hosted && row.visible)!
+    expect(child.visible).toBe(false)
+    expect(parent.role).toBe('AXSystemDialog')
     expect(child.nonactivating).toBe(true)
     expect(parent.level).toBe(3)
     expect(parent.width).toBeGreaterThanOrEqual(224)
@@ -1374,30 +1580,48 @@ if (process.platform === 'darwin') {
     await expect.poll(levels).toEqual([0, 0])
     await pick(d, playButton, ['Keep Window on Top'])
     await expect.poll(levels).toEqual([3, 3])
-    const hosted =
-      process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-    if (hosted) {
-      execFileSync('screencapture', [
-        '-x',
-        '-o',
-        '-l',
-        String(parent.id),
-        info.outputPath('pip-host.png'),
-      ])
+    // Only the disposable Mac runner can inspect a native video window.
+    // Check both sides near the bottom, away from the title and controls.
+    // A black, clipped or frozen compositor can still pass DOM-level checks.
+    const picture = async (name: string, tint: 'blue' | 'orange') => {
+      if (!nativeCaptureAvailable) return
+      const file = info.outputPath('pip-' + name + '.png')
+
+      await expect
+        .poll(
+          async () => {
+            if (!(await frames()).some((row) => row.visible && row.hosted && row.id === parent.id))
+              return false
+            execFileSync('screencapture', ['-x', '-o', '-l', String(parent.id), file])
+            return d.app.evaluate(
+              ({ nativeImage }, { file, tint }) => {
+                const image = nativeImage.createFromPath(file)
+                if (image.isEmpty()) return false
+                const { width, height } = image.getSize()
+                const pixels = image.toBitmap()
+                return [0.09, 0.91].every((x) => {
+                  const offset = (Math.floor(height * 0.75) * width + Math.floor(x * width)) * 4
+                  const difference = pixels[offset] - pixels[offset + 2]
+                  return tint === 'blue' ? difference > 12 : difference < -12
+                })
+              },
+              { file, tint },
+            )
+          },
+          { message: 'Video should reach both edges in ' + name },
+        )
+        .toBe(true)
     }
+    await picture('host', 'blue')
+    await background(d).evaluate((v: Electron.WebviewTag) =>
+      v.executeJavaScript("window.tint('#db7950'); true"),
+    )
+    await picture('tinted', 'orange')
     const toggle = controls.getByRole('button', { name: 'Pause' })
     await toggle.hover()
     await expect(controls.locator('main')).toHaveCSS('opacity', '1')
     await controls.screenshot({ path: info.outputPath('pip-mac-controls.png'), animations: 'disabled' })
-    if (hosted) {
-      execFileSync('screencapture', [
-        '-x',
-        '-o',
-        '-l',
-        String(parent.id),
-        info.outputPath('pip-hover.png'),
-      ])
-    }
+    await picture('hover', 'orange')
     // Wheel events go to the clear overlay. The underlying video must
     // resize too, without scaling the controls or changing playback.
     const grow = parent.width < 400
@@ -1412,6 +1636,10 @@ if (process.platform === 'darwin') {
       })
       .toEqual([width, width])
     await expect.poll(() => controls.evaluate(() => innerWidth)).toBe(width)
+    await background(d).evaluate((v: Electron.WebviewTag) =>
+      v.executeJavaScript("window.tint('#7dabc9'); true"),
+    )
+    await picture('resized', 'blue')
     await expect(toggle).toBeVisible()
     await toggle.click()
     await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
