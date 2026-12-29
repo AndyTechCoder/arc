@@ -447,3 +447,64 @@ test('webNavigation keeps the underlying URL of a source viewer out of web frame
     .poll(async () => (await frames(panel, id)).map((f) => f.url))
     .toEqual([d.url + 'elsewhere'])
 })
+
+test('failed Back, Forward and Reload report Chrome navigation errors in extension pages and workers', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(
+    d,
+    false,
+    `
+    chrome.runtime.onMessage.addListener((id, _, reply) => {
+      chrome.tabs.goForward().then(()=> "ok", error => error.message).then(reason => {
+        chrome.tabs.reload(id, {bypassCache:true}, (...args)=>{
+          const error = chrome.runtime.lastError?.message
+          setTimeout(()=>reply([reason,args.length,error,!!chrome.runtime.lastError]),0)
+        })
+      })
+      return true
+    })
+  `,
+  )
+  // A malformed explicit target must never reload the selected page.
+  await d.guest('window.untouched = true')
+  expect(
+    await options.evaluate(async () => {
+      try {
+        await chrome.tabs.reload('mistyped' as unknown as number)
+        return false
+      } catch {
+        return true
+      }
+    }),
+  ).toBe(true)
+  const missing = 2147483601
+  const edge = 'Cannot find a next page in history.'
+  const absent = 'No tab with id: ' + missing + '.'
+  const result = await options.evaluate(async (id) => {
+    const rejection = (request: Promise<void>) =>
+      request.then(
+        () => 'ok',
+        (e: Error) => e.message,
+      )
+    const errors = await Promise.all([
+      rejection(chrome.tabs.goForward()),
+      rejection(chrome.tabs.goBack(id)),
+      rejection(chrome.tabs.reload(id)),
+    ])
+    const callback = await new Promise((resolve) =>
+      chrome.tabs.goForward((...args) => {
+        const message = chrome.runtime.lastError?.message
+        setTimeout(() => resolve([message, args.length, !!chrome.runtime.lastError]), 0)
+      }),
+    )
+    return { errors, callback, worker: await chrome.runtime.sendMessage(id) }
+  }, missing)
+  expect(result).toEqual({
+    errors: [edge, absent, absent],
+    callback: [edge, 0, false],
+    worker: [edge, 0, absent, false],
+  })
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('window.untouched')).toBe(true)
+})

@@ -568,7 +568,7 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
   ).toEqual([1.25, 1.25, zoomSettings, zoomSettings])
   await focusNativeWindow(d, d.page)
   await applicationAction(d, 'zoomOut')
-  await expect.poll(() => options.evaluate(() => chrome.tabs.getZoom(-1))).toBe(1.1)
+  await expect.poll(() => options.evaluate(() => chrome.tabs.getZoom())).toBe(1.1)
   await options.evaluate((id) => new Promise<void>((resolve) => chrome.tabs.setZoom(id, 0, resolve)), id)
   await expect.poll(ratio).toBeCloseTo(baseline, 3)
   await expect.poll(recorded).toBeUndefined()
@@ -581,7 +581,12 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
     await options.evaluate(
       async (id) =>
         Promise.all(
-          [chrome.tabs.setZoom(id, 6), chrome.tabs.setZoom(-9, 1.2), chrome.tabs.setZoom(0.1)].map((p) =>
+          [
+            chrome.tabs.setZoom(id, 6),
+            chrome.tabs.setZoom(-9, 1.2),
+            chrome.tabs.setZoom(0.1),
+            chrome.tabs.getZoom(-1),
+          ].map((p) =>
             p.then(
               () => false,
               () => true,
@@ -590,7 +595,7 @@ test('extension zoom follows Profile site zoom, callbacks, keyboard changes and 
         ),
       id,
     ),
-  ).toEqual([true, true, true])
+  ).toEqual([true, true, true, true])
   expect(await recorded()).toBeUndefined()
 })
 

@@ -3803,6 +3803,10 @@ In the [light Profiles capture](https://raw.githubusercontent.com/kKr1Xx/cra/pr-
 
 [The Settings test](../tests/e2e/settings.spec.ts) changes backing scale in the same window and measures position and weight for all eight icons. The 1× targets come from the 2× reference. We have no independent 1× Arc capture of that toolbar. The test allows half a physical pixel in each direction and 7% variation in weight.
 
+### 0.79.0 · The Links icon across macOS versions
+
+On [macOS 15](https://github.com/AndyTechCoder/arc/actions/runs/52626483745), the system symbol for Links had a solid title bar. At 2× its center was 1.21 physical pixels to the right of Arc’s and it used about 17% more ink. The measured outline with three dots now appears at both scales. In the [repeat capture](https://github.com/AndyTechCoder/arc/actions/runs/52636586969) it came within 0.1 physical pixels on each axis and 0.2% by weight. The test still checks the positions and weights of all eight icons.
+
 ### 0.79.0 · Extension tab openers
 
 The [Chrome tabs API](https://developer.chrome.com/docs/extensions/reference/api/tabs#property-Tab-openerTabId) identifies the opening tab while it exists. In a separate Chrome for Testing 159 Profile with an unpacked extension and local web pages, a site link reported the opener in `onCreated`. With an explicit `tabs.create` request, the first event had no opener and the returned tab did. A self-reference, missing tab and cross-window parent failed. Updating a closed target also failed.
@@ -3872,3 +3876,11 @@ Opening an ordinary website in the same pane as a bundled extension page replace
 [Chromium](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/common/extensions/permissions/chrome_api_permissions.cc#L117-L118) permits an extension to request `search` at runtime. In Chrome for Testing 159, both a bundled page and its worker reported `chrome.search` as undefined before the grant. With the permission declared at installation, both reported a query function.
 
 The [optional permission test](../tests/e2e/extensionTabs.spec.ts) cancels the request, approves it, uses a local search provider from both contexts and revokes access. Saved function references must fail in both contexts until the user grants access again. The managed package check repeats the namespace check after a restart.
+
+### 0.80.0 · Extension commands in a background window
+
+In Chrome for Testing 159, an extension page behind another tab saw the selected tab’s 125% zoom in that window. The front window stayed at 150% even after the extension changed the first tab to 175%. Highlighting tabs and moving a tab or group to `WINDOW_ID_CURRENT` used the extension’s own window. The [Chromium tab handlers](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/tabs/tabs_api.cc) also use the selected page of that window for Reload and language detection.
+
+The [two-window tests](../tests/e2e/extensionWindows.spec.ts) originally read 150% and an unknown language for the French tab. Back left its history unchanged and the two selection commands failed. The browser now resolves the containing window when the extension issues the request, before any wait for sidebar changes. Explicit live tab IDs still work across windows within the same Profile. A [capture test](../tests/e2e/extensionCapture.spec.ts) verifies that an implicit request in a background window leaves the foreground page’s recent capture choice available.
+
+For Back and Forward at the end of history, Chrome 159 uses the same error text in both directions. [Navigation tests](../tests/e2e/extensionNavigation.spec.ts) also cover a missing tab in an extension worker and an options page. A callback receives no arguments and can inspect `runtime.lastError` while it runs. A Promise rejects with the message.

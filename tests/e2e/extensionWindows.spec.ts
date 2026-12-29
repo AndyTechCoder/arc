@@ -1,4 +1,4 @@
-import { test, expect } from './browser'
+import { test, expect, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
 import { notebook } from './notebook'
 
@@ -62,6 +62,151 @@ test('a background extension page addresses its own window independently of the 
   await options.evaluate((id) => chrome.windows.remove(id!), other.id)
   await expect.poll(() => page.isClosed()).toBe(true)
   await d.ready('Notebook welcome')
+})
+
+async function backgroundController(d: Desktop) {
+  const options = await notebook(d, false, undefined, 'groups')
+  const [tab] = await options.evaluate(() => chrome.tabs.query({ active: true }))
+  await options.evaluate(({ id, url }) => chrome.tabs.update(id, { url }), {
+    id: tab.id!,
+    url: d.url + 'fr',
+  })
+  await d.ready('Jardin de Paris')
+  const controller = await options.evaluate(() =>
+    chrome.tabs.create({ url: 'start.html', active: false }),
+  )
+  await expect
+    .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).title, controller.id!))
+    .toBe('Notebook welcome')
+  const opening = d.app.waitForEvent('window')
+  const other = await options.evaluate((url) => chrome.windows.create({ url }), d.url + 'next')
+  const front = await opening
+  const execute = (id: number, code: string) =>
+    d.app.evaluate(({ webContents }, { id, code }) => webContents.fromId(id)!.executeJavaScript(code), {
+      id,
+      code,
+    })
+  const run = (code: string) => execute(controller.id!, code)
+  const otherTab = other.tabs![0].id!
+  await expect.poll(() => execute(otherTab, 'document.title')).toBe('Italian Gardens')
+  // Finish presenting the new document before establishing window focus.
+  await focusNativeWindow(d, front)
+  await expect.poll(() => run('chrome.windows.getLastFocused().then(w=>w.id)')).toBe(other.id)
+  const close = async () => {
+    await options.evaluate((id) => chrome.windows.remove(id), other.id!)
+    await expect.poll(() => front.isClosed()).toBe(true)
+  }
+  return { tab, controller, other, options, execute, otherTab, run, close }
+}
+
+test('a background controller reads the language and adjusts zoom in its own window', async ({
+  desktop: d,
+}) => {
+  const { tab, otherTab, run, options, close } = await backgroundController(d)
+  const pair = { back: tab.id!, front: otherTab }
+  await options.evaluate(async ({ back, front }) => {
+    await chrome.tabs.setZoomSettings(back, { scope: 'per-tab' })
+    await chrome.tabs.setZoom(back, 1.25)
+    await chrome.tabs.setZoom(front, 1.5)
+  }, pair)
+  expect(
+    await run(`Promise.all([
+    chrome.tabs.getZoom(),
+    chrome.tabs.getZoomSettings().then(s=>s.scope),
+    new Promise(resolve=>chrome.tabs.detectLanguage(resolve)),
+    chrome.tabs.getZoom(${otherTab})
+  ])`),
+  ).toEqual([1.25, 'per-tab', 'fr', 1.5])
+  await run('chrome.tabs.setZoom(1.75)')
+  expect(
+    await options.evaluate(
+      async ({ back, front }) => [await chrome.tabs.getZoom(back), await chrome.tabs.getZoom(front)],
+      pair,
+    ),
+  ).toEqual([1.75, 1.5])
+  await run('new Promise(resolve=>chrome.tabs.setZoomSettings({scope:"per-origin"},resolve))')
+  expect(
+    await options.evaluate(
+      async ({ back, front }) => [
+        (await chrome.tabs.getZoomSettings(back)).scope,
+        (await chrome.tabs.getZoomSettings(front)).scope,
+      ],
+      pair,
+    ),
+  ).toEqual(['per-origin', 'per-origin'])
+  await close()
+})
+
+test('a background controller goes back, forward and reloads without touching the front window', async ({
+  desktop: d,
+}) => {
+  const { tab, otherTab, run, execute, close } = await backgroundController(d)
+  // Chromium skips same-document entries created without a user gesture.
+  for (const id of [tab.id!, otherTab])
+    await d.app.evaluate(
+      ({ webContents }, id) =>
+        webContents
+          .fromId(id)!
+          .executeJavaScript('window.edited=true;history.pushState({}, "", "#draft")', true),
+      id,
+    )
+  const pages = () =>
+    Promise.all([tab.id!, otherTab].map((id) => execute(id, '[location.hash, !!window.edited]')))
+  await run('chrome.tabs.goBack()')
+  await expect.poll(pages).toEqual([
+    ['', true],
+    ['#draft', true],
+  ])
+  await run('new Promise(resolve=>chrome.tabs.goForward(resolve))')
+  await expect.poll(pages).toEqual([
+    ['#draft', true],
+    ['#draft', true],
+  ])
+  await run('chrome.tabs.reload({bypassCache:true})')
+  await expect.poll(pages).toEqual([
+    ['#draft', false],
+    ['#draft', true],
+  ])
+  await run('chrome.tabs.goBack(' + otherTab + ')')
+  await expect.poll(pages).toEqual([
+    ['#draft', false],
+    ['', true],
+  ])
+  await close()
+})
+
+test('a background controller highlights and moves tabs in its own current window', async ({
+  desktop: d,
+}) => {
+  const { tab, controller, run, otherTab, close } = await backgroundController(d)
+  const selection = await run(`chrome.tabs.highlight({tabs:[0,1]}).then(w=>w.id)`)
+  expect(selection).toEqual(tab.windowId)
+  const moved = await run(
+    `chrome.tabs.move(${controller.id},{index:1,windowId:chrome.windows.WINDOW_ID_CURRENT})`,
+  )
+  expect(moved).toMatchObject({ id: controller.id, windowId: tab.windowId, index: 1 })
+  expect(await run('chrome.tabs.query({lastFocusedWindow:true}).then(tabs=>tabs.map(t=>t.id))')).toEqual(
+    [otherTab],
+  )
+  await close()
+})
+
+test('a background controller uses its own window when grouping and querying Today tabs', async ({
+  desktop: d,
+}) => {
+  const { tab, controller, run, close } = await backgroundController(d)
+  const group = await run(
+    `chrome.tabs.group({tabIds:[${controller.id},${tab.id}],createProperties:{windowId:chrome.windows.WINDOW_ID_CURRENT}})`,
+  )
+  expect(
+    await run(
+      'chrome.tabGroups.query({windowId:chrome.windows.WINDOW_ID_CURRENT}).then(r=>r.map(g=>g.id))',
+    ),
+  ).toEqual([group])
+  expect(
+    await run(`chrome.tabGroups.move(${group},{windowId:chrome.windows.WINDOW_ID_CURRENT,index:0})`),
+  ).toMatchObject({ id: group, windowId: tab.windowId })
+  await close()
 })
 
 test('an extension moves and resizes its popup and sees committed bounds without changing tabs', async ({
