@@ -310,8 +310,8 @@ async function returnFavorite(id: ID, part?: ID) {
 
 function Favorite({ item }: { item: Tab }) {
   const s = useUI()
-  const page = activePage(item)
-  const { tab, space, profile } = useListSelection()
+  const { tab, space, profile, primary } = useListSelection()
+  const page = tab?.id === item.id && primary ? primary : activePage(item)
   const unread = unreadBadge(item, profile)
   const selected =
     tab?.id === item.id &&
@@ -364,6 +364,7 @@ function Favorite({ item }: { item: Tab }) {
             <button
               key={part.id}
               data-part={part.id}
+              aria-pressed={selected && part.id === page.id}
               data-sharing={s.sharing.some((share) => share.sharedPage === part.id) || undefined}
               aria-label={pageLabel(part)}
               data-tip={pageLabel(part)}
@@ -729,7 +730,7 @@ function Row({
   const { tab, space, primary } = useListSelection()
   const folder = item.kind === 'folder'
   const open = folder && (s.layout.folders[item.id] ?? item.open)
-  const page = !folder && activePage(item)
+  const page = !folder && (tab?.id === item.id && primary ? primary : activePage(item))
   const split = !folder && item.pages.length > 1
   const selected =
     tab?.id === item.id &&
@@ -838,9 +839,9 @@ function Row({
             <button
               key={p.id}
               data-page={p.id}
-              className={
-                'pane-chip' + (p.id === (selected ? primary?.id : item.activePage) ? ' active' : '')
-              }
+              aria-label={pageLabel(p)}
+              aria-pressed={selected && p.id === primary?.id}
+              className={'pane-chip' + (page && p.id === page.id ? ' active' : '')}
               data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
               onClick={(e) => select(e, item.id, p.id)}
               data-tip={pageLabel(p)}
