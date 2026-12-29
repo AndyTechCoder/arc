@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { arcLivePull } from '../../shared/arcLivePull'
 import { parsePull, validScope, validGitHubAuthor } from '../../shared/pulls'
 import type { ImportItem, ImportSpace } from '../../shared/transfer'
 import type { SavedPull } from '../../shared/types'
@@ -17,14 +18,7 @@ function tag(raw: unknown) {
   return string(raw) || (keys.length === 1 ? keys[0] : '')
 }
 
-function address(raw: unknown) {
-  const key = unwrap(raw)
-  const value = string(key) || string(unwrap(dict(key).url))
-  if (!value || value.length > 2048) return
-  const link = parsePull(value)
-  if (!link || link.url.toLowerCase() !== value.replace(/\/$/, '').toLowerCase()) return
-  return link.url.toLowerCase()
-}
+const address = (raw: unknown) => arcLivePull(raw, true)?.toLowerCase()
 
 function stats(raw: Dict) {
   const values = raw.diffStats ? dict(unwrap(raw.diffStats)) : raw

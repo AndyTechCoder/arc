@@ -1001,7 +1001,7 @@ export function addSavedPulls(root: string) {
   list.pull.isUnread = true
   list.prs.childrenIds.push('mine', 'manual')
   list.mine = {
-    data: { tab: { liveItemID: key(43), savedURL: key(43).url._0, savedTitle: 'My change' } },
+    data: { tab: { liveItemID: key(43), savedTitle: 'My change', savedMuteStatus: { mute: {} } } },
   }
   list.manual = { data: { tab: { savedURL: key(44).url._0, savedTitle: 'Kept by hand' } } }
   writeFileSync(file, JSON.stringify(raw))

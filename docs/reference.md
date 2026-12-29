@@ -3501,3 +3501,9 @@ Checks cover the same unpacked folder in two Profiles, a listener registered bef
 ### 0.73.0 · Playback speed and idle controls
 
 The [local video report](https://github.com/crabrowser/cra/issues/2591) mentioned a missing speed control and an intermittently visible timeline. The [player check](../tests/e2e/playerMenu.spec.ts) opens a movie through the Finder route. Chromium’s media controls use a closed shadow tree. The test locates the menu rows there, clicks **Playback speed** and **1.5**, then checks the video’s actual rate. With the pointer outside the movie, the controls fade out and stay hidden through a loop. Moving it back restores the controls. The Linux run passed three times. This checks an ordinary local movie in Little Arc with the built-in player.
+
+### 0.73.0 · GitHub Live Folder pins and previews
+
+Arc 1.178.2 declares an optional `SidebarTab.savedURL`, a `LiveItem.ID.url` case, and `PullRequest.number` as a Swift string. The [observed sidebar and live data fields](https://github.com/crabrowser/cra/blob/8e754ff958e0adea79bed25efc380ab7aeb6de01/docs/live-folders.md) also place the pull address on the tab. A [fixture](../tests/arcSwitch.ts) using the text number lost its preview, and a tab with only the URL ID disappeared during the switch.
+
+The guided importer accepts a bare HTTPS GitHub pull URL from a direct child of a GitHub Live Folder when its saved address is absent. It keeps the title, position, mute and unread state even if the cached previews are unavailable or declined. When selected, saved previews require a matching Profile, pin, repository and pull number. Hover can show the user's review separately from the overall decision, unresolved conversations and stack size. Branch names stay in Arc. [Import checks](../tests/unit/arcSwitch.test.ts) exercise ambiguous IDs, misleading addresses, mismatched providers and stale caches.

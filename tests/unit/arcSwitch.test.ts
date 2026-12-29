@@ -4045,6 +4045,9 @@ test('saved Live Folder cards require the original Profile, the exact pin and a 
   assert.equal(sidebarPull(data, entry, studio.id)?.author, 'lee')
   assert.equal(sidebarPull(data, mine, studio.id)?.author, 'dan')
   assert.equal(sidebarPull(data, entry, home.id), undefined)
+  assert.equal(mine.pages[0].url, 'https://github.com/sample-org/demo/pull/43')
+  assert.equal(mine.pages[0].title, 'My change')
+  assert.equal(mine.pages[0].muted, true)
   assert.equal(mine.savedPull?.mine, true)
   assert.equal(mine.savedPull?.state, 'draft')
   assert.equal(mine.savedPull?.number, 43)
@@ -4072,6 +4075,86 @@ test('saved Live Folder cards require the original Profile, the exact pin and a 
   assert.ok(!tabById(data, entry.id)?.savedPull)
   validateWorkspace(data)
   assert.deepEqual(hash(), before)
+})
+
+test('only a canonical URL ID in a GitHub Live Folder supplies a missing saved address', (t) => {
+  const { root, read } = fixture(t)
+  const { cache } = addSavedPulls(root)
+  const file = join(root, 'StorableSidebar.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const rows = raw.sidebar.containers[1].items
+  const url = 'https://github.com/Sample-Org/Demo/pull/43'
+  const pin = (liveItemID: unknown, fields: object = {}) => ({
+    data: { tab: { liveItemID, savedTitle: 'Live pin', ...fields } },
+  })
+  rows.mine = pin({ url: url + '/' })
+  rows.pull.data.tab.liveItemID = { url }
+  const rejected = [
+    { placeholder: url },
+    { url, placeholder: 'opaque' },
+    { url: { _0: url, other: url } },
+    { _0: { url }, other: 'opaque' },
+    { url: [url] },
+    url,
+    ...[
+      url + '?ref=tracking',
+      url + '#comment',
+      url + '/files',
+      url + '/checks',
+      url + ' ',
+      url + '\n',
+      url.replace('github.com', 'user@github.com'),
+      url.replace('github.com', 'github.com.evil.example'),
+      url.replace('github.com', 'github.com:443'),
+      url.replace('/pull/', '/secret/../pull/'),
+      url.replace('https:', 'http:'),
+      url.replace('/43', '/043'),
+      'javascript:alert(1)',
+    ].map((url) => ({ url })),
+  ]
+  for (const [i, id] of rejected.entries()) {
+    rows['reject' + i] = pin(id)
+    rows.prs.childrenIds.push('reject' + i)
+  }
+  rows.unsafe = pin({ url }, { savedURL: 'data:text/plain,ignored' })
+  rows.prs.childrenIds.push('unsafe')
+  for (const [i, dataSource] of [
+    { github: {}, gitlab: {} },
+    { github: [] },
+    { github: 'false' },
+    { gitlab: {} },
+    undefined,
+    null,
+  ].entries()) {
+    rows.board.childrenIds.push('other' + i)
+    rows['other' + i] = {
+      data: { list: dataSource === null ? {} : { automaticLiveFolderData: { dataSource } } },
+      title: 'Folder ' + i,
+      childrenIds: ['loose' + i],
+    }
+    rows['loose' + i] = pin({ url })
+  }
+  writeFileSync(file, JSON.stringify(raw))
+  // A missing cache or declining saved previews must not cost us a sidebar pin.
+  writeFileSync(cache, '{}')
+  const source = read()
+  const { data } = prepareSwitch(source, {
+    ticket: source.preview.ticket,
+    profiles: [source.profiles[1].id],
+    categories: [],
+    reopen: false,
+  })
+  const folder = Object.values(data.items).find((t) => t.kind === 'folder' && t.name === 'Code Review')
+  assert.ok(folder?.kind === 'folder' && !folder.github)
+  assert.deepEqual(
+    folder.children.map((id) => tabById(data, id)!.pages[0].url),
+    ['https://github.com/sample-org/demo/pull/42', url, 'https://github.com/sample-org/demo/pull/44'],
+  )
+  const pins = Object.values(data.items).filter(
+    (t) => t.kind === 'tab' && t.pages[0].title === 'Live pin',
+  )
+  assert.equal(pins.length, 1)
+  assert.doesNotMatch(JSON.stringify(data), /savedPull|liveItemID|opaque|tracking/)
 })
 
 test('a stale, duplicated or mismatched GitHub cache never changes the pins or authorizes a feed', (t) => {

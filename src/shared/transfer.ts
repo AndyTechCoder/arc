@@ -66,6 +66,7 @@ import {
   type BookmarkRoot,
   type BookmarkNode,
 } from './bookmarks'
+import { arcLivePull, githubSource } from './arcLivePull'
 import { arcPullFilters, parsePull, repositoryNames } from './pulls'
 
 type ImportedBookmark = BookmarkDates & {
@@ -588,15 +589,18 @@ export function readSidebar(
       if (payload.tab) {
         const source = dict(unwrap(payload.tab))
         const saved = savedTab(source)
-        const link = reader.link(saved.url, saved.title ?? entry.title, switchDetails)
+        const pull =
+          switchDetails && source.liveItemID != null ? arcLivePull(source.liveItemID) : undefined
+        // Arc can save a live tab before the first navigation sets savedURL.
+        // Recover it from this sidebar row only, never from the optional cache.
+        const address = saved.url ?? (pull && githubSource(liveFolderData(item)) ? pull : undefined)
+        const link = reader.link(address, saved.title ?? entry.title, switchDetails)
         if (link?.type === 'tab') {
           paneIDs?.push(key)
           if (switchDetails && source.liveItemID) {
             const raw = unwrap(source.liveItemID)
-            const address = string(unwrap(dict(raw).url))
-            const pull = address && address.length <= 2048 && parsePull(address)
-            if (pull && pull.url.toLowerCase() === parsePull(link.pages[0].url)?.url.toLowerCase())
-              link.livePull = pull.url.toLowerCase()
+            if (pull && pull.toLowerCase() === parsePull(link.pages[0].url)?.url.toLowerCase())
+              link.livePull = pull.toLowerCase()
             const live = string(raw) || string(unwrap(dict(raw).rawValue ?? dict(raw).id))
             if (/^[A-Za-z0-9_-]{1,128}$/.test(live)) link.liveItemId = live
           }
@@ -608,7 +612,7 @@ export function readSidebar(
           }
           output.push({
             ...link,
-            name: switchPageName(link.pages[0], name, saved.url),
+            name: switchPageName(link.pages[0], name, address),
             icon: icon || undefined,
             sourceIds: [key],
             referrer: sidebarItemId(source.referrerID ?? entry.referrerID) || undefined,
