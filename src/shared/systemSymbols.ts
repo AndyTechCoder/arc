@@ -3,7 +3,6 @@
 export const systemSymbols = {
   settingsGeneral: ['gearshape', 17, 'medium', 19, 19],
   settingsProfiles: ['person', 17, 'medium', 15.5, 16.5],
-  settingsLinks: ['macwindow.on.rectangle', 17, 'medium', 22.5, 18.5],
   settingsRouteLink: ['link', 13, 'regular', 15, 15],
   settingsRouteOpen: ['arrow.turn.down.right', 13, 'regular', 13, 11],
   settingsRouteClose: ['xmark', 14, 'regular', 12.5, 12.5],
