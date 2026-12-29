@@ -22,6 +22,7 @@ import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
 import { isStarter } from './prepare'
 import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
+import { switchDocuments } from './reconnectFiles'
 import { switchNotes, linkedHTMLNote } from './notes'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
@@ -397,6 +398,12 @@ export async function switchArc(
     return error('Use a regular window to switch from Arc.')
   if (action.op === 'reviewNotes' || action.op === 'importNotes' || action.op === 'cancelNotes')
     return switchNotes(ctx, action)
+  if (
+    action.op === 'reviewDocuments' ||
+    action.op === 'linkDocuments' ||
+    action.op === 'cancelDocuments'
+  )
+    return switchDocuments(ctx, action)
   const { store, window } = ctx
   const job = jobs.get(store)
   try {

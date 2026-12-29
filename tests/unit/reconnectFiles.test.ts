@@ -1,0 +1,162 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtemp, writeFile, rm, rename } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { enablePatches } from 'immer'
+import { fileAddress, localFile } from '../../src/shared/localFile'
+import { remainingDocuments } from '../../src/shared/documentLinks'
+import {
+  createWorkspace,
+  newSpace,
+  newProfile,
+  openTab,
+  pageFor,
+  tabFor,
+  uid,
+  validateWorkspace,
+} from '../../src/shared/workspace'
+import { LibraryDB, WorkspaceStore } from '../../src/main/storage'
+import { selectFile } from '../../src/main/fileReader'
+import {
+  documentPatches,
+  matchDocumentFiles,
+  selectedDocuments,
+  verifyDocumentChoice,
+} from '../../src/main/arcSwitch/documentPlan'
+enablePatches()
+
+function pick(name: string) {
+  const id = crypto.randomUUID()
+  return {
+    name,
+    choice: {
+      address: localFile(fileAddress(id, name))!,
+      file: { id, path: '/chosen/' + name, identity: id },
+    },
+  }
+}
+function sample() {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  const space = data.spaces[0]
+  data.spaces.push(newSpace('Another', profile.id))
+  const other = newProfile('Office')
+  data.profiles.push(other)
+  const office = newSpace('Studio', other.id)
+  data.spaces.push(office)
+  const title = 'Résumé #1.txt'
+  const first = uid(),
+    second = uid(),
+    foreign = uid()
+  profile.pendingDocuments = {
+    [first]: { type: 'file', title },
+    [second]: { type: 'file', title: 'Map.PDF' },
+    [uid()]: { type: 'file', title },
+  }
+  other.pendingDocuments = { [foreign]: { type: 'file', title } }
+  const link = 'arc://file/' + first
+  const fav = openTab(data, link, { zone: 'favorites', spaceId: space.id }, title)
+  fav.pages[0].home = { url: link, title }
+  fav.pages[0].url = 'https://current.example/'
+  const work = openTab(data, 'arc://file/' + foreign, { zone: 'today', spaceId: office.id }, title)
+  const pin = openTab(data, link, { zone: 'pinned', spaceId: space.id }, title)
+  data.archive.push({
+    id: uid(),
+    profileId: profile.id,
+    when: Date.now(),
+    reason: 'closed',
+    from: { zone: 'today', spaceId: space.id },
+    tab: tabFor(pageFor('arc://file/' + second, 'Map.PDF')),
+  })
+  const picked = [pick(title.normalize('NFD')), pick('Map.PDF')]
+  const plan = matchDocumentFiles(data, profile.id, picked)
+  return { data, profile, space, first, second, work, pin, fav, picked, plan, title }
+}
+
+test('reconnects a shared Favorite home, its pin and Archive in one edit, scoped to one Profile', () => {
+  const { data, profile, first, second, work, pin, fav, picked, plan } = sample()
+  assert.deepEqual(
+    plan.files.map((f) => [f.id, f.where]),
+    [
+      [first, 'Personal'],
+      [second, 'Archive'],
+    ],
+  )
+  const { patches, files } = documentPatches(data, profile.id, picked, plan.files)
+  assert.equal(files.length, 2)
+  assert.equal(patches.length, new Set(patches.map((p) => JSON.stringify(p.path))).size)
+  assert.doesNotMatch(JSON.stringify([plan.files, patches]), /chosen|identity/)
+  const store = new WorkspaceStore(undefined, data)
+  assert.equal(store.commit(store.revision, patches), null)
+  const result = store.data
+  validateWorkspace(result)
+  const favorite = result.items[fav.id],
+    pinned = result.items[pin.id]
+  assert.ok(favorite.kind === 'tab' && pinned.kind === 'tab')
+  assert.equal(favorite.pages[0].url, 'https://current.example/')
+  assert.equal(favorite.pages[0].home?.url, picked[0].choice.address.url)
+  assert.equal(pinned.pages[0].url, picked[0].choice.address.url)
+  assert.equal(result.archive[0].tab.pages[0].url, picked[1].choice.address.url)
+  assert.deepEqual(result.items[work.id], work)
+  assert.equal(remainingDocuments(result, profile.id).length, 0)
+})
+
+test('duplicate filenames, unsupported files and case differences never acquire a suggested link', () => {
+  const { data, profile, picked, title, space } = sample()
+  const another = uid()
+  profile.pendingDocuments![another] = { type: 'file', title }
+  openTab(data, 'arc://file/' + another, { zone: 'today', spaceId: space.id })
+  const plan = matchDocumentFiles(data, profile.id, [
+    ...picked,
+    pick('Map.PDF'),
+    pick('map.pdf'),
+    pick(' ' + title),
+    { name: 'bad.txt' },
+  ])
+  assert.equal(plan.ambiguous, 3)
+  assert.equal(plan.skipped, 3)
+  assert.deepEqual(plan.files, [])
+  assert.equal(plan.choices.size, 0)
+})
+
+test('a stale review cannot attach a removed, moved or ambiguous link and accepts only distinct reviewed IDs', () => {
+  const { data, profile, plan, first, picked, title, space } = sample()
+  const preview = { ticket: uid(), profileId: profile.id, ...plan }
+  for (const ids of [[first, first], [uid()], []]) assert.throws(() => selectedDocuments(preview, ids))
+  const rows = selectedDocuments(preview, [first])
+  const lone = documentPatches(data, profile.id, picked, rows)
+  assert.deepEqual(lone.files, [picked[0].choice.file])
+  assert.ok(!lone.patches.some((p) => p.path[0] === 'archive'))
+  const another = uid()
+  const old = space.name
+  space.name = 'Moving'
+  assert.throws(() => documentPatches(data, profile.id, picked, rows))
+  space.name = old
+  profile.pendingDocuments![another] = { type: 'file', title }
+  openTab(data, 'arc://file/' + another, { zone: 'today', spaceId: space.id })
+  assert.throws(() => documentPatches(data, profile.id, picked, rows))
+  delete profile.pendingDocuments![first]
+  assert.throws(() => documentPatches(data, profile.id, picked, rows))
+})
+
+test('revalidates the file identity at confirmation and can remove a rejected grant without affecting others', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'arc-link-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const path = join(home, 'Sample.txt')
+  await writeFile(path, 'first')
+  const chosen = (await selectFile(path))!
+  await verifyDocumentChoice(chosen)
+  await rename(path, join(home, 'Old.txt'))
+  await writeFile(path, 'other')
+  await assert.rejects(verifyDocumentChoice(chosen), /changed/)
+  const db = new LibraryDB()
+  t.after(() => db.close())
+  const other = (await selectFile(path))!
+  db.rememberDocuments('profile', [chosen.file, other.file])
+  db.forgetDocuments('different', [chosen.file])
+  assert.deepEqual(db.document('profile', chosen.file.id), chosen.file)
+  db.forgetDocuments('profile', [chosen.file])
+  assert.equal(db.document('profile', chosen.file.id), undefined)
+  assert.deepEqual(db.document('profile', other.file.id), other.file)
+})

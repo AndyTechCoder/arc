@@ -331,7 +331,19 @@ export type NoteRequest =
   | { op: 'reviewNotes'; ticket: ID; profileId: ID }
   | { op: 'importNotes'; ticket: ID; targets: ID[] }
   | { op: 'cancelNotes'; ticket: ID }
+export interface DocumentFilePreview {
+  ticket: ID
+  profileId: ID
+  files: { id: ID; name: string; where: string }[]
+  ambiguous: number
+  skipped: number
+}
+export type DocumentFileRequest =
+  | { op: 'reviewDocuments'; ticket: ID; profileId: ID }
+  | { op: 'linkDocuments'; ticket: ID; profileId: ID; ids: ID[] }
+  | { op: 'cancelDocuments'; ticket: ID }
 export type SwitchRequest =
+  | DocumentFileRequest
   | NoteRequest
   | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
@@ -360,6 +372,8 @@ export type SwitchResult =
   | { stage: 'notes'; preview: NotePreview }
   | { stage: 'notesImported'; added: number; attached: number; repeated: number }
   | { stage: 'file'; url: string }
+  | { stage: 'documents'; preview: DocumentFilePreview }
+  | { stage: 'documentsLinked'; linked: number }
   | { stage: 'installed'; name: string; disabled?: boolean }
   | { stage: 'cancelled' | 'empty' }
 

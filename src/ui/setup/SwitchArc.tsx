@@ -25,6 +25,7 @@ import {
   availableCounts,
   assignedSpaces,
   switchCategories,
+  type DocumentFilePreview,
   type DownloadCheck,
   type DownloadReview,
   type NotePreview,
@@ -40,6 +41,7 @@ import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewPins } from './ReviewPins'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
+import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
 import { CheckBox, Modal } from '../common/Controls'
@@ -691,10 +693,12 @@ interface EaselReview {
 function PendingDocuments({
   rows,
   busy,
+  match,
   choose,
 }: {
   rows: ReturnType<typeof remainingDocuments>
   busy: boolean
+  match: () => void
   choose: (item: ReturnType<typeof remainingDocuments>[number]) => void
 }) {
   const [query, filter] = useState('')
@@ -715,6 +719,17 @@ function PendingDocuments({
         </span>
         <ChevronRight size={14} />
       </summary>
+      {rows.filter((r) => r.type === 'file').length > 1 && (
+        <div>
+          <span>
+            <strong>Match local files</strong>
+            <small>Choose several originals and review matching names</small>
+          </span>
+          <button className="secondary" disabled={busy} onClick={match}>
+            Choose Files…
+          </button>
+        </div>
+      )}
       {(rows.length > 8 || query) && (
         <div className="switch-filter">
           <input
@@ -760,6 +775,9 @@ function PendingDocuments({
     </details>
   )
 }
+function releaseDocuments(ticket: string) {
+  void request('switchArc', { op: 'cancelDocuments', ticket }).catch(() => {})
+}
 function releaseNotes(ticket: string) {
   void request('switchArc', { op: 'cancelNotes', ticket }).catch(() => {})
 }
@@ -780,6 +798,7 @@ function Receipt({
   openReading,
   review,
   reviewNotes,
+  reviewDocuments,
   reviewDownloads,
   reviewWords,
   initialProfile,
@@ -789,6 +808,7 @@ function Receipt({
   openReading: (profileId: string) => void
   review: (value: EaselReview, profileId: string) => void
   reviewNotes: (plan: NotePreview) => void
+  reviewDocuments: (plan: DocumentFilePreview) => void
   reviewDownloads: (plan: DownloadReview) => void
   reviewWords: (plan: WordPreview) => void
   initialProfile?: string
@@ -949,7 +969,7 @@ function Receipt({
       working(false)
     }
   }
-  async function follow(task: 'easels' | 'reviewNotes' | 'passwords' | 'addresses') {
+  async function follow(task: 'easels' | 'reviewNotes' | 'reviewDocuments' | 'passwords' | 'addresses') {
     if (busy) return
     working(true)
     warn('')
@@ -976,7 +996,10 @@ function Receipt({
           ticket: report.id,
           profileId: id,
         })
-        if (result.stage === 'notes') {
+        if (result.stage === 'documents') {
+          if (alive.current) reviewDocuments(result.preview)
+          else releaseDocuments(result.preview.ticket)
+        } else if (result.stage === 'notes') {
           if (alive.current) reviewNotes(result.preview)
           else releaseNotes(result.preview.ticket)
         } else if (result.stage === 'error') warn(result.message)
@@ -1199,7 +1222,13 @@ function Receipt({
             />
           </div>
         )}
-        <PendingDocuments key={'documents-' + id} rows={remaining} busy={busy} choose={chooseDocument} />
+        <PendingDocuments
+          key={'documents-' + id}
+          rows={remaining}
+          busy={busy}
+          choose={chooseDocument}
+          match={() => follow('reviewDocuments')}
+        />
         {p.liveFolders?.map((key) => {
           const folder = data.items[key]
           if (folder?.kind !== 'folder' || !folder.pendingGitHub) return null
@@ -1240,6 +1269,7 @@ function Receipt({
 }
 
 type Step =
+  | 'documents'
   | 'downloads'
   | 'words'
   | 'note-import'
@@ -1254,6 +1284,7 @@ type Step =
 const switchHeadings: Partial<Record<Step, string>> = {
   profiles: 'Choose your Profiles',
   options: 'Choose what comes over',
+  documents: 'Reconnect local files',
   downloads: 'Reconnect downloads',
   words: 'Review learned words',
   'note-import': 'Choose where to save your Notes',
@@ -1274,13 +1305,12 @@ export function SwitchArc() {
   const pendingWords = useRef<WordPreview>(undefined)
   const [notes, setNotes] = useState<ReviewedNotes>()
   const pendingNotes = useRef<string>(undefined)
-  const [files, setFiles] = useState<ReviewedFiles>()
+  const [files, setFiles] = useState<ReviewedFiles | ReviewedDocuments>()
   const [lastProfile, setLastProfile] = useState<string>()
-  const checkingFiles = useRef<string>(undefined)
+  const checkingFiles = useRef<() => void>(undefined)
   function releaseFiles() {
-    const profileId = checkingFiles.current
+    checkingFiles.current?.()
     checkingFiles.current = undefined
-    if (profileId) void request('reconnectDownloads', { profileId, op: 'cancel' }).catch(() => {})
   }
   function finishFiles(summary = '') {
     releaseFiles()
@@ -1292,6 +1322,21 @@ export function SwitchArc() {
     if (!files || saving || !files.selected.size) return
     setSaving(true)
     try {
+      if (!('folder' in files)) {
+        const result = await request('switchArc', {
+          op: 'linkDocuments',
+          profileId: files.profileId,
+          ticket: files.ticket,
+          ids: [...files.selected],
+        })
+        return finishFiles(
+          result.stage === 'documentsLinked'
+            ? quantity(result.linked, 'local file') + ' reconnected.'
+            : result.stage === 'error'
+              ? result.message
+              : 'Review the files again to reconnect them.',
+        )
+      }
       const result = await request('reconnectDownloads', {
         op: 'link',
         profileId: files.profileId,
@@ -1315,7 +1360,7 @@ export function SwitchArc() {
           (result.remaining ? ' For other files, choose Locate Download… in Library → Downloads.' : ''),
       )
     } catch {
-      finishFiles('Couldn’t reconnect these files. Check the folder and try again.')
+      finishFiles('Couldn’t reconnect these files. Check your selection and try again.')
     } finally {
       setSaving(false)
     }
@@ -1523,7 +1568,7 @@ export function SwitchArc() {
   }
   function close() {
     if (saving) return
-    if (step === 'downloads') return finishFiles()
+    if (step === 'downloads' || step === 'documents') return finishFiles()
     if (step === 'words') return closeWords()
     if (step === 'note-import') return closeNotes()
     if (step === 'easels') return closeBoards()
@@ -1533,7 +1578,7 @@ export function SwitchArc() {
   // Escape backs out of the follow-up review, just like Back and a
   // click outside the card. The next Escape can close the receipt.
   useEffect(() => {
-    if (step !== 'words' && step !== 'note-import' && step !== 'downloads' && step !== 'easels') return
+    if (!['words', 'note-import', 'downloads', 'documents', 'easels'].includes(step)) return
     function backToReceipt(e: KeyboardEvent) {
       if (
         e.key !== 'Escape' ||
@@ -1848,8 +1893,20 @@ export function SwitchArc() {
               warn('')
               show('note-import')
             }}
+            reviewDocuments={(plan) => {
+              checkingFiles.current = () => releaseDocuments(plan.ticket)
+              setLastProfile(plan.profileId)
+              setFiles({ ...plan, selected: new Set<string>() })
+              setMessage('')
+              warn('')
+              show('documents')
+            }}
             reviewDownloads={(plan) => {
-              checkingFiles.current = plan.profileId
+              checkingFiles.current = () => {
+                void request('reconnectDownloads', { profileId: plan.profileId, op: 'cancel' }).catch(
+                  () => {},
+                )
+              }
               setLastProfile(plan.profileId)
               setFiles(reviewFiles(plan))
               show('downloads')
@@ -1863,7 +1920,15 @@ export function SwitchArc() {
             }}
           />
         )}
-        {step === 'downloads' && files && report && (
+        {step === 'documents' && files && !('folder' in files) && report && (
+          <ReviewDocumentFiles
+            plan={files}
+            name={report.profiles.find((p) => p.id === files.profileId)?.name ?? 'this Profile'}
+            update={setFiles}
+            saving={saving}
+          />
+        )}
+        {step === 'downloads' && files && 'folder' in files && report && (
           <ReviewDownloads
             plan={files}
             name={report.profiles.find((p) => p.id === files.profileId)?.name ?? 'this Profile'}
@@ -2004,7 +2069,7 @@ export function SwitchArc() {
                 : 'Import ' + quantity(boards?.targets.filter(Boolean).length ?? 0, 'Easel')}
             </button>
           </>
-        ) : step === 'downloads' && files ? (
+        ) : (step === 'downloads' || step === 'documents') && files ? (
           <>
             <small role="status">
               {files.selected.size.toLocaleString()} of {files.files.length.toLocaleString()} selected
