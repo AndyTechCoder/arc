@@ -85,6 +85,9 @@ export interface SavedPull extends Omit<PullRequest, 'comments'> {
   state: 'open' | 'draft' | 'closed' | 'merged'
   mine: boolean
   decision?: 'approved' | 'changesRequested' | 'commented'
+  myDecision?: 'approved' | 'changesRequested' | 'commented'
+  unresolved?: true
+  stackSize?: number
   stats?: { additions: number; deletions: number; files: number }
   checks?: { passed: number; waiting: number; failed: number; failures: string[] }
   conflicts?: true

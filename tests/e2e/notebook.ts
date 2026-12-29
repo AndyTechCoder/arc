@@ -21,6 +21,7 @@ export async function installNotebook(
     worker,
     search = false,
     hosts,
+    optional,
     popup,
     disabled,
     eventRules,
@@ -30,6 +31,7 @@ export async function installNotebook(
     worker?: string
     search?: boolean | 'groups' | string[]
     hosts?: string[]
+    optional?: string[]
     popup?: boolean
     disabled?: boolean
     eventRules?: object[]
@@ -49,6 +51,7 @@ export async function installNotebook(
       manifest_version: 3,
       name,
       host_permissions: hosts,
+      optional_permissions: optional,
       event_rules: eventRules,
       action: popup
         ? { default_popup: 'options.html', default_state: disabled ? 'disabled' : undefined }

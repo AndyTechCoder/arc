@@ -54,7 +54,7 @@ export function bindExtensionSessions(
     refresh()
     return [...entries]
       .slice(0, max)
-      .map(([row, token]) => sessionPreview(row, token, (url) => readable(ext, url)))
+      .map(([row, token]) => sessionPreview(row, token, (url) => readable(ext, url, undefined, ses)))
   })
   addExtensionMethod(ses, 'sessions.getDevices', (ext, filter) => {
     guard(ext)()

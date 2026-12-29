@@ -1,3 +1,4 @@
+import { hasOptional } from './extensionPermissions'
 import { offerCapture, revokeCapture } from './extensionCapture'
 import { whenExtensionUnloads } from './extensionEvents'
 import { whenMainCommit } from './windows'
@@ -44,9 +45,19 @@ export function hasActiveTabGrant(ext: Extension, guest: WebContents) {
   return !!grant && !guest.isDestroyed() && grant === URL.parse(guest.getURL())?.origin
 }
 
-export function readable(ext: Extension, url: string, guest?: WebContents) {
+export function readable(
+  ext: Extension,
+  url: string,
+  guest?: WebContents,
+  ses = guest && !guest.isDestroyed() ? guest.session : undefined,
+) {
   const permissions = strings(ext.manifest.permissions)
-  if (permissions.includes('tabs') || url.startsWith('chrome-extension://' + ext.id + '/')) return true
+  if (
+    permissions.includes('tabs') ||
+    (ses && hasOptional(ses, ext, 'tabs')) ||
+    url.startsWith('chrome-extension://' + ext.id + '/')
+  )
+    return true
   const hosts = [
     ...permissions.filter((p) => p.includes('://') || p === '<all_urls>'),
     ...strings(ext.manifest.host_permissions),

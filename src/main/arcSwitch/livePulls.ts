@@ -1,4 +1,5 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
+import { arcLivePull } from '../../shared/arcLivePull'
 import { parsePull, validScope, validGitHubAuthor } from '../../shared/pulls'
 import type { ImportItem, ImportSpace } from '../../shared/transfer'
 import type { SavedPull } from '../../shared/types'
@@ -17,14 +18,7 @@ function tag(raw: unknown) {
   return string(raw) || (keys.length === 1 ? keys[0] : '')
 }
 
-function address(raw: unknown) {
-  const key = unwrap(raw)
-  const value = string(key) || string(unwrap(dict(key).url))
-  if (!value || value.length > 2048) return
-  const link = parsePull(value)
-  if (!link || link.url.toLowerCase() !== value.replace(/\/$/, '').toLowerCase()) return
-  return link.url.toLowerCase()
-}
+const address = (raw: unknown) => arcLivePull(raw, true)?.toLowerCase()
 
 function stats(raw: Dict) {
   const values = raw.diffStats ? dict(unwrap(raw.diffStats)) : raw
@@ -59,6 +53,13 @@ function checks(raw: unknown) {
   return { passed, failed, waiting: running + pending, failures }
 }
 
+function review(raw: unknown) {
+  const decision = tag(raw)
+  if (decision === 'approved' || decision === 'commented' || decision === 'changesRequested')
+    return decision
+  return
+}
+
 function card(item: Dict, key: string): Saved | undefined {
   const data = dict(unwrap(item.data))
   if (Object.keys(data).length !== 1) return
@@ -73,8 +74,12 @@ function card(item: Dict, key: string): Saved | undefined {
   const raw = dict(unwrap(value))
   const repo = dict(unwrap(raw.repo))
   const name = string(repo.owner) + '/' + string(repo.name)
-  const number = count(raw.number)
-  if (tag(repo.provider) !== 'github' || !validScope(name) || !number) return
+  // Arc 1.178.2 declares PullRequest.number as a String. Retain the
+  // integer form too, without coercing signs, decimals or padded IDs.
+  const id = raw.number
+  if (typeof id !== 'string' && !Number.isSafeInteger(id)) return
+  const number = String(id)
+  if (tag(repo.provider) !== 'github' || !validScope(name) || !/^[1-9]\d{0,9}$/.test(number)) return
   const link = parsePull('https://github.com/' + name + '/pull/' + number)
   if (!link || link.url.toLowerCase() !== key) return
   const user = unwrap(raw.author)
@@ -90,7 +95,11 @@ function card(item: Dict, key: string): Saved | undefined {
     (state !== 'open' && state !== 'closed' && state !== 'draft' && state !== 'merged')
   )
     return
-  const decision = tag(raw.reviewStatus)
+  const decision = review(raw.reviewStatus)
+  const mine = review(raw.myReviewStatus)
+  const stack = dict(unwrap(raw.stack))
+  const size = count(stack.size)
+  const position = count(stack.position)
   const changes = stats(raw),
     jobs = checks(raw.checks)
   return {
@@ -102,9 +111,15 @@ function card(item: Dict, key: string): Saved | undefined {
     draft: state === 'draft',
     review: raw.isAwaitingMyReview === true || raw.isReviewRequestedFromMe === true,
     mine: raw.createdByMe === true,
-    ...(decision === 'approved' || decision === 'commented' || decision === 'changesRequested'
-      ? { decision }
-      : {}),
+    ...(decision && { decision }),
+    ...(mine && { myDecision: mine }),
+    ...(raw.hasUnresolvedConversations === true && { unresolved: true as const }),
+    ...(raw.hasKnownStackMembership === true &&
+      size &&
+      size > 1 &&
+      size <= 10000 &&
+      position !== undefined &&
+      position <= size && { stackSize: size }),
     ...(raw.hasConflicts === true && { conflicts: true as const }),
     ...(changes && { stats: changes }),
     ...(jobs && { checks: jobs }),

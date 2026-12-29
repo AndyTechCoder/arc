@@ -406,13 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check presentation and extensions and uninterrupted translation
+      - name: Check optional extension grants and saved GitHub previews and playback speed
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
-          ARC_TEST_DOWNLOAD_MODEL: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionUpdate.spec.ts extensionPins.spec.ts presentation.spec.ts translation.spec.ts -g 'Update button asks|pending permission review|an extension launches by name|sharing an open local video|open audio stays|switching a call to a local|Translate Selection keeps|nearby articles' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionPermissions.spec.ts playerMenu.spec.ts arcSwitch.spec.ts -g 'returning optional|only supported and declared access|optional frame queries|extension options window can request access|managed grant follows|disabling a reader|optional access belongs|a Finder movie plays|saved GitHub cards|optional bookmarks and' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

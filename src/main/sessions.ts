@@ -1,4 +1,5 @@
 import { askApplication } from './browserQuestions'
+import { optionalPermissions } from './extensionPermissions'
 import { commandScopes } from './extensionScope'
 import { networkLanguages } from '../shared/webLanguages'
 import { browserAgent } from './browserInfo'
@@ -310,6 +311,7 @@ export async function extensions(
     )
     broadcast(ctx.shared, 'extensionsChanged', profileId)
   }
+  if (op === 'revokeOptional' && id) optionalPermissions(ses)?.revoke(id)
   if (op === 'grantNotifications' || op === 'revokeNotifications') {
     const controls = extensionNotifications(ses)
     if (!id || !controls) throw Error('Extension notifications are unavailable.')
@@ -491,6 +493,7 @@ export async function extensions(
       commandScopes(ses)?.forget(id)
       panelController(ses)?.forget(id)
       extensionNotifications(ses)?.forget(id)
+      optionalPermissions(ses)?.revoke(id)
       const limitedKey = 'extension-site-limits-' + profileId
       const limited = ctx.library.get<string[]>(limitedKey, [])
       if (wasInstalled && Array.isArray(limited) && limited.includes(id))
@@ -547,10 +550,15 @@ export async function extensions(
         const fontSettingCount = declaredFonts ? extensionFonts(ses)?.read(ext) : undefined
         const declaredRules = ext.permissions?.includes('contentSettings')
         const restrictions = declaredRules ? contentControls.get(ses)?.read(ext) : undefined
+        const optional = optionalPermissions(ses)
         const declaredReading = ext.permissions?.includes('readingList')
-        const readingGrant = declaredReading ? extensionReadingList(ses)?.read(ext) : undefined
+        const readingGrant = declaredReading
+          ? extensionReadingList(ses)?.read(ext)
+          : optional?.collection(ext, 'readingList', ext.disabled)
         const declaredBookmarks = ext.permissions?.includes('bookmarks')
-        const bookmarkGrant = declaredBookmarks ? extensionBookmarks(ses)?.read(ext) : undefined
+        const bookmarkGrant = declaredBookmarks
+          ? extensionBookmarks(ses)?.read(ext)
+          : optional?.collection(ext, 'bookmarks', ext.disabled)
         const historyAccess = ext.permissions?.includes('history')
           ? extensionHistory(ses)?.allowed(ext.id, ext.path)
           : undefined
@@ -574,10 +582,11 @@ export async function extensions(
           fontSettingCount,
           siteRulesAccess: declaredRules ? restrictions !== undefined : undefined,
           siteRuleCount: restrictions,
-          readingListAccess: declaredReading ? !!readingGrant : undefined,
-          readingListEdit: declaredReading ? !!readingGrant?.edit : undefined,
-          bookmarksAccess: declaredBookmarks ? !!bookmarkGrant : undefined,
-          bookmarksEdit: declaredBookmarks ? !!bookmarkGrant?.edit : undefined,
+          optionalPermissions: optional?.read(ext, ext.disabled),
+          readingListAccess: declaredReading || readingGrant ? !!readingGrant : undefined,
+          readingListEdit: declaredReading || readingGrant ? !!readingGrant?.edit : undefined,
+          bookmarksAccess: declaredBookmarks || bookmarkGrant ? !!bookmarkGrant : undefined,
+          bookmarksEdit: declaredBookmarks || bookmarkGrant ? !!bookmarkGrant?.edit : undefined,
           updates: unpacked ? undefined : updates.status(ext.id),
         }
       })

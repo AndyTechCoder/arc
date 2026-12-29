@@ -1,0 +1,227 @@
+import type { Extension, Session } from 'electron'
+import { uid } from '../shared/workspace'
+import { coversOrigin, declaredRights, optionalRights, permissionSet } from '../shared/extensionRights'
+import { askSheet, cancelSheet } from './sheets'
+import { extensionLabel } from './extensionAccess'
+import { whenExtensionLoads, whenExtensionUnloads } from './extensionEvents'
+import {
+  extensionCaller,
+  extensionFocused,
+  extensionHost,
+  handleBrowserRequest,
+  selectedExtensionProfile,
+} from './extensionHost'
+import { storeRootFor } from './extensionPaths'
+import type { LibraryDB } from './storage'
+import type { WindowContext } from './windows'
+
+type Identity = Pick<Extension, 'id' | 'version' | 'path'>
+type Collection = 'bookmarks' | 'readingList'
+type Grant = { version: string; path: string; permissions: string[]; edits?: Collection[] }
+type Controls = {
+  read(ext: Identity, disabled?: boolean): string[]
+  collection(ext: Identity, permission: Collection, disabled?: boolean): { edit: boolean } | undefined
+  edit(id: string, permission: Collection, allowed: boolean): void
+  revoke(id: string, permission?: Collection): void
+}
+const controls = new WeakMap<Session, Controls>()
+
+export function optionalPermissions(ses: Session) {
+  return controls.get(ses)
+}
+
+export function hasOptional(ses: Session, ext: Identity, permission: string) {
+  return controls.get(ses)?.read(ext).includes(permission) ?? false
+}
+
+export function bindExtensionPermissions(
+  ses: Session,
+  library: LibraryDB,
+  profile: string,
+  owner: () => WindowContext | undefined,
+  changed: () => void,
+) {
+  const router = extensionHost(ses)?.ctx?.router
+  if (!router || controls.has(ses)) return
+  const key = 'extension-optional-' + profile
+  const stored = library.get<Record<string, Grant>>(key, {})
+  const grants = new Map<string, Grant>()
+  const pending = new Map<string, () => void>()
+  function read({ id, path, version }: Identity, disabled = false) {
+    // Details can revoke the saved permission of a disabled package.
+    // Live calls only see the row verified on extension load.
+    const row = disabled ? stored[id] : grants.get(id)
+    return row && row.path === path && row.version === version && Array.isArray(row.permissions)
+      ? row.permissions
+      : []
+  }
+  function load(ext: Extension) {
+    const { id, path, version } = ext
+    grants.delete(id)
+    const row = stored[id]
+    if (!row) return
+    const allowed = optionalRights(ext.manifest)
+    if (
+      row.path === path &&
+      row.version === version &&
+      storeRootFor(ses, path) &&
+      Array.isArray(row.permissions) &&
+      row.permissions.every((p) => allowed.includes(p)) &&
+      (row.edits === undefined ||
+        (Array.isArray(row.edits) &&
+          row.edits.every(
+            (p) => (p === 'bookmarks' || p === 'readingList') && row.permissions.includes(p),
+          )))
+    )
+      grants.set(id, row)
+    else {
+      delete stored[id]
+      library.put(key, stored)
+    }
+  }
+  function publish(id: string, row: Grant) {
+    const { path, permissions } = row
+    // A developer can change an unpacked directory without changing its
+    // version. Only a managed installation may restore a previous choice.
+    if (storeRootFor(ses, path)) {
+      if (permissions.length) stored[id] = row
+      else delete stored[id]
+      library.put(key, stored)
+    }
+    if (permissions.length) grants.set(id, row)
+    else grants.delete(id)
+    changed()
+  }
+  // Approval lets a collection be read. An edit grant can only be made in
+  // Details and lives exactly as long as that particular read grant.
+  function collection(ext: Identity, permission: Collection, disabled = false) {
+    if (!read(ext, disabled).includes(permission)) return
+    const row = disabled ? stored[ext.id] : grants.get(ext.id)
+    return { edit: Array.isArray(row?.edits) && row.edits.includes(permission) }
+  }
+  function edit(id: string, permission: Collection, allowed: boolean) {
+    const ext = ses.extensions.getExtension(id)
+    const row = grants.get(id)
+    if (!ext || !row || !collection(ext, permission))
+      throw Error('Allow access to this collection first.')
+    const edits = new Set(row.edits)
+    if (allowed) edits.add(permission)
+    else edits.delete(permission)
+    publish(id, { ...row, edits: [...edits] })
+  }
+  function retaining(row: Grant, permissions: string[]) {
+    const edits = row.edits?.filter((p) => permissions.includes(p))
+    return { ...row, permissions, edits }
+  }
+  function save(ext: Extension, permissions: string[], added: boolean, delta: string[]) {
+    const { id, version, path } = ext
+    publish(id, retaining(grants.get(id) ?? { path, version, permissions: [] }, permissions))
+    router!.sendEvent(id, added ? 'permissions.onAdded' : 'permissions.onRemoved', {
+      permissions: delta,
+      origins: [],
+    })
+  }
+  function revoke(id: string, permission?: Collection) {
+    pending.get(id)?.()
+    const ext = ses.extensions.getExtension(id)
+    const row = grants.get(id) ?? stored[id]
+    if (!row) return
+    const delta = row.permissions.filter((p) => !permission || permission === p)
+    if (!delta.length) return
+    const keep = row.permissions.filter((p) => !delta.includes(p))
+    if (ext && read(ext).length) save(ext, keep, false, delta)
+    else {
+      // A disabled package has no live grant and must not be reactivated.
+      grants.delete(id)
+      if (keep.length) stored[id] = retaining(row, keep)
+      else delete stored[id]
+      library.put(key, stored)
+      changed()
+    }
+  }
+  controls.set(ses, { read, collection, edit, revoke })
+  whenExtensionLoads(ses, load)
+  whenExtensionUnloads(ses, ({ id }) => {
+    pending.get(id)?.()
+    grants.delete(id)
+  })
+  ses.extensions.getAllExtensions().forEach(load)
+
+  for (const action of ['getAll', 'contains', 'request', 'remove'] as const) {
+    handleBrowserRequest(ses, 'permissions.' + action, async (_original, event, input) => {
+      const caller = extensionCaller(event)
+      const id = caller.id
+      const current = () => {
+        const ext = ses.extensions.getExtension(id)
+        return ext && ext.path === caller.path && ext.version === caller.version ? ext : undefined
+      }
+      const ext = current()
+      if (!ext) throw Error('Extension is no longer available.')
+      const required = declaredRights(ext.manifest)
+      const optional = read(ext)
+      const permissions = [...required.permissions, ...optional]
+      if (action === 'getAll') return { permissions, origins: required.origins }
+      const query = permissionSet(input)
+      if (!query) return false
+      if (action === 'remove') {
+        if (query.origins.length || query.permissions.some((p) => required.permissions.includes(p)))
+          return false
+        if (query.permissions.length) pending.get(id)?.()
+        const delta = optional.filter((p) => query.permissions.includes(p))
+        if (delta.length) {
+          save(
+            ext,
+            optional.filter((p) => !delta.includes(p)),
+            false,
+            delta,
+          )
+        }
+        return true
+      }
+      if (!query.origins.every((host) => coversOrigin(required.origins, host))) return false
+      const delta = query.permissions.filter((p) => !permissions.includes(p))
+      if (!delta.length) return true
+      const supported = optionalRights(ext.manifest)
+      if (action === 'contains' || !delta.every((p) => supported.includes(p)) || pending.has(id))
+        return false
+      const ctx = owner()
+      if (!ctx || !selectedExtensionProfile(ctx, profile) || !extensionFocused(ctx, ses, id))
+        return false
+      const profileName = ctx.shared.data.profiles.find((p) => p.id === profile)?.name
+      if (!profileName) return false
+      const requestId = uid()
+      const dismiss = () => {
+        pending.delete(id)
+        cancelSheet(ctx, requestId)
+      }
+      pending.set(id, dismiss)
+      try {
+        if (!ctx.window.isFocused()) ctx.window.focus()
+        const result = await askSheet(ctx, {
+          id: requestId,
+          kind: 'extensionReview',
+          action: 'request',
+          extensionId: id,
+          version: ext.version,
+          profile: extensionLabel(profileName),
+          name: extensionLabel(ext.name) || id,
+          access: delta,
+          temporary: !storeRootFor(ses, ext.path),
+        })
+        if (
+          result !== 'accept' ||
+          pending.get(id) !== dismiss ||
+          !current() ||
+          !selectedExtensionProfile(ctx, profile) ||
+          !ctx.window.isFocused() ||
+          !ctx.shared.data.profiles.some((p) => p.id === profile && p.name === profileName)
+        )
+          return false
+        save(ext, [...optional, ...delta], true, delta)
+        return true
+      } finally {
+        if (pending.get(id) === dismiss) pending.delete(id)
+      }
+    })
+  }
+}

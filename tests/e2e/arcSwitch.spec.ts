@@ -3894,6 +3894,13 @@ test('saved GitHub cards are opt-in and hover shows only matching local checks w
   await expect(card).toContainText('2 failed')
   await expect(card.getByLabel(/Show comments/)).toHaveCount(0)
   await d.snap(info.outputPath('switch-saved-pull.png'))
+  await p.locator('.side-row.tab').filter({ hasText: 'My change' }).hover()
+  await expect(card).toContainText('#43')
+  await expect(card).toContainText('You commented')
+  await expect(card).toContainText('Unresolved conversations')
+  await expect(card).toContainText('stack of 4 pull requests')
+  await expect(card).not.toContainText('private-source-branch')
+  await d.snap(info.outputPath('switch-saved-stack.png'))
   expect(
     await d.app.evaluate(
       () => (globalThis as typeof globalThis & { liveRequests: string[] }).liveRequests,

@@ -53,7 +53,11 @@ const explanations = new Map([
   ['webNavigation', 'See the addresses of pages and embedded frames as you browse in this Profile'],
   ['webRequest', 'Observe network requests on sites the extension can access'],
 ])
-export function permissionLabel(permission: string) {
+export function permissionLabel(permission: string, optional = false) {
+  if (optional && permission === 'bookmarks')
+    return 'bookmarks · Read bookmark titles, addresses and folders in this Profile'
+  if (optional && permission === 'readingList')
+    return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
   const meaning = explanations.get(permission)
   return meaning ? permission + ' · ' + meaning : permission
 }
@@ -76,22 +80,4 @@ export function reviewAccess(permissions: readonly string[] = [], hosts: readonl
       if (length > 1024 * 1024 || access.size > 8192) return
     }
   return [...access]
-}
-
-// A runtime grant must be shown in full, including the final host. Do
-// not let a long list, a line break or bidirectional formatting hide it.
-export function permissionRequest(permissions: readonly string[] = [], origins: readonly string[] = []) {
-  if (!Array.isArray(permissions) || !Array.isArray(origins)) return
-  const lines: string[] = []
-  let length = 0
-  for (const list of [permissions, origins]) {
-    for (const item of list) {
-      if (!reviewable(item)) return
-      const line = list === permissions ? permissionLabel(item) : item
-      length += line.length + (lines.length ? 1 : 0)
-      if (length > 3500) return
-      lines.push(line)
-    }
-  }
-  return lines.join('\n')
 }

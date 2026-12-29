@@ -188,6 +188,19 @@ test('a final guest title arriving after shutdown cannot write through a closed 
   assert.doesNotThrow(() => db.visit('user', { ...item, title: 'Done' }, false))
 })
 
+test('deleting a Profile clears its optional extension choices independently', () => {
+  const db = new LibraryDB()
+  try {
+    const choice = { reader: { path: '/Example', version: '1', permissions: ['tabs'] } }
+    for (const id of ['one', 'two']) db.put('extension-optional-' + id, choice)
+    db.clearProfile('one')
+    assert.deepEqual(db.get('extension-optional-one', {}), {})
+    assert.deepEqual(db.get('extension-optional-two', {}), choice)
+  } finally {
+    db.close()
+  }
+})
+
 test('Little Arc keeps a Profile choice per host without its address and clears deleted Profiles', () => {
   const library = new LibraryDB()
   try {

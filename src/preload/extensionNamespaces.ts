@@ -9,6 +9,8 @@ function reserve() {
   const api = globalThis.chrome
   if (api?.runtime?.id !== url.hostname || !Object.isExtensible(api)) return
   const manifest = api.runtime.getManifest()
+  if (!api.webNavigation && manifest.optional_permissions?.includes('webNavigation'))
+    Object.assign(api, { webNavigation: {} })
   if (!api.tts && manifest.permissions?.includes('tts')) Object.assign(api, { tts: {} })
   if (!api.declarativeContent && manifest.permissions?.includes('declarativeContent'))
     Object.assign(api, { declarativeContent: {} })
@@ -23,10 +25,14 @@ function reserve() {
     Object.assign(api, { contentSettings: {} })
   if (
     !Reflect.has(api, 'readingList') &&
-    (manifest.permissions as readonly string[] | undefined)?.includes('readingList')
+    ((manifest.permissions as readonly string[] | undefined)?.includes('readingList') ||
+      (manifest.optional_permissions as readonly string[] | undefined)?.includes('readingList'))
   )
     Object.assign(api, { readingList: {} })
-  if (!api.bookmarks && manifest.permissions?.includes('bookmarks'))
+  if (
+    !api.bookmarks &&
+    (manifest.permissions?.includes('bookmarks') || manifest.optional_permissions?.includes('bookmarks'))
+  )
     Object.assign(api, { bookmarks: {} })
   if (!api.sessions && manifest.permissions?.includes('sessions')) Object.assign(api, { sessions: {} })
   if (!api.history && manifest.permissions?.includes('history')) Object.assign(api, { history: {} })

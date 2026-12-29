@@ -1,9 +1,5 @@
 import test from 'node:test'
-import {
-  permissionRequest,
-  reviewAccess,
-  permissionLabel,
-} from '../../src/shared/extensionCompatibility'
+import { reviewAccess, permissionLabel } from '../../src/shared/extensionCompatibility'
 import { disabledEntry, disabledListing } from '../../src/main/extensionListing'
 import assert from 'node:assert/strict'
 import { manifestAccess, additionalAccess, searchOverride } from '../../src/main/extensionAccess'
@@ -281,11 +277,6 @@ test('native extension capabilities have the same explanation when updating or a
   ]) {
     const text = permission + ' · ' + description
     assert.deepEqual(additionalAccess({}, { permissions: [permission] }), ['Permission · ' + text])
-    assert.equal(permissionRequest([permission], [site]), text + '\n' + site)
+    assert.equal(permissionLabel(permission), text)
   }
-  const hosts = Array.from({ length: 80 }, (_, i) => 'https://domain-' + i + '.example/*')
-  assert.equal(permissionRequest([], hosts), hosts.join('\n'))
-  assert.equal(permissionRequest(['power'], [...hosts, ...hosts]), undefined)
-  assert.equal(permissionRequest(['power'], [site + '\n' + another]), undefined)
-  assert.equal(permissionRequest(['power'], ['https://abc\u202e.example/*']), undefined)
 })

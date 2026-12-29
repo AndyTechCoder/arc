@@ -173,6 +173,7 @@ export function DialogSheet({
   const accept = () => onConfirm(skip.current?.checked === true)
   const reviewing = extension?.kind === 'extensionReview'
   const enabling = reviewing && extension.action === 'enable'
+  const explicit = enabling || (reviewing && extension.action === 'request')
   const cancel = () => {
     const el = ref.current
     if (!el || variant !== 'quit') return onCancel()
@@ -244,9 +245,8 @@ export function DialogSheet({
         } else if (e.key === 'Enter') {
           if (!e.repeat && e.target instanceof HTMLButtonElement) return
           e.preventDefault()
-          // Turning on an extension without Arc's previous restrictions
-          // needs explicit activation of the Turn On button.
-          if (!disabled && !e.repeat && !enabling) accept()
+          // New access for an existing extension requires choosing a button.
+          if (!disabled && !e.repeat && !explicit) accept()
         }
       }}
     >
@@ -291,24 +291,32 @@ export function DialogSheet({
           className="sheet-submit"
           disabled={disabled}
           onClick={accept}
-          aria-keyshortcuts={enabling ? undefined : 'Enter'}
+          aria-keyshortcuts={explicit ? undefined : 'Enter'}
         >
           {action}
-          {!enabling && <ReturnKey />}
+          {!explicit && <ReturnKey />}
         </button>
       </div>
     </dialog>
   )
 }
 
-function GrantList({ access, changes = false }: { access: string[]; changes?: boolean }) {
+function GrantList({
+  access,
+  changes = false,
+  optional = false,
+}: {
+  access: string[]
+  changes?: boolean
+  optional?: boolean
+}) {
   return access.length ? (
     <>
       <b>{changes ? 'New access requested by this update' : 'This extension requests access to'}</b>
       <ul>
         {access.map((item, i) => (
           <li key={i}>
-            <bdi>{permissionLabel(item)}</bdi>
+            <bdi>{permissionLabel(item, optional)}</bdi>
           </li>
         ))}
       </ul>
@@ -339,7 +347,7 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
       )}
       <section className="sheet-access" tabIndex={0} aria-label="Requested permissions">
         <div className="sheet-source">
-          Chrome Web Store ·{' '}
+          {review.temporary ? 'Unpacked extension' : 'Chrome Web Store'} ·{' '}
           {review.previousVersion && (
             <>
               <bdi>{review.previousVersion}</bdi> →{' '}
@@ -366,7 +374,22 @@ function ReviewDetails({ review }: { review: ExtensionReview }) {
           </div>
         )}
         {!!review.bindings?.length && <div>Saved Mac shortcuts · {review.bindings.join(', ')}</div>}
-        <GrantList access={review.access} changes={review.action === 'update'} />
+        {review.action === 'request' && (
+          <div>
+            {review.temporary
+              ? 'This unpacked extension loses access when it reloads or Arc quits.'
+              : 'You can remove this access in Manage Extensions.'}
+          </div>
+        )}
+        <GrantList
+          access={review.access}
+          changes={review.action === 'update'}
+          optional={review.action === 'request'}
+        />
+        {review.action === 'request' &&
+          review.access.some((s) => s === 'bookmarks' || s === 'readingList') && (
+            <div>Changes require separate approval in Manage Extensions.</div>
+          )}
       </section>
     </>
   )
@@ -529,10 +552,11 @@ export function BrowserSheet({ sheet }: { sheet: SheetRequest }) {
     )
   if (sheet.kind === 'extensionReview') {
     const enable = sheet.action === 'enable'
-    const changes = sheet.action === 'update'
+    const changes = sheet.action === 'update' || sheet.action === 'request'
     const lead = changes ? 'Allow additional access for “' : enable ? 'Turn on “' : 'Add the “'
     const end = changes ? '”?' : enable ? '” without Arc’s site limits?' : '” extension to Arc?'
     const label = {
+      request: 'Allow',
       update: 'Update Extension',
       enable: 'Turn On',
       keepOff: 'Add and Keep Off',

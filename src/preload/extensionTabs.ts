@@ -335,7 +335,11 @@ function install(api: {
         return invoke(api.windows.update(id, options), callback)
       },
     })
-  if (chrome.webNavigation && chrome.runtime.getManifest().permissions?.includes('webNavigation')) {
+  if (
+    chrome.webNavigation &&
+    (chrome.runtime.getManifest().permissions?.includes('webNavigation') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('webNavigation'))
+  ) {
     Object.assign(chrome.webNavigation, {
       getFrame(details: unknown, callback?: (result: unknown) => void) {
         return invoke(api.frame(details), callback)
@@ -461,7 +465,12 @@ function install(api: {
   const articles = Reflect.get(chrome, 'readingList')
   if (
     articles &&
-    (chrome.runtime.getManifest().permissions as readonly string[] | undefined)?.includes('readingList')
+    ((chrome.runtime.getManifest().permissions as readonly string[] | undefined)?.includes(
+      'readingList',
+    ) ||
+      (chrome.runtime.getManifest().optional_permissions as readonly string[] | undefined)?.includes(
+        'readingList',
+      ))
   ) {
     const list = api.readingList
     const edit = (change: typeof list.addEntry) => (entry: unknown, callback?: () => void) =>
@@ -476,7 +485,11 @@ function install(api: {
       onEntryRemoved: event(list.onEntryRemoved),
     })
   }
-  if (chrome.bookmarks && chrome.runtime.getManifest().permissions?.includes('bookmarks')) {
+  if (
+    chrome.bookmarks &&
+    (chrome.runtime.getManifest().permissions?.includes('bookmarks') ||
+      chrome.runtime.getManifest().optional_permissions?.includes('bookmarks'))
+  ) {
     const bookmark = api.bookmarks
     type Callback = (result: unknown) => void
     const edit =
