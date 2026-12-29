@@ -1,6 +1,6 @@
 import type { WindowState } from '../../shared/bridge'
 import type { Workspace, Mode, Page } from '../../shared/types'
-import { activePage, descendants, profileFor, spaceById, tabById } from '../../shared/workspace'
+import { descendants, pageInSpace, profileFor, spaceById, tabById } from '../../shared/workspace'
 import type { Item, Property } from './terms'
 
 // AppKit also orders hidden windows and panels. Omit gaps left by
@@ -104,7 +104,7 @@ export function catalog(
         for (const id of ids) {
           const row = tabById(data, id)
           if (!row) continue
-          const entry = tab(activePage(row), id, space, location, snapshot)
+          const entry = tab(pageInSpace(row, s, state), id, space, location, snapshot)
           if (s.id === active.id && selected === id) {
             window.fields.acTa = entry
             window.fields.pnam = entry.fields.pnam

@@ -82,6 +82,49 @@ test('scripts read the selected Space first, create, change, select and close us
   expect((await d.snapshot()).archive[0].tab.pages[0].url).toBe(d.url + 'elsewhere')
 })
 
+test('Apple Events read and select the local pane of a shared split Favorite in each Space', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const tiles = d.page.locator('.favorite.split .favorite-panes button')
+  await expect(tiles).toHaveCount(2)
+  const personal = spec('tAbB', 1, space('Personal'))
+  const work = spec('tAbB', 1, space('Work'))
+  await applicationAction(d, 'space:2')
+  await expect(d.page.locator('.space-name').first()).toHaveText('Work')
+  await tiles.first().click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => get(d, prop('URL ', tab))).toBe(d.url)
+  expect(await get(d, prop('URL ', personal))).toBe(d.url + 'next')
+  expect(await get(d, prop('pnam', personal))).toBe('Italian Gardens')
+  expect(await get(d, prop('URL ', work))).toBe(d.url)
+  const localTabs = async () =>
+    ((await get(d, prop('URL ', all))) as string[]).filter((url) => url.startsWith(d.url))
+  expect(await localTabs()).toEqual([d.url])
+  expect(await send(d, 'CrSelect', personal)).not.toHaveProperty('error')
+  await d.ready('Italian Gardens')
+  await expect.poll(localTabs).toEqual([d.url + 'next'])
+  expect(await get(d, prop('pnam', work))).toBe('Hotel de Russie')
+  expect(await send(d, 'CrSelect', work)).not.toHaveProperty('error')
+  await d.ready('Hotel de Russie')
+  expect(await get(d, prop('URL ', personal))).toBe(d.url + 'next')
+  await d.guest("document.querySelector('input').value = 'Keep Work'")
+  expect(
+    await send(d, 'coresetd', prop('URL ', personal), { data: d.url + 'elsewhere' }),
+  ).not.toHaveProperty('error')
+  await expect.poll(() => get(d, prop('URL ', personal))).toBe(d.url + 'elsewhere')
+  expect(await get(d, prop('URL ', work))).toBe(d.url)
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep Work')
+  expect(await send(d, 'CrSelect', personal)).not.toHaveProperty('error')
+  await d.ready('Around Rome')
+})
+
 const insertion = (kpos: string, kobj: Spec) => ({ $: 'insl', kpos, kobj })
 function make(d: Desktop, insh: Spec, suffix: string, location?: string) {
   return send(d, 'corecrel', null, {

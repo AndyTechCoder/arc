@@ -2,7 +2,7 @@ import { focusedHost } from '../desktopFrame'
 import { app } from 'electron'
 import { setTimeout as pause } from 'node:timers/promises'
 import { webURL } from '../../shared/urls'
-import { activePage, tabById } from '../../shared/workspace'
+import { pageInSpace, tabById } from '../../shared/workspace'
 import type { WindowOptions } from '../../shared/bridge'
 import { appKit } from '../appKit'
 import { liveDocuments } from '../guests'
@@ -204,7 +204,8 @@ async function run(open: Open, entry: Item, { type, property, value, placement }
     if (typeof value !== 'string' || value.length > 128 * 1024 || ctx.options.mode === 'little')
       return invalid()
     const tab = tabById(ctx.store.data, tabId)
-    const page = tab && activePage(tab)
+    const space = ctx.store.data.spaces.find((s) => s.id === spaceId)
+    const page = tab && space && pageInSpace(tab, space, ctx.state)
     const live = page && liveDocuments(ctx).get(page.id)
     if (
       !page ||

@@ -1,6 +1,6 @@
 import type { Events, ScriptAction } from '../../shared/bridge'
 import type { Position, Workspace } from '../../shared/types'
-import { activePage, listAt, locate, MAX_FAVORITES, tabById, tabsIn } from '../../shared/workspace'
+import { listAt, locate, MAX_FAVORITES, pageInSpace, tabById, tabsIn } from '../../shared/workspace'
 import { webURL } from '../../shared/urls'
 import { current, get, request } from '../store'
 import { closeTabs, focusSpace, focusTab, guestAction, moveTo, openURL, replacePage } from './navigation'
@@ -48,7 +48,7 @@ async function perform(action: ScriptAction) {
         ? s.little
         : undefined
       : tab && tabsIn(s.data, space).includes(tab.id)
-        ? activePage(tab)
+        ? pageInSpace(tab, space, s)
         : undefined
   if (!page) return
   switch (action.type) {

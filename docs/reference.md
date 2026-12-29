@@ -3449,3 +3449,9 @@ The same run included a separate test of [returning to a long page](https://gith
 [A search address edited with ⌘L](https://github.com/crabrowser/cra/issues/2927) prompted a comparison of visits and bookmarks. At 398 characters a matching visit appeared but a bookmark with the same prefix vanished. The [bookmark reader](../src/main/commandBookmarks.ts) now compares long address prefixes literally, with or without the scheme, up to the 32,768-character bookmark limit. Keyword and title searches keep their smaller bounds. No site is contacted to find a match.
 
 The [bookmark tests](../tests/unit/bookmarks.test.ts) cover punctuation, similar paths, different Profiles and a bookmark at the size limit. The [Command Bar test](../tests/e2e/commandEditing.spec.ts) edits the current address, checks the two suggestions, removes the scheme and opens the saved destination.
+
+### 0.72.0 · Split panes in the sidebar and Apple Events
+
+A window showing a shared split can have a different active pane from the window that currently owns the live pages. Moving focus to a pane without Developer Mode used to remove the outline from the other window too. [The window handoff test](../tests/e2e/handoff.spec.ts) switches back and forth while checking the active chip, its accessible name and its outline. [Split Favorites](../tests/e2e/favorites.spec.ts) expose the selected button in each Space through a relaunch.
+
+[Apple Events](../tests/e2e/appleEvents.spec.ts) use the window and Space of the requested tab. The same split Favorite can report a different page title and URL in Personal and Work. Selecting the Favorite follows that Space’s pane. Changing the Personal URL leaves a draft in Work intact. [Catalog tests](../tests/unit/scripting.test.ts) cover five window states including a stale reference to a different tab. The active-page and permission checks still apply to page scripts.

@@ -17,7 +17,7 @@ tell application "Arc Rebuilt"
 end tell
 ```
 
-The window lists tabs from the current Space first, then the other Spaces in sidebar order. Shared Favorites appear once. For a single Space, use `tabs of active space of front window`. A tab's `location` is `topApp`, `pinned` or `unpinned`. A split row represents its selected pane.
+The window lists tabs from the current Space first, then the other Spaces in sidebar order. Shared Favorites appear once. For a single Space, use `tabs of active space of front window`. A tab's `location` is `topApp`, `pinned` or `unpinned`. A split row represents its selected pane. If Personal and Work show different panes of the same split Favorite, asking for its URL by Space returns that Space’s choice. A reference through a window follows that window’s selection.
 
 ## Switch Spaces and open a page
 
