@@ -305,6 +305,21 @@ export function keyFor(id: string, custom: Record<string, string> = {}, mac = tr
   return shortcutIndex.get(id)?.key ?? ''
 }
 
+const keypad = new Map<string, string>([
+  ...Array.from('0123456789', (n) => ['Numpad' + n, n] as const),
+  ['NumpadAdd', '+'],
+  ['NumpadSubtract', '-'],
+  ['NumpadMultiply', '*'],
+  ['NumpadDivide', '/'],
+  ['NumpadDecimal', '.'],
+  ['NumpadEqual', '='],
+  ['NumpadEnter', 'Enter'],
+])
+export function keypadCode(key: string) {
+  if (key === ',') return 'NumpadDecimal'
+  for (const [code, glyph] of keypad) if (key === glyph) return code
+  return undefined
+}
 const symbols: Record<string, string> = {
   Mod: '⌘',
   Ctrl: '⌃',
@@ -343,7 +358,8 @@ export function shortcutParts(keys: string, mac: boolean) {
   const parts = keys.split('+')
   if (!mac && parts.includes('Ctrl') && parts.includes('Mod')) return []
   const key = parts.pop()!
-  return [...modifierParts(parts, mac), mac ? (symbols[key] ?? key) : key]
+  const label = keypad.has(key) ? 'Num ' + keypad.get(key) : mac ? (symbols[key] ?? key) : key
+  return [...modifierParts(parts, mac), label]
 }
 
 export function shortcutText(keys: string, mac: boolean) {
@@ -351,7 +367,10 @@ export function shortcutText(keys: string, mac: boolean) {
 }
 
 export function accelerator(key: string, mac: boolean) {
-  if (!key || (!mac && key.includes('Mod+') && key.includes('Ctrl+'))) return undefined
+  // Electron's Cocoa menu converts keypad keys to ordinary key equivalents
+  // without NSNumericPadKeyMask. Leave them to the window and page handlers.
+  if (!key || key.includes('Numpad') || (!mac && key.includes('Mod+') && key.includes('Ctrl+')))
+    return undefined
   return key.replace('Mod+', 'CommandOrControl+')
 }
 
@@ -386,17 +405,22 @@ export function modifiers(input: Pick<Stroke, 'control' | 'meta' | 'alt' | 'shif
   ].filter((v): v is string => !!v)
 }
 
-export function keyStroke(input: Stroke, mac: boolean) {
+export function keyStroke(input: Stroke, mac: boolean, custom?: 'record' | Record<string, string>) {
   const { key } = input
   const code = shortcutCode(input)
   if (['Control', 'Meta', 'Shift', 'Alt', 'AltGraph'].includes(key)) return ''
+  const held = modifiers(input, mac)
+  // Respect Num Lock. A keypad navigation event (End, Clear, etc.)
+  // still travels through the usual navigation path. Without an explicit
+  // binding, keep the same digit/Enter fallback as on the main keyboard.
+  if (custom && held.length && code.startsWith('Numpad') && keypadCode(key) === code) {
+    const value = [...held, code].join('+')
+    if (custom === 'record' || bindingFor(value, custom, mac)) return value
+  }
   const plain =
     punctuation[code] ??
     (/^(?:Key[A-Z]|Digit\d|Arrow\w+)$/.test(code) ? code.replace(/^(Key|Digit|Arrow)/, '') : key)
-  return [
-    ...modifiers(input, mac),
-    plain === ' ' ? 'Space' : plain.length === 1 ? plain.toUpperCase() : plain,
-  ]
+  return [...held, plain === ' ' ? 'Space' : plain.length === 1 ? plain.toUpperCase() : plain]
     .filter(Boolean)
     .join('+')
 }
@@ -517,12 +541,20 @@ export function matchingShortcut(
 }
 
 export function validShortcut(stroke: string) {
+  const keys = stroke.split('+')
+  const key = keys.pop()!
+  if (
+    new Set(keys).size !== keys.length ||
+    !keys.every((k) => ['Mod', 'Ctrl', 'Alt', 'Shift'].includes(k))
+  )
+    return false
   return (
     stroke === 'Shift+Escape' ||
-    /^(?:(?:Mod|Ctrl|Alt|Shift)\+)*(?:(?:F[1-9]|F1[0-9]|F2[0-4]))$/.test(stroke) ||
+    /^F(?:[1-9]|1\d|2[0-4])$/.test(key) ||
     (/^(Mod|Ctrl|Alt)\+/.test(stroke) &&
-      /^(?:[A-Z0-9]|[-=.,[\]\/;'\\\x60]|Space|Tab|Escape|Enter|Backspace|Up|Down|Left|Right|Delete|Home|End|PageDown|PageUp)$/.test(
-        stroke.split('+').at(-1)!,
-      ))
+      (keypad.has(key) ||
+        /^(?:[A-Z0-9]|[-=.,[\]\/;'\\\x60]|Space|Tab|Escape|Enter|Backspace|Up|Down|Left|Right|Delete|Home|End|PageDown|PageUp)$/.test(
+          key,
+        )))
   )
 }

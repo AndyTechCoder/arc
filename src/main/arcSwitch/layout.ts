@@ -10,6 +10,7 @@ import {
 } from '../../shared/arcFormat'
 import {
   shortcutIndex,
+  keypadCode,
   shortcutText,
   keyFor,
   validShortcut,
@@ -303,10 +304,16 @@ function stroke(row: Dict) {
   )
     return
   const fn = key.charCodeAt(0) - 0xf703
-  // Don't turn an unsupported letter, Fn shortcut or keypad-only
-  // shortcut into a different shortcut on the main keyboard.
-  if (!keys.has(key) && !(fn > 0 && fn <= 24) && (!/^[\x20-\x7e]$/.test(key) || mask & 0xa00000)) return
-  const symbol = keys.get(key) ?? (fn > 0 && fn <= 24 ? 'F' + fn : key.toUpperCase())
+  // Cocoa also marks arrows and navigation keys with Fn and/or
+  // NumericPad. Only consume those flags for known special characters.
+  let symbol: string | undefined
+  if (fn > 0 && fn <= 24) symbol = 'F' + fn
+  else if (key >= '\uf700' && keys.has(key)) symbol = keys.get(key)
+  else if (mask & 0x800000) return
+  else if (mask & 0x200000 || key === '\x03')
+    symbol = keypadCode(key === '\x03' || key === '\r' ? 'Enter' : key)
+  else if (/^[\x20-\x7e]$/.test(key) || keys.has(key)) symbol = keys.get(key) ?? key.toUpperCase()
+  if (!symbol) return
   const value = [
     mask & 0x100000 ? 'Mod' : '',
     mask & 0x40000 ? 'Ctrl' : '',

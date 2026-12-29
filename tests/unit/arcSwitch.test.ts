@@ -5214,6 +5214,35 @@ test('Switch previews unassignments before applying swaps and keeps active local
   assert.ok(bundle.report.skipped.some((s) => s.includes('global shortcut')))
   assert.deepEqual(hash(), before)
 })
+test('Switch keeps the numeric keypad distinct from ordinary shortcuts and ignores fn-only equivalents', () => {
+  const alt = (keyEquivalent: string, mask = 0x300000) => ({
+    shortcut: { keyEquivalent, deviceIndependentModifierFlags: { rawValue: mask } },
+    priority: 'overrideWebView',
+  })
+  const prefs = readShortcuts({
+    userOverrides: {
+      viewHistory: alt('5'),
+      toggleSidebar: alt('+'),
+      viewArchive: alt('\x03'),
+      item4: alt('\uf702', 0xb00000),
+      item5: alt('\uf703', 0x900000),
+      item6: alt(' ', 0x900000),
+      item7: alt('a', 0x900000),
+      item8: alt('+', 0x900000),
+      item9: alt('=', 0x100000),
+    },
+  })
+  assert.deepEqual(prefs.shortcuts, {
+    history: 'Mod+Numpad5',
+    sidebar: 'Mod+NumpadAdd',
+    archive: 'Mod+NumpadEnter',
+    'index:4': 'Mod+Left',
+    'index:5': 'Mod+Right',
+    'index:9': 'Mod+=',
+  })
+  assert.equal(prefs.skipped, 3)
+})
+
 test('Switch rejects ambiguous shortcut aliases and unsupported flags without activating fallback keys', () => {
   const alt = (keyEquivalent: string, mask = 0x180000) => ({
     shortcut: { keyEquivalent, deviceIndependentModifierFlags: { rawValue: mask } },
@@ -5225,7 +5254,7 @@ test('Switch rejects ambiguous shortcut aliases and unsupported flags without ac
       showSidebar: alt('s'),
       viewDownloads: alt('f', 0x180003),
       viewArchive: alt('ı'),
-      viewHistory: alt('5', 0x300000),
+      viewHistory: alt('z', 0x300000),
       space4: { ...alt('t'), state: { conflict: {} } },
       space5: { ...alt('t'), state: null },
       item6: { state: { unset: {} }, source: 'default' },

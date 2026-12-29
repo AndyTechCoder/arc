@@ -235,7 +235,7 @@ function bindInput(ctx: WindowContext, guest: WebContents) {
     }
     if (['Meta', 'Control', 'Alt', 'Shift'].includes(input.key) && !input.isAutoRepeat)
       send(ctx, 'shortcutPress', input.key)
-    const key = keyStroke(input, mac)
+    const key = keyStroke(input, mac, ctx.store.data.settings.shortcuts)
     guest.setIgnoreMenuShortcuts(false)
     const cmd = key === 'Escape' ? 'escape' : bindingFor(key, ctx.store.data.settings.shortcuts, mac)
     if (cmd === 'findReplace') return
@@ -590,7 +590,7 @@ export function allowGuests(ctx: WindowContext) {
   shell.on('before-input-event', (event, input) => {
     dismissExtensionPopup(ctx.window, event, input)
     if (input.type === 'keyDown' && (input.meta || input.control || input.alt) && !sheetActive(ctx))
-      handleExtensionKey(ctx, event, input, keyStroke(input, mac))
+      handleExtensionKey(ctx, event, input, keyStroke(input, mac, ctx.store.data.settings.shortcuts))
   })
   // Cocoa sends some key equivalents to the outer RenderWidget even
   // while a guest owns the first responder. Keep them on the same

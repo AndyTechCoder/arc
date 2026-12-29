@@ -218,7 +218,7 @@ export function Shortcuts() {
       event.preventDefault()
       if (event.isComposing || event.repeat) return
       const input = strokeInput(event)
-      const stroke = keyStroke(input, isMac())
+      const stroke = keyStroke(input, isMac(), 'record')
       if (!stroke || event.type === 'keyup') {
         setHeld(modifiers(input, isMac()))
         return

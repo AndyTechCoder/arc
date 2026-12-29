@@ -1142,6 +1142,7 @@ export function handleKey(event: KeyboardEvent) {
       alt: event.altKey,
     },
     isMac(),
+    get().data.settings.shortcuts,
   )
   const cmd = actionFor(stroke, get().data.settings.shortcuts, isMac())
   if (editor && (/^(Mod\+(?:Shift\+)?(Z|Left|Right|Up|Down|Backspace))$/.test(stroke) || !cmd)) return

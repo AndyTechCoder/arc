@@ -244,6 +244,7 @@ export function Tooltips() {
           shift: e.shiftKey,
         },
         mac,
+        get().data.settings.shortcuts,
       )
       if (shortcut && normalizeStroke(shortcut, mac) === normalizeStroke(stroke, mac)) finish()
       else hide()

@@ -3465,3 +3465,9 @@ A window showing a shared split can have a different active pane from the window
 [The provider test](../tests/e2e/searchProvider.spec.ts) uses a local HTTPS handler with suggestions enabled. Previously it received both とうきょう and 東京 while the input method was still open. The Command Bar continues showing local matches while composing and now waits to send the final text, even when it looks the same as the last candidate. Cancelling a candidate can restore the previous response without a second request.
 
 [The extension test](../tests/e2e/extensionOmnibox.spec.ts) follows one shortcut from its initial empty query to a committed edit. Clicking the preview during a later composition leaves the field open. Cancelling the edit restores the earlier suggestions and Return submits the same text the worker received.
+
+### 0.72.0 · Numeric keypad shortcuts
+
+Arc stores a shortcut as a key equivalent and modifier flags. In the [Switch test](../tests/unit/arcSwitch.test.ts), Command and keypad plus used to claim Command–equals and Fn–Command–Space lost Fn. Switch now distinguishes digits, arithmetic keys, decimal, equals and keypad Enter. Arrows retain their ordinary meaning with AppKit’s NumericPad and Function flags. Other unsupported combinations are skipped.
+
+Electron [sets the Cocoa menu modifier mask](https://github.com/electron/electron/blob/v45.8.2/shell/browser/ui/cocoa/electron_menu_controller.mm) from Command, Control, Option and Shift. Keypad bindings therefore stay in the browser’s shortcut handlers. [The keyboard test](../tests/e2e/keyboardLayout.spec.ts) records keypad 5, invokes it over a page, then uses the number row to open the Command Bar. AppKit events on Mac and X11 events on an isolated Linux display carry the same character with different key codes.
