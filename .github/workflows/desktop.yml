@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Compare fitted Easel text at two widths and check history permissions and download review on Mac
+      - name: Check extended color rendering in card previews and windows at two widths on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test easelArchive.spec.ts easel.spec.ts insecureDownloads.spec.ts extensionPermissions.spec.ts -g 'fits fixed frames|short imported text|Easel text reflows|standalone Easel web pages|no Spaces stays|a single exported HTML|optional history|managed grant follows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test themeTexture.spec.ts themePanel.spec.ts -g 'a three-color Space|a light Arc gradient|a dark Space on a light|the theme pad uses|the intensity wave|a dark swatch uses|the Library brush' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

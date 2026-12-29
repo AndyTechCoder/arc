@@ -1,3 +1,6 @@
+import { createRequire } from 'node:module'
+import { threeColorGradient } from '../../src/shared/themeGradient'
+import type { RGB } from '../../src/shared/types'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { arrange, paints, displayP3, toastColors, primaryPalette } from '../../src/shared/colors'
@@ -61,6 +64,56 @@ test('solid and gradient materials fit measured Arc foreground and inactive patc
   check(materialColor('#666789', solidAlpha(0.8), dark, 0), [79, 78, 100])
   check(materialColor('#666789', solidAlpha(0.8), dark, 255), [112, 112, 134])
 })
+// Read the actual embedded pixels, checking the PNG with an independent decoder.
+function readRamp(css: string) {
+  const match = /xlink:href="data:image\/png;base64,([^"]+)"/.exec(decodeURIComponent(css))
+  assert.ok(match)
+  const { PNG } = createRequire(import.meta.url)('pngjs')
+  const { width, height, data }: { width: number; height: number; data: Buffer } = PNG.sync.read(
+    Buffer.from(match[1], 'base64'),
+  )
+  const pixel = (x: number, y: number) => {
+    const start = 4 * (Math.round((height - 1) * y) * width + Math.round((width - 1) * x))
+    assert.equal(data[start + 3], 255)
+    return Array.from(data.subarray(start, start + 3))
+  }
+  return pixel
+}
+
+test('the third dot mixes after the Oklab diagonal, including extended channels and reversed axes', () => {
+  const rgb: RGB[] = [
+    [1, 0, 0],
+    [0, 0, 1],
+    [0, 1, 0],
+  ]
+  const paint = (angle: number) => readRamp(threeColorGradient(rgb, angle, 1, 0))
+  const forward = paint(135)
+  assert.deepEqual(forward(0, 0), [255, 0, 0])
+  assert.deepEqual(forward(0.38, 0), [140, 83, 162])
+  assert.deepEqual(forward(0.76, 0), [0, 0, 255])
+  assert.deepEqual(forward(1, 0), forward(0.76, 0))
+  assert.deepEqual(forward(1, 1), [0, 231, 124])
+  assert.deepEqual(forward(0, 1), [124, 231, 0])
+  assert.deepEqual(paint(315)(0.62, 0), forward(0.38, 0))
+  assert.deepEqual(paint(90)(0.76, 1), forward(1, 1))
+  assert.deepEqual(paint(0)(0.5, 0), forward(1, 0))
+  assert.deepEqual(paint(180)(0.5, 1), forward(1, 1))
+  const wide = readRamp(
+    threeColorGradient(
+      [
+        [1, 0, 0],
+        [-0.16, 0, 1.08],
+        [0, 1.08, 0],
+      ],
+      135,
+      0.63,
+      0.29,
+    ),
+  )
+  assert.deepEqual(wide(1, 1), [65, 231, 158])
+  assert.deepEqual(wide(1, 0), [48, 74, 247])
+})
+
 test('page two brand pairs retain their extended RGB rounding and overlay', () => {
   assert.deepEqual(
     paints[1].map((color) => arrange(color, 3)[1]),
@@ -71,11 +124,11 @@ test('page two brand pairs retain their extended RGB rounding and overlay', () =
   assert.equal(picked.lightInk, false)
   for (const layer of ['--gradient', '--floating-gradient', '--window-fill'] as const) {
     const image = decodeURIComponent(picked.style[layer])
-    assert.match(image, /x2="calc\(38vw \+ 38vh\)" y2="calc\(38vw \+ 38vh\)"/)
-    assert.match(image, /color-mix\(in oklab/)
-    assert.match(image, /x1="0" x2="0" y1="0" y2="1"/)
-    assert.match(image, /color-interpolation-filters="linearRGB"/)
-    assert.match(image, /stop-opacity="\.8"/)
+    assert.match(image, /width="calc\(101vw \+ 101vh\)"/)
+    assert.match(image, /matrix\(1 0 -1 1 0 0\)/)
+    const at = readRamp(picked.style[layer])
+    assert.notDeepEqual(at(0, 0), at(1, 0))
+    assert.notDeepEqual(at(1, 0), at(1, 1))
   }
   assert.ok(picked.style['--window-opacity'] < 1)
   assert.equal(themeValues(theme, true, { focused: false }).style['--window-opacity'], 1)
@@ -94,15 +147,16 @@ test('Space materials share the three dots but keep their own opacity, direction
   const live = styles['--window-fill']
   assert.notEqual(fill, live)
   assert.notEqual(styles['--floating-gradient'], fill)
-  assert.match(
-    decodeURIComponent(fill),
-    /x1="100%" y1="100%" x2="calc\(62vw - 38vh\)" y2="calc\(-38vw \+ 62vh\)"/,
-  )
-  const tint = (image: string) => Number(/slope="([^"]+)"/.exec(decodeURIComponent(image))![1])
-  assert.equal(tint(fill), solidAlpha(1))
-  assert.ok(Math.abs(tint(live) * styles['--window-opacity'] - solidAlpha(1)) < 1e-8)
+  // Along the reversed diagonal the upper left is pure cyan before
+  // applying the neutral material. The green-red gap gives its strength.
+  const tint = (image: string) => {
+    const [red, green] = readRamp(image)(0, 0)
+    return (green - red) / 255
+  }
+  assert.ok(Math.abs(tint(fill) - solidAlpha(1)) <= 1 / 255)
+  assert.ok(Math.abs(tint(live) * styles['--window-opacity'] - solidAlpha(1)) <= 1 / 255)
   const lighter = { ...theme, intensity: 0.1 }
-  assert.equal(tint(themeValues(lighter, true).style['--gradient']), solidAlpha(0.1))
+  assert.ok(Math.abs(tint(themeValues(lighter, true).style['--gradient']) - solidAlpha(0.1)) <= 1 / 255)
   assert.equal(themeValues(theme, true).style['--gradient'], fill)
   assert.match(themeValues(THEMES.Lilac, true).style['--gradient'], /^linear-gradient\(150deg/)
   assert.match(
