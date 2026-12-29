@@ -9,7 +9,7 @@ import { uid } from '../shared/workspace'
 import { changeTabWindow, createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
 import { splitForNewTab, type TabCreate } from './extensionSplits'
 import { bindTabMethods } from './extensionTabMethods'
-import { bindWindowQueries, callingWindow, markPopup } from './extensionWindowQueries'
+import { bindWindowQueries, callingTab, callingWindow, markPopup } from './extensionWindowQueries'
 import { bindWindowState } from './extensionWindowState'
 import { windowEdit } from './extensionWindowFrame'
 import { tabZoom } from './extensionZoom'
@@ -18,7 +18,7 @@ import {
   extensionHost,
   extensionCaller,
   handleBrowserRequest,
-  addExtensionMethod,
+  addExtensionRequest,
   selectedExtensionProfile,
 } from './extensionHost'
 import { restoreFrame, type Reopening } from './windowSession'
@@ -173,6 +173,27 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         : candidates().find((c) => c.window.id === windowId)
     if (!target) throw Error('Window is no longer available.')
     return [await openTab(target, ses, profileId, request), target.window]
+  }
+
+  async function replaceExtension(tab: WebContents, url: string) {
+    const target = fromGuest(tab)
+    if (!target || target.shared !== ctx.shared || tab.session !== ses || !webURL(url))
+      throw Error('This address cannot be opened.')
+    const oldId = tab.id
+    const next = await requestTab(target, ses, (key) =>
+      send(target, 'extensionTab', {
+        replaceExtension: oldId,
+        profileId,
+        key,
+        url,
+        pinned: false,
+        active: false,
+      }),
+    )
+    // The new web view starts without any of the extension document's
+    // privileges. An extension holding the old tab ID can follow the swap.
+    extensionHost(ses)?.ctx?.router.broadcastEvent('tabs.onReplaced', next.id, oldId)
+    return next
   }
 
   async function createWindow(details: chrome.windows.CreateData = {}) {
@@ -338,7 +359,8 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         }
       })
     }
-    addExtensionMethod(ses, 'search.query', async (extension, raw) => {
+    addExtensionRequest(ses, 'search.query', async (event, raw) => {
+      const { extension } = event
       if (
         !Array.isArray(extension.manifest.permissions) ||
         !extension.manifest.permissions.includes('search')
@@ -361,14 +383,18 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         return
       }
       if (disposition === 'NEW_TAB') {
-        await createTab({ url, active: true })
+        await createTab({ url, active: true, windowId: callingWindow(ses, event)?.id })
         return
       }
-      const target = owner()
+      // A packaged extension page can issue a query while another tab
+      // or window is in front. Only detached pages and workers fall back
+      // to the active tab of the last focused browser.
+      const sender = callingTab(ses, event)
+      const target = sender ? undefined : owner()
       const current = target && selectedExtensionProfile(target, profileId)
       const tab =
         tabId === undefined
-          ? current && store.getActiveTabFromWindow(target.window)
+          ? (sender ?? (current && store.getActiveTabFromWindow(target.window)))
           : Number.isSafeInteger(tabId) && store.getTabById(tabId)
       if (!tab && tabId === undefined && current) {
         await createTab({ url, windowId: target.window.id, active: true })
@@ -382,7 +408,8 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         fromGuest(tab)?.shared !== ctx.shared
       )
         throw Error(tabId === undefined ? 'No active browser.' : 'No such tab in this Profile.')
-      await tab.loadURL(url)
+      if (currentExtensionDocument(tab)) await replaceExtension(tab, url)
+      else await tab.loadURL(url)
     })
     store.on('window-added', (win) => {
       const id = win.id
@@ -442,6 +469,10 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       }
       // The page applies the effective sound policy, including blocked
       // sites. Never override that decision with a direct unmute.
+      if (url && webURL(url) && currentExtensionDocument(tab)) {
+        const next = await replaceExtension(tab, url)
+        return original(event, next.id, { active: props?.active === true })
+      }
       return original(event, tab.id, { url, active: props?.active === true })
     })
     handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {

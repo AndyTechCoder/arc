@@ -1515,3 +1515,100 @@ test('package document requests reject another extension, browser addresses and 
   expect((await d.snapshot()).spaces[0].today).toEqual(existing)
   await d.ready('Hotel de Russie')
 })
+
+function watchReplacements(options: Awaited<ReturnType<typeof notebook>>) {
+  return options.evaluateHandle(() => {
+    const ids: number[][] = []
+    chrome.tabs.onReplaced.addListener((added, removed) => ids.push([added, removed]))
+    return ids
+  })
+}
+
+async function backgroundSearch(d: Desktop) {
+  const { options } = await gardenSearch(d)
+  const sender = await options.evaluate(() => chrome.tabs.create({ url: 'start.html', active: true }))
+  await d.ready('Notebook welcome')
+  const opening = d.app.waitForEvent('window')
+  const other = await options.evaluate((url) => chrome.windows.create({ url }), d.url + 'next')
+  const front = await opening
+  await focusNativeWindow(d, front)
+  await expect.poll(() => d.guest('chrome.windows.getLastFocused().then(w=>w.id)')).toBe(other.id)
+  return { options, sender, other, front }
+}
+
+test('an extension tab searches in its own window while another window is in front', async ({
+  desktop: d,
+}) => {
+  const { options, sender, other, front } = await backgroundSearch(d)
+  const results = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map(({ id, windowId, url }) => ({ id, windowId, url })),
+    )
+  const changes = await watchReplacements(options)
+  const before = (await d.snapshot()).spaces[0].today
+  // Replace only the issuing tab. Its document vanishes on navigation.
+  await d.guest('chrome.search.query({text:"lilies"});true')
+  await expect
+    .poll(results)
+    .toContainEqual({ id: expect.any(Number), windowId: sender.windowId, url: d.url + '?plants=lilies' })
+  const result = (await results()).find((t) => t.url === d.url + '?plants=lilies')!
+  await expect.poll(() => changes.jsonValue()).toEqual([[result.id, sender.id]])
+  expect((await d.snapshot()).spaces[0].today).toEqual(before)
+  expect((await results()).filter((t) => t.windowId === other.id).map((t) => t.url)).toEqual([
+    d.url + 'next',
+  ])
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + '?plants=lilies')
+  await options.evaluate((id) => chrome.windows.remove(id!), other.id)
+  await expect.poll(() => front.isClosed()).toBe(true)
+})
+
+test('new search results from a background extension window open beside the sender', async ({
+  desktop: d,
+}) => {
+  const { options, sender, other, front } = await backgroundSearch(d)
+  await d.guest('chrome.search.query({text:"bulbs",disposition:"NEW_TAB"})')
+  const result = () =>
+    options.evaluate(
+      async (url) => (await chrome.tabs.query({})).find((t) => t.url === url),
+      d.url + '?plants=bulbs',
+    )
+  await expect.poll(result).toMatchObject({ windowId: sender.windowId, active: true })
+  expect((await result())?.id).not.toBe(sender.id)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest('location.href')).toBe(d.url + '?plants=bulbs')
+  await options.evaluate((id) => chrome.windows.remove(id!), other.id)
+  await expect.poll(() => front.isClosed()).toBe(true)
+})
+
+test('updating a background extension tab to a website preserves its pin and replaces the isolated view', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const first = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
+  const tab = await options.evaluate(() =>
+    chrome.tabs.create({ url: 'start.html', active: false, pinned: true }),
+  )
+  const inspect = (id: number) => options.evaluate((id) => chrome.tabs.get(id), id)
+  await expect
+    .poll(() => inspect(tab.id!))
+    .toMatchObject({ title: 'Notebook welcome', pinned: true, active: false })
+  const space = (await d.snapshot()).spaces[0]
+  const changes = await watchReplacements(options)
+  const updated = await options.evaluate(({ id, url }) => chrome.tabs.update(id!, { url }), {
+    id: tab.id,
+    url: d.url + 'next',
+  })
+  expect(updated).toMatchObject({ windowId: tab.windowId, active: false, pinned: true })
+  expect(updated!.id).not.toBe(tab.id)
+  await expect
+    .poll(() => inspect(updated!.id!))
+    .toMatchObject({ url: d.url + 'next', title: 'Italian Gardens', active: false, pinned: true })
+  await expect.poll(() => changes.jsonValue()).toEqual([[updated!.id, tab.id]])
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(space.pinned)
+  expect((await inspect(first.id!)).active).toBe(true)
+  await d.ready('Hotel de Russie')
+  await options.evaluate((id) => chrome.tabs.update(id!, { active: true }), updated!.id)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('typeof window.chrome?.tabs')).toBe('undefined')
+})

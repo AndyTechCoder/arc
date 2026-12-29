@@ -3858,3 +3858,11 @@ The deletion check reproduced an 8 KiB file surviving a site data reset. `clearS
 ### 0.80.0 · IPv6 in the Command Bar
 
 The [reported loopback address](https://github.com/crabrowser/cra/issues/3086) already opened as HTTP. A valid [mixed IPv6 and IPv4 literal](https://www.rfc-editor.org/rfc/rfc4291#section-2.2) with the same destination selected Search instead. The Command Bar leaves validation and normalization to the URL parser. [Tests](../tests/unit/typedLinks.test.ts) cover both fields, each partial address during typing, invalid pieces and an out-of-range port. The [browser check](../tests/e2e/secureConnections.spec.ts) visits a real loopback server and compares the case-sensitive path, query and fragment.
+
+### 0.80.0 · Searches from extension tabs
+
+[Chromium’s search handler](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/search/search_api.cc#L110-L135) uses the requesting document when that document belongs to a tab. In a separate Chrome for Testing 159 session with a loopback proxy, both a current-tab and a new-tab request used the issuing window even when a different window had focus.
+
+The [two-window tests](../tests/e2e/extensionTabs.spec.ts) previously put both results in the front window. The issuing page now keeps each search in its own window. A service worker or standalone options page continues to use the active tab in the selected Profile.
+
+Opening an ordinary website in the same pane as a bundled extension page replaces the underlying Chromium view. Arc Rebuilt keeps the sidebar and pin identities. Where the Chrome sample kept its tab ID, Rebuilt issues a new Chromium ID and reports both IDs through [tabs.onReplaced](https://developer.chrome.com/docs/extensions/reference/api/tabs#event-onReplaced). The background pin test checks that the original page stays active and the website has no extension tabs API.

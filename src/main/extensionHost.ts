@@ -211,10 +211,21 @@ export function addExtensionMethod(
   name: string,
   run: (extension: Electron.Extension, ...args: unknown[]) => unknown,
 ) {
+  addExtensionRequest(ses, name, (event, ...args) => run(event.extension, ...args))
+}
+
+export function addExtensionRequest(ses: Session, name: string, run: Handler) {
   const router = extensionHost(ses)?.ctx?.router
   if (!router || router.handlers.has(name)) return
-  router.handle(name, (event, ...args) => run(extensionCaller(event), ...args), {
-    extensionContext: true,
-    allowRemote: false,
-  })
+  router.handle(
+    name,
+    (event, ...args) => {
+      extensionCaller(event)
+      return run(event, ...args)
+    },
+    {
+      extensionContext: true,
+      allowRemote: false,
+    },
+  )
 }

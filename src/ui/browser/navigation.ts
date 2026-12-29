@@ -406,6 +406,46 @@ function loadInGuest(id: ID, url: string) {
   })
 }
 
+// Switching away from a packaged extension requires a fresh web guest.
+// Keep the original Arc pane, selection and pin, even in a hidden Space.
+export async function replaceExtensionPage(
+  id: ID,
+  guestId: number,
+  profileId: ID,
+  url: string,
+  key: string,
+) {
+  const valid = () => {
+    const s = get()
+    const live = s.awake[id]
+    const page = pageById(s, id)
+    return (
+      page &&
+      extensionDocumentKey(page.url) &&
+      live?.guestId === guestId &&
+      live.profileId === profileId &&
+      !live.elsewhere
+    )
+  }
+  if (!webURL(url) || !valid() || !(await canLeave([id])) || !valid()) return false
+  update((s) => {
+    const page = pageById(s, id)!
+    setDestination(s, page, url)
+    wake(s, page, profileId)
+    s.awake[id].ticket = key
+  })
+  return get().awake[id]?.ticket === key
+}
+
+function setDestination(s: BrowserState, page: Page, url: string, title?: string) {
+  if (s.find?.pageId === page.id) s.find = undefined
+  page.url = url
+  page.title = title || displayURL(url)
+  page.favicon = undefined
+  delete page.developer
+  delete page.zoom
+}
+
 export async function replacePage(id: ID, url: string, title = '', transition?: VisitKind) {
   if (!documentURL(url) && !internalURL(url)) return
   const previous = pageById(get(), id)
@@ -432,15 +472,10 @@ export async function replacePage(id: ID, url: string, title = '', transition?: 
     // The current document can veto the new location. Let did-navigate
     // commit a live web destination and its per-host preferences together.
     if (!reload && (!live || !(webURL(url) || sourceURL(url)) || changeSession)) {
-      if (s.find?.pageId === id) s.find = undefined
       if (changeSession) delete s.awake[id]
-      page.url = url
+      setDestination(s, page, url, title)
       if (entry && entry.url !== url)
         s.webUIHistory[id] = { ...visitWebUI(undefined, entry, entry), profileId: current(s).profile.id }
-      page.title = title || displayURL(url)
-      page.favicon = undefined
-      delete page.developer
-      delete page.zoom
     }
     const runtime = s.awake[id]
     if (runtime) {
