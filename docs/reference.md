@@ -3790,3 +3790,9 @@ Chrome documents the [content settings API](https://developer.chrome.com/docs/ex
 A page or worker can request [contextMenus](https://developer.chrome.com/docs/extensions/reference/api/contextMenus) if the publisher listed it as optional. Returning that permission retires open menu items, removes saved definitions and clears local callbacks. The next grant starts empty.
 
 [The menu test](../tests/e2e/extensionMenus.spec.ts) holds a native command across removal and approval, then registers the same ID from another extension context. Only the new command delivers a link. [The restart test](../tests/e2e/extensionPermissions.spec.ts) restores a managed worker’s command after relaunch and removes it when the user withdraws the saved grant while the extension is disabled.
+
+### 0.78.0 · Interrupted password and address imports
+
+The protected window locks on focus loss, sleep and screen lock. An interruption between selecting the file and confirming an import now returns to the file choice for the same Profile. The window drops the file selection, typed passphrase and pending entries. A new review requires a fresh selection and unlock.
+
+[The password test](../tests/e2e/savedData.spec.ts) changes focus during passphrase setup, locks a one-login preview, replaces the synthetic export and verifies that the new preview counts both logins. [The Switch test](../tests/e2e/arcSwitch.spec.ts) sends both a screen lock and a sleep event before selecting the matching Profile’s address file again.

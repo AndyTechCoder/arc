@@ -1,5 +1,5 @@
 import { shortcutCode } from '../../shared/shortcutCode'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowLeft,
@@ -77,21 +77,28 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
     find(false)
     announce('')
   }
-  useEffect(
-    () =>
-      manager.onLock(() => {
-        epoch.current++
-        select(false)
-        show(undefined)
-        setEntry(undefined)
-        type('')
-        find(false)
-        setBusy(false)
-        setView((previous) => (previous.status === 'empty' ? { status: 'empty', items: [] } : locked))
-        announce('')
-      }),
-    [],
-  )
+  const onLock = useEffectEvent(() => {
+    epoch.current++
+    // A native picker can take focus before a file is chosen. Only offer
+    // a fresh selection if one was already made and no import is committing.
+    const reselect = picked || (panel === 'review' && !busy)
+    const prompt = panel === 'csv' && !busy
+    const reset: ManagerView = { status: empty ? 'empty' : 'locked', items: [] }
+    if (reselect) {
+      reset.error = addresses
+        ? 'This window locked. Choose Web Data again to continue.'
+        : 'This window locked. Choose the CSV again to continue.'
+    } else if (prompt) reset.error = view.error
+    select(false)
+    show(reselect || prompt ? 'csv' : undefined)
+    setEntry(undefined)
+    type('')
+    find(false)
+    setBusy(false)
+    setView(reset)
+    announce('')
+  })
+  useEffect(() => manager.onLock(onLock), [])
   useEffect(() => {
     document.title =
       (addresses ? 'Addresses' : passwords ? 'Password Manager' : 'Payment methods') +
