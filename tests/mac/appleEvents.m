@@ -615,10 +615,11 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
         win.frame.size.width < 50 || win.frame.size.height < 25) continue;
     [result addObject:@{@"kind": NSStringFromClass(win.class), @"level": @(win.level),
         @"occluded": @((BOOL)!(win.occlusionState & NSWindowOcclusionStateVisible)),
-        @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)), @"active": @(NSApp.isActive),
+        @"visible": @(win.isVisible), @"hosted": @(hostsControls(win)),
         @"key": @(win.isKeyWindow), @"main": @(win.isMainWindow),
-        @"current": @(NSRunningApplication.currentApplication.isActive),
-        @"ours": @([NSWorkspace.sharedWorkspace.frontmostApplication isEqual:NSRunningApplication.currentApplication]),
+        // NSApp.isActive includes a nonactivating panel while it owns
+        // keyboard input. Check which process is actually in front.
+        @"active": @(NSRunningApplication.currentApplication.isActive),
         @"role": [(id<NSAccessibility>)win accessibilitySubrole] ?: @"",
         @"id": @(win.windowNumber), @"parent": @(win.parentWindow.windowNumber),
         @"nonactivating": @((BOOL)((win.styleMask & NSWindowStyleMaskNonactivatingPanel) != 0)),
@@ -629,6 +630,44 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
   napi_value value;
   napi_create_string_utf8(env, (const char *)data.bytes, data.length, &value);
   return value;
+}
+
+// Ask the root view which objects would handle a click at the center
+// and four points inside each quiet window button. Do not send clicks
+// to the desktop or invoke actions on unrelated windows.
+static napi_value windowButtonTargets(napi_env env, napi_callback_info info) {
+  size_t count = 1;
+  napi_value args[1], result;
+  napi_get_undefined(env, &result);
+  int32_t number = 0;
+  if (!NSThread.isMainThread || napi_get_cb_info(env,info,&count,args,NULL,NULL) != napi_ok ||
+      count != 1 || napi_get_value_int32(env,args[0],&number) != napi_ok) return result;
+  NSWindow *win = [NSApp windowWithWindowNumber:number];
+  if (!win.isVisible || !win.isKeyWindow ||
+      ![NSStringFromClass(win.class) isEqualToString:@"ElectronNSWindow"]) return result;
+  NSView *root = win.contentView;
+  while (root.superview) root = root.superview;
+  NSWindowButton kind[] = {NSWindowCloseButton,NSWindowMiniaturizeButton,NSWindowZoomButton};
+  NSPoint offsets[] = {{0,0},{-4,0},{4,0},{0,-4},{0,4}};
+  NSMutableArray *values = [NSMutableArray array];
+  for (int i=0;i<3;i++) {
+    NSButton *button = [win standardWindowButton:kind[i]];
+    if (!button || button.window != win || !button.enabled || button.hidden) return result;
+    NSPoint center = [button convertPoint:NSMakePoint(NSMidX(button.bounds),NSMidY(button.bounds))
+                                  toView:nil];
+    NSMutableArray *targets = [NSMutableArray array];
+    for (int j=0;j<5;j++) {
+      NSPoint point = NSMakePoint(center.x+offsets[j].x,center.y+offsets[j].y);
+      NSView *hit = [root hitTest:point];
+      [targets addObject:hit == button || [hit isDescendantOf:button] ? @"button" :
+          (hit ? NSStringFromClass(hit.class) : @"none")];
+    }
+    [values addObject:@{@"x": @(center.x), @"y": @(NSHeight(win.frame)-center.y),
+        @"opacity": @(button.alphaValue), @"hits": targets}];
+  }
+  NSData *data = [NSJSONSerialization dataWithJSONObject:values options:0 error:NULL];
+  napi_create_string_utf8(env, (const char *)data.bytes, data.length, &result);
+  return result;
 }
 
 // Inspect the installed Spaces submenu in this test process. Electron
@@ -1123,6 +1162,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "spaceProbe", fn);
   napi_create_function(env, "editProbe", NAPI_AUTO_LENGTH, editProbe, NULL, &fn);
   napi_set_named_property(env, exports, "editProbe", fn);
+  napi_create_function(env, "windowButtonTargets", NAPI_AUTO_LENGTH, windowButtonTargets, NULL, &fn);
+  napi_set_named_property(env, exports, "windowButtonTargets", fn);
   napi_create_function(env, "playerInput", NAPI_AUTO_LENGTH, playerInput, NULL, &fn);
   napi_set_named_property(env, exports, "playerInput", fn);
   napi_create_function(env, "videoFrames", NAPI_AUTO_LENGTH, videoFrames, NULL, &fn);

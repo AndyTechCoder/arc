@@ -406,12 +406,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify the front application during player clicks and Downloads with two Profiles
+      - name: Verify player keys with the active process and check window button hits and page redraw
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts downloadProfiles.spec.ts secureConnections.spec.ts automaticDownloads.spec.ts downloadProgress.spec.ts -g 'the AppKit video controls can pause|the AppKit video controls leave|the AppKit video controls receive|window Picture in Picture stays|downloadProfiles.spec.ts|single-label addresses|approving a slow second attachment|Open when done follows|Allow Once keeps both files' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts windowButtons.spec.ts -g 'the AppKit video controls|window Picture in Picture|windowButtons.spec.ts|native cover over' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

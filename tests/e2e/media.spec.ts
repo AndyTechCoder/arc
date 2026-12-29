@@ -586,8 +586,6 @@ function frameReader(d: Desktop, path = buildFixture(d)) {
         occluded: boolean
         hosted: boolean
         active: boolean
-        current: boolean
-        ours: boolean
         role: string
         key: boolean
         main: boolean
@@ -1277,61 +1275,7 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
-  test('the AppKit video controls receive native clicks and keys in one floating player while minimized', async ({
-    desktop: d,
-  }) => {
-    const path = buildFixture(d)
-    const frames = frameReader(d, path)
-    await film(d)
-    await start(d)
-    await expect.poll(() => inPicture(d)).toBe(true)
-    const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
-    await expect.poll(() => !!player()).toBe(true)
-    const controls = player()!
-    await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
-    const owner = await d.app.browserWindow(d.page)
-    const holder = await d.app.browserWindow(controls)
-    const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
-    const input = async (key: boolean) =>
-      d.app.evaluate(
-        (_e, { path, key, id }) => {
-          const local = process.getBuiltinModule('node:module')!.createRequire(path)
-          return local(path).playerInput(id, key) as boolean
-        },
-        { path, key, id },
-      )
-    const paused = () =>
-      background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
-    const playerWindows = async () => (await frames()).filter((w) => w.visible && w.level === 3)
-    try {
-      await expect
-        .poll(playerWindows)
-        .toMatchObject([{ hosted: true, role: 'AXSystemDialog', shadow: true }])
-      await owner.evaluate((w) => w.minimize())
-      await expect.poll(() => owner.evaluate((w) => w.isMinimized())).toBe(true)
-      await expect.poll(playerWindows).toMatchObject([{ hosted: true, role: 'AXSystemDialog' }])
-      expect(await paused()).toBe(false)
-      expect(await input(false)).toBe(true)
-      await expect.poll(paused).toBe(true)
-      await expect.poll(playerWindows).toMatchObject([{ hosted: true, key: true, main: true }])
-      expect(await input(true)).toBe(true)
-      await expect.poll(paused).toBe(false)
-      expect(await owner.evaluate((w) => w.isMinimized())).toBe(true)
-      await exitVia(controls, 'Minimize')
-      await expect.poll(() => inPicture(d)).toBe(false)
-      await expect.poll(playerWindows).toEqual([])
-      await expect.poll(() => !!player()).toBe(false)
-    } finally {
-      await owner.evaluate((w) => w.restore())
-      await holder.dispose()
-      await owner.dispose()
-    }
-    await expect.poll(paused).toBe(false)
-  })
-
-  test('the AppKit video controls can pause without activating the browser in another app', async ({
-    desktop: d,
-  }) => {
+  async function nativePlayer(d: Desktop) {
     const path = buildFixture(d)
     const frames = frameReader(d, path)
     await film(d)
@@ -1344,46 +1288,79 @@ if (process.platform === 'darwin') {
     const holder = await d.app.browserWindow(controls)
     const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
     await holder.dispose()
-    const pair = async () => (await frames()).filter((w) => w.visible && w.level === 3)
+    const input = (key: 'space' | 'click', ...point: number[]) =>
+      d.app.evaluate(
+        (_e, { path, key, id, point }) => {
+          const local = process.getBuiltinModule('node:module')!.createRequire(path)
+          return local(path).playerInput(id, key === 'space', ...point) as boolean
+        },
+        { path, key, id, point },
+      )
     const paused = () =>
       background(d).evaluate((v: Electron.WebviewTag) => v.executeJavaScript('window.movie.paused'))
-    await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
+    const playerWindows = async () => (await frames()).filter((w) => w.visible && w.level === 3)
     const owner = await d.app.browserWindow(d.page)
-    const bounds = await owner.evaluate((w) => w.getBounds())
-    const uncover = coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+    const panel = async () => (await playerWindows()).find((w) => w.kind === 'ArcVideoInputPanel')
+    const switchApps = async () => {
+      const bounds = await owner.evaluate((w) => w.getBounds())
+      return coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+    }
+    return { player, controls, input, paused, playerWindows, owner, panel, switchApps, frames }
+  }
+
+  test('the AppKit video controls receive native clicks and keys in one floating player while minimized', async ({
+    desktop: d,
+  }) => {
+    const { player, controls, input, paused, playerWindows, owner } = await nativePlayer(d)
     try {
-      await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(false)
-      const input = (key: boolean) =>
-        d.app.evaluate(
-          (_e, { id, path, key }) => {
-            const local = process.getBuiltinModule('node:module')!.createRequire(path)
-            return local(path).playerInput(id, key) as boolean
-          },
-          { id, path, key },
-        )
-      const panel = async () => (await pair()).find((w) => w.kind === 'ArcVideoInputPanel')
+      await expect
+        .poll(playerWindows)
+        .toMatchObject([{ hosted: true, role: 'AXSystemDialog', shadow: true }])
+      await owner.evaluate((w) => w.minimize())
+      await expect.poll(() => owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, role: 'AXSystemDialog' }])
+      expect(await paused()).toBe(false)
+      expect(await input('click')).toBe(true)
+      await expect.poll(paused).toBe(true)
+      await expect.poll(playerWindows).toMatchObject([{ hosted: true, key: true, main: true }])
+      expect(await input('space')).toBe(true)
+      await expect.poll(paused).toBe(false)
+      expect(await owner.evaluate((w) => w.isMinimized())).toBe(true)
+      await exitVia(controls, 'Minimize')
+      await expect.poll(() => inPicture(d)).toBe(false)
+      await expect.poll(playerWindows).toEqual([])
+      await expect.poll(() => !!player()).toBe(false)
+    } finally {
+      await owner.evaluate((w) => w.restore())
+      await owner.dispose()
+    }
+    await expect.poll(paused).toBe(false)
+  })
+
+  test('the AppKit video controls can pause without activating the browser in another app', async ({
+    desktop: d,
+  }) => {
+    const { controls, input, paused, playerWindows, owner, panel, switchApps } = await nativePlayer(d)
+    await expect.poll(playerWindows).toMatchObject([{ hosted: true, active: true }])
+    const uncover = await switchApps()
+    try {
       await expect.poll(panel).toMatchObject({ nonactivating: true, active: false, key: false })
       expect(await paused()).toBe(false)
-      expect(await input(false)).toBe(true)
+      expect(await input('click')).toBe(true)
       await expect.poll(paused).toBe(true)
-      console.log('Control state', JSON.stringify(await frames()))
-      await expect.poll(panel).toMatchObject({ nonactivating: true, key: true })
-      expect(await input(true)).toBe(true)
+      await expect.poll(panel).toMatchObject({ nonactivating: true, key: true, active: false })
+      expect(await input('space')).toBe(true)
       await expect.poll(paused).toBe(false)
-      expect(await input(true)).toBe(true)
+      expect(await input('space')).toBe(true)
       await expect.poll(paused).toBe(true)
-      console.log('Control state', JSON.stringify(await frames()))
-      expect(await panel()).toMatchObject({ ours: false, key: true })
+      expect(await panel()).toMatchObject({ active: false, key: true })
       expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
-    } catch (e) {
-      console.log('Control state', id, JSON.stringify(await frames()))
-      throw e
     } finally {
       await uncover()
       await owner.dispose()
     }
     await d.app.evaluate(({ app }) => app.focus({ steal: true }))
-    await expect.poll(pair).toMatchObject([{ hosted: true, active: true }])
+    await expect.poll(playerWindows).toMatchObject([{ hosted: true, active: true }])
     await controls.getByRole('button', { name: 'Play', exact: true }).click()
     await expect.poll(paused).toBe(false)
     await exitVia(controls, 'Minimize')
@@ -1394,61 +1371,26 @@ if (process.platform === 'darwin') {
     test(
       'the AppKit video controls leave another app in front after a click then ' + action,
       async ({ desktop: d }) => {
-        const path = buildFixture(d)
-        const frames = frameReader(d, path)
-        await film(d)
-        await start(d)
-        await expect.poll(() => inPicture(d)).toBe(true)
-        const player = () => d.app.windows().find((p) => p.url().endsWith('/picture.html'))
-        await expect.poll(() => !!player()).toBe(true)
-        const controls = player()!
-        await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
-        const holder = await d.app.browserWindow(controls)
-        const id = await holder.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
-        await holder.dispose()
-        const press = (...point: number[]) =>
-          d.app.evaluate(
-            (_e, { id, path, point }) => {
-              const local = process.getBuiltinModule('node:module')!.createRequire(path)
-              return local(path).playerInput(id, false, ...point) as boolean
-            },
-            { id, path, point },
-          )
-        const owner = await d.app.browserWindow(d.page)
-        const bounds = await owner.evaluate((w) => w.getBounds())
-        const uncover = coverWithAnotherApp(d, { ...bounds, width: 264, height: 286 })
+        const { controls, input, paused, owner, frames, panel, switchApps } = await nativePlayer(d)
+        const uncover = await switchApps()
         try {
-          await expect.poll(() => owner.evaluate((w) => w.isFocused())).toBe(false)
-          await expect
-            .poll(async () =>
-              (await frames()).some((w) => w.visible && w.nonactivating && !w.active && w.level === 3),
-            )
-            .toBe(true)
-          expect(await press()).toBe(true)
+          await expect.poll(panel).toMatchObject({ nonactivating: true, active: false })
+          expect(await input('click')).toBe(true)
           await expect(controls.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-          expect(await press()).toBe(true)
+          expect(await input('click')).toBe(true)
           await expect(controls.getByRole('button', { name: 'Pause' })).toBeVisible()
           const [x, y] = await controls.getByLabel(action).evaluate((b) => {
             const r = b.getBoundingClientRect()
             return [r.x + r.width / 2, r.y + r.height / 2]
           })
-          expect(await press(x, y)).toBe(true)
+          expect(await input('click', x, y)).toBe(true)
           await expect.poll(() => controls.isClosed()).toBe(true)
           await expect.poll(() => inPicture(d)).toBe(false)
-          await expect
-            .poll(() =>
-              background(d).evaluate((v: Electron.WebviewTag) =>
-                v.executeJavaScript('window.movie.paused'),
-              ),
-            )
-            .toBe(action === 'Close')
+          await expect.poll(paused).toBe(action === 'Close')
           expect(await owner.evaluate((w) => w.isFocused())).toBe(false)
           expect((await frames()).find((w) => w.kind === 'ElectronNSWindow' && w.visible)).toMatchObject(
             { active: false },
           )
-        } catch (e) {
-          console.log('Control state', id, JSON.stringify(await frames()))
-          throw e
         } finally {
           await uncover()
           await owner.dispose()
@@ -2070,4 +2012,59 @@ test('a same-origin frame can play its own detached audio until the frame is rem
   await expect.poll(() => read('song.paused')).toBe(true)
   await read('room.remove();true')
   await expect(card).toHaveCount(0)
+})
+
+test('native cover over a scrolled tall page', async ({ desktop: d }, info) => {
+  test.skip(process.platform !== 'darwin' || !nativeCaptureAvailable)
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`document.body.style="margin:0"; document.body.innerHTML='<main style="background:#138341;color:white;font:13px -apple-system"></main>';
+    document.querySelector("main").innerHTML=Array.from({length:10000},(_,i)=>'<section style="padding: 4px 44% 4px 20px;text-shadow:0 0 6px #000">'+("Row "+i+" of an article. ").repeat(6)+'</section>').join('');
+    window.scrollTo(0,200000);window.observation=[];document.addEventListener('visibilitychange',()=>observation.push([document.visibilityState,performance.now()])); void 0`)
+  const owner = await d.app.browserWindow(d.page)
+  const id = await owner.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
+  const frames = frameReader(d)
+  const covered = async () => !!(await frames()).find((w) => w.id === id && w.visible && w.occluded)
+  const sample = async (label: string) => {
+    const file = info.outputPath(label + '.png')
+    const obscured = await covered()
+    expect(await owner.evaluate((w) => w.getMediaSourceId())).toContain('window:' + id + ':')
+    execFileSync('screencapture', ['-x', '-o', '-l', String(id), file])
+    const color = await d.app.evaluate(({ nativeImage }, file) => {
+      const img = nativeImage.createFromPath(file)
+      const { width, height } = img.getSize()
+      const part = img.crop({
+        x: Math.floor(width * 0.87),
+        y: Math.floor(height * 0.52),
+        width: 5,
+        height: 5,
+      })
+      return Array.from(part.toBitmap().subarray(0, 3)).reverse()
+    }, file)
+    console.log('Cover paint', label, obscured, color)
+    return color[1] - color[0]
+  }
+  let uncover: (() => Promise<void>) | undefined
+  try {
+    await expect.poll(() => sample('visible')).toBeGreaterThan(60)
+    uncover = coverWithAnotherApp(d, await owner.evaluate((w) => w.getBounds()))
+    await expect.poll(covered).toBe(true)
+    await new Promise((r) => setTimeout(r, 7000))
+    await sample('covered')
+    await uncover()
+    uncover = undefined
+    const began = Date.now()
+    await sample('returning')
+    console.log(
+      'Cover paint',
+      Date.now() - began,
+      'ms',
+      await d.guest('[scrollY,observation, document.visibilityState]'),
+    )
+    await expect.poll(() => sample('back')).toBeGreaterThan(60)
+  } finally {
+    await uncover?.()
+    await owner.dispose()
+  }
 })
