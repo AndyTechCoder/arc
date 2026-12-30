@@ -6,6 +6,7 @@ import { swipeHistory, windowHistoryPhases } from '../browser/historySwipe'
 import { get, pageAddress, useUI } from '../store'
 import { maxInternalSearch, webSearch } from '../../shared/webUI'
 import { openWebUI } from '../browser/navigation'
+import { SectionIcon } from './SettingsIcons'
 
 // The text in the field may still be marked by an input method. Only
 // a finished search belongs in results and in this window's Back stack.
@@ -242,7 +243,13 @@ export function WebHeader({
             className="ws-round"
             onClick={() => (exitButton ? reset() : focusSearch())}
           >
-            {exitButton ? <ArrowLeft size={20} /> : <Search size={17} strokeWidth={2.4} />}
+            {exitButton ? (
+              <ArrowLeft size={20} />
+            ) : title === 'Settings' ? (
+              <SectionIcon section="search" />
+            ) : (
+              <Search size={17} strokeWidth={2.4} />
+            )}
           </button>
           <input
             type={title !== 'Settings' ? 'search' : 'text'}

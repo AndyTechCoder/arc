@@ -582,10 +582,41 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
       await web.locator('.ws-brand').click()
       await web.evaluate(() => document.fonts.ready.then(() => true))
       await p.mouse.move(70, 80)
-      await web.screenshot({
+      // The Mac comparison crop starts one point above the web view.
+      // Keep that strip in the sample. Measure the live controls from the
+      // top of the document, including the 56-point toolbar.
+      const bounds = (await web.boundingBox())!
+      await p.screenshot({
         path: info.outputPath('settings-' + route + '-dark.png'),
+        clip: { ...bounds, y: bounds.y - 1 },
         animations: 'disabled',
       })
+      const icons = await web.evaluate((el) => {
+        const area = el.getBoundingClientRect()
+        return [
+          '.ws-brand .ws-mark',
+          '.ws-search button svg',
+          '.ws-nav button svg:first-child',
+          '.ws-nav button svg:not(:first-child)',
+          '.ws-primary button.ws-row > svg:last-child',
+        ].flatMap((selector) => {
+          const icon = el.querySelector(selector)
+          if (!icon) return []
+          const { x, y, width, height } = icon.getBoundingClientRect()
+          return [[x - area.x, y - area.y, width, height].map(Math.round)]
+        })
+      })
+      expect(icons).toEqual([
+        [21, 16, 24, 24],
+        [358, 18, 20, 20],
+        [24, 74, 20, 20],
+        [152, 628, 20, 20],
+        ...(route === 'appearance'
+          ? [[998, 188, 16, 16]]
+          : route === 'help'
+            ? [[996, 265, 20, 20]]
+            : []),
+      ])
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [
@@ -648,7 +679,10 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
                 [354, 251, 680, 48],
                 [354, 344, 680, 108],
               ]
-      expect(actual, route).toEqual([[348, 11, 692, 36], ...expected])
+      // Convert the measured screenshot coordinates to document coordinates.
+      expect(actual, route).toEqual(
+        [[348, 11, 692, 36], ...expected].map(([x, y, w, h]) => [x, y - 1, w, h]),
+      )
     }
     // The same pages can occupy a single narrow Split View pane.
     await session.send('Emulation.setDeviceMetricsOverride', {
