@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check recovery for damaged and mixed Arc Profiles on macOS
+      - name: Check pinned split geometry, focus and Option-click separation on macOS
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts switchRecovery.spec.ts -g 'unmatched Spaces|recovering one Space|separate address review|official collection picker|Notes ZIP preview|Notes selection|separate sidebar backup|during setup keeps|switchRecovery.spec.ts' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test splitLayout.spec.ts splitDrop.spec.ts tooltip.spec.ts musicFavorite.spec.ts -g 'hover on a pinned split|split rows distribute|keyboard focus leaves|all four pane close|Option over a split|two-pane row|split speaker|a tab title tip|Tab exposes the close|Copy URL follows|a split made from a Favorite' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -1381,13 +1381,33 @@
   gap: 4px;
   padding: 4px;
 }
+.pane-chips {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  height: 100%;
+  --pane-pixel: 1px;
+}
+@media (min-resolution: 1.5dppx) {
+  .pane-chips {
+    --pane-pixel: 0.5px;
+  }
+}
 .pane-chip {
+  /* Round cumulative edges, never individual widths. Including the
+     trailing gap in each step keeps the final pane flush at either
+     density, even beside a separate action on the row. */
+  --even: calc((100% + 4px) / sibling-count());
+  --step: calc(var(--even) + var(--pane-tail, 0px) / sibling-count());
+  --start: round(nearest, var(--step) * (sibling-index() - 1), var(--pane-pixel));
+  --end: round(nearest, var(--step) * sibling-index(), var(--pane-pixel));
   display: flex;
   align-items: center;
   gap: 8px;
   height: 100%;
-  flex: 1;
-  padding: 0 6px;
+  flex: 0 0 calc(var(--end) - var(--start) - 4px);
+  padding: 0 min(6px, 6%);
   border-radius: 8px;
   corner-shape: round;
   container: tab-pane / inline-size;
@@ -1396,6 +1416,15 @@
   overflow: hidden;
   color: inherit;
   background: transparent;
+}
+.pane-chip:last-child {
+  flex: 1;
+}
+/* When a single button closes the whole split, the last pane gives
+   up its trailing 31 pt. Share that space on a narrow row so its
+   favicon still fits. Even deeply indented pins can use the button. */
+.side-row.split-tab:is(:hover, :focus-within):has(> .row-close) .pane-chip:not(:last-child) {
+  --pane-tail: clamp(0px, (100% + 4px - 28px * sibling-count()) / (sibling-count() - 1), 31px);
 }
 .current .pane-chip {
   background: rgb(var(--rgb) / 0.07);
@@ -1436,24 +1465,36 @@
   margin-right: 2px;
   margin-left: 1px;
 }
-.side-row.split-tab:has(.pane-chip:nth-of-type(3)):hover .pane-chip:has(.pane-archive) .truncate {
+.side-row.split-tab:has(.pane-chip:nth-of-type(3)):is(:hover, :focus-within)
+  .pane-chip:has(.pane-archive)
+  .truncate {
   display: none;
 }
-.side-row.split-tab:has(.pane-chip:nth-of-type(3)):hover .pane-chip:has(.pane-archive) {
+.side-row.split-tab:has(.pane-chip:nth-of-type(3)):is(:hover, :focus-within)
+  .pane-chip:has(.pane-archive) {
   justify-content: space-between;
 }
-.side-row.split-tab:has(.pane-chip:nth-of-type(4)):hover .pane-chip:has(.pane-archive) {
+.side-row.split-tab:has(.pane-chip:nth-of-type(4)):is(:hover, :focus-within)
+  .pane-chip:has(.pane-archive) {
   padding: 0 3px;
   gap: 2px;
 }
-.side-row.split-tab:where(:has(.pane-chip:nth-of-type(4))):hover .pane-archive {
+.side-row.split-tab:where(:has(.pane-chip:nth-of-type(4))):is(:hover, :focus-within) .pane-archive {
   margin: 0 -1px 0 0;
 }
 /* Even in a four-way split at minimum sidebar width, all 24 points
    of the button remain usable. Let the favicon yield to the control. */
 @container tab-pane (width < 40px) {
-  .side-row.split-tab:hover .pane-chip:has(.pane-archive) > :not(.pane-archive) {
+  .side-row.split-tab:is(:hover, :focus-within)
+    .pane-chip:has(.pane-archive)
+    > :not(.pane-archive, .tab-speaker) {
     visibility: hidden;
+  }
+  .side-row.split-tab:hover .pane-chip:has(.pane-archive) > .tab-speaker {
+    visibility: hidden;
+  }
+  .side-row.split-tab:not(:hover) .pane-chip:has(.tab-speaker) > .pane-archive {
+    display: none;
   }
   .side-row.split-tab .pane-chip :is(.pane-archive.row-close) {
     position: absolute;
@@ -1465,14 +1506,6 @@
 
 .pane-chip .truncate:empty {
   display: none;
-}
-.split-tab .row-close:not(.pane-archive) {
-  position: absolute;
-  right: 4px;
-  background: var(--paper);
-  color: var(--ui);
-  opacity: 1;
-  box-shadow: 0 1px 4px #0001;
 }
 .drag-preview {
   position: fixed;

@@ -243,7 +243,7 @@ export function FolderIcon({
     </span>
   )
 }
-export function ArchiveIcon() {
+export function ArchiveIcon({ keep = false }: { keep?: boolean }) {
   return (
     <svg
       width="14"
@@ -255,7 +255,7 @@ export function ArchiveIcon() {
       strokeLinecap="round"
       aria-hidden
     >
-      <path d="m2.75 2.75 8.5 8.5m0-8.5-8.5 8.5" />
+      <path d={keep ? 'M1 7h12' : 'm2.75 2.75 8.5 8.5m0-8.5-8.5 8.5'} />
     </svg>
   )
 }
