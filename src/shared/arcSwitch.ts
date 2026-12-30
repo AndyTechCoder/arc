@@ -327,6 +327,13 @@ export interface NotePreview {
   }[]
 }
 
+export const archiveReviewSize = 8
+export interface ArchiveReviewItem {
+  title: string
+  detail: string
+  when: number
+}
+
 export const pinReviewSize = 8
 export interface PinVisitReview {
   location: string
@@ -338,6 +345,12 @@ export interface PinVisitReview {
   back: number
   forward: number
 }
+
+export type SwitchReviewRequest =
+  | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
+  | { op: 'archivePage'; ticket: ID; group: number; offset: number }
+export type SwitchReviewResult =
+  { stage: 'pinVisits'; visits: PinVisitReview[] } | { stage: 'archivePage'; items: ArchiveReviewItem[] }
 
 export type NoteRequest =
   | { op: 'reviewNotes'; ticket: ID; profileId: ID }
@@ -360,7 +373,7 @@ export type SwitchRequest =
   | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
   | { op: 'sidebar' | 'archiveVersion'; ticket: ID; name: string }
-  | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
+  | SwitchReviewRequest
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }
   | { op: 'report' }
@@ -371,7 +384,7 @@ export type SwitchRequest =
 export type SwitchResult =
   | { stage: 'chosen'; ticket: ID }
   | { stage: 'review'; preview: SwitchPreview }
-  | { stage: 'pinVisits'; visits: PinVisitReview[] }
+  | SwitchReviewResult
   | { stage: 'done'; report: SwitchReport; reports?: SwitchReport[] }
   | { stage: 'error'; message: string }
   | { stage: 'unchanged'; message: string }

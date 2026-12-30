@@ -1,6 +1,13 @@
 import { parentPort, workerData } from 'node:worker_threads'
+import { reviewArchiveGroup } from './archiveReview'
 import { reviewPinVisits } from './tabVisits'
-import type { SwitchChoice, SwitchProgress, SwitchPreview, PinVisitReview } from '../../shared/arcSwitch'
+import type {
+  SwitchChoice,
+  SwitchProgress,
+  SwitchPreview,
+  SwitchReviewRequest,
+  SwitchReviewResult,
+} from '../../shared/arcSwitch'
 import type { ImportedVisit } from '../../shared/historyImport'
 import { SwitchError } from './files'
 import { readSource, type Location, type SourcePlan } from './source'
@@ -11,12 +18,12 @@ export type SwitchInput =
   | { choice: SwitchChoice }
   | { sidebar: string; ticket: string }
   | { archive: string; ticket: string }
-  | { pins: string; profile: string; offset: number; ticket: string }
+  | { review: string; request: SwitchReviewRequest }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
   | { preview: SwitchPreview }
   | { unchanged: string }
-  | { pins: string; visits: PinVisitReview[] }
+  | { review: string; result: SwitchReviewResult }
   | { error: string }
   | { bundle: StagedSwitch }
   | { rows: ImportedVisit[]; profile: string }
@@ -78,12 +85,16 @@ try {
   let plan = readSource(location, report)
   let stream: Generator<SwitchMessage> | undefined
   port.on('message', (input: SwitchInput) => {
-    if (input !== 'next' && 'pins' in input) {
-      const row =
-        !stream &&
-        input.ticket === plan.preview.ticket &&
-        plan.profiles.find((p) => p.id === input.profile)
-      return post({ pins: input.pins, visits: row ? reviewPinVisits(row.pinVisits, input.offset) : [] })
+    if (input !== 'next' && 'review' in input) {
+      const { review, request } = input
+      const available = !stream && request.ticket === plan.preview.ticket
+      if (request.op === 'archivePage') {
+        const items = available ? reviewArchiveGroup(plan, request.group, request.offset) : []
+        return post({ review, result: { stage: 'archivePage', items } })
+      }
+      const row = available && plan.profiles.find((p) => p.id === request.profileId)
+      const visits = row ? reviewPinVisits(row.pinVisits, request.offset) : []
+      return post({ review, result: { stage: 'pinVisits', visits } })
     }
     if (input !== 'next' && ('sidebar' in input || 'archive' in input)) {
       // Only a version offered in this scan can be selected. Keep the

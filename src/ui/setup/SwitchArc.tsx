@@ -39,6 +39,7 @@ import {
 import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
+import { ReviewArchive } from './ReviewArchive'
 import { ReviewPins } from './ReviewPins'
 import { SwitchVersions } from './SwitchVersions'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
@@ -113,7 +114,7 @@ function revealNotes(list: HTMLDetailsElement, paging = false) {
   const panel = list.closest('.switch-body')
   if (!list.open || !panel) return
   const previous = list.previousElementSibling
-  const header = previous?.matches('.checkbox') ? previous : list
+  const header = previous?.matches('.checkbox, .switch-select') ? previous : list
   const bounds = panel.getBoundingClientRect()
   const above = header.getBoundingClientRect().top - bounds.top - 10
   const below = list.getBoundingClientRect().bottom - bounds.bottom + 10
@@ -622,40 +623,43 @@ function Options({
             )}
           </p>
           {preview.archiveGroups.map((group, i) => (
-            <label className="switch-select" key={group.index}>
-              <span>
-                <bdi>{group.label}</bdi> ·{' '}
-                {[
-                  group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
-                  group.folders && quantity(group.folders, 'folder'),
-                  group.documents &&
-                    quantity(group.documents, 'link to reconnect', 'links to reconnect'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-              <select
-                aria-label={'Archive destination for ' + group.label}
-                value={choice.archiveTargets?.[i] ?? ''}
-                onChange={(e) => {
-                  const archiveTargets = preview.archiveGroups.map((_, n) =>
-                    n === i ? e.target.value || null : (choice.archiveTargets?.[n] ?? null),
-                  )
-                  update({ ...choice, archiveTargets })
-                }}
-              >
-                <option value="">Leave out</option>
-                {selected.map((p) => (
-                  <optgroup label={p.name + ' · ' + p.directory} key={p.id}>
-                    {p.spaces.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} · {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <Fragment key={group.index}>
+              <label className="switch-select">
+                <span>
+                  <bdi>{group.label}</bdi> ·{' '}
+                  {[
+                    group.count !== group.folders && quantity(group.count - (group.folders ?? 0), 'tab'),
+                    group.folders && quantity(group.folders, 'folder'),
+                    group.documents &&
+                      quantity(group.documents, 'link to reconnect', 'links to reconnect'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                <select
+                  aria-label={'Archive destination for ' + group.label}
+                  value={choice.archiveTargets?.[i] ?? ''}
+                  onChange={(e) => {
+                    const archiveTargets = preview.archiveGroups.map((_, n) =>
+                      n === i ? e.target.value || null : (choice.archiveTargets?.[n] ?? null),
+                    )
+                    update({ ...choice, archiveTargets })
+                  }}
+                >
+                  <option value="">Leave out</option>
+                  {selected.map((p) => (
+                    <optgroup label={p.name + ' · ' + p.directory} key={p.id}>
+                      {p.spaces.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name} · {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              <ReviewArchive group={group} ticket={preview.ticket} reveal={revealNotes} />
+            </Fragment>
           ))}
         </>
       )}

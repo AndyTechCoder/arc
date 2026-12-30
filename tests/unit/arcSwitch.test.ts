@@ -60,6 +60,7 @@ import {
 import { garden, base } from '../chromiumHistory'
 import { addReadingLists, savedStory, nextStory, savedTime } from '../arcReadingList'
 import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
+import { reviewArchiveGroup } from '../../src/main/arcSwitch/archiveReview'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
@@ -5955,6 +5956,14 @@ test('dated Archive groups keep split panes and document links without reading a
     archiveGroups,
   } = plan.preview
   assert.ok(!home.archiveNotes)
+  const group = archiveGroups.find((g) => g.label.endsWith(' · Fieldwork'))!
+  const review = reviewArchiveGroup(plan, group.index, 0)
+  assert.equal(review.find((r) => r.title === 'Coast study')?.detail, 'guide.test · Note')
+  assert.equal(review.find((r) => r.title === 'Scraps')?.detail, 'Folder')
+  assert.doesNotMatch(
+    JSON.stringify(review),
+    /Private shoreline measurements|Sensitive|ambiguous\.test|file:\/\//,
+  )
   const { data, report } = prepareSwitch(plan, {
     ticket,
     profiles: [home.id],
@@ -5978,5 +5987,62 @@ test('dated Archive groups keep split panes and document links without reading a
   assert.equal(split.tab.pages[1].url, 'arc://note/' + note.id)
   assert.equal(data.docs[note.id], undefined)
   assert.ok(data.archiveFolders?.some((row) => row.name === 'Scraps'))
+  assert.deepEqual(hash(), before)
+})
+
+test('unmatched Archive review pages stay inside one group and omit paths, searches and private tabs', (t) => {
+  const { root, hash, read } = fixture(t)
+  const path = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(path, 'utf8'))
+  const little = rows.items.pop()
+  const file = 'file:///Users/june/Family%20finances/Invoices.pdf#page=42'
+  const sensitive = 'https://museum.example:8020/back-room?secret=value#notes'
+  rows.items.push(
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ...little,
+      archivedAt: little.archivedAt + i,
+      sidebarItem: {
+        data: {
+          tab: {
+            savedURL: i === 8 ? file : sensitive,
+            savedTitle: i === 9 ? sensitive : 'Gallery ' + i,
+          },
+        },
+      },
+    })),
+    {
+      ...little,
+      source: 'incognito',
+      sidebarItem: { data: { tab: { savedURL: 'https://private.invalid/' } } },
+    },
+  )
+  writeFileSync(path, JSON.stringify(rows))
+  const before = hash()
+  const plan = read()
+  const [unmatched] = plan.preview.archiveGroups
+  assert.equal(unmatched.label, 'Little Arc')
+  assert.equal(unmatched.count, 10)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /museum\.example|Invoices\.pdf|Gallery [0-9]/)
+  const review = (offset: number) => reviewArchiveGroup(plan, unmatched.index, offset)
+  const first = review(0),
+    last = review(8)
+  assert.equal(first.length, 8)
+  assert.equal(first[0].title, 'museum.example:8020')
+  assert.equal(first[1].title, 'Invoices.pdf')
+  assert.equal(first[1].detail, 'Local file')
+  assert.equal(first[2].when, Math.round((little.archivedAt + 7 + 978307200) * 1000))
+  assert.deepEqual(
+    last.map((row) => row.title),
+    ['Gallery 1', 'Gallery 0'],
+  )
+  assert.doesNotMatch(
+    JSON.stringify([first, last]),
+    /back-room|secret|#page|Users|finances|invalid|https?:|file:/,
+  )
+  for (const offset of [-1, 0.25, 10, NaN, Infinity]) assert.deepEqual(review(offset), [])
+  const matched = plan.archive!.sources.findIndex((s) => s.original)
+  assert.ok(matched >= 0)
+  for (const index of [matched, -1, 0.25, 500, NaN, Infinity])
+    assert.deepEqual(reviewArchiveGroup(plan, index, 0), [])
   assert.deepEqual(hash(), before)
 })

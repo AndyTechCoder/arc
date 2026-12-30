@@ -12,7 +12,13 @@ import { openImportedManager } from '../savedDataWindow'
 import { appKit } from '../appKit'
 import { broadcast, send, type WindowContext } from '../windows'
 import type { WorkspaceStore } from '../storage'
-import type { SwitchChoice, SwitchProgress, SwitchRequest, SwitchResult } from '../../shared/arcSwitch'
+import type {
+  SwitchChoice,
+  SwitchProgress,
+  SwitchRequest,
+  SwitchResult,
+  SwitchReviewRequest,
+} from '../../shared/arcSwitch'
 import type { Workspace } from '../../shared/types'
 import type { SwitchMessage, SwitchInput } from './worker'
 import type { Location } from './source'
@@ -115,7 +121,7 @@ class Job {
   private finish(result: SwitchResult) {
     if (this.state === 'closed') return this.closing
     this.state = 'closed'
-    this.closePinRequest()
+    this.closePageRequest()
     clearTimeout(this.timer)
     const { window, store } = this.ctx
     if (!window.isDestroyed()) {
@@ -162,32 +168,35 @@ class Job {
       this.done = resolve
     })
   }
-  private pinRequest?: { id: string; resolve: (result: SwitchResult) => void }
-  private closePinRequest() {
-    this.pinRequest?.resolve(cancelled)
-    this.pinRequest = undefined
+  private pageRequest?: { id: string; resolve: (result: SwitchResult) => void }
+  private closePageRequest() {
+    this.pageRequest?.resolve(cancelled)
+    this.pageRequest = undefined
   }
-  pinVisits(profile: string, offset: number) {
+  reviewPage(action: SwitchReviewRequest) {
+    const { op, offset } = action
     if (
       !this.live() ||
       this.state !== 'preview' ||
       !this.worker ||
-      typeof profile !== 'string' ||
+      (op === 'pinVisits'
+        ? typeof action.profileId !== 'string'
+        : !Number.isSafeInteger(action.group) || action.group < 0) ||
       !Number.isSafeInteger(offset) ||
       offset < 0
     )
       return error(unavailable)
-    this.closePinRequest()
+    this.closePageRequest()
     const id = uid()
     this.expire(15 * 60_000)
-    this.worker.postMessage({
-      pins: id,
-      profile,
-      offset,
-      ticket: this.location.ticket,
-    } satisfies SwitchInput)
+    const ticket = this.location.ticket
+    const request =
+      op === 'pinVisits'
+        ? ({ op, profileId: action.profileId, offset, ticket } as const)
+        : ({ op, group: action.group, offset, ticket } as const)
+    this.worker.postMessage({ review: id, request } satisfies SwitchInput)
     return new Promise<SwitchResult>((resolve) => {
-      this.pinRequest = { id, resolve }
+      this.pageRequest = { id, resolve }
     })
   }
   compare(name: string, archive: boolean) {
@@ -200,7 +209,7 @@ class Job {
       name.length > 255
     )
       return error(unavailable)
-    this.closePinRequest()
+    this.closePageRequest()
     this.state = 'comparing'
     this.expire()
     const ticket = uid()
@@ -214,7 +223,7 @@ class Job {
   apply(choice: SwitchChoice) {
     if (!this.live() || this.state !== 'preview' || !this.worker) return error(unavailable)
     this.share = choice.keepSync === true && !!this.sync?.enabled
-    this.closePinRequest()
+    this.closePageRequest()
     this.state = 'copying'
     this.expire()
     this.worker.postMessage({ choice } satisfies SwitchInput)
@@ -234,11 +243,11 @@ class Job {
     if (!this.live()) return
     try {
       if ('error' in message) return this.finish(error(message.error))
-      if ('pins' in message) {
-        const request = this.pinRequest
-        if (request && request.id === message.pins && this.state === 'preview') {
-          this.pinRequest = undefined
-          request.resolve({ stage: 'pinVisits', visits: message.visits })
+      if ('review' in message) {
+        const request = this.pageRequest
+        if (request && request.id === message.review && this.state === 'preview') {
+          this.pageRequest = undefined
+          request.resolve(message.result)
         }
         return
       }
@@ -559,7 +568,7 @@ export async function switchArc(
       job.cancel()
       return error(quitArc)
     }
-    if (action.op === 'pinVisits') return await job.pinVisits(action.profileId, action.offset)
+    if (action.op === 'pinVisits' || action.op === 'archivePage') return await job.reviewPage(action)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar' || action.op === 'archiveVersion')
       return await job.compare(action.name, action.op === 'archiveVersion')
