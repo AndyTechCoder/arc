@@ -64,6 +64,7 @@ export interface Location {
   backupSidebar?: string
   preferredSidebar?: string
   preferredArchive?: string
+  preferredWindows?: string
   ticket: string
   setup: boolean
 }
@@ -370,7 +371,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
   const windowSource = files.json(['StorableWindows.json'])
-  const { sidebars, archives } = savedVersions(files, !!where.backupSidebar)
+  const { sidebars, archives, windows } = savedVersions(files, !!where.backupSidebar)
+  const windowBackup = windows.find((v) => v.name === where.preferredWindows)
+  if (where.preferredWindows !== undefined && !windowBackup)
+    throw new SwitchError(
+      'This window backup is no longer available. The previous preview is still selected.',
+    )
   const archiveBackup = archives.find((v) => v.name === where.preferredArchive)
   if (where.preferredArchive !== undefined && !archiveBackup)
     throw new SwitchError(
@@ -389,14 +395,26 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // file or deliberately empty list must not revive obsolete settings.
     files.path([developerFile]) ? files.json([developerFile]) : { enabledHosts: prefs.developerHosts },
   )
-  const layout = readLayout(windowSource)
+  // Privacy decisions, Little Arc and history bindings always use the
+  // current file. A layout selection is not a second source of tabs.
+  const currentLayout = readLayout(windowSource)
+  const layout = windowBackup
+    ? readLayout(files.json([windowBackup.name]), {
+        excluded: excludedWindows(windowSource),
+        spaces: new Set(plan.spaces.flatMap((s) => (s.arcSpaceId ? [s.arcSpaceId] : []))),
+      })
+    : currentLayout
+  if (windowBackup && !layout.count)
+    throw new SwitchError(
+      'No matching regular window layout in this backup. The previous preview is still selected.',
+    )
   // A dated recovery or export can refer to an older generation of the same item.
   const bindings =
-    sidebarSource || (!layout.windows.length && !little?.size)
+    sidebarSource || (!currentLayout.windows.length && !little?.size)
       ? undefined
       : readBindings(
           files.json(['StorableSessionRestorationData.json'], 16 * MB),
-          layout.windows,
+          currentLayout.windows,
           little,
         )
   if (layout.count > 20)
@@ -572,7 +590,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // older layouts without focusedContentID. No History read is needed.
     for (const entry of mapped ?? []) {
       if (linked?.get(entry.tab)?.item !== entry.item) continue
-      const frame = layout.windows.find((w) => w.id === entry.window)
+      const frame = currentLayout.windows.find((w) => w.id === entry.window)
       frame?.open.set(entry.item, { profile: id, when: times.get(entry.item) ?? 0 })
     }
     const pinVisits = new Map<string, PinVisit>()
@@ -739,6 +757,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'globalKeyHints' ||
     k === 'extensionDeveloperMode' ||
     (k === 'archive' && archiveBackup) ||
+    (k === 'layout' && windowBackup) ||
     (k === 'shortcuts' && shortcutRemovals > 0) ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
@@ -780,6 +799,18 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     sidebarSource,
     sidebarFile,
     sidebarVersions: versions,
+    ...(windows.length && { windowVersions: windows }),
+    ...(windowBackup && {
+      windowBackup: {
+        ...windowBackup,
+        count: layout.windows.length,
+        focus: layout.focus
+          ? label(plan.spaces.find((s) => s.arcSpaceId === layout.focus)?.name) || undefined
+          : undefined,
+        width: layout.layout.sidebarWidth,
+        hidden: layout.layout.sidebarHidden,
+      },
+    }),
     ...(archives.length && { archiveVersions: archives }),
     ...(archiveBackup && { archiveBackup }),
     markdownSpaces: detached.length

@@ -18,6 +18,7 @@ export type SwitchInput =
   | { choice: SwitchChoice }
   | { sidebar: string; ticket: string }
   | { archive: string; ticket: string }
+  | { windows: string; ticket: string }
   | { review: string; request: SwitchReviewRequest }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
@@ -98,11 +99,18 @@ try {
       const visits = row ? reviewPinVisits(row.pinVisits, request.offset) : []
       return post({ review, result: { stage: 'pinVisits', visits } })
     }
-    if (input !== 'next' && ('sidebar' in input || 'archive' in input)) {
+    if (input !== 'next' && ('sidebar' in input || 'archive' in input || 'windows' in input)) {
       // Only a version offered in this scan can be selected. Keep the
-      // other file fixed, even after an automatic sidebar recovery.
+      // other selections fixed, even after an automatic sidebar recovery.
       const { preview } = plan
-      if ('archive' in input) {
+      if ('windows' in input) {
+        if (
+          stream ||
+          !preview.windowVersions ||
+          (input.windows !== 'current' && !preview.windowVersions.some((v) => v.name === input.windows))
+        )
+          return post({ unchanged: 'Choose a window layout from this folder.' })
+      } else if ('archive' in input) {
         if (
           stream ||
           !preview.archiveVersions ||
@@ -112,6 +120,12 @@ try {
       } else if (stream || !preview.sidebarVersions?.some((s) => s.name === input.sidebar))
         return post({ unchanged: 'Choose a sidebar from this folder.' })
       const preferredSidebar = 'sidebar' in input ? input.sidebar : preview.sidebarFile
+      const preferredWindows =
+        'windows' in input
+          ? input.windows === 'current'
+            ? undefined
+            : input.windows
+          : preview.windowBackup?.name
       const preferredArchive =
         'archive' in input
           ? input.archive === 'current'
@@ -120,7 +134,7 @@ try {
           : preview.archiveBackup?.name
       try {
         const next = readSource(
-          { ...location, preferredSidebar, preferredArchive, ticket: input.ticket },
+          { ...location, preferredSidebar, preferredArchive, preferredWindows, ticket: input.ticket },
           report,
         )
         plan = next

@@ -10,7 +10,7 @@ const versionLimit = 24
 // The date keys are sortable and independent of Finder's copy timestamp.
 function snapshot(name: string) {
   const m =
-    /^Storable(Sidebar|ArchiveItems|Archive)[._ -](\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)(?:-(\d{3}))?\.json$/.exec(
+    /^Storable(Sidebar|Windows|ArchiveItems|Archive)[._ -](\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)(?:-(\d{3}))?\.json$/.exec(
       name,
     )
   if (!m) return
@@ -18,18 +18,19 @@ function snapshot(name: string) {
   const date = y + '-' + mo + '-' + d + 'T' + h + ':' + mi + ':' + s + '.' + (ms || '000')
   const timestamp = Date.parse(date + 'Z')
   if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString() !== date + 'Z') return
-  return { sidebar: kind === 'Sidebar', date: date.replace('T', ' ') }
+  return { kind, date: date.replace('T', ' ') }
 }
 
 export function savedVersions(files: SourceFolder, separateSidebar: boolean) {
   const names = files.optional('Saved versions', () => files.filenames([])) ?? []
   const sidebars: SwitchSidebarVersion[] = []
   const archives: DatedSwitchFile[] = []
+  const windows: DatedSwitchFile[] = []
   const dated: DatedSwitchFile[] = []
   for (const name of names) {
     const saved = snapshot(name)
     if (!saved) continue
-    const list = saved.sidebar ? dated : archives
+    const list = saved.kind === 'Sidebar' ? dated : saved.kind === 'Windows' ? windows : archives
     list.push({ name, date: saved.date })
   }
   const newest = (a: DatedSwitchFile, b: DatedSwitchFile) => b.date.localeCompare(a.date)
@@ -47,5 +48,11 @@ export function savedVersions(files: SourceFolder, separateSidebar: boolean) {
   }
   if (archives.length > versionLimit)
     files.problem('Showing the ' + versionLimit + ' newest dated Archive files.')
-  return { sidebars, archives: archives.sort(newest).slice(0, versionLimit) }
+  if (windows.length > versionLimit)
+    files.problem('Showing the ' + versionLimit + ' newest dated window layouts.')
+  return {
+    sidebars,
+    archives: archives.sort(newest).slice(0, versionLimit),
+    windows: windows.sort(newest).slice(0, versionLimit),
+  }
 }

@@ -243,11 +243,33 @@ function itemKeyOf(value: unknown) {
 }
 export type ArcWindow = ReturnType<typeof windowData>
 
-export function readLayout(source: Dict) {
+export function readLayout(
+  source: Dict,
+  recovery?: {
+    spaces: ReadonlySet<string>
+    excluded: (id: string) => boolean
+  },
+) {
   const focused = name(source.focusedWindowID ?? source.lastFocusedWindowID)
-  const lastSpace = name(source.lastFocusedSpaceID)
+  const savedSpace = name(source.lastFocusedSpaceID)
+  const lastSpace = !recovery || recovery.spaces.has(savedSpace) ? savedSpace : ''
   const prefs = dict(unwrap(source.sidebarViewPreferences))
-  const { regular } = checkedWindows(source)
+  const checked = checkedWindows(source)
+  // Older window numbers can be reused. A dated layout never overrides
+  // a known private window and never connects a missing or reassigned Space.
+  const regular = !recovery
+    ? checked.regular
+    : checked.regular.filter((row) => {
+        const focus = name(row.focusedSpaceID) || name(row.lastFocusedSpaceID)
+        return (!focus || recovery.spaces.has(focus)) && (!row.id || !recovery.excluded(name(row.id)))
+      })
+  const hadWindows =
+    source.windows != null &&
+    (Array.isArray(source.windows)
+      ? source.windows.length > 0
+      : typeof source.windows !== 'object' || Object.keys(source.windows).length > 0)
+  if (recovery && hadWindows && !regular.length)
+    return { ...windowData({}), count: 0, windows: [] as ArcWindow[] }
   let index = regular.findIndex((v) => focused && name(v.id ?? v.windowID) === focused)
   // Older saves identify only the Space. Keep the saved window order
   // when that alone cannot tell the frontmost window apart.
@@ -267,6 +289,14 @@ export function readLayout(source: Dict) {
       sidebarWidth: row.sidebarWidth ?? prefs.sidebarWidth,
     }),
   )
+  // A dated layout supplies window appearance and matching sidebar IDs
+  // only. Never infer activity, running pages or session ownership from it.
+  if (recovery)
+    for (const frame of windows) {
+      frame.dates.clear()
+      frame.created.clear()
+      if (!frame.focus) frame.active = ''
+    }
   return { ...(windows[0] ?? windowData({})), count: regular.length, windows }
 }
 

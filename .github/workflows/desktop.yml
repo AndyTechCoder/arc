@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check selected Favorites, address overflow and late draft protection through the Dock on Mac
+      - name: Verify independent dated window layout recovery, stacking and receipts on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test unload.spec.ts sidebarDetails.spec.ts favoriteTint.spec.ts commandFrame.spec.ts addressFade.spec.ts -g 'a live edit after|closing a window cannot discard|the macOS Dock restores|the last Space fills|Favorite artwork honors|selected Favorites borrow their rim|long addresses show the origin|the sidebar fades only clipped' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts -g 'Switch previews a dated window layout|a switch can open additional|Switch restores each window|dated|Archive backup' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

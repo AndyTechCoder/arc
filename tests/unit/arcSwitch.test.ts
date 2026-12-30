@@ -6418,3 +6418,167 @@ test('Switch keeps two variants of one Profile seed separate, including the Prof
   )
   assert.deepEqual(hash(), before)
 })
+
+test('a chosen window backup restores matching layouts without importing old activity or changing tabs', (t) => {
+  const { root, hash, read, temp } = fixture(t)
+  const current = join(root, 'StorableWindows.json')
+  const normal = readFileSync(current)
+  multipleLayouts(root)
+  const backup = 'StorableWindows.2026-03-11-09-10-12-858.json'
+  const saved = JSON.parse(readFileSync(current, 'utf8'))
+  const main = saved.windows.find((w: { id: string }) => w.id === 'main')
+  main.itemLastActiveDates = ['child', 231231100]
+  main.itemCreatedDates = ['child', 231231000]
+  main.expandedItems.push('not-here', { expanded: {} })
+  saved.windows.unshift({ id: 'moved', focusedSpaceID: uid(), sidebarWidth: 299 })
+  writeFileSync(join(root, backup), JSON.stringify(saved))
+  writeFileSync(current, normal)
+  const before = hash()
+  const original = read()
+  assert.equal(original.preview.windowBackup, undefined)
+  assert.equal(original.layout.layout.sidebarWidth, 276)
+  assert.ok(original.preview.defaults.includes('layout'))
+  const source = readSource({
+    root,
+    standard: join(temp, 'live'),
+    preferences: '',
+    ticket: uid(),
+    setup: true,
+    preferredWindows: backup,
+  })
+  const { preview, layout } = source
+  assert.equal(preview.windowBackup?.date, '2026-03-11 09:10:12.858')
+  assert.equal(preview.windowBackup?.focus, 'Fieldwork')
+  assert.equal(preview.windowBackup?.count, 2)
+  assert.equal(preview.windowBackup?.width, 235)
+  assert.equal(preview.otherWindows, 1)
+  assert.equal(preview.defaults.includes('layout'), false)
+  assert.deepEqual(
+    layout.windows.map((w) => w.id),
+    ['main', 'second'],
+  )
+  assert.equal(layout.dates.size, 0)
+  assert.equal(layout.created.size, 0)
+  const choice: SwitchChoice = {
+    ticket: preview.ticket,
+    profiles: preview.profiles.map((p) => p.id),
+    categories: [],
+    reopen: false,
+  }
+  const skipped = prepareSwitch(source, choice)
+  assert.equal(skipped.report.windowDate, undefined)
+  assert.equal(skipped.report.layout, undefined)
+  assert.equal(skipped.windows.length, 0)
+  const quiet = prepareSwitch(source, { ...choice, categories: ['layout'], otherWindows: true })
+  assert.equal(quiet.report.windowDate, preview.windowBackup?.date)
+  assert.equal(quiet.windows.length, 2)
+  assert.deepEqual(
+    quiet.windows.map((w) => w.layout.sidebarWidth),
+    [235, 310],
+  )
+  assert.ok(quiet.windows.every((w) => Object.values(w.selection).every((v) => v === null)))
+  const live = prepareSwitch(source, {
+    ...choice,
+    categories: ['layout'],
+    reopen: true,
+    otherWindows: true,
+  })
+  const space = live.data.spaces[0]
+  assert.deepEqual(
+    live.windows.map((w) => w.selection[space.id]),
+    [space.today[0], space.today[1]],
+  )
+  assert.equal(live.windows[1].layout.folders![space.pinned[0]], false)
+  assert.deepEqual(hash(), before)
+})
+
+test('window backup selection rejects private, conflicting, missing, invalid and out-of-scope files', (t) => {
+  const { root, temp, read } = fixture(t)
+  const current = join(root, 'StorableWindows.json')
+  const original = JSON.parse(readFileSync(current, 'utf8'))
+  const space = original.windows[0].focusedSpaceID
+  const layout = 'StorableWindows-2026-03-11-09-10-12.json'
+  const retry = (name: string) =>
+    readSource({
+      root,
+      standard: join(temp, 'live'),
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      preferredWindows: name,
+    })
+  writeFileSync(
+    current,
+    JSON.stringify({
+      windows: [{ id: 'now-private', focusedSpaceID: space, style: { incognito: {} } }],
+    }),
+  )
+  const frame = { id: 'saved', focusedSpaceID: space, sidebarWidth: 241 }
+  for (const rows of [
+    [{ ...frame, style: { incognito: {} } }],
+    [{ ...frame, id: 'now-private' }],
+    [frame, frame],
+    [{ ...frame, focusedSpaceID: uid() }],
+    [{ ...frame, windowContents: { little: { profile: original } } }],
+  ]) {
+    writeFileSync(
+      join(root, layout),
+      JSON.stringify({
+        windows: rows,
+        lastFocusedSpaceID: space,
+        sidebarViewPreferences: { sidebarWidth: 270 },
+      }),
+    )
+    assert.throws(() => retry(layout), /previous preview/)
+  }
+  for (const raw of ['{', 'null', '{}', '[]', '{"windows":"bad"}']) {
+    writeFileSync(join(root, layout), raw)
+    assert.throws(() => retry(layout), /previous preview/)
+  }
+  const other = 'StorableWindows.2026-04-04-10-30-10-432.json'
+  symlinkSync(current, join(root, other))
+  writeFileSync(join(root, 'StorableWindows.2026-02-31-01-02-03.json'), '{}')
+  assert.deepEqual(read().preview.windowVersions, [{ name: layout, date: '2026-03-11 09:10:12.000' }])
+  for (const name of [
+    other,
+    '../' + layout,
+    'StorableWindows.json',
+    'StorableArchiveItems.json',
+    'StorableWindows.2026-03-02-01-02-03.json',
+  ])
+    assert.throws(() => retry(name), /previous preview/)
+  const filename = (d: number) =>
+    'StorableWindows.2026-05-' + String(d).padStart(2, '0') + '-09-00-00-100.json'
+  for (let i = 1; i <= 27; i++)
+    writeFileSync(join(root, filename(i)), JSON.stringify({ windows: [frame] }))
+  const versions = read().preview.windowVersions!
+  assert.equal(versions.length, 24)
+  assert.equal(versions[0].name, filename(27))
+  assert.equal(versions.at(-1)?.name, filename(4))
+  assert.throws(() => retry(filename(3)), /no longer available/)
+  assert.equal(retry(filename(27)).layout.layout.sidebarWidth, 241)
+})
+
+test('a saved folder preview cannot wake an unrelated tab that is no longer in the folder', (t) => {
+  const { root, read } = fixture(t)
+  multipleLayouts(root)
+  const file = join(root, 'StorableWindows.json')
+  const raw = JSON.parse(readFileSync(file, 'utf8'))
+  const main = raw.windows.find((w: { id: string }) => w.id === 'main')
+  main.expandedItems = ['folder', { expanded: {} }, 'inner', { peeked: { _0: ['duo', 'parent'] } }]
+  writeFileSync(file, JSON.stringify(raw))
+  const source = read()
+  const { data, windows } = prepareSwitch(source, {
+    ticket: source.preview.ticket,
+    profiles: source.profiles.map((p) => p.id),
+    categories: ['layout'],
+    reopen: true,
+  })
+  const space = data.spaces[0]
+  const folder = data.items[space.pinned[0]]
+  assert.ok(folder.kind === 'folder')
+  const inner = data.items[folder.children[0]]
+  assert.ok(inner.kind === 'folder')
+  assert.deepEqual(windows[0].layout.peeked?.[inner.id], [inner.children[0]])
+  assert.equal(tabById(data, space.today[1])!.sleeping, true)
+})
