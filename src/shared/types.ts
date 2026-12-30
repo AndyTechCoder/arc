@@ -202,6 +202,7 @@ export type Grant = 'allow' | 'deny'
 export interface SitePreferences {
   handlers?: import('./protocolHandlers').WebHandler[]
   permissions?: Record<string, Grant>
+  permissionChanges?: Record<string, number>
   zoom?: number
   blockAds?: boolean
   // Read only for workspaces saved before host-scoped Developer Mode.

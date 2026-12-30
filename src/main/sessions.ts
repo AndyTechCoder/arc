@@ -41,6 +41,7 @@ import {
   promptPermission,
   setGrant,
 } from '../shared/permissions'
+import { notePermissionChanges } from '../shared/siteActivity'
 import { watchPullCreation } from './pullCreation'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
@@ -139,9 +140,11 @@ export function requestSitePermission(
         const [, changes] = produceWithPatches(owner.store.data, (data) => {
           const profile = data.profiles.find((p) => p.id === profileId)!
           const site = (profile.sites[origin] ??= {})
+          const before = { ...site.permissions }
           const grants = (site.permissions ??= {})
           for (const k of unanswered)
             if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
+          notePermissionChanges(site, before)
         })
         if (changes.length && !owner.store.commit(owner.store.revision, changes)) {
           broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })

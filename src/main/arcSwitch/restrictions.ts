@@ -56,16 +56,21 @@ function restriction(key: string, value: unknown) {
 // Time and TimeDelta in Chromium Preferences are decimal strings in
 // microseconds. Never restart a lifetime relative to the import time.
 // Zero means permanent. An unreadable or session-based block stays out.
+function micros(v: unknown): v is string {
+  return typeof v === 'string' && /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) < 0x7fff_ffff_ffff_ffffn
+}
+function chromiumTime(value: string, roundUp = false) {
+  const stamp = Number((BigInt(value) + (roundUp ? 999n : 0n)) / 1000n) - 11_644_473_600_000
+  return stamp > 0 && stamp <= 8_640_000_000_000_000 ? stamp : undefined
+}
+
 function expiration(row: Dict): number | undefined {
   if (row.model !== undefined && row.model !== 0) return
   const unset = (v: unknown) => v === undefined || v === 0 || v === '0'
-  const micros = (v: unknown): v is string =>
-    typeof v === 'string' && /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) < 0x7fff_ffff_ffff_ffffn
   if (unset(row.expiration)) return unset(row.lifetime) ? 0 : undefined
   if (!micros(row.expiration) || (!unset(row.lifetime) && !micros(row.lifetime))) return
   // Round up so the block never lapses a fraction of a millisecond early.
-  const stamp = Number((BigInt(row.expiration) + 999n) / 1000n) - 11_644_473_600_000
-  return stamp > 0 && stamp <= 8_640_000_000_000_000 ? stamp : undefined
+  return chromiumTime(row.expiration, true)
 }
 
 export function readRestrictions(
@@ -128,7 +133,16 @@ export function readRestrictions(
         continue
       }
       const permissions = (target.permissions ??= {})
-      for (const name of names) permissions[name] = 'deny'
+      // Only carry edit times for decisions we actually kept. Several
+      // generations of preference keys can describe the same block.
+      const modified = micros(row.last_modified) ? chromiumTime(row.last_modified) : undefined
+      for (const name of names) {
+        permissions[name] = 'deny'
+        if (modified && modified <= now) {
+          const times = (target.permissionChanges ??= {})
+          times[name] = Math.max(times[name] ?? 0, modified)
+        }
+      }
       if (key === 'sound') target.muted = true
     }
   }

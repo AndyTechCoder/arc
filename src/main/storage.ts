@@ -8,7 +8,7 @@ import {
   type DownloadPage,
   type DownloadQuery,
 } from '../shared/downloads'
-import { deviceCandidates, hostOf, searchOrigin } from '../shared/urls'
+import { deviceCandidates, hostOf, searchOrigin, webURL } from '../shared/urls'
 import { webSearch } from '../shared/webUI'
 import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
@@ -526,7 +526,11 @@ export class LibraryDB {
   // match a sibling host, a URL in another Profile, or a remote icon.
   siteSearchIcon(profile: ID, template: string) {
     const origin = searchOrigin(template)
-    if (!origin) return
+    return origin ? this.originIcon(profile, origin) : undefined
+  }
+
+  originIcon(profile: ID, origin: string) {
+    if (webURL(origin)?.origin !== origin) return
     const icon = this.db
       .prepare(
         `

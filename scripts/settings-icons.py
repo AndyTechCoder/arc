@@ -36,13 +36,18 @@ NAMES = {
 }
 SITE_SYMBOLS = (
     'cr:arrow-back',
+    'cr:arrow-right',
+    'cr:chevron-right',
     'cr:download',
     'cr:fullscreen',
+    'cr:help',
+    'cr:keyboard-arrow-down',
     'cr:open-in-new',
     'cr:sync',
     'cr:videocam',
     'privacy:code',
     'privacy:content-paste',
+    'privacy:cookie',
     'privacy:database',
     'privacy:developer-board',
     'privacy:drive-pdf',
@@ -57,6 +62,7 @@ SITE_SYMBOLS = (
     'privacy:usb',
     'privacy:videogame-asset',
     'privacy:volume-up',
+    'privacy:vr180-create2d',
     'privacy:zoom-in',
     'settings20:desktop-windows',
     'settings20:filter-list',
@@ -65,6 +71,7 @@ SITE_SYMBOLS = (
     'settings20:router',
     'settings:bluetooth',
     'settings:devices',
+    'settings:language',
     'settings:location-on',
 )
 

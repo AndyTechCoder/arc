@@ -550,6 +550,7 @@ export interface Requests {
     },
     void,
   ]
+  permissionIcon: [{ profileId: ID; origin: string }, string | undefined]
   siteSearchIcon: [{ profileId: ID; template: string }, string | undefined]
   siteSearchHistory: [{ profileId: ID; id: ID; template: string }, import('./siteHistory').SiteVisit[]]
   commandMemory: [{ profileId: ID; query: string }, CommandMemory]

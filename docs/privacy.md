@@ -300,6 +300,12 @@ This list stays in memory. It contains web addresses up to 8,192 characters, inc
 
 ## Site access
 
+**More Settings → Privacy and security → Site settings** shows up to three sites under **Recent activity**. Choose a row to edit that site’s permissions. Each saved decision keeps its change time in the Profile. Resetting the permission removes its time. **Allow Once** and **Not Now** leave no entry. Site icons come from the same Profile’s history cache.
+
+Expand **Additional permissions** for device access, keyboard override and link handling. Expand **Additional content settings** for sound, zoom, PDFs, persistent storage and automatic full screen. Returning from a setting restores the expanded sections and keyboard focus.
+
+**Embedded content** shows the active third-party cookie policy and links to the controls for this computer. Blocking third-party cookies keeps embedded sites from reading unpartitioned cookies in the browser tests. Arc Rebuilt can’t exempt an individual embedded site.
+
 **Window management** lets an approved website see display names, positions and dimensions so it can place windows on different screens. **Your device use** lets a website detect when you are idle or your device is locked. To block either request across a Profile, open **More Settings → Privacy and security → Site settings**. Check any sites you previously allowed, as a specific site choice takes precedence over the Profile default.
 
 **Keyboard override** lets a site such as a remote desktop ask to handle keys in full screen. Press Escape to leave full screen, even if the site handles that key. **Automatic full screen** lets a site enter full screen without a click. It starts blocked. Open **Site settings → View permissions and data stored across sites**, choose a site and change **Automatic full screen** to **Allow** only if you trust it. After you exit, Chromium prevents automatic re-entry for five seconds.
@@ -354,7 +360,7 @@ A website can offer to handle a link type in a regular browser window. Check the
 
 Clicking a matching link sends the whole address to the selected website. This can include recipients, message text or a calendar address. The resulting page can appear in History. Only a direct click in the active page can use this choice. If a page changes the address during the click, the browser does not pass it to the saved website.
 
-Open **More Settings → Privacy and security → Site settings → Protocol handlers** to switch providers, remove a site or turn handling off for the Profile. Removing the default leaves the protocol without a website until you choose another. Resetting that site's permissions removes its registrations and blocks. Incognito windows do not use or save website handlers. This setting leaves the default apps on your Mac unchanged.
+Open **More Settings → Privacy and security → Site settings → Additional permissions → Protocol handlers** to switch providers, remove a site or turn handling off for the Profile. Removing the default leaves the protocol without a website until you choose another. Resetting that site's permissions removes its registrations and blocks. Incognito windows do not use or save website handlers. This setting leaves the default apps on your Mac unchanged.
 
 You can also select Arc Rebuilt as the default email reader in Mail’s General settings on a Mac. When another app opens an email link this way, check the website and Profile in the confirmation. **Open** shares the entire link with the mail website in the most recent regular browser window. Changing that website or switching Profiles while the confirmation is open cancels the request. When there’s no website selected, **Open in Mail** opens Apple Mail directly. The browser never sends the email.
 

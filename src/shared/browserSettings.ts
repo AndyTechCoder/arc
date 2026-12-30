@@ -22,6 +22,7 @@ export const settingsPages = {
   'content/microphone': 'Microphone',
   'content/sensors': 'Motion sensors',
   'content/notifications': 'Notifications',
+  'content/storageAccess': 'Embedded content',
   'content/javascript': 'JavaScript',
   'content/images': 'Images',
   'content/popups': 'Pop-ups',

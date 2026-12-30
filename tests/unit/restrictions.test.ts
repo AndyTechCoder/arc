@@ -244,3 +244,31 @@ test('permanent exact blocks supersede older timers for the same guard in either
   )
   assert.deepEqual(mixed.changes.timedSiteBlocks, { [origin]: { 'loopback-network': end } })
 })
+
+test('only imported origin blocks can keep a recent change time, with the newest matching key first', () => {
+  const host = 'https://work.example:443,*'
+  const stamp = (ms: number) => String((BigInt(ms) + 11644473600000n) * 1000n + 799n)
+  const yesterday = Date.now() - 86400000
+  const row = (ms: number) => ({ setting: 2, last_modified: stamp(ms) })
+  const { changes } = read(
+    {},
+    {
+      local_network_access: { [host]: row(yesterday) },
+      local_network: { [host]: row(yesterday - 12000) },
+      loopback_network: { [host]: row(yesterday + 17000) },
+      images: { [host]: row(Date.now() + 86400000) },
+      notifications: { [host]: { setting: 1, last_modified: stamp(yesterday) } },
+      javascript: { [host]: { setting: 2, last_modified: 'unreadable' } },
+      media_stream_camera: { [host]: row(0) },
+      media_stream_mic: { [host]: { setting: 2, last_modified: 1234 } },
+    },
+  )
+  const site = changes.sites!['https://work.example']
+  assert.deepEqual(site.permissionChanges, {
+    'local-network': yesterday,
+    'loopback-network': yesterday + 17000,
+  })
+  assert.equal(site.permissions?.notifications, undefined)
+  assert.equal(site.permissions?.javascript, 'deny')
+  assert.equal(site.permissions?.images, 'deny')
+})

@@ -9,16 +9,14 @@ const block = 'Block third-party cookies'
 const title = (blocked: boolean) =>
   blocked ? 'Third-party cookies are blocked' : 'Third-party cookies are allowed'
 
-export function CookieLink({ go }: SectionProps) {
+export function useCookieLabel() {
   const { state } = useCookieControls()
-  return (
-    <Jump
-      icon={Cookie}
-      label="Third-party cookies"
-      detail={state ? title(state.active) : 'Control how embedded sites use cookies across websites'}
-      action={() => go('cookies')}
-    />
-  )
+  return state ? title(state.active) : 'Control how embedded sites use cookies across websites'
+}
+
+export function CookieLink({ go }: SectionProps) {
+  const label = useCookieLabel()
+  return <Jump icon={Cookie} label="Third-party cookies" detail={label} action={() => go('cookies')} />
 }
 
 const allowing: [LucideIcon, string][] = [

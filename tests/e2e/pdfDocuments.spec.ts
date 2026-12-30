@@ -121,6 +121,7 @@ test('Download PDFs survives restart, retains the original form response and kee
   try {
     await d.open('arc://settings/content')
     const prefs = d.page.locator('.web-settings')
+    await prefs.getByRole('button', { name: 'Additional content settings' }).click()
     await prefs.getByRole('button', { name: 'PDF documents' }).click()
     await expect(prefs).toHaveAttribute('data-route', 'content/pdfDocuments')
     await expect(prefs.getByRole('radio', { name: 'Open PDFs in Arc' })).toBeChecked()

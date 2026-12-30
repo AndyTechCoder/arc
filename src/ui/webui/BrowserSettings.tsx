@@ -10,12 +10,13 @@ import {
   settingsPages,
   settingsURL,
   siteSettingsOrigin,
+  siteSettingsEntry,
   type SettingsRoute,
 } from '../../shared/browserSettings'
 import type { Page } from '../../shared/types'
 import { current, get, useUI } from '../store'
 import { execute } from '../browser/actions'
-import { guestAction, openSettingsRoute } from '../browser/navigation'
+import { guestAction, openSettingsRoute, openWebUI } from '../browser/navigation'
 import { webSearchURL } from '../../shared/webUI'
 import { useWebUI, WebDrawer, WebHeader } from './WebUI'
 import { Group, Jump, type SectionProps } from './Rows'
@@ -24,7 +25,9 @@ import { Dictionary } from './Dictionary'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
-import { AllSites, permissionCategory } from './Permissions'
+import { AllSites } from './Permissions'
+import { permissionCategory } from './SiteCategories'
+import { SiteIndex, type SiteReturn } from './SiteIndex'
 import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
@@ -56,6 +59,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'theme mode device dark light toolbar show full url customize space app icon websites theme data',
   fonts:
     'customize fonts size minimum serif fixed-width monospace sans-serif standard mathematical tiny huge',
+  'content/storageAccess': 'sites storage access embedded content third-party cookies',
   'content/zoomLevels': 'zoom exceptions site magnification reset',
   handlers: 'email mailto web calendar webcal links protocol sites default',
   'content/pdfDocuments': 'download pdfs open in arc viewer files',
@@ -155,13 +159,30 @@ export function BrowserSettings({
   const content = useRef<HTMLElement>(null)
   const [scrolled, scroll] = useState(false)
   const [sites, filterSites] = useState('')
+  const [siteReturn, rememberSites] = useState<SiteReturn>()
+  const previous =
+    siteReturn?.profile === profile.id && siteReturn.page === page.id && siteReturn.reload === reload
+      ? siteReturn
+      : undefined
+  const from = useUI((s) => {
+    const stack = s.webUIHistory[page.id]
+    return stack?.entries[stack.index - 1]?.url
+  })
   const origin = siteSettingsOrigin(page.url)
   const category = !origin && !!permissionCategory(route)
   const importing = route === 'importData'
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
-  const up = origin ? 'content/all' : parent(route)
-  const active = origin ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
+  const up =
+    (origin || route === 'cookies') && from === settingsURL('content')
+      ? 'content'
+      : route === 'cookies' && from === settingsURL('content/storageAccess')
+        ? 'content/storageAccess'
+        : origin
+          ? 'content/all'
+          : parent(route)
+  const active =
+    origin || route === 'cookies' ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
   function go(next: SettingsRoute) {
     frame.collapseSearch()
     openSettingsRoute(page, next)
@@ -175,8 +196,18 @@ export function BrowserSettings({
   useLayoutEffect(() => {
     if (!query) frame.collapseSearch()
     filterSites('')
-    content.current?.scrollTo(0, 0)
+    const restore = route === 'content' && previous
+    content.current?.scrollTo(0, restore ? restore.scroll : 0)
     if (current().page?.id !== page.id || get().panel || !get().focused) return
+    if (restore) {
+      const row = Array.from(
+        content.current?.querySelectorAll<HTMLButtonElement>('.ws-site-index button') ?? [],
+      ).find((el) => el.getAttribute('aria-label') === restore.label)
+      if (row) {
+        row.focus({ preventScroll: true })
+        return
+      }
+    }
     if (up !== undefined)
       content.current?.querySelector<HTMLButtonElement>('.ws-up')?.focus({ preventScroll: true })
     else if ((root.current?.clientWidth ?? 0) > 980) input.current?.focus({ preventScroll: true })
@@ -257,7 +288,11 @@ export function BrowserSettings({
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      {category ? <SiteIcon name="cr:arrow-back" /> : <ArrowLeft size={20} />}
+                      {category || route === 'content' ? (
+                        <SiteIcon name="cr:arrow-back" />
+                      ) : (
+                        <ArrowLeft size={20} />
+                      )}
                     </button>
                     <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
                     {!origin && !category && (
@@ -266,7 +301,7 @@ export function BrowserSettings({
                         aria-label="Help"
                         onClick={() => execute('helpCenter')}
                       >
-                        <CircleHelp size={18} />
+                        {route === 'content' ? <SiteIcon name="cr:help" /> : <CircleHelp size={18} />}
                       </button>
                     )}
                     {(route === 'cookies' || category) && (
@@ -300,6 +335,23 @@ export function BrowserSettings({
                       profile={profile}
                       origin={origin}
                       visible={visible}
+                    />
+                  ) : route === 'content' ? (
+                    <SiteIndex
+                      key={profile.id + reload}
+                      profile={profile}
+                      go={go}
+                      details={(site) => openWebUI(page, siteSettingsEntry(site).url)}
+                      previous={previous}
+                      remember={(value) =>
+                        rememberSites({
+                          ...value,
+                          scroll: content.current?.scrollTop ?? 0,
+                          page: page.id,
+                          profile: profile.id,
+                          reload,
+                        })
+                      }
                     />
                   ) : route === 'cookies' && sites.trim() ? (
                     <AllSites

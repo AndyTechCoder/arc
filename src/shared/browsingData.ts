@@ -24,8 +24,9 @@ export function resetSitePermissions(p: Profile) {
   delete p.blockedSitePatterns
   delete p.timedSiteBlocks
   for (const [origin, site] of Object.entries(p.sites)) {
-    if (!site.permissions && !site.handlers) continue
+    if (!site.permissions && !site.permissionChanges && !site.handlers) continue
     delete site.permissions
+    delete site.permissionChanges
     delete site.handlers
     if (!Object.keys(site).length) delete p.sites[origin]
   }
