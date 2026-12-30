@@ -320,7 +320,7 @@ During **Switch from Arc**, extensions with limited site access stay off. [Revie
 
 When ad blockers overlap, click **Speed up Arc** above the Space icons. Choose the built-in blocker or an extension for this Profile. To review multiple Profiles together, use **Settings → General → Speed up Arc**. Go back to change a selection before you confirm.
 
-Choose **Edit Theme Color…** from the Space menu. In **Library → Spaces**, click the paintbrush on a Space card to edit its colors alongside the card. The palette can extend outside the browser window. Drag the wave to adjust intensity. Click the center of the dial to cycle through Grain, Sand, Denim and Tweed. Drag the rim or scroll over it to change the amount. Use ⌘Z or ⇧⌘Z to undo or redo edits while the picker is open. Dismissing it saves the result.
+Choose **Edit Theme Color…** from the Space menu. In **Library → Spaces**, click the paintbrush on a Space card to edit its colors alongside the card. The palette can extend outside the browser window. Click the stars, sun or moon to set Auto, Light or Dark for all windows. If a button covers a color dot, drag from the dot to adjust the color. Drag the wave to adjust intensity. Click the center of the dial to cycle through Grain, Sand, Denim and Tweed. Drag the rim or scroll over it to change the amount. Use ⌘Z or ⇧⌘Z to undo or redo edits while the picker is open. Dismissing it saves the result.
 
 To let sites adapt to your Space, enable **Settings → Advanced → Allow websites to get your theme data**. Sites can use properties such as `var(--arc-palette-background)` and `var(--arc-palette-title)`. See [site access](docs/privacy.md#site-access) for the privacy implications.
 
