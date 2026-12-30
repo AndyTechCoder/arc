@@ -3965,10 +3965,18 @@ The original photo and card corners have a smooth transition to the flat sides. 
 
 The [timeline test](../tests/unit/libraryMotion.test.ts) checks these positions. The [browser test](../tests/e2e/libraryRail.spec.ts) holds actual intermediate frames, checks the opening through the brush handle with transparent paper and enables Reduce Motion during a selection. The measurements compare isolated icons. Arc’s native compositing and antialiasing can still differ on a Mac.
 
-### Group order and color in extension requests
+### 0.82.0 · Group order and color in extension requests
 
 In Chrome for Testing 159.0.8154.107 on Linux, adding tabs from both sides of a group kept each on its original side, even with the IDs in reverse order. A new group made from part of another group landed after the remaining members. Removing the second and fifth members of a six-tab group placed them on opposite sides.
 
 [Chromium's tab strip](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/tabs/tab_strip_model.cc) distinguishes creating a group from joining one. [SeparateTabsByVisualPosition](https://github.com/chromium/chromium/blob/156.0.8078.159/components/tabs/impl/tab_group_tab_collection.cc) counts a split as one child and sends a middle item to the right. [The ordering tests](../tests/unit/extensionGroups.test.ts) exercise all nonempty subsets of groups with five and six rows.
 
 In an empty window, eleven successive groups used blue, purple, pink, red, orange, yellow, green, cyan, grey, blue and purple. A creation event was followed by an update with the initial color. The bridge follows [Chromium’s least-used color rule](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/ui/tabs/tab_group_model.cc) over the live groups in the destination window. These are compatibility checks against Chrome. The precise initial color in Arc’s own extension bridge remains unverified.
+
+### 0.82.0 · Gathering live tabs
+
+[Chrome’s grouping implementation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/tabs/tabs_api.cc) resolves a destination and checks all the IDs before bringing over the tabs. Chrome for Testing 159 left the destination selected even when the moved tab was active. A request from a tab in a background window used that window. Adding to an existing group used the group's window.
+
+[The desktop tests](../tests/e2e/extensionGroupMove.spec.ts) type into both windows and immediately rename and fold the newly created group. Listeners see the color and disclosure together. Another request interleaves tabs from two Blank Windows without the metadata permission. The [transfer](../src/main/liveTabs.ts) checks the selected rows, each pane’s Profile, URL and native view, then stages the sidebar changes together. An invalid ID or a Profile mismatch leaves the original tabs in place. Pins and sleeping panes cannot be gathered this way.
+
+The [paste check](../tests/e2e/pastedAddresses.spec.ts) uses the system clipboard and a local suggestion service. A search phrase reaches the service. An address with spaces in a path or search parameter stays local until navigation, including when pasted over a selection with ⌘L.

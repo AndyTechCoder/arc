@@ -19,8 +19,8 @@ const api: ArcBridge = {
   request(name, args) {
     return ipcRenderer.invoke('arc:request', name, args)
   },
-  commit(revision, patches, moved) {
-    return ipcRenderer.sendSync('arc:commit', revision, patches, moved)
+  commit(revision, patches, moved, folded) {
+    return ipcRenderer.sendSync('arc:commit', revision, patches, moved, folded)
   },
   on(name, listener) {
     const channel = 'arc:notice:' + name

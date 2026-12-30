@@ -903,7 +903,12 @@ export interface ArcBridge {
   ): Promise<void>
   request<K extends keyof Requests>(name: K, args: Requests[K][0]): Promise<Requests[K][1]>
   on<K extends keyof Events>(name: K, listener: (data: Events[K]) => void): () => void
-  commit(revision: number, patches: Patch[], moved?: ID[]): Snapshot | null
+  commit(
+    revision: number,
+    patches: Patch[],
+    moved?: ID[],
+    folded?: WindowLayout['foldedGroups'] | null,
+  ): Snapshot | null
 }
 
 declare global {

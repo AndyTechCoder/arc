@@ -9,7 +9,7 @@ import { applyZoomMode, committedZoom } from './extensionZoom'
 import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById, uid } from '../shared/workspace'
-import { moveLiveTabs } from './standalone'
+import { moveLiveTabs } from './liveTabs'
 import { scanGroups, dropGroupIndex } from './extensionGroupIndex'
 import { extensionMove } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
@@ -186,10 +186,24 @@ function activeTabs(ses: Session) {
   }
 }
 
+// Cross-window grouping updates the shared sidebar first. Do not expose
+// the new group under a temporary ID in a sender as its panes detach.
+const leaving = new WeakMap<Session, Map<WindowContext, Set<string>>>()
+export function gatheringTabs(ses: Session, pages: Map<WindowContext, Set<string>>, run: () => boolean) {
+  if (leaving.has(ses)) return false
+  leaving.set(ses, pages)
+  try {
+    return run()
+  } finally {
+    leaving.delete(ses)
+  }
+}
+
 function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   const group = live.get(ses)
   if (!enabled.has(ses) || context.window.isDestroyed()) return
   const headers = scanGroups(ses, context, moved)
+  const departing = leaving.get(ses)?.get(context)
   if (!group) return headers.finish()
   const visible = new Map<string, Slot>()
   // A mirrored sidebar row in another window represents different live
@@ -197,7 +211,7 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
   const windowId = context.window.id
   const splits = new Map<string, LiveSplit>()
   for (const slot of group) {
-    if (slot.context !== context || slot.guest.isDestroyed()) continue
+    if (slot.context !== context || slot.guest.isDestroyed() || departing?.has(slot.pageId)) continue
     visible.set(slot.pageId, slot)
     if (slot.split?.windowId === windowId) splits.set(slot.split.row, slot.split)
   }
@@ -356,7 +370,15 @@ export function changeTabWindow(
   }
   const position =
     index < 0 ? to.today.length : extensionInsertion(target, first.ses, first.profileId, false, index)
-  return position !== undefined && moveLiveTabs(source, target, [...rows], first.profileId, position)
+  return (
+    position !== undefined &&
+    moveLiveTabs(
+      [...rows].map((id) => ({ source, id })),
+      target,
+      first.profileId,
+      position,
+    )
+  )
 }
 
 export function planExtensionMove(context: WindowContext, guests: WebContents[], index: number) {

@@ -4,7 +4,7 @@ import { tabById } from '../shared/workspace'
 import { extensionHost } from './extensionHost'
 import { listedGroups, transferGroup, type ListedGroup } from './extensionGroupIndex'
 import { extensionInsertion, extensionRows } from './extensionTabs'
-import { moveLiveTabs } from './standalone'
+import { moveLiveTabs } from './liveTabs'
 import { send, type WindowContext } from './windows'
 
 const middle = 'Cannot move the group to an index that is in the middle of another group.'
@@ -69,11 +69,17 @@ export function moveGroupToWindow(
       .sort((a, b) => b.lastAccessed - a.lastAccessed)[0]
   if (
     !transferGroup(ses, entry, target, () =>
-      moveLiveTabs(context, target, members.rows, from.profileId, position, {
-        group,
-        collapsed: info.collapsed,
-        active,
-      }),
+      moveLiveTabs(
+        members.rows.map((id) => ({ source: context, id })),
+        target,
+        from.profileId,
+        position,
+        {
+          group,
+          collapsed: info.collapsed,
+          active,
+        },
+      ),
     )
   )
     throw Error('Only live Today groups can move between windows in the same Profile.')

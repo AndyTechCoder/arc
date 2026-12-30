@@ -225,6 +225,13 @@ test('a live split group checks the destination Profile before handing over eith
   await d.open(d.url + '?work')
   await d.ready('A postcard from Rome')
   await expect(move()).rejects.toThrow(/same Profile/)
+  await expect(
+    options.evaluate(
+      ({ destination, id }) =>
+        chrome.tabs.group({ createProperties: { windowId: destination }, tabIds: id }),
+      { destination, id: ids[1] },
+    ),
+  ).rejects.toThrow(/same Profile/)
   expect(await members()).toEqual(ids.map((id) => [id, origin]))
   await expect(d.page.locator('.today-group')).toHaveCount(0)
   await d.page.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
@@ -284,5 +291,146 @@ test('a group with members live in different windows cannot be moved in pieces',
   ).rejects.toThrow(/Open every tab/)
   expect(await membership()).toEqual(before)
   expect(await d.guest("document.querySelector('input').value")).toBe('Do not reload')
+  await expect(d.page.locator('.today-group')).toHaveCount(1)
+})
+
+test('grouping live tabs into another window keeps local order and leaves the destination selected', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d, false, undefined, 'groups')
+  await d.guest("document.querySelector('input').value='Keep my draft'")
+  const { origin, a, b, c } = await options.evaluate(async (url) => {
+    const [a] = await chrome.tabs.query({ active: true })
+    const b = await chrome.tabs.create({ url: url + 'next', active: false, index: 1 })
+    const c = await chrome.tabs.create({ url: url + 'content-sample', active: false, index: 2 })
+    return { origin: a.windowId, a: a.id!, b: b.id!, c: c.id! }
+  }, d.url)
+  await openDestination(d, '?destination')
+  await d.guest("document.querySelector('input').value='Destination draft'")
+  const { destination, x, y } = await options.evaluate(
+    async ({ origin, url }) => {
+      const x = (await chrome.tabs.query({})).find((t) => t.windowId !== origin)!
+      const y = await chrome.tabs.create({
+        windowId: x.windowId,
+        url: url + '?later',
+        active: false,
+        index: 1,
+      })
+      const events: unknown[] = []
+      Object.assign(globalThis, { events })
+      for (const key of ['onCreated', 'onUpdated', 'onRemoved', 'onMoved'] as const)
+        chrome.tabGroups[key].addListener((g) =>
+          events.push([key, g.id, g.windowId, g.color, g.collapsed]),
+        )
+      return { destination: x.windowId, x: x.id!, y: y.id! }
+    },
+    { origin, url: d.url },
+  )
+  const group = await options.evaluate(
+    async ({ b, c, destination }) => {
+      const id = await chrome.tabs.group({
+        createProperties: { windowId: destination },
+        tabIds: [c, b],
+      })
+      // Do not wait for a render before addressing the arriving pages.
+      await chrome.tabGroups.update(id, { title: 'Notes', color: 'pink', collapsed: true })
+      return id
+    },
+    { b, c, destination },
+  )
+  const rows = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map((t) => [t.id, t.windowId, t.groupId, t.active]),
+    )
+  await expect.poll(rows).toEqual([
+    [a, origin, -1, true],
+    [x, destination, -1, true],
+    [y, destination, -1, false],
+    [c, destination, group, false],
+    [b, destination, group, false],
+  ])
+  const joined = await options.evaluate(
+    ({ group, a, y }) => chrome.tabs.group({ groupId: group, tabIds: [a, y, y] }),
+    { group, a, y },
+  )
+  expect(joined).toBe(group)
+  await expect.poll(rows).toEqual([
+    [x, destination, -1, true],
+    [y, destination, group, false],
+    [c, destination, group, false],
+    [b, destination, group, false],
+    [a, destination, group, false],
+  ])
+  await expect
+    .poll(() => options.evaluate(() => Reflect.get(globalThis, 'events')))
+    .toEqual([
+      ['onCreated', group, destination, 'blue', false],
+      ['onUpdated', group, destination, 'blue', false],
+      ['onUpdated', group, destination, 'pink', true],
+    ])
+  await expect(d.page.locator('.today-group').getByRole('button', { name: 'Notes' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  expect(await d.guest("document.querySelector('input').value")).toBe('Destination draft')
+  await options.evaluate(
+    async ({ group, a }) => {
+      await chrome.tabGroups.update(group, { collapsed: false })
+      await chrome.tabs.update(a, { active: true })
+    },
+    { group, a },
+  )
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Keep my draft')
+})
+
+test('a background organizer gathers several windows only after validating every live tab', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const controller = await options.evaluate(() =>
+    chrome.tabs.create({ url: 'start.html', active: true }),
+  )
+  await d.ready('Notebook welcome')
+  async function blank(path: string) {
+    const opening = d.app.waitForEvent('window')
+    const other = await options.evaluate((url) => chrome.windows.create({ url }), d.url + path)
+    const page = await opening
+    const [tab] = await options.evaluate((windowId) => chrome.tabs.query({ windowId }), other.id!)
+    await expect
+      .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).status, tab.id!))
+      .toBe('complete')
+    return { page, id: tab.id!, windowId: other.id! }
+  }
+  const left = await blank('next')
+  const right = await blank('content-sample')
+  const last = await options.evaluate(
+    ({ windowId, url }) => chrome.tabs.create({ windowId, url, active: false, index: 1 }),
+    { windowId: left.windowId, url: d.url + '?third' },
+  )
+  await expect
+    .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).status, last.id!))
+    .toBe('complete')
+  await focusNativeWindow(d, right.page)
+  const rows = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map((t) => [t.id, t.windowId, t.groupId, t.active]),
+    )
+  const before = await rows()
+  const gather = (ids: number[]) =>
+    d.guest(`chrome.tabs.group({tabIds:${JSON.stringify(ids)}}).catch(e=>e.message)`)
+  const ids = [last.id!, right.id, left.id]
+  expect(await gather([...ids, 999998])).toBe('No tab with id: 999998.')
+  expect(await rows()).toEqual(before)
+  const group = await gather(ids)
+  expect(group).toBeGreaterThan(0)
+  await expect
+    .poll(rows)
+    .toEqual([
+      ...before.filter((r) => r[1] === controller.windowId),
+      ...ids.map((id) => [id, controller.windowId, group, false]),
+    ])
+  await expect.poll(() => left.page.isClosed() && right.page.isClosed()).toBe(true)
+  expect(await d.guest('document.title')).toBe('Notebook welcome')
   await expect(d.page.locator('.today-group')).toHaveCount(1)
 })
