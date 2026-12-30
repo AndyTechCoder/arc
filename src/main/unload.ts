@@ -10,7 +10,8 @@ import { app, type WebContents } from 'electron'
 import { cancelSheet, sheetActive } from './sheets'
 import { localFile } from '../shared/localFile'
 import { documentURL, webURL } from '../shared/urls'
-import { send, type WindowContext } from './windows'
+import { send, windows, type WindowContext } from './windows'
+import { isSubmittedDocument } from './resubmission'
 import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { tabsForPages } from '../shared/pageRetention'
 
@@ -119,12 +120,18 @@ export function resumeEdit(guest: WebContents) {
   }
 }
 
-export function activeEdits(context: WindowContext) {
+export function protectedTabs(context: WindowContext, scope?: 'otherWindows') {
   const ids = new Set<string>()
   for (const entry of documents.values()) {
-    if (entry.edited && entry.context.store === context.store) ids.add(entry.pageId)
+    if (entry.context.store === context.store && (entry.edited || isSubmittedDocument(entry.guest)))
+      ids.add(entry.pageId)
   }
-  return tabsForPages(context.store.data, ids)
+  const tabs = new Set(tabsForPages(context.store.data, ids))
+  for (const win of windows.values()) {
+    if (win.store !== context.store || (scope === 'otherWindows' && context === win)) continue
+    for (const id of win.state.protectedIds) tabs.add(id)
+  }
+  return tabs
 }
 
 // Removing an Electron webview destroys it without consulting the page.

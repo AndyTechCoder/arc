@@ -765,6 +765,10 @@ Memory Saver in More Settings → Performance unloads inactive pages while leavi
 
 An extension can ask Memory Saver to keep one running tab in memory. This choice follows the tab into another window and ends when the extension releases it or is disabled. Your Auto-Archive timer, manual closes and the site exception list still work independently. Extensions can also tell when Chromium has frozen a busy background page.
 
+Tab managers can ask to unload a specific background tab or let the browser choose the least recently used eligible page in their Profile. A specific request can override the extension preference to keep a tab in memory. Visible pages, site exceptions, edited forms, media, shared screens and pages showing the result of a POST stay protected. The browser tracks the request method locally. It does not send the form to the extension.
+
+An unloaded page keeps its place in the sidebar, address and Back list. Selecting it loads it again and can lose temporary site state, such as a script’s changes. Following a new address in that tab goes directly to the new site.
+
 Each Profile has its own **Always keep these sites active** list. The picker shows hostnames from open web pages in the Profile across regular windows. No site needs to be contacted to build the list. Manual entries can include a scheme, port, path prefix or query. The full rule is saved in the sidebar, so omit private query values. An exception keeps a live page out of Memory Saver and resumes it if frozen. It does not open a sleeping link, change Chromium’s normal background timer limits or prevent Auto-Archive.
 
 With Memory Saver on, a background tab that keeps using most of a CPU core can pause before the idle deadline. The browser asks Chromium to freeze the page in memory. Selecting the tab resumes it. A site may need to reconnect to a server. Turning off Memory Saver also resumes paused tabs. No process samples are saved. The browser skips active downloads, captured pages, pages open in Developer Tools and any process it cannot attribute to a single tab.

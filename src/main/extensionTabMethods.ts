@@ -6,6 +6,7 @@ import { bindCapture } from './extensionCapture'
 import { bindSplits } from './extensionSplits'
 import { bindGroups } from './extensionGroups'
 import { bindHighlights } from './extensionSelection'
+import { resumeDiscarded } from './discardedPage'
 import { guestPreferences } from './guestInfo'
 import { webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
@@ -76,6 +77,7 @@ export function bindTabMethods(
             Object.entries(properties).some(([k, v]) => k !== 'bypassCache' || typeof v !== 'boolean'))
         )
           throw Error('Expected reload properties.')
+        if (resumeDiscarded(guest)) return
         return original(event, guest.id, properties)
       }
       const history = guest.navigationHistory

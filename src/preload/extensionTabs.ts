@@ -149,6 +149,7 @@ function install(api: {
   updateTab: (id: number | undefined, options: chrome.tabs.UpdateProperties) => Promise<unknown>
   createSplit: (ids: number[]) => Promise<number>
   unsplit: (id: number) => Promise<void>
+  discard: (id?: number) => Promise<unknown>
   duplicate: (id: number) => Promise<unknown>
   move: (ids: number | number[], options: chrome.tabs.MoveProperties) => Promise<unknown>
   moved: Signal
@@ -1141,6 +1142,7 @@ function install(api: {
     ) {
       return invoke(api.move(ids, options), callback)
     },
+    discard: read(api.discard),
     duplicate(id: number, callback?: (tab: unknown) => void) {
       return invoke(api.duplicate(id), callback)
     },
@@ -1416,6 +1418,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
         : ipcRenderer.invoke('crx-msg', extensionId, 'tabs.update', id, options),
     createSplit: (ids: number[]) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.createSplit', ids),
     unsplit: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.unsplit', id),
+    discard: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.discard', id),
     duplicate: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.duplicate', id),
   }
   if (process.contextIsolated) contextBridge.executeInMainWorld({ func: install, args: [api] })

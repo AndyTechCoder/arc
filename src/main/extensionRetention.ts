@@ -7,6 +7,10 @@ import { fromGuest, send } from './windows'
 // handoff. It must not turn into a permanent exception for the whole site.
 const kept = new WeakMap<WebContents, string>()
 export const autoDiscardable = (guest: WebContents) => !kept.has(guest)
+export const retentionOwner = (guest: WebContents) => kept.get(guest)
+export function transferRetention(guest: WebContents, owner: string) {
+  if (guest.session.extensions.getExtension(owner)) kept.set(guest, owner)
+}
 
 export function setDiscardable(guest: WebContents, owner: string, value: boolean) {
   const ctx = fromGuest(guest)

@@ -1,3 +1,4 @@
+import { replacingTab } from './discardedPage'
 import { pendingOpener } from './extensionTabs'
 import { hasOptional } from './extensionPermissions'
 import { offerCapture, revokeCapture } from './extensionCapture'
@@ -157,6 +158,7 @@ export function bindTabAccess(ses: Session) {
   }
   const broadcast = router.broadcastEvent.bind(router)
   router.broadcastEvent = (name, ...args) => {
+    if (replacingTab(ses, name, args)) return
     if (name === 'windows.onCreated' || name === 'windows.onBoundsChanged') {
       const win = { ...(args[0] as Tab) }
       delete win.tabs

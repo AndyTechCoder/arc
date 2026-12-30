@@ -4,6 +4,7 @@ import type { Requests } from '../shared/bridge'
 import { resetActionTab } from './extensionButtons'
 import { revokeCapture } from './extensionCapture'
 import { autoDiscardable } from './extensionRetention'
+import { discardedDetails, discardedTime, deferTabRemoval } from './discardedPage'
 import { backgroundFrozen } from './backgroundCPU'
 import { applyZoomMode, committedZoom } from './extensionZoom'
 import { zoomSettings } from '../shared/extensionZoom'
@@ -154,6 +155,7 @@ function apply(slot: Slot, details: object & { openerTabId?: number }) {
     autoDiscardable: autoDiscardable(guest),
     frozen: backgroundFrozen(guest),
   })
+  discardedDetails(guest, details)
 }
 
 export function assignTabDetails(details: chrome.tabs.Tab, guest: WebContents) {
@@ -484,7 +486,7 @@ export function registerExtensionTab(
     index: 0,
     pinned: false,
     creating: true,
-    lastAccessed: Date.now(),
+    lastAccessed: discardedTime(guest) ?? Date.now(),
   }
   group.add(slot)
   live.set(ses, group)
@@ -531,8 +533,11 @@ export function registerExtensionTab(
     group.delete(slot)
     slots.delete(guest)
     if (!group.size) live.delete(ses)
-    order(ses, slot.context)
-    publishHighlights(ses, slot.context)
+    const refresh = () => {
+      order(ses, slot.context)
+      publishHighlights(ses, slot.context)
+    }
+    if (!deferTabRemoval(guest, refresh)) refresh()
   })
 }
 

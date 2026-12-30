@@ -483,6 +483,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
   // A tab can return to this window with a new WebContents before it has
   // committed a document. Keep DOM readiness tied to the actual element.
   const [doc, setDoc] = useState<{ view: Electron.WebviewTag }>()
+  const [emptyView, setEmptyView] = useState<Electron.WebviewTag>()
   const styleKey = useRef<string>('')
   const siteOrigin = webURL(page?.url ?? '')?.origin ?? ''
   const site = profile?.sites[siteOrigin]
@@ -649,13 +650,21 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     view.setAttribute('aria-label', 'Web content')
     let unmount: (() => void) | undefined
     let removed = false
+    if (info.discardKey) setDoc(undefined)
     bindPage(view, id, () => {
+      if (removed) return
+      setEmptyView(undefined)
       styleKey.current = ''
       setDoc({ view })
     })
     // Wait for Profile content scripts before the first page request, including
     // after a cold launch. A tab may have closed while the extensions loaded.
-    void request('prepareGuest', { profileId: info.profileId, pageId: id, url: info.initialURL })
+    void request('prepareGuest', {
+      profileId: info.profileId,
+      pageId: id,
+      url: info.initialURL,
+      discard: info.guestId ? undefined : info.discardKey,
+    })
       .then((registration) => {
         if (removed || !parent.isConnected) {
           if (registration?.native) void request('nativePage', { ...registration.native, op: 'dispose' })
@@ -677,6 +686,9 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
         parent.append(view)
         liveViews.set(id, view)
         if (registration.native) unmount = mountPage(view, registration.native)
+        // No document is loaded yet. The placeholder still needs sidebar
+        // state and must wake on selection, even before dom-ready.
+        if (info.discardKey || registration.unloaded) setEmptyView(view)
         const state = get()
         if (
           current(state).page?.id === id &&
@@ -715,27 +727,29 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     localFile(runtime?.initialURL ?? '')?.id,
     extensionDocumentKey(runtime?.initialURL ?? ''),
     runtime?.retryOptions,
+    runtime?.discardKey,
   ])
 
   useEffect(() => {
     const view = liveViews.get(id)
-    if (!view || !runtime?.guestId || doc?.view !== view) return
-    void view
-      .send('configure', {
-        jsonDisplay,
-        focusHighlight: !!profile?.focusHighlight && visible && active,
-        hoverCards,
-        captureGesture: settings.captureGesture,
-        optionLittle: settings.optionLittle,
-        little,
-        canSplit,
-        peekPage,
-        pinned,
-        peek: settings.peek,
-        shiftPeek: settings.shiftPeek,
-        visible,
-      })
-      .catch(() => {})
+    if (!view || !runtime?.guestId || (doc?.view !== view && emptyView !== view)) return
+    if (doc?.view === view)
+      void view
+        .send('configure', {
+          jsonDisplay,
+          focusHighlight: !!profile?.focusHighlight && visible && active,
+          hoverCards,
+          captureGesture: settings.captureGesture,
+          optionLittle: settings.optionLittle,
+          little,
+          canSplit,
+          peekPage,
+          pinned,
+          peek: settings.peek,
+          shiftPeek: settings.shiftPeek,
+          visible,
+        })
+        .catch(() => {})
     const configured = request('guestInfo', {
       id: runtime.guestId,
       pinned,
@@ -756,7 +770,8 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
       language: languageDocument ? { document: languageDocument, code: languageCode ?? '' } : undefined,
       ticket: runtime.ticket,
     }).catch(() => false)
-    if (!runtime.tabZoom && Math.abs(view.getZoomFactor() - zoom) > 0.0001) view.setZoomFactor(zoom)
+    if (doc?.view === view && !runtime.tabZoom && Math.abs(view.getZoomFactor() - zoom) > 0.0001)
+      view.setZoomFactor(zoom)
     const waiting = get().awake[id]?.waitingForPicture
     if (!visible && waiting !== undefined) {
       const release = () => {
@@ -777,6 +792,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     return undefined
   }, [
     doc,
+    emptyView,
     runtime?.guestId,
     visible,
     active,
