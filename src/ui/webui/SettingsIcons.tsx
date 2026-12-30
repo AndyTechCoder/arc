@@ -41,3 +41,24 @@ export function SectionIcon({ section }: { section: Section | 'external' }) {
 export function OutboundIcon() {
   return <SectionIcon section="external" />
 }
+
+export type SiteIconName = Extract<keyof typeof glyphs, `${string}:${string}`>
+export function SiteIcon({ name, className }: { name: SiteIconName; className?: string }) {
+  const box = name.startsWith('privacy:')
+    ? '0 -960 960 960'
+    : name.startsWith('settings20:')
+      ? '0 0 20 20'
+      : '0 0 24 24'
+  return (
+    <svg
+      aria-hidden="true"
+      fill="currentColor"
+      width="20"
+      height="20"
+      viewBox={box}
+      className={className}
+    >
+      <path d={glyphs[name]} />
+    </svg>
+  )
+}

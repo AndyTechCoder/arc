@@ -5,7 +5,7 @@ import { DeleteBrowsingData } from './DeleteBrowsingData'
 import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, CircleHelp, ListFilter } from 'lucide-react'
-import { sections, SectionIcon, OutboundIcon } from './SettingsIcons'
+import { sections, SectionIcon, OutboundIcon, SiteIcon } from './SettingsIcons'
 import {
   settingsPages,
   settingsURL,
@@ -24,7 +24,7 @@ import { Dictionary } from './Dictionary'
 import { Other } from './Other'
 import { ProfileSettings } from './ProfileSettings'
 import { SearchEngineSection } from './Search'
-import { AllSites } from './Permissions'
+import { AllSites, permissionCategory } from './Permissions'
 import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
@@ -156,6 +156,7 @@ export function BrowserSettings({
   const [scrolled, scroll] = useState(false)
   const [sites, filterSites] = useState('')
   const origin = siteSettingsOrigin(page.url)
+  const category = !origin && !!permissionCategory(route)
   const importing = route === 'importData'
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
@@ -249,17 +250,17 @@ export function BrowserSettings({
               {search ? (
                 <Results query={query} go={go} />
               ) : up !== undefined && !deleting && !resetting && !importing ? (
-                <article className="ws-card ws-subpage">
+                <article className="ws-card ws-subpage" data-permission-page={category || undefined}>
                   <div className="ws-row ws-toprow">
                     <button
                       className="ws-round ws-up"
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      <ArrowLeft size={20} />
+                      {category ? <SiteIcon name="cr:arrow-back" /> : <ArrowLeft size={20} />}
                     </button>
                     <h2 title={origin}>{origin ? new URL(origin).host : settingsPages[route]}</h2>
-                    {!origin && (
+                    {!origin && !category && (
                       <button
                         className="ws-round"
                         aria-label="Help"
@@ -268,9 +269,13 @@ export function BrowserSettings({
                         <CircleHelp size={18} />
                       </button>
                     )}
-                    {route === 'cookies' && (
+                    {(route === 'cookies' || category) && (
                       <label className="ws-cookie-filter">
-                        <ListFilter size={14} aria-hidden="true" />
+                        {category ? (
+                          <SiteIcon name="settings20:filter-list" />
+                        ) : (
+                          <ListFilter size={14} aria-hidden="true" />
+                        )}
                         <input
                           type="search"
                           placeholder="Filter sites on page"
@@ -307,6 +312,7 @@ export function BrowserSettings({
                   ) : (
                     <Section
                       pageId={page.id}
+                      siteFilter={category ? sites : undefined}
                       key={route + profile.id + reload}
                       route={route}
                       profile={profile}

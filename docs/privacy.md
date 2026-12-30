@@ -302,6 +302,10 @@ This list stays in memory. It contains web addresses up to 8,192 characters, inc
 
 **Window management** lets an approved website see display names, positions and dimensions so it can place windows on different screens. **Your device use** lets a website detect when you are idle or your device is locked. To block either request across a Profile, open **More Settings → Privacy and security → Site settings**. Check any sites you previously allowed, as a specific site choice takes precedence over the Profile default.
 
+**Keyboard override** lets a site such as a remote desktop ask to handle keys in full screen. Press Escape to leave full screen, even if the site handles that key. **Automatic full screen** lets a site enter full screen without a click. It starts blocked. Open **Site settings → View permissions and data stored across sites**, choose a site and change **Automatic full screen** to **Allow** only if you trust it. After you exit, Chromium prevents automatic re-entry for five seconds.
+
+Both permissions apply to a specific site, including its port. Requests are restricted to the top page over HTTPS or local development on loopback.
+
 **Switch from Arc** can restore blocks for these requests and for MIDI. Sites need fresh permission to access MIDI devices. MIDI System Exclusive messages remain disabled.
 
 A click on a native web notification selects the originating live document if it still has permission. The browser does not keep a separate message history. macOS can keep notifications in Notification Center under its own settings.

@@ -1,44 +1,26 @@
 import { useEffect, useState } from 'react'
 import {
-  Bell,
-  Activity,
-  CodeXml,
-  Image as ImageIcon,
-  AppWindow,
-  RefreshCcw,
-  Volume2,
   Monitor,
-  MonitorSmartphone,
-  AppWindowMac,
-  HardDrive,
-  Gamepad2,
-  Usb,
-  Bluetooth,
-  Cable,
-  Camera,
-  Clipboard,
-  Database,
-  MapPin,
-  Mic,
   MousePointer2,
-  Router,
-  Piano,
   SlidersHorizontal,
   Download,
-  FileText,
   PanelsTopLeft,
-  ZoomIn,
-  Link2,
-  Type,
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { SiteIcon, type SiteIconName } from './SettingsIcons'
 import { ProtocolHandlers, protocolBehavior } from './ProtocolHandlers'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
 import { activeBoost } from '../../shared/boost'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, permissionDefault, profileDefault } from '../../shared/permissions'
+import {
+  setGrant,
+  siteGrant,
+  permissionDefault,
+  profileDefault,
+  secureControlOrigin,
+} from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import {
   activeSiteBlocks,
@@ -56,40 +38,60 @@ type Permission = {
   route: SettingsRoute
   key: string
   description: string
-  icon: LucideIcon
+  icon: LucideIcon | SiteIconName
 }
 const categories: Permission[] = [
-  { route: 'content/location', key: 'geolocation', description: 'see your location', icon: MapPin },
-  { route: 'content/camera', key: 'media:video', description: 'use your camera', icon: Camera },
-  { route: 'content/microphone', key: 'media:audio', description: 'use your microphone', icon: Mic },
-  { route: 'content/sensors', key: 'sensors', description: 'use motion sensors', icon: Activity },
+  {
+    route: 'content/location',
+    key: 'geolocation',
+    description: 'see your location',
+    icon: 'settings:location-on',
+  },
+  { route: 'content/camera', key: 'media:video', description: 'use your camera', icon: 'cr:videocam' },
+  {
+    route: 'content/microphone',
+    key: 'media:audio',
+    description: 'use your microphone',
+    icon: 'privacy:mic',
+  },
+  {
+    route: 'content/sensors',
+    key: 'sensors',
+    description: 'use motion sensors',
+    icon: 'privacy:sensors',
+  },
   {
     route: 'content/notifications',
     key: 'notifications',
     description: 'send notifications',
-    icon: Bell,
+    icon: 'privacy:notifications',
   },
-  { route: 'content/javascript', key: 'javascript', description: 'use JavaScript', icon: CodeXml },
-  { route: 'content/images', key: 'images', description: 'show images', icon: ImageIcon },
+  {
+    route: 'content/javascript',
+    key: 'javascript',
+    description: 'use JavaScript',
+    icon: 'privacy:code',
+  },
+  { route: 'content/images', key: 'images', description: 'show images', icon: 'privacy:imagesmode' },
   {
     route: 'content/popups',
     key: 'popups',
     description: 'send pop-ups',
-    icon: AppWindow,
+    icon: 'cr:open-in-new',
   },
   {
     route: 'content/automaticDownloads',
     key: 'automatic-downloads',
     description: 'automatically download multiple files',
-    icon: Download,
+    icon: 'cr:download',
   },
   {
     route: 'content/backgroundSync',
     key: 'background-sync',
     description: 'sync in the background',
-    icon: RefreshCcw,
+    icon: 'cr:sync',
   },
-  { route: 'content/sound', key: 'sound', description: 'play sound', icon: Volume2 },
+  { route: 'content/sound', key: 'sound', description: 'play sound', icon: 'privacy:volume-up' },
   {
     route: 'content/screenWakeLock',
     key: 'screen-wake-lock',
@@ -100,13 +102,13 @@ const categories: Permission[] = [
     route: 'content/persistentStorage',
     key: 'persistent-storage',
     description: 'store persistent data',
-    icon: HardDrive,
+    icon: 'privacy:database',
   },
   {
     route: 'content/clipboard',
     key: 'clipboard-read',
     description: 'read your clipboard',
-    icon: Clipboard,
+    icon: 'privacy:content-paste',
   },
   {
     route: 'content/pointerLock',
@@ -115,47 +117,85 @@ const categories: Permission[] = [
     icon: MousePointer2,
   },
   {
+    route: 'content/keyboardLock',
+    key: 'keyboardLock',
+    description: 'override your keyboard input',
+    icon: 'settings20:keyboard-lock',
+  },
+  {
+    route: 'content/automaticFullScreen',
+    key: 'automatic-fullscreen',
+    description: 'enter full screen automatically',
+    icon: 'cr:fullscreen',
+  },
+  {
     route: 'content/localFonts',
     key: 'local-fonts',
     description: 'use fonts installed on your device',
-    icon: Type,
+    icon: 'privacy:font-download',
   },
-  { route: 'content/usbDevices', key: 'usb', description: 'connect to USB devices', icon: Usb },
-  { route: 'content/hidDevices', key: 'hid', description: 'connect to HID devices', icon: Gamepad2 },
-  { route: 'content/serialPorts', key: 'serial', description: 'connect to serial ports', icon: Cable },
+  {
+    route: 'content/usbDevices',
+    key: 'usb',
+    description: 'connect to USB devices',
+    icon: 'privacy:usb',
+  },
+  {
+    route: 'content/hidDevices',
+    key: 'hid',
+    description: 'connect to HID devices',
+    icon: 'privacy:videogame-asset',
+  },
+  {
+    route: 'content/serialPorts',
+    key: 'serial',
+    description: 'connect to serial ports',
+    icon: 'privacy:developer-board',
+  },
   {
     route: 'content/bluetoothDevices',
     key: 'bluetooth',
     description: 'connect to Bluetooth devices',
-    icon: Bluetooth,
+    icon: 'settings:bluetooth',
   },
-  { route: 'content/midiDevices', key: 'midi', description: 'connect to MIDI devices', icon: Piano },
+  {
+    route: 'content/midiDevices',
+    key: 'midi',
+    description: 'connect to MIDI devices',
+    icon: 'privacy:piano',
+  },
   {
     route: 'content/idleDetection',
     key: 'idle-detection',
     description: 'know when you’re actively using your device',
-    icon: MonitorSmartphone,
+    icon: 'settings:devices',
   },
   {
     route: 'content/windowManagement',
     key: 'window-management',
     description: 'manage windows on all your displays',
-    icon: AppWindowMac,
+    icon: 'privacy:select-window',
   },
   {
     route: 'content/localNetwork',
     key: 'local-network',
     description: 'access other devices on your local network',
-    icon: Router,
+    icon: 'settings20:router',
   },
   {
     route: 'content/loopbackNetwork',
     key: 'loopback-network',
     description: 'access other apps and services on this device',
-    icon: Monitor,
+    icon: 'settings20:desktop-windows',
   },
 ]
+export function permissionCategory(route: SettingsRoute) {
+  return categories.find((item) => item.route === route)
+}
+
 function description(item: Permission, blocked?: boolean) {
+  if (item.key === 'automatic-fullscreen')
+    return 'Sites cannot enter full screen automatically unless you allow them to'
   const direct = item.key === 'popups' || permissionDefault(item.key) === 'allow'
   return (
     (blocked ? 'Don’t allow sites to ' : direct ? 'Sites can ' : 'Sites can ask to ') + item.description
@@ -168,12 +208,24 @@ function exceptions(p: Profile, key: string) {
     .sort()
 }
 
-function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permission }) {
+function PermissionDetail({
+  profile: p,
+  item,
+  filter = '',
+}: {
+  profile: Profile
+  item: Permission
+  filter?: string
+}) {
+  const fullScreen = item.key === 'automatic-fullscreen'
+  const keyboard = item.key === 'keyboardLock'
+  const query = filter.trim().toLowerCase()
+  const matches = (site: string) => !query || site.toLowerCase().includes(query)
   const blocked = profileDefault(p, item.key) === 'deny'
-  const sites = exceptions(p, item.key)
+  const sites = exceptions(p, item.key).filter(matches)
   const blocks = activeSiteBlocks(p)
   const patterns = Object.keys(blocks)
-    .filter((site) => blocks[site].includes(item.key))
+    .filter((site) => blocks[site].includes(item.key) && matches(site))
     .sort()
   const [draft, add] = useState<Grant>()
   const [input, edit] = useState('')
@@ -183,38 +235,61 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
   }
   return (
     <>
-      <h3>Default behavior</h3>
-      <span className="ws-explanation">
-        {isDeviceType(item.key)
-          ? 'You choose which devices to share with each site. Sites can never pick one for you.'
-          : item.key === 'popups'
-            ? 'Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows in the address bar.'
-            : 'Sites automatically follow this setting when you visit them.'}
-      </span>
-      <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
-        {[false, true].map((value) => (
-          <label key={String(value)} className="ws-row">
-            <input
-              type="radio"
-              name={'permission-' + item.key}
-              checked={value === blocked}
-              onChange={() => {
-                editProfile(p.id, (q) => {
-                  const keys = new Set(q.blockedPermissions)
-                  if (item.key === 'popups') {
-                    if (value) delete q.allowPopups
-                    else q.allowPopups = true
-                    keys.delete(item.key)
-                  } else if (value) keys.add(item.key)
-                  else keys.delete(item.key)
-                  q.blockedPermissions = [...keys]
-                })
-              }}
-            />
-            {description(item, value)}
-          </label>
-        ))}
-      </div>
+      {fullScreen && (
+        <span className="ws-explanation">
+          Sites use this feature to enter full screen automatically. Typically, entering full screen
+          requires user interaction.
+        </span>
+      )}
+      {keyboard && (
+        <span className="ws-explanation">
+          Sites use this feature to override the input of your keyboard, like for games or remote desktop
+          apps
+        </span>
+      )}
+      {!fullScreen && (
+        <>
+          <h3>Default behavior</h3>
+          <span className="ws-explanation">
+            {isDeviceType(item.key)
+              ? 'You choose which devices to share with each site. Sites can never pick one for you.'
+              : item.key === 'popups'
+                ? 'Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows in the address bar.'
+                : 'Sites automatically follow this setting when you visit them.'}
+          </span>
+          <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
+            {[false, true].map((value) => (
+              <label key={String(value)} className="ws-row">
+                <input
+                  type="radio"
+                  name={'permission-' + item.key}
+                  checked={value === blocked}
+                  onChange={() => {
+                    editProfile(p.id, (q) => {
+                      const keys = new Set(q.blockedPermissions)
+                      if (item.key === 'popups') {
+                        if (value) delete q.allowPopups
+                        else q.allowPopups = true
+                        keys.delete(item.key)
+                      } else if (value) keys.add(item.key)
+                      else keys.delete(item.key)
+                      q.blockedPermissions = [...keys]
+                    })
+                  }}
+                />
+                <span>
+                  {keyboard && (
+                    <SiteIcon
+                      name={value ? 'settings20:keyboard-lock-off' : 'settings20:keyboard-lock'}
+                    />
+                  )}{' '}
+                  {description(item, value)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
       <h3>Customized behaviors</h3>
       <span className="ws-explanation">
         Sites listed below follow a custom setting instead of the default.
@@ -231,17 +306,19 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
         return (
           <section className="ws-site-list" key={grant}>
             <Row label={label}>
-              <button
-                className="ws-button"
-                aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
-                onClick={() => {
-                  edit('')
-                  fail('')
-                  add(grant)
-                }}
-              >
-                Add
-              </button>
+              {!fullScreen && (
+                <button
+                  className="ws-button"
+                  aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
+                  onClick={() => {
+                    edit('')
+                    fail('')
+                    add(grant)
+                  }}
+                >
+                  Add
+                </button>
+              )}
             </Row>
             {draft === grant && (
               <form
@@ -262,6 +339,8 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                   const url = webURL(asAddress(input) ?? '')
                   if (!url || url.pathname !== '/' || url.search || url.hash)
                     return fail('Enter a site address without a path, such as https://example.com.')
+                  if (keyboard && grant === 'allow' && !secureControlOrigin(url.origin))
+                    return fail('Enter a secure site address.')
                   change(url.origin, grant)
                   add(undefined)
                 }}
@@ -294,7 +373,9 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                 </div>
               </form>
             )}
-            {!list.length && !rules.length && <span className="ws-explanation">No sites added</span>}
+            {!list.length && !rules.length && (
+              <span className="ws-explanation">{query ? 'No results found' : 'No sites added'}</span>
+            )}
             {rules.map((pattern) => (
               <Row
                 key={'rule:' + pattern}
@@ -326,7 +407,12 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                   value={grant}
                   onChange={(e) => change(site, e.target.value as Grant)}
                 >
-                  <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
+                  <option
+                    value="allow"
+                    disabled={(keyboard || fullScreen) && !secureControlOrigin(site)}
+                  >
+                    {isDeviceType(item.key) ? 'Can ask' : 'Allow'}
+                  </option>
                   <option value="deny">Block</option>
                 </select>
                 <button className="ws-round" aria-label={'Remove ' + site} onClick={() => change(site)}>
@@ -388,7 +474,15 @@ export function SitePermissionRows({ profile: p, origin }: { profile: Profile; o
                   : 'Ask'}{' '}
             {rule ? '(site rule)' : '(default)'}
           </option>
-          <option value="allow">{isDeviceType(item.key) ? 'Can ask' : 'Allow'}</option>
+          <option
+            value="allow"
+            disabled={
+              (item.key === 'keyboardLock' || item.key === 'automatic-fullscreen') &&
+              !secureControlOrigin(origin)
+            }
+          >
+            {isDeviceType(item.key) ? 'Can ask' : 'Allow'}
+          </option>
           <option value="deny">Block</option>
         </select>
       </Row>
@@ -642,25 +736,26 @@ export function Permissions(props: SectionProps) {
       </>
     )
   }
-  const item = categories.find((i) => i.route === route)
-  if (item) return <PermissionDetail key={item.key} item={item} profile={profile} />
+  const item = permissionCategory(route)
+  if (item)
+    return <PermissionDetail key={item.key} item={item} profile={profile} filter={props.siteFilter} />
   return (
     <>
       <Group>
         <Jump
           label="View permissions and data stored across sites"
-          icon={Database}
+          icon="privacy:database"
           action={() => go('content/all')}
         />
         <Jump
-          icon={Link2}
+          icon="privacy:protocol-handler"
           label="Protocol handlers"
           detail={protocolBehavior(profile.blockProtocolHandlers)}
           action={() => go('handlers')}
         />
-        <Jump icon={ZoomIn} label="Zoom levels" action={() => go('content/zoomLevels')} />
+        <Jump icon="privacy:zoom-in" label="Zoom levels" action={() => go('content/zoomLevels')} />
         <Jump
-          icon={FileText}
+          icon="privacy:drive-pdf"
           label="PDF documents"
           detail={pdfLabel(profile.downloadPDFs)}
           action={() => go('content/pdfDocuments')}

@@ -1,12 +1,18 @@
 import type { ReactNode } from 'react'
 import { BrowserSwitch } from './BrowserSwitch'
+import { SiteIcon, type SiteIconName } from './SettingsIcons'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 import type { SettingsRoute } from '../../shared/browserSettings'
 import type { Profile, Preferences } from '../../shared/types'
 import { patchWorkspace, useUI } from '../store'
 import { preference } from '../settings/Fields'
 
-export type SectionProps = { profile: Profile; route: SettingsRoute; go: (route: SettingsRoute) => void }
+export type SectionProps = {
+  profile: Profile
+  route: SettingsRoute
+  go: (route: SettingsRoute) => void
+  siteFilter?: string
+}
 export function editProfile(id: string, edit: (p: Profile) => void) {
   patchWorkspace((data) => {
     const profile = data.profiles.find((p) => p.id === id)
@@ -17,7 +23,7 @@ export function editProfile(id: string, edit: (p: Profile) => void) {
 type RowProps = {
   label: string
   detail?: ReactNode
-  icon?: LucideIcon
+  icon?: LucideIcon | SiteIconName
   avatar?: ReactNode
   children?: ReactNode
 }
@@ -28,6 +34,8 @@ function Title({ label, detail, icon: Icon, avatar }: RowProps) {
         <span className="ws-avatar" aria-hidden="true">
           {avatar}
         </span>
+      ) : typeof Icon === 'string' ? (
+        <SiteIcon name={Icon} className="ws-icon" />
       ) : (
         Icon && <Icon className="ws-icon" size={19} />
       )}

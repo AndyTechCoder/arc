@@ -15,6 +15,7 @@ from xml.etree import ElementTree
 
 SETTINGS = 'chrome/browser/resources/settings/icons.html.ts'
 COMMON = 'ui/webui/resources/cr_elements/icons.html.ts'
+PRIVACY = 'chrome/browser/resources/settings/privacy_icons.html.ts'
 LINK = 'ui/webui/resources/images/open_in_new.svg'
 NAMES = {
     '': 'person',
@@ -33,6 +34,39 @@ NAMES = {
     'extensions': 'chrome-extension',
     'help': 'chrome-product',
 }
+SITE_SYMBOLS = (
+    'cr:arrow-back',
+    'cr:download',
+    'cr:fullscreen',
+    'cr:open-in-new',
+    'cr:sync',
+    'cr:videocam',
+    'privacy:code',
+    'privacy:content-paste',
+    'privacy:database',
+    'privacy:developer-board',
+    'privacy:drive-pdf',
+    'privacy:font-download',
+    'privacy:imagesmode',
+    'privacy:mic',
+    'privacy:notifications',
+    'privacy:piano',
+    'privacy:protocol-handler',
+    'privacy:select-window',
+    'privacy:sensors',
+    'privacy:usb',
+    'privacy:videogame-asset',
+    'privacy:volume-up',
+    'privacy:zoom-in',
+    'settings20:desktop-windows',
+    'settings20:filter-list',
+    'settings20:keyboard-lock',
+    'settings20:keyboard-lock-off',
+    'settings20:router',
+    'settings:bluetooth',
+    'settings:devices',
+    'settings:location-on',
+)
 
 
 def path_data(group):
@@ -47,7 +81,12 @@ def extract(root):
     if (root / 'LICENSE').read_bytes() != Path('assets/page-menu/LICENSE').read_bytes():
         raise ValueError('Review the Chromium license before regenerating these icons.')
     icons = {}
-    for file in (SETTINGS, COMMON):
+    symbols = {key: ('cr' if key == 'help' else 'settings20' if key == 'ai' else 'settings', symbol)
+               for key, symbol in NAMES.items()}
+    for key in SITE_SYMBOLS:
+        source, symbol = key.split(':')
+        symbols[key] = (source, symbol)
+    for file in (SETTINGS, COMMON, PRIVACY):
         text = (root / file).read_text(encoding='utf-8')
         rounded = text.split('} else {', 1)[0]
         if 'webuiRoundedIconsEnabled' not in rounded and 'webui-rounded-icons' not in rounded:
@@ -55,15 +94,21 @@ def extract(root):
         for name, size, body in re.findall(
             r'<cr-iconset name="(\w+)" size="(\d+)">(.*?)</cr-iconset>', rounded, flags=re.S
         ):
-            for key, symbol in NAMES.items():
-                source = 'cr' if key == 'help' else 'settings20' if key == 'ai' else 'settings'
+            for key, (source, symbol) in symbols.items():
                 if name != source:
                     continue
-                assert int(size) == (20 if key == 'ai' else 24)
-                group = re.search(r'<g id="' + symbol + r'">.*?</g>', body, flags=re.S)
-                icons[key] = path_data(ElementTree.fromstring(group.group()))
+                assert int(size) == (20 if source.endswith('20') else 24)
+                group = re.search(r'<g id="' + symbol + r'"[^>]*>.*?</g>', body, flags=re.S)
+                if not group:
+                    raise ValueError(f'Missing {symbol} in {source}')
+                node = ElementTree.fromstring(group.group())
+                expected = '0 -960 960 960' if source == 'privacy' else None
+                if node.get('viewBox') != expected:
+                    raise ValueError(f'Review the bounds of {symbol} in {source}')
+                icons[key] = path_data(node)
     ordered = {key: icons[key] for key in NAMES}
     ordered['external'] = path_data(ElementTree.parse(root / LINK).getroot())
+    ordered.update({key: icons[key] for key in SITE_SYMBOLS})
     return ordered
 
 

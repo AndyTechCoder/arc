@@ -1431,7 +1431,8 @@
   opacity: 0.55;
   cursor: default;
 }
-.web-settings .ws-cookie-control input[type='radio'] {
+.web-settings .ws-cookie-control input[type='radio'],
+.web-settings .ws-subpage[data-permission-page] .ws-radios input[type='radio'] {
   appearance: none;
   width: 16px;
   height: 16px;
@@ -1443,12 +1444,17 @@
     box-shadow 150ms ease,
     border-color 150ms ease;
 }
-.web-settings .ws-cookie-control input:checked {
+.web-settings .ws-cookie-control input:checked,
+.web-settings .ws-subpage[data-permission-page] .ws-radios input:checked {
   border-color: var(--ws-accent);
   background-color: var(--ws-accent);
 }
 .web-settings .ws-cookie-control input:focus-visible,
-.ws-cookie-control label:hover input:not(:disabled) {
+.ws-cookie-control label:hover input:not(:disabled),
+.web-settings
+  .ws-subpage[data-permission-page]
+  .ws-radios
+  :is(input:focus-visible, label:hover input:not(:disabled)) {
   box-shadow: 0 0 0 8px var(--ws-hover);
 }
 .ws-cookie-chevron {
@@ -1763,5 +1769,105 @@
   .ws-primary .ws-row:has(select) {
     gap: 4px;
     padding-block: 8px;
+  }
+}
+
+/* Site settings align the radio labels and exception rows to a 36px
+   icon column. Keep rules inset from the radio and the card edges. */
+.ws-subpage[data-permission-page] .ws-toprow {
+  margin-bottom: 16px;
+  padding-right: 20px;
+}
+.ws-subpage[data-permission-page] .ws-toprow .ws-cookie-filter {
+  gap: 0;
+  width: 184px;
+  margin-left: 6px;
+}
+.ws-subpage[data-permission-page] .ws-toprow .ws-cookie-filter input {
+  height: 24px;
+  top: -2px;
+  border: 0;
+  background: linear-gradient(var(--ws-second), var(--ws-second)) left bottom 2px / 100% 1px no-repeat;
+}
+.ws-subpage[data-permission-page] .ws-toprow .ws-cookie-filter input:focus {
+  background-image: linear-gradient(var(--ws-accent), var(--ws-accent));
+  background-size: 100% 2px;
+  box-shadow: none;
+}
+.ws-subpage[data-permission-page] .ws-toprow h2 {
+  letter-spacing: normal;
+  color: var(--ws-fg);
+}
+.web-settings .ws-subpage[data-permission-page] h3 {
+  font-size: 13px;
+  color: var(--ws-second);
+  margin: 0 20px;
+}
+.ws-subpage[data-permission-page] > .ws-explanation:has(+ .ws-radios) {
+  padding-bottom: 10px;
+}
+.ws-subpage[data-permission-page] > .ws-explanation:has(+ .ws-site-list) {
+  padding-bottom: 0;
+}
+.ws-subpage[data-permission-page] .ws-radios {
+  margin: 0 20px 12px;
+}
+.ws-subpage[data-permission-page] .ws-radios label {
+  padding: 0;
+  height: auto;
+  gap: 16px;
+}
+.ws-subpage[data-permission-page] .ws-radios label > span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 49px;
+  padding-block: 8px;
+  border-top: 1px solid var(--ws-line);
+}
+.ws-subpage[data-permission-page] .ws-toprow .ws-cookie-filter svg {
+  margin: 0 2px;
+  flex: none;
+}
+.ws-subpage[data-permission-page] .ws-radios svg {
+  margin-right: -2px;
+  color: var(--ws-muted);
+  flex: none;
+}
+.ws-subpage[data-permission-page] .ws-site-list {
+  color: var(--ws-second);
+  border-top: 0;
+}
+.ws-subpage[data-permission-page] .ws-site-list > .ws-row:first-child {
+  min-height: 64px;
+  padding-block: 20px 0;
+}
+.ws-subpage[data-permission-page] .ws-site-list > .ws-row:first-child .ws-button {
+  align-self: flex-start;
+  margin: 0;
+  min-width: 5.14em;
+}
+.ws-subpage[data-permission-page] .ws-site-list > .ws-explanation {
+  min-height: 48px;
+  padding: 14px 20px 14px 60px;
+}
+.ws-subpage[data-permission-page] .ws-site-list .ws-row + .ws-row {
+  border-top: none;
+  padding-left: 60px;
+}
+@container web-settings (width < 490px) {
+  .ws-subpage[data-permission-page] .ws-toprow {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-right: 12px;
+  }
+  .ws-subpage[data-permission-page] .ws-toprow .ws-cookie-filter {
+    width: calc(100% - 38px);
+    margin-left: 38px;
+  }
+  .ws-subpage[data-permission-page] .ws-site-list .ws-row + .ws-row,
+  .ws-subpage[data-permission-page] .ws-site-list > .ws-explanation {
+    padding-left: 24px;
   }
 }

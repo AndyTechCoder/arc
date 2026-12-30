@@ -25,6 +25,8 @@ const rules: [string, ...string[]][] = [
   ['background_sync', 'background-sync'],
   ['durable_storage', 'persistent-storage'],
   ['pointer_lock', 'pointerLock'],
+  ['keyboard_lock', 'keyboardLock'],
+  ['automatic_fullscreen', 'automatic-fullscreen'],
   ['local_fonts', 'local-fonts'],
   ['idle_detection', 'idle-detection'],
   // Chromium kept the old preference name when the API was renamed.

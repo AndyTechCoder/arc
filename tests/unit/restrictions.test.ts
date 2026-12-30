@@ -19,6 +19,8 @@ test('device guards, sensors, fonts, mouse lock and durable storage bring over b
     ['bluetooth_guard', 'bluetooth'],
     ['sensors', 'sensors'],
     ['pointer_lock', 'pointerLock'],
+    ['keyboard_lock', 'keyboardLock'],
+    ['automatic_fullscreen', 'automatic-fullscreen'],
     ['local_fonts', 'local-fonts'],
     ['midi_sysex', 'midi'],
     ['window_placement', 'window-management'],

@@ -13,6 +13,7 @@ export const systemSymbols = {
   permissionBell: ['bell.fill', 14, 'medium', 14, 16],
   permissionLocation: ['location.fill', 14, 'medium', 15, 15],
   permissionDownload: ['arrow.down.circle.fill', 15, 'medium', 16, 16],
+  permissionKeyboard: ['keyboard', 14, 'medium', 17, 11],
   permissionClipboard: ['clipboard.fill', 14, 'medium', 13, 16],
   // Optical weights sampled at 4× and fitted into the measured Peek ink boxes.
   peekClose: ['xmark', 17, 'semibold', 12, 12],

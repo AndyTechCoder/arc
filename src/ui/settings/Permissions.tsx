@@ -2,7 +2,7 @@ import { type Grant, type Profile, type SitePreferences } from '../../shared/typ
 import { appGrantLabel } from '../../shared/appLinks'
 import { matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, profileDefault } from '../../shared/permissions'
+import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
 import { useEffect, useState } from 'react'
 import type { ContentOwners } from '../../shared/extensionContent'
 import { patchWorkspace, request, notifyError } from '../store'
@@ -15,6 +15,8 @@ export const permissions = [
   ['notifications', 'Notifications'],
   ['clipboard-read', 'Clipboard'],
   ['pointerLock', 'Mouse lock'],
+  ['keyboardLock', 'Keyboard override'],
+  ['automatic-fullscreen', 'Automatic full screen'],
   ['local-fonts', 'Fonts on this device'],
   ['midi', 'MIDI devices'],
   ['idle-detection', 'Your device use'],
@@ -140,7 +142,15 @@ export function SitePermissions({
                     ? 'Allow (default)'
                     : 'Ask'}
               </option>
-              <option value="allow">{isDeviceType(key) ? 'Can ask' : 'Allow'}</option>
+              <option
+                value="allow"
+                disabled={
+                  (key === 'keyboardLock' || key === 'automatic-fullscreen') &&
+                  !secureControlOrigin(origin)
+                }
+              >
+                {isDeviceType(key) ? 'Can ask' : 'Allow'}
+              </option>
               <option value="deny">Block</option>
             </Choice>
           </div>

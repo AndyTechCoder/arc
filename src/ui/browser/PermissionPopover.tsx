@@ -1,4 +1,4 @@
-import { Bell, CircleArrowDown, Clipboard, Mic, Navigation } from 'lucide-react'
+import { Bell, CircleArrowDown, Clipboard, Keyboard, Mic, Navigation } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PopoverSurface } from '../common/PopoverSurface'
@@ -133,6 +133,12 @@ export function PermissionGlyph({ name }: { name: string }) {
       return (
         <SystemSymbol name="permissionDownload">
           <CircleArrowDown size={16} />
+        </SystemSymbol>
+      )
+    case 'keyboardLock':
+      return (
+        <SystemSymbol name="permissionKeyboard">
+          <Keyboard size={17} />
         </SystemSymbol>
       )
     case 'clipboard-read':
