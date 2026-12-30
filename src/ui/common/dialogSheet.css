@@ -506,6 +506,9 @@
     padding-inline: 24px;
   }
 }
+.reduce-motion .dialog-sheet::backdrop {
+  animation: none;
+}
 .reduce-motion .dialog-sheet.quit::backdrop {
   transition: none;
 }

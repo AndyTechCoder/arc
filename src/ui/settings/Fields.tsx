@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ChevronDown, ChevronsUpDown, type LucideIcon } from 'lucide-react'
 import type { Preferences } from '../../shared/types'
-import { patchWorkspace, useUI } from '../store'
+import { get, patchWorkspace, useUI } from '../store'
 import { Modal, Toggle } from '../common/Controls'
 
 type Switch = {
@@ -75,6 +75,70 @@ export function Choice({
   )
 }
 
+// A Settings window can show one sheet, either a form over a shade or
+// a modal <dialog> with a native backdrop. Keep both layers and the focus
+// trap alive until dismissal finishes. Never delay closing a recovery key.
+export function useSheetClose(close: () => void) {
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
+
+  return () => {
+    // An asynchronous save may finish after the user has left this pane.
+    if (!mounted.current) return
+    const sheet = document.querySelector<HTMLElement>(
+      '.settings-window :is(dialog.dialog-sheet:modal, .shade > .pref-sheet:not(.sync-sheet))',
+    )
+    if (sheet?.inert) return
+    if (
+      !sheet ||
+      document.hidden ||
+      !get().data.settings.animations ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return close()
+
+    // Escape can interrupt the opening. Capture the visible transform
+    // and both opacities before replacing any part of that animation.
+    const native = sheet instanceof HTMLDialogElement
+    const shade = native ? sheet : sheet.parentElement!
+    const { transform, opacity } = getComputedStyle(sheet)
+    const dim = getComputedStyle(shade, native ? '::backdrop' : null).opacity
+    const end = transform === 'none' ? 'translateY(-7px)' : 'translateY(-7px) ' + transform
+    // Making the controls inert can move focus to the document body.
+    // A second Escape there would otherwise close the whole window.
+    const holdKeys = (event: KeyboardEvent) => {
+      if (sheet.isConnected && ['Tab', 'Escape', 'Enter'].includes(event.key)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown', holdKeys, true)
+    sheet.inert = true
+    const timing = { duration: 210, easing: 'ease-in', fill: 'both' } as const
+    const card = sheet.animate(
+      [
+        { transform, opacity },
+        { transform: end, opacity: 0 },
+      ],
+      { ...timing, id: 'pref-dismiss-sheet' },
+    )
+    const backdrop = shade.animate([{ opacity: dim }, { opacity: 0 }], {
+      ...timing,
+      id: 'pref-dismiss-dim',
+      pseudoElement: native ? '::backdrop' : null,
+    })
+    void Promise.allSettled([card.finished, backdrop.finished]).then(() => {
+      window.removeEventListener('keydown', holdKeys, true)
+      if (mounted.current && sheet.isConnected) close()
+    })
+  }
+}
+
 export function Sheet({
   title,
   close,
@@ -115,7 +179,7 @@ export function Sheet({
       ].filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length)
     if (!sheet.contains(document.activeElement)) items()[0]?.focus({ preventScroll: true })
     const keys = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return
+      if (event.defaultPrevented || event.isComposing || sheet.inert) return
       if (event.key === 'Tab' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         const choices = items()
         const previous = event.shiftKey

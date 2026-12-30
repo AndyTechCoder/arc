@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Settings artwork and movement, tab controls in a background window, search permissions and IPv6
+      - name: Check independent shortcut choices through a Mac restart and dismissal during motion, extension updates and removals
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test settings.spec.ts secureConnections.spec.ts extensionTabs.spec.ts extensionPermissions.spec.ts extensionWindows.spec.ts extensionCapture.spec.ts extensionNavigation.spec.ts -g 'IPv6 keeps|optional search access|new search results from|searches in its own|updating a background extension tab|a managed grant follows|Settings retains point geometry|Settings switch thumbs|a background controller|cannot spend a capture click|failed Back' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts settings.spec.ts extensionTabs.spec.ts extensionRemoval.spec.ts extensionOpeners.spec.ts extensionNavigation.spec.ts -g 'Switch previews Mac shortcut states|tab updates honor selected|cancelling an extension close|bulk tab removal|missing tabs and windows|closing a window needs|updates use the calling|missing, foreign|closing Air Traffic|Previews fades|Settings uses a fixed|Air Traffic Control keeps|Archive tabs after|failed Back' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

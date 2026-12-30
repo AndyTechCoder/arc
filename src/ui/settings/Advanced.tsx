@@ -5,13 +5,13 @@ import { current, patchWorkspace, isMac, notifyError, request, toast, useUI } fr
 import { Toggle } from '../common/Controls'
 import { settings } from '../browser/actions'
 import { exportFile } from '../setup/Import'
-import { Card, Choice, preference, Row, Sheet } from './Fields'
+import { Card, Choice, preference, Row, Sheet, useSheetClose } from './Fields'
 
 function LanguageSheet({ id }: { id?: string }) {
   const prefs = useUI((s) => s.data.settings)
   const profile = useUI((s) => (id ? s.data.profiles.find((p) => p.id === id) : current(s).profile))
   const [bytes, setBytes] = useState(0)
-  const close = () => settings('Advanced')
+  const close = useSheetClose(() => settings('Advanced'))
   useEffect(() => {
     void request('translationStorage', {}).then(setBytes, notifyError)
   }, [])

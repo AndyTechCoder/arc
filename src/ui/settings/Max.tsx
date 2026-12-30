@@ -3,7 +3,7 @@ import { keyFor, shortcutText } from '../../shared/commands'
 import { maxFeatures, type MaxFeature } from '../../shared/max'
 import { isMac, patchWorkspace, useUI } from '../store'
 import { Toggle } from '../common/Controls'
-import { Card, Row, preference, Sheet } from './Fields'
+import { Card, Row, preference, Sheet, useSheetClose } from './Fields'
 import { Banner, MaxArt, MaxTile } from './MaxArt'
 
 function DataSheet({ close }: { close: () => void }) {
@@ -47,6 +47,7 @@ export function Max() {
   const managed = useUI((state) => state.maxDisabledByPolicy)
   const shortcut = shortcutText(keyFor('gptMessage', s.shortcuts, isMac()), isMac())
   const [info, setInfo] = useState<'privacy' | 'instant' | 'sites'>()
+  const close = useSheetClose(() => setInfo(undefined))
   const count = managed ? 0 : maxFeatures.filter(([key]) => s[key]).length
   const all = count === maxFeatures.length
   const help: Record<MaxFeature, ReactNode> = {
@@ -148,9 +149,9 @@ export function Max() {
           Learn more about what we send
         </button>
       </p>
-      {info === 'privacy' && <DataSheet close={() => setInfo(undefined)} />}
+      {info === 'privacy' && <DataSheet close={close} />}
       {info === 'instant' && (
-        <Sheet title="Search for several pages" close={() => setInfo(undefined)} className="max-data">
+        <Sheet title="Search for several pages" close={close} className="max-data">
           <p>
             Press Shift + Enter after typing a search in New Tab. Try “Paris and Rome in split view” or
             “a folder of 3 museums in Milan”.
@@ -159,13 +160,13 @@ export function Max() {
             Close the searching row to cancel. If Google results are unavailable, Bing also receives the
             query.
           </p>
-          <button className="pref-button" onClick={() => setInfo(undefined)} autoFocus>
+          <button className="pref-button" onClick={close} autoFocus>
             Done
           </button>
         </Sheet>
       )}
       {info === 'sites' && (
-        <Sheet title="Preview links" close={() => setInfo(undefined)} className="max-data">
+        <Sheet title="Preview links" close={close} className="max-data">
           <p>
             Pause on a Google search result, a link in a post on X, or a story on Hacker News. On other
             sites, hold Shift as you move onto a link.
@@ -174,7 +175,7 @@ export function Max() {
             Previews contact public sites without sending your cookies. Some sites, including pages that
             require a login, may not work.
           </p>
-          <button className="pref-button" onClick={() => setInfo(undefined)} autoFocus>
+          <button className="pref-button" onClick={close} autoFocus>
             Done
           </button>
         </Sheet>

@@ -23,7 +23,7 @@ import {
   useUI,
 } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
-import { Card, Choice, InfoButton, Row, Sheet } from './Fields'
+import { Card, Choice, InfoButton, Row, Sheet, useSheetClose } from './Fields'
 import { SitePermissions, permissions } from './Permissions'
 import { setPatternBlock } from '../../shared/sitePatterns'
 
@@ -264,13 +264,14 @@ export function Profiles() {
   const { data } = state
   const [id, select] = useState(current(state).profile.id)
   const [interval, askInterval] = useState<{ profileId: string; hours: number }>()
+  const closeInterval = useSheetClose(() => askInterval(undefined))
   function setIntervalFor(all: boolean) {
     if (!interval) return
     patchWorkspace((d) => {
       if (!d.profiles.some((q) => q.id === interval.profileId)) return
       for (const q of d.profiles) if (all || q.id === interval.profileId) q.archiveHours = interval.hours
     })
-    askInterval(undefined)
+    closeInterval()
   }
   const [pane, show] = useState<Pane>()
   // Settings is a single window and may already be displaying another
@@ -300,7 +301,7 @@ export function Profiles() {
       ? 'Finish or cancel its downloads first'
       : undefined
   const ask = p.askDownload ?? data.settings.askDownload
-  const close = () => show(undefined)
+  const close = useSheetClose(() => show(undefined))
   useEffect(() => {
     let closed = false
     void request('downloadPath', p.id).then((dir) => {
@@ -350,7 +351,8 @@ export function Profiles() {
         d.profiles = d.profiles.filter((q) => q.id !== p.id)
       })
       select(get().data.profiles[0].id)
-      close()
+      // Remove the confirmation before its contents switch to the next Profile.
+      show(undefined)
     } catch (e) {
       notifyError(e)
     } finally {
@@ -594,7 +596,7 @@ export function Profiles() {
           action="Only this Profile"
           alternative={{ label: 'All Profiles', select: () => setIntervalFor(true) }}
           onConfirm={() => setIntervalFor(false)}
-          onCancel={() => askInterval(undefined)}
+          onCancel={closeInterval}
         >
           <p>
             Would you like to apply this change to all of your Profiles, or only your {p.name} Profile?

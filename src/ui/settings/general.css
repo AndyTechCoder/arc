@@ -67,24 +67,6 @@
 .settings .dialog-sheet:is(.previews, .info)::backdrop {
   animation-duration: 240ms;
 }
-.settings .dialog-sheet:is(.previews, .info).exiting {
-  animation: pref-close 210ms ease-in both;
-  pointer-events: none;
-}
-.settings .dialog-sheet:is(.previews, .info).exiting::backdrop {
-  animation: pref-dim-out 210ms ease-in both;
-}
-@keyframes pref-close {
-  to {
-    opacity: 0;
-    transform: translateY(-7px);
-  }
-}
-@keyframes pref-dim-out {
-  to {
-    opacity: 0;
-  }
-}
 .settings .dialog-sheet:is(.previews, .info) h2 {
   font-size: 14px;
   line-height: 19px;

@@ -143,6 +143,30 @@ export function requestTab(
   })
 }
 
+function isBrowserId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id <= 0x7fffffff
+}
+
+// Validate the full patch before pinning a tab, changing the selection,
+// or navigating. Older extensions still use selected as an alias for active.
+function tabUpdate(raw: unknown) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw Error('Expected tab update properties.')
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue
+    if (key === 'url') {
+      if (typeof value !== 'string') throw Error('Expected a URL.')
+    } else if (key === 'openerTabId') {
+      if (!isBrowserId(value)) throw Error('Expected an opener tab ID.')
+    } else if (
+      ['active', 'selected', 'highlighted', 'pinned', 'muted', 'autoDiscardable'].includes(key)
+    ) {
+      if (typeof value !== 'boolean') throw Error('Expected a boolean ' + key + ' value.')
+    } else throw Error('Unexpected tab update property: ' + key + '.')
+  }
+  return raw as chrome.tabs.UpdateProperties
+}
+
 function validURL(url: unknown): url is string {
   return typeof url === 'string' && (url === 'about:blank' || !!webURL(url))
 }
@@ -423,6 +447,11 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     bindWindowQueries(ses, candidates)
     bindWindowState(ses, profileId, candidates)
     watchRetention(ses)
+    handleBrowserRequest(ses, 'tabs.get', (original, event, id) => {
+      if (!isBrowserId(id)) throw Error('Expected a tab ID.')
+      if (!store.getTabById(id)) throw Error('No tab with id: ' + id + '.')
+      return original(event, id)
+    })
     handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
       const caller = callingWindow(ses, event)
       const tab =
@@ -435,9 +464,9 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         if (typeof first === 'number') throw Error('No tab with id: ' + first + '.')
         throw Error('No active tab.')
       }
-      const props = (typeof first === 'number' ? second : first) as
-        chrome.tabs.UpdateProperties | undefined
-      let url = props?.url
+      const props = tabUpdate(typeof first === 'number' ? second : first)
+      const active = props.active ?? props.selected ?? false
+      let url = props.url
       if (url !== undefined && !validURL(url)) {
         const { id } = extensionCaller(event)
         const current = currentExtensionDocument(tab)
@@ -445,20 +474,17 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         if (!destination) throw Error('This address cannot be opened.')
         url = destination.href
       }
-      if (props?.autoDiscardable !== undefined && typeof props.autoDiscardable !== 'boolean')
-        throw Error('Expected a boolean autoDiscardable value.')
-      const openerTabId = props?.openerTabId
+      const openerTabId = props.openerTabId
       const validate =
         openerTabId === undefined ? undefined : () => checkOpener(ses, fromGuest(tab), openerTabId, tab)
       validate?.()
-      if (typeof props?.highlighted === 'boolean') await highlight?.(tab, props.highlighted)
-      const pin = typeof props?.pinned === 'boolean' ? props.pinned : undefined
-      const mute = typeof props?.muted === 'boolean' ? props.muted : undefined
+      if (props.highlighted !== undefined) await highlight?.(tab, props.highlighted)
+      const { pinned: pin, muted: mute } = props
       if (pin !== undefined || mute !== undefined || openerTabId !== undefined)
         await change(tab, { pinned: pin, muted: mute, openerTabId }, validate)
       if (tab.isDestroyed()) return
       if (
-        typeof props?.autoDiscardable === 'boolean' &&
+        props.autoDiscardable !== undefined &&
         tab.session === ses &&
         fromGuest(tab)?.shared === ctx.shared
       ) {
@@ -469,26 +495,34 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       // sites. Never override that decision with a direct unmute.
       if (url && webURL(url) && currentExtensionDocument(tab)) {
         const next = await replaceExtension(tab, url)
-        return original(event, next.id, { active: props?.active === true })
+        return original(event, next.id, { active })
       }
-      return original(event, tab.id, { url, active: props?.active === true })
+      return original(event, tab.id, { url, active })
     })
     handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {
-      for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {
-        if (typeof id !== 'number') continue
+      const tabs: unknown[] = Array.isArray(ids) ? Array.from(ids) : [ids]
+      // Chrome validates the whole signature before the first close.
+      // Once accepted it closes in order up to the first stale ID.
+      if (!tabs.every(isBrowserId)) throw Error('Expected tab IDs.')
+      const closing = new Set<number>()
+      for (const id of tabs) {
         const tab = store.getTabById(id)
         const context = tab && fromGuest(tab)
-        if (context && tab && context.shared === ctx.shared && tab.session === ses)
-          send(context, 'closeGuest', id)
+        if (!context || !tab || context.shared !== ctx.shared || tab.session !== ses || closing.has(id))
+          throw Error('No tab with id: ' + id + '.')
+        closing.add(id)
+        send(context, 'closeGuest', id)
       }
     })
     // The host's default path removes the window from its registry and
     // fires onRemoved before a native close can be confirmed. Leave that
     // to the actual closed event, including when a page vetoes the close.
-    handleBrowserRequest(ses, 'windows.remove', (_original, event, id = -2) => {
-      const windowId = id === -2 ? (callingWindow(ses, event)?.id ?? owner()?.window.id) : id
-      const target = candidates().find((c) => c.window.id === windowId)
-      if (target) removeWindow(target.window)
+    handleBrowserRequest(ses, 'windows.remove', (_original, _event, id) => {
+      // Unlike windows.get and windows.update, remove requires a concrete ID.
+      if (!isBrowserId(id)) throw Error('Expected a window ID.')
+      const target = candidates().find((c) => c.window.id === id)
+      if (!target) throw Error('No window with id: ' + id + '.')
+      removeWindow(target.window)
     })
   }
   return { owner, bind, impl: { createTab, createWindow, removeWindow } }

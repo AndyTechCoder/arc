@@ -13,7 +13,7 @@ import {
 } from '../../shared/commands'
 import { get, isMac, patchWorkspace, request, update, useUI } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
-import { Choice, preference, Sheet } from './Fields'
+import { Choice, preference, Sheet, useSheetClose } from './Fields'
 import {
   conflictMessage,
   shortcutCatalog,
@@ -124,6 +124,7 @@ export function Shortcuts() {
   const [warning, warn] = useState('')
   const [menuTarget, showMenu] = useState<string>()
   const [reset, confirm] = useState(false)
+  const closeReset = useSheetClose(() => confirm(false))
   const input = useRef<HTMLInputElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const keyRow = useRef<HTMLDivElement>(null)
@@ -585,10 +586,10 @@ export function Shortcuts() {
         </div>
       </div>
       {reset && (
-        <Sheet title="Reset all shortcuts?" close={() => confirm(false)}>
+        <Sheet title="Reset all shortcuts?" close={closeReset}>
           <p>Your custom shortcuts and priorities will be removed.</p>
           <div className="actions">
-            <button className="secondary" onClick={() => confirm(false)}>
+            <button className="secondary" onClick={closeReset}>
               Cancel
             </button>
             <button
@@ -598,7 +599,7 @@ export function Shortcuts() {
                   d.settings.shortcuts = {}
                   d.settings.priorities = {}
                 })
-                confirm(false)
+                closeReset()
               }}
             >
               Reset All Shortcuts
