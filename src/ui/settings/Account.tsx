@@ -8,11 +8,11 @@ import { loadCard } from './loadCard'
 import { isMac, notifyError, patchWorkspace, present, request, toast, useUI, update } from '../store'
 import { cardShape, cardShapes, validCardDate } from '../../shared/cardDesign'
 import { cutoutColors, patterns } from './cardPatterns'
-import { Card, Row, Sheet, Choice } from './Fields'
+import { Card, Row, Sheet, Choice, useSheetClose } from './Fields'
 import { artShape, editions, renderCard } from './membershipArt'
 
 function DisplayName({
-  close,
+  close: onClose,
   print,
   changed,
 }: {
@@ -20,6 +20,7 @@ function DisplayName({
   print: string | null
   changed: (image: string | null) => void
 }) {
+  const close = useSheetClose(onClose)
   const [selected, choose] = useState(print)
   const [working, busy] = useState(false)
   const [issue, warn] = useState('')

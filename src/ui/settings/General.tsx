@@ -1,10 +1,10 @@
 import { BlockerSettings } from './BlockerSettings'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { CheckBox, Toggle } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
 import { useUI } from '../store'
 import { settings } from '../browser/actions'
-import { Card, InfoButton, Option, preference, Row } from './Fields'
+import { Card, InfoButton, Option, preference, Row, useSheetClose } from './Fields'
 
 const previewOptions = [
   ['folderPreview', 'Arc Folders'],
@@ -45,16 +45,7 @@ function PreviewChoices() {
 }
 
 function GeneralHelp({ previews, close }: { previews: boolean; close: () => void }) {
-  const animated = useUI((s) => s.data.settings.animations)
-  const leaving = useRef(false)
-  const end = () => {
-    if (leaving.current) return
-    const sheet = document.querySelector('dialog.dialog-sheet:modal')
-    if (!animated || !sheet || matchMedia('(prefers-reduced-motion: reduce)').matches) return close()
-    leaving.current = true
-    sheet.classList.add('exiting')
-    void Promise.allSettled(sheet.getAnimations().map((a) => a.finished)).then(close)
-  }
+  const end = useSheetClose(close)
   return (
     <DialogSheet
       variant={previews ? 'previews' : 'info'}

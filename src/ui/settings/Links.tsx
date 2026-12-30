@@ -16,7 +16,7 @@ import { isMac, notifyError, patchWorkspace, request, toast, useUI } from '../st
 import { SystemSymbol } from '../common/SystemSymbol'
 import { IconButton, Toggle } from '../common/Controls'
 import { settings } from '../browser/actions'
-import { Card, Choice, Option, preference, Row, Sheet } from './Fields'
+import { Card, Choice, Option, preference, Row, Sheet, useSheetClose } from './Fields'
 
 function destination(target: string) {
   patchWorkspace((d) => {
@@ -72,7 +72,7 @@ function Destination({
 
 function AirTrafficControl() {
   const prefs = useUI((s) => s.data.settings)
-  const close = () => settings('Links')
+  const close = useSheetClose(() => settings('Links'))
   const list = useRef<HTMLDivElement>(null)
   const pending = useRef<string | null>(null)
   useLayoutEffect(() => {

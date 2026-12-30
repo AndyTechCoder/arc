@@ -4,7 +4,7 @@ import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { DialogSheet } from '../common/DialogSheet'
 import { Toggle } from '../common/Controls'
 import { patchWorkspace, useUI } from '../store'
-import { Card, InfoButton, Row } from './Fields'
+import { Card, InfoButton, Row, useSheetClose } from './Fields'
 import { FilterLists } from './FilterLists'
 
 const switches = ['blockAds', 'blockTrackers', 'blockCookieBanners'] as const
@@ -51,7 +51,8 @@ export function BlockerSettings() {
     ({ items, profile }) => items.length > 1 || !profile.useExtensionBlocker,
   )
   const any = switches.some((key) => prefs[key])
-  const close = () => show(undefined)
+  const closeManager = useSheetClose(() => manage(undefined))
+  const close = useSheetClose(() => show(undefined))
   return (
     <>
       <Card className="blocker-card">
@@ -108,7 +109,7 @@ export function BlockerSettings() {
           </p>
         </DialogSheet>
       )}
-      {managing && <ChooseBlockers rows={managing} close={() => manage(undefined)} />}
+      {managing && <ChooseBlockers rows={managing} close={closeManager} />}
     </>
   )
 }

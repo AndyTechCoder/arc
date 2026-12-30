@@ -1369,3 +1369,121 @@ test('Air Traffic Control keeps keyboard focus and the whole new route in view b
   await expect(trigger).toBeFocused()
   expect((await d.snapshot()).settings.routes.at(-2)?.pattern).toBe('map-7.test')
 })
+
+test('closing Air Traffic Control eases from the visible frame and restores focus once', async ({
+  desktop: d,
+}) => {
+  const page = await open(d)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.getByRole('tab', { name: 'Links' }).click()
+  const trigger = page.getByRole('button', { name: 'Air Traffic Control…' })
+  const sheet = page.locator('.pref-sheet.traffic-sheet')
+  const paused = await page.addStyleTag({
+    content: '.settings .shade, .settings .pref-sheet { animation-play-state: paused !important }',
+  })
+  await trigger.click()
+  const sample = await sheet.evaluate((el) => {
+    const shade = el.parentElement!
+    const opening = el
+      .getAnimations()
+      .find((a) => a instanceof CSSAnimation && a.animationName === 'preferences-enter')
+    if (!opening) return
+    const frame = () => {
+      const style = getComputedStyle(el)
+      const matrix = new DOMMatrixReadOnly(style.transform)
+      return [matrix.m11, matrix.m42, Number(style.opacity), Number(getComputedStyle(shade).opacity)]
+    }
+    for (const a of [...el.getAnimations(), ...shade.getAnimations()]) {
+      a.pause()
+      a.currentTime = 85
+    }
+    const before = frame()
+    for (let i = 0; i < 2; i++)
+      (document.activeElement ?? el).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true }),
+      )
+    const animations = shade
+      .getAnimations({ subtree: true })
+      .filter((a) => a.id.startsWith('pref-dismiss-'))
+    for (const a of animations) {
+      a.pause()
+      a.currentTime = 0
+    }
+    const start = frame()
+    for (const a of animations) a.currentTime = 105
+    const midway = frame()
+    return {
+      before,
+      start,
+      midway,
+      inert: (el as HTMLElement).inert,
+      enter: opening.effect!.getTiming().duration,
+      exits: animations
+        .map((a) => [a.id, a.effect!.getTiming().duration, a.effect!.getTiming().easing])
+        .sort(),
+    }
+  })
+  expect(sample?.enter).toBe(240)
+  expect(sample?.exits).toEqual([
+    ['pref-dismiss-dim', 210, 'ease-in'],
+    ['pref-dismiss-sheet', 210, 'ease-in'],
+  ])
+  expect(sample?.inert).toBe(true)
+  for (let i = 0; i < 4; i++) expect(sample!.start[i]).toBeCloseTo(sample!.before[i], 3)
+  expect(sample!.midway[1]).toBeCloseTo(sample!.start[1] - 7 * 0.315, 1)
+  expect(sample!.midway[2]).toBeCloseTo(sample!.start[2] * 0.685, 2)
+  expect(sample!.midway[3]).toBeCloseTo(sample!.start[3] * 0.685, 2)
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  await expect(trigger).not.toBeFocused()
+  await sheet.evaluate((el) =>
+    el.parentElement!.getAnimations({ subtree: true }).forEach((a) => a.finish()),
+  )
+  await expect(sheet).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+  await paused.evaluate((el) => (el as HTMLElement).remove())
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await trigger.click()
+  await page.getByRole('button', { name: 'Close Air Traffic Control' }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
+
+test('Previews fades its modal backdrop and holds focus until the sheet is gone', async ({
+  desktop: d,
+}) => {
+  const page = await open(d)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.getByRole('tab', { name: 'General' }).click()
+  const trigger = page.getByRole('button', { name: 'Previews Settings…' })
+  await trigger.click()
+  const modal = page.locator('dialog.previews')
+  await expect(modal).toBeVisible()
+  const result = await modal.evaluate((el) => {
+    for (const a of el.getAnimations({ subtree: true })) a.finish()
+    el.querySelector<HTMLButtonElement>('.sheet-submit')!.click()
+    const active = el.getAnimations({ subtree: true }).filter((a) => a.id.startsWith('pref-dismiss-'))
+    for (const a of active) {
+      a.pause()
+      a.currentTime = 105
+    }
+    const card = getComputedStyle(el)
+    return {
+      open: el.matches(':modal'),
+      opacity: Number(card.opacity),
+      shift: new DOMMatrixReadOnly(card.transform).m42,
+      backdrop: Number(getComputedStyle(el, '::backdrop').opacity),
+      layers: active.length,
+    }
+  })
+  expect(result.layers).toBe(2)
+  expect(result.open).toBe(true)
+  expect(result.opacity).toBeCloseTo(0.685, 2)
+  expect(result.backdrop).toBeCloseTo(0.685, 2)
+  expect(result.shift).toBeCloseTo(-7 * 0.315, 1)
+  await page.keyboard.press('Escape')
+  await expect(modal).toHaveCount(1)
+  await modal.evaluate((el) => el.getAnimations({ subtree: true }).forEach((a) => a.finish()))
+  await expect(modal).toHaveCount(0)
+  await expect(trigger).toBeFocused()
+})
