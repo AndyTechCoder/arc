@@ -2,7 +2,8 @@ import { expect, test, type Desktop } from './browser'
 import { addStudioProfile } from './studio'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { existsSync } from 'node:fs'
-import { copyFile, mkdir, unlink } from 'node:fs/promises'
+import { verifiedFile } from '../../src/main/translationFile'
+import { copyFile, mkdir, readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import models from '../../src/main/translation-models.json' with { type: 'json' }
 
@@ -85,7 +86,7 @@ test('the translation symbol sits one toolbar slot before Site Control Center an
   await expect(card).toHaveCount(0)
 })
 
-async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en') {
+async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en', cold = false) {
   const fixture = process.env.ARC_TEST_MODELS
   test.skip(
     !fixture && !process.env.ARC_TEST_DOWNLOAD_MODEL,
@@ -98,6 +99,29 @@ async function prepareModel(d: Desktop, pair: 'fr>en' | 'de>en' = 'fr>en') {
       'The optional German pack is missing from this offline fixture.',
     )
     const destination = join(d.profile, 'Translation Models')
+    if (cold) {
+      // Keep the new Profile empty. Serve the pinned pack through the real
+      // request, streaming decompressor, integrity check and file cache.
+      const files = models[pair].files.map((file) => ({
+        url:
+          'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/' +
+          file.path,
+        source: join(fixture, file.hash),
+      }))
+      await d.app.evaluate(({ net }, files) => {
+        const serve: typeof fetch = async (resource, options) => {
+          const file = files.find((v) => v.url === String(resource))
+          if (!file || options?.credentials !== 'omit' || options.redirect !== 'error' || options.body)
+            throw Error('Unexpected translation request')
+          const bytes = await process.getBuiltinModule('node:fs')!.promises.readFile(file.source)
+          return new Response(
+            new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new CompressionStream('gzip')),
+          )
+        }
+        globalThis.fetch = net.fetch = serve
+      }, files)
+      return fixture
+    }
     await mkdir(destination, { recursive: true })
     for (const { hash } of models[pair].files)
       await copyFile(join(fixture, hash), join(destination, hash))
@@ -126,7 +150,7 @@ async function translatedHeading(d: Desktop, fixture?: string) {
 test('a real local language pack translates, observes changes, then restores the live document', async ({
   desktop: d,
 }, info) => {
-  const fixture = await prepareModel(d)
+  const fixture = await prepareModel(d, 'fr>en', true)
   await d.skip()
   await d.open(d.url + 'fr')
   await d.ready('Jardin de Paris')
@@ -136,6 +160,10 @@ test('a real local language pack translates, observes changes, then restores the
   const text = (selector: string) =>
     d.guest('document.querySelector(' + JSON.stringify(selector) + ')?.textContent')
   await translatedHeading(d, fixture)
+  for (const file of models['fr>en'].files) {
+    const saved = await readFile(join(d.profile, 'Translation Models', file.hash))
+    expect(verifiedFile(saved, file)).toBe(true)
+  }
   if (process.platform === 'darwin')
     await expect(d.page.locator('.dev-toolbar [data-system-symbol="siteTranslated"]')).toBeVisible()
   await expect.poll(() => text('p')).toMatch(/book a room for two people/i)

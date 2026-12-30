@@ -413,4 +413,6 @@ The desktop suite uses temporary profiles and a local HTTP server. With a headle
 
 Run `ARC_TEST_DOWNLOAD_MODEL=1 npm run test:e2e` to test translation with French and German models from Mozilla. For offline tests, set `ARC_TEST_MODELS` to a directory containing the verified French-to-English files named by their SHA-256 digests. Add the German-to-English files to include the German article test. Without either variable the tests requiring real models are skipped.
 
+To prepare both packs once, run `node_modules/.bin/tsx tests/stress/languageModels.ts /path/to/fixture` with a dedicated folder. The Desktop workflow verifies those files on participating runners. The first page translation test starts with an empty browser cache and serves the real files as gzip responses from the fixture. The browser checks the requests, decompresses the data and verifies each file before saving it. The test checks all three saved files. Other tests can start with the languages already downloaded.
+
 [Implementation and reference notes](docs/reference.md) cover measurements, visual checks and areas that still need side-by-side comparison. Build-time notices for bundled dependencies are in `dist/THIRD-PARTY-NOTICES.txt`.
