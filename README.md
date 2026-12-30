@@ -354,6 +354,8 @@ Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that 
 
 In Developer Mode, click anywhere in the URL to edit at that character, or press ⌘L to select the whole address. Start typing for suggestions. Click back into the page to keep an unfinished edit. Press Return in the address to go there or Escape to discard it. Switching tabs clears the draft.
 
+The puzzle piece in the Developer Mode toolbar opens **Extensions** for that pane. Click an extension to run it, or use its pin to keep it on the toolbar. Use ↑ and ↓ to choose an action, → to reach its pin, and ← to return. **Add Extension…** opens the Chrome Web Store. **Manage Extensions…** opens the current Profile’s extension list.
+
 ⌘-click **Reload** to duplicate a tab in the background. Add Shift to open the copy immediately. The original keeps its scroll position and any unsent edits.
 
 Click the chevron beside Reload and choose **Refresh (Ignore Cache)**. The double arrow indicates that subsequent reloads will skip the cache for this host in the current Profile. Choose **Reload** in the same menu to switch back.

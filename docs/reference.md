@@ -4493,8 +4493,16 @@ The [Intel Mac sample run](https://github.com/AndyTechCoder/arc/actions/runs/527
 
 The permission question went from 0.301 to 0.174 and its actions from 0.291 to 0.176. The search, date, filename and source text in Downloads ranged from 0.122 to 0.195. Filter still measured 0.450. Its center of mass was 0.71 px to the right of the reference. The next adjustment fixes its text box at 34 pt and applies opacity after rendering the outline and fill. The dark camera question also composites its strokes together.
 
+The [next Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52797876118) brought the Filter difference down to 0.125. Its apparent opacity went from 0.704 to 0.597, matching the reference. The permission question measured 0.163 and the actions stayed at 0.176.
+
 ### 0.98.0 · Window controls in the Library
 
 The [Downloads capture](https://github.com/crabrowser/cra/issues/898), the [recording at five seconds](https://github.com/crabrowser/cra/issues/1172) and [item 17](https://github.com/crabrowser/cra/issues/2320) place the three window controls at x = 23, 46 and 69 pt. They line up with the search field at y = 28 pt. The standard sidebar uses x = 20, 43 and 66 pt at y = 24 pt.
 
 The 56 pt high rail header absorbs the previous 8 pt gap above the first tile. [The moving group](../tests/e2e/paging.spec.ts) and AppKit settle at the same centers. On older versions of macOS, AppKit keeps the system button spacing. [The native test](../tests/e2e/windowButtons.spec.ts) checks hit targets inside all three buttons before, during and after a Library visit, with and without motion.
+
+### 0.98.0 · Extensions in Developer Mode
+
+The two [Mac screenshots](https://github.com/crabrowser/cra/issues/2375) show a separate puzzle-piece menu. The empty menu measures 500 × 192 pixels at 2×, with a 24 × 12 pixel tip centered under its button and a 12 pixel inset from the window edge. With one action the height grows to 306 pixels. The icon is 24 pt across and a 1 pt separator sits between the list and the two footer buttons.
+
+[The desktop tests](../tests/e2e/extensionPins.spec.ts) measure both layouts. They pin and unpin an action without dismissing the menu, follow the tip as the puzzle piece moves, launch a popup and run a test extension on alternate panes while keeping a draft intact. In a short lower pane the menu can open upward so that all actions remain accessible. The scrolling and keyboard behavior there are implementation choices.
