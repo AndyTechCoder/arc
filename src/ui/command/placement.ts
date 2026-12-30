@@ -1,6 +1,9 @@
 import { useLayoutEffect, useState, type CSSProperties } from 'react'
 import type { Bar } from './useResults'
 
+// The field's top edge is 168.5 pt above the center, even with one match.
+export const commandOffset = 168.5
+
 // The field keeps its origin as rows come and go. Sidebar clicks use a
 // measured address width, while the developer panel tracks one page card.
 export function usePlacement(placement: Bar['placement'] | 'split' | 'pane', initial: string) {
@@ -36,7 +39,7 @@ export function usePlacement(placement: Bar['placement'] | 'split' | 'pane', ini
           return Math.min(room - margin, Math.max(margin, origin))
         }
         const left = fit(x + (width - span) / 2, innerWidth - span)
-        const top = fit(y + height / 2 - 169, innerHeight - panel)
+        const top = fit(y + height / 2 - commandOffset, innerHeight - panel)
         position({ left, top, width: span })
         return
       }

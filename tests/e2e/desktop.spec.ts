@@ -30,7 +30,7 @@ test('first launch, keyboard navigation, pinning and native split shortcuts', as
   const bar = p.getByRole('dialog', { name: 'Command Bar' })
   await expect(bar).toBeVisible()
   await d.snap(info.outputPath('command-bar.png'))
-  expect(await bar.boundingBox()).toMatchObject({ width: 766, height: 328, x: 129, y: 151 })
+  expect(await bar.boundingBox()).toMatchObject({ width: 766, height: 328, x: 129, y: 151.5 })
   await d.enter(d.url)
   await d.ready('Hotel de Russie')
   expect(await d.guest('[typeof require,typeof process,typeof window.arc]')).toEqual([

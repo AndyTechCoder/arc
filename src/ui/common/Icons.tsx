@@ -223,8 +223,13 @@ export function FolderIcon({
         </defs>
         <rect {...front} fill="var(--folder-front)" />
         <rect className="folder-shade" {...front} fill={'url(#' + fill + 'f)'} stroke="none" />
-        {peeked && !symbol && !mac && !github && (
-          <g className="folder-dots" fill="currentColor" stroke="none">
+        {peeked !== undefined && !symbol && !mac && !github && (
+          <g
+            opacity={peeked ? 1 : 0}
+            className={peeked ? 'folder-dots' : undefined}
+            fill="currentColor"
+            stroke="none"
+          >
             <circle cx="4.5" cy="11" r="1" />
             <circle cx="9" cy="11" r="1" />
             <circle cx="13.5" cy="11" r="1" />

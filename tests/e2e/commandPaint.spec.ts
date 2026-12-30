@@ -42,7 +42,7 @@ test('Command Bar shadow falls further below the card and fades across the white
       .poll(() => panel.boundingBox())
       .toMatchObject({
         x: Math.max(22, (w - 766) / 2),
-        y: h / 2 - 169,
+        y: h / 2 - 168.5,
         width: Math.min(766, w - 44),
       })
     const box = (await panel.boundingBox())!
@@ -475,4 +475,74 @@ test('the Command Bar insertion point follows native character boundaries and yi
   await p.emulateMedia({ forcedColors: 'active' })
   await expect(point).toBeHidden()
   await expect(field).not.toHaveCSS('caret-color', 'rgba(0, 0, 0, 0)')
+})
+
+test('the dark Command Bar keeps its top edge, hairlines and first row as the window and results change', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await p.mouse.move(90, 445)
+  await d.app.evaluate(({ nativeTheme }) => {
+    nativeTheme.themeSource = 'dark'
+  })
+  await p.keyboard.press(mod + '+t')
+  const bar = p.getByRole('dialog', { name: 'Command Bar' })
+  await expect(p.locator('.command-layer')).toHaveClass(/bar-dark/)
+  const row = bar.locator('.result.selected')
+  // An odd width leaves half a point on one side at 1× and neither at 2×.
+  const scale = await p.evaluate(() => devicePixelRatio)
+  const x = scale < 1.5 ? 117 : 117.5
+  for (const height of [520, 684]) {
+    await win.evaluate((w, h) => w.setContentSize(1001, h), height)
+    await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([1001, height])
+    const y = height / 2 - 168.5
+    await expect.poll(() => bar.boundingBox()).toEqual({ x, y, width: 766, height: 328 })
+    expect(await row.boundingBox()).toEqual({ x: x + 10, y: y + 70, width: 746, height: 46 })
+  }
+  await win.dispose()
+
+  // This Space has no active page. Capture the renderer directly to count
+  // physical pixels without any scaling by the window server.
+  if (scale === 1 || scale === 2) {
+    const file = info.outputPath('dark-command-frame.png')
+    await p.screenshot({ path: file, animations: 'disabled' })
+    const lines = await d.app.evaluate(
+      ({ nativeImage }, { file, x, scale }) => {
+        const image = nativeImage.createFromPath(file)
+        const width = image.getSize().width
+        const data = image.toBitmap()
+        const green = (a: number, b: number) => data[(width * b + a) * 4 + 1]
+        const middle = Math.floor(width / 2)
+        const top = Math.round(173.5 * scale)
+        const left = x * scale
+        const separator = top + 64 * scale - 1
+        return {
+          outside: [green(middle, top - 1), green(left, top + 40 * scale)],
+          inside: [green(middle, top), green(left + 1, top + 40 * scale)],
+          divider: [separator - 1, separator, separator + 1].map((y) => green(middle, y)),
+        }
+      },
+      { file, x, scale },
+    )
+    for (const level of lines.outside) expect(level).toBeLessThan(9)
+    for (const level of lines.inside) expect(level).toBeGreaterThan(65)
+    const [above, line, below] = lines.divider
+    expect(line - Math.max(above, below)).toBeGreaterThan(16)
+  }
+  const input = bar.locator('input')
+  await input.fill('git')
+  await input.press('Tab')
+  await input.fill('test repo')
+  await expect(bar.locator('.scope')).toHaveText('GitHub')
+  await expect(bar.locator('.result')).toHaveCount(1)
+  // The card dips and springs back as the site scope appears. Measure
+  // its resting position once that animation has actually completed.
+  await bar.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+  })
+  expect(await row.boundingBox()).toEqual({ x: x + 10, y: 243.5, width: 746, height: 46 })
+  expect(await bar.boundingBox()).toMatchObject({ x, y: 173.5, width: 766 })
 })

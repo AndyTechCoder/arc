@@ -1141,11 +1141,32 @@
   display: grid;
 }
 .folder-contents {
+  position: relative;
   min-height: 0;
   flex: none;
   margin-top: -5px;
   overflow: clip;
   overflow-clip-margin: 4px;
+}
+.leaving-pin {
+  position: absolute;
+  inset: 2.5px 0 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.leaving-pin > span {
+  position: absolute;
+  right: 0;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding-left: 8px;
+  background: var(--active-fill);
+  box-shadow: var(--active-shadow);
+  border-radius: 12px;
+}
+.folder-glyph:not(.expanded) .folder-front > g[opacity='0'] {
+  transition: opacity 250ms linear;
 }
 .folder-contents > div {
   display: flex;

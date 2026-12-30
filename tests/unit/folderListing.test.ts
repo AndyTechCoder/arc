@@ -4,6 +4,7 @@ import {
   clickFolder,
   listCommandTab,
   listedChildren,
+  openFolderPins,
   pruneListings,
   type FolderLayout,
 } from '../../src/shared/folderListing'
@@ -82,4 +83,23 @@ test('window restoration accepts only genuine, still loaded descendants of folde
   const restored = restoreWindows([win], data, [frame])
   assert.deepEqual(restored[0].layout.peeked, { [outer.id]: [b] })
   assert.deepEqual(peeked[outer.id], [a, b, b, inner, 'missing'])
+})
+
+test('a folder close includes every awake nested pin and excludes sleeping, moved or unrelated tabs', () => {
+  const { a, b, c, outer, inner, space, pinned, data, layout } = setup()
+  const pins = (current = a) => openFolderPins(data, layout, space.id, outer.id, current)
+  assert.deepEqual(pins(), [])
+  assert.deepEqual(pins(b), [b, c])
+  listCommandTab(data, layout, b, space.id)
+  assert.deepEqual(pins(), [b, c])
+  assert.deepEqual(openFolderPins(data, layout, 'another-space', outer.id, b), [])
+  assert.deepEqual(openFolderPins(data, layout, space.id, inner, a), [])
+  layout.folders[outer.id] = true
+  assert.deepEqual(pins(b), [])
+  layout.folders[outer.id] = false
+  closeItem(data, c, space.id)
+  assert.deepEqual(pins(), [b])
+  moveItems(data, [b], pinned)
+  assert.deepEqual(pins(), [])
+  assert.deepEqual(pins(b), [])
 })

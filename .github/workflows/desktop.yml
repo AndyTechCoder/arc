@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac window controls, the default sidebar, address review and filling two PDFs
+      - name: Check Command Bar alignment, folding, retaining and closing nested pins on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts incognito.spec.ts arcSwitch.spec.ts savedData.spec.ts themeTexture.spec.ts emptyCard.spec.ts pdfDocuments.spec.ts -g 'window controls wait|quiet window buttons|three quiet buttons|native close still|full-screen Incognito|separate address review|replaced address|address shortcut|switch receipt opens only|locked import discards|without wallpaper|an empty toolbar|an empty dark page|two live PDF tabs|saving a filled PDF from Finder|preserves text typed' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandPaint.spec.ts desktop.spec.ts splitLayout.spec.ts folderListing.spec.ts disclosure.spec.ts previews.spec.ts incognito.spec.ts -g 'dark Command Bar|Command Bar shadow|first launch, keyboard|the split address editor|an empty pane anchors|Switch to Tab shows|folding a branch|Close This Folder|a folder moves the following|closed folder opens|folder preview times|full-screen Incognito' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

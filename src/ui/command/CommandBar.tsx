@@ -38,7 +38,7 @@ import { runResult } from './run'
 import { useResultScroll } from './useResultScroll'
 import { useFieldHistory } from './useFieldHistory'
 import { useInsertionPoint } from './useInsertionPoint'
-import { usePlacement } from './placement'
+import { commandOffset, usePlacement } from './placement'
 import { localFile } from '../../shared/localFile'
 import { useResults, type Bar } from './useResults'
 
@@ -582,6 +582,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
       className={'command-layer ' + (bar.placement ?? 'centered') + (dark ? ' bar-dark' : '')}
       style={
         {
+          '--command-offset': commandOffset + 'px',
           '--scope-color': color,
           '--focus': semanticColor(theme, dark, 'focus') ?? focus,
           '--field-selection': semanticColor(theme, dark, 'subtitle') ?? tones.subtitle,
