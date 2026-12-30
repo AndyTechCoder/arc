@@ -66,7 +66,7 @@ import {
 } from '../common/Icons'
 import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import { changeActivePage, guestAction, openBar, openURL, focusContent } from './navigation'
-import { copyPages, dockSidebar, execute } from './actions'
+import { copyPages, dockSidebar, duplicateItems, execute } from './actions'
 import { CopyButton } from './CopyButton'
 import { siteEdit } from '../settings/Permissions'
 import { setGrant } from '../../shared/permissions'
@@ -308,6 +308,14 @@ function Refresh({ page }: { page?: Page }) {
       action={status?.loading ? 'stop' : 'reload'}
       onClick={(e) => {
         activate(page)
+        if (!status?.loading && page && (e.metaKey || (!isMac() && e.ctrlKey))) {
+          const owner = findPage(get().data, page.id)
+          if (owner) {
+            const pane = owner.tab.pages.findIndex((p) => p.id === page.id)
+            duplicateItems([owner.tab.id], e.shiftKey ? pane : undefined)
+            return
+          }
+        }
         void guestAction(status?.loading ? 'stop' : e.shiftKey ? 'hardReload' : 'reload', page)
       }}
     >

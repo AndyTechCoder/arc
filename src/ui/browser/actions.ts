@@ -233,7 +233,7 @@ export function duplicateTab(id: ID, inSplit = false) {
   } else duplicateItems([id])
 }
 
-export function duplicateItems(ids: ID[]) {
+export function duplicateItems(ids: ID[], focusPane?: number) {
   const copies = new Map<ID, ID>()
   organize(ids.length === 1 ? 'Duplicate Tab' : 'Duplicate Items', (s) => {
     copies.clear()
@@ -253,6 +253,12 @@ export function duplicateItems(ids: ID[]) {
     hidePanel(s)
   })
   for (const [original, copy] of copies) copyNavigation(original, copy)
+  // ⌘⇧-click on Reload visits the corresponding pane in the new tab.
+  // Queue its independent Back list before mounting the first document.
+  if (focusPane !== undefined && ids.length === 1) {
+    const copy = tabById(get().data, copies.get(ids[0]))
+    if (copy) focusTab(copy.id, copy.pages[focusPane]?.id)
+  }
 }
 
 export function makeDocument(type: 'note' | 'easel', split = false) {

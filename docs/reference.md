@@ -4354,3 +4354,9 @@ In [the Arc recording](https://github.com/crabrowser/cra/issues/1184), the Perso
 [Native link handling](../src/main/guests.ts) checks Chromium’s destination against the user’s click before starting a request in a different Profile. Within a Profile, Chromium keeps the original child and the link’s referrer policy. Across Profiles, the [window](../src/ui/browser/navigation.ts) checks the rule again and opens just the address. It carries no opener, site storage, form body or referrer. A redirect can move an unread background tab to another Space in its existing Profile only at the first page commit. An explicit rule for the original address takes priority.
 
 [Routing tests](../tests/e2e/routing.spec.ts) cover both mouse buttons, the clickable notice, referrer and storage isolation, unread state, redirects and a user selecting the tab before the short link resolves.
+
+### 0.91.0 · Command-click on Reload
+
+[An Arc user describes ⌘-click on Reload](https://github.com/crabrowser/cra/issues/1149) to keep their place and open a fresh copy. The sidebar, toolbar and Developer Mode share the [same control](../src/ui/browser/Toolbar.tsx). Shift brings the new copy to the front. During a load the button remains Stop.
+
+[The browser test](../tests/e2e/refresh.spec.ts) navigates to another page, edits a form, uses both gestures and checks the tab order. Back visits the previous page in the copy while the original still contains the draft.

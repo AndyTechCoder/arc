@@ -348,6 +348,8 @@ Use ⌃D or the Developer Mode switch in Site Settings. The choice follows that 
 
 In Developer Mode, click anywhere in the URL to edit at that character, or press ⌘L to select the whole address. Start typing for suggestions. Click back into the page to keep an unfinished edit. Press Return in the address to go there or Escape to discard it. Switching tabs clears the draft.
 
+⌘-click **Reload** to duplicate a tab in the background. Add Shift to open the copy immediately. The original keeps its scroll position and any unsent edits.
+
 Click the chevron beside Reload and choose **Refresh (Ignore Cache)**. The double arrow indicates that subsequent reloads will skip the cache for this host in the current Profile. Choose **Reload** in the same menu to switch back.
 
 In Developer Mode, JSON responses open as a collapsible tree. **Raw** shows the original text. ⌘-click a disclosure triangle to expand or collapse siblings. Use **More Settings → System → JSON Formatter in Developer Mode** to choose a theme or turn it off for this Profile. While the viewer is active, the DevTools console has a `json` value for the response.
