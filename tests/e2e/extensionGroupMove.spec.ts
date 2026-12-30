@@ -434,3 +434,83 @@ test('a background organizer gathers several windows only after validating every
   expect(await d.guest('document.title')).toBe('Notebook welcome')
   await expect(d.page.locator('.today-group')).toHaveCount(1)
 })
+
+test('ungroup visits windows in request order and stops at the first missing tab', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d, false, undefined, 'groups')
+  const { origin, ids, first } = await options.evaluate(async (url) => {
+    const [a] = await chrome.tabs.query({ active: true })
+    const ids = [a.id!]
+    for (let i = 1; i < 6; i++)
+      ids.push((await chrome.tabs.create({ url: url + '?tab=' + i, index: i, active: false })).id!)
+    return { origin: a.windowId, ids, first: await chrome.tabs.group({ tabIds: ids }) }
+  }, d.url)
+  await openDestination(d)
+  const { c, e, second, destination } = await options.evaluate(
+    async ({ origin, url }) => {
+      const c = (await chrome.tabs.query({})).find((t) => t.windowId !== origin)!
+      const e = await chrome.tabs.create({
+        url: url + '?extra',
+        windowId: c.windowId,
+        index: 1,
+        active: false,
+      })
+      const second = await chrome.tabs.group({
+        tabIds: [c.id!, e.id!],
+        createProperties: { windowId: c.windowId },
+      })
+      return { c: c.id!, e: e.id!, second, destination: c.windowId }
+    },
+    { origin, url: d.url },
+  )
+  const [a, b, f, h, i, j] = ids
+  const rows = (windowId: number) =>
+    options.evaluate(
+      async (windowId) => (await chrome.tabs.query({ windowId })).map((t) => [t.id, t.groupId]),
+      windowId,
+    )
+  await options.evaluate((tabIds) => chrome.tabs.ungroup(tabIds), [f, c, b])
+  const local = [
+    [f, -1],
+    [b, -1],
+    [a, first],
+    [h, first],
+    [i, first],
+    [j, first],
+  ]
+  expect(await rows(origin)).toEqual(local)
+  expect(await rows(destination)).toEqual([
+    [c, -1],
+    [e, second],
+  ])
+  const error = await options.evaluate(
+    (tabIds) =>
+      new Promise((resolve) =>
+        chrome.tabs.ungroup(tabIds, () => resolve(chrome.runtime.lastError?.message)),
+      ),
+    [e, 999998, i],
+  )
+  expect(error).toBe('No tab with id: 999998.')
+  expect(await rows(destination)).toEqual([
+    [c, -1],
+    [e, -1],
+  ])
+  expect(await rows(origin)).toEqual(local)
+  await options.evaluate(
+    async ({ c, i }) => {
+      await chrome.tabs.update(c, { pinned: true })
+      await chrome.tabs.ungroup([c, i, i])
+    },
+    { c, i },
+  )
+  expect(await rows(origin)).toEqual([
+    [f, -1],
+    [b, -1],
+    [a, first],
+    [h, first],
+    [j, first],
+    [i, -1],
+  ])
+  await d.ready('Document rules')
+})

@@ -12,7 +12,12 @@ type Row = ReturnType<typeof extensionRows>[number]
 // Resolve all public tab IDs in this session before making any change.
 // Chrome deduplicates repeated handles. Two panes of a split also
 // correspond to one Arc row, even when only one was requested.
-export function groupRows(ses: Session, contexts: WindowContext[], ids: unknown) {
+export function groupRows(
+  ses: Session,
+  contexts: WindowContext[],
+  ids: unknown,
+  action: 'group' | 'ungroup' = 'group',
+) {
   const requested = new Set(Array.isArray(ids) ? ids : [ids])
   if (!requested.size || !extensionHost(ses)?.ctx?.store) throw Error('Invalid group selection.')
   const found = new Map<number, Row>()
@@ -25,11 +30,11 @@ export function groupRows(ses: Session, contexts: WindowContext[], ids: unknown)
     if (!Number.isSafeInteger(value)) throw Error('Invalid group selection.')
     const row = found.get(value)
     if (!row) throw Error('No tab with id: ' + value + '.')
+    if (action === 'ungroup' && (row.pinned || (row.groupId ?? -1) < 0)) continue
     const { guest, profileId, position, context: source } = row
     const data = source.store.data
     const space = data.spaces.find((s) => s.id === position?.spaceId && s.profileId === profileId)
-    if (!position || !space || row.pinned)
-      throw Error('Choose live Today tabs from a single Space and window.')
+    if (!position || !space || row.pinned) throw Error('Choose live Today tabs to group.')
     const id = space.today[position.index]
     const tab = tabById(data, id)
     if (!tab?.pages.some((p) => p.id === row.pageId)) throw Error('The tab moved.')

@@ -132,9 +132,17 @@ export function bindGroups(
   )
   addExtensionMethod(ses, 'tabs.ungroup', (ext, ids) =>
     enqueue(async () => {
-      registered(ext)
-      const { context, guest, spaceId, rows } = sameSpace(groupRows(ses, candidates(), ids))
-      await commit(context, guest, spaceId, { action: 'Ungroup Tabs', rows })
+      const requested = Array.isArray(ids) ? ids : [ids]
+      if (!requested.length || !requested.every(Number.isSafeInteger))
+        throw Error('Invalid group selection.')
+      // Chrome removes one tab at a time. The next ID can be in a
+      // different window, and the previous removal can change its edge.
+      for (const id of requested) {
+        registered(ext)
+        const [row] = groupRows(ses, candidates(), id, 'ungroup')
+        if (!row) continue
+        await commit(row.source, row.guest, row.spaceId, { action: 'Ungroup Tabs', rows: [row.id] })
+      }
     }),
   )
   addExtensionMethod(ses, 'tabGroups.get', (ext, id) => {
