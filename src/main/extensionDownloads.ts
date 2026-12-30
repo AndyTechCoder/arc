@@ -3,13 +3,7 @@ import type { Session } from 'electron'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import { runningDownload } from '../shared/downloads'
-import {
-  availablePath,
-  chooseHeldFile,
-  controlDownload,
-  downloadFile,
-  downloadsDirectory,
-} from './downloads'
+import { chooseHeldFile, controlDownload, downloadFile } from './downloads'
 import { extensionTypeIcon } from './fileIcons'
 import { beginExtensionDownload } from './extensionDownloadRequest'
 import {
@@ -92,7 +86,8 @@ export function bindExtensionDownloads(
           .slice(0, 80) || 'Extension'
       const target = await chooseHeldFile(
         ctx,
-        () => availablePath(downloadsDirectory(ctx, profile), name),
+        profile,
+        name,
         () => current() && focused(),
         'Download from ' + address.origin + ' requested by “' + by + '”',
       )

@@ -16,6 +16,7 @@ import { maxDefaults } from '../shared/max'
 import { localDay } from '../shared/membership'
 import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
+import { forgetSaveDirectory } from './saveDirectory'
 import { BookmarkStore } from './bookmarks'
 import { ReadingLists } from './readingList'
 import {
@@ -833,6 +834,7 @@ export class LibraryDB {
     this.put('extension-pages-' + id, [])
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
+    forgetSaveDirectory(this, id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)
   }
@@ -1028,6 +1030,7 @@ export class LibraryDB {
     const args = [profile, since, JSON.stringify(active)]
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      forgetSaveDirectory(this, profile, since)
       const notify = changed
         ? ",CASE WHEN json_type(payload,'$.mime')='text' THEN payload END AS previous"
         : ''

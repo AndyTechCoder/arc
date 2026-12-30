@@ -233,3 +233,31 @@ async function cancelSheet(d: FixtureHost, image: boolean) {
   expect(await readdir(dir)).toHaveLength(0)
   return observed
 }
+
+test('Save Page As remembers a project folder for this Profile without changing automatic downloads', async ({
+  desktop: d,
+}) => {
+  const directory = await documents(d)
+  const project = join(d.profile, 'Travel')
+  await mkdir(project)
+  const profileId = (await d.snapshot()).profiles[0].id
+  const prompt = async (choice = '') => {
+    await destination(d, choice)
+    await d.guestKey('S', [primary, 'shift'])
+    await expect.poll(() => suggestion(d)).toBeTruthy()
+    return suggestion(d)
+  }
+  expect(await prompt(join(project, 'Guide.html'))).toBe(join(directory, 'Document rules.html'))
+  await expect.poll(() => downloads(d)).toHaveLength(1)
+  expect(await prompt()).toBe(join(project, 'Document rules.html'))
+  expect(await prompt()).toBe(join(project, 'Document rules.html'))
+  await d.guest("const link = document.createElement('a'); link.href='/download'; link.click()")
+  await expect.poll(() => readFile(join(directory, 'Rome.txt'), 'utf8').catch(() => '')).toBeTruthy()
+  expect(await readdir(project)).not.toContain('Rome.txt')
+  expect(await prompt()).toBe(join(project, 'Document rules.html'))
+  await d.page.evaluate(
+    (profileId) => window.arc.request('chooseDownloadPath', { profileId, reset: true }),
+    profileId,
+  )
+  expect(await prompt()).toBe(join(directory, 'Document rules.html'))
+})

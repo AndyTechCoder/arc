@@ -14,6 +14,7 @@ import {
 } from 'electron'
 import { lstat } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
+import { saveDirectory, setDownloadsDirectory } from './saveDirectory'
 import { basename, dirname, join } from 'node:path'
 import { dragFileIcon, fileIconURL } from './fileIcons'
 import { withDeadline } from './deadline'
@@ -136,7 +137,7 @@ export async function chooseDirectory(
   { profileId, reset }: { profileId: ID; reset?: boolean },
 ) {
   if (reset) {
-    ctx.library.put('directory-' + profileId, app.getPath('downloads'))
+    setDownloadsDirectory(ctx.library, profileId, app.getPath('downloads'))
     return app.getPath('downloads')
   }
   const { canceled, filePaths } = await dialog.showOpenDialog(ctx.window, {
@@ -144,7 +145,7 @@ export async function chooseDirectory(
     defaultPath: downloadsDirectory(ctx, profileId),
     properties: ['openDirectory', 'createDirectory'],
   })
-  if (!canceled && filePaths[0]) ctx.library.put('directory-' + profileId, filePaths[0])
+  if (!canceled && filePaths[0]) setDownloadsDirectory(ctx.library, profileId, filePaths[0])
   return downloadsDirectory(ctx, profileId)
 }
 
@@ -192,18 +193,25 @@ function takeSaveAs(guest: WebContents, item: DownloadItem) {
 const panels = new WeakMap<WindowContext, Promise<void>>()
 export function chooseHeldFile(
   ctx: WindowContext,
-  destination: () => string,
+  profileId: ID,
+  name: string,
   current: () => boolean,
   message?: string,
 ) {
   const panel = (panels.get(ctx) ?? Promise.resolve()).then(async () => {
     if (!current() || ctx.window.isDestroyed()) return
+    // Resolve only when this sheet reaches the front. A preceding sheet
+    // may just have selected a different project folder.
+    const folder = saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
     const choice = await dialog.showSaveDialog(ctx.window, {
-      defaultPath: destination(),
+      defaultPath: availablePath(folder.directory, name),
       ...(message && { title: message, message }),
     })
-    if (!choice.canceled && choice.filePath && current()) return chosenDownload(choice.filePath)
-    return
+    if (choice.canceled || !choice.filePath || !current()) return
+    const target = await chosenDownload(choice.filePath)
+    if (!current()) return
+    folder.remember(dirname(target.path))
+    return target
   })
   panels.set(
     ctx,
@@ -260,6 +268,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         )
     const automatic = !insecure && access === true && !ask
     let hold: ReturnType<typeof holdDownload> | undefined
+    let sheet: ReturnType<typeof saveDirectory> | undefined
     if (automatic || insecure || access !== true) {
       try {
         hold = automatic
@@ -277,7 +286,10 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         event.preventDefault()
         return
       }
-    } else item.setSaveDialogOptions({ defaultPath: destination })
+    } else {
+      sheet = saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
+      item.setSaveDialogOptions({ defaultPath: availablePath(sheet.directory, filename) })
+    }
     const data: Download = {
       id: uid(),
       profileId,
@@ -327,6 +339,13 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (!hold && item.getSavePath()) {
         data.path = item.getSavePath()
         data.name = basename(data.path)
+        if (
+          sheet &&
+          (data.state === 'progressing' || data.state === 'paused' || data.state === 'completed')
+        ) {
+          sheet.remember(dirname(data.path))
+          sheet = undefined
+        }
       }
       data.size = item.getTotalBytes()
       data.bytes = item.getReceivedBytes()
@@ -490,7 +509,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       }
       const chosen =
         request?.target ??
-        (ask ? await chooseHeldFile(chooser, nextDestination, current) : { path: nextDestination() })
+        (ask ? await chooseHeldFile(chooser, profileId, filename, current) : { path: nextDestination() })
       if (!chosen || !current() || inUse(chosen.path)) return cancel()
       delete transfer.review
       delete transfer.discardReview
