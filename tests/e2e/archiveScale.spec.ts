@@ -27,6 +27,11 @@ test('search, scroll and keyboard focus span the full archive across windows', a
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
   const p = d.page
+  // The entries are at local noon. Read them four hours later so a
+  // daylight saving change or a morning run cannot shift a week boundary.
+  const afternoon = new Date(now)
+  afternoon.setHours(16)
+  await p.clock.setFixedTime(afternoon)
   const scroll = p.locator('.library-scroll')
   const rows = p.locator('.library-row')
   const opened = await p.evaluate(async () => {
@@ -43,14 +48,52 @@ test('search, scroll and keyboard focus span the full archive across windows', a
   expect(await rows.count()).toBeLessThan(50)
   await d.snap(info.outputPath('large-archive.png'))
   expect(await rows.first().boundingBox()).toMatchObject({ x: 120, y: 83, width: 288, height: 56 })
+  // Today through day six, four weeks (the last covers days 28 and
+  // 29 only), then one heading per absolute date from day 30 onward.
+  const headingCount = (days: number) => 7 + 4 + (days - 30)
   expect(await scroll.evaluate((el) => el.scrollHeight)).toBe(
-    MAX_ARCHIVE * 56 + Math.ceil(MAX_ARCHIVE / 25) * 27 + 10,
+    MAX_ARCHIVE * 56 + headingCount(Math.ceil(MAX_ARCHIVE / 25)) * 27 + 10,
   )
   const at = (i: number) => p.locator(`.archive-rows [aria-posinset="${i + 1}"]`)
+  for (const [day, earlier, heading] of [
+    [7, 7, '1 week ago'],
+    [8, 8, ''],
+    [28, 10, '4 weeks ago'],
+    [29, 11, ''],
+    [30, 11, 'date'],
+  ] as const) {
+    await scroll.evaluate(
+      (el, y) => {
+        el.scrollTop = y
+      },
+      day * 25 * 56 + earlier * 27,
+    )
+    const row = at(day * 25)
+    await expect(row).toBeInViewport()
+    const label = row.locator('h4')
+    if (!heading) await expect(label).toHaveCount(0)
+    else if (heading === 'date') {
+      const expected = await p.evaluate(
+        (when) => {
+          const date = new Date(when)
+          return date.toLocaleDateString(undefined, {
+            month: 'long',
+            day: 'numeric',
+            year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+          })
+        },
+        data.archive[day * 25].when,
+      )
+      await expect(label).toHaveText(expected)
+    } else await expect(label).toHaveText(heading)
+  }
+  await scroll.evaluate((el) => {
+    el.scrollTop = 0
+  })
   const first = at(0).locator('.row-info')
   await first.focus()
   const target = MAX_ARCHIVE - 25
-  const y = target * 56 + 27 * (target / 25)
+  const y = target * 56 + 27 * headingCount(target / 25)
   await scroll.evaluate((el, y) => {
     el.scrollTop = y
   }, y)
