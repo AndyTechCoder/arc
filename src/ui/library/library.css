@@ -429,10 +429,11 @@
   background: rgb(var(--rgb) / 0.13);
   color: rgb(var(--rgb) / 0.92);
 }
-.library-row.download-row {
+/* The transfer ring has 4 pt more room on each side than a file icon. */
+.library-row.download-row:has(.download-ring) {
   padding-left: 14px;
 }
-.download-row .row-info {
+.download-row:has(.download-ring) .row-info {
   gap: 14px;
 }
 .collection-grid {

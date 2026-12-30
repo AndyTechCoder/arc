@@ -1,7 +1,7 @@
 import type { NativeMenuItem } from './bridge'
 import { runningDownload, openableDownload } from './downloads'
 import type { Download } from './types'
-import { webURL } from './urls'
+import { hostOf, webURL } from './urls'
 
 const kinds: [RegExp, string][] = [
   [/^(?:avif|bmp|gif|heic|heif|ico|jpe?g|png|svg|tiff?|webp)$/i, 'Image'],
@@ -13,12 +13,32 @@ const kinds: [RegExp, string][] = [
   [/^(?:7z|bz2?|gz|rar|tar|tgz|xz|zst)$/i, 'Archive'],
 ]
 
+const extensionOf = (name: string) => name.match(/\.([\w+-]{1,24})$/)?.[1]
+
+function kindForExtension(extension: string, systemKind?: string) {
+  return systemKind ?? kinds.find(([test]) => test.test(extension))?.[1]
+}
+
 export function downloadKind(name: string, systemKind?: string) {
-  const ext = name.match(/\.([\w+-]{1,24})$/)?.[1]
+  const ext = extensionOf(name)
   if (!ext) return 'File'
   // macOS checks UTType conformance first. The desktop fallback covers
   // common types and leaves unknown extensions in their original case.
-  return (systemKind ?? kinds.find(([test]) => test.test(ext))?.[1]) || ext
+  return kindForExtension(ext, systemKind) || ext
+}
+
+// A menu needs an object for “Open …” even for an unfamiliar extension.
+// The Library uses “Download” instead, and shows only a web host.
+export function downloadDescription(
+  item: Pick<Download, 'name' | 'source' | 'insecure' | 'imported' | 'arcDownload'>,
+  systemKind?: string,
+) {
+  const host = hostOf(item.source.replace(/^blob:/i, ''))
+  if (item.insecure) return 'Downloaded insecure file' + (host ? ' · ' + host : '')
+  const ext = extensionOf(item.name)
+  const kind = kindForExtension(ext ?? '', systemKind) || 'Download'
+  const origin = item.imported || item.arcDownload?.linked ? 'From Arc · ' : ''
+  return origin + kind + (host && kind !== 'Image' ? ' from ' + host : '')
 }
 
 export function downloadItems(data: Download, mac: boolean, systemKind?: string): NativeMenuItem[] {

@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises'
 import { test, expect } from './browser'
 import { applicationAction } from './nativeMenu'
 
@@ -65,7 +66,11 @@ test('Measure the Mac camera prompt against its reference', async ({desktop:d},i
     }
     document.body.append(layer)
    }, size)
-   await p.screenshot({path:info.outputPath('detail-permission-font-'+size+'.png'),clip:{x:0,y:0,width:2688,height:2208}})
+   await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    const {data}=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
+    const encoded=Buffer.from(data,'base64')
+    expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([2688,2208])
+    await writeFile(info.outputPath('detail-permission-font-'+size+'.png'),encoded)
    await p.evaluate(()=>document.getElementById('labels')!.remove())
   }
   await media.send('Emulation.clearDeviceMetricsOverride')

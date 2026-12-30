@@ -76,6 +76,7 @@ import {
   separate,
   pin,
   focusTab,
+  focusPlayerTab,
   openURL,
   handleLink,
   replaceExtensionPage,
@@ -714,6 +715,10 @@ async function start() {
   on('notificationClicked', (id) => {
     const item = matchGuest(id)
     if (item) focusTab(item.tab.id, item.page.id)
+  })
+  on('showPlayerTab', (id) => {
+    const page = guestPageId(id)
+    if (page) focusPlayerTab(page)
   })
   on('selectGuest', (id) => {
     const item = matchGuest(id)

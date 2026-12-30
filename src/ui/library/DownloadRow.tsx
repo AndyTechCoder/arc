@@ -9,7 +9,8 @@ import {
   type DownloadFile,
 } from '../../shared/downloads'
 import type { Download } from '../../shared/types'
-import { displayURL } from '../../shared/urls'
+import { downloadDescription } from '../../shared/downloadMenu'
+import { webURL } from '../../shared/urls'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { BlockedDownloadControls, sizeText } from '../sidebar/Shelf'
@@ -61,14 +62,7 @@ function detail(d: Download, file?: DownloadFile) {
   if (d.state !== 'completed') return transferStatus(d)
   if (file?.unavailable === 'missing') return 'File deleted or moved'
   if (file?.unavailable === 'changed') return 'File changed'
-  if (d.insecure) return 'Downloaded insecure file · ' + displayURL(d.source)
-  if (imageDownload(d)) return 'Image'
-  return (
-    (d.imported || d.arcDownload?.linked ? 'From Arc · ' : '') +
-    sizeText(d.bytes) +
-    ' · ' +
-    displayURL(d.source)
-  )
+  return downloadDescription(d, imageDownload(d) ? 'Image' : file?.kind)
 }
 
 export const DownloadRow = memo(function DownloadRow({
@@ -123,7 +117,9 @@ export const DownloadRow = memo(function DownloadRow({
               ? 'menu'
               : undefined
         }
-        aria-description={canSchedule ? 'Open when done' : undefined}
+        aria-description={
+          canSchedule ? 'Open when done' : d.state === 'completed' ? sizeText(d.bytes) : undefined
+        }
         title={
           blocked
             ? 'Review insecure download…'
@@ -131,7 +127,7 @@ export const DownloadRow = memo(function DownloadRow({
               ? undefined
               : canSchedule
                 ? 'Open when done'
-                : d.path || d.source
+                : d.path || webURL(d.source)?.href
         }
         data-tip={filenameTip ? d.name : undefined}
         data-tip-cursor={filenameTip ? '' : undefined}

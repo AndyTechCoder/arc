@@ -157,6 +157,7 @@ interface SpaceIndex {
   keys: (Uint8Array | undefined)[]
   folders: FolderTarget[]
   favorites: number
+  pinnedEnd: number
   offsets: Map<ID, number>
   preparedRows: number
   preparedFolders: number
@@ -171,6 +172,7 @@ function start(data: Workspace, space: Space): SpaceIndex {
     keys: [],
     folders: [],
     favorites: 0,
+    pinnedEnd: 0,
     offsets: new Map(),
     preparedRows: 0,
     preparedFolders: 0,
@@ -190,6 +192,8 @@ function advance(data: Workspace, index: SpaceIndex) {
     const list = pending[pending.length - 1]
     if (list.at === list.ids.length) {
       if (list.favorites) index.favorites = rows.length
+      // The top-level pinned list finishes after all of its folders.
+      if (list.parent && !list.parent.parent) index.pinnedEnd = rows.length
       pending.pop()
       continue
     }

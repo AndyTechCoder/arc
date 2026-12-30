@@ -18,7 +18,7 @@ import {
 import { SystemSymbol } from '../common/SystemSymbol'
 import { Favicon } from '../common/Icons'
 import { IconButton } from '../common/Controls'
-import { focusTab } from '../browser/navigation'
+import { focusPlayerTab } from '../browser/navigation'
 
 export function Speaker({
   volume = 1,
@@ -392,10 +392,7 @@ export function NowPlaying({ players }: { players: Player[] }) {
       {players.map(({ page, media }, i) => {
         const { id } = page
         const volume = open && drawer === id && !media.call && media.volume !== undefined
-        const show = () => {
-          const match = findPage(get().data, id)
-          if (match) focusTab(match.tab.id, id)
-        }
+        const show = () => focusPlayerTab(id)
         function close() {
           if (media.playing && !media.call && media.canToggle) control(id, 'pause')
           update((s) => {

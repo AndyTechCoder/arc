@@ -12,11 +12,13 @@ import {
   type Session,
   type WebContents,
 } from 'electron'
-import { lstat } from 'node:fs/promises'
-import { existsSync } from 'node:fs'
+import { lstat, open as openFile } from 'node:fs/promises'
+import { constants, existsSync } from 'node:fs'
+import { matchesFormat } from './mediaIndex'
 import { saveDirectory, setDownloadsDirectory } from './saveDirectory'
 import { basename, dirname, join } from 'node:path'
 import { dragFileIcon, fileIconURL } from './fileIcons'
+import { appKit } from './appKit'
 import { withDeadline } from './deadline'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
@@ -828,8 +830,54 @@ export function cancelDownloads(privateWindow?: WindowContext) {
   }
 }
 
-// The Library uses a small native file icon. The tray can use Quick
-// Look, but invokes it only for the handful of recent files on display.
+// Bound pending Quick Look work even after the caller times out. Some
+// providers never settle. Scrolling the Library must still be responsive.
+let pendingThumbnails = 0
+const movieFile = /\.(?:m4v|mov|mp4)$/i
+async function quickLookDownload(ctx: WindowContext, file: Download) {
+  if (process.platform !== 'darwin' || !file.fileVersion || file.insecure || pendingThumbnails >= 12)
+    return
+  const stamp = await checkDownload(ctx, file)
+  if (stamp.mode & 0o111n) return
+  if (movieFile.test(file.path)) {
+    const handle = await openFile(
+      file.path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    )
+    try {
+      const current = await handle.stat({ bigint: true })
+      if (
+        !current.isFile() ||
+        current.nlink !== 1n ||
+        current.mode & 0o111n ||
+        archiveVersion(current) !== file.fileVersion
+      )
+        return
+      const header = Buffer.alloc(12)
+      if ((await handle.read(header, 0, 12, 0)).bytesRead !== 12 || !matchesFormat(header, 'video/mp4'))
+        return
+    } finally {
+      await handle.close()
+    }
+    await checkDownload(ctx, file)
+  }
+  if (pendingThumbnails >= 12) return
+  const render = async () => {
+    pendingThumbnails++
+    try {
+      return await nativeImage.createThumbnailFromPath(file.path, { width: 96, height: 96 })
+    } finally {
+      pendingThumbnails--
+    }
+  }
+  const thumbnail = await withDeadline(render())
+  if (!thumbnail || thumbnail.isEmpty()) return
+  const current = await checkDownload(ctx, file)
+  if (current.mode & 0o111n) return
+  return thumbnail.toDataURL()
+}
+
+// The Library uses file icons for documents and a still frame for movies.
 export async function downloadIcon(ctx: WindowContext, id: ID) {
   const item = ctx.library.download(id)
   if (
@@ -840,9 +888,18 @@ export async function downloadIcon(ctx: WindowContext, id: ID) {
     return
   const file = await downloadFile(item)
   if (typeof file === 'string') return { unavailable: file }
+  if (movieFile.test(item.path)) {
+    const frame = await quickLookDownload(ctx, item).catch(() => undefined)
+    if (frame) return { kind: 'Movie', image: frame }
+    const current = await downloadFile(item)
+    if (typeof current === 'string') return { unavailable: current }
+  }
   // An unavailable icon service should leave a generic document glyph.
   // It tells us nothing about whether the original file is still present.
-  return { image: await fileIconURL(item.path).catch(() => undefined) }
+  return {
+    kind: appKit?.downloadKind?.(item.path),
+    image: await fileIconURL(item.path).catch(() => undefined),
+  }
 }
 
 // Resolve IDs only through this window's own download store. Never
@@ -864,25 +921,16 @@ export async function downloadImages(ctx: WindowContext, profileId: ID, ids: ID[
   await Promise.all(
     result.map(async (item) => {
       const file = files.find((f) => f.id === item.id)!
-      try {
-        if (
-          process.platform === 'darwin' &&
-          /\.(?:png|jpe?g|gif|heic|webp|avif|mov|mp4|txt|pdf|md|rtf)$/i.test(file.name)
-        ) {
-          const thumbnail = await withDeadline(
-            nativeImage.createThumbnailFromPath(file.path, {
-              width: 96,
-              height: 96,
-            }),
-          )
-          if (thumbnail && !thumbnail.isEmpty()) {
-            item.image = thumbnail.toDataURL()
-            item.thumbnail = true
-            return
-          }
+      if (
+        /\.(?:png|jpe?g|gif|heic|webp|avif|txt|pdf|md|rtf)$/i.test(file.path) ||
+        movieFile.test(file.path)
+      ) {
+        const image = await quickLookDownload(ctx, file).catch(() => undefined)
+        if (image) {
+          item.image = image
+          item.thumbnail = true
+          return
         }
-      } catch {
-        /* A thumbnail provider is optional. Use the OS file icon below. */
       }
       try {
         item.image = await fileIconURL(file.path)

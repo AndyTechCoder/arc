@@ -159,7 +159,7 @@ function showPicture(guest: WebContents, child: WebContents, prefs: WebPreferenc
       if (owner && !owner.window.isDestroyed()) {
         owner.window.show()
         owner.window.focus()
-        send(owner, 'selectGuest', guest.id)
+        send(owner, 'showPlayerTab', guest.id)
       }
     } else if (action !== 'close') return
     close()

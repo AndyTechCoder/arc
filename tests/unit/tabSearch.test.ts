@@ -738,3 +738,54 @@ test('bookmark matches honor learned destinations and give way to a matching tab
   )
   assert.equal(matches(phrase)[0].kind, 'bookmark')
 })
+
+test('pins belong to their Space, with Profile history and cross-Space splits still reachable', () => {
+  const data = createWorkspace()
+  const [home, work] = data.spaces
+  const pos = { spaceId: work.id, zone: 'pinned' as const }
+  const group = makeFolder(data, pos, 'Research')!
+  const sub = makeFolder(data, { ...pos, folderId: group }, 'Maps')!
+  const link = 'https://botanic.example.test/plans'
+  const pin = openTab(data, link, { ...pos, folderId: sub }, 'Botanic study')
+  const direct = openTab(data, 'https://botanic.example.test/draft', pos, 'Botanic draft')
+  const visit = { url: link, title: 'Botanic study', lastVisit: 200, visits: 2 }
+  const split = openTab(data, 'https://map.example.test/', pos, 'Routes')
+  split.pages.push(pageFor('https://map.example.test/garden', 'Botanic map'))
+  split.weights = [0.5, 0.5]
+  freeze(data, true)
+  for (const _ of prepareTabSearch(data, home.profileId)) {
+    /* idle slices */
+  }
+  for (const input of ['', 'botanic', 'botanic study', link]) {
+    const results = matches({
+      data,
+      space: home,
+      mode: 'new',
+      input,
+      history: [visit],
+      actionsOnly: false,
+      recent: [pin.id, direct.id],
+      suggestions: [],
+      memory: { choice: link, usage: {} },
+      switchWeights: new Map([[pin.id, 70]]),
+    })
+    assert.ok(!results.some((row) => row.kind === 'tab' && (row.id === pin.id || row.id === direct.id)))
+    if (input === 'botanic') {
+      assert.ok(results.some((row) => row.kind === 'history' && row.url === link))
+      assert.ok(results.some((row) => row.kind === 'tab' && row.id === split.id))
+    }
+  }
+  const own = matches({
+    data,
+    space: work,
+    mode: 'new',
+    input: 'botanic',
+    history: [visit],
+    actionsOnly: false,
+    recent: [],
+    suggestions: [],
+  })
+  assert.ok(own.some((row) => row.kind === 'tab' && row.id === pin.id))
+  assert.ok(own.some((row) => row.kind === 'tab' && row.id === direct.id))
+  assert.ok(!own.some((row) => row.kind === 'history' && row.url === link))
+})

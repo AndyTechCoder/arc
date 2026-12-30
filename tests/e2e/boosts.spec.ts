@@ -813,3 +813,77 @@ test('the in-window Code editor keeps property values and swatches in reach with
   await expect(widget).not.toBeVisible()
   await expect(panel).toBeVisible()
 })
+
+test('a software page catches the last Zap frame even when its previous copy is busy', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0' || process.platform !== 'linux')
+  await d.skip()
+  const p = d.page
+  const software = await d.app.evaluate(({ app }) =>
+    app.getGPUFeatureStatus().gpu_compositing?.endsWith('_software'),
+  )
+  test.skip(!software, 'GPU rendering does not need the software color conversion.')
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.body.style.backgroundColor='#19b74a'")
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  await p.getByRole('button', { name: 'New Boost' }).click()
+  await p.locator('.boost-editor').getByRole('button', { name: 'Zap' }).click()
+  const veil = p.locator('.zap-veil')
+  await expect(veil).toBeVisible()
+  const video = p.locator('.page-frame.visible video.page-layer.painted')
+  const canvas = p.locator('.page-frame.visible canvas.page-layer.painted')
+  await expect(video).toBeVisible()
+  const color = () =>
+    canvas.evaluate((el: HTMLCanvasElement) => {
+      const [, g, b] = el.getContext('2d')!.getImageData(20, 70, 1, 1).data
+      return g - b
+    })
+  await expect.poll(color).toBeGreaterThan(70)
+  await video.evaluate((v: HTMLVideoElement) => {
+    const original = VideoFrame.prototype.copyTo
+    VideoFrame.prototype.copyTo = async function (...args) {
+      VideoFrame.prototype.copyTo = original
+      const result = await original.apply(this, args)
+      await new Promise<void>((resolve) => {
+        v.addEventListener('finish-copy', () => resolve(), { once: true })
+        v.dataset.copy = 'held'
+      })
+      return result
+    }
+  })
+  await d.guest("document.body.style.backgroundColor='#e43d24'")
+  await expect(video).toHaveAttribute('data-copy', 'held')
+  await d.guest("document.body.style.backgroundColor='#3155ff'")
+  // Let the blue frame reach the video before releasing the held copy.
+  await expect
+    .poll(() =>
+      video.evaluate((v: HTMLVideoElement) => {
+        const reader = document.createElement('canvas').getContext('2d')!
+        reader.drawImage(v, 0, 0)
+        const [, g, b] = reader.getImageData(20, 70, 1, 1).data
+        return g - b
+      }),
+    )
+    .toBeLessThan(-110)
+  await video.evaluate(async (v: HTMLVideoElement) => {
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    )
+    // No more frames. Pausing a MediaStream would also discard the
+    // color metadata and switch to the uncorrected surface.
+    v.requestVideoFrameCallback = () => 0
+    v.dispatchEvent(new Event('finish-copy'))
+  })
+  await expect.poll(color).toBeLessThan(-110)
+  const screen = (await veil.boundingBox())!
+  await expect
+    .poll(async () => {
+      const [, g, b] = await windowPixel(d, screen.x + 20, screen.y + 70)
+      return g - b
+    })
+    .toBeLessThan(-110)
+  await p.locator('.zap-shelf').getByRole('button', { name: 'Done' }).click()
+  await expect(canvas).toHaveCount(0)
+})

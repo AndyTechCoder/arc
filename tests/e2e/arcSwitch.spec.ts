@@ -1540,7 +1540,7 @@ test('download history scrolls past the recent shelf and searches older records 
   const old = p.locator('.download-row')
   await expect(old).toContainText('Study 1398.pdf')
   expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0)
-  await expect(old).toContainText('From Arc')
+  await expect(old.locator('small')).toHaveText('From Arc · PDF from downloads.example.test')
   await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
   await expect(old.locator('.row-info')).toHaveAttribute(
     'title',
@@ -4545,6 +4545,7 @@ test('saved GitHub cards are opt-in and hover shows only matching local checks w
   await expect(card).toContainText('7 files')
   await expect(card).toContainText('Release tests')
   await expect(card).toContainText('2 failed')
+  await expect(card.locator('.pull-checks b')).toHaveText('6/8')
   await expect(card.getByLabel(/Show comments/)).toHaveCount(0)
   await d.snap(info.outputPath('switch-saved-pull.png'))
   await p.locator('.side-row.tab').filter({ hasText: 'My change' }).hover()

@@ -1619,6 +1619,39 @@ if (process.platform === 'darwin') {
     await expect.poll(() => inPicture(d)).toBe(false)
   })
 
+  test('Back to Tab follows a shared Favorite playing in a second Space on Mac', async ({
+    desktop: d,
+  }) => {
+    await film(d)
+    const p = d.page
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+    const tile = p.locator('.favorite')
+    await expect(tile).toHaveClass(/current/)
+    const [personal, work] = (await d.snapshot()).spaces
+    const name = p.locator('.space-name').first()
+    const control = () => d.app.windows().find((w) => w.url().endsWith('/picture.html'))
+    await start(d)
+    const home = (await d.snapshot()).spaces[0].activeId
+    await expect.poll(() => inPicture(d)).toBe(true)
+    await applicationAction(d, 'space:2')
+    await expect(name).toHaveText(work.name)
+    await tile.click()
+    await d.ready('Hotel de Russie')
+    await expect.poll(() => d.guest('document.pictureInPictureElement===null')).toBe(true)
+    await expect.poll(() => !!control()).toBe(false)
+    await applicationAction(d, 'space:1')
+    await expect(name).toHaveText(personal.name)
+    await expect.poll(() => inPicture(d)).toBe(true)
+    await expect.poll(() => !!control()).toBe(true)
+    await exitVia(control()!, 'Back to Tab')
+    await d.ready('Hotel de Russie')
+    await expect(name).toHaveText(work.name)
+    await expect(tile).toHaveClass(/current/)
+    expect((await d.snapshot()).spaces[0].activeId).toBe(home)
+    expect(await d.guest('movie.paused')).toBe(false)
+  })
+
   test('the AppKit video controls stay attached to Chromium, minimize without pausing and return to the source tab', async ({
     desktop: d,
   }, info) => {
@@ -2172,3 +2205,33 @@ for (const fullscreen of [false, true]) {
     },
   )
 }
+
+test('Back to Tab returns to the Space where the shared Favorite was playing', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const title = p.locator('.space-name').first()
+  const [personal, work] = (await d.snapshot()).spaces
+  await applicationAction(d, 'space:2')
+  await expect(title).toHaveText(work.name)
+  await play(d)
+  await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  const tile = p.locator('.favorite.current')
+  await expect(tile).toHaveCount(1)
+  const id = (await d.snapshot()).profiles[0].favorites[0]
+  await applicationAction(d, 'space:1')
+  await expect(title).toHaveText(personal.name)
+  const card = p.locator('.mini-player')
+  await card.hover()
+  await card.getByLabel('Back to Tab').click()
+  await d.ready('Night Train')
+  await expect(title).toHaveText(work.name)
+  await expect(tile).toHaveAttribute('data-item', id)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(personal.activeId)
+  expect(await d.guest("document.querySelector('audio').paused")).toBe(false)
+  await applicationAction(d, 'space:1')
+  await expect(title).toHaveText(personal.name)
+  await expect(tile).toHaveCount(0)
+})

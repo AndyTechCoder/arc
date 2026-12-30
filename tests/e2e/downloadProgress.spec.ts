@@ -426,6 +426,14 @@ test('a running download in Library shows a live speed tip beside its ring witho
     await expect(row.locator('.transfer-fraction')).toHaveAttribute('stroke-dashoffset', '0.6')
     await expect(row.locator('small')).toContainText('64/160 KB')
     await expect(row.locator('small')).not.toContainText('/s')
+    const positions = () =>
+      row.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const icon = el.querySelector('.archive-image')!.getBoundingClientRect()
+        const label = el.querySelector('.row-info > span')!.getBoundingClientRect()
+        return [r.width, r.height, icon.left + icon.width / 2 - r.left, label.left - r.left]
+      })
+    expect(await positions()).toEqual([288, 56, 26, 52])
     await row.locator('.row-info').hover()
     const tip = p.getByRole('tooltip')
     await expect(tip).toHaveText(/^\d+(?:[.,]\d+)? (?:[KM]B|B)\/s$/)
@@ -450,6 +458,7 @@ test('a running download in Library shows a live speed tip beside its ring witho
     finish()
     await expect(row.locator('.download-ring')).toHaveCount(0)
     await expect(tip).toHaveCount(0)
+    expect(await positions()).toEqual([288, 56, 22, 44])
   })
 })
 

@@ -102,7 +102,18 @@ export function PullPreview({ id }: { id: string }) {
     info?.checks?.filter((v) => v.result === 'failure') ??
     []
   const failed = saved?.checks?.failed ?? failures.length
-  const waiting = saved?.checks?.waiting || info?.checks?.some((v) => v.result === 'waiting')
+  const passed = saved?.checks?.passed ?? info?.checks?.filter((v) => v.result === 'success').length ?? 0
+  const total = saved?.checks ? passed + failed + saved.checks.waiting : (info?.checks?.length ?? 0)
+  // With only the first page, neither the denominator nor an all-clear is known.
+  const partial = info?.moreChecks
+  const waiting = partial || total > passed + failed
+  const status = failed
+    ? failed + (partial ? '+' : '') + ' failed'
+    : partial
+      ? 'More checks'
+      : waiting
+        ? 'Checks running'
+        : 'Checks passed'
   const count = info?.comments ?? ('comments' in pull ? pull.comments : undefined)
   const sidebar =
     document.querySelector('.sidebar')?.getBoundingClientRect().right ?? s.layout.sidebarWidth
@@ -191,24 +202,26 @@ export function PullPreview({ id }: { id: string }) {
             <span className="waiting">Resolve conflicts on GitHub</span>
           </button>
         )}
-        {saved?.checks || info?.checks?.length || info?.moreChecks ? (
-          <button className="pull-checks row" onClick={() => openURL(pull.url + '/checks')}>
+        {total || partial ? (
+          <button
+            className="pull-checks row"
+            aria-label={`${partial ? '' : passed + ' of ' + total + ' passed. '}${status}. View Checks`}
+            onClick={() => openURL(pull.url + '/checks')}
+          >
             {failed ? (
               <X className="closed" size={14} />
-            ) : waiting || info?.moreChecks ? (
-              <CircleDot size={14} />
+            ) : waiting ? (
+              <CircleDot size={14} className="waiting" />
             ) : (
               <Check size={14} className="open" />
             )}
-            {failed
-              ? failed + (info?.moreChecks ? '+' : '') + ' failed'
-              : info?.moreChecks
-                ? 'More checks'
-                : waiting
-                  ? 'Checks running'
-                  : 'Checks passed'}
-            <i className="spacer" />
-            View Checks
+            {!partial && (
+              <b>
+                {passed}/{total}
+              </b>
+            )}
+            <span>{status}</span>
+            <span>View Checks</span>
           </button>
         ) : null}
         {failures.length > 2 && (

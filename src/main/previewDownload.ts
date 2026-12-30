@@ -81,7 +81,10 @@ export async function libraryDownloadIcon(ctx: WindowContext, id: string) {
   if (item && imageDownload(item)) {
     const preview = await image(ctx, { id, profileId: item.profileId }, true).catch(() => undefined)
     if (preview)
-      return { image: 'data:image/png;base64,' + Buffer.from(preview.data).toString('base64') }
+      return {
+        kind: 'Image',
+        image: 'data:image/png;base64,' + Buffer.from(preview.data).toString('base64'),
+      }
   }
   return downloadIcon(ctx, id)
 }

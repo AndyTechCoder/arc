@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify dark toolbar and Profile archive timers and measure camera labels
+      - name: Verify Mac Library artwork, shared players, command results and camera prompts
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissionSample.spec.ts toolbarColor.spec.ts arcSwitch.spec.ts -g 'Measure the Mac camera prompt|a dark toolbar follows|a tab remembers its bar|the bar waits for load|a slow replacement in the same tab|Switch from Arc during setup|an optional partial switch' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissions.spec.ts permissionSample.spec.ts pulls.spec.ts sidebarDetails.spec.ts dock.spec.ts library.spec.ts downloadSample.spec.ts downloadPreview.spec.ts downloads.spec.ts downloadProgress.spec.ts media.spec.ts documentPicture.spec.ts commandSpaces.spec.ts commandSplit.spec.ts archiveActions.spec.ts -g 'downloads, Archive filters and restoring|row and toolbar tips|hover on New Tab|Live Folder check progress|Measure the Mac camera prompt|a running download in Library|camera and microphone point|Library recognizes moved|Measure the download labels|a finished movie has|Back to Tab (returns to|on a floating|follows a shared)|a visit to a pin|Command Bar finds an inactive Split|Archive headings roll over' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
