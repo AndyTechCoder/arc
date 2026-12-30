@@ -120,6 +120,34 @@ jobs:
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_WINDOW_MANAGER: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-windows
+      # Only the shards that exercise translation need the two real packs.
+      # Use the same assignment as the browser run even when files move.
+      - &find-language-tests
+        name: Locate translation tests in this shard
+        id: translations
+        shell: bash
+        run: |
+          exclude=()
+          if [[ "$RUNNER_OS" == Linux ]]; then exclude=(--grep-invert 'windows\.spec\.ts'); fi
+          node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --list --reporter=list "${exclude[@]}" > "$RUNNER_TEMP/arc-suite.txt"
+          if grep -Fq 'translation.spec.ts:' "$RUNNER_TEMP/arc-suite.txt"; then
+            echo "needed=true" >> "$GITHUB_OUTPUT"
+          fi
+      - &cache-language-packs
+        name: Restore translation test files
+        if: steps.translations.outputs.needed == 'true'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/arc-translation-files
+          key: arc-translation-v1-${{ hashFiles('src/main/translation-models.json') }}
+      - &verify-language-packs
+        name: Verify the French and German translation files
+        if: steps.translations.outputs.needed == 'true'
+        timeout-minutes: 8
+        run: |
+          folder="$RUNNER_TEMP/arc-translation-files"
+          node_modules/.bin/tsx tests/stress/languageModels.ts "$folder"
+          echo "ARC_TEST_MODELS=$folder" >> "$GITHUB_ENV"
       - name: Test browser interactions on a virtual desktop
         if: ${{ !cancelled() && steps.linux-build.outcome == 'success' }}
         run: xvfb-run -a -s '-screen 0 1600x1000x24' node_modules/.bin/playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }} --grep-invert 'windows\.spec\.ts'
@@ -561,6 +589,9 @@ jobs:
           cache: npm
       - *install-dependencies
       - *install-electron
+      - *find-language-tests
+      - *cache-language-packs
+      - *verify-language-packs
       - name: Exercise the Mac browser with the standard Chromium sandbox
         # A stalled runner can spend the entire job on repeated Electron
         # launch timeouts. End that shard with a failing report while there
