@@ -1029,7 +1029,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
       assert.ok(existsSync(file))
       assert.equal(lib.history(target.id).length, 2)
     }
-    if (action === 'crash') recoverSwitch(home, store, lib)
+    if (action === 'crash') await recoverSwitch(home, store, lib)
     else {
       if (action === 'failed') {
         const original = store.publishSwitch
@@ -1058,7 +1058,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
   }
 })
 
-test('after the final rename an interrupted report is recovered without removing committed visits', (t) => {
+test('after the final rename an interrupted report is recovered without removing committed visits', async (t) => {
   const { home, stage, lib, store, plan } = fixture(t)
   const { tx, copy } = stage()
   copy()
@@ -1070,7 +1070,7 @@ test('after the final rename an interrupted report is recovered without removing
   const report = tx.finish()
   lib.put = put
   const reopened = new WorkspaceStore(home)
-  recoverSwitch(home, reopened, lib)
+  await recoverSwitch(home, reopened, lib)
   assert.equal(readReport(lib, store.data)?.id, report.id)
   assert.equal(lib.history(plan.profiles[0].id).length, 2)
 })
@@ -3009,7 +3009,7 @@ test('an interrupted incremental rollback retains the marker and retries only un
   assert.throws(() => tx.finish(), /closed/)
   assert.throws(() => stage(), /previous switch/)
   lib.visit(keep, { url: garden, title: 'Recent' })
-  recoverSwitch(home, store, lib)
+  await recoverSwitch(home, store, lib)
   assert.equal(lib.get('arc-switch-staging', null), null)
   assert.equal(lib.history(target).length, 0)
   assert.equal(lib.history(keep).length, 1)
@@ -3510,7 +3510,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), null)
   const reopened = new WorkspaceStore(home)
-  recoverSwitch(home, reopened, lib)
+  await recoverSwitch(home, reopened, lib)
   assert.equal(readReport(lib, reopened.data)?.id, done.id)
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), true)
@@ -5433,7 +5433,7 @@ test('incomplete or interrupted Reading List staging cannot replace a live Profi
       }
       assert.equal(lib.readingList.query(id).length, 2)
     }
-    if (fail === 'resume') recoverSwitch(home, store, lib)
+    if (fail === 'resume') await recoverSwitch(home, store, lib)
     else await tx.cancel()
     assert.equal(lib.readingList.query(id).length, 0)
     assert.equal(lib.readingList.get(keep, savedStory)?.title, 'My copy')
@@ -6044,5 +6044,64 @@ test('unmatched Archive review pages stay inside one group and omit paths, searc
   assert.ok(matched >= 0)
   for (const index of [matched, -1, 0.25, 500, NaN, Infinity])
     assert.deepEqual(reviewArchiveGroup(plan, index, 0), [])
+  assert.deepEqual(hash(), before)
+})
+
+test('restart removes unpublished records before yielding, accepts ordinary browsing and resumes after a second interruption', async (t) => {
+  const { home, lib, store, stage, plan, hash, before } = fixture(t, 4608)
+  const keep = store.data.profiles[0].id
+  const target = plan.profiles[0].id
+  const { tx, copy } = stage()
+  copy()
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('interrupted')
+  }
+  try {
+    assert.throws(() => tx.finish(), /interrupted/)
+  } finally {
+    store.publishSwitch = publish
+  }
+  assert.ok(lib.downloads(target).length > 0)
+  const capture = join(home, 'Captures', plan.captures[0].data.id + '.png')
+  assert.ok(existsSync(capture))
+  const batch = lib.afterHistoryBatch
+  let calls = 0
+  lib.afterHistoryBatch = () => {
+    if (++calls === 3) throw Error('second interruption')
+    return undefined
+  }
+  try {
+    const running = recoverSwitch(home, store, lib)
+    // The failed transfer's downloads and images must disappear before a
+    // window can ask for them. History is scoped by Profile and can yield.
+    assert.equal(lib.downloads().length, 0)
+    assert.equal(existsSync(capture), false)
+    assert.equal(lib.readingList.query(target).length, 0)
+    assert.equal(lib.bookmarks.forProfile(target).read('getChildren', '1').length, 0)
+    assert.ok(lib.get('arc-switch-staging', null))
+    assert.equal(recoverSwitch(home, store, lib), running)
+    await new Promise<void>((ready) => setImmediate(ready))
+    lib.visit(keep, { url: garden, title: 'During launch' })
+    assert.throws(() => stage(), /previous switch/)
+    await assert.rejects(running, /second interruption/)
+    assert.equal(calls, 3)
+    assert.ok(lib.get('arc-switch-staging', null))
+  } finally {
+    lib.afterHistoryBatch = batch
+  }
+  await recoverSwitch(home, store, lib)
+  await recoverSwitch(home, store, lib)
+  assert.equal(lib.get('arc-switch-staging', null), null)
+  assert.equal(lib.history(target).length, 0)
+  assert.equal(lib.history(keep)[0].title, 'During launch')
+  const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
+  try {
+    for (const p of plan.profiles) {
+      assert.equal(db.prepare('SELECT count(*) n FROM prefs WHERE instr(key,?)>0').get(p.id)?.n, 0)
+    }
+  } finally {
+    db.close()
+  }
   assert.deepEqual(hash(), before)
 })

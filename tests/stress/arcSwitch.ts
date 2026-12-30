@@ -45,6 +45,28 @@ async function main() {
       'rss',
       Math.round(process.memoryUsage.rss() / 1048576) + 'MB',
     )
+  async function measureCleanup(work: () => Promise<void>) {
+    const pauses: number[] = []
+    let last = performance.now()
+    const sample = setInterval(() => {
+      const now = performance.now()
+      pauses.push(now - last)
+      last = now
+    }, 5)
+    try {
+      const running = work()
+      const first = performance.now() - last
+      log('started cleanup in ' + first.toFixed(1) + ' ms')
+      await running
+      pauses.push(performance.now() - last)
+    } finally {
+      clearInterval(sample)
+    }
+    pauses.sort((a, b) => a - b)
+    log(
+      `cleanup timer ran ${pauses.length - 1} times, p95 gap ${pauses[Math.floor(pauses.length * 0.95)].toFixed(1)} ms, max ${pauses.at(-1)!.toFixed(1)} ms`,
+    )
+  }
   try {
     writeArcFolder(root, nvis - 4)
     addOlderDownloads(root, ndownload)
@@ -259,23 +281,7 @@ async function main() {
               return
             }
             if (cancel) {
-              const pauses: number[] = []
-              let last = performance.now()
-              const sample = setInterval(() => {
-                const now = performance.now()
-                pauses.push(now - last)
-                last = now
-              }, 5)
-              try {
-                await tx!.cancel()
-                pauses.push(performance.now() - last)
-              } finally {
-                clearInterval(sample)
-              }
-              pauses.sort((a, b) => a - b)
-              log(
-                `cleanup timer ran ${pauses.length - 1} times, p95 gap ${pauses[Math.floor(pauses.length * 0.95)].toFixed(1)} ms, max ${pauses.at(-1)!.toFixed(1)} ms`,
-              )
+              await measureCleanup(() => tx!.cancel())
               assert.equal(store.data, previous)
               log('cancelled')
               done()
@@ -308,9 +314,9 @@ async function main() {
       if (interrupt) {
         assert(after.get('arc-switch-staging', null))
         log('starting interrupted switch recovery')
-        recoverSwitch(home, next, after)
+        await measureCleanup(() => recoverSwitch(home, next, after))
         log('recovered interrupted switch')
-        recoverSwitch(home, next, after)
+        await recoverSwitch(home, next, after)
       }
       assert.equal(readReport(after, next.data), undefined)
       assert.equal(after.get('arc-switch-staging', null), null)

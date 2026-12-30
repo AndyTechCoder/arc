@@ -23,7 +23,7 @@ import type { Workspace } from '../../shared/types'
 import type { SwitchMessage, SwitchInput } from './worker'
 import type { Location } from './source'
 import { receipts } from './receipts'
-import { readReport, SwitchTransaction } from './journal'
+import { readReport, switchRecovery, SwitchTransaction } from './journal'
 import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
 import { isStarter } from './prepare'
 import { availableSettings } from '../maxPolicy'
@@ -283,6 +283,24 @@ class Job {
       if (this.state !== 'copying') throw new Error()
       if ('bundle' in message) {
         if (this.tx) throw new Error()
+        // Reading another folder can overlap launch recovery. A new copy
+        // must never replace the journal while old rows are being removed.
+        const recovery = switchRecovery(library)
+        if (recovery) {
+          this.progress({
+            stage: 'copying',
+            label: 'Finishing cleanup from your previous switch…',
+            step: 0,
+            total: 0,
+          })
+          try {
+            await recovery
+          } catch {
+            throw new SwitchError('An earlier switch needs cleanup. Reopen Arc Rebuilt and try again.')
+          }
+          if (!this.live()) return
+          this.expire()
+        }
         this.tx = new SwitchTransaction(app.getPath('userData'), store, library, message.bundle)
         this.total = (message.bundle.report.counts.history ?? 0) + message.bundle.data.media.length
         this.next()

@@ -85,7 +85,9 @@ Choose **Command Bar choices** for web addresses, including addresses you typed 
 
 Choose **Command Bar actions** for frequently used commands. This option keeps the count and up to 15 recent times for each recognized command. You can turn it off independently of **Command Bar choices**. After the switch, press ⌘T and then Tab to see **Actions** in that Profile. Commands only run when you select one. The switch leaves out ambiguous Profiles and commands that specify a private target.
 
-You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. If the browser quits during cleanup, the next launch finishes it. The final save is a single step and cannot be cancelled.
+You can cancel while the switch is copying. The existing sidebar stays available while the browser discards the unfinished copy in batches. If you choose a folder again straight away, the next import waits for cleanup. The final save is a single step and cannot be cancelled.
+
+If the browser quits before saving the new sidebar, reopen Arc Rebuilt. You can browse in the previous workspace while it removes the unfinished history. You can also review another folder. A new copy waits for cleanup to finish. If the new sidebar was already saved, look for its switch report before you retry.
 
 The preview takes Spaces and Favorites from the main sidebar. It excludes containers marked Incognito, standalone or Little Arc from the regular sidebar, even if the main copy is damaged. In that case, look for a dated backup in **Sidebar version**. Check the names and counts before copying.
 

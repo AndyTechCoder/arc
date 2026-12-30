@@ -3916,3 +3916,11 @@ The Mac app’s `yyyy-MM-dd-HH-mm-ss-SSS` timestamp is also recognized for files
 The current Archive can be empty, missing or damaged without triggering automatic recovery. Selecting a dated copy leaves the sidebar selection intact, keeps archived tabs off by default and requires a destination for each group. A synthetic switch changes both versions, tries an unreadable copy and checks that only the chosen group appears after relaunch. Separate tests check reused Space and Note identifiers, private entries and the receipt left after removing a Profile.
 
 Before assigning an Archive group, the person switching can inspect eight labels, sites or types and dates at a time. Review shares a single open disclosure and a single outstanding request with the pin visits list. The scan limits this read to groups that have a destination menu. A dated switch test pages through ten Little Arc entries, changes only the destination of a different group and checks the result after relaunch.
+
+### 0.81.0 · Launch after an interrupted switch
+
+Run `npm run test:switch -- limits --keyed --review --review-archive` to compare sidebar versions while keeping a dated Archive selected. The test checks the first and last pages of a 120,000-item Archive and rejects a different preview identifier. The Linux run restored the oldest of 12,000 folders with all nine children after relaunch. It also checked a million visits, 8,801 download records, the receipt and hashes of the source files.
+
+Add `--interrupt` to stop after staging history. The test closes the database without publishing or cancelling, reopens it and runs the same recovery as the desktop app. On this Linux host the original single delete held the event loop for 5.55 seconds. With the new batches, recovery first yielded at 4.9 ms. It completed in 6.32 seconds while a 5 ms timer fired 1,107 times. Its 95th percentile gap was 7.2 ms and the longest gap was 48.1 ms. These are local samples.
+
+Recovery removes shared downloads, settings and captures before the first window can use them. Remaining history belongs to unpublished Profile IDs. Another switch can scan during this cleanup, but waits to claim the journal. Tests interrupt cleanup again, add a visit to a live Profile between batches and verify a second recovery. A published sidebar keeps its visits and recovers its report.
