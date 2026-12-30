@@ -1513,9 +1513,12 @@
   margin-left: max(calc(50cqw - 612px), calc(25cqw - 234.5px));
 }
 .web-settings[data-route][data-compact='false'] .ws-column {
-  margin-left: max(calc(50cqw - 606px), calc(25cqw - 228.5px));
+  /* Keep the half point from the scrollbar gutter. The card edge
+     snaps to a pixel but text still draws at its fractional position. */
+  margin-left: max(calc(50cqw - 606.5px), calc(25cqw - 229px));
 }
 .web-settings[data-route] {
+  -webkit-font-smoothing: auto;
   --ws-muted: #5f6368;
   --ws-option-border: #747775;
   --ws-switch-dot: #fff;
@@ -1548,11 +1551,9 @@
   padding: 0 4px 0 5px;
 }
 .web-settings[data-route] .ws-search input {
-  padding-inline: 0;
-}
-.web-settings[data-route] .ws-search input {
-  font-weight: 400;
-  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  padding: 0;
+  line-height: 185%;
 }
 .web-settings[data-route] button[role='switch'][aria-checked='true'] .ws-switch::after {
   background: var(--ws-switch-dot);
@@ -1586,6 +1587,9 @@
 .ws-primary .ws-row + [role='switch'] {
   min-height: 49px;
 }
+.ws-primary button.ws-row:not([role='switch']) {
+  padding-block: 13px 11px;
+}
 .ws-primary .ws-row > svg:last-child {
   color: var(--ws-muted);
 }
@@ -1600,7 +1604,7 @@
   width: 200px;
   max-width: min(100%, max(154px, 52%));
   font-size: 12px;
-  padding: 0 26px 0 9px;
+  padding: 2px 26px 0 10px;
   background: transparent;
   border-radius: 8px;
   border: 1px solid var(--ws-option-border);
@@ -1659,7 +1663,7 @@
 }
 .web-settings[data-route] .ws-nav button svg:last-child:not(:first-child) {
   margin-left: auto;
-  margin-right: clamp(0px, 100% - 145px, 82px);
+  margin-right: clamp(0px, 100% - 145px, 85px);
   flex: none;
 }
 @container web-settings (width < 400px) {
