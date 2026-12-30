@@ -3,6 +3,7 @@ import { Check, Contact, CreditCard, ExternalLink, KeyRound, type LucideIcon } f
 import { settingsPages } from '../../shared/browserSettings'
 import { avatarLabels, builtInAvatar, defaultAvatar } from '../../shared/profileAvatar'
 import { ProfileAvatar } from '../common/ProfileAvatar'
+import { ProfileColorPicker } from './ProfileColorPicker'
 import { savedSections } from '../../shared/settingsManager'
 import { execute } from '../browser/actions'
 import { focusSpace } from '../browser/navigation'
@@ -76,10 +77,14 @@ function CustomizeProfile({ profile: p, pageId }: SectionProps & { pageId: strin
   }
   return (
     <>
-      <div className="ws-editor ws-profile-name">
-        <label>
-          Profile name
+      <section className="ws-profile-section ws-profile-name">
+        <h3>
+          <label htmlFor={'name-' + pageId}>Name your Arc profile</label>
+        </h3>
+        <div>
           <input
+            id={'name-' + pageId}
+            aria-label="Profile name"
             placeholder="Enter a profile name"
             maxLength={64}
             autoComplete="off"
@@ -97,55 +102,58 @@ function CustomizeProfile({ profile: p, pageId }: SectionProps & { pageId: strin
               }
             }}
           />
-        </label>
-      </div>
-      <h3 id={'profile-' + pageId}>Pick an avatar</h3>
-      <div role="radiogroup" aria-labelledby={'profile-' + pageId}>
-        <div className="ws-profile-art">
-          {avatarLabels.map((title, index) => {
-            if (index < defaultAvatar && p.avatarIndex !== index) return null
-            return (
-              <label key={index}>
+        </div>
+      </section>
+      <ProfileColorPicker profile={p} pageId={pageId} key={p.id} />
+      <section className="ws-profile-section">
+        <h3 id={'profile-' + pageId}>Pick an avatar</h3>
+        <div role="radiogroup" aria-labelledby={'profile-' + pageId}>
+          <div className="ws-profile-art">
+            {avatarLabels.map((title, index) => {
+              if (index < defaultAvatar && p.avatarIndex !== index) return null
+              return (
+                <label key={index}>
+                  <input
+                    type="radio"
+                    name={'avatar-' + pageId}
+                    aria-label={index < defaultAvatar ? 'Earlier ' + title : title}
+                    checked={p.avatarIndex === index}
+                    onChange={() =>
+                      editProfile(p.id, (target) => {
+                        target.avatarIndex = index
+                      })
+                    }
+                  />
+                  <span>
+                    <ProfileAvatar index={index} profile={p} size={72} />
+                    <Check aria-hidden="true" size={23} strokeWidth={2.6} />
+                  </span>
+                </label>
+              )
+            })}
+          </div>
+          <h3>Emoji</h3>
+          <div className="ws-avatars">
+            {choices.map((icon) => (
+              <label key={icon}>
                 <input
                   type="radio"
                   name={'avatar-' + pageId}
-                  aria-label={index < defaultAvatar ? 'Earlier ' + title : title}
-                  checked={p.avatarIndex === index}
+                  checked={!builtInAvatar(p.avatarIndex) && icon === p.icon}
+                  aria-label={icon}
                   onChange={() =>
                     editProfile(p.id, (target) => {
-                      target.avatarIndex = index
+                      delete target.avatarIndex
+                      target.icon = icon
                     })
                   }
                 />
-                <span>
-                  <ProfileAvatar index={index} profile={p} size={72} />
-                  <Check aria-hidden="true" size={23} strokeWidth={2.6} />
-                </span>
+                <span aria-hidden="true">{icon}</span>
               </label>
-            )
-          })}
+            ))}
+          </div>
         </div>
-        <h3>Emoji</h3>
-        <div className="ws-avatars">
-          {choices.map((icon) => (
-            <label key={icon}>
-              <input
-                type="radio"
-                name={'avatar-' + pageId}
-                checked={!builtInAvatar(p.avatarIndex) && icon === p.icon}
-                aria-label={icon}
-                onChange={() =>
-                  editProfile(p.id, (target) => {
-                    delete target.avatarIndex
-                    target.icon = icon
-                  })
-                }
-              />
-              <span aria-hidden="true">{icon}</span>
-            </label>
-          ))}
-        </div>
-      </div>
+      </section>
       <h3>Spaces using this profile</h3>
       {spaces
         .filter((s) => s.profileId === p.id)

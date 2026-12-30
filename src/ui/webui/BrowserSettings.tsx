@@ -66,7 +66,8 @@ const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
 ]
 const keywords: Partial<Record<SettingsRoute, string>> = {
   '': 'import export html bookmarks manage profile name account sidebar spaces',
-  manageProfile: 'edit change profile name icon avatar image picture spaces rename',
+  manageProfile:
+    'edit change profile name icon avatar image picture spaces rename pick a theme color custom hue emoji',
   autofill: 'manage forms addresses payments',
   passwords: 'manage passwords fill credentials logins username',
   payments: 'autofill credit debit cards fill payments',

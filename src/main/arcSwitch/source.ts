@@ -641,6 +641,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const summary: SwitchProfile = {
       id,
       icon: profile.changes.icon,
+      profileColor: profile.changes.profileColor,
       avatarIndex: profile.changes.avatarIndex,
       avatarColors: profile.changes.avatarColors,
       littleSites: prefs.littleSites.byProfile.get(directory),

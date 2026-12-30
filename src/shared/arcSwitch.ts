@@ -155,6 +155,7 @@ export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
 
 export interface SwitchProfile {
   icon?: string
+  profileColor?: import('./profileColor').ProfileColor
   avatarIndex?: number
   avatarColors?: { fill: string; stroke: string }
   littleSites?: string[]
