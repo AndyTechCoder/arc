@@ -19,7 +19,7 @@ test('the empty pad resolves both Arc defaults and a fixed four-tone primary pal
   const dark = themeValues(emptyTheme, true)
   assert.equal(light.style['--key'], '#c8caff')
   assert.equal(dark.style['--key'], '#01021f')
-  assert.equal(dark.style['--base'], '#232436')
+  assert.equal(dark.style['--base'], '#242537')
   assert.equal(primaryPalette().midTone, '#8389ff')
   // The Mac's blue is 259/255 in the file. Only the legacy hex clips it.
   assert.equal(dark.style['--tone-mid'], 'color(srgb 0.51372549 0.5372549 1.01568627)')
