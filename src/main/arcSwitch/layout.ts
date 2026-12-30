@@ -96,14 +96,17 @@ function sidebarHidden(value: unknown) {
   return undefined
 }
 
-export function restrictedContext(value: unknown) {
-  const row = dict(unwrap(value))
+function privateFlags(row: Dict) {
   return (
-    windowContext(value) ||
     (row.isIncognito !== undefined && row.isIncognito !== false) ||
     (row.isPrivate !== undefined && row.isPrivate !== false) ||
     (row.contextType !== undefined && !normalBrowserContext(row.contextType))
   )
+}
+
+export function restrictedContext(value: unknown) {
+  const tag = dict(value)
+  return windowContext(value) || privateFlags(tag) || (tag._0 != null && privateFlags(dict(tag._0)))
 }
 
 function regularWindow(row: Dict) {

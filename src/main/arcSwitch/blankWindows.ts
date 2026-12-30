@@ -7,8 +7,6 @@ import {
   list,
   sidebarItemId,
   splitLayout,
-  unwrap,
-  windowContext,
   type Dict,
   type TabIconReader,
 } from '../../shared/arcFormat'
@@ -19,6 +17,7 @@ import {
   otherContext,
   sameOwner,
   savedIdentifier,
+  temporarySession,
   windowPage,
   windowSection,
   type WindowPage,
@@ -54,17 +53,6 @@ function blankStyle(row: Dict, id: string) {
   const standard = dict(unboxProfile(style.standard))
   const { sidebarContext, ...rest } = standard
   if (!standalone(sidebarContext, id) || otherContext(rest)) return
-  const session = dict(unwrap(standard.session))
-  const source = unwrap(session.entryPoint)
-  if (
-    row.modalState != null ||
-    standard.modalState != null ||
-    otherContext(session) ||
-    source === 'browserPopup' ||
-    Object.hasOwn(dict(source), 'browserPopup') ||
-    windowContext(source)
-  )
-    return
   return standard
 }
 
@@ -179,7 +167,7 @@ export function readBlankWindows(sidebar: Dict, saved: Dict, readIcon?: TabIconR
     const style = blankStyle(row, id)
     if (!style) continue
     const section = windowSection(container, row, id)
-    if (!section || !sameOwner(section.profile, style) || !uniqueParents(section)) continue
+    if (!section || !temporarySession(row, style, section.profile) || !uniqueParents(section)) continue
     // Do not infer the selected tab from sidebar order or from another
     // window. A missing focus leaves every recovered tab asleep.
     const { active, dates, created, expanded, folded, layout } = windowData(row)

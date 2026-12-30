@@ -87,12 +87,37 @@ export function sameOwner(profile: Owner, ...records: Dict[]) {
   if (name !== undefined && name !== profile.name) return false
   for (const row of records) {
     for (const value of [row.profile, row.profileID]) {
-      const raw = dict(unwrap(value))
-      const machine = dict(unwrap(raw.custom ?? raw)).machineID
+      const tag = dict(unboxProfile(value))
+      const raw = Object.hasOwn(tag, 'profile') ? dict(unboxProfile(tag.profile)) : tag
+      const machine = dict(unboxProfile(raw.custom ?? raw)).machineID
       if (machine !== undefined && machine !== profile.machine) return false
     }
   }
   return true
+}
+
+// Neither a web popup nor a modal surface should be reopened as a normal tab.
+// Older windows may omit the entire session, but any explicit context must agree.
+export function temporarySession(row: Dict, state: Dict, profile: Owner) {
+  const raw = unboxProfile(state.session)
+  const session = dict(raw)
+  const source = unboxProfile(session.entryPoint)
+  const entry = dict(source)
+  if (
+    row.modalState != null ||
+    state.modalState != null ||
+    (state.session != null && raw !== session) ||
+    (session.entryPoint != null && source === undefined) ||
+    otherContext(session) ||
+    otherContext(entry) ||
+    restrictedContext(source) ||
+    source === 'browserPopup' ||
+    entry.rawValue === 'browserPopup' ||
+    Object.hasOwn(entry, 'browserPopup') ||
+    !sameOwner(profile, state, session, entry)
+  )
+    return
+  return session
 }
 
 function unpinnedKey(raw: unknown, window: string) {
@@ -139,7 +164,9 @@ export function windowSection(container: Dict, row: Dict, window: string) {
   if (!section || otherContext(section)) return
   const data = dict(section.data)
   if (Object.keys(data).some((k) => k !== 'itemContainer')) return
-  const group = dict(unwrap(data.itemContainer))
+  const inner = unboxProfile(data.itemContainer)
+  const group = dict(inner)
+  if (data.itemContainer != null && inner !== group) return
   const owner = sectionOwner(section)
   if (!owner || otherContext(group) || !sameOwner(profile, section, group)) return
   if (Object.keys(owner).length && savedIdentifier(owner.spaceItems) !== spaceId) return
@@ -166,12 +193,18 @@ export function windowPage(
     return
   const data = dict(item.data)
   if (Object.keys(data).length !== 1 || !data.tab) return
-  const tab = dict(unwrap(data.tab))
+  // Reject mixed enum cases before reading the associated value. A
+  // second field can mark the wrapper itself as private or override its owner.
+  const value = unboxProfile(data.tab)
+  const tab = dict(value)
+  const savedInfo = unboxProfile(tab.pageInfoWhenSaved)
+  const info = dict(savedInfo)
   if (
+    value !== tab ||
+    (tab.pageInfoWhenSaved != null && savedInfo !== info) ||
     otherContext(tab) ||
-    otherContext(dict(data.tab)) ||
-    otherContext(dict(tab.pageInfoWhenSaved)) ||
-    !sameOwner(profile, item, tab)
+    otherContext(info) ||
+    !sameOwner(profile, item, tab, info)
   )
     return
   const saved = savedTab(tab)
