@@ -4508,3 +4508,9 @@ The 56 pt high rail header absorbs the previous 8 pt gap above the first tile. [
 The two [Mac screenshots](https://github.com/crabrowser/cra/issues/2375) show a separate puzzle-piece menu. The empty menu measures 500 × 192 pixels at 2×, with a 24 × 12 pixel tip centered under its button and a 12 pixel inset from the window edge. With one action the height grows to 306 pixels. The icon is 24 pt across and a 1 pt separator sits between the list and the two footer buttons.
 
 [The desktop tests](../tests/e2e/extensionPins.spec.ts) measure both layouts. They pin and unpin an action without dismissing the menu, follow the tip as the puzzle piece moves, launch a popup and run a test extension on alternate panes while keeping a draft intact. In a short lower pane the menu can open upward so that all actions remain accessible. The scrolling and keyboard behavior there are implementation choices.
+
+### 0.98.0 · Mini Player controls for an embedded playlist
+
+In [Arc’s expanded player](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L3563), the first row shows the tab title. Next and Previous depend on the site’s Media Session handlers. The [desktop tests](../tests/e2e/media.spec.ts) put two players in separate same-origin frames with a third playlist on the parent. The browser keeps the tab title and calls only the selected player’s handlers. When a frame has no playback handlers the host can supply them.
+
+A second test loops a one-second sound in both documents. Only the frame declares a Media Session. Pausing the player leaves the outer notification playing. A longer paused track still wins over either short effect. The choice of precedence between players is an implementation decision.

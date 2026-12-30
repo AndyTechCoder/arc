@@ -21,13 +21,17 @@ export function isPlayer(item: Track, session: MediaSessionPlaybackState) {
   )
 }
 
-export function selectPlayer<T extends Track>(items: T[], session: MediaSessionPlaybackState) {
-  // Media Session is declared for the whole page. A site may play an
-  // alert while its real track is paused. Only promote a short effect
-  // on the basis of that declaration if it is the only kind of player.
+export function selectPlayer<T extends Track>(
+  items: T[],
+  session: MediaSessionPlaybackState | ((item: T) => MediaSessionPlaybackState),
+) {
+  // Only promote a short effect if its session declares playback and
+  // there's no real track. It mustn't take over a paused song's controls.
   const tracks = items.filter((item) => isPlayer(item, 'none'))
   const choices =
-    tracks.length || session === 'none' ? tracks : items.filter((item) => isPlayer(item, session))
+    tracks.length || session === 'none'
+      ? tracks
+      : items.filter((item) => isPlayer(item, typeof session === 'function' ? session(item) : session))
   return choices.find((item) => !item.paused) ?? choices[0]
 }
 
