@@ -396,7 +396,7 @@
 /* Return the width to the label at the start of fade-out. */
 .app:not(.sidebar-hidden.edge)
   .sidebar:not(:hover)
-  .address:not(:has(:focus-visible, .site-trigger.active))
+  .address:not(:has(:focus-visible, .site-trigger.active, .site-trigger[data-permission-open]))
   .url-actions {
   position: absolute;
   transition:
@@ -2943,7 +2943,7 @@
   rotate: 90deg;
 }
 
-.sidebar:has(.site-trigger.active) .url-actions {
+.sidebar:has(.site-trigger.active, .site-trigger[data-permission-open]) .url-actions {
   opacity: 1;
 }
 

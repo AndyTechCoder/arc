@@ -4,6 +4,8 @@ import { current, get, request, update, useUI, present } from '../store'
 import { webURL } from '../../shared/urls'
 import type { ID } from '../../shared/types'
 import { DevicePicker } from './DevicePicker'
+import { siteAnchor } from './site'
+import { PermissionGlyph, PermissionInfo, PermissionPopover } from './PermissionPopover'
 import './permission.css'
 
 export function PermissionCard({ pageId }: { pageId: ID }) {
@@ -102,55 +104,58 @@ export function PermissionCard({ pageId }: { pageId: ID }) {
         {},
         { id: 'later', label: 'Not Now' },
         { id: 'deny', label: 'Block' },
+        {},
+        { id: 'settings', label: 'Change site permissions…' },
       ],
     })
+    if (chosen === 'settings') {
+      if (current().status?.guestId === guestId && get().permissions.some((p) => p.id === id))
+        present({ kind: 'site', details: true }, siteAnchor() ?? box)
+      return
+    }
     if (chosen) answer(chosen === 'once' || chosen === 'allow', chosen === 'allow' || chosen === 'deny')
   }
   return (
-    <section className="permission" role="dialog" aria-label={question} onContextMenu={options}>
-      <div className="permission-question">
-        <button
-          type="button"
-          aria-label="Permission options"
-          data-tip="Permission options"
-          aria-haspopup="menu"
-          className="permission-badge"
-          onClick={options}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-            <circle cx="8" cy="3" r="1.25" />
-            <path
-              d="M6.25 6.4H8v6.6m-2 0h4"
-              stroke="currentColor"
-              fill="none"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        <h3>{question}</h3>
-      </div>
-      <button
-        type="button"
-        className="permission-hint"
-        aria-label="Change site permissions"
-        onClick={(e) => present({ kind: 'site', details: true }, e.currentTarget)}
-      >
-        Click the <LockKeyhole size={11} aria-hidden /> to change this any time
-      </button>
-      <div className="permission-actions">
-        <button onClick={(e) => answer(false, e.altKey)} data-tip="Hold Option to block permanently">
-          Not Now
-        </button>
-        <button
-          className="grant"
-          onClick={(e) => answer(true, !e.altKey)}
-          data-tip="Hold Option to allow once"
-        >
-          Allow
-        </button>
-      </div>
-    </section>
+    <PermissionPopover key={id}>
+      {(attached) => (
+        <section className="permission" role="dialog" aria-label={question} onContextMenu={options}>
+          <div className="permission-question">
+            <button
+              type="button"
+              aria-label="Permission options"
+              data-tip="Permission options"
+              aria-haspopup="menu"
+              className="permission-badge"
+              onClick={options}
+            >
+              {attached ? <PermissionGlyph name={permission.permission} /> : <PermissionInfo />}
+            </button>
+            <h3>{question}</h3>
+          </div>
+          {!attached && (
+            <button
+              type="button"
+              className="permission-hint"
+              aria-label="Change site permissions"
+              onClick={(e) => present({ kind: 'site', details: true }, e.currentTarget)}
+            >
+              Click the <LockKeyhole size={11} aria-hidden /> to change this any time
+            </button>
+          )}
+          <div className="permission-actions">
+            <button onClick={(e) => answer(false, e.altKey)} data-tip="Hold Option to block permanently">
+              Not Now
+            </button>
+            <button
+              className="grant"
+              onClick={(e) => answer(true, !e.altKey)}
+              data-tip="Hold Option to allow once"
+            >
+              Allow
+            </button>
+          </div>
+        </section>
+      )}
+    </PermissionPopover>
   )
 }

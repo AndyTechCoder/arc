@@ -8,6 +8,12 @@ export const systemSymbols = {
   settingsRouteClose: ['xmark', 14, 'regular', 12.5, 12.5],
   settingsShortcuts: ['keyboard', 17, 'medium', 22.5, 14.5],
   settingsAdvanced: ['slider.horizontal.3', 17, 'medium', 18, 15.5],
+  permissionCamera: ['camera.fill', 14, 'medium', 17, 13],
+  permissionMic: ['mic.fill', 14, 'medium', 11, 17],
+  permissionBell: ['bell.fill', 14, 'medium', 14, 16],
+  permissionLocation: ['location.fill', 14, 'medium', 15, 15],
+  permissionDownload: ['arrow.down.circle.fill', 15, 'medium', 16, 16],
+  permissionClipboard: ['clipboard.fill', 14, 'medium', 13, 16],
   // Optical weights sampled at 4× and fitted into the measured Peek ink boxes.
   peekClose: ['xmark', 17, 'semibold', 12, 12],
   peekExpand: ['arrow.up.left.and.arrow.down.right', 8.25, 'semibold', 14.5, 14.5],

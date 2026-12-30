@@ -1,7 +1,7 @@
 import { test, expect, type Desktop } from './browser'
 import { transfers } from './transfers'
 import { windowPixel } from './windowCapture'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 
 async function start(d: Desktop) {
   const url = await d.guest<string>('document.querySelector("#file").href')
@@ -151,12 +151,13 @@ test('Little Arc opens the shared Downloads list and follows Pause, Resume and C
       await d.waitForWindowFocus(main)
       const row = main.locator('.download-row').filter({ hasText: 'Guide.txt' })
       await row.hover()
-      await row.getByRole('button', { name: 'Pause', exact: true }).click()
+      const more = row.getByRole('button', { name: 'More' })
+      await pick(d, more, ['Pause'], false, 'left')
       await expect(card).toHaveAttribute('data-state', 'paused')
       await expect(card.locator('small')).toHaveText('64/160 KB · Paused')
-      await row.getByRole('button', { name: 'Resume', exact: true }).click()
+      await pick(d, more, ['Resume'], false, 'left')
       await expect(card).toHaveAttribute('data-state', 'progressing')
-      await row.getByRole('button', { name: 'Cancel Download', exact: true }).click()
+      await pick(d, more, ['Cancel Download'], false, 'left')
       await expect(card).toHaveCount(0)
       await expect(row).toContainText('Cancelled')
       expect(requests()).toBe(1)

@@ -429,13 +429,11 @@
   background: rgb(var(--rgb) / 0.13);
   color: rgb(var(--rgb) / 0.92);
 }
-.download-track {
-  height: 2px;
-  border-radius: 6px;
-  background: var(--accent);
-  position: absolute;
-  bottom: 1px;
-  left: 0;
+.library-row.download-row {
+  padding-left: 14px;
+}
+.download-row .row-info {
+  gap: 14px;
 }
 .collection-grid {
   display: grid;

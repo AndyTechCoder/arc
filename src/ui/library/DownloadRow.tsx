@@ -1,8 +1,9 @@
-import { Ellipsis, File, TriangleAlert } from 'lucide-react'
+import { Ellipsis, File } from 'lucide-react'
 import { memo, useEffect, useRef, useState, type RefObject } from 'react'
 import {
   imageDownload,
-  libraryProgress,
+  downloadSpeed,
+  transferStatus,
   openableDownload,
   runningDownload,
   type DownloadFile,
@@ -11,7 +12,8 @@ import type { Download } from '../../shared/types'
 import { displayURL } from '../../shared/urls'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
-import { DownloadControls, sizeText } from '../sidebar/Shelf'
+import { BlockedDownloadControls, sizeText } from '../sidebar/Shelf'
+import { ProgressDisc } from '../common/ProgressDisc'
 import { notifyError, request } from '../store'
 
 // Ask for metadata only near the viewport. Coming back from Finder, or
@@ -56,7 +58,7 @@ function useFile(item: Download) {
 }
 
 function detail(d: Download, file?: DownloadFile) {
-  if (d.state !== 'completed') return libraryProgress(d)
+  if (d.state !== 'completed') return transferStatus(d)
   if (file?.unavailable === 'missing') return 'File deleted or moved'
   if (file?.unavailable === 'changed') return 'File changed'
   if (d.insecure) return 'Downloaded insecure file · ' + displayURL(d.source)
@@ -98,6 +100,7 @@ export const DownloadRow = memo(function DownloadRow({
   return (
     <div
       className="library-row download-row"
+      data-tip={downloadSpeed(d)}
       ref={holder}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -120,13 +123,14 @@ export const DownloadRow = memo(function DownloadRow({
               ? 'menu'
               : undefined
         }
+        aria-description={canSchedule ? 'Open when done' : undefined}
         title={
           blocked
             ? 'Review insecure download…'
-            : canSchedule
-              ? 'Open when done'
-              : filenameTip
-                ? undefined
+            : d.state === 'progressing' || filenameTip
+              ? undefined
+              : canSchedule
+                ? 'Open when done'
                 : d.path || d.source
         }
         data-tip={filenameTip ? d.name : undefined}
@@ -156,8 +160,8 @@ export const DownloadRow = memo(function DownloadRow({
         }}
       >
         <i className="archive-image">
-          {blocked ? (
-            <TriangleAlert size={20} color="#613200" fill="#ffbd36" strokeWidth={2} aria-hidden />
+          {active ? (
+            <ProgressDisc file={d} />
           ) : file?.image ? (
             <img width="24" height="24" draggable={false} alt="" src={file.image} />
           ) : (
@@ -170,8 +174,8 @@ export const DownloadRow = memo(function DownloadRow({
         </span>
       </button>
       <div className="row-actions">
-        {active ? (
-          <DownloadControls download={d} />
+        {blocked ? (
+          <BlockedDownloadControls download={d} />
         ) : (
           <IconButton label="More" aria-haspopup="menu" onClick={menu}>
             <SystemSymbol name="libraryMore">
@@ -180,9 +184,6 @@ export const DownloadRow = memo(function DownloadRow({
           </IconButton>
         )}
       </div>
-      {active && !blocked && d.size > 0 && (
-        <i className="download-track" style={{ width: Math.min(100, (d.bytes * 100) / d.size) + '%' }} />
-      )}
     </div>
   )
 })

@@ -4,7 +4,11 @@ import type { Desktop } from './browser'
 
 export async function transfers(
   d: Desktop,
-  work: (finish: () => void, requests: () => number) => Promise<void>,
+  work: (
+    finish: () => void,
+    requests: () => number,
+    writeChunk: (bytes: number) => void,
+  ) => Promise<void>,
   file: { name?: string; unknownSize?: boolean } = {},
 ) {
   let pipe: ServerResponse | undefined
@@ -30,9 +34,14 @@ export async function transfers(
         (server.address() as AddressInfo).port +
         '/files"',
     )
+    let remaining = 96000
     await work(
-      () => pipe!.end('B'.repeat(96000)),
+      () => pipe!.end('B'.repeat(remaining)),
       () => requests,
+      (bytes) => {
+        remaining -= bytes
+        pipe!.write('B'.repeat(bytes))
+      },
     )
   } finally {
     server.closeAllConnections()
