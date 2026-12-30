@@ -429,7 +429,7 @@ function Collection({ section }: { section: LibrarySection }) {
                   <path d="M3.8 5.15h7.4M5.15 7.5h4.7M6.6 9.85h1.8" />
                 </svg>
               </SystemSymbol>
-              Filter
+              <span className="filter-title">Filter</span>
             </button>
           )}
         </div>

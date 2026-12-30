@@ -410,6 +410,46 @@
   letter-spacing: -0.01em;
   opacity: 0.75;
 }
+/* Match the 1× Mac Downloads labels. Applying opacity to the
+   finished text keeps the added stroke and fill at the same contrast. */
+@media (resolution < 1.5dppx) {
+  .mac .library-downloads .library-tools input::placeholder {
+    color: rgb(var(--rgb));
+    opacity: 0.553;
+    font-weight: 640;
+    letter-spacing: -0.235px;
+    -webkit-text-stroke-width: 0.2px;
+  }
+  .mac .library-downloads .filter-button:not(:hover, .filtering) {
+    color: rgb(var(--rgb) / 0.596);
+  }
+  .mac .library-downloads .filter-title {
+    padding-top: 2px;
+    letter-spacing: -0.235px;
+    font-weight: 610;
+    -webkit-text-stroke-width: 0.2px;
+  }
+  .mac .library-downloads .day-item h4 {
+    color: rgb(var(--rgb));
+    opacity: 0.595;
+    font-weight: 700;
+    letter-spacing: -0.195px;
+    -webkit-text-stroke-width: 0.2px;
+  }
+  .mac .library-downloads .download-row .row-info > span {
+    color: rgb(var(--rgb));
+    opacity: 0.725;
+    font-weight: 440;
+    letter-spacing: -0.115px;
+    -webkit-text-stroke-width: 0.4px;
+  }
+  .mac .library-downloads .download-row .row-info small {
+    opacity: 0.76;
+    font-weight: 450;
+    letter-spacing: -0.075px;
+    -webkit-text-stroke-width: 0.3px;
+  }
+}
 .library-row .row-actions {
   display: none;
   align-items: center;
