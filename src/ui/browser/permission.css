@@ -249,6 +249,11 @@
     letter-spacing: -0.045px;
     -webkit-text-stroke-width: 0.4px;
   }
+  /* Apply contrast once to the finished glyph, including its stroke. */
+  .mac.dark .permission-anchor .permission-question h3 {
+    color: white;
+    opacity: 0.67;
+  }
   .mac .permission-anchor .permission-actions button {
     font-weight: 670;
     letter-spacing: -0.095px;
