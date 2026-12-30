@@ -369,7 +369,10 @@ function currentMedia(owners = sameOriginDocuments()) {
   const list = owners.flatMap((owner) => [...owner.querySelectorAll<HTMLMediaElement>('video, audio')])
   list.push(...components.inDocuments(owners))
   const session = navigator.mediaSession?.playbackState ?? 'none'
-  return selectPlayer(list, session)
+  return selectPlayer(list, (item) => {
+    const local = item.ownerDocument.defaultView?.navigator.mediaSession?.playbackState
+    return local && local !== 'none' ? local : session
+  })
 }
 
 const followMedia = mediaAttachment(scheduleMedia)
@@ -384,14 +387,14 @@ function mediaStatus() {
   const el = currentMedia(owners)
   followMedia(el)
   const video = el?.localName === 'video' ? (el as HTMLVideoElement) : null
-  const { next, previous, play, pause, call, display, callPicture } = readSession()
+  const { next, previous, play, pause, call, display, callPicture } = readSession(el)
   reportCallPicture(!!call, !!callPicture)
   if (display !== undefined && display !== sharing) {
     sharing = display
     ipcRenderer.send('arc:display', display)
   }
   const session = navigator.mediaSession
-  const meta = session?.metadata
+  const meta = el?.ownerDocument.defaultView?.navigator.mediaSession?.metadata ?? session?.metadata
   const explicit =
     (play || pause || next || previous) && session?.playbackState && session.playbackState !== 'none'
   const state: MediaStatus | null =
@@ -553,7 +556,7 @@ ipcRenderer.on('playback', (_, action: PlaybackAction, value?: number) => {
       item.volume = Math.max(0, Math.min(value, 1))
       if (item.volume > 0) item.muted = false
     }
-  } else if (!invokeSession(action) && item) {
+  } else if (!invokeSession(action, item) && item) {
     if (action === 'play')
       void item.play().catch(() => post('notice', 'Open the tab to resume playback.'))
     if (action === 'pause') item.pause()

@@ -15,6 +15,15 @@ test('a session can promote a short track without letting a notification replace
   const stream = { ...alert, duration: Infinity, currentTime: 0 }
   const loading = { ...stream, readyState: 0, duration: Number.NaN }
   assert.equal(selectPlayer([loading], 'playing'), undefined)
+  const loop = { ...alert }
+  assert.equal(
+    selectPlayer([alert, loop], (item) => (item === loop ? 'playing' : 'none')),
+    loop,
+  )
+  assert.equal(
+    selectPlayer([alert, song, loop], () => 'playing'),
+    song,
+  )
   assert.equal(selectPlayer([loading, alert, song], 'paused'), song)
   assert.equal(selectPlayer([song, alert], 'playing'), song)
   assert.equal(selectPlayer([alert, song, stream], 'none'), stream)

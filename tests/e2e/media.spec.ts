@@ -2235,3 +2235,99 @@ test('Back to Tab returns to the Space where the shared Favorite was playing', a
   await expect(title).toHaveText(personal.name)
   await expect(tile).toHaveCount(0)
 })
+
+test('Mini Player transport follows the playing frame without calling a different playlist', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest(`(async () => {
+    window.eventsSeen = []
+    navigator.mediaSession.setActionHandler('nexttrack',()=>eventsSeen.push('outer'))
+    window.rooms = []
+    for(const id of ['left','right']){
+      const frame=document.createElement('iframe')
+      frame.src='/music'
+      await new Promise(resolve=>{frame.onload=resolve;document.body.append(frame)})
+      const view=frame.contentWindow
+      const audio=view.document.querySelector('audio')
+      const session=view.navigator.mediaSession
+      session.metadata = new view.MediaMetadata({title: id+' mix', artist: 'Example'})
+      session.setActionHandler('nexttrack',e=>eventsSeen.push(id+':'+e.action))
+      session.setActionHandler('pause',e=>{eventsSeen.push(id+':'+e.action);audio.pause()})
+      rooms.push({frame,session,audio})
+    }
+    await rooms[0].audio.play()
+    return true
+  })()`)
+  await expect.poll(() => d.guest('rooms[0].audio.currentTime')).toBeGreaterThan(0.1)
+  await start(d)
+  const card = d.page.locator('.mini-player')
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const seen = () => read('eventsSeen.join(",")')
+  await expect(card).toBeVisible()
+  await card.hover()
+  // As in Arc, the visible card keeps the tab title, even when the frame publishes its own title.
+  await expect(card.locator('.track-title')).toHaveText('Hotel de Russie')
+  await card.getByLabel('Next Track').click()
+  await expect.poll(seen).toBe('left:nexttrack')
+  await card.getByLabel('Pause').click()
+  await expect.poll(seen).toBe('left:nexttrack,left:pause')
+  await expect.poll(() => read('rooms[0].audio.paused')).toBe(true)
+  await read('rooms[1].audio.play().then(()=>true)')
+  await expect(card.getByLabel('Pause')).toBeVisible()
+  await card.getByLabel('Next Track').click()
+  await expect.poll(seen).toBe('left:nexttrack,left:pause,right:nexttrack')
+  // Play and pause handlers keep this frame in charge of the transport.
+  await read("rooms[1].session.setActionHandler('nexttrack', null);true")
+  await expect(card.getByLabel('Next Track')).toBeDisabled()
+  await read("rooms[1].session.setActionHandler('previoustrack',()=>eventsSeen.push('back'));true")
+  await card.getByLabel('Previous Track').click()
+  await expect.poll(seen).toBe('left:nexttrack,left:pause,right:nexttrack,back')
+  await read('rooms[1].frame.remove();true')
+  await expect(card.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(card.getByLabel('Previous Track')).toBeDisabled()
+  await card.getByLabel('Next Track').click()
+  await expect.poll(seen).toBe('left:nexttrack,left:pause,right:nexttrack,back,left:nexttrack')
+  await read('rooms[0].frame.remove();true')
+  await expect(card).toHaveCount(0)
+})
+
+test('a short embedded track uses only its own session state while the parent can drive a bare player', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'ding')
+  await d.ready('Notification')
+  await d.guest(`(async () => {
+    window.notes=[]
+    navigator.mediaSession.setActionHandler('nexttrack',()=>notes.push('owner'))
+    const chime=document.querySelector('audio')
+    chime.loop=true
+    await chime.play()
+    window.inner = document.createElement('iframe')
+    inner.src='/ding'
+    await new Promise(resolve=>{inner.onload=resolve;document.body.append(inner)})
+    window.station = inner.contentWindow.navigator.mediaSession
+    window.song = inner.contentDocument.querySelector('audio')
+    song.loop=true
+    await song.play()
+    return true
+  })()`)
+  await expect.poll(() => d.guest('song.currentTime')).toBeGreaterThan(0.01)
+  await start(d)
+  const read = (js: string) => d.guest(js, '.page-frame.sleep webview')
+  const card = d.page.locator('.mini-player')
+  await expect(card).toHaveCount(0)
+  await read("station.playbackState='playing'; true")
+  await expect(card).toBeVisible()
+  await card.getByLabel('Next Track').click()
+  await expect.poll(() => read('notes.join()')).toBe('owner')
+  await card.getByLabel('Pause').click()
+  await expect
+    .poll(() => read("[song.paused,document.querySelector('audio').paused]"))
+    .toEqual([true, false])
+  await read("station.playbackState='none';true")
+  await expect(card).toHaveCount(0)
+})

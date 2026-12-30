@@ -19,7 +19,17 @@ declare const MediaStreamTrackGenerator: {
 // functions are passed to the site.
 function sessionControls() {
   const session = navigator.mediaSession
-  const callbacks = new Map<string, MediaSessionActionHandler>()
+  type Handlers = Map<string, MediaSessionActionHandler>
+  const callbacks: Handlers = new Map()
+  const embeddedControls = new WeakMap<Document, Handlers>()
+  const playback = ['play', 'pause', 'nexttrack', 'previoustrack']
+  // Sites often host their controls on the parent and put a bare player
+  // inside a frame. A frame declaring transport handlers owns its playlist
+  // as a unit. Don't send a missing Next action to an unrelated session.
+  function transport(item?: HTMLMediaElement | null) {
+    const local = item && embeddedControls.get(item.ownerDocument)
+    return local && playback.some((key) => local.has(key)) ? local : callbacks
+  }
   const capture = new Set<WeakRef<MediaStreamTrack>>()
   type FrameLifetime = { closed: boolean }
   const embedded = new WeakMap<MediaStreamTrack, FrameLifetime>()
@@ -52,7 +62,7 @@ function sessionControls() {
       },
     })
   }
-  if (session) {
+  function observeSession(session: MediaSession, actions: Handlers) {
     // A site may install its controls long before it begins playing.
     // These properties have no change event. Preserve Blink's accessor
     // and notify the isolated listener only once a write succeeds.
@@ -76,13 +86,16 @@ function sessionControls() {
         const result = Reflect.apply(target, self, args)
         if (self === session) {
           const [action, handler] = args
-          if (handler) callbacks.set(action, handler)
-          else callbacks.delete(action)
+          if (handler) actions.set(action, handler)
+          else actions.delete(action)
           signal()
         }
         return result
       },
     })
+  }
+  if (session) {
+    observeSession(session, callbacks)
     for (const key of ['setCameraActive', 'setMicrophoneActive'] as const) {
       if (!session[key]) continue
       session[key] = new Proxy(session[key], {
@@ -292,8 +305,8 @@ function sessionControls() {
   }
   const observed = new WeakSet<Document>()
   // A site may run a player or call in a same-origin frame.
-  // The screen picker, PiP permission and
-  // Media Session actions remain tied to the top-level document.
+  // Keep the screen picker, call controls and automatic Picture in
+  // Picture handler attached to the top-level document.
   function observe(doc: Document | null) {
     const view = doc?.defaultView
     if (!doc || !view || observed.has(doc) || view.origin !== window.origin) return
@@ -327,12 +340,17 @@ function sessionControls() {
     doc.querySelectorAll<HTMLIFrameElement | HTMLFrameElement>('iframe,frame').forEach(visit)
     observeCapture?.(view, owner)
     observePlayback(doc, view)
+    if (owner && view.navigator.mediaSession) {
+      const actions: Handlers = new Map()
+      embeddedControls.set(doc, actions)
+      observeSession(view.navigator.mediaSession, actions)
+    }
   }
   observe(document)
   return {
     stopSharing,
     startingAudio: () => starting,
-    status() {
+    status(item?: HTMLMediaElement | null) {
       for (const ref of display) {
         const track = ref.deref()
         if (!track || track.readyState === 'ended') display.delete(ref)
@@ -354,12 +372,13 @@ function sessionControls() {
         if (t.kind === 'video' && t.enabled) video = true
       }
       if (!mainCall) microphone = camera = undefined
+      const media = transport(item)
       return {
         display: display.size > 0,
-        previous: callbacks.has('previoustrack'),
-        next: callbacks.has('nexttrack'),
-        play: callbacks.has('play'),
-        pause: callbacks.has('pause'),
+        previous: media.has('previoustrack'),
+        next: media.has('nexttrack'),
+        play: media.has('play'),
+        pause: media.has('pause'),
         callPicture: mainCall && callbacks.has('enterpictureinpicture'),
         call: recording
           ? {
@@ -371,8 +390,9 @@ function sessionControls() {
           : undefined,
       }
     },
-    invoke(action: string) {
-      const handler = callbacks.get(action)
+    invoke(action: string, item?: HTMLMediaElement | null) {
+      const actions = playback.includes(action) ? transport(item) : callbacks
+      const handler = actions.get(action)
       if (!handler) return false
       const details: MediaSessionActionDetails = { action: action as MediaSessionAction }
       if (action === 'enterpictureinpicture')
@@ -402,14 +422,17 @@ export function startingAudio() {
   }
   return undefined
 }
-export function readSession(): Pick<MediaStatus, 'next' | 'previous' | 'call'> & {
+export function readSession(item?: HTMLMediaElement | null): Pick<
+  MediaStatus,
+  'next' | 'previous' | 'call'
+> & {
   display?: boolean
   callPicture?: boolean
   play: boolean
   pause: boolean
 } {
   try {
-    if (controls) return controls.status()
+    if (controls) return controls.status(item)
   } catch {
     /* the frame has navigated */
   }
@@ -422,9 +445,9 @@ export function stopPresentation() {
     /* the requester has navigated */
   }
 }
-export function invokeSession(action: string): boolean {
+export function invokeSession(action: string, item?: HTMLMediaElement | null): boolean {
   try {
-    return controls?.invoke(action) === true
+    return controls?.invoke(action, item) === true
   } catch {
     return false
   }

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Library hit areas and credit expansion and compare Developer Mode artwork
+      - name: Verify native toolbar drawings, embedded playlists and the lower Library click targets
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts credits.spec.ts extensionPins.spec.ts libraryRail.spec.ts -g 'Library window buttons|all three quiet buttons|native close still operates|blank Library header space|Developer Extensions shows Add|Developer art comparison|Chromium credits open|Credits expansion|the quiet window buttons' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts credits.spec.ts extensionPins.spec.ts media.spec.ts tooltip.spec.ts -g 'Library window buttons|native close still operates|Developer Extensions|a neutral developer bar uses|mini player follows real audio|transport follows the playing frame|a short embedded track|a same-origin frame can play its own detached audio|a same-origin embedded call keeps|a paused player follows|Credits expansion' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
