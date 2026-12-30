@@ -2495,7 +2495,7 @@ The [switch reader](../src/main/arcSwitch/littlePages.ts) joins the two current 
 
 ### 0.52.0 · Cursive and fantasy families
 
-[Chromium’s font preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) also cover cursive and fantasy. [Electron’s page preferences](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_preferences.cc) apply family overrides to Blink’s common script. The switch reads just the `Zyyy` entry for each family and leaves the five controls in Appearance unchanged.
+[Chromium’s font preferences](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) also cover cursive and fantasy. [Electron’s page preferences](https://github.com/electron/electron/blob/v45.8.2/shell/browser/web_contents_preferences.cc) apply family overrides to Blink’s common script. The switch reads `Zyyy` for the common family. Version 0.84.0 also preserves choices for individual writing systems.
 
 The [Profile test](../tests/e2e/arcSwitch.spec.ts) switches from two Profiles, relaunches and compares the width of text rendered with each CSS generic family against its named font. The sample includes two other script keys with the choices reversed.
 
@@ -2519,7 +2519,7 @@ The browser bundle used the same keyframe names in two pairs of stylesheets. Sep
 
 ### 0.52.0 · Extension font settings
 
-[Chromium’s API schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json) includes seven font families, three size settings, a system font list and four change events. The [extension host](../src/main/extensionFonts.ts) supports the common script `Zyyy`, which is what Electron can pass to new views. Script-specific requests fail explicitly. The values come from the same validated preferences used in the switch. Newer grants take precedence per field. A separate Profile grant is required even for reads.
+[Chromium’s API schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json) includes seven font families, three size settings, a system font list and four change events. The [extension host](../src/main/extensionFonts.ts) supports the common script `Zyyy` and, since 0.84.0, individual writing systems. The values come from the same validated preferences used in the switch. Newer grants take precedence per field. A separate Profile grant is required even for reads.
 
 [The extension checks](../tests/e2e/extensionFonts.spec.ts) exercise a local Manifest V3 worker and its options page with promises and callbacks. They test new and loaded pages, a second Profile, relaunch, clearing one override after changing a user setting, disabling, revoking, updating, removal and a package without the permission.
 
@@ -4070,3 +4070,11 @@ With a destination window, [tabs.move](https://developer.chrome.com/docs/extensi
 In Chrome for Testing 159.0.8154.107, moving a grouped tab into another window at the middle of a group failed. At a permitted gap it left its previous group. Its group change came before detachment and a replacement selection came before attachment. In a separate check, omitting `windowId` reordered tabs in place across three windows. The index passed on to the next window followed the actual position reached in the previous one.
 
 I compared the [placement and departure rules](../src/shared/extensionMove.ts) with 505 synthetic requests in three windows. They matched the destination order, intermediate positions, group changes, movement and selection events for successful moves and rejected all 53 group interruptions. The [desktop checks](../tests/e2e/extensionWindowMove.spec.ts) exercise live documents, duplicate IDs, immediate queries, failed preflight and moves within and between windows. Arc Rebuilt checks all requested tabs and stages every arriving view before changing any window. A transfer cannot move a pin or part of a split into another window. A local reorder across several windows commits each consecutive run in a window independently.
+
+### 0.84.0 · Fonts by writing system
+
+A local extension in Chrome for Testing 159.0.8154.107 set, read and cleared a family for each script in the [fontSettings schema](https://github.com/chromium/chromium/blob/main/chrome/common/extensions/api/font_settings.json). All 153 codes worked, including `Zyyy` for common text. [The switch](../src/main/arcSwitch/profiles.ts) reads the same codes under each of the seven families. An extension override only owns the family and writing system it sets. Clearing the last such choice still sends a change event. Platform defaults may differ when a script has no explicit choice.
+
+In Electron 45.8.2, [Page.setFontFamilies](https://chromedevtools.github.io/devtools-protocol/tot/Page/#method-setFontFamilies) accepted 98 of the 152 other codes. Including one unsupported code caused the entire command to fail. The [mapping](../src/shared/pageFonts.ts) keeps all 152 and filters just before applying them. **Customize fonts** identifies saved choices the renderer cannot use. The switch leaves the originals in Arc.
+
+The [tab](../src/main/pageFonts.ts) applies its snapshot when the main document finishes loading. Earlier changes could disappear during navigation. The choice can take effect after first paint. Pages with an attached debugger, separate frame processes and documents outside HTTP and HTTPS may keep their usual defaults. The [switch test](../tests/e2e/arcSwitch.spec.ts) compares text widths for English, Russian, Japanese and both forms of Chinese against explicit font names after restart, navigation, reload and a change to the Cyrillic choice.
