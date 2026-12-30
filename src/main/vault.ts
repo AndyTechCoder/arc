@@ -6,6 +6,7 @@ import {
   cardNumber,
   cardName,
   currentCard,
+  type AddressInput,
   type ManagerRequest,
   type ManagerDestination,
   type ManagerView,
@@ -15,7 +16,7 @@ import {
 
 import { prepareAddresses, invalidAddressFile } from './addressImport'
 import { preparePasswords, invalidCsv } from './passwordExport'
-import { fieldContent, pairableUsername, type FieldValues } from '../shared/formFields'
+import { addressSelection, fieldContent, pairableUsername, type FieldValues } from '../shared/formFields'
 import { signInValues } from './httpChallenge'
 
 type Access = {
@@ -252,7 +253,21 @@ export class Vault {
             if (!dest) return true
             return dest.field === 'http' ? !!signInMatch(dest.origin, item) : !!fieldContent(dest, item)
           })
-          .map(summary)
+          .map((item) => {
+            const info = summary(item)
+            const dest = this.destination
+            if (
+              item.kind === 'addresses' &&
+              dest &&
+              dest.field !== 'http' &&
+              addressSelection(dest.field, dest.offerAddress)
+            ) {
+              info.availableFields = dest.offerAddress.filter(
+                (field) => !!fieldContent({ origin: dest.origin, field }, item),
+              )
+            }
+            return info
+          })
         return { status: 'unlocked', items, error }
       }
       if (this.key) this.lock()
@@ -305,14 +320,35 @@ export class Vault {
     return this.read(this.key, this.current).find((e) => e.id === id)
   }
 
-  selectedFields(id: string, includeUsername = false): FieldValues | undefined {
+  selectedFields(
+    id: string,
+    includeUsername = false,
+    includeAddress?: AddressInput[],
+  ): FieldValues | undefined {
     const dest = this.destination
     if (!dest || dest.field === 'http') return
     const match = this.selected(id)
     if (!match) return
     const value = fieldContent(dest, match)
     if (!value) return
-    if (!includeUsername) return { value }
+    if (includeAddress !== undefined) {
+      if (
+        includeUsername !== false ||
+        match.kind !== 'addresses' ||
+        !addressSelection(dest.field, dest.offerAddress) ||
+        !addressSelection(dest.field, includeAddress)
+      )
+        return
+      const address: NonNullable<FieldValues['address']> = {}
+      for (const field of includeAddress) {
+        if (!dest.offerAddress.includes(field)) return
+        const part = fieldContent({ origin: dest.origin, field }, match)
+        if (!part) return
+        address[field] = part
+      }
+      return { value, address }
+    }
+    if (includeUsername === false) return { value }
     if (
       includeUsername === true &&
       dest.field === 'password' &&

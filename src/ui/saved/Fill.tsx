@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { CreditCard, KeyRound, MapPin } from 'lucide-react'
 import { fieldNames, isCard, isAddress, pairableUsername } from '../../shared/formFields'
-import type { ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
+import type { AddressInput, ManagerInfo, ManagerRequest, ManagerView } from '../../shared/savedData'
 
 export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerView }) {
   const destination = start.destination!
@@ -11,6 +11,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
   const [view, update] = useState(initial)
   const [id, choose] = useState('')
   const [include, setInclude] = useState(false)
+  const [picked, setPicked] = useState<AddressInput[]>([])
   const turn = useRef(0)
   const api = window.savedData
   const open = view.status === 'unlocked'
@@ -27,6 +28,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
       update(empty ? initial : { items: [], status: 'locked' })
       wait(false)
       setInclude(false)
+      setPicked([])
       choose('')
     })
     return () => {
@@ -41,6 +43,7 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
       const data = await api.request(op)
       if (gen === turn.current) {
         update(data)
+        setPicked([])
         // Selecting or unlocking a single match never sends it. The second
         // action names both the field being filled and the receiving origin.
         choose(!challenge && data.items.length === 1 ? data.items[0].id : '')
@@ -57,6 +60,9 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
     selection?.kind === 'passwords' &&
     pairableUsername(selection.subtitle)
   const includeUsername = !!pair && include
+  const options = (open && isAddress(field) && selection?.availableFields) || []
+  const included = options.filter((key) => picked.includes(key))
+  const all = included.length === options.length
   const label = challenge ? 'Sign In' : 'Fill ' + fieldNames[field]
   return (
     <div className="picker">
@@ -79,7 +85,9 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
           ? `HTTP ${destination.scheme} authentication. Choose an account for this site and port. Sign In sends it to the server.`
           : includeUsername
             ? 'This site can read both fields after you fill them.'
-            : 'This site can read the value after you fill it.'}
+            : included.length
+              ? 'This site can read all the fields you fill.'
+              : 'This site can read the value after you fill it.'}
       </p>
       {view.error && <p role="alert">{view.error}</p>}
       {empty ? (
@@ -101,7 +109,10 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
                 disabled={busy}
                 aria-pressed={id === item.id}
                 onClick={() => {
-                  if (item.id !== id) setInclude(false)
+                  if (item.id !== id) {
+                    setInclude(false)
+                    setPicked([])
+                  }
                   choose(item.id)
                 }}
               >
@@ -155,6 +166,34 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
           Include username
         </label>
       )}
+      {options.length > 0 && (
+        <div className="address-options" role="group" aria-labelledby="also-fill">
+          <div className="choice-heading">
+            <strong id="also-fill">Also fill empty fields</strong>
+            {options.length > 1 && (
+              <button type="button" disabled={busy} onClick={() => setPicked(all ? [] : options)}>
+                {all ? 'Clear selection' : 'Select all'}
+              </button>
+            )}
+          </div>
+          <div className="choices">
+            {options.map((key) => (
+              <label key={key}>
+                <input
+                  type="checkbox"
+                  checked={included.includes(key)}
+                  disabled={busy}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked
+                    setPicked((keys) => (checked ? [...keys, key] : keys.filter((k) => k !== key)))
+                  }}
+                />
+                {fieldNames[key]}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
       <footer>
         {challenge && (
           <button
@@ -183,10 +222,20 @@ export function Fill({ start, initial }: { start: ManagerInfo; initial: ManagerV
               className="positive"
               disabled={!selection || busy}
               onClick={(event) => {
-                if (event.isTrusted && selection) void run({ op: 'fill', id, includeUsername })
+                if (event.isTrusted && selection)
+                  void run({
+                    op: 'fill',
+                    id,
+                    includeUsername,
+                    includeAddress: included.length ? included : undefined,
+                  })
               }}
             >
-              {includeUsername ? 'Fill Username and Password' : label}
+              {includeUsername
+                ? 'Fill Username and Password'
+                : included.length
+                  ? `Fill ${included.length + 1} fields`
+                  : label}
             </button>
           ))}
       </footer>

@@ -366,9 +366,7 @@ test('the payment picker sends only the field selected by the user, without clip
   await checkFiles(d)
 })
 
-test('the address picker fills only a chosen shipping field on an HTTPS page', async ({
-  desktop: d,
-}) => {
+async function addressForm(d: Desktop, lines = false) {
   await d.skip()
   await mockForms(d)
   await d.open('https://shop.example.test/address')
@@ -380,12 +378,25 @@ test('the address picker fills only a chosen shipping field on an HTTPS page', a
   await create(d, manager)
   await manager.getByLabel('Full name').fill('Sample Person')
   await manager.getByLabel('Address line 1').fill('20 Sample Street')
+  await manager.getByLabel('City').fill('Sample City')
+  await manager.getByLabel('Email').fill('sample@example.test')
+  if (lines) {
+    await manager.getByLabel('Address line 2').fill('Unit 3')
+    await manager.getByLabel('Country code').fill('US')
+    await manager.getByLabel('State or region').fill('CA')
+  }
   await manager.getByLabel('Postal code').fill('90210')
   await manager.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(manager.locator('.entry')).toBeVisible()
   await manager.close()
   await settings.close()
   await d.page.bringToFront()
+}
+
+test('the address picker fills only a chosen shipping field on an HTTPS page', async ({
+  desktop: d,
+}) => {
+  await addressForm(d)
   const fill = await chooseField(d, 'postcode', 'Fill Postal code…')
   await expect(fill.locator('.matches')).toContainText('Sample Person')
   await fillSelection(fill, 'Fill Postal code')
@@ -393,6 +404,148 @@ test('the address picker fills only a chosen shipping field on an HTTPS page', a
   expect(await d.guest("document.querySelector('#street').value")).toBe('')
   expect(await d.guest("document.querySelector('#user').value")).toBe('')
   expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
+})
+
+async function checkout(d: Desktop) {
+  await addressForm(d)
+  await d.guest(`(() => {
+    document.body.innerHTML = '<form id="checkout" method="post" action="/ship" onsubmit="event.preventDefault();document.body.dataset.submitted=1">' +
+      '<input id="postcode" autocomplete="section-delivery shipping postal-code">' +
+      '<input id="street" autocomplete="section-delivery shipping street-address">' +
+      '<input id="city" autocomplete="section-delivery shipping address-level2">' +
+      '<input id="email" type="email" autocomplete="section-delivery shipping email">' +
+      '<input id="other" autocomplete="section-second shipping name">' +
+      '<input id="bill" autocomplete="section-delivery billing name">' +
+      '<input id="user" autocomplete="username">' +
+      '<input id="card" autocomplete="cc-name">' +
+      '<button>Submit test</button></form>'
+    const form = document.getElementById('checkout')
+    document.body.dataset.events = ''
+    form.addEventListener('input', (e) => {
+      document.body.dataset.events += e.target.id + ','
+      document.body.dataset.first ??= [form.postcode.value, form.street.value,form.city.value].join('|')
+    })
+    return true
+  })()`)
+}
+const addressFill = (d: Desktop) => chooseField(d, 'postcode', 'Fill Postal code…')
+const readInputs = (d: Desktop) => d.guest('Array.from(document.querySelectorAll("input"), i=>i.value)')
+
+test('a saved address can fill reviewed shipping fields without billing, other sections or submission', async ({
+  desktop: d,
+}, info) => {
+  await checkout(d)
+  const page = await addressFill(d)
+  await expect(page.getByRole('button', { name: 'Fill Postal code', exact: true })).toBeEnabled()
+  const choices = page.getByRole('group', { name: 'Also fill empty fields' })
+  await expect(choices.getByRole('checkbox')).toHaveCount(3)
+  await expect(choices.locator(':checked')).toHaveCount(0)
+  await choices.getByRole('button', { name: 'Select all' }).click()
+  await expect(page.getByRole('button', { name: 'Fill 4 fields' })).toBeEnabled()
+  await choices.getByRole('button', { name: 'Clear selection' }).click()
+  await expect(choices.locator(':checked')).toHaveCount(0)
+  await choices.getByLabel('Street address').check()
+  await choices.getByLabel('City').check()
+  await expect(choices.getByLabel('Email')).not.toBeChecked()
+  expect(await readInputs(d)).toEqual(Array(8).fill(''))
+  await page.screenshot({ path: info.outputPath('address-review.png') })
+  await fillSelection(page, 'Fill 3 fields')
+  expect(await readInputs(d)).toEqual(['90210', '20 Sample Street', 'Sample City', '', '', '', '', ''])
+  expect(await d.guest('document.body.dataset.first')).toBe('90210|20 Sample Street|Sample City')
+  expect(await d.guest('document.body.dataset.events')).toBe('street,city,postcode,')
+  expect(await d.guest('document.body.dataset.submitted')).toBe(undefined)
+})
+
+test('an address fill stops before writing anything if a reviewed field or the form changes', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(110_000)
+  await checkout(d)
+  for (const change of [
+    'city.replaceWith(city.cloneNode())',
+    'city.maxLength=1',
+    'city.style.opacity=0',
+    'city.autocomplete="section-delivery billing address-level2"',
+    'form.action="/new"',
+    'form.insertAdjacentHTML("afterend", "<button form=checkout formaction=/other>Send</button>")',
+  ]) {
+    await d.guest(`(() => {
+      const form = document.getElementById('checkout')
+      form.action='/ship'
+      form.city.removeAttribute('maxlength')
+      form.city.style.opacity=1
+      form.city.autocomplete='section-delivery shipping address-level2'
+      return true
+    })()`)
+    const page = await addressFill(d)
+    await page.getByRole('button', { name: 'Select all' }).click()
+    await d.guest(
+      `(()=>{const form=document.getElementById('checkout'); const city=form.city; ${change};return true})()`,
+    )
+    await page.getByRole('button', { name: 'Fill 4 fields' }).click()
+    await expect(page.getByRole('alert')).toContainText('no longer available')
+    expect(await readInputs(d)).toEqual(Array(8).fill(''))
+    expect(await d.guest('document.body.dataset.events')).toBe('')
+    await page.close()
+    await d.page.bringToFront()
+  }
+  const last = await addressFill(d)
+  await expect(last.getByRole('button', { name: 'Fill Postal code', exact: true })).toBeEnabled()
+  await expect(last.getByRole('checkbox')).toHaveCount(0)
+})
+
+test('the address picker skips occupied, duplicated and obscured fields and still supports one-field fill', async ({
+  desktop: d,
+}) => {
+  await checkout(d)
+  await d.guest(`(() => {
+    const form = document.querySelector('form')
+    form.city.value='Keep this'
+    form.email.after(form.email.cloneNode())
+    form.street.style.visibility='hidden'
+    return true
+  })()`)
+  const page = await addressFill(d)
+  await expect(page.getByRole('button', { name: 'Fill Postal code', exact: true })).toBeEnabled()
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await fillSelection(page, 'Fill Postal code')
+  expect(await readInputs(d)).toEqual(['90210', '', 'Keep this', '', '', '', '', '', ''])
+})
+
+test('street address line breaks survive in a text area and region menus require an exact option', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(80000)
+  await addressForm(d, true)
+  await d.guest(`(() => {
+    document.body.innerHTML = '<form method="post" action="/ship" onsubmit="return false">' +
+      '<textarea style="width:300px;height:80px;margin:18px" id=lines autocomplete="shipping street-address"></textarea>' +
+      '<select style="width:200px;height:36px" id=country autocomplete="shipping country">' +
+      '<option value="">Country</option><option value="us">USA</option><option value="CA">Canada</option></select>' +
+      '<select style="width:200px;height:36px" id=region autocomplete="shipping address-level1">' +
+      '<option value="">Region</option><option value="CA">California</option><option value="CA">Duplicate</option></select></form>' +
+      '<input id=single autocomplete="billing street-address">'
+    return true
+  })()`)
+  const open = () => chooseField(d, 'lines', 'Fill Street address…')
+  const values = () => d.guest('Array.from(document.querySelector("form").elements, i=>i.value)')
+  const first = await open()
+  await first.getByRole('button', { name: 'Select all' }).click()
+  await first.getByRole('button', { name: 'Fill 3 fields' }).click()
+  await expect(first.getByRole('alert')).toContainText('no longer available')
+  expect(await values()).toEqual(['', '', ''])
+  await first.close()
+  await d.page.bringToFront()
+  await d.guest('document.getElementById("region").lastElementChild.remove();true')
+  const page = await open()
+  await page.getByLabel('Country code').check()
+  await page.getByLabel('State or region').check()
+  await fillSelection(page, 'Fill 3 fields')
+  expect(await values()).toEqual(['20 Sample Street\nUnit 3', 'us', 'CA'])
+  await d.page.bringToFront()
+  const one = await chooseField(d, 'single', 'Fill Street address…')
+  await fillSelection(one, 'Fill Street address')
+  expect(await d.guest('document.getElementById("single").value')).toBe('20 Sample Street, Unit 3')
 })
 
 test('changing a Profile filling preference removes just that field action on an already open page', async ({

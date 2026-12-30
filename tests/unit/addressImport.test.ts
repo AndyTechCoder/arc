@@ -96,8 +96,43 @@ test('a general switch never includes contact tokens and a separate address revi
   assert.deepEqual(picker.selectedFields(id), { value: '12345' })
   assert.equal(picker.selectedFields(id, true), undefined)
   assert.equal((await picker.request({ op: 'edit', id })).entry, undefined)
+  assert.equal(picker.selectedFields(id, false, ['name']), undefined)
   picker.lock()
   assert.equal(picker.selectedFields(id), undefined)
+  const checkout = new Vault('fresh', db, {
+    origin: 'https://shop.example.test',
+    field: 'postal-code',
+    offerAddress: ['name', 'address-level2', 'street-address', 'country'],
+  })
+  const { items } = await checkout.request({ op: 'unlock', phrase })
+  assert.deepEqual(items, [
+    { ...imported.items[0], availableFields: ['name', 'address-level2', 'street-address'] },
+  ])
+  assert.deepEqual(checkout.selectedFields(id), { value: '12345' })
+  assert.deepEqual(checkout.selectedFields(id, false, ['street-address', 'address-level2']), {
+    value: '12345',
+    address: { 'street-address': '10 Test Lane\nSuite A', 'address-level2': 'Test City' },
+  })
+  for (const invalid of [
+    [],
+    ['name', 'name'],
+    ['postal-code'],
+    ['name', 'country'],
+    ['name', 'email'],
+    ['password'],
+    ['username'],
+    ['cc-name'],
+    ['__proto__'],
+    ['toString'],
+    'name',
+    {},
+    null,
+  ]) {
+    assert.equal(checkout.selectedFields(id, false, invalid as never), undefined)
+  }
+  assert.equal(checkout.selectedFields(id, true, ['name']), undefined)
+  checkout.lock()
+  assert.equal(checkout.selectedFields(id, false, ['name']), undefined)
   verify()
 })
 test('legacy local address tables map street lines and do not supply passwords or card fields', (t) => {
@@ -108,7 +143,7 @@ test('legacy local address tables map street lines and do not supply passwords o
   assert.deepEqual(entry.fields, fields)
   const origin = 'https://shop.example.test'
   assert.equal(fieldContent({ origin, field: 'address-line1' }, entry), '10 Test Lane')
-  assert.equal(fieldContent({ origin, field: 'street-address' }, entry), '10 Test Lane, Suite A')
+  assert.equal(fieldContent({ origin, field: 'street-address' }, entry), '10 Test Lane\nSuite A')
   assert.equal(fieldContent({ origin, field: 'cc-name' }, entry), undefined)
   assert.equal(fieldContent({ origin, field: 'username' }, entry), undefined)
   assert.equal(fieldContent({ origin, field: 'password' }, entry), undefined)
