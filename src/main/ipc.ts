@@ -243,6 +243,7 @@ export function serveIPC(
         ctx,
         action,
         () => {
+          syncUpdateChecks()
           applyAppearance(ctx.store.data.settings.appearance)
           applyIcon(ctx.store.data.settings.icon)
           updateMenu()
@@ -917,7 +918,12 @@ export function serveIPC(
         forgetDevices(profileSession(ctx, profileId), origin)
     },
     import: importFile,
-    importSettings: (ctx, data) => importSettings(ctx, data, registerLittle),
+    importSettings: (ctx, data) => {
+      const wasChecking = ctx.store.data.settings.autoCheckUpdates
+      const count = importSettings(ctx, data, registerLittle)
+      if (ctx.store.data.settings.autoCheckUpdates !== wasChecking) syncUpdateChecks()
+      return count
+    },
     cancelSettingsImport: cancelSettings,
     importChoices,
     cancelChoiceImport,

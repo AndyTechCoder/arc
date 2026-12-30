@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { allSwitches, mixedTypes } from '../arcPreferences'
+import { offerBuild } from './buildFeed'
 import { applicationAction } from './nativeMenu'
 import { test, expect, type Desktop } from './browser'
 
@@ -91,4 +92,40 @@ test('setup can dismiss, revisit and skip ambiguous or unavailable switches with
   await review.getByRole('button', { name: 'Cancel' }).click()
   await expect(p.getByRole('button', { name: 'Start Browsing' })).toBeVisible()
   expect((await d.snapshot()).spaces).toHaveLength(2)
+})
+
+test('reviewing Arc automatic updates stays offline until confirmed and can stop daily checks', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const requests = await offerBuild(d)
+  const data = (enabled: boolean) =>
+    Buffer.from(
+      '<plist><dict><key>automaticallyUpdateArc</key>' +
+        (enabled ? '<true/>' : '<false/>') +
+        '</dict></plist>',
+    )
+  const path = await source(d, data(true))
+  const banner = d.page.locator('.build-banner')
+  for (const enabled of [true, false]) {
+    if (!enabled) await writeFile(path, data(false))
+    await applicationAction(d, 'import')
+    await d.page.getByRole('button', { name: /Choose File/ }).click()
+    const review = d.page.getByRole('dialog', { name: 'Import Settings' })
+    const choice = review.getByRole('checkbox', { name: /Automatically check for updates/ })
+    await expect(choice).not.toBeChecked()
+    await expect(review).toContainText(enabled ? 'check GitHub once a day' : 'Stop daily GitHub checks')
+    await choice.click()
+    expect(await requests()).toBe(enabled ? 0 : 1)
+    expect((await d.snapshot()).settings.autoCheckUpdates).toBe(!enabled)
+    await review.getByRole('button', { name: 'Import 1 Setting' }).click()
+    await expect(review).toHaveCount(0)
+    expect((await d.snapshot()).settings.autoCheckUpdates).toBe(enabled)
+    if (enabled) await expect(banner).toContainText('View Build 888888')
+    else await expect(banner).toHaveCount(0)
+    expect(await requests()).toBe(1)
+  }
+  await d.restart()
+  expect((await d.snapshot()).settings.autoCheckUpdates).toBe(false)
+  await expect(d.page.locator('.build-banner')).toHaveCount(0)
 })

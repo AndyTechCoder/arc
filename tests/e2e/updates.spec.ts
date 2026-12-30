@@ -1,5 +1,6 @@
 import { test, expect, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
+import { offerBuild } from './buildFeed'
 import { desktopFeed } from '../../src/shared/updates'
 import { readFileSync } from 'node:fs'
 import type { Stamp } from '../../src/shared/updates'
@@ -129,33 +130,7 @@ test('daily checks are opt-in and share one dismissible notice across regular wi
   desktop: d,
 }, info) => {
   await d.skip()
-  await d.app.evaluate((_electron, url) => {
-    const real = globalThis.fetch
-    let count = 0
-    Object.assign(globalThis, { updateChecks: count })
-    globalThis.fetch = async (input, init) => {
-      if (String(input).endsWith('/runs/88888888/artifacts?per_page=100'))
-        return Response.json({ artifacts: [] })
-      if (input !== url) return real(input, init)
-      Object.assign(globalThis, { updateChecks: ++count })
-      if (init?.credentials !== 'omit' || init.redirect !== 'error') throw Error('Unexpected request')
-      return Response.json({
-        workflow_runs: [
-          {
-            id: 88888888,
-            run_number: 888888,
-            head_sha: 'f'.repeat(40),
-            head_branch: 'main',
-            event: 'push',
-            status: 'completed',
-            conclusion: 'success',
-            created_at: new Date().toISOString(),
-          },
-        ],
-      })
-    }
-  }, desktopFeed)
-  const requests = () => d.app.evaluate(() => Reflect.get(globalThis, 'updateChecks'))
+  const requests = await offerBuild(d)
   const settings = await anotherWindow(d, 'settings')
   await expect(auto(settings)).not.toBeChecked()
   await settings.getByRole('button', { name: 'Learn more about automatic update checks' }).click()

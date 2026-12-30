@@ -161,6 +161,7 @@ const names: Partial<Record<keyof Preferences, string>> = {
   chatGPT: 'ChatGPT in the Command Bar',
   maxAutoOptIn: 'Future Max features',
   shareTheme: 'Share theme colors with websites',
+  autoCheckUpdates: 'Automatically check for updates',
 }
 // Arc saves each control as it changes. A missing key says nothing about
 // the corresponding control in the destination browser.

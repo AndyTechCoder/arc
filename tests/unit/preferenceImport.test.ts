@@ -191,3 +191,27 @@ test('the Arc Live Folder opt-out suppresses suggestions without connecting a fo
   )
   assert.deepEqual(read('<string>true</string>').values, {})
 })
+
+test('Arc automatic updates require a separate check-only choice in either direction', () => {
+  const key = '<key>automaticallyUpdateArc</key>'
+  for (const enabled of [true, false]) {
+    const read = readArcPreferences(plist(key + (enabled ? '<true/>' : '<false/>')))
+    assert.deepEqual(read.values, { autoCheckUpdates: enabled })
+    const current = { ...defaults(), autoCheckUpdates: !enabled }
+    assert.deepEqual(switchChanges(current, read.values), ['autoCheckUpdates'])
+    assert.deepEqual(suggestedSwitches(current, { ticket: '', ...read }), [])
+  }
+  assert.deepEqual(
+    readArcPreferences(
+      plist(
+        '<key>autoCheckUpdates</key><true/><key>nested</key><dict>' +
+          key +
+          '<true/></dict>' +
+          '<key>shouldAutomaticallyUpdateArc</key><true/>' +
+          key +
+          '<integer>1</integer>',
+      ),
+    ).values,
+    {},
+  )
+})

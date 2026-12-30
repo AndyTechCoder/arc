@@ -3705,6 +3705,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   <key>modalEnabled</key><false/>
   <key>disableShiftClickToOpenLinksInModal</key><true/>
   <key>themeToCSSSharingAllowed</key><true/>
+  <key>automaticallyUpdateArc</key><true/>
   <key>arcMaxAutoOptInEnabled</key><true/>
   <key>gptSiteSearchEnabled</key><true/>
   <key>saveCaptureToLibrary</key><true/>
@@ -3731,6 +3732,8 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   await expect(pick(/Instant Links/)).not.toBeChecked()
   await expect(pick(/Automatically enable new Max features/)).not.toBeChecked()
   await expect(pick(/Share Space colors/)).not.toBeChecked()
+  await expect(pick(/Automatically check for updates/)).not.toBeChecked()
+  await expect(more).toContainText('You choose when to download and install')
   await expect(pick(/Save Captures to Library/)).not.toBeChecked()
   await expect(more).toContainText('Keep the finished image and its web address')
   await pick(/Save Captures to Library/).click()
@@ -3749,6 +3752,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
     tidyTitles: true,
     chatGPT: true,
     saveCaptureToLibrary: true,
+    autoCheckUpdates: false,
     shareTheme: false,
     instantLinks: false,
     hoverCards: false,
