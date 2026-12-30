@@ -101,7 +101,14 @@ test('broken and oversized icons fall back to a raster candidate and an older re
   desktop: d,
 }) => {
   await d.skip()
-  const bitmap = new Resvg(icon('#ef7031'), { fitTo: { mode: 'width', value: 32 } }).render().asPng()
+  // This SVG is a solid rectangle. Reading every installed font here can
+  // consume the whole test budget on a cold Mac before the tab even opens.
+  const bitmap = new Resvg(icon('#ef7031'), {
+    font: { loadSystemFonts: false },
+    fitTo: { mode: 'width', value: 32 },
+  })
+    .render()
+    .asPng()
   const seen: string[] = []
   let slow: ServerResponse | undefined
   const server = createServer((req, res) => {
