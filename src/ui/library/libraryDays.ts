@@ -22,11 +22,17 @@ export function libraryDays(now = Date.now(), locale?: string) {
     if (start === today) return 'Today'
     if (start === yesterday) return 'Yesterday'
     const age = Math.floor((now - ms) / day)
-    if (start < yesterday && age < 7) {
+    if (start < yesterday && age < 30) {
+      relative ??= new Intl.RelativeTimeFormat(locale, { numeric: 'always' })
+      if (age >= 7) {
+        const weeks = Math.floor(age / 7)
+        // The last group becomes an absolute date at 30 full days.
+        next = Math.min(next, ms + Math.min((weeks + 1) * 7, 30) * day)
+        return relative.format(-weeks, 'week')
+      }
       // A late evening just before yesterday can still be less
       // than two full days old. Update at the next full day.
       next = Math.min(next, ms + (age + 1) * day)
-      relative ??= new Intl.RelativeTimeFormat(locale, { numeric: 'always' })
       return relative.format(-Math.max(1, age), 'day')
     }
     return Number.isFinite(start) ? entry : 'Unknown date'

@@ -247,6 +247,8 @@ test('Archive headings roll over in place at midnight while an older tab holds f
     new Date(2026, 1, 11, 12),
     new Date(2026, 1, 10, 23, 59),
     new Date(2026, 1, 10, 15),
+    new Date(2026, 1, 5, 23, 55),
+    new Date(2026, 1, 3, 12),
   ]
   data.archive = times.map((when, index) => ({
     id: 'tab-' + index,
@@ -262,18 +264,21 @@ test('Archive headings roll over in place at midnight while an older tab holds f
   await p.clock.install({ time: evening })
   await p.getByRole('button', { name: 'Library', exact: true }).click()
   const days = p.locator('.day-item h4')
-  const oldest = p.locator('.row-info').filter({ hasText: 'Journal 3' })
-  await expect(days).toHaveText(['Today', 'Yesterday', '1 day ago'])
+  const oldest = p.locator('.row-info').filter({ hasText: 'Journal 5' })
+  await expect(days).toHaveText(['Today', 'Yesterday', '1 day ago', '6 days ago', '1 week ago'])
   await oldest.focus()
   await expect(oldest).toBeFocused()
   await d.snap(info.outputPath('archive-days.png'))
   const position = (await oldest.boundingBox())!.y
-  await p.clock.fastForward(9 * 60_000 + 10_000)
-  await expect(days).toHaveText(['Today', 'Yesterday', '2 days ago'])
-  await p.clock.fastForward(60_000)
-  await expect(days).toHaveText(['Yesterday', '1 day ago', '2 days ago'])
+  await p.clock.fastForward(5 * 60_000 + 10_000)
+  await expect(days).toHaveText(['Today', 'Yesterday', '1 day ago', '1 week ago'])
   await expect(oldest).toBeFocused()
-  expect((await oldest.boundingBox())!.y).toBe(position)
+  await p.clock.fastForward(4 * 60_000)
+  await expect(days).toHaveText(['Today', 'Yesterday', '2 days ago', '1 week ago'])
+  await p.clock.fastForward(60_000)
+  await expect(days).toHaveText(['Yesterday', '1 day ago', '2 days ago', '1 week ago'])
+  await expect(oldest).toBeFocused()
+  expect((await oldest.boundingBox())!.y).toBe(position - 27)
 })
 
 test('Archive title opens a live preview and preserves the filtered Library until expanded into the original Space', async ({

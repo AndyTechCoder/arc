@@ -4396,3 +4396,9 @@ The [regular window](../src/ui/browser/PermissionPopover.tsx) shares the Site Co
 In the [running example](https://github.com/crabrowser/cra/issues/1172) the ring center and filename start are 26 and 52 pt into the row. [The completed file](https://github.com/crabrowser/cra/issues/898) has a 24 pt image centered at 22 pt with the label at 44 pt. [The transfer test](../tests/e2e/downloadProgress.spec.ts) checks both states of the same row.
 
 For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads.ts) rows and the tray ask Quick Look for a 96 px thumbnail. A stalled provider can hold up at most twelve pending requests. The browser checks the stored file version, link count, execute bits and container header and discards a late result if the file changed. Without a usable preview it keeps the system file icon. [The movie test](../tests/e2e/downloadPreview.spec.ts) uses a silent two-color clip and switches files while the thumbnail service is answering.
+
+### 0.93.0 · Weekly Library headings
+
+[The second day group in Downloads](https://github.com/crabrowser/cra/issues/898) says “1 week ago”. The [calendar](../src/ui/library/libraryDays.ts) groups adjacent local dates by whole weeks after seven full days, preserving the Today and Yesterday boundaries. At 30 days it returns to calendar dates. That upper cutoff is an estimate.
+
+[The overnight check](../tests/e2e/archiveActions.spec.ts) keeps focus on the oldest row as two groups join, another label changes from one day to two, and local midnight passes. [The unit tests](../tests/unit/libraryDays.test.ts) cover each week boundary, the year crossing, localization and both daylight saving changes.
