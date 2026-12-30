@@ -774,8 +774,10 @@ function BarAddress({
         void addressMenu(page, true, peek)
       }}
     >
-      {quoting && <QuoteButton page={page} />}
-      <CopyButton page={page} />
+      <div className="toolbar-link-tools">
+        {quoting && <QuoteButton page={page} />}
+        <CopyButton page={page} />
+      </div>
       <button
         className="toolbar-url"
         {...addressDrag(split ? undefined : page)}

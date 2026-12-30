@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 import { stripColor, toolbarStrip } from '../shared/toolbar'
 import { whenMainNavigation } from './windows'
-import { pageRegion } from './paint'
+import { pageRegion, pageViewport } from './paint'
 import { webURL } from '../shared/urls'
 
 // A small slice of the visible document, never a window or desktop image.
@@ -16,15 +16,11 @@ export async function sampleToolbar(guest: WebContents, dark: boolean) {
     if (!event.isSameDocument) stale = true
   })
   try {
-    const size = await guest.executeJavaScriptInIsolatedWorld(402, [
-      {
-        code: '[window.innerWidth, (document.compatMode === "CSS1Compat" ? document.documentElement : document.body)?.clientWidth || window.innerWidth]',
-      },
-    ])
+    const view = await pageViewport(guest)
     if (!check()) return
-    const rect = toolbarStrip(size[0], size[1], guest.getZoomFactor())
+    const rect = toolbarStrip(view.width, view.content, view.zoom)
     if (!rect) return
-    const image = await pageRegion(guest, rect)
+    const image = await pageRegion(guest, rect, view)
     if (!check() || image.isEmpty()) return
     return stripColor(image.toBitmap(), dark)
   } catch {

@@ -4182,3 +4182,11 @@ Arc 1.178.2 includes `StorableWindows`, `sidebarViewPreferences`, `lastFocusedSp
 [Window recovery](../src/main/arcSwitch/layout.ts) checks identifiers against the selected sidebar and exclusions in the current window file. Dated layouts supply presentation and matching selections. Session bindings and Little Arc still use the current file. Switch discards the dated file’s creation and activity timestamps. [A copied folder preview](../src/main/arcSwitch/windows.ts) must still point to a descendant before a tab can wake.
 
 [The switch test](../tests/e2e/arcSwitch.spec.ts) changes all three menus, tries a damaged fourth file and restores different folder states and widths in two windows. On a managed X11 display the test also checks the receipt pixels. A background window can cover the receipt even while the window manager reports focus on it.
+
+### 0.87.0 · Text center, Favorite depth and Retina sampling
+
+In the [806 pt Arc toolbar](https://github.com/crabrowser/cra/issues/1357), the hostname spans pixels 737 through 874 at 2×. Its center is at 403 pt. Copy Link sits to its left at 352.75 pt. The toolbar now balances the text between matching tracks, keeping Share Quote and Copy to the left. It reserves the full width of the navigation buttons when a long address has to truncate. [Browser coverage](../tests/e2e/toolbarColor.spec.ts) changes the sidebar, quote and full URL in one window.
+
+In [the selected Favorite detail](https://github.com/crabrowser/cra/issues/1237), a light background with a value near 249 falls by about 7 just above the tile and 16 just below. A black shadow at 10% with a 1 pt downward offset and 4 pt blur approximates this falloff. The [pixel test](../tests/e2e/favoriteTint.spec.ts) checks both edges and the return to the background.
+
+When a tab is already being captured, [the toolbar and Peek](../src/main/paint.ts) crop a full frame locally to preserve the size of the shared surface. On a 2× display the 786 × 588 pt document can yield a 1572 × 1176 pixel image. Check the actual dimensions against the viewport and site zoom before mapping both crop edges. A frame from a different viewport is discarded.

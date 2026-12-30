@@ -103,6 +103,30 @@
   max-width: calc(100% - 236px);
   color: rgb(var(--rgb) / 0.78);
 }
+/* Side controls must keep their hit areas even for a long URL. With
+   the sidebar hidden the left group gains a fourth button. */
+.normal-toolbar :is(.toolbar-left, .toolbar-right) {
+  min-width: max-content;
+}
+/* Center the text itself. The leading buttons size both side tracks.
+   A long URL gives up the empty track first, then truncates before the
+   controls. No script needs to measure the localized Share Quote label. */
+.normal-toolbar .toolbar-address {
+  display: grid;
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content) 1fr;
+}
+.toolbar-link-tools {
+  display: flex;
+  align-items: center;
+  justify-self: end;
+}
+.normal-toolbar .toolbar-link-tools .confirm-url {
+  margin-right: -4px;
+}
+.normal-toolbar .toolbar-url {
+  min-width: 0;
+  margin-left: 0;
+}
 .page-toolbar .toolbar-address .icon-btn {
   width: 24px;
   height: 24px;
@@ -231,7 +255,7 @@
   }
 }
 @container page (max-width:220px) {
-  .toolbar-address > .icon-btn,
+  .toolbar-link-tools > .icon-btn,
   .dev-field + .icon-btn {
     display: none;
   }

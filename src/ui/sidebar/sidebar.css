@@ -1827,6 +1827,7 @@
   opacity: 0;
   transition: opacity 150ms ease-out;
   background: rgb(255 255 255 / 68%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
 }
 .favorite.current .favorite-selection {
   opacity: 1;
