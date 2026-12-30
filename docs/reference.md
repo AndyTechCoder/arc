@@ -4330,3 +4330,9 @@ Arc 1.178.2 includes `captureShortcutLastSeen` and `dragToCaptureDisabled`. The 
 A Mac browser resized to 876 × 552 at (23, 52) could return to its initial welcome frame of 952 × 696 at (36, 31) after leaving the enclosing Space. [The movie test](../tests/e2e/media.spec.ts) compares both frames, first after closing the movie and then after exiting full screen. [Electron’s asynchronous transition](https://github.com/electron/electron/blob/v45.8.2/shell/browser/native_window_mac.mm#L646-L681) can outlast the command that started it.
 
 The browser remembers its live, unzoomed frame on entry. If the returned frame differs on the same display and the earlier frame still fits, it reapplies that frame. [The placement tests](../tests/unit/windowSession.test.ts) cover monitor moves, changed work areas and zoomed windows where AppKit retains control.
+
+### 0.90.0 · Peek symbol weights
+
+The [Light reference](https://github.com/crabrowser/cra/issues/1869) gives about 55.6, 57.3 and 92.6 square points of ink for Close, Expand and Add To Split. These figures sum the red-channel change from the background, normalized to the darkest ink in each crop and divided by the four pixels per square point. They describe coverage, not path identity.
+
+Sampling the [three system symbols](../src/shared/systemSymbols.ts) on a Mac at 4× and displaying at 2× gave 55.60, 57.26 and 92.63 at the selected point sizes. [The fallback vectors](../src/ui/browser/Panes.tsx) gave 55.48, 57.02 and 92.88 in the [2× browser test](../tests/e2e/peek.spec.ts). The buttons keep their 34 × 33 pt hit areas and 43.5 pt pitch.

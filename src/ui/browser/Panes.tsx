@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
-import { Columns2, PhoneOff, X } from 'lucide-react'
+import { PhoneOff, X } from 'lucide-react'
 import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
 import { documentURL } from '../../shared/urls'
@@ -109,6 +109,39 @@ function Frame({
       )}
       {showing && <LinkPreview id={page.id} peek={peek} little={little} />}
     </section>
+  )
+}
+
+function PeekSymbol({ name }: { name: 'peekClose' | 'peekExpand' | 'peekSplit' }) {
+  // Platforms without the AppKit drawing keep the same optical weight in
+  // a fixed 16 pt box. The Split divider is lighter than its outside edge.
+  return (
+    <SystemSymbol name={name}>
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {name === 'peekClose' ? (
+          <path strokeWidth="1.82" d="M2.93 2.93l10.14 10.14M2.93 13.07L13.07 2.93" />
+        ) : name === 'peekExpand' ? (
+          <path
+            strokeWidth="1.755"
+            d="M1.718 6.75V2.068H6.4M1.938 2.288L6.59 6.94M9.6 14.632h4.682V9.95M14.062 14.412L9.41 9.76"
+          />
+        ) : (
+          <>
+            <rect x="1.91" y="1.91" width="12.18" height="12.18" rx="1.39" strokeWidth="1.69" />
+            <path strokeWidth="1.55" d="M8 2V14" />
+          </>
+        )}
+      </svg>
+    </SystemSymbol>
   )
 }
 
@@ -341,34 +374,14 @@ export function Panes() {
             onClick={() => void closePeek()}
           >
             <span className="peek-dismiss-icon">
-              {s.peekClose?.reason === 'call' ? (
-                <PhoneOff size={15} />
-              ) : (
-                <SystemSymbol name="peekClose">
-                  <X size={20} strokeWidth={2.4} />
-                </SystemSymbol>
-              )}
+              {s.peekClose?.reason === 'call' ? <PhoneOff size={15} /> : <PeekSymbol name="peekClose" />}
             </span>
             <span className="peek-confirm" aria-hidden={!s.peekClose}>
               Confirm
             </span>
           </IconButton>
           <IconButton label="Expand Peek" data-tip="Expand" action="moveHere" onClick={() => promote()}>
-            <SystemSymbol name="peekExpand">
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 16 16"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.65"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M1.8 7V1.8H7M2.1 2.1L6.9 6.9M9 14.2h5.2V9M13.9 13.9L9.1 9.1" />
-              </svg>
-            </SystemSymbol>
+            <PeekSymbol name="peekExpand" />
           </IconButton>
           {!s.libraryPreview && !s.peek.url.startsWith('arc://easel/') && (
             <IconButton
@@ -376,9 +389,7 @@ export function Panes() {
               data-tip="Add To Split"
               onClick={() => promote(s.spaceId, 'horizontal')}
             >
-              <SystemSymbol name="peekSplit">
-                <Columns2 size={16.5} strokeWidth={2.4} />
-              </SystemSymbol>
+              <PeekSymbol name="peekSplit" />
             </IconButton>
           )}
         </div>
