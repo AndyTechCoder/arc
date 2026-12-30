@@ -367,3 +367,37 @@ test('a Finder movie in Little Arc enters Picture in Picture and returns to the 
   ).toBe(true)
   await expect(popup.locator('.little-toolbar')).toBeVisible()
 })
+
+test('a pasted file URL with spaces opens the local chooser and never becomes a web search', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const path = join(d.profile, 'Downloads', 'Rome visit.txt')
+  await d.app.evaluate(({ dialog }) => {
+    const chosen: (string | undefined)[] = []
+    Reflect.set(globalThis, 'localFileHints', chosen)
+    dialog.showOpenDialog = async (
+      owner: Electron.BaseWindow | Electron.OpenDialogOptions,
+      options?: Electron.OpenDialogOptions,
+    ) => {
+      chosen.push((options ?? (owner as Electron.OpenDialogOptions)).defaultPath)
+      return { canceled: true, filePaths: [] }
+    }
+  })
+  const before = await d.snapshot()
+  const hints = () => d.app.evaluate(() => Reflect.get(globalThis, 'localFileHints') as string[])
+  await d.page.locator('button.new-tab,.side-row.new-tab').first().click()
+  const field = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
+  for (const [i, prefix] of ['file:', 'file://localhost', 'file://'].entries()) {
+    await field.fill(prefix + path)
+    await expect(d.page.getByRole('option')).toHaveCount(1)
+    await expect(d.page.getByRole('option')).toContainText('Open File')
+    await field.press('Enter')
+    await expect.poll(hints).toHaveLength(i + 1)
+    // Cancelling leaves the original text ready to edit.
+    await expect(field).toHaveValue(prefix + path)
+  }
+  await field.press('Escape')
+  expect(await hints()).toEqual([path, path, path])
+  expect((await d.snapshot()).spaces[0].today).toEqual(before.spaces[0].today)
+})

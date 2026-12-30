@@ -136,6 +136,11 @@ test('overlapping HTTP archive downloads keep both first transfers and their Pro
     await expect
       .poll(filesByProfile)
       .toMatchObject([{ name: 'Guide.zip', bytes: 64000, state: 'progressing' }, undefined])
+    // Once the initiating tab is gone, completion must still belong to
+    // the original Profile, even while Work is saving a different copy.
+    const source = (await d.snapshot()).spaces[0].activeId!
+    await d.page.keyboard.press(mod + '+w')
+    await expect.poll(async () => (await d.snapshot()).spaces[0].today).not.toContain(source)
     await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
     await download()
     await expect.poll(filesByProfile, { timeout: 25000 }).toMatchObject([

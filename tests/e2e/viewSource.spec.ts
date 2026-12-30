@@ -125,3 +125,10 @@ test('An Incognito source tab stays in the private window and out of the regular
   await d.restart()
   expect(JSON.stringify(await d.snapshot())).not.toContain(url)
 })
+
+test('a space in a pasted source query stays in the source address', async ({ desktop: d }) => {
+  await d.skip()
+  const url = d.url + '?q=two words'
+  await d.open('view-source:' + url)
+  await expectSource(d, new URL(url).href, 'A postcard from Rome')
+})
