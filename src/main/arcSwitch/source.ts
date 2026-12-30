@@ -223,7 +223,13 @@ function sidebarInput(
   }
   if (plan.unmatchedProfiles)
     files.problem(
-      'Some Profile identifiers were invalid or inconsistent. Their Spaces or Favorites were left out. To recover Space links, choose Import from Another Browser… and select the sidebar file.',
+      plan.recoverable?.length
+        ? 'Some Profile identifiers were invalid or inconsistent. Affected Spaces can only be recovered in separate Profiles. Unmatched Favorites were left out.'
+        : 'Some Profile identifiers were invalid or inconsistent. Their Favorites were left out.',
+    )
+  if (plan.recoveryLimited)
+    files.problem(
+      'Some Spaces or links with an unknown Profile exceeded the sidebar limits of 500 Spaces and 30,000 links. Spaces with known Profiles were given priority.',
     )
   if (plan.conflictingLocations) files.problem(locationWarning)
   if (plan.skipped)
@@ -335,6 +341,20 @@ function archiveInput(files: SourceFolder, privateSpaces: Set<string>, backup?: 
   }
 }
 
+function spaceSummary(space: ImportSpace) {
+  const { folders, splits } = counts({ ...space, favorites: [] })
+  return {
+    id: uid(),
+    name: label(space.name) || 'Untitled',
+    icon: space.icon,
+    theme: space.theme,
+    pins: space.pinned.length,
+    folders,
+    splits,
+    today: space.today.length,
+  }
+}
+
 export function readSource(where: Location, progress: Progress = () => {}) {
   const { root, setup, ticket } = where
   const files = new SourceFolder(root)
@@ -424,7 +444,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   }
   for (const key of available.keys()) if (!groups.has(key)) groups.set(key, [])
   if (!groups.size && detached.length) groups.set('Default', [])
-  if (!groups.size)
+  if (!groups.size && !plan.recoverable?.length)
     throw new SwitchError(
       'No Arc Profiles or Spaces were found. Choose the Arc folder containing StorableSidebar.json or User Data.',
     )
@@ -613,19 +633,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       easels: documents.easels,
       notes: documents.noteCount,
       ...(documents.archiveNotes && { archiveNotes: documents.archiveNotes }),
-      spaces: spaces.map((space) => {
-        const { folders, splits } = counts({ ...space, favorites: [] })
-        return {
-          id: uid(),
-          name: label(space.name) || 'Untitled',
-          icon: space.icon,
-          theme: space.theme,
-          pins: space.pinned.length,
-          folders,
-          splits,
-          today: space.today.length,
-        }
-      }),
+      spaces: spaces.map(spaceSummary),
       counts: {
         notes: documents.notes.size,
         profile: profile.count + Math.max(tables.hasSearchList ? 1 : 0, tables.searches.length),
@@ -763,6 +771,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     archiveGroups,
     otherWindows: Math.max(0, layout.windows.length - 1),
     profiles: profiles.map((p) => p.summary),
+    ...(plan.recoverable?.length && {
+      recoverable: plan.recoverable.map((row) => spaceSummary(row.space)),
+    }),
     counts: shared,
     problems: files.problems,
     setup,
@@ -782,6 +793,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   return {
     profiles,
     order,
+    recoverable: plan.recoverable ?? [],
     detached,
     preview,
     archive,

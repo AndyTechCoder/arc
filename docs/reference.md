@@ -3980,3 +3980,9 @@ In an empty window, eleven successive groups used blue, purple, pink, red, orang
 [The desktop tests](../tests/e2e/extensionGroupMove.spec.ts) type into both windows and immediately rename and fold the newly created group. Listeners see the color and disclosure together. Another request interleaves tabs from two Blank Windows without the metadata permission. The [transfer](../src/main/liveTabs.ts) checks the selected rows, each pane’s Profile, URL and native view, then stages the sidebar changes together. An invalid ID or a Profile mismatch leaves the original tabs in place. Pins and sleeping panes cannot be gathered this way.
 
 The [paste check](../tests/e2e/pastedAddresses.spec.ts) uses the system clipboard and a local suggestion service. A search phrase reaches the service. An address with spaces in a path or search parameter stays local until navigation, including when pasted over a selection with ⌘L.
+
+### 0.82.0 · Recovering a Space with unclear ownership
+
+The guided switch can keep a readable Space whose stored Profile fields disagree. The preview lists it separately, unchecked. Selecting a different sidebar snapshot clears those selections. Each recovered Space gets a new Profile with no assumed connection to a source directory. Pages stay asleep. Known Profiles take priority within the sidebar limits.
+
+The transfer tests use conflicting identifiers, an unreadable owner, a private window, a split with 40/60 pane widths, local and extension links, a nested folder and 30,002 links at the import boundary. Verify both a sidebar without readable Profiles and a mixed switch with ordinary Profiles. Check the original files, sidebar order, theme, source isolation and the saved receipt again after relaunch. Only matched Profiles participate in the receipt’s follow-up reviews for contact data, Notes, Easels and document files.

@@ -307,6 +307,16 @@
 .switch-spaces.off {
   opacity: 0.55;
 }
+.switch-recovery {
+  display: grid;
+  padding: 13px;
+  gap: 9px;
+}
+.switch-recovery > small {
+  color: rgb(var(--rgb) / 0.68);
+  font-size: 12px;
+  line-height: 1.4;
+}
 .switch-space {
   display: flex;
   align-items: center;

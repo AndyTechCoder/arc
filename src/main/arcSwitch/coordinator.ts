@@ -2,7 +2,7 @@ import { app, dialog, nativeImage, screen } from 'electron'
 import { join } from 'node:path'
 import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
-import type { SwitchWindow } from '../../shared/arcSwitch'
+import { matchedProfiles, type SwitchWindow } from '../../shared/arcSwitch'
 import { Worker } from 'node:worker_threads'
 import { selectFile, fileExtensions } from '../fileReader'
 import { reviewSwitchSync } from '../sync/service'
@@ -410,7 +410,7 @@ function slotRefresh(store: WorkspaceStore, refresh: () => void) {
 // only while this is the most recent switch, never in the saved report.
 export function spellingSource(ctx: WindowContext, ticket: string, profileId: string) {
   const report = readReport(ctx.library, ctx.store.data, ticket)
-  const destination = report?.profiles.find((p) => p.id === profileId)
+  const destination = matchedProfiles(report).find((p) => p.id === profileId)
   if (!ticket || report?.id !== ticket || !destination)
     throw new SwitchError('Choose an imported Profile from the switch report.')
   const source = lastSource.get(ctx.store)
@@ -554,7 +554,7 @@ export async function switchArc(
     }
     if (action.op === 'passwords' || action.op === 'addresses' || action.op === 'extension') {
       const report = readReport(ctx.library, store.data, action.ticket)
-      const destination = report?.profiles.find((p) => p.id === action.profileId)
+      const destination = matchedProfiles(report).find((p) => p.id === action.profileId)
       if (!window.isFocused() || !report || report.id !== action.ticket || !destination)
         return error('Reopen this switch in a regular window.')
       if (action.op !== 'extension')

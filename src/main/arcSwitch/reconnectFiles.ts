@@ -1,6 +1,11 @@
 import { dialog } from 'electron'
 import { basename } from 'node:path'
-import type { DocumentFileRequest, DocumentFilePreview, SwitchResult } from '../../shared/arcSwitch'
+import {
+  matchedProfiles,
+  type DocumentFileRequest,
+  type DocumentFilePreview,
+  type SwitchResult,
+} from '../../shared/arcSwitch'
 import { fileExtensions, selectFile } from '../fileReader'
 import { previewStore } from '../importPreview'
 import { broadcast, type WindowContext } from '../windows'
@@ -34,7 +39,7 @@ export async function switchDocuments(
   const { profileId } = action
   function owner(receipt: string) {
     const report = readReport(library, store.data, receipt)
-    if (!report || report.id !== receipt || !report.profiles.some((p) => p.id === profileId))
+    if (!report || report.id !== receipt || !matchedProfiles(report).some((p) => p.id === profileId))
       throw new SwitchError('Choose this Profile in its switch report again.')
     const profile = store.data.profiles.find((p) => p.id === profileId)
     if (!profile) throw new SwitchError('Choose an imported Profile.')
