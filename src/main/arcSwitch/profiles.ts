@@ -735,6 +735,10 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     count++
   }
   const web = dict(dict(prefs.webkit).webprefs)
+  // Chromium applies these renderer preferences separately from the
+  // content settings above. Carry over explicit restrictions only.
+  if (web.javascript_enabled === false) limits.add('javascript')
+  if (web.loads_images_automatically === false) limits.add('images')
   if (typeof web.tabs_to_links === 'boolean') {
     changes.tabsToLinks = web.tabs_to_links
     count++

@@ -137,3 +137,36 @@ test('Switch preserves Chromium patterns, implicit wildcard ports and limits on 
     '*://network.example:*': ['local-network', 'loopback-network'],
   })
 })
+
+test('Profile rendering restrictions block scripts and automatic images even in older preferences', () => {
+  const read = (javascript: unknown, images: unknown, defaults: object = {}) =>
+    profilePreferences(
+      {
+        webkit: {
+          webprefs: {
+            javascript_enabled: javascript,
+            loads_images_automatically: images,
+            javascript_can_access_clipboard: true,
+            allow_running_insecure_content: true,
+            web_security_enabled: false,
+          },
+        },
+        profile: { default_content_setting_values: defaults },
+      },
+      {},
+    )
+  const scripts = read(false, true)
+  assert.deepEqual(scripts.changes, { blockedPermissions: ['javascript'] })
+  assert.equal(scripts.count, 1)
+  assert.deepEqual(read(true, false).changes, { blockedPermissions: ['images'] })
+  for (const settings of [
+    read(false, false),
+    read(false, false, { javascript: 2, images: 2 }),
+    read(true, true, { javascript: 2, images: 2 }),
+  ]) {
+    assert.deepEqual(settings.changes, { blockedPermissions: ['javascript', 'images'] })
+    assert.equal(settings.count, 2)
+  }
+  for (const value of [true, 'false', null, 0, 1, {}, [false]])
+    assert.deepEqual(read(value, value).changes, {})
+})

@@ -4572,3 +4572,7 @@ The [request parser](../src/main/extensionDataRequest.ts) checks the full reques
 ### 0.99.0 · Observing Little Arc as it opens
 
 The [card test](../tests/e2e/littleEntrance.spec.ts) can see a focused search field before the window opens. After applying [the first-paint rule](../src/ui/App.tsx) the native window may still need two compositor frames. The test keeps recording until the native window is visible. [Three consecutive Mac passes](https://github.com/AndyTechCoder/arc/actions/runs/52821159952) include the shortcut card, link entrance and both reduced-motion paths.
+
+### 0.100.0 · Older Profile restrictions
+
+Chromium reads [two WebKit flags](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h#L379-L382) [in addition to site settings](https://github.com/chromium/chromium/blob/main/chrome/browser/chrome_content_browser_client.cc#L5015-L5027). The [switch](../src/main/arcSwitch/profiles.ts) keeps an explicit `false` as a Profile block. An `on` value never clears a saved restriction. The [browser test](../tests/e2e/arcSwitch.spec.ts) opens one HTTP page in two imported Profiles and checks both inline and external scripts and images. The [existing limits of document policy](privacy.md) still apply to these blocks.

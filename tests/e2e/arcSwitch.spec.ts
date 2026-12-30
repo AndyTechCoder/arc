@@ -7048,3 +7048,44 @@ test('Switch previews a dated window layout independently and retains it after a
   expect(await readFile(current, 'utf8')).toBe('{')
   expect(await readFile(join(root, layout), 'utf8')).toBe(raw)
 })
+
+test('Switch restores stored JavaScript and image opt-outs for only the matching web Profile', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Older web preferences')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  source.webkit ??= {}
+  source.webkit.webprefs ??= {}
+  Object.assign(source.webkit.webprefs, { javascript_enabled: false, loads_images_automatically: false })
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Profile preferences/ })
+    .check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+  const check = async (space: string, scripts: string[], images: number[]) => {
+    await d.page.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(d.page.locator('.space-name')).toHaveText(space)
+    await d.open(d.url + 'content-sample')
+    await d.ready('Document rules')
+    await expect
+      .poll(() =>
+        d.guest(
+          '({scripts:window.loads??[],images:Array.from(document.images,i=>i.naturalWidth),loaded:document.readyState})',
+        ),
+      )
+      .toEqual({ scripts, images, loaded: 'complete' })
+  }
+  await check('Client work', [], [0, 0])
+  await check('Fieldwork', ['inline', '/ordinary.js'], [1, 1])
+  expect(await readFile(path, 'utf8')).toBe(raw)
+})
