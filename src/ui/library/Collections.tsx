@@ -295,7 +295,8 @@ export function BoostList({ query }: { query: string }) {
                   item.name
                 )}
                 <small className="truncate">
-                  {item.host}
+                  {item.scriptDraft?.host ?? item.host}
+                  {item.scriptDraft && ' · JavaScript draft'}
                   {item.sharedBy ? ' · by ' + item.sharedBy : ''}
                 </small>
               </span>

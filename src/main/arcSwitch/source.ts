@@ -515,7 +515,11 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     throw new SwitchError('More than 100 Profiles were found. Choose a smaller copy of the Arc folder.')
   const calendars = sidebarSource ? undefined : calendarPins(groups, prefs.calendars)
   const ids = new Map([...groups.keys()].map((directory) => [directory, uid()]))
-  const { boosts, sharedBoosts } = readBoosts(files, ids, where.boostCache ? where.standard : undefined)
+  const { boosts, sharedBoosts, boostScripts } = readBoosts(
+    files,
+    ids,
+    where.boostCache ? where.standard : undefined,
+  )
   const captures = readCaptures(files, ids)
   const pulls = sidebarSource
     ? undefined
@@ -759,6 +763,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         extensionKeys: Object.keys(profile.extensionKeys).length,
         globalKeyHints: Object.keys(profile.globalKeyHints).length,
         boosts: boosts.filter((b) => b.profileId === id).length,
+        boostScripts: boostScripts.filter((d) => d.boost.profileId === id).length,
         media: captures.filter((c) => c.data.profileId === id).length,
       },
       optionalIcons,
@@ -806,6 +811,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     files.problem('Some Little Arc sites or Profile choices were unclear and were left out.')
   const shared: SwitchCounts = {
     ...(sharedBoosts.length && { boosts: sharedBoosts.length }),
+    ...(boostScripts.some((d) => !d.boost.profileId) && {
+      boostScripts: boostScripts.filter((d) => !d.boost.profileId).length,
+    }),
     media: captures.filter((item) => !item.data.profileId).length,
     archive: 0,
     routes: routes?.entries.length ?? 0,
@@ -824,6 +832,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'littlePages' ||
     k === 'blankWindows' ||
     k === 'globalKeyHints' ||
+    k === 'boostScripts' ||
     k === 'extensionDeveloperMode' ||
     (k === 'archive' && archiveBackup) ||
     (k === 'layout' && windowBackup) ||
@@ -933,6 +942,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     keys,
     boosts,
     sharedBoosts,
+    boostScripts,
     captures,
   }
 }

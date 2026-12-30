@@ -3032,6 +3032,174 @@ test('Switch previews the custom search destination by Profile and applies only 
   expect(await readFile(file, 'utf8')).toBe(source)
 })
 
+test('the switch keeps only reviewed Boost JavaScript drafts and enabling a style never runs the draft', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(110_000)
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const source = join(root, 'StorableBoostsData.json')
+  const host = new URL(d.url).hostname
+  const text = 'document.body.dataset.exampleColor = "indigo"'
+  const original = JSON.stringify({
+    boostData: [
+      { value: 'blue' },
+      {
+        profile: 'Default',
+        hostPattern: host,
+        title: 'Color sample',
+        data: { css: 'p{color:#109}', js: text },
+      },
+      { value: 'purple' },
+      {
+        profile: 'Default',
+        hostPattern: 'another.example',
+        title: 'Private sample',
+        data: { js: 'document.title="Unselected"' },
+      },
+    ],
+  })
+  await writeFile(source, original)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const category = dialog.getByRole('checkbox', { name: /^Boost JavaScript drafts/ })
+  await expect(category).not.toBeChecked()
+  const show = dialog.locator('summary').filter({ hasText: 'Review JavaScript drafts · Home' })
+  await expect(show).toHaveCount(0)
+  await category.click()
+  await show.click()
+  const row = dialog.getByRole('checkbox', { name: /Color sample/ })
+  await expect(row).not.toBeChecked()
+  await expect(dialog).not.toContainText('exampleColor')
+  await row.click()
+  await expect(show).toContainText('1 of 2')
+  await category.click()
+  await category.click()
+  await show.click()
+  await expect(row).not.toBeChecked()
+  await row.click()
+  await expect(dialog.getByRole('checkbox', { name: /Private sample/ })).not.toBeChecked()
+  await expect(row).toBeChecked()
+  await expect(show).toContainText('1 of 2')
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.snap(info.outputPath('switch-boost-drafts.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).not.toContainText('exampleColor')
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const read = async () => (await d.snapshot()).boosts
+  const drafts = await read()
+  expect(drafts).toHaveLength(1)
+  expect(drafts[0]).toMatchObject({
+    name: 'Color sample',
+    host,
+    enabled: false,
+    js: '',
+    jsEnabled: false,
+    scriptDraft: { text, host },
+  })
+  expect(await readFile(source, 'utf8')).toBe(original)
+  await d.page.evaluate(() => window.arc.request('command', { id: 'space:1' }))
+  await expect(d.page.getByRole('button', { name: 'Switch to Fieldwork' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const ran = () => d.guest('document.body.dataset.exampleColor')
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  await p.getByRole('switch', { name: 'Color sample' }).click()
+  await expect.poll(async () => (await read())[0].enabled).toBe(true)
+  expect(await ran()).toBeUndefined()
+  await p.getByRole('button', { name: 'Edit Color sample' }).click()
+  const editor = p.getByRole('dialog', { name: 'Boost Editor' })
+  await editor.getByRole('button', { name: 'Code', exact: true }).click()
+  await editor.getByRole('tab', { name: 'JS', exact: true }).click()
+  await expect(editor.getByText('Imported draft · Off')).toBeVisible()
+  await expect(editor.locator('.view-lines')).toContainText('exampleColor')
+  await d.snap(info.outputPath('boost-draft.png'))
+  const review = editor.getByRole('button', { name: 'Review Script…' })
+  await review.click()
+  await expect(editor.getByRole('alertdialog')).toContainText(new URL(d.url).origin)
+  await editor.getByRole('button', { name: 'Cancel' }).click()
+  expect(await ran()).toBeUndefined()
+  expect((await read())[0].js).toBe('')
+  await review.click()
+  await editor.getByRole('button', { name: 'Save and Run' }).click()
+  await expect.poll(ran).toBe('indigo')
+  const [approved] = await read()
+  expect(approved.scriptDraft).toBeUndefined()
+  expect(approved.jsOrigin).toBe(new URL(d.url).origin)
+  expect(approved.jsEnabled).toBe(true)
+  expect(approved.js).toBe(text)
+  expect(await readFile(source, 'utf8')).toBe(original)
+})
+
+test('shared Boost drafts clear on Profile changes and can move by themselves', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(110_000)
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const cache = join(root, 'Boosts')
+  boostFolder(cache, new URL(d.url).hostname)
+  const original = await readFile(join(cache, '000004.log'))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await dialog.getByRole('checkbox', { name: /^Boosts/ }).click()
+  const target = dialog.getByLabel('Profile for cached Boosts')
+  await expect(target).toHaveCount(0)
+  await dialog.getByRole('checkbox', { name: /^Boost JavaScript drafts/ }).click()
+  const summary = dialog
+    .locator('summary')
+    .filter({ hasText: 'Review JavaScript drafts · Shared Boosts' })
+  await summary.click()
+  const row = dialog.getByRole('checkbox', { name: /No usable design/ })
+  await expect(row).not.toBeChecked()
+  await expect(dialog).not.toContainText('not imported')
+  await row.click()
+  await expect(summary).toContainText('1 of 1')
+  await expect(summary).toContainText('Home')
+  await target.selectOption({ label: 'Studio · Profile 2' })
+  await expect(summary).toContainText('0 of 1')
+  await expect(summary).toContainText('Studio')
+  await expect(row).not.toBeChecked()
+  await row.click()
+  await expect(row).toBeChecked()
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+  await d.snap(info.outputPath('switch-shared-boost-draft.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).not.toContainText('not imported')
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const data = await d.snapshot()
+  expect(data.boosts).toHaveLength(1)
+  expect(data.boosts[0]).toMatchObject({
+    name: 'No usable design',
+    profileId: data.profiles[1].id,
+    enabled: false,
+    css: '',
+    js: '',
+    jsEnabled: false,
+    scriptDraft: { text: 'not imported' },
+  })
+  expect(await readFile(join(cache, '000004.log'))).toEqual(original)
+})
+
 test('an Arc switch lets me choose a Profile for cached Boosts and turn one on after restart', async ({
   desktop: d,
 }, info) => {

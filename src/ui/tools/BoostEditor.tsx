@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { hasBoostEdits, originalBoostEdits, shuffleBoost } from '../../shared/boost'
+import { scriptOrigin, hasBoostEdits, originalBoostEdits, shuffleBoost } from '../../shared/boost'
 import { editorMenu, validBrush, type EditorModel, type EditorAction } from '../../shared/boostPanel'
-import { hostOf, webURL } from '../../shared/urls'
+import { hostOf } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { current, dismiss, get, notifyError, request, showToast, toast, update, useUI } from '../store'
@@ -21,7 +21,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
   const [inline, fallback] = useState(!s.floatingBoost)
   const [sequence, ack] = useState(0)
   const valid = !!boost && !!page && hostOf(page.url) === boost.host && profile.id === boost.profileId
-  const origin = webURL(page?.url ?? '')?.origin
+  const origin = scriptOrigin(boost, page?.url ?? '')
   const { appearance, animations } = s.data.settings
   const dark = useMemo(
     () =>
@@ -74,12 +74,12 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
       // A confirmation can outlive a navigation, even within this host.
       if (
         action.origin &&
-        action.origin === webURL(page.url)?.origin &&
+        action.origin === scriptOrigin(b, page.url) &&
         typeof action.text === 'string' &&
         action.text.trim() &&
         action.text.length <= 2_000_000
       )
-        edit({ js: action.text, jsEnabled: true, jsOrigin: action.origin })
+        edit({ js: action.text, jsEnabled: true, jsOrigin: action.origin, scriptDraft: undefined })
       return
     }
     const command = action.command
@@ -119,7 +119,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
           d.pickedSelector = undefined
         })
       case 'clearScript':
-        return edit({ js: '', jsEnabled: false })
+        return edit({ js: '', jsEnabled: false, jsOrigin: undefined, scriptDraft: undefined })
       case 'disableScript':
         return edit({ jsEnabled: false })
       case 'devtools':

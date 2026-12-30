@@ -64,6 +64,7 @@ import { garden, base } from '../chromiumHistory'
 import { addReadingLists, savedStory, nextStory, savedTime } from '../arcReadingList'
 import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
 import { reviewArchiveGroup } from '../../src/main/arcSwitch/archiveReview'
+import { reviewBoosts } from '../../src/main/arcSwitch/extras'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
@@ -720,7 +721,121 @@ test('nested Arc Boosts keep the host and Profile around InternalData and reject
   })
   assert.equal(data.boosts.length, 3)
   assert.equal(data.boosts.find((b) => b.host === 'notes.example')!.profileId, studio.id)
-  assert.ok(data.boosts.every((b) => b.css === 'p { color: #109; }' && !b.js && !b.jsEnabled && !b.enabled))
+  assert.ok(
+    data.boosts.every((b) => b.css === 'p { color: #109; }' && !b.js && !b.jsEnabled && !b.enabled),
+  )
+  assert.deepEqual(hash(), initial)
+})
+
+test('Boost JavaScript crosses only as inert drafts selected individually for this scan and Profile', (t) => {
+  const { root, read, hash } = fixture(t)
+  const js = "document.body.dataset.colorTheme = 'sunrise'"
+  const lonely = 'document.body.dataset.style = "day"'
+  const path = join(root, 'StorableBoostsData.json')
+  writeFileSync(
+    path,
+    JSON.stringify({
+      boosts: [
+        {
+          id: 'a',
+          profile: 'Default',
+          hostPattern: 'www.sheets.example',
+          title: 'Sunrise',
+          data: { css: 'p{color:#109}', js },
+        },
+        {
+          id: 'b',
+          profile: 'Profile 2',
+          hostPattern: 'book.example',
+          title: 'Page light',
+          data: { js: lonely },
+        },
+        { id: 'c', hostPattern: 'broken.example', data: { js: 'a\u202eb' } },
+        { id: 'd', hostPattern: 'large.example', data: { js: 'é'.repeat(270000) } },
+        { id: 'e', hostPattern: 'malformed.example', data: { js: 'a\u0000b' } },
+        { id: 'f', hostPattern: 'clash.example', data: { js: 'fork', javascript: 'different' } },
+        { id: 'g', hostPattern: 'one.example', data: { host: 'other.example', js: 'other' } },
+      ],
+    }),
+  )
+  const initial = hash(),
+    plan = read()
+  assert.equal(plan.preview.defaults.includes('boostScripts'), false)
+  assert.equal(plan.boostScripts.length, 2)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /colorTheme|sunrise|Page light|sheets\.example|book\.example/i,
+  )
+  const [a, b] = plan.profiles
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.counts.boostScripts),
+    [1, 1],
+  )
+  const entries = reviewBoosts(plan.boostScripts, a.id, 0)
+  assert.deepEqual(entries, [
+    {
+      id: plan.boosts[0].id,
+      host: 'www.sheets.example',
+      name: 'Sunrise',
+      design: true,
+      bytes: Buffer.byteLength(js),
+    },
+  ])
+  assert.deepEqual(reviewBoosts(plan.boostScripts, a.id, -1), [])
+  assert.deepEqual(reviewBoosts(plan.boostScripts, a.id, 1), [])
+  assert.deepEqual(reviewBoosts(plan.boostScripts, '', 0), [])
+  assert.deepEqual(reviewBoosts(plan.boostScripts, 'missing', 0), [])
+  const second = reviewBoosts(plan.boostScripts, b.id, 0)[0]
+  assert.equal(second.design, false)
+  const base: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [a.id, b.id],
+    categories: ['boosts', 'boostScripts'],
+    reopen: false,
+  }
+  const picked = entries[0].id
+  for (const categories of [plan.preview.defaults, base.categories]) {
+    const normal = prepareSwitch(plan, { ...base, categories })
+    assert.equal(normal.data.boosts.length, 1)
+    assert.equal(normal.data.boosts[0].scriptDraft, undefined)
+    assert.doesNotMatch(JSON.stringify(normal.data), /dataset\.colorTheme/)
+    assert.equal(normal.report.counts.boostScripts, undefined)
+  }
+  const both = prepareSwitch(plan, { ...base, boostScripts: { [a.id]: [picked], [b.id]: [second.id] } })
+  assert.equal(both.report.counts.boostScripts, 2)
+  assert.equal(both.report.counts.boosts, 1)
+  assert.doesNotMatch(JSON.stringify(both.report), /dataset\.|sunrise|Page light/i)
+  assert.equal(both.data.boosts.length, 2)
+  const [one, two] = both.data.boosts
+  assert.equal(one.css, 'p { color: #109; }')
+  assert.deepEqual(one.scriptDraft, { host: 'www.sheets.example', text: js })
+  assert.equal(two.css, '')
+  assert.deepEqual(two.scriptDraft, { host: 'book.example', text: lonely })
+  assert.ok(both.data.boosts.every((b) => !b.enabled && !b.js && !b.jsEnabled && !b.jsOrigin))
+  const drafts = prepareSwitch(plan, {
+    ...base,
+    categories: ['boostScripts'],
+    boostScripts: { [a.id]: [picked] },
+  })
+  assert.equal(drafts.data.boosts.length, 1)
+  assert.equal(drafts.data.boosts[0].css, '')
+  assert.equal(drafts.data.boosts[0].scriptDraft?.text, js)
+  assert.equal(plan.boosts[0].scriptDraft, undefined)
+  assert.equal(prepareSwitch(plan, base).data.boosts[0].scriptDraft, undefined)
+  for (const change of [
+    { boostScripts: { [a.id]: [second.id] } },
+    { boostScripts: { '': [picked] } },
+    { boostScripts: { [a.id]: [picked, picked] } },
+    { boostScripts: { [a.id]: [uid()] } },
+    { boostScripts: { [a.id]: [picked] }, profiles: [b.id] },
+    { boostScripts: { [a.id]: [picked] }, categories: ['boosts'] as const },
+    { boostScripts: [] },
+    { boostScripts: null },
+  ])
+    assert.throws(
+      () => prepareSwitch(plan, { ...base, ...change } as SwitchChoice),
+      /selected Boost drafts/,
+    )
   assert.deepEqual(hash(), initial)
 })
 
@@ -748,6 +863,27 @@ test('a live Arc Boost cache contributes only current visual designs to one sele
   assert.deepEqual(files(), fixed)
   assert.equal(plan.preview.counts.boosts, 2)
   assert.equal(plan.boosts.length, 1)
+  // The repeated, conflicting host in Paperback cannot carry code. Only
+  // the current standalone draft may be selected from this account.
+  assert.equal(plan.preview.counts.boostScripts, 1)
+  const drafts = reviewBoosts(plan.boostScripts, '', 0)
+  assert.deepEqual(
+    drafts.map((d) => d.name),
+    ['No usable design'],
+  )
+  assert.doesNotMatch(JSON.stringify(drafts), /not imported/)
+  const chosen = prepareSwitch(plan, {
+    ticket: input.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['boostScripts'],
+    boostScripts: { '': [drafts[0].id] },
+    boostTarget: studio.id,
+    reopen: false,
+  })
+  assert.equal(chosen.data.boosts[0].profileId, studio.id)
+  assert.equal(chosen.data.boosts[0].js, '')
+  assert.equal(chosen.data.boosts[0].scriptDraft?.text, 'not imported')
+  assert.equal(chosen.report.profiles[1].counts.boostScripts, 1)
   assert.match(plan.preview.problems.join(' '), /2 cached Boost records/)
   assert.doesNotMatch(
     JSON.stringify(plan.preview),

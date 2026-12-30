@@ -18,7 +18,12 @@ export function BoostCode({
   send: (action: EditorAction) => void
 }) {
   const [js, choose] = useState(false)
-  const [draft, type] = useState(b.js)
+  const [draft, type] = useState(b.scriptDraft?.text ?? b.js)
+  const incoming = b.scriptDraft
+  // Undo or discard can replace the source while the editor is open.
+  useLayoutEffect(() => {
+    type(incoming?.text ?? b.js)
+  }, [b.id, b.js, incoming?.text])
   const [decision, review] = useState<{ origin: string; text: string; enabled: boolean }>()
   const code = useRef<HTMLDivElement>(null)
   const pending =
@@ -74,6 +79,24 @@ export function BoostCode({
         </div>
       </header>
       <div className="boost-code-wrap">
+        {incoming && js && (
+          <div className="boost-draft" inert={pending}>
+            <span>
+              <strong>Imported draft · Off</strong>
+              {origin ? (
+                ' Review the code before approving it.'
+              ) : (
+                <>
+                  {' '}
+                  Open <bdi>{incoming.host}</bdi> securely to approve it.
+                </>
+              )}
+            </span>
+            <button type="button" onClick={() => command('clearScript')}>
+              Discard Draft
+            </button>
+          </div>
+        )}
         <div className="boost-code-field" ref={code} inert={pending}>
           <CodeField
             js={js}
@@ -81,7 +104,7 @@ export function BoostCode({
             value={js ? draft : b.css}
             change={js ? type : css}
             save={() => {
-              if (js && draft !== b.js) saveScript()
+              if (js && (incoming || draft !== b.js)) saveScript()
               else command('saved')
             }}
           />
@@ -142,6 +165,8 @@ export function BoostCode({
               {origin}?
             </h3>
             <p id="script-summary">
+              {incoming &&
+                'This script was imported from Arc. Only continue if you recognize it and have reviewed the code. '}
               JavaScript can read or change anything you see on this site. Only run code you trust. Your
               script is stored on this device.
               {!b.enabled && ' It can run when you turn this Boost back on.'}
@@ -180,9 +205,13 @@ export function BoostCode({
               </NativeMask>
             </IconButton>
             <i className="spacer" />
-            {draft !== b.js ? (
-              <button className="code-apply" disabled={!origin && !!draft.trim()} onClick={saveScript}>
-                Save Script…
+            {incoming || draft !== b.js ? (
+              <button
+                className="code-apply"
+                disabled={incoming ? !origin || !draft.trim() : !origin && !!draft.trim()}
+                onClick={saveScript}
+              >
+                {incoming ? 'Review Script…' : 'Save Script…'}
               </button>
             ) : (
               <>

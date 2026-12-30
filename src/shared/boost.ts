@@ -1,5 +1,15 @@
 import type { Boost, Workspace } from './types'
-import { hostOf } from './urls'
+import { hostOf, secureWebOrigin, webURL } from './urls'
+
+// A visual Boost treats the bare host and www as aliases. Imported code
+// has no such equivalence. Approval must name an exact secure origin.
+export function scriptOrigin(b: Boost | undefined, url: string) {
+  const page = webURL(url)
+  if (!b || !page || hostOf(url) !== b.host) return
+  if (!b.scriptDraft) return page.origin
+  if (page.hostname !== b.scriptDraft.host) return
+  return secureWebOrigin(url)
+}
 
 export function activeBoost(data: Workspace, profileId: string | undefined, url: string) {
   if (!profileId || !data.settings.boosts || !data.boosts.length) return
@@ -127,6 +137,7 @@ export function originalBoostEdits() {
     js: '',
     jsEnabled: false,
     jsOrigin: undefined,
+    scriptDraft: undefined,
   }
 }
 
@@ -136,6 +147,7 @@ export function hasBoostEdits(b: Boost) {
     b.hidden.length ||
     b.css ||
     b.js ||
+    b.scriptDraft ||
     b.font ||
     b.size !== 100 ||
     b.case !== 'none'

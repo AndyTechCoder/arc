@@ -868,7 +868,10 @@ export function previewBoost(id: ID, source: HTMLElement) {
     if (space.profileId !== profile.id) continue
     for (const tab of tabsIn(state.data, space)) {
       const match = tabById(state.data, tab)?.pages.find(
-        (p) => hostOf(p.url) === boost.host && secureWebOrigin(p.url),
+        (p) =>
+          hostOf(p.url) === boost.host &&
+          (!boost.scriptDraft || webURL(p.url)?.hostname === boost.scriptDraft.host) &&
+          secureWebOrigin(p.url),
       )
       if (match) {
         origin = secureWebOrigin(match.url)
@@ -877,7 +880,7 @@ export function previewBoost(id: ID, source: HTMLElement) {
     }
     if (origin) break
   }
-  const url = (origin ?? 'https://' + boost.host) + '/'
+  const url = (origin ?? 'https://' + (boost.scriptDraft?.host ?? boost.host)) + '/'
   if (!webURL(url) || hostOf(url) !== boost.host) return
   previewLibrary('boosts', pageFor(url, boost.host), source, boost.id)
 }

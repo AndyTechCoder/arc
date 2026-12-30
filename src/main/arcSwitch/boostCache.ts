@@ -74,6 +74,17 @@ function design(id: string, bytes: Uint8Array) {
   // Keep the site association on the document itself authoritative.
   const data = dict(JSON.parse(raw))
   if (Object.hasOwn(data, '_0')) throw Error()
+  // An old visual payload may repeat a stale site. Keep the document's
+  // association for styling, but don't offer any code with conflicting hosts.
+  if (
+    ['hostPattern', 'host', 'domain'].some(
+      (key) => Object.hasOwn(data, key) && data[key] !== hostPattern,
+    )
+  ) {
+    if (data.js || data.javascript) data.hasJS = true
+    delete data.js
+    delete data.javascript
+  }
   return { ...data, hostPattern, title: strings.get('title') }
 }
 

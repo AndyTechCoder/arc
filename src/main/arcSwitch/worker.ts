@@ -1,6 +1,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { reviewArchiveGroup } from './archiveReview'
 import { reviewPinVisits } from './tabVisits'
+import { reviewBoosts } from './extras'
 import type {
   SwitchChoice,
   SwitchProgress,
@@ -91,6 +92,10 @@ try {
     if (input !== 'next' && 'review' in input) {
       const { review, request } = input
       const available = !stream && request.ticket === plan.preview.ticket
+      if (request.op === 'boostScripts') {
+        const items = available ? reviewBoosts(plan.boostScripts, request.profileId, request.offset) : []
+        return post({ review, result: { stage: 'boostScripts', items } })
+      }
       if (request.op === 'archivePage') {
         const items = available ? reviewArchiveGroup(plan, request.group, request.offset) : []
         return post({ review, result: { stage: 'archivePage', items } })

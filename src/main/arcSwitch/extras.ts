@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { draftReviewSize, type DraftReviewItem } from '../../shared/arcSwitch'
 import { validLayout, type CaptureLayout } from '../../shared/capture'
 import { list, dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { hostOf, webURL } from '../../shared/urls'
@@ -84,7 +85,42 @@ function boostRows(raw: unknown) {
 function value(x: unknown, base: number, min: number, max: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(x, max)) : base
 }
-export function boostDesign(input: unknown, profileId: string) {
+function localDraft(b: Dict) {
+  if (b.js != null && b.javascript != null && b.js !== b.javascript) return
+  const text = b.js ?? b.javascript
+  if (
+    typeof text !== 'string' ||
+    text.length > MB / 2 ||
+    !text.trim() ||
+    /[\p{Bidi_Control}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)
+  )
+    return
+  const bytes = Buffer.byteLength(text)
+  if (bytes <= MB / 2) return { text, bytes }
+  return
+}
+
+type BoostDraft = {
+  boost: Boost
+  host: string
+  bytes: number
+  text: string
+  design: boolean
+}
+
+export function reviewBoosts(
+  drafts: BoostDraft[],
+  profileId: string,
+  offset: number,
+): DraftReviewItem[] {
+  if (!Number.isSafeInteger(offset) || offset < 0) return []
+  return drafts
+    .filter((d) => d.boost.profileId === profileId)
+    .slice(offset, offset + draftReviewSize)
+    .map(({ boost, host, bytes, design }) => ({ id: boost.id, name: boost.name, host, bytes, design }))
+}
+
+function boostCandidate(input: unknown, profileId: string) {
   const b = dict(unwrap(input))
   const pattern = string(b.hostPattern ?? b.host ?? b.domain)
   // Broad patterns have no lossless equivalent in the per-site editor.
@@ -146,7 +182,7 @@ export function boostDesign(input: unknown, profileId: string) {
     js: '',
     jsEnabled: false,
   }
-  if (
+  const design = !(
     !font &&
     !boost.invert &&
     mode === 'none' &&
@@ -156,13 +192,14 @@ export function boostDesign(input: unknown, profileId: string) {
     strength === undefined &&
     [boost.brightness, boost.contrast, boost.saturation].every((v) => v === 100)
   )
-    return
+  const draft = localDraft(b)
+  if (!design && !draft) return
   return {
     boost,
+    design,
+    draft: draft && { ...draft, host: pattern, boost, design },
     partial: !!(
-      b.js ||
-      b.javascript ||
-      b.hasJS ||
+      (!draft && (b.js || b.javascript || b.hasJS)) ||
       hidden.length < selectors.length ||
       css === undefined ||
       (family && !font) ||
@@ -172,10 +209,19 @@ export function boostDesign(input: unknown, profileId: string) {
   }
 }
 
+export function boostDesign(input: unknown, profileId: string) {
+  const match = boostCandidate(input, profileId)
+  if (match?.design) return { boost: match.boost, partial: match.partial || !!match.draft }
+  return
+}
+
 export function readBoosts(files: SourceFolder, profiles: Map<string, string>, standard?: string) {
   const data = files.json(['StorableBoostsData.json'])
   const boosts: Boost[] = []
   const sharedBoosts: Boost[] = []
+  const boostScripts: BoostDraft[] = []
+  let bytes = 0,
+    accepted = 0
   let skipped = 0,
     partial = 0
   const local = boostRows(data.boosts ?? data.boostData)
@@ -183,17 +229,28 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
   const found = new Set<string>()
   const reference = (id: unknown) => string(dict(id).value ?? id)
   const add = (input: unknown, profile: string, target: Boost[]) => {
-    if (boosts.length + sharedBoosts.length >= 1000) {
+    if (accepted >= 1000) {
       skipped++
       return false
     }
-    const result = boostDesign(input, profile)
+    const result = boostCandidate(input, profile)
     if (!result) {
       skipped++
       return false
     }
+    if (result.draft && bytes + result.draft.bytes <= 4 * MB) {
+      boostScripts.push(result.draft)
+      bytes += result.draft.bytes
+    } else if (result.draft) {
+      if (!result.design) {
+        skipped++
+        return false
+      }
+      partial++
+    }
     if (result.partial) partial++
-    target.push(result.boost)
+    if (result.design) target.push(result.boost)
+    accepted++
     return true
   }
   for (const row of local.slice(0, 1000)) {
@@ -230,7 +287,7 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
       partial +
         ' Boosts have unsupported styles or scripts. The available visual changes will be imported turned off.',
     )
-  return { boosts, sharedBoosts }
+  return { boosts, sharedBoosts, boostScripts }
 }
 
 export type Capture = {

@@ -947,13 +947,17 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     const origin = webURL(view.getURL())?.origin
     if (!origin) return
     const script =
-      boost?.jsEnabled && boost.js && hostOf(view.getURL()) === boost.host && origin === boost.jsOrigin
+      boost?.jsEnabled &&
+      !boost.scriptDraft &&
+      boost.js &&
+      hostOf(view.getURL()) === boost.host &&
+      origin === boost.jsOrigin
         ? boost.js
         : ''
     const applied = nativeBoost(view, 'boostScript', script, origin)
     if (applied) void applied.catch(notifyError)
     else if (script) void view.executeJavaScript(script).catch(notifyError)
-  }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js])
+  }, [doc, id, boost?.jsEnabled, boost?.host, boost?.jsOrigin, boost?.js, boost?.scriptDraft])
 
   return (
     <div

@@ -1,3 +1,7 @@
+import { join } from 'node:path'
+import { writeFile } from 'node:fs/promises'
+import { originalBoostEdits } from '../../src/shared/boost'
+import { createWorkspace } from '../../src/shared/workspace'
 import { test, expect, mod, type Desktop } from './browser'
 import { pick } from './nativeMenu'
 import { captureNative } from './windowCapture'
@@ -456,4 +460,55 @@ test('the Shadow color arrows cross the far side of the wheel in either directio
   } finally {
     await handle.dispose()
   }
+})
+test('the floating editor keeps a Boost draft isolated across CSS edits, cancel and discard', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const host = new URL(d.url).hostname
+  const scriptDraft = { host, text: 'document.body.dataset.unapproved = "draft"' }
+  data.boosts.push({
+    ...originalBoostEdits(),
+    id: 'paper',
+    host,
+    profileId: data.profiles[0].id,
+    enabled: false,
+    name: 'Paper',
+    scriptDraft,
+  })
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.locator('.dev-toolbar').getByLabel('Site Settings').click()
+  const opening = d.app.waitForEvent('window')
+  await p.getByLabel('Edit Paper').click()
+  const panel = await opening
+  const editor = panel.getByRole('dialog', { name: 'Boost Editor' })
+  await editor.getByRole('button', { name: 'Code', exact: true }).click()
+  const style = 'h1 { color: #c8537a !important; }'
+  await editor.getByLabel('Boost CSS').fill(style)
+  const model = async () => (await d.snapshot()).boosts[0]
+  await expect.poll(async () => (await model()).css).toBe(style)
+  await editor.getByRole('tab', { name: 'JS', exact: true }).click()
+  await expect(editor.locator('.view-lines')).toContainText('unapproved')
+  await expect(editor.getByRole('switch', { name: 'Run on this site' })).toHaveCount(0)
+  await editor.getByRole('button', { name: 'Review Script…' }).click()
+  const prompt = editor.getByRole('alertdialog')
+  await expect(prompt).toContainText('imported from Arc')
+  await expect(prompt).toContainText(new URL(d.url).origin)
+  await expect(prompt.getByRole('button', { name: 'Save for Later' })).toBeVisible()
+  await panel.screenshot({ path: info.outputPath('boost-draft-panel.png') })
+  await panel.keyboard.press('Escape')
+  await expect(prompt).toHaveCount(0)
+  expect(await model()).toMatchObject({ jsEnabled: false, js: '', scriptDraft })
+  await editor.getByRole('button', { name: 'Discard Draft' }).click()
+  await expect(editor.locator('.view-lines')).not.toContainText('unapproved')
+  await expect(editor.getByRole('switch', { name: 'Run on this site' })).toBeDisabled()
+  await expect.poll(async () => (await model()).scriptDraft).toBeUndefined()
+  expect(await model()).toMatchObject({ css: style, js: '', jsEnabled: false })
+  expect(await d.guest('document.body.dataset.unapproved')).toBeUndefined()
 })
