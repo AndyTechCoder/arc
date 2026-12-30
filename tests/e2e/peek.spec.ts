@@ -524,11 +524,32 @@ test('a Favorite retains the Peek icon above the corner, including when parked, 
   await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
   const tile = p.locator('.favorite')
   await expect(tile).toBeVisible()
+  const box = (await tile.boundingBox())!
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.evaluate(() => {
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName !== 'badge-spring' && event.animationName !== 'badge-depart') return
+      const el = event.target as HTMLElement
+      if (!el.matches('.favorite .peek-badge')) return
+      const fx = el.getAnimations()[0]
+      fx.pause()
+      fx.currentTime = 100
+    })
+  })
   await d.guestClick('#link', ['shift'])
   await d.ready('Italian Gardens')
   const badge = tile.locator('.peek-badge')
-  const box = (await tile.boundingBox())!
-  await expect(badge).toBeVisible()
+  // Freeze both directions on the same spring sample. The badge starts
+  // above the icon on entry and returns to its center on dismissal.
+  const checkFrame = async (x: number, y: number, size: number) => {
+    await expect.poll(async () => Math.round((await badge.boundingBox())?.width || 0)).toBe(size)
+    const b = (await badge.boundingBox())!
+    expect(b.x + b.width / 2 - box.x).toBeCloseTo(x, 1)
+    expect(b.y + b.height / 2 - box.y).toBeCloseTo(y, 1)
+  }
+  const half = box.width / 2
+  await checkFrame(half - 9 + (half + 3) * 0.6016, 14.5 - 8.5 * 0.6016, 13)
+  await badge.evaluate((el) => el.getAnimations()[0].finish())
   await expect
     .poll(() => badge.boundingBox())
     .toMatchObject({ x: box.x + box.width - 16, y: box.y - 4, width: 20, height: 20 })
@@ -540,20 +561,10 @@ test('a Favorite retains the Peek icon above the corner, including when parked, 
   await expect(tile.locator('.developer-outline')).toHaveCount(0)
   await tile.click()
   await d.ready('Italian Gardens')
-  await p.emulateMedia({ reducedMotion: 'no-preference' })
-  await p.evaluate(() => {
-    document.addEventListener('animationstart', (event) => {
-      if (event.animationName === 'badge-depart') {
-        const fx = (event.target as HTMLElement).getAnimations()[0]
-        fx.pause()
-        fx.currentTime = 100
-      }
-    })
-  })
   await p.getByLabel('Close Peek', { exact: true }).click()
   await d.ready('Hotel de Russie')
   await expect(badge).toHaveClass(/leaving/)
-  await expect.poll(async () => Math.round((await badge.boundingBox())?.width || 0)).toBe(9)
+  await checkFrame(half + (half - 6) * 0.3984, 23.5 - 17.5 * 0.3984, 9)
   await badge.evaluate((el) => el.getAnimations()[0].finish())
   await expect(badge).toHaveCount(0)
   await expect(tile.locator('.developer-outline')).toBeVisible()

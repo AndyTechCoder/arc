@@ -621,6 +621,7 @@
 .favorite-slot {
   position: absolute;
   display: flex;
+  container-type: size;
 }
 .reordering .favorite-slot {
   transition:
@@ -1955,6 +1956,13 @@
   animation-name: badge-depart;
 }
 .favorite .peek-badge {
+  /* The resting center is six points from the top and trailing edges.
+     On the way in the tiny badge starts nine points above and left of
+     the tile center. On the way out it returns to the center itself. */
+  --badge-center-x: calc(6px - 50cqw);
+  --badge-center-y: calc(50cqh - 6px);
+  --badge-origin: translate(calc(var(--badge-center-x) - 9px), calc(var(--badge-center-y) - 9px));
+  --badge-destination: translate(var(--badge-center-x), var(--badge-center-y));
   position: absolute;
   top: -4px;
   right: -4px;
@@ -1969,27 +1977,30 @@
   background: black;
   color: white;
 }
+.dark .favorite .peek-badge .favicon-placeholder {
+  opacity: 0.135;
+}
 .side-row:hover:has(.row-close) .peek-badge {
   display: none;
 }
 @keyframes badge-spring {
   from {
     opacity: 0;
-    transform: scale(0.1);
+    transform: var(--badge-origin, translate(0)) scale(0.1);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(0) scale(1);
   }
 }
 @keyframes badge-depart {
   from {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: scale(0.1);
+    transform: var(--badge-destination, translate(0)) scale(0.1);
   }
 }
 

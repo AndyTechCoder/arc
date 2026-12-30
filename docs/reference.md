@@ -4294,3 +4294,9 @@ Choosing **Other…** in **Settings → Profiles → Download location** and can
 [The four Mac screenshots and key sequence](https://github.com/crabrowser/cra/issues/1812) show Arc’s 300 × 32 point panel. The arrow centers are at 226 and 252 points. Close is centered at 284 with a 26-point hover square and three points of clearance. The matched count and the red **NOT FOUND** label end just before the first available button. The arrows disappear with an empty query or no results.
 
 [The Find test](../tests/e2e/find.spec.ts) keeps a backward selection across two forward and two backward steps, including both wrap points. It checks the three control frames and leaves modified arrows and text composition to the input method. On an unsuccessful search, ↓ keeps the caret in place without issuing another search.
+
+### 0.89.0 · Peek on a Favorite
+
+[Two Mac screen recordings](https://github.com/crabrowser/cra/issues/1767) show the 20-point badge traveling as it springs. The first recording puts the Favorite at x = 8…65, y = 145…192 and the resting badge at x = 49…69, y = 141…161. During entry the badge center passes through (37.5, 156.5), (47, 154.5) and (61, 150.5). During dismissal the icon passes through (52, 156.5) and (40.5, 165). These paths fit an entry starting nine points above and left of the tile center and an exit to the tile center. The dark placeholder measures about 34 over black. The badge keeps the established response of 400 ms and damping ratio of 0.6.
+
+[The test](../tests/e2e/peek.spec.ts) freezes both directions at 100 ms on a wider tile, measures the center and size, then checks the resting frame, parked state and removal. A pinned row keeps its separate in-place animation.
