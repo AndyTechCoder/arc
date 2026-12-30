@@ -3,6 +3,7 @@
 export const settingsPages = {
   '': 'You and Google',
   googleServices: 'Google services',
+  importData: 'Import bookmarks and settings',
   manageProfile: 'Customize profile',
   autofill: 'Autofill and passwords',
   passwords: 'Password Manager',

@@ -345,7 +345,7 @@ export function Other(props: SectionProps) {
             />
             <Jump label={settingsPages.googleServices} action={() => go('googleServices')} />
             <Jump label={settingsPages.manageProfile} action={() => go('manageProfile')} />
-            <Jump label="Import bookmarks and settings" action={() => execute('import')} />
+            <Jump label={settingsPages.importData} action={() => go('importData')} />
           </Group>
           <Group title="Arc">
             <Jump label="Bookmark manager" action={() => openURL('arc://bookmarks')}>

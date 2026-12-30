@@ -4642,3 +4642,9 @@ The [26 × 16 pt track](https://github.com/chromium/chromium/blob/156.0.8078.159
 [Arc’s Settings rail](https://github.com/crabrowser/cra/issues/1768) uses **You and Google** at the top. I opened the [People page](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/settings/people_page/people_page.html.ts) and its children in a fresh Chrome for Testing 159 Profile. It directed `/account` and `/syncSetup` to `/people`. Those addresses now lead to the same section at `arc://settings`. The Profile portrait and **Customize profile** both lead to the existing editor.
 
 On `arc://settings/googleServices`, **Improve search suggestions** shares the setting with Search engine. Both respect the chosen provider. Changing it leaves other Profiles and the global default alone. The [browser test](../tests/e2e/browserSettings.spec.ts) switches it both ways, finds it through Settings search and restarts. The page omits Chrome sign-in and Google’s browsing data collection. Neither is supported here.
+
+### 0.100.0 · Import bookmarks and settings
+
+I compared the dialog in a fresh Chrome for Testing 159 Profile with [Chromium’s People page](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/settings/people_page/people_page.html.ts). The link and `arc://settings/importData` open the dialog over You and Google. No file picker opens until **Choose File**. The first source imports into the Profile’s bookmark collection using the same file limits and revision checks as Bookmark manager. **Arc** opens the switch review. **Sidebar or history file** opens the separate import flow.
+
+The [bookmark test](../tests/e2e/bookmarks.spec.ts) cancels both the page dialog and native picker, imports a nested folder with one accepted link and one rejected link, checks Undo, imports again and opens the Arc switch. It compares pinned tabs and source bytes, then checks the result after relaunch.

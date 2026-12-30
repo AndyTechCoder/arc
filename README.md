@@ -388,6 +388,8 @@ To reconnect old downloads, select a Profile on the Switch receipt. If you organ
 
 **Arc → Export Data…** or **Settings → Advanced → Export Data** saves `Arc Data Export.md` with the links in every Space. To save sidebar links as bookmarks, use **More Settings → You and Google → Export bookmarks as HTML**.
 
+Under **More Settings → You and Google → Import bookmarks and settings** (`arc://settings/importData`), choose **Arc** to review a switch, **Sidebar or history file** to preview a separate import, or **Bookmarks HTML File** to add bookmarks to this Profile. The file picker accepts HTML and Chromium bookmark JSON. Check the count before clicking **Done**. **Undo** is available briefly until another edit.
+
 For the Profile's separate bookmark collection, open `arc://bookmarks` or **More Settings → You and Google → Bookmark manager**. Use **More actions → Import bookmarks** to read an HTML or Chromium JSON file here. **Export bookmarks** saves that collection as HTML. To move several items, select them with Shift or ⌘ and drag to a folder, or use ⌘X and ⌘V. A double-click opens a folder or a bookmarked website. Search includes nested folders and addresses. Use **Show in folder** on a result to see its neighbors.
 
 **Switch from Arc** preserves the collection per Profile and offers a separate pinned copy. Press ⌘T and type a few letters of a bookmark’s name or address to open it. Unvisited bookmarks are searchable even if you skipped the pinned copy. Editing or deleting a bookmark leaves pins unchanged. New bookmark access for extensions is off until you enable it in **Manage Extensions → Details**.

@@ -406,3 +406,69 @@ test('bookmark searches stay scoped and keep only the latest field when the read
   await field.fill('')
   await expect(rows).toHaveCount(0)
 })
+
+test('Settings imports bookmarks into the current Profile with Cancel and Undo and offers Arc review', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const original = await d.snapshot()
+  const file = join(d.profile, 'Bookmarks for work.html')
+  const body =
+    '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<TITLE>Bookmarks</TITLE>\n<DL><p>\n<DT><H3>Saved</H3>\n<DL><p>\n<DT><A HREF="' +
+    d.url +
+    'guide">Guide</A>\n<DT><A HREF="javascript:void(0)">Rejected</A>\n</DL><p>\n</DL><p>'
+  await writeFile(file, body)
+  const p = d.page
+  const web = p.locator('.web-settings:visible')
+  const title = 'Import bookmarks and settings'
+  await d.open('arc://settings/importData')
+  const dialog = web.getByRole('dialog', { name: title })
+  const from = dialog.getByRole('combobox', { name: 'Import from' })
+  const start = dialog.getByRole('button', { name: 'Choose File' })
+  const check = dialog.getByRole('checkbox', { name: 'Favorites/Bookmarks' })
+  await expect(from).toBeFocused()
+  await expect(check).toBeChecked()
+  await d.snap(info.outputPath('settings-import.png'))
+  await check.uncheck()
+  await expect(start).toBeDisabled()
+  await p.keyboard.press('Escape')
+  await expect(web).toHaveAttribute('data-route', '')
+  const enter = () => web.getByRole('button', { name: title }).click()
+  await enter()
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => ({ canceled: true, filePaths: [] })
+  })
+  await start.click()
+  await expect(start).toBeEnabled()
+  await expect(check).toBeChecked()
+  await d.app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+  }, file)
+  const stored = () =>
+    d.page.evaluate(
+      async (profileId) =>
+        (await window.arc.request('bookmarks', { profileId, op: { kind: 'read' } })).snapshot!.root,
+      original.profiles[0].id,
+    )
+  const before = await stored()
+  await start.click()
+  await expect(dialog.getByRole('status')).toContainText(
+    'Imported 1 bookmark into Default. Skipped 1 unsupported link.',
+  )
+  expect(JSON.stringify(await stored())).toContain(d.url + 'guide')
+  await dialog.getByRole('button', { name: 'Undo' }).click()
+  await expect(start).toBeEnabled()
+  expect(await stored()).toEqual(before)
+  await start.click()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(web).toHaveAttribute('data-route', '')
+  await enter()
+  await from.selectOption({ label: 'Arc' })
+  await dialog.getByRole('button', { name: 'Continue' }).click()
+  await expect(p.getByRole('dialog', { name: 'Switch from Arc' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].pinned).toEqual(original.spaces[0].pinned)
+  expect(await readFile(file, 'utf8')).toBe(body)
+  await d.restart()
+  expect(JSON.stringify(await stored())).toContain(d.url + 'guide')
+})
