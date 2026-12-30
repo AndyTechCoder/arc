@@ -254,6 +254,8 @@ Direct downloads go to **Library**. When the initial response is a file, the tem
 
 Click a finished image in **Library → Downloads** to preview it. Use ← and → to move through images in the filtered list, Escape to return, or **Open in Preview** on Mac. This works even when Media folders are off.
 
+In Little Arc, a download appears at the lower left of the page. Hover over the file or move focus to it to reveal **Cancel Download**. Click its name to open **Library → Downloads** in the main window. Other Little Arc windows stay clear.
+
 Click a document or media transfer in the tray or **Library → Downloads** to set **Open when done** for that file. Click again to turn it off. Right-click a completed file to copy it for Finder, hide the entry or move the file to Trash. [Download actions](docs/privacy.md#download-actions) explains which transfers can open automatically and how the browser checks a file before moving it.
 
 With **Tidy Downloads** enabled, Arc Rebuilt can give automatically saved documents, media and ZIP files clearer names. Click the undo arrow above the Library icon to restore the original name. In Little Arc the arrow appears above the file at the bottom left. The feature ignores Save As and Incognito downloads. See [how it handles files](docs/privacy.md#tidy-features).

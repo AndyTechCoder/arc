@@ -5,6 +5,7 @@ import { downloadKind, downloadItems } from '../../src/shared/downloadMenu'
 import {
   flightGeometry,
   trayClock,
+  fitDownloadName,
   transferStatus,
   transferSize,
   downloadFraction,
@@ -114,6 +115,7 @@ test('the Library progress row uses a common decimal unit and clips the ring ind
   assert.equal(transferSize(879, 1000), '1/1 KB')
   assert.equal(transferSize(5_400_000, 8_500_000), '5.4/8.5 MB')
   assert.equal(transferSize(174_112, 0), '174 KB')
+  assert.equal(transferSize(12_200_000, 181_900_000), '12.2/181.9 MB')
   assert.equal(downloadFraction({ bytes: 879, size: 1000 }), 0.879)
   assert.equal(downloadFraction({ bytes: 3000, size: 1000 }), 1)
   assert.equal(downloadFraction({ bytes: -1, size: 256 }), 0)
@@ -323,4 +325,14 @@ test('insecure download decisions cover the initiating site, final URL and inter
   assert.equal(classify('Guide.zip', 'http://localhost.example/', https), 'localhost.example')
   assert.equal(classify('Guide.zip', 'http://127.1.example/', https), '127.1.example')
   assert.equal(classify('Guide.zip', 'blob:https://files.example.test/key', https), undefined)
+})
+
+test('Little Arc trims filenames in the middle and preserves composed characters', () => {
+  const size = (label: string) => Array.from(new Intl.Segmenter().segment(label)).length
+  assert.equal(fitDownloadName('Guide.txt', 9, size), 'Guide.txt')
+  const name = 'opencode-desktop-darwin-arm64.dmg'
+  assert.equal(fitDownloadName(name, 21, size), 'opencode-d…-arm64.dmg')
+  assert.equal(fitDownloadName(name, 18, size), 'opencode-…rm64.dmg')
+  assert.equal(fitDownloadName('🇵🇹é🧑‍🍳playlist.txt', 7, size), '🇵🇹é🧑‍🍳…txt')
+  assert.equal(fitDownloadName('notes.pdf', 0, size), '…')
 })

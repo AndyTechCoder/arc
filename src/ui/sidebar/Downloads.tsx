@@ -18,6 +18,7 @@ import {
   runningDownload,
   openableDownload,
   downloadFraction,
+  fitDownloadName,
   flightGeometry,
   trayWait,
   trayClock,
@@ -48,6 +49,7 @@ export function DownloadFlights() {
   const root = useRef<HTMLDivElement>(null)
   const [approaching, approach] = useState<string>()
   const s = useUI()
+  const little = s.options.mode === 'little'
   useEffect(() => {
     const cleanup = new Set<Animation>()
     const stop = window.arc.on('downloadStarted', ({ id, profileId, point }) => {
@@ -59,11 +61,11 @@ export function DownloadFlights() {
         state.mediaFullscreen
       )
         return
-      const hidden = (state.layout.sidebarHidden && !state.edge) || state.options.mode === 'little'
+      const hidden = state.layout.sidebarHidden && !state.edge
       const reduced =
         !state.data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches
       const trajectory =
-        point && !reduced ? flightGeometry(point, innerWidth, innerHeight, hidden) : undefined
+        point && !little && !reduced ? flightGeometry(point, innerWidth, innerHeight, hidden) : undefined
       if (trajectory) {
         const el = document.createElement('div')
         el.className = 'download-flight'
@@ -101,6 +103,10 @@ export function DownloadFlights() {
         }
       }
       update((d) => {
+        // Only this window receives the start notice. The Library's rows
+        // alone cannot tell us which Little Arc owns a transfer.
+        if (little && d.downloads.some((file) => file.id === id && runningDownload(file)))
+          (d.littleTransfers ??= []).unshift(id)
         d.libraryDownload = id
         d.downloadPopup = { id, profileId, appeared: performance.now() }
       })
@@ -109,7 +115,7 @@ export function DownloadFlights() {
       stop()
       for (const animation of cleanup) animation.cancel()
     }
-  }, [])
+  }, [little])
   const popup = s.downloadPopup
   const file = popup && s.downloads.find((d) => d.id === popup.id)
   const phase = file?.state
@@ -155,21 +161,25 @@ export function DownloadFlights() {
     }
   }, [popup?.id, phase])
 
-  const hidden = (s.layout.sidebarHidden && !s.edge) || s.options.mode === 'little'
-  const badge = badgeFile(s)
+  const hidden = (s.layout.sidebarHidden && !s.edge) || little
+  const badge = hidden && !s.mediaFullscreen && (!little || s.little) ? badgeFile(s) : undefined
   return (
     <>
       <div className="flight-layer" aria-hidden ref={root} />
-      {hidden && !s.library && badge && (
-        <button
-          type="button"
-          className="floating-download"
-          aria-label="View Downloads"
-          onClick={() => library('downloads')}
-        >
-          <LibraryIcon />
-          <DownloadBin file={badge} floating={approaching === badge.id ? 'arriving' : 'landed'} />
-        </button>
+      {little && badge && runningDownload(badge) ? (
+        <LittleTransfer key={badge.id} file={badge} />
+      ) : (
+        badge && (
+          <button
+            type="button"
+            className="floating-download"
+            aria-label="View Downloads"
+            onClick={() => library('downloads')}
+          >
+            <LibraryIcon />
+            <DownloadBin file={badge} floating={approaching === badge.id ? 'arriving' : 'landed'} />
+          </button>
+        )
       )}
       <DownloadRename />
     </>
@@ -179,13 +189,119 @@ export function DownloadFlights() {
 function badgeFile(s: ReturnType<typeof get>) {
   if (s.library) return
   const profileId = current(s).profile.id
-  return (
+  const popup = s.downloadPopup
+  const latest =
+    popup &&
     s.downloads.find(
       (d) =>
-        d.id === s.downloadPopup?.id &&
+        d.id === popup.id &&
         d.profileId === profileId &&
         (d.state === 'completed' || runningDownload(d)),
-    ) ?? s.downloads.find((d) => d.profileId === profileId && runningDownload(d))
+    )
+  if (s.options.mode === 'little') {
+    // When a second, short transfer finishes, keep the first one in reach.
+    for (const id of s.littleTransfers ?? []) {
+      const file = s.downloads.find((d) => d.id === id && d.profileId === profileId)
+      if (file && runningDownload(file)) return file
+    }
+    return latest
+  }
+  return latest ?? s.downloads.find((d) => d.profileId === profileId && runningDownload(d))
+}
+
+function TransferName({ name }: { name: string }) {
+  const title = useRef<HTMLElement>(null)
+  const [text, show] = useState(name)
+  useLayoutEffect(() => {
+    const row = title.current!
+    const brush = document.createElement('canvas').getContext('2d')
+    if (!brush) return
+    const style = getComputedStyle(row)
+    brush.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily
+    brush.letterSpacing = style.letterSpacing
+    const measure = (str: string) => brush.measureText(str).width
+    const fit = () => show(fitDownloadName(name, row.clientWidth, measure))
+    fit()
+    // The title gives up space to Cancel for both hover and keyboard focus.
+    const observer = new ResizeObserver(fit)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [name])
+  return (
+    <strong ref={title} title={name} dir="auto">
+      {text}
+    </strong>
+  )
+}
+
+function LittleTransfer({ file }: { file: Download }) {
+  const blocked = file.state === 'blocked'
+  const fraction = downloadFraction(file)
+  const label = transferStatus(file)
+  const cancel = blocked ? 'Discard' : 'Cancel Download'
+  const open = blocked ? 'Review insecure download…' : 'View Downloads'
+  return (
+    <div className="little-transfer" role="group" aria-label="Download" data-state={file.state}>
+      {blocked ? (
+        <TriangleAlert size={24} color="#613200" fill="#ffbd36" aria-hidden />
+      ) : (
+        <svg
+          className={
+            'download-ring' + (fraction === undefined && file.state !== 'paused' ? ' indefinite' : '')
+          }
+          viewBox="0 0 30 30"
+          role="progressbar"
+          aria-label={file.name}
+          aria-valuetext={label}
+          aria-valuenow={fraction === undefined ? undefined : Math.round(fraction * 100)}
+        >
+          <circle cx="15" cy="15" r="14" fill="none" stroke="currentColor" strokeWidth="2" />
+          <circle
+            className="transfer-fraction"
+            cx="15"
+            cy="15"
+            r="14"
+            fill="none"
+            stroke="#0095f6"
+            strokeWidth="2"
+            pathLength="1"
+            strokeDasharray="1"
+            strokeDashoffset={1 - (fraction ?? 0.25)}
+            transform="rotate(-90 15 15)"
+          />
+          <path
+            fill="#fafafa"
+            stroke="#d7d7da"
+            strokeWidth=".5"
+            d="M7.5 4h10l7 7v12.5c0 1.4-1 2.5-2.5 2.5H7.5C6 26 5 25 5 23.5v-17C5 5 6 4 7.5 4Z"
+          />
+          <path fill="#e1e1e4" d="M17.5 4v5a2 2 0 0 0 2 2h5Z" />
+          {file.state === 'paused' && <path fill="#646466" d="M11 12h3v8h-3zm5 0h3v8h-3Z" />}
+        </svg>
+      )}
+      <button
+        type="button"
+        className="transfer-info"
+        aria-label={open}
+        title={blocked ? open : file.name}
+        onClick={() => {
+          if (blocked) void request('download', { op: 'review', id: file.id }).catch(notifyError)
+          else library('downloads')
+        }}
+      >
+        <TransferName name={file.name} />
+        <small className="truncate">{label}</small>
+      </button>
+      <button
+        type="button"
+        className="transfer-cancel"
+        aria-label={cancel}
+        title={cancel}
+        onClick={() => void request('download', { id: file.id, op: 'cancel' }).catch(notifyError)}
+      >
+        <X size={14} strokeWidth={1.9} />
+      </button>
+    </div>
   )
 }
 

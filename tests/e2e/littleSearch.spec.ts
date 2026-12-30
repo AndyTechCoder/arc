@@ -1,11 +1,12 @@
-import { expect, mod, test, type Desktop } from './browser'
+import { expect, mod, primary, test, type Desktop } from './browser'
 import { transfers } from './transfers'
 import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { littleSearchFrame, expandedLittleFrame } from '../../src/shared/littleFrame'
 
-async function openSearch(d: Desktop) {
+async function openSearch(d: Desktop, fromPage = false) {
   const next = d.app.waitForEvent('window')
-  await d.page.keyboard.press(mod + '+Alt+n')
+  if (fromPage) await d.guestKey('N', [primary, 'alt'])
+  else await d.page.keyboard.press(mod + '+Alt+n')
   d.page = await next
   const field = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
   await expect(field).toBeFocused()
@@ -162,11 +163,14 @@ test('Little Arc accepts a shortcut and stays focused while another window downl
     const download = main.locator('.download-bin')
     await d.guestClick('#file')
     await expect(download).toHaveAttribute('data-state', 'progressing')
-    const field = await openSearch(d)
+    // After the link click the site owns focus. Exercise Electron's actual
+    // input routing here, including when the page is an embedded guest.
+    const field = await openSearch(d, true)
     try {
       await field.fill(d.url + 'next')
       await field.press('Enter')
       await d.ready('Italian Gardens')
+      await expect(d.page.locator('.floating-download, .little-transfer')).toHaveCount(0)
       await d.guestClick('input')
       await d.guest("document.querySelector('input').value = 'Lunch in Rome'")
       await expect(download).toHaveAttribute('data-state', 'progressing')

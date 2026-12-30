@@ -329,6 +329,109 @@
     transform: translateY(0);
   }
 }
+/* Little Arc has no Library button to receive a live transfer. Keep the
+   document visible at the left of the text while Cancel comes and goes. */
+.little-transfer {
+  position: absolute;
+  bottom: 26px;
+  left: 20px;
+  width: 240px;
+  height: 54px;
+  z-index: 13;
+  border-radius: 7px;
+  corner-shape: var(--continuous);
+  background: #f8f8f8;
+  color: #141414;
+  box-shadow:
+    0 2px 8px #0002,
+    0 0 0 0.5px #0001;
+  transition: background-color 60ms linear;
+  app-region: no-drag;
+}
+.little-transfer:is(:hover, :focus-within) {
+  background: #ededed;
+}
+.dark .little-transfer {
+  background: #0d0d0d;
+  color: #fafafa;
+}
+.dark .little-transfer:is(:hover, :focus-within) {
+  background: #1b1b1b;
+}
+.little-transfer > svg {
+  position: absolute;
+  left: 13px;
+  top: 15px;
+  pointer-events: none;
+}
+.little-transfer .download-ring {
+  left: 10px;
+  top: 12px;
+  width: 30px;
+  height: 30px;
+  color: #c6c6c8;
+}
+.dark .little-transfer .download-ring {
+  color: #747477;
+}
+.little-transfer .indefinite .transfer-fraction {
+  transform-origin: 15px 15px;
+}
+.transfer-info {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  padding: 0 18px 0 50px;
+  align-content: center;
+  text-align: left;
+  gap: 3px;
+  border-radius: inherit;
+}
+.little-transfer:is(:hover, :focus-within) .transfer-info {
+  padding-right: 40px;
+}
+.transfer-info strong {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+  overflow: hidden;
+}
+.transfer-info small {
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 14px;
+  opacity: 0.56;
+}
+.transfer-cancel {
+  position: absolute;
+  right: 4px;
+  top: 15px;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  opacity: 0;
+  pointer-events: none;
+}
+.little-transfer:is(:hover, :focus-within) .transfer-cancel {
+  opacity: 1;
+  pointer-events: auto;
+}
+.transfer-cancel:hover {
+  background: var(--little-wash);
+}
+.transfer-cancel:active {
+  scale: 0.94;
+}
+.little-transfer button:focus-visible {
+  outline: 2px solid #0095f6;
+  outline-offset: -2px;
+}
+.little:has(> .little-transfer) .status-anchor {
+  bottom: 86px;
+}
+
 .floating-download {
   --rgb: 239 239 255;
   position: absolute;
@@ -991,6 +1094,11 @@
   --file-top: 81.5px;
   --tail: 41px;
   left: 30px;
+}
+.little:has(> .little-transfer) .download-rename {
+  --file-top: 80px;
+  --tail: 25px;
+  left: 20px;
 }
 .app:has(.sidebar.with-files) .download-rename {
   visibility: hidden;

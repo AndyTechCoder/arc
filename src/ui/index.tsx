@@ -1,4 +1,5 @@
 import { pullCreated } from './spaces/GitHubFolder'
+import { runningDownload } from '../shared/downloads'
 import { latestActivity } from '../shared/tabActivity'
 import { visualBoost } from './browser/boost'
 import { readArchive } from '../shared/archivePatches'
@@ -852,6 +853,8 @@ async function start() {
       const index = s.downloads.findIndex((v) => v.id === d.id)
       if (index === -1) s.downloads.unshift(d)
       else s.downloads[index] = d
+      if (s.littleTransfers && !runningDownload(d))
+        s.littleTransfers = s.littleTransfers.filter((id) => id !== d.id)
     })
   })
   on('downloadLinks', (items) => {
@@ -868,6 +871,7 @@ async function start() {
     update((s) => {
       s.downloads = s.downloads.filter((d) => !ids.has(d.id))
       if (s.downloadPopup && ids.has(s.downloadPopup.id)) s.downloadPopup = undefined
+      if (s.littleTransfers) s.littleTransfers = s.littleTransfers.filter((id) => !ids.has(id))
     })
   })
   on('linkPoint', moveLinkPreview)
