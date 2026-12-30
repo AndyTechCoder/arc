@@ -4520,3 +4520,9 @@ A second test loops a one-second sound in both documents. Only the frame declare
 [Arc’s August 24, 2023 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe resizing the Google Meet window with a trackpad. The [Mac monitor](../src/mac/scroll.m) distinguishes the beginning and end of a magnification from a two-finger drag. The [window](../src/main/documentMotion.ts) tracks the fractional frame during the gesture, keeps the controls 32 pt high, and moves the document around the point under the fingers. Resizing by hand or moving to a different display clears those fractions.
 
 [An AppKit test](../tests/e2e/documentPicture.spec.ts) sends 24 small movements and cancels the last event. A 400 × 240 document should become 410 × 246 and reopen at that size. The [geometry tests](../tests/unit/documentPicture.test.ts) cover reversal, screen edges and moving the window between samples. These tests use a local interactive document. They don’t validate a call on Google’s service.
+
+### 0.99.0 · Stepping back in Recent Tabs
+
+The April 13 and 27 entries in [Arc’s Mac release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe pressing the grave accent key with Control to step backward. Arc 1.178.2 still identifies an alternate for the previous-tab command. The primary shortcut in Settings stays ⇧⌃Tab. The alternate uses the [same command](../src/shared/commands.ts), yields to a custom binding and turns off when the user clears or remaps the backward shortcut.
+
+[The browser test](../tests/e2e/switcher.spec.ts) starts from a focused page, reverses twice with Control held, moves forward with Tab and releases Control to switch. Linux uses a saved binding in that test.

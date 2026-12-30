@@ -17,6 +17,21 @@ import {
 } from '../../src/shared/commands'
 import { matchingShortcut, normalizeStroke, validShortcut } from '../../src/shared/commands'
 
+test('Control–grave is the Mac backward switcher fallback and respects explicit bindings', () => {
+  const stroke = keyStroke(
+    { key: 'Dead', code: 'Backquote', alt: false, meta: false, control: true, shift: false },
+    true,
+  )
+  assert.equal(stroke, 'Ctrl+`')
+  assert.equal(keyFor('reverseSwitcher', {}, true), 'Ctrl+Shift+Tab')
+  assert.equal(bindingFor(stroke, {}, true), 'reverseSwitcher')
+  assert.equal(actionFor(stroke, { reverseSwitcher: '' }, true), undefined)
+  assert.equal(actionFor(stroke, { reverseSwitcher: 'Ctrl+P' }, true), undefined)
+  assert.equal(actionFor(stroke, { reload: stroke }, true), 'reload')
+  assert.equal(actionFor('Mod+`', {}, true), undefined)
+  assert.equal(actionFor('Mod+`', {}, false), undefined)
+})
+
 test('Mac shortcuts resolve layout-sensitive keys and custom overrides', () => {
   const key = keyStroke(
     { key: 'å', code: 'KeyN', alt: true, meta: true, shift: false, control: false },

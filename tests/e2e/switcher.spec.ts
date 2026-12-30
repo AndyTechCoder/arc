@@ -643,6 +643,36 @@ test('the assigned Duplicate shortcut copies all selected tabs in one undoable e
   await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(original)
 })
 
+test('Control–grave steps back from a focused page and again with Recent Tabs open', async ({
+  desktop: d,
+}) => {
+  const data = createWorkspace('blank')
+  // Only Arc for Mac ships the alternate chord. On Linux, exercise the
+  // same physical key through the customizable backward shortcut.
+  if (process.platform !== 'darwin') data.settings.shortcuts.reverseSwitcher = 'Ctrl+`'
+  openTab(data, d.url, { spaceId: data.spaces[0].id, zone: 'today' }, 'Hotel de Russie')
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.ready('Hotel de Russie')
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const keyboard = d.page.keyboard
+  const picked = d.page.locator('.switcher .picked')
+  await keyboard.down('Control')
+  await d.guestKey('`', ['control'])
+  await expect(picked).toHaveAccessibleName('Hotel de Russie')
+  await keyboard.press('Backquote')
+  await expect(picked).toHaveAccessibleName('Italian Gardens')
+  await keyboard.press('Tab')
+  await expect(picked).toHaveAccessibleName('Hotel de Russie')
+  await keyboard.up('Control')
+  await expect(picked).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+})
+
 async function customSwitcher(
   d: Desktop,
   key: string,
