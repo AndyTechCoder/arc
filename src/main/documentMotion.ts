@@ -11,6 +11,8 @@ import {
   headerHeight,
   pixelPoint,
   magnifyDocument,
+  sameFrame,
+  type DocumentPinch,
   pictureFlight,
   type DocumentPicture,
 } from '../shared/documentPicture'
@@ -75,6 +77,7 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
   let moving = false
   let drag: { x: number; y: number } | undefined
   let position: { x: number; y: number } | undefined
+  let pinch: DocumentPinch | undefined
   let release: NodeJS.Timeout | undefined
   let flight: NodeJS.Timeout | undefined
   let goal: Rectangle | undefined
@@ -99,11 +102,15 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
     clearTimeout(release)
     goal = undefined
   }
-  const land = () => {
+  const interrupt = () => {
+    pinch = undefined
+    position = undefined
     stop()
+  }
+  const land = () => {
+    interrupt()
     if (!usable()) return
     moving = false
-    position = undefined
     const box = win.getBounds()
     const target = documentLanding(box, screen.getDisplayMatching(box).workArea)
     save(target)
@@ -138,7 +145,7 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
     land()
   }
   win.on('will-move', () => {
-    stop()
+    interrupt()
     moving = true
   })
   win.on('moved', () => {
@@ -147,20 +154,25 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
     release = setTimeout(finishDrag, 16)
   })
   win.on('will-resize', () => {
-    stop()
+    interrupt()
     moving = false
   })
   const apply: Motion = (code, x, y, amount) => {
     if (!usable() || ![x, y, amount].every(Number.isFinite)) return
     stop()
     const box = win.getBounds()
-    if (code === 14) {
+    if (code === 14 || code === 20 || code === 21) {
       position = undefined
-      const next = magnifyDocument(box, screen.getDisplayMatching(box).workArea, x, y, amount)
-      win.setBounds(next, false)
-      // Commit once when the pinch settles, off the per-frame input path.
-      release = setTimeout(land, 110)
+      if (code === 20) pinch = undefined
+      if (amount) {
+        pinch = magnifyDocument(box, screen.getDisplayMatching(box).workArea, x, y, amount, pinch)
+        if (!sameFrame(box, pinch.frame)) win.setBounds(pinch.frame, false)
+      }
+      // AppKit may stop routing the gesture if it leaves the panel.
+      if (code === 21) land()
+      else release = setTimeout(land, 110)
     } else if (code === 13) {
+      pinch = undefined
       const point = position ?? box
       position = { x: point.x + x, y: point.y + y }
       win.setPosition(pixelPoint(position.x), pixelPoint(position.y), false)
@@ -189,7 +201,7 @@ export function followDocument(win: BrowserWindow, guest: WebContents, origin: s
   }
   const adjust = () => {
     if (!usable()) return
-    stop()
+    interrupt()
     const box = win.getBounds()
     const work = screen.getDisplayMatching(box).workArea
     const request = { width: box.width, height: box.height - headerHeight, back: true, initial: false }

@@ -73,15 +73,50 @@ test('a document released off the side keeps its height and slides only through 
 
 test('document magnification keeps the point below the fingers and a usable header on the monitor', () => {
   const box = { x: -900, y: 210, width: 400, height: 272 }
-  assert.deepEqual(magnifyDocument(box, area, 200, 152, 0.25), {
+  assert.deepEqual(magnifyDocument(box, area, 200, 152, 0.25).frame, {
     x: -950,
     y: 180,
     width: 500,
     height: 332,
   })
-  assert.deepEqual(magnifyDocument(box, area, 20, 25, 0), box)
+  assert.deepEqual(magnifyDocument(box, area, 20, 25, 0).frame, box)
   const hit = magnifyDocument({ ...box, x: -515, y: 60 }, area, 200, 152, 1)
-  assert.deepEqual(hit, { x: -810, y: 55, width: 800, height: 512 })
+  assert.deepEqual(hit.frame, { x: -810, y: 55, width: 800, height: 512 })
+})
+
+test('fractional document pinch samples preserve a fixed point and scale only the body', () => {
+  const box = { x: -900, y: 210, width: 400, height: 272 }
+  const move = (prior: ReturnType<typeof magnifyDocument> | undefined, amount: number) => {
+    const current = prior?.frame ?? box
+    return magnifyDocument(current, area, -700 - current.x, 362 - current.y, amount, prior)
+  }
+  let pinch = move(undefined, 0.001)
+  assert.deepEqual(pinch.frame, box)
+  for (let i = 1; i < 100; i++) pinch = move(pinch, 0.001)
+  assert.deepEqual(pinch.frame, move(undefined, 1.001 ** 100 - 1).frame)
+  assert.deepEqual(pinch.frame, { x: -921, y: 197, width: 442, height: 297 })
+  for (let i = 0; i < 100; i++) pinch = move(pinch, 1 / 1.001 - 1)
+  assert.deepEqual(pinch.frame, box)
+})
+
+test('document pinch reverses immediately at a limit and forgets stale fractional bounds', () => {
+  const box = { x: -900, y: 210, width: 400, height: 272 }
+  const partial = magnifyDocument(box, area, 200, 152, 0.001)
+  const moved = { ...box, x: -895 }
+  const after = magnifyDocument(moved, area, 200, 152, 0.001, partial)
+  assert.deepEqual(after.frame, moved)
+  const max = { x: -960, y: 180, width: 960, height: 640 }
+  const held = magnifyDocument(max, area, 480, 336, 0.2)
+  assert.deepEqual(held.precise, max)
+  const smaller = magnifyDocument(held.frame, area, 480, 336, -0.001, held)
+  assert.equal(smaller.frame.width, 959)
+  assert.equal(smaller.frame.height, 639)
+  const header = magnifyDocument(box, area, 1, 16, 0.25)
+  assert.equal(header.precise.y, box.y)
+  const onEdge = magnifyDocument({ ...box, x: -480 }, area, 100, 152, 0.3)
+  assert.equal(onEdge.precise.x, -530)
+  const invalid = magnifyDocument(box, area, 1, 16, NaN, partial)
+  assert.deepEqual(invalid, { frame: box, precise: box })
 })
 
 test('native PiP startup stalls cannot consume the whole spring in a single frame', () => {

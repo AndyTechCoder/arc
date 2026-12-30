@@ -683,7 +683,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
           if (owner?.ready) scrollPhase(owner, Math.abs(amount) <= 1 ? amount : null)
           return
         }
-        if (code === 13 || code === 14 || code === 15) {
+        if (code === 13 || code === 14 || code === 15 || code === 20 || code === 21) {
           if (id) moveDocumentPanel(id, code, x ?? 0, y ?? 0, amount ?? 0)
           return
         }

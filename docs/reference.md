@@ -4514,3 +4514,9 @@ The two [Mac screenshots](https://github.com/crabrowser/cra/issues/2375) show a 
 In [Arc’s expanded player](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L3563), the first row shows the tab title. Next and Previous depend on the site’s Media Session handlers. The [desktop tests](../tests/e2e/media.spec.ts) put two players in separate same-origin frames with a third playlist on the parent. The browser keeps the tab title and calls only the selected player’s handlers. When a frame has no playback handlers the host can supply them.
 
 A second test loops a one-second sound in both documents. Only the frame declares a Media Session. Pausing the player leaves the outer notification playing. A longer paused track still wins over either short effect. The choice of precedence between players is an implementation decision.
+
+### 0.99.0 · Pinching a floating call
+
+[Arc’s August 24, 2023 release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe resizing the Google Meet window with a trackpad. The [Mac monitor](../src/mac/scroll.m) distinguishes the beginning and end of a magnification from a two-finger drag. The [window](../src/main/documentMotion.ts) tracks the fractional frame during the gesture, keeps the controls 32 pt high, and moves the document around the point under the fingers. Resizing by hand or moving to a different display clears those fractions.
+
+[An AppKit test](../tests/e2e/documentPicture.spec.ts) sends 24 small movements and cancels the last event. A 400 × 240 document should become 410 × 246 and reopen at that size. The [geometry tests](../tests/unit/documentPicture.test.ts) cover reversal, screen edges and moving the window between samples. These tests use a local interactive document. They don’t validate a call on Google’s service.
