@@ -784,3 +784,40 @@ test('Sidebar Options holds a floating sidebar until Escape and releases under a
   await expect(root).toHaveClass(/edge/)
   await expect(options).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('in full screen the floating sidebar waits at five points and stays put at six', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page,
+    host = p.locator('.app')
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  try {
+    await d.setWindowFullScreen(true)
+    await expect(host).toHaveClass(/fullscreen/)
+    await p.locator('.sidebar-button').first().click()
+    await expect(host).toHaveClass(/sidebar-hidden/)
+    await expect(p.locator('.edge-sensor')).toBeVisible()
+    await p.mouse.move(350, 230)
+    await p.clock.pauseAt(start + 120000)
+    try {
+      await p.mouse.move(6, 230)
+      await p.clock.runFor(250)
+      await expect(host).not.toHaveClass(/edge/)
+      await p.mouse.move(5, 230)
+      await p.clock.runFor(60)
+      await p.mouse.move(4, 230)
+      await p.clock.runFor(39)
+      await expect(host).not.toHaveClass(/edge/)
+      await p.clock.runFor(1)
+      await expect(host).toHaveClass(/edge/)
+    } finally {
+      await p.clock.resume()
+    }
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
+})

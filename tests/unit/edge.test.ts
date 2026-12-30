@@ -54,3 +54,34 @@ test('the reveal lands near 115 ms and peaks inside the page margin for all widt
     assert.ok(Math.abs(revealProgress(254, width) - 1) < 0.002)
   }
 })
+
+test('full screen opens at five points after 100 ms including a slow approach', () => {
+  const window = { ...size, fullscreen: true }
+  for (const x of [6, 8, 10, 12, 20]) {
+    const tracker = new EdgeDwell()
+    for (const now of [0, 100, 1000])
+      assert.equal(tracker.sample({ x, y: 200 }, window, now, false), undefined)
+  }
+  for (const x of [0, 3, 5]) {
+    const tracker = new EdgeDwell()
+    const sample = (x: number, t: number) => tracker.sample({ x, y: 300 }, window, t, false)
+    assert.equal(sample(30, 0), undefined)
+    assert.equal(sample(x, 40), 100)
+    assert.equal(sample(x, 139), 1)
+    assert.equal(sample(x, 140), 'show')
+  }
+  for (const [delta, delay] of [
+    [1, 60],
+    [0.5, 80],
+  ]) {
+    const tracker = new EdgeDwell()
+    const sample = (x: number, t: number) => tracker.sample({ x, y: 300 }, window, t, false)
+    assert.equal(sample(5 + delta, 0), undefined)
+    assert.equal(sample(5, delay), 100)
+    assert.equal(sample(5 - delta, 2 * delay), 100 - delay)
+    assert.equal(sample(5 - delta, delay + 100), 'show')
+  }
+  const ordinary = new EdgeDwell()
+  assert.equal(ordinary.sample({ x: 5, y: 200 }, size, 0, false), undefined)
+  assert.equal(ordinary.sample({ x: 4, y: 200 }, size, 10, false), 130)
+})

@@ -4256,3 +4256,9 @@ On Linux the native window entered full screen just before Chromium reported the
 [Chromium’s zoom preferences](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/zoom/chrome_zoom_level_prefs.cc) use `x` followed by the relative path in hex. The main Profile has an empty relative path. The same key format appears in [Chromium 90](https://github.com/chromium/chromium/blob/90.0.4430.212/chrome/browser/ui/zoom/chrome_zoom_level_prefs.cc). An embedded app can have a different default and its own value for the same website.
 
 [Switch from Arc](../src/main/arcSwitch/profiles.ts) reads the browser partition and drops site levels equal to the default. It checks legacy Profile keys only when the newer fields are absent. An empty map after a reset stays empty. The [import tests](../tests/unit/pageZoom.test.ts) exercise both orders of conflicting records. The [setup and restart test](../tests/e2e/arcSwitch.spec.ts) restores a 90% browser default with 100% and 120% site exceptions while leaving the other Profile unchanged.
+
+### 0.89.0 · Full-screen sidebar entry
+
+[The 1.178.1 comparison](https://github.com/crabrowser/cra/issues/2001) tested the pointer at 3, 5, 6, 8, 10, 12 and 20 pt from the full-screen edge. The sidebar appeared about 100 ms after entering the first five points, including a stop at exactly 5. The [pointer tracker](../src/shared/edge.ts), [AppKit monitor](../src/mac/edge.m) and webview hit area include that boundary in full screen. The ordinary window keeps its 130 ms dwell and the extra time for a moving pointer outside.
+
+[The motion tests](../tests/unit/edge.test.ts) replay 1 pt every 60 ms and half a point every 80 ms. [The browser test](../tests/e2e/windows.spec.ts) waits at 6, enters at 5 and moves to 4. It checks the sidebar at 99 and 100 ms. Before the change the sidebar was still hidden at the final check.
