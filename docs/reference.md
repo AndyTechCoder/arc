@@ -4162,3 +4162,9 @@ The [active Mac windows](https://github.com/crabrowser/cra/issues/1396) show col
 [The tray](../src/ui/sidebar/FavoriteIcon.tsx) uses the artwork at the saved address. A custom icon takes precedence. [Local color sampling](../src/shared/favoriteColor.ts) estimates other sites from a saved PNG or emoji, preserving two distinct regions when the artwork has them. It runs without a request to the site. [Browser checks](../tests/e2e/favoriteTint.spec.ts) read the fill and edges in light and dark windows. They include an unrelated domain ending in .test, a custom star and an imported two-color image.
 
 The [Retina captures](https://github.com/crabrowser/cra/issues/1397) put the dark sidebar address, Copy Link and Site Controls near 65% white. The [standard-density rail](https://github.com/crabrowser/cra/issues/2206) has the same address contrast and lighter strokes near 54% for the two controls. The [rail measurements](../tests/e2e/sidebarDetails.spec.ts) cover both densities.
+
+### 0.87.0 · First frame of a long address
+
+[The long-address report](https://github.com/crabrowser/cra/issues/756) describes Arc showing the first character with the entire URL selected. A [comparison of the two entry points](https://github.com/crabrowser/cra/issues/1442) prompted a check across consecutive openings. With a 502-character address, our compact field opened scrolled about 2,940 px and the centered bar about 4,245 px. The site name was out of view in both.
+
+[Select from the start](../src/ui/command/CommandBar.tsx) resets the horizontal offset before paint. [The test](../tests/e2e/commandFrame.spec.ts) switches between a sidebar click, ⌘T and ⌘L. It checks the first layout and nine frames after it, including focus and the selected range. → still reveals the final character and collapses the selection. Only the result list can change height while suggestions arrive.
