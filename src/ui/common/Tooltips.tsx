@@ -200,6 +200,12 @@ export function Tooltips() {
       hovering = undefined
       hide()
     }
+    function updateTip(next: Tip) {
+      const alternate = next.element.dataset.tipOption
+      const option = modifierLabel('Alt')
+      const text = alternate && option && held.has(option) ? alternate : next.text
+      setTip({ ...next, text, pressed: [...held] })
+    }
     // Both the shell and the focused page deliver shortcut events. The page
     // reports modifiers and browser commands only, never ordinary typing.
     function modifier(key: string, down: boolean) {
@@ -208,12 +214,16 @@ export function Tooltips() {
       if (down) held.add(label)
       else held.delete(label)
       if (completed || !displayed) return true
+      if (displayed.element.dataset.tipOption && label === modifierLabel('Alt')) {
+        updateTip(displayed)
+        return true
+      }
       const keys = displayed.shortcut
       if (!keys || !shortcutParts(keys, isMac()).includes(label)) {
         if (down && !keys) hide()
         return true
       }
-      setTip({ ...displayed, pressed: [...held] })
+      updateTip(displayed)
       return true
     }
     function finish() {
@@ -301,7 +311,7 @@ export function Tooltips() {
         completed = 0
         next.compact = !displayed && (next.anchor === 'site' || next.anchor === 'extension')
         displayed = next
-        setTip({ ...next, pressed: [...held] })
+        updateTip(next)
       }
       if (displayed || transfer || el.hasAttribute('data-tip-profile')) return show()
       showing = window.setTimeout(

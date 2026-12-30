@@ -863,9 +863,13 @@ function Row({
                     tabIndex={-1}
                     aria-label={'Archive ' + pageLabel(p)}
                     data-tip="Archive this item"
+                    data-tip-option="Separate from Split View"
+                    aria-description={
+                      (s.platform === 'darwin' ? 'Option' : 'Alt') + '-click to separate from Split View'
+                    }
                     onClick={(e) => {
                       e.stopPropagation()
-                      separate(item.id, p.id, true)
+                      separate(item.id, p.id, !e.altKey)
                     }}
                   >
                     <ArchiveIcon />

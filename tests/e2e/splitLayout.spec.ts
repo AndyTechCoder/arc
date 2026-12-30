@@ -681,3 +681,65 @@ test('hover on a pinned split shortens only the last pill and leaves the minus c
   await expect(p.locator('.pinned .split-tab .pane-chip')).toHaveCount(2)
   expect((await d.snapshot()).archive).toHaveLength(0)
 })
+
+test('Option over a split pane close button separates just that live page and keeps its draft', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  const draft = 'Hotel de Russie · unfinished'
+  await d.guest('document.querySelector("input").value = ' + JSON.stringify(draft))
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await d.guestClick('#new', ['alt'])
+  await d.ready('Around Rome')
+  const split = p.locator('.today .split-tab')
+  const chips = split.locator('.pane-chip')
+  await expect(chips).toHaveCount(3)
+  const original = await chips.evaluateAll((els) => els.map((el) => el.getAttribute('data-page')))
+  const exit = chips.first().locator('.pane-archive')
+  await split.hover()
+  await exit.hover()
+  const tip = p.getByRole('tooltip')
+  await expect(tip).toHaveText('Archive this item')
+  const guest = await p
+    .locator('.page-frame.active webview')
+    .evaluate((el) => (el as Electron.WebviewTag).getWebContentsId())
+  const option = (down: boolean) =>
+    d.app.evaluate(
+      ({ webContents }, { guest, down }) => {
+        const page = webContents.fromId(guest)!
+        page.focus()
+        page.sendInputEvent({
+          type: down ? 'keyDown' : 'keyUp',
+          keyCode: 'Alt',
+          modifiers: down ? ['alt'] : [],
+        })
+      },
+      { guest, down },
+    )
+  await option(true)
+  await expect.soft(tip).toHaveText('Separate from Split View', { timeout: 1250 })
+  await d.snap(info.outputPath('split-option-tip.png'))
+  await option(false)
+  await expect.soft(tip).toHaveText('Archive this item', { timeout: 1250 })
+  await exit.click({ modifiers: ['Alt'] })
+  await expect(chips).toHaveCount(2)
+  expect(await chips.evaluateAll((els) => els.map((el) => el.getAttribute('data-page')))).toEqual(
+    original.slice(1),
+  )
+  const data = await d.snapshot()
+  expect(data.archive).toHaveLength(0)
+  const separated = p
+    .locator('.today .side-row.tab:not(.split-tab)')
+    .filter({ hasText: 'Hotel de Russie' })
+  await expect(separated).toHaveClass(/current/)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe(draft)
+  await chips.last().click()
+  await d.ready('Around Rome')
+  await split.hover()
+  await chips.first().locator('.pane-archive').click()
+  await expect(p.locator('.today .split-tab')).toHaveCount(0)
+  expect((await d.snapshot()).archive).toHaveLength(1)
+})
