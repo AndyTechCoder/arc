@@ -32,7 +32,7 @@ test('Measure the Mac camera prompt against its reference', async ({desktop:d},i
     return [e.tagName,e.getBoundingClientRect().toJSON(),f.backdropFilter,f.backgroundColor,f.color,f.font,f.letterSpacing]
   })))
   await media.send('Emulation.setDeviceMetricsOverride',{width:2688,height:2208,mobile:false,deviceScaleFactor:1})
-  for(const size of [13.5,13.625,13.75,13.875,14,14.125,14.25,14.375,14.5]){
+  for(const size of [.0,.05,.1,.15,.2,.25,.3,.35,.4]){
    await p.evaluate(size=>{
     const layer=document.createElement('div')
     layer.id='labels'
@@ -54,9 +54,11 @@ test('Measure the Mac camera prompt against its reference', async ({desktop:d},i
       const q=copy.querySelector<HTMLElement>('.permission-question')!
       q.style.cssText='width:216px;height:51px;overflow:hidden;margin:2px 0 4px 0'
       for(const node of copy.querySelectorAll<HTMLElement>('h3,button')){
-        node.style.letterSpacing=(i%12*0.05-0.48)+'px'
-        node.style.fontWeight=String(Math.floor(i/12)*10+470)
-        node.style.fontSize=String(size)+'px'
+        node.style.letterSpacing=(i%12*0.025-0.32)+'px'
+        const k=Math.floor(i/12)
+        node.style.fontWeight=String(k<10?k*10+410:(k-10)*10+580)
+        node.style.fontSize='14px'
+        node.style.webkitTextStrokeWidth=size+'px'
         node.style.background='none'
         node.style.color='white'
         node.style.boxShadow='none'
@@ -70,7 +72,7 @@ test('Measure the Mac camera prompt against its reference', async ({desktop:d},i
     const {data}=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
     const encoded=Buffer.from(data,'base64')
     expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([2688,2208])
-    await writeFile(info.outputPath('detail-permission-font-'+size+'.png'),encoded)
+    await writeFile(info.outputPath('detail-permission-font-'+(size*100)+'.png'),encoded)
    await p.evaluate(()=>document.getElementById('labels')!.remove())
   }
   await media.send('Emulation.clearDeviceMetricsOverride')

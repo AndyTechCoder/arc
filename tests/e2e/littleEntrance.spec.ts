@@ -1,10 +1,81 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createWorkspace } from '../../src/shared/workspace'
-import { test, expect } from './browser'
+import { test, expect, type Desktop } from './browser'
 import { buildFixture } from './macFixture'
 
 test.skip(process.platform !== 'darwin', 'Core Animation on the Little Arc panel')
+
+async function observeEntrance(d: Desktop) {
+  const b = buildFixture(d)
+  return d.app.evaluateHandle(({ BaseWindow }, path) => {
+    const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+    const show = BaseWindow.prototype.show
+    let record: string | null = null
+    BaseWindow.prototype.show = function () {
+      record ??= fixture.littleMotion(this.getNativeWindowHandle())
+      return show.call(this)
+    }
+    return () => {
+      BaseWindow.prototype.show = show
+      return record as string | null
+    }
+  }, b)
+}
+
+test('the shortcut card settles near its full size without changing opacity', async ({ desktop: d }) => {
+  await d.skip()
+  await d.app.evaluate(({ systemPreferences }) => {
+    const settings = systemPreferences.getAnimationSettings()
+    systemPreferences.getAnimationSettings = () => ({ ...settings, prefersReducedMotion: false })
+  })
+  const observation = await observeEntrance(d)
+  const opened = d.app.waitForEvent('window')
+  await d.page.keyboard.press('Meta+Alt+n')
+  d.page = await opened
+  await expect(d.page.getByRole('combobox')).toBeFocused()
+  const observed = await observation.evaluate((read) => read())
+  await observation.dispose()
+  expect(observed).toBeTruthy()
+  const frame = JSON.parse(observed!)
+  expect(frame).toMatchObject({ width: 490, height: 329, alpha: 1, opacity: 1 })
+  expect(frame.duration).toBeCloseTo(0.1, 4)
+  const widths: number[] = frame.scales
+  expect(widths[0]).toBeCloseTo(0.98, 4)
+  expect(widths.at(-1)).toBeCloseTo(1, 5)
+  expect(widths).toEqual([...widths].sort((a, b) => a - b))
+
+  // Probe the native window itself. Fading the DOM alone leaves a
+  // rectangular title bar and shadow in front of the previous app.
+  const panel = await d.app.browserWindow(d.page)
+  const opacity = await panel.evaluateHandle((win) => {
+    const set = win.setOpacity.bind(win)
+    const trace: number[] = []
+    let start = 0
+    let elapsed = 0
+    win.setOpacity = (alpha: number) => {
+      if (!start) start = performance.now()
+      set(alpha)
+      trace.push(win.getOpacity())
+    }
+    win.once('close', () => {
+      elapsed = performance.now() - start
+    })
+    return () => ({ trace, elapsed })
+  })
+  await d.page.keyboard.press('Meta+w').catch((error) => {
+    if (!d.page.isClosed()) throw error
+  })
+  await expect.poll(() => d.page.isClosed()).toBe(true)
+  const { trace, elapsed } = await opacity.evaluate((read) => read())
+  await opacity.dispose()
+  await panel.dispose()
+  expect(elapsed).toBeGreaterThanOrEqual(185)
+  expect(trace[0]).toBeGreaterThan(0.9)
+  expect(trace.at(-1)).toBeLessThan(0.45)
+  expect(trace).toEqual([...trace].sort((a, b) => b - a))
+})
+
 for (const [mode, animated, reduced] of [
   ['during the native spring', true, false],
   ['with app animation disabled', false, false],
@@ -26,20 +97,7 @@ for (const [mode, animated, reduced] of [
       const settings = systemPreferences.getAnimationSettings()
       systemPreferences.getAnimationSettings = () => ({ ...settings, prefersReducedMotion: reduced })
     }, reduced)
-    const b = buildFixture(d)
-    const observation = await d.app.evaluateHandle(({ BaseWindow }, path) => {
-      const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
-      const show = BaseWindow.prototype.show
-      let record: string | null = null
-      BaseWindow.prototype.show = function () {
-        record ??= fixture.littleMotion(this.getNativeWindowHandle())
-        return show.call(this)
-      }
-      return () => {
-        BaseWindow.prototype.show = show
-        return record as string | null
-      }
-    }, b)
+    const observation = await observeEntrance(d)
     const opened = d.app.waitForEvent('window')
     await d.page.evaluate(
       (url) => window.arc.request('openWindow', { mode: 'little', url }),

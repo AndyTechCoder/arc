@@ -1,7 +1,7 @@
 import type { Point, Rectangle, Size } from 'electron'
 
 export const littleMinimum = { width: 408, height: 280 }
-const initial = { width: 790, height: 610 }
+const initial = { width: 1185, height: 832 }
 
 function length(value: number | undefined, axis: keyof Size, limit: number) {
   const preferred =
@@ -53,9 +53,11 @@ export function expandedLittleFrame(area: Rectangle, card: Rectangle, size?: Siz
 
 // An opening transform never changes the page viewport. Keep its starting
 // rectangle inside the surface even for a pointer at a display edge.
-export function littleOrigin(frame: Rectangle, cursor: Point) {
-  // The recorded entrance is proportional to the whole window, including
-  // the toolbar. Keep the same motion for large saved sizes and the card.
+export function littleOrigin(frame: Rectangle, cursor: Point, search = false) {
+  // An empty search card settles in place, even if the shortcut was
+  // pressed with the pointer at the opposite edge of the display.
+  if (search) return { x: frame.width / 2, y: frame.height / 2, scale: 0.98 }
+  // An external link grows from the pointer, including the toolbar.
   const scale = 0.2
   const offset = (delta: number, length: number) =>
     Math.min(length * (1 - scale / 2), Math.max((length * scale) / 2, delta))

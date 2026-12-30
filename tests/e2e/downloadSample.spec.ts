@@ -46,7 +46,7 @@ test('Measure the download labels and their colors',async({desktop:d},info)=>{
   })))
   const media=await p.context().newCDPSession(p)
   await media.send('Emulation.setDeviceMetricsOverride',{width:2560,height:3000,mobile:false,deviceScaleFactor:1})
-  for(const delta of [-.5,-.375,-.25,-.125,0,.125,.25,.375,.5]){
+  for(const delta of [.0,.05,.1,.15,.2,.25,.3,.35,.4]){
     await p.evaluate(delta=>{
       const layer=document.createElement('div')
       layer.id='labels'
@@ -60,11 +60,13 @@ test('Measure the download labels and their colors',async({desktop:d},info)=>{
       for(let i=0;i<300;i++){
         const cell=document.createElement('div')
         cell.style.cssText='height:100px;width:256px;position:relative;overflow:hidden;text-align:left;white-space:nowrap;line-height:20px'
-        cell.style.fontWeight=String(Math.floor(i/10)*10+390)
-        cell.style.letterSpacing=(i%10*.075-.45)+'px'
+        const k=Math.floor(i/10)
+        cell.style.fontWeight=String(k*10+420)
+        cell.style.letterSpacing=(i%10*.04-.435)+'px'
+        cell.style.webkitTextStrokeWidth=delta+'px'
         for(const [text,x,y,size] of sample){
           const line=document.createElement('span')
-          line.style.cssText='position:absolute;top:'+y+'px;left:'+x+'px;font-size:'+(size+delta)+'px'
+          line.style.cssText='position:absolute;top:'+y+'px;left:'+x+'px;font-size:'+size+'px'
           line.textContent=text
           cell.append(line)
         }
@@ -76,7 +78,7 @@ test('Measure the download labels and their colors',async({desktop:d},info)=>{
     const {data}=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
     const encoded=Buffer.from(data,'base64')
     expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([2560,3000])
-    await writeFile(info.outputPath('detail-download-font-'+(delta+14)+'.png'),encoded)
+    await writeFile(info.outputPath('detail-download-font-'+(delta*100)+'.png'),encoded)
     await p.evaluate(()=>document.getElementById('labels')!.remove())
   }
   await media.send('Emulation.clearDeviceMetricsOverride')

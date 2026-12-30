@@ -150,8 +150,17 @@ export function runResult(
     void request('recordPick', { profileId: profile.id, query: text.trim(), choice })
   switch (result.kind) {
     case 'answer':
-      present()
-      copyText(result.value, 'Copied Answer')
+      if (state.options.mode === 'little' && !state.little) {
+        // Keep the search on a failed copy. A late reply must not close
+        // a page or a new search opened in the meantime.
+        void copyText(result.value, 'Copied Answer').then((copied) => {
+          const s = get()
+          if (copied && !s.little && s.panel === state.panel) void request('window', 'close')
+        })
+      } else {
+        present()
+        void copyText(result.value, 'Copied Answer')
+      }
       break
     case 'extension':
       runExtension(profile.id, result.item)

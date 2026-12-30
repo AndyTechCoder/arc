@@ -413,14 +413,40 @@
   max-height: 100%;
 }
 .little-search .command {
-  height: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #f6f5f8;
   --command-shadow: 0 0 transparent;
 }
+/* The unfiltered bar fills the window even with no local history. A
+   short query reveals the window material below its last result. */
+.little-search .command:not(.has-query) {
+  height: 100%;
+}
+.app.little-search.dark {
+  background: linear-gradient(133deg, #070d1d, #190b1d 76%);
+}
+.app.little-search.dark::after {
+  background: var(--space-grain-image);
+  filter: invert(1);
+  opacity: 0.1;
+  mix-blend-mode: screen;
+}
+.app.mac.little-search.dark::before {
+  opacity: 0;
+}
 .little-search .bar-dark .command {
-  background: #18161b;
-  box-shadow: inset 0 0 0 1px #ffffff30;
+  background: linear-gradient(104deg, #14141c 18%, #17141c);
+  box-shadow:
+    inset 0 0 0 1px #ffffff30,
+    0 0 0 var(--little-line) #0006,
+    0 21px 88px #0008;
+}
+.little-search .bar-dark .command-leading {
+  color: white;
+}
+.little-search .bar-dark .little-search-close {
+  color: #9c9a9e;
+  background: #28262d;
 }
 .little-search .selected .result-icon.result-history {
   background: none;
@@ -442,9 +468,9 @@
   color: rgb(var(--panel-rgb) / 0.56);
   background: rgb(var(--panel-rgb) / 0.07);
 }
-.little-search-close:hover {
+.little-search .command .little-search-close:hover {
   background: rgb(var(--panel-rgb) / 0.13);
 }
-.little-search-close:active {
+.little-search .command .little-search-close:active {
   background: rgb(var(--panel-rgb) / 0.18);
 }

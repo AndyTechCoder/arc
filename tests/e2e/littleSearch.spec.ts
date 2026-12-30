@@ -1,5 +1,6 @@
 import { expect, mod, primary, test, type Desktop } from './browser'
 import { transfers } from './transfers'
+import { windowPixel } from './windowCapture'
 import { applicationAction, focusNativeWindow } from './nativeMenu'
 import { littleSearchFrame, expandedLittleFrame } from '../../src/shared/littleFrame'
 
@@ -184,4 +185,119 @@ test('Little Arc accepts a shortcut and stays focused while another window downl
       d.page = main
     }
   })
+})
+
+test('switching windows dismisses the shortcut card and preserves a loaded Little Arc', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = d.page
+  const field = await openSearch(d)
+  await field.fill('unfinished search')
+  const empty = d.page
+  await focusNativeWindow(d, main)
+  await expect.poll(() => empty.isClosed()).toBe(true)
+  d.page = main
+  expect((await d.snapshot()).archive).toHaveLength(0)
+  const search = await openSearch(d)
+  await search.fill(d.url + 'next')
+  await search.press('Enter')
+  await d.ready('Italian Gardens')
+  const site = d.page
+  await focusNativeWindow(d, main)
+  await expect(site.locator('.app')).toHaveClass(/inactive/)
+  expect(await d.guest('location.href')).toBe(d.url + 'next')
+})
+
+test('typing in the shortcut card reveals the window gradient without exposing an empty page', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const main = d.page
+  await applicationAction(d, 'dark')
+  const field = await openSearch(d)
+  const card = d.page
+  const bar = card.getByRole('dialog', { name: 'Command Bar' })
+  const box = () => bar.boundingBox()
+  await expect.poll(box).toEqual({ x: 0, y: 0, width: 490, height: 329 })
+  await field.fill('qzxqzx')
+  await expect(card.getByRole('option')).toHaveCount(1)
+  await expect.poll(box).toEqual({ x: 0, y: 0, width: 490, height: 128 })
+  await expect(card.getByRole('option')).toContainText('qzxqzx')
+  await expect
+    .poll(() => card.getByRole('option').boundingBox())
+    .toEqual({ x: 10, y: 70, width: 470, height: 46 })
+  await expect
+    .poll(() => card.getByRole('button', { name: 'Close Little Arc' }).boundingBox())
+    .toEqual({ x: 444, y: 20, width: 24, height: 24 })
+  const ink = await windowPixel(d, 40, 277)
+  expect(Math.max(...ink.map((x, i) => Math.abs(x - [18, 14, 31][i])))).toBeLessThan(12)
+  await d.snap(info.outputPath('little-search-query.png'))
+  await card.mouse.click(100, 239)
+  await expect(field).toBeFocused()
+  await expect(field).toHaveValue('qzxqzx')
+  await expect(card.locator('.little-toolbar')).not.toBeVisible()
+  await field.fill('')
+  await expect.poll(box).toEqual({ x: 0, y: 0, width: 490, height: 329 })
+  await card.keyboard.press('Escape').catch((error) => {
+    if (!card.isClosed()) throw error
+  })
+  await expect.poll(() => card.isClosed()).toBe(true)
+  d.page = main
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('copying a calculator result closes only an empty shortcut card', async ({ desktop: d }) => {
+  await d.skip()
+  const main = d.page
+  const field = await openSearch(d)
+  const card = d.page
+  await field.fill('134*7')
+  await expect(card.getByRole('option').first()).toContainText('938')
+  await field.press('Enter').catch((error) => {
+    if (!card.isClosed()) throw error
+  })
+  await expect.poll(() => d.app.evaluate(({ clipboard }) => clipboard.readText())).toBe('938')
+  await expect.poll(() => card.isClosed()).toBe(true)
+  d.page = main
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
+
+test('a late calculator copy cannot close a site opened from the shortcut card', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const field = await openSearch(d)
+  const pending = await d.app.evaluateHandle(({ clipboard }) => {
+    const original = clipboard.writeText
+    let received = ''
+    let finish: () => void = () => {}
+    clipboard.writeText = async (text) => {
+      received = text
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+    }
+    return {
+      get: () => received,
+      release: () => {
+        clipboard.writeText = original
+        finish()
+      },
+    }
+  })
+  try {
+    await field.fill('134*7')
+    await expect(d.page.getByRole('option').first()).toContainText('938')
+    await field.press('Enter')
+    await expect.poll(() => pending.evaluate((p) => p.get())).toBe('938')
+    await field.fill(d.url + 'next')
+    await field.press('Enter')
+    await d.ready('Italian Gardens')
+  } finally {
+    await pending.evaluate((p) => p.release())
+    await pending.dispose()
+  }
+  await expect(d.page.getByText('Copied Answer', { exact: true })).toBeVisible()
+  expect(await d.guest('location.href')).toBe(d.url + 'next')
 })
