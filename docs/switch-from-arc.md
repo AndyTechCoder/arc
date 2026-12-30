@@ -91,6 +91,10 @@ A key labeled **Num 5** is on the numeric keypad. A key labeled **5** is on the 
 
 **Recent tab switches** appears when Arc’s current sidebar and Command Bar data identify the same tabs in a Profile. It keeps recent tabs in order and helps the Command Bar pick between similar matches. A Split counts as one tab. Today tabs get a full auto-archive interval from the time of the switch. Control-Tab shows tabs you open in this window, including background tabs.
 
+If a Profile’s `Bookmarks` file is missing or unreadable and Chromium left a usable `Bookmarks.bak`, select **Recover bookmarks** under **Bookmarks** for that Profile. Recovery starts off because the older copy may contain links you deleted. The count shows how many items your choices include. Turning off Bookmarks or deselecting a Profile clears its recovery choice. A readable, empty bookmark tree stays empty.
+
+After the switch, expand **What was copied** to see which Profiles used a backup. Open `arc://bookmarks` in each one. The backup stays in Arc’s folder.
+
 Choose **Command Bar choices** for web addresses, including addresses you typed directly and bookmarks you selected. A choice can raise the position of a matching address. Choose **Bookmarks** to bring over the bookmark itself. After the switch, press ⌘T in a regular window and type a few letters of its name or address. You can find it there even if you skipped **Browsing history** and **Pin a copy of my bookmarks**. Opening it records a visit. Searching alone leaves History unchanged.
 
 Choose **Command Bar actions** for frequently used commands. This option keeps the count and up to 15 recent times for each recognized command. You can turn it off independently of **Command Bar choices**. After the switch, press ⌘T and then Tab to see **Actions** in that Profile. Commands only run when you select one. The switch leaves out ambiguous Profiles and commands that specify a private target.

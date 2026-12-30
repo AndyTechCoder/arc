@@ -4526,3 +4526,9 @@ A second test loops a one-second sound in both documents. Only the frame declare
 The April 13 and 27 entries in [Arc’s Mac release notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe pressing the grave accent key with Control to step backward. Arc 1.178.2 still identifies an alternate for the previous-tab command. The primary shortcut in Settings stays ⇧⌃Tab. The alternate uses the [same command](../src/shared/commands.ts), yields to a custom binding and turns off when the user clears or remaps the backward shortcut.
 
 [The browser test](../tests/e2e/switcher.spec.ts) starts from a focused page, reverses twice with Control held, moves forward with Tab and releases Control to switch. Linux uses a saved binding in that test.
+
+### 0.99.0 · Optional bookmark recovery
+
+[Chromium’s bookmark storage](https://github.com/chromium/chromium/blob/main/components/bookmarks/browser/bookmark_storage.cc) can make a `.bak` copy of local bookmarks before a write. If the current file is missing or unreadable, the [scanner](../src/main/arcSwitch/source.ts) checks for a usable local `Bookmarks.bak` within the same Profile. A valid empty tree takes precedence. Recovery requires selecting that individual backup in the [switch review](../src/ui/setup/SwitchArc.tsx). Both the bookmark manager and optional pins use the same choice.
+
+[The file tests](../tests/unit/arcSwitch.test.ts) cover bad input, duplicate or wrong Profile IDs, disabled categories, links to other files, independent icon counts and unchanged source files. [The browser test](../tests/e2e/arcSwitch.spec.ts) changes the Profile selections, checks that recovery resets, recovers one tree without pins and opens both Profiles’ managers after relaunch.

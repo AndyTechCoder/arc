@@ -159,6 +159,7 @@ export interface SwitchSpace {
 export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
 
 export interface SwitchProfile {
+  bookmarkBackup?: 'missing' | 'unreadable'
   icon?: string
   profileColor?: import('./profileColor').ProfileColor
   avatarIndex?: number
@@ -268,6 +269,7 @@ export interface SwitchChoice {
   optional?: import('./arcPreferences').ArcSwitch[]
   otherWindows?: boolean
   pinBookmarks?: boolean
+  bookmarkBackups?: ID[]
   spaceTargets?: (ID | null)[]
   archiveTargets?: (ID | null)[]
 }
@@ -293,6 +295,7 @@ export interface SwitchExtension {
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  usedBookmarkBackup?: true
   recovered?: true
   littleSiteCount?: number
   cookieReview?: SwitchCookieReview
@@ -443,10 +446,18 @@ export type SwitchResult =
   | { stage: 'installed'; name: string; disabled?: boolean }
   | { stage: 'cancelled' | 'empty' }
 
-export function availableCounts(profile: SwitchProfile, categories: SwitchCategory[]): SwitchCounts {
+export function availableCounts(
+  profile: SwitchProfile,
+  categories: SwitchCategory[],
+  bookmarkBackups: ID[] = [],
+): SwitchCounts {
   const { counts, optionalIcons } = profile
   const history = categories.includes('history')
   const selectable = { ...counts }
+  if (profile.bookmarkBackup && !bookmarkBackups.includes(profile.id)) {
+    selectable.bookmarks = 0
+    categories = categories.filter((key) => key !== 'bookmarks')
+  }
   const little = categories.includes('littlePages')
   const blank = categories.includes('blankWindows')
   if (counts.navigation)

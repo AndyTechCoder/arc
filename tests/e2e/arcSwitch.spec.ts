@@ -3564,6 +3564,79 @@ test('Switch searches download matches across result pages and reconnects only t
   expect(rows.filter((r) => r.imported)).toHaveLength(78)
 })
 
+test('Switch restores only explicitly chosen bookmark backups and forgets the choice after deselection', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc bookmark backup')
+  writeArcFolder(root)
+  const file = join(root, 'User Data', 'Default', 'Bookmarks')
+  const backup = file + '.bak'
+  const original = await readFile(file, 'utf8')
+  await rename(file, backup)
+  await writeFile(file, '{"roots":')
+  await writeFile(
+    join(root, 'User Data', 'Profile 2', 'Bookmarks.bak'),
+    JSON.stringify({
+      roots: { bookmark_bar: { children: [{ name: 'Private draft', url: 'https://draft.example/' }] } },
+    }),
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await expect(studio).toBeChecked()
+  await button(d, 'Continue').click()
+  const bookmarks = dialog.getByRole('checkbox', { name: /^Bookmarks Keep links/ })
+  const main = dialog.getByRole('checkbox', { name: /Recover bookmarks for .*Default/ })
+  const work = dialog.getByRole('checkbox', { name: /Recover bookmarks for .*Profile 2/ })
+  const pin = dialog.getByRole('checkbox', { name: /Pin a copy of my bookmarks/ })
+  await expect(main).not.toBeChecked()
+  await expect(work).not.toBeChecked()
+  await expect(pin).toHaveCount(0)
+  await expect(bookmarks).toHaveAccessibleName(/0 of 2/)
+  await expect(dialog).not.toContainText('Private draft')
+  await work.click()
+  await expect(bookmarks).toHaveAccessibleName(/1 of 2/)
+  await button(d, 'Back').click()
+  await studio.click()
+  await studio.click()
+  await button(d, 'Continue').click()
+  await expect(work).not.toBeChecked()
+  await main.click()
+  await expect(pin).toBeChecked()
+  await bookmarks.click()
+  await expect(main).toHaveCount(0)
+  await bookmarks.click()
+  await expect(main).not.toBeChecked()
+  await main.click()
+  await pin.click()
+  await expect(bookmarks).toHaveAccessibleName(/1 of 2/)
+  await d.snap(info.outputPath('switch-bookmark-backups.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await dialog.getByText('What was copied').click()
+  await expect(dialog.getByText(/Bookmarks from Bookmarks\.bak \(1\)/)).toHaveCount(1)
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const bySpace = (name: string) =>
+    d.page.getByRole('button', { name: 'Switch to ' + name, exact: true })
+  await bySpace('Client work').click()
+  await expect(bySpace('Client work')).toHaveAttribute('aria-pressed', 'true')
+  await d.open('arc://bookmarks')
+  const view = d.page.locator('.page-frame.active .web-bookmarks')
+  await expect(view.getByRole('status')).toHaveText('This folder is empty')
+  await bySpace('Fieldwork').click()
+  await expect(bySpace('Fieldwork')).toHaveAttribute('aria-pressed', 'true')
+  await d.open('arc://bookmarks')
+  await expect(view.getByRole('option', { name: /Field notes/ })).toBeVisible()
+  await expect(view).not.toContainText('Private draft')
+  expect(await readFile(file, 'utf8')).toBe('{"roots":')
+  expect(await readFile(backup, 'utf8')).toBe(original)
+})
+
 test('Switch can keep Profile bookmark folders without duplicating them in the sidebar, even without links', async ({
   desktop: d,
 }, info) => {

@@ -104,6 +104,15 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   )
     throw new SwitchError('Review the selected Profiles and categories again.')
   const selected = plan.profiles.filter((p) => choice.profiles.includes(p.id))
+  if (
+    choice.bookmarkBackups !== undefined &&
+    (!choice.categories.includes('bookmarks') ||
+      !only(
+        choice.bookmarkBackups,
+        selected.filter((p) => p.summary.bookmarkBackup).map((p) => p.id),
+      ))
+  )
+    throw new SwitchError('Review the selected bookmark backups again.')
   if (choice.resumePins !== undefined) {
     const groups = choice.resumePins
     if (
@@ -395,6 +404,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const possible = availableCounts(
       p.summary,
       choice.categories.filter((c) => c !== 'archive'),
+      choice.bookmarkBackups,
     )
     const counts: SwitchCounts = {}
     for (const [key] of switchCategories)
@@ -430,11 +440,13 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           icon: use('icons') ? p.tables.icons.get(row.url) : undefined,
         })),
       )
-    if (use('bookmarks') && p.bookmarks?.pinned.length)
+    if (counts.bookmarks && p.bookmarks?.pinned.length) {
+      if (p.summary.bookmarkBackup) destination.usedBookmarkBackup = true
       bookmarks.set(p.id, {
         items: p.bookmarks.pinned,
         icons: use('icons') ? p.tables.icons : undefined,
       })
+    }
     const sites = p.summary.littleSites?.filter((host) => approvedSites.has(host))
     if (sites?.length) littleSites.set(p.id, sites)
     destinations.set(p.id, destination)
@@ -565,7 +577,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     }
     for (const tab of space.pinned) importer.add(tab, 'pinned')
     for (const tab of space.today) importer.add(tab, 'today')
-    if (first && use('bookmarks') && choice.pinBookmarks !== false && p.bookmarks?.pinned.length)
+    if (first && bookmarks.has(p.id) && choice.pinBookmarks !== false && p.bookmarks?.pinned.length)
       importer.add({ type: 'group', name: 'Bookmarks', children: p.bookmarks.pinned }, 'pinned')
     dest.pages += importer.count()
     if (space.arcSpaceId && use('layout')) target.collapsed = plan.layout.collapsed.has(space.arcSpaceId)

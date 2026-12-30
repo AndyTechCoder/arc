@@ -366,11 +366,16 @@ function Options({
     )
   const counts = countSwitch([
     preview.counts,
-    ...selected.map((p) => availableCounts(p, choice.categories)),
+    ...selected.map((p) => availableCounts(p, choice.categories, choice.bookmarkBackups)),
   ])
   // Keep the category available even if all of its groups are set to
   // Leave out. Show how many items the current choices actually include.
   const assigned: typeof counts = {}
+  const backups = selected.filter((profile) => profile.bookmarkBackup)
+  if (backups.length) {
+    if (choice.categories.includes('bookmarks')) assigned.bookmarks = counts.bookmarks ?? 0
+    counts.bookmarks = selected.reduce((sum, p) => sum + (p.counts.bookmarks ?? 0), 0)
+  }
   const pins = selected.filter((p) => p.pinVisits && choice.categories.includes('history'))
   if (pins.length) {
     const matched = counts.navigation ?? 0
@@ -415,6 +420,7 @@ function Options({
                     ...choice,
                     categories: change(choice.categories, id),
                     ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
+                    ...(id === 'bookmarks' && { bookmarkBackups: undefined }),
                     ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
                   })
                 }
@@ -492,21 +498,51 @@ function Options({
                   )
                 })}
               {id === 'shortcuts' && <Notes items={preview.shortcuts} summary="Review shortcuts" />}
-              {id === 'bookmarks' && choice.categories.includes(id) && (
-                <CheckBox
-                  checked={choice.pinBookmarks !== false}
-                  onChange={(pinBookmarks) => update({ ...choice, pinBookmarks })}
-                  label={
-                    <span className="switch-pin-copy">
-                      <strong>Pin a copy of my bookmarks</strong>
-                      <small>
-                        Add a separate Bookmarks folder to the first Space of each Profile. Edits to pins
-                        won’t change your bookmarks.
-                      </small>
-                    </span>
-                  }
-                />
-              )}
+              {id === 'bookmarks' &&
+                choice.categories.includes(id) &&
+                backups.map((profile) => (
+                  <CheckBox
+                    key={profile.id}
+                    checked={!!choice.bookmarkBackups?.includes(profile.id)}
+                    onChange={() =>
+                      update({
+                        ...choice,
+                        bookmarkBackups: change(choice.bookmarkBackups ?? [], profile.id),
+                      })
+                    }
+                    label={
+                      <span className="switch-pin-copy">
+                        <strong>
+                          Recover bookmarks for {profile.name} · {profile.directory}
+                        </strong>
+                        <small>
+                          {profile.bookmarkBackup === 'missing'
+                            ? 'The Bookmarks file is missing.'
+                            : 'The Bookmarks file couldn’t be read.'}{' '}
+                          Bookmarks.bak contains {quantity(profile.counts.bookmarks!, 'item')} and may
+                          include links you deleted.
+                        </small>
+                      </span>
+                    }
+                  />
+                ))}
+              {id === 'bookmarks' &&
+                choice.categories.includes(id) &&
+                !!(assigned.bookmarks ?? counts.bookmarks) && (
+                  <CheckBox
+                    checked={choice.pinBookmarks !== false}
+                    onChange={(pinBookmarks) => update({ ...choice, pinBookmarks })}
+                    label={
+                      <span className="switch-pin-copy">
+                        <strong>Pin a copy of my bookmarks</strong>
+                        <small>
+                          Add a separate Bookmarks folder to the first Space of each Profile. Edits to
+                          pins won’t change your bookmarks.
+                        </small>
+                      </span>
+                    }
+                  />
+                )}
             </Fragment>
           ))}
         </section>
@@ -1171,7 +1207,16 @@ function Receipt({
               quantity(r.folders, 'folder'),
               ...(r.littleSiteCount ? [quantity(r.littleSiteCount, 'Little Arc site')] : []),
               ...switchCategories.flatMap(([k, title]) =>
-                r.counts[k] ? [title + ' (' + r.counts[k]?.toLocaleString() + ')'] : [],
+                r.counts[k]
+                  ? [
+                      (k === 'bookmarks' && r.usedBookmarkBackup
+                        ? 'Bookmarks from Bookmarks.bak'
+                        : title) +
+                        ' (' +
+                        r.counts[k]?.toLocaleString() +
+                        ')',
+                    ]
+                  : [],
               ),
             ].join(' · ')}
           </div>
@@ -1904,6 +1949,7 @@ export function SwitchArc() {
                       choice.boostTarget && profiles.includes(choice.boostTarget)
                         ? choice.boostTarget
                         : undefined,
+                    bookmarkBackups: choice.bookmarkBackups?.filter((id) => profiles.includes(id)),
                     reviewCookieProfiles: choice.reviewCookieProfiles?.filter((id) =>
                       profiles.includes(id),
                     ),
