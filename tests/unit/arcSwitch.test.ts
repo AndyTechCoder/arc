@@ -41,6 +41,7 @@ import {
   addLittleVisits,
   littleSnapshot,
   blankSnapshot,
+  blankSplit,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -4804,6 +4805,43 @@ test('Blank Windows require consent and stay out of the committed workspace, rec
       backupSidebar: join(root, 'StorableSidebar.json'),
     }).preview.profiles.every((p) => !p.counts.blankWindows),
   )
+})
+
+test('Blank Window opener links, split selection and labels use fresh IDs within each window', (t) => {
+  const { root, read } = fixture(t)
+  const pair = blankSplit('Compare', url)
+  const second = blankSnapshot('Other', url + 'other')
+  Object.assign(second.tab, { referrerID: pair.left.id })
+  addWindowSidebars(root, [pair, second])
+  const plan = read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [plan.profiles[0].id],
+    categories: ['blankWindows'],
+    reopen: true,
+  }
+  const { blankWindows } = prepareSwitch(plan, choice)
+  const { blank } = blankWindows[0]
+  const [unread, split] = blank.tabs
+  assert.equal(blank.active, split.id)
+  assert.equal(unread.unread, true)
+  assert.equal(unread.sleeping, true)
+  assert.equal(unread.referrerId, split.id)
+  assert.equal(unread.pages[0].referrerPageId, split.pages[1].id)
+  assert.equal(split.pages[1].referrerPageId, split.pages[0].id)
+  assert.equal(split.activePage, split.pages[1].id)
+  assert.equal(split.pages[0].pane?.name, 'Left panel')
+  assert.equal(split.name, 'Both gardens')
+  assert.equal(split.pages[1].muted, true)
+  assert.equal(split.axis, 'vertical')
+  assert.deepEqual(split.weights, [0.4, 0.6])
+  assert.ok(!split.sleeping)
+  assert.equal(blankWindows[1].blank.tabs[0].referrerId, undefined)
+  assert.equal(blankWindows[1].blank.tabs[0].pages[0].referrerPageId, undefined)
+  const closed = prepareSwitch(plan, { ...choice, reopen: false }).blankWindows[0].blank
+  assert.equal(closed.active, null)
+  assert.ok(closed.tabs.every((t) => t.sleeping))
+  assert.equal(closed.tabs[1].activePage, closed.tabs[1].pages[1].id)
 })
 
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {

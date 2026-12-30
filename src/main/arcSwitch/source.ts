@@ -630,7 +630,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // history are selected. Count their icons with them, like Archive rows.
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
-    for (const w of blanks) for (const page of w.pages) wanted.add(page.url)
+    for (const w of blanks) for (const tab of w.tabs) for (const page of tab.pages) wanted.add(page.url)
     const webDataStamp = webDataFile(files, directory)?.stamp
     const tables = profileTables(
       files,
@@ -671,8 +671,12 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       favicon: page.favicon ?? tables.icons.get(page.url),
     })
     const littlePages = panels.map(withIcon)
-    const blankWindows = blanks.map((w) => ({ ...w, pages: w.pages.map(withIcon) }))
-    const blankPages = blankWindows.flatMap((w) => w.pages)
+    const blankWindows = blanks.map((w) => ({
+      ...w,
+      tabs: w.tabs.map((t) => ({ ...t, pages: t.pages.map(withIcon) })),
+    }))
+    const blankTabs = blankWindows.flatMap((w) => w.tabs)
+    const blankPages = blankTabs.flatMap((tab) => tab.pages)
     const blankIcons = blankPages.filter((p) => p.favicon).length
     const littleIcons = littlePages.filter((p) => p.favicon).length
     const littleNavigation = littlePages.filter((p) => navigation?.has(p.item)).length
@@ -731,7 +735,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       optionalIcons,
       ...(littleIcons && { littleIcons }),
       ...(blankIcons && { blankIcons }),
-      ...(blankPages.length && { blankTabs: blankPages.length }),
+      ...(blankTabs.length && { blankTabs: blankTabs.length }),
       ...(littleNavigation && { littleNavigation }),
       ...(pinVisits.size && { pinVisits: pinVisits.size }),
       history: history?.preview,

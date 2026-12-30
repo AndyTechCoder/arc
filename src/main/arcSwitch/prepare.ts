@@ -1,4 +1,4 @@
-import type { BlankSidebar } from '../../shared/standalone'
+import { separateWorkspace, type BlankSidebar } from '../../shared/standalone'
 import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
 import type { StagedArticle } from '../readingList'
@@ -665,15 +665,26 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       const spaceId = destinations.get(p.id)!.spaceId
       for (const saved of p.blankWindows) {
         const blank: BlankSidebar = { profileId: p.id, tabs: [], active: null }
-        for (const item of saved.pages) {
-          const page = pageFor(item.url, item.title, use('icons') ? item.favicon : undefined)
-          if (item.muted) page.muted = true
-          const tab = tabFor(page, item.when || now)
-          if (item.name) tab.name = item.name
-          if (choice.reopen && item.item === saved.active) blank.active = tab.id
-          else tab.sleeping = true
+        const local = separateWorkspace(data, 'blank', p.id)
+        const importer = importInto(local, local.lastSpaceId)
+        const openers = importOpeners(itemKey)
+        for (const item of saved.tabs) {
+          const id = importer.add(item, 'today')!
+          const tab = tabById(local, id)!
+          tab.lastActive = Math.max(...item.pages.map((v) => v.when)) || now
+          if (choice.reopen && item.sourceIds.includes(saved.active)) {
+            blank.active = tab.id
+            delete tab.sleeping
+            delete tab.unread
+          }
+          if (use('icons'))
+            for (const [i, page] of item.pages.entries()) {
+              if (page.favicon) tab.pages[i].favicon = page.favicon
+            }
+          openers.record(item, tab, p.id)
           blank.tabs.push(tab)
         }
+        openers.resolve()
         blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank })
       }
     }

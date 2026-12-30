@@ -28,6 +28,7 @@ import {
   addLittleVisits,
   littleSnapshot,
   blankSnapshot,
+  blankSplit,
   business,
   addLocalAddressBook,
   addDocumentFixture,
@@ -4692,6 +4693,61 @@ test('Switch restores Blank Windows offline and discards their separate sidebars
     server.close()
     server.closeAllConnections()
   }
+})
+
+test('Switch restores a Blank Window split with the selected pane and can move both tabs to a Space', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Blank Window switch')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  await writeFile(
+    file,
+    (await readFile(file, 'utf8')).replaceAll('https://journal.example/', d.url + 'fixture/'),
+  )
+  addWindowSidebars(root, [blankSplit('Both', d.url, business)])
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const main = d.page
+  await main.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const blanks = dialog.getByRole('checkbox', { name: /Blank Windows/ })
+  await expect(blanks).not.toBeChecked()
+  await blanks.check()
+  await expect(dialog).toContainText('Studio · 2 tabs')
+  await dialog.getByRole('checkbox', { name: /Reopen active/ }).check()
+  await button(d, 'Start Switch').click()
+  const blank = await restoredBrowser(d)
+  await expect(dialog).toContainText('Blank Windows open separately.')
+  await button(d, 'Done').click()
+  const data = await d.snapshot()
+  const studio = data.spaces.find((s) => s.name === 'Client work')!
+  const before = studio.today.length
+  await focusNativeWindow(d, blank)
+  d.page = blank
+  await d.ready('Italian Gardens')
+  await expect(blank.locator('.page-frame.visible webview')).toHaveCount(2)
+  await expect(blank.locator('.side-row.current')).toContainText('Both gardens')
+  await d.snap(info.outputPath('restored-blank-split.png'))
+  const closed = blank.waitForEvent('close')
+  await blank.locator('.blank-header').hover()
+  await pick(d, blank.getByRole('button', { name: 'Move to…' }), ['🌵 Client work'], false, 'left')
+  await closed
+  d.page = main
+  await d.ready('Italian Gardens')
+  await expect(main.locator('.space-name')).toHaveText('Client work')
+  const after = await d.snapshot()
+  const moved = after.spaces.find((s) => s.id === studio.id)!
+  expect(moved.today).toHaveLength(before + 2)
+  const split = after.items[moved.today[1]]
+  expect(split.kind).toBe('tab')
+  if (split.kind !== 'tab') throw Error('Missing Split View')
+  expect(split.activePage).toBe(split.pages[1].id)
+  expect(split.pages.map((p) => p.url)).toEqual([d.url, d.url + 'next'])
+  expect(split.weights).toEqual([0.4, 0.6])
+  expect(split.axis).toBe('vertical')
 })
 
 test('open Little Arc pages stay offline through the switch and restore muted in their original Profile', async ({

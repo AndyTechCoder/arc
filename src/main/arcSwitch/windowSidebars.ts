@@ -1,5 +1,6 @@
 import {
   dict,
+  iconFor,
   list,
   pairs,
   string,
@@ -24,6 +25,10 @@ export type WindowPage = {
   when: number
   muted: boolean
   name?: string
+  icon?: string
+  unread?: true
+  referrer?: string
+  pane?: import('../../shared/types').PaneLabel
   favicon?: string
 }
 
@@ -184,6 +189,11 @@ export function windowPage(
   }
   const name = label(item.title)
   if (name && name !== page.title) page.name = name
+  const custom = iconFor(item) || iconFor(tab)
+  if (custom) page.icon = custom
+  if ((item.isUnread ?? tab.isUnread) === true) page.unread = true
+  const opener = savedIdentifier(tab.referrerID ?? item.referrerID)
+  if (opener) page.referrer = opener
   const icon = readIcon?.(tab, id)
   if (icon) page.favicon = icon
   return page

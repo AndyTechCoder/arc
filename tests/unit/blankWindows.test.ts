@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { blankSnapshot, business, littleSnapshot, original, url } from '../arcSwitch'
+import { blankSplit, blankSnapshot, business, littleSnapshot, original, url } from '../arcSwitch'
 import { dict, type Dict } from '../../src/shared/arcFormat'
 import { readBlankWindows } from '../../src/main/arcSwitch/blankWindows'
 import { readLittlePages } from '../../src/main/arcSwitch/littlePages'
@@ -21,16 +21,17 @@ test('standalone windows keep local tab order and use their own Profile, focus a
   const sidebar = { containers: [...global, snapshot.key, snapshot.container] }
   const saved = { windows: [snapshot.window] }
   const [restored] = readBlankWindows(sidebar, saved).get('Profile 2')!
+  const pages = restored.tabs.flatMap((t) => t.pages)
   assert.equal(restored.active, 'review')
   assert.deepEqual(
-    restored.pages.map((p) => p.url),
+    pages.map((p) => p.url),
     [url + 'desk', url + 'review'],
   )
   assert.deepEqual(
-    restored.pages.map((p) => p.name),
+    pages.map((p) => p.name),
     [undefined, 'Review at noon'],
   )
-  assert.equal(restored.pages[1].muted, true)
+  assert.equal(pages[1].muted, true)
   assert.deepEqual(restored.layout, { sidebarWidth: 276, sidebarHidden: false, toolbar: false })
   assert.equal(readLittlePages(sidebar, saved).size, 0)
   assert.equal(readLayout(saved).count, 0)
@@ -168,9 +169,58 @@ test('an ineligible tab never supplies its URL or focus to another page in that 
   bad.add('essay', url + 'essay')
   const [w] = read([bad.window], [...global, bad.key, bad.container]).get('Default')!
   assert.deepEqual(
-    w.pages.map((p) => p.item),
+    w.tabs.flatMap((t) => t.pages.map((p) => p.item)),
     ['essay'],
   )
-  assert.ok(w.pages.every((p) => p.item !== w.active))
+  assert.ok(w.tabs.every((t) => !t.sourceIds.includes(w.active)))
   assert.doesNotMatch(JSON.stringify(w), /password|settings|draft/)
+})
+
+test('Split View restores its own panes only, including width, order and the front page', () => {
+  function prepare(edit?: (pair: ReturnType<typeof blankSplit>) => void) {
+    const pair = blankSplit('Desk', url)
+    edit?.(pair)
+    return read([pair.window], [...global, pair.key, pair.container]).get('Default')?.[0]
+  }
+  const { tabs } = prepare()!
+  assert.equal(tabs.length, 2)
+  assert.equal(tabs[0].unread, true)
+  assert.equal(tabs[1].name, 'Both gardens')
+  assert.deepEqual(tabs[1].sourceIds, ['Desk-pair', 'Desk-left', 'Desk-right'])
+  assert.deepEqual(tabs[1].weights, [0.4, 0.6])
+  assert.equal(tabs[1].vertical, true)
+  assert.equal(tabs[1].focused, 1)
+  assert.equal(tabs[1].pages[0].pane?.name, 'Left panel')
+  const fallback = prepare(({ window }) => {
+    window.contents.windowContentSidebarItemMap.keysToValues[1] = 'Desk-pair'
+  })
+  assert.equal(fallback!.tabs[1].focused, 0)
+  assert.equal(
+    prepare(({ section }) => section.childrenIds.push('Desk-left')),
+    undefined,
+  )
+  assert.equal(
+    prepare(({ left }) => {
+      left.parentID = 'another'
+    }),
+    undefined,
+  )
+  assert.equal(
+    prepare(({ split }) => {
+      split.childrenIds.push('Desk-left')
+    }),
+    undefined,
+  )
+  for (const edit of [
+    (s: ReturnType<typeof blankSplit>) => Object.assign(s.split, { isPrivate: true }),
+    (s: ReturnType<typeof blankSplit>) =>
+      Object.assign(s.split.data.splitView._0, { profile: business }),
+    (s: ReturnType<typeof blankSplit>) => Object.assign(s.left.data.tab._0, { isIncognito: true }),
+    (s: ReturnType<typeof blankSplit>) =>
+      Object.assign(s.right.data.tab._0, { savedURL: 'file:///local' }),
+  ]) {
+    const remaining = prepare(edit)
+    assert.equal(remaining!.tabs.length, 1)
+    assert.equal(remaining!.tabs[0].pages[0].url, url + 'idle')
+  }
 })

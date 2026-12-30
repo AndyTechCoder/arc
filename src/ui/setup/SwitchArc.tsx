@@ -772,7 +772,7 @@ function Options({
               <strong>Reopen active tabs</strong>
               <small>
                 {choice.categories.includes('blankWindows') && counts.blankWindows
-                  ? 'Load each Blank Window’s selected page now and each Space’s selected page when you enter it.'
+                  ? 'Load the selected tab in each Blank Window now and in each Space when you enter it. This includes all panes in a Split View.'
                   : 'Load the selected page when you enter each Space.'}{' '}
                 Leave this off to keep sites closed until you choose a tab.
               </small>

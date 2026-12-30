@@ -1,4 +1,17 @@
-import { dict, unwrap, windowContext, type Dict, type TabIconReader } from '../../shared/arcFormat'
+import type { ImportItem } from '../../shared/transfer'
+import { MAX_PANES } from '../../shared/workspace'
+import { label } from './files'
+import {
+  dict,
+  iconFor,
+  list,
+  sidebarItemId,
+  splitLayout,
+  unwrap,
+  windowContext,
+  type Dict,
+  type TabIconReader,
+} from '../../shared/arcFormat'
 import { unboxProfile } from '../../shared/arcProfile'
 import { activeItem, windowAppearance } from './layout'
 import {
@@ -11,8 +24,13 @@ import {
   type WindowPage,
 } from './windowSidebars'
 
-type BlankWindow = {
+type BlankTab = Omit<Extract<ImportItem, { type: 'tab' }>, 'pages' | 'sourceIds'> & {
   pages: WindowPage[]
+  sourceIds: string[]
+}
+
+type BlankWindow = {
+  tabs: BlankTab[]
   active: string
   layout: ReturnType<typeof windowAppearance>
 }
@@ -49,6 +67,74 @@ function blankStyle(row: Dict, id: string) {
   return standard
 }
 
+type Section = NonNullable<ReturnType<typeof windowSection>>
+
+// Check every claim before following a Split View. A pane that also
+// occurs under a different parent has ambiguous ownership.
+function uniqueParents(section: Section) {
+  const seen = new Set<string>()
+  for (const [parent, item] of section.items) {
+    for (const raw of list(item.childrenIds)) {
+      const id = savedIdentifier(raw)
+      const owner = section.items.get(id)?.parentID
+      if (!id || seen.has(id) || (owner != null && savedIdentifier(owner) !== parent)) return false
+      seen.add(id)
+    }
+  }
+  return true
+}
+
+function blankTab(
+  section: Section,
+  window: string,
+  id: string,
+  active: string,
+  readIcon?: TabIconReader,
+): BlankTab | undefined {
+  const entry = section.items.get(id)
+  if (!entry || otherContext(entry) || !sameOwner(section.profile, entry)) return
+  const data = dict(entry.data)
+  if (Object.keys(data).length !== 1) return
+  if (data.tab) {
+    const page = windowPage(section, window, id, readIcon)
+    if (!page) return
+    return {
+      type: 'tab',
+      sourceIds: [id],
+      pages: [page],
+      name: page.name,
+      icon: page.icon,
+      unread: page.unread,
+      referrer: page.referrer,
+    }
+  }
+  if (!data.splitView) return
+  const split = dict(unboxProfile(data.splitView))
+  if (!Object.keys(split).length || otherContext(split) || !sameOwner(section.profile, split)) return
+  const children = list(entry.childrenIds).map(sidebarItemId)
+  if (children.length < 2 || children.length > MAX_PANES) return
+  const panes = { ...section, sectionId: id }
+  const pages: WindowPage[] = []
+  for (const key of children) {
+    const page = windowPage(panes, window, savedIdentifier(key), readIcon)
+    if (!page) return
+    if (page.name || page.icon) page.pane = { name: page.name, icon: page.icon }
+    pages.push(page)
+  }
+  const layout = splitLayout(split, children)
+  const focused = pages.findIndex((p) => p.item === active)
+  return {
+    type: 'tab',
+    sourceIds: [id, ...pages.map((p) => p.item)],
+    pages,
+    unread: entry.isUnread === true || undefined,
+    name: label(entry.title) || undefined,
+    icon: iconFor(entry) || iconFor(split) || undefined,
+    ...layout,
+    focused: focused < 0 ? layout.focused : focused,
+  }
+}
+
 export function readBlankWindows(sidebar: Dict, saved: Dict, readIcon?: TabIconReader) {
   const windows = new Map<string, BlankWindow[]>()
   let count = 0
@@ -58,20 +144,21 @@ export function readBlankWindows(sidebar: Dict, saved: Dict, readIcon?: TabIconR
     const style = blankStyle(row, id)
     if (!style) continue
     const section = windowSection(container, row, id)
-    if (!section || !sameOwner(section.profile, style)) continue
-    const pages: WindowPage[] = []
-    for (const child of section.children) {
-      const page = windowPage(section, id, child, readIcon)
-      if (!page) continue
-      pages.push(page)
-      if (!--remaining) break
-    }
-    if (!pages.length) continue
+    if (!section || !sameOwner(section.profile, style) || !uniqueParents(section)) continue
     // Do not infer the selected tab from sidebar order or from another
     // window. A missing focus leaves every recovered tab asleep.
     const active = activeItem(row)
+    const tabs: BlankTab[] = []
+    for (const child of section.children) {
+      const tab = blankTab(section, id, child, active, readIcon)
+      if (!tab || tab.pages.length > remaining) continue
+      tabs.push(tab)
+      remaining -= tab.pages.length
+      if (!remaining) break
+    }
+    if (!tabs.length) continue
     const group = windows.get(section.profile.name) ?? []
-    group.push({ pages, active, layout: windowAppearance(row) })
+    group.push({ tabs, active, layout: windowAppearance(row) })
     windows.set(section.profile.name, group)
     count++
   }

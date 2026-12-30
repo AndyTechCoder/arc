@@ -1245,6 +1245,36 @@ export function blankSnapshot(id: string, address: string, profile: object = ori
   }
 }
 
+export function blankSplit(id: string, base: string, profile: object = original) {
+  const snapshot = blankSnapshot(id, base + 'idle', profile)
+  const { window, container, section } = snapshot
+  const left = snapshot.add(id + '-left', base)
+  const right = snapshot.add(id + '-right', base + 'next')
+  const split = {
+    id: id + '-pair',
+    parentID: section.id,
+    title: 'Both gardens',
+    childrenIds: [left.id, right.id],
+    data: {
+      splitView: {
+        _0: {
+          layoutOrientation: { vertical: {} },
+          focusItemID: left.id,
+          itemWidthFactors: [left.id, 0.4, right.id, 0.6],
+        },
+      },
+    },
+  }
+  left.parentID = right.parentID = split.id
+  Object.assign(left, { title: 'Left panel' })
+  Object.assign(right, { referrerID: left.id })
+  Object.assign(snapshot.tab, { isUnread: true, referrerID: right.id })
+  section.childrenIds.splice(1, 2, split.id)
+  container.items.push(split.id, split)
+  window.contents.windowContentSidebarItemMap.keysToValues[1] = right.id
+  return { ...snapshot, split, left, right }
+}
+
 export function addWindowSidebars(
   root: string,
   snapshots: { key: object; container: object; window: object }[],
