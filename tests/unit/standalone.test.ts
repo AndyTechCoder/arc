@@ -58,6 +58,7 @@ test('a private window copies the opening profile’s choices but no grants or s
   assert.deepEqual(inc.items, {})
   assert.equal(separateWorkspace(root, 'blank').profiles[0].id, root.profiles[0].id)
   assert.equal(separateWorkspace(root, 'blank', second.id).profiles[0].id, second.id)
+  assert.equal(separateWorkspace(root, 'blank', 'deleted').profiles[0].id, root.profiles[0].id)
 })
 
 test('transfers use fresh IDs for copies of pins and preserve Today without an archive round trip', () => {

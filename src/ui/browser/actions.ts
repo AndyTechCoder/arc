@@ -560,7 +560,7 @@ export function dockSidebar() {
 export function execute(binding: string) {
   const id = commandForBinding(binding)
   const state = get()
-  const { tab, space, page } = current()
+  const { tab, space, page, profile } = current(state)
   const settingsData = state.data.settings
   const panel = state.panel
   if (id === 'about') {
@@ -752,10 +752,12 @@ export function execute(binding: string) {
       void request('openWindow', { mode: 'browser', command: 'newTab' })
       break
     case 'blank':
-      void request('openWindow', { mode: 'blank', command: 'newTab' })
+      // Capture this window’s Profile before a pending Space change or another
+      // window taking focus can change the main process’s last active Space.
+      void request('openWindow', { mode: 'blank', command: 'newTab', profileId: profile.id })
       break
     case 'incognito':
-      void request('openWindow', { mode: 'incognito', profileId: current().profile.id })
+      void request('openWindow', { mode: 'incognito', profileId: profile.id })
       break
     case 'little':
       void request('openWindow', { mode: 'little', spaceId: space.id })

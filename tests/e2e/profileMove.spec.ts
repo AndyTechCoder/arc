@@ -3,7 +3,7 @@ import { sampleEntrance } from './entrance'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, newSpace } from '../../src/shared/workspace'
 import { test, expect, type Desktop } from './browser'
-import { pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 
 async function profiles(d: Desktop) {
   const data = createWorkspace()
@@ -233,4 +233,51 @@ test('moving an internal page keeps the section but leaves its searches and Back
   await expect(history.locator('input[aria-label="Search history"]')).toHaveValue('')
   await expect(history.getByRole('row')).toHaveCount(0)
   await expect(back).toBeDisabled()
+})
+
+test('Blank Window follows the originating Profile even after another window changes Spaces', async ({
+  desktop: d,
+}, info) => {
+  await profiles(d)
+  const main = d.page
+  const data = await d.snapshot()
+  const studio = data.profiles[1].id
+  const home = data.spaces[0]
+  await d.guest('localStorage.setItem("project", "home")')
+  await main.getByRole('button', { name: 'Switch to Space 1', exact: true }).click()
+  await expect(main.locator('.space-name')).toHaveText('Space 1')
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  expect(await d.guest('localStorage.getItem("project")')).toBeNull()
+  await d.guest('localStorage.setItem("project", "studio")')
+
+  async function blank() {
+    await focusNativeWindow(d, d.page)
+    const created = d.app.waitForEvent('window')
+    await applicationAction(d, 'blank')
+    d.page = await created
+    await expect(d.page.locator('.blank-header')).toContainText('This Window')
+    const state = await d.snapshot()
+    expect(state.profiles.map((p) => p.id)).toEqual([studio])
+    expect(state.spaces[0].profileId).toBe(studio)
+    expect(state.spaces[0].today).toHaveLength(0)
+    await d.enter(d.url + 'next')
+    await d.ready('Italian Gardens')
+    expect(await d.guest('localStorage.getItem("project")')).toBe('studio')
+    return d.page
+  }
+  const first = await blank()
+  await d.snap(info.outputPath('studio-blank-window.png'))
+  await focusNativeWindow(d, main)
+  await main.getByRole('button', { name: 'Switch to ' + home.name, exact: true }).click()
+  await expect(main.locator('.space-name')).toHaveText(home.name)
+  const second = await blank()
+  expect(second).not.toBe(first)
+  await d.guest('localStorage.setItem("project","updated")')
+  d.page = first
+  expect(await d.guest('localStorage.getItem("project")')).toBe('updated')
+  d.page = main
+  await d.ready('Italian Gardens')
+  expect(await d.guest('localStorage.getItem("project")')).toBe('home')
+  expect((await d.snapshot()).spaces.map((s) => s.today.length)).toEqual([1, 1, 0])
 })

@@ -520,8 +520,10 @@ export function serveIPC(
     openWindow: (ctx, options) => {
       if (options.url && !webURL(options.url)) throw Error('Invalid address')
       if (ctx.options.mode === 'incognito' && options.mode !== 'settings') options.mode = 'incognito'
-      if (options.mode === 'incognito' && !options.profileId)
-        options.profileId = ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId
+      if ((options.mode === 'incognito' || options.mode === 'blank') && !options.profileId)
+        options.profileId =
+          (ctx.options.mode === 'little' ? ctx.options.profileId : undefined) ??
+          ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId
       open(options)
     },
     promoteLittle: (ctx, options) => promoteLittle(ctx, options, tabDestination),

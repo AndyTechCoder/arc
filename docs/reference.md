@@ -4210,3 +4210,9 @@ The [navigation tests](../tests/e2e/historyMenu.spec.ts) hold past the old thres
 In the [footer recording](https://github.com/crabrowser/cra/issues/1750), Library’s hover background spans 32 pt at 8.35 s and 30 pt at 8.80 s. On the active Space, the pixels at the two edges retain about 30% of the contrast between the background and fill while held. This puts the width at roughly 32.6 pt, down from 34 pt. Aligning the artwork across the frames gives scales of 95% for Library and 96% for the Space. The Plus button keeps its size.
 
 [The footer](../src/ui/sidebar/dock.css) leaves the buttons at their resting widths throughout. The Library hover pieces and download bounce move independently of the press. [The dock test](../tests/e2e/dock.spec.ts) cancels the Library press by moving off, switches Spaces on release and checks that Create opens only on release.
+
+### 0.88.0 · Blank Windows from a second Profile
+
+[Measurements in Arc 1.174.3](https://github.com/crabrowser/cra/issues/954) show that File → Blank Window uses the calling Space’s Profile. [The command](../src/ui/browser/actions.ts) captures the Profile of the window receiving it. A Blank Window can open another Blank Window after the main window has changed Spaces. [The new sidebar](../src/shared/standalone.ts) starts with no tabs or Favorites. It uses the same site storage. If the Profile has since been deleted, the default Profile is used.
+
+[The window test](../tests/e2e/profileMove.spec.ts) sets distinct local storage values for one site in two Profiles. It invokes the File menu twice, changes Spaces in the main window between invocations, and verifies that a write in the second Blank Window reaches the first and leaves the other Profile alone.
