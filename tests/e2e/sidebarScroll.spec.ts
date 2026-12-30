@@ -879,3 +879,62 @@ test('Toggle Sidebar carries all three window controls with the header in both d
   await expect(root).not.toHaveClass(/sidebar-toggling/)
   if (path) await expect.poll(native).toBe(true)
 })
+
+test('a Space swipe hides either tab scrollbar without moving the rows or losing the scroll position', async ({
+  desktop: d,
+}) => {
+  const p = await journal(d, 18, 0, 'Always')
+  const owner = await d.app.browserWindow(p)
+  try {
+    for (const legacy of [true, false]) {
+      await owner.evaluate((win, legacyScrollers) => {
+        win.webContents.send('arc:notice:appearance', {
+          dark: false,
+          systemDark: false,
+          legacyScrollers,
+        })
+      }, legacy)
+      const viewport = p.locator('.tab-viewport')
+      await expect
+        .poll(() => viewport.evaluate((el) => el.hasAttribute('data-legacy-scrollers')))
+        .toBe(legacy)
+      const box = p.locator('.space-scroll')
+      await expect(box).toHaveClass(/overflowing/)
+      const measured = await box.evaluate((el: HTMLElement) => {
+        el.scrollTop = 137
+        el.dispatchEvent(new Event('scroll'))
+        const read = () => ({
+          opacity: Number(getComputedStyle(el).getPropertyValue('--tab-scroll-opacity')),
+          width: el.querySelector('.side-row.folder')!.getBoundingClientRect().width,
+          top: el.scrollTop,
+          gutter: el.offsetWidth - el.clientWidth,
+        })
+        const before = read()
+        // Record the same frame the wheel event produces, before cancellation settles.
+        const wheel = new WheelEvent('wheel', { deltaX: 9, bubbles: true, cancelable: true })
+        el.dispatchEvent(wheel)
+        return {
+          before,
+          during: read(),
+          taken: wheel.defaultPrevented,
+          sliding: !!el.closest('.space-sliding'),
+        }
+      })
+      expect(measured.taken && measured.sliding).toBe(true)
+      expect(measured.before.opacity).toBeCloseTo(legacy ? 0.5 : 0.49, 2)
+      expect(measured.before.top).toBe(137)
+      expect(measured.before.gutter).toBe(legacy ? 10 : 8)
+      expect(measured.during).toEqual({ ...measured.before, opacity: 0 })
+      await expect(p.locator('.space-sliding')).toHaveCount(0)
+      await expect(p.locator('.space-name')).toHaveText('Personal')
+      expect(await box.evaluate((el) => el.scrollTop)).toBe(137)
+      await expect
+        .poll(() =>
+          box.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--tab-scroll-opacity'))),
+        )
+        .toBe(legacy ? 0.5 : 0)
+    }
+  } finally {
+    await owner.dispose()
+  }
+})

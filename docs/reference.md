@@ -4190,3 +4190,9 @@ In the [806 pt Arc toolbar](https://github.com/crabrowser/cra/issues/1357), the 
 In [the selected Favorite detail](https://github.com/crabrowser/cra/issues/1237), a light background with a value near 249 falls by about 7 just above the tile and 16 just below. A black shadow at 10% with a 1 pt downward offset and 4 pt blur approximates this falloff. The [pixel test](../tests/e2e/favoriteTint.spec.ts) checks both edges and the return to the background.
 
 When a tab is already being captured, [the toolbar and Peek](../src/main/paint.ts) crop a full frame locally to preserve the size of the shared surface. On a 2× display the 786 × 588 pt document can yield a 1572 × 1176 pixel image. Check the actual dimensions against the viewport and site zoom before mapping both crop edges. A frame from a different viewport is discarded.
+
+### 0.87.0 · Scrollbars during a change of Space
+
+[The Mac comparison](https://github.com/crabrowser/cra/issues/1319) describes the knob disappearing during a horizontal swipe. The [sidebar](../src/ui/sidebar/sidebar.css) hides the knob at the start of the movement, including when the pointer is over it and the Mac setting is Always. The gutter stays in place. The same rule covers outgoing copies and arriving lists for a click or a drag.
+
+[The scrollbar test](../tests/e2e/sidebarScroll.spec.ts) cancels a swipe at an offset of 137 pt. The row stays 204 pt wide with the permanent gutter or 212 pt with an overlay. A permanent scrollbar returns after the gesture. An overlay can finish fading while the list moves.

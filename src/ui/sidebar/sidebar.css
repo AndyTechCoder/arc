@@ -485,7 +485,7 @@
 }
 .space-scroll.overflowing::-webkit-scrollbar-thumb:hover,
 .space-scroll.overflowing::-webkit-scrollbar-thumb:active {
-  background-color: rgb(var(--rgb) / 0.5);
+  background-color: rgb(var(--rgb) / var(--tab-scroll-hover, 0.5));
 }
 .space-scroll.overflowing .tab-stack {
   padding-right: 0;
@@ -2575,6 +2575,15 @@
 }
 .space-sliding .space-deck {
   overflow: clip;
+}
+/* Keep each list's gutter and scroll position stable throughout a
+   horizontal change of Space, including the drag's inert copy. */
+:is(.space-sliding, .space-list[data-arriving], .space-list[data-departing])
+  .tab-viewport
+  .space-scroll.overflowing {
+  --tab-scroll-opacity: 0;
+  --tab-scroll-hover: 0;
+  transition: none;
 }
 .space-sliding .space-page .side-row {
   animation: none;
