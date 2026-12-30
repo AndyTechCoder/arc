@@ -20,13 +20,18 @@ export function validDocumentPicture(v: DocumentPicture) {
   )
 }
 
-export function documentFrame(area: Rectangle, request: DocumentPicture, last?: Rectangle) {
-  const prior = request.initial ? undefined : last
-  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, pixelPoint(v)))
+function documentLimits(area: Rectangle) {
   const minWidth = Math.min(228, area.width)
   const minHeight = Math.min(104 + headerHeight, area.height)
   const maxWidth = Math.max(minWidth, Math.floor(area.width * 0.8))
   const maxHeight = Math.max(minHeight, Math.floor(area.height * 0.8))
+  return { minWidth, minHeight, maxWidth, maxHeight }
+}
+
+export function documentFrame(area: Rectangle, request: DocumentPicture, last?: Rectangle) {
+  const prior = request.initial ? undefined : last
+  const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, pixelPoint(v)))
+  const { minWidth, minHeight, maxWidth, maxHeight } = documentLimits(area)
   const width = clamp(prior?.width ?? (request.width || 384), minWidth, maxWidth)
   const height = clamp(prior?.height ?? (request.height || 240) + headerHeight, minHeight, maxHeight)
   const right = area.x + area.width - width
@@ -77,26 +82,53 @@ export function pictureFlight(start: Rectangle, target: Rectangle, since: number
   }
 }
 
-// Pinching scales the document around the gesture, keeping the header at
-// its regular height. Clamp the result to the limits for this display.
-export function magnifyDocument(box: Rectangle, area: Rectangle, x: number, y: number, amount: number) {
-  if (![x, y, amount].every(Number.isFinite)) return box
+export interface DocumentPinch {
+  frame: Rectangle
+  precise: Rectangle
+}
+
+export function sameFrame(a: Rectangle, b: Rectangle) {
+  return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+}
+
+// Use the fractional bounds between samples. A slow pinch can change each
+// dimension by less than half a point for the entire gesture. A native move
+// or a size change outside this gesture invalidates the previous anchor.
+export function magnifyDocument(
+  box: Rectangle,
+  area: Rectangle,
+  x: number,
+  y: number,
+  amount: number,
+  previous?: DocumentPinch,
+): DocumentPinch {
+  if (![x, y, amount].every(Number.isFinite)) return { frame: box, precise: box }
+  const start = previous && sameFrame(previous.frame, box) ? previous.precise : box
   const scale = Math.min(2, Math.max(0.5, 1 + amount))
-  const { width, height } = documentFrame(area, {
-    width: box.width * scale,
-    height: Math.max(1, box.height - headerHeight) * scale,
-    initial: true,
-    back: true,
-  })
+  const { minWidth, minHeight, maxWidth, maxHeight } = documentLimits(area)
+  const content = Math.max(1, start.height - headerHeight)
+  const width = Math.min(maxWidth, Math.max(minWidth, start.width * scale))
+  const height = Math.min(maxHeight, Math.max(minHeight, content * scale + headerHeight))
+
+  // Convert the point in the native window to the unrounded frame. The
+  // header stays fixed and only the document below it scales vertically.
+  const left = start.x + (box.x + x - start.x) * (1 - width / start.width)
+  const top =
+    start.y + Math.max(0, box.y + y - start.y - headerHeight) * (1 - (height - headerHeight) / content)
   const next = {
+    x: pixelPoint(left),
+    y: pixelPoint(top),
+    width: pixelPoint(width),
+    height: pixelPoint(height),
+  }
+  const frame = documentLanding(next, area)
+  // Forget overshoot on a constrained axis so reversing direction responds
+  // immediately at an edge or a size limit.
+  const precise = {
+    x: frame.x === next.x ? left : frame.x,
+    y: frame.y === next.y ? top : frame.y,
     width,
     height,
-    x: pixelPoint(box.x + x * (1 - width / box.width)),
-    y: pixelPoint(
-      box.y +
-        Math.max(0, y - headerHeight) *
-          (1 - (height - headerHeight) / Math.max(1, box.height - headerHeight)),
-    ),
   }
-  return documentLanding(next, area)
+  return { frame, precise }
 }

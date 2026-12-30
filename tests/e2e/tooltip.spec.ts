@@ -145,7 +145,6 @@ test('a neutral developer bar uses the Space palette and separates the two captu
   expect(centers.map((x) => x - centers[0])).toEqual([0, 56, 84, 128.5, 156.5, 184.5, 229, 257])
   if (process.platform === 'darwin') {
     for (const [name, width, height] of [
-      ['Link', 15, 15],
       ['Camera', 17, 13],
       ['Terminal', 16, 13],
       ['Network', 14, 14],

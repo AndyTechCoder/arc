@@ -577,6 +577,39 @@ static napi_value playerInput(napi_env env, napi_callback_info info) {
   return result;
 }
 
+// Issue a full, slow gesture in the test document. Each delta would disappear
+// if rounded before the next magnification. A cancelled event can carry a
+// final spurious delta and must only end the gesture.
+static napi_value documentPinch(napi_env env, napi_callback_info info) {
+  size_t count = 1;
+  napi_value input, result;
+  napi_get_boolean(env, false, &result);
+  int32_t number = 0;
+  if (!NSThread.isMainThread || napi_get_cb_info(env, info, &count, &input, NULL, NULL) != napi_ok ||
+      count != 1 || napi_get_value_int32(env, input, &number) != napi_ok || number <= 0) return result;
+  NSWindow *target = [NSApp windowWithWindowNumber:number];
+  if (!target.isVisible || ![target.title isEqualToString:@"Picture in Picture"]) return result;
+  @try {
+    const NSPoint point = NSMakePoint(NSWidth(target.frame)*.5, (NSHeight(target.frame)-32)*.5);
+    for (int step=0; step<=25; step++) {
+      ArcTestVideoGesture *e = [ArcTestVideoGesture new];
+      e.base = [NSEvent otherEventWithType:NSEventTypeApplicationDefined location:point
+        modifierFlags:0 timestamp:NSProcessInfo.processInfo.systemUptime
+        windowNumber:number context:nil subtype:0 data1:0 data2:0];
+      e.window = target;
+      e.type = NSEventTypeMagnify;
+      e.phase = step == 0 ? NSEventPhaseBegan : step == 25 ? NSEventPhaseCancelled : NSEventPhaseChanged;
+      e.magnification = step == 0 ? 0 : step == 25 ? .5 : .001;
+      [NSApp sendEvent:(NSEvent *)e];
+    }
+  } @catch (NSException *exception) {
+    napi_throw_error(env, NULL, exception.reason.UTF8String);
+    return NULL;
+  }
+  napi_get_boolean(env, true, &result);
+  return result;
+}
+
 static napi_value videoPinch(napi_env env, napi_callback_info info) {
   size_t count = 2;
   napi_value args[2], result;
@@ -1264,6 +1297,8 @@ static napi_value init(napi_env env, napi_value exports) {
   napi_set_named_property(env, exports, "videoFrames", fn);
   napi_create_function(env, "lateVideoFade", NAPI_AUTO_LENGTH, lateVideoFade, NULL, &fn);
   napi_set_named_property(env, exports, "lateVideoFade", fn);
+  napi_create_function(env, "documentPinch", NAPI_AUTO_LENGTH, documentPinch, NULL, &fn);
+  napi_set_named_property(env, exports, "documentPinch", fn);
   napi_create_function(env, "videoPinch", NAPI_AUTO_LENGTH, videoPinch, NULL, &fn);
   napi_set_named_property(env, exports, "videoPinch", fn);
   napi_create_function(env, "readPage", NAPI_AUTO_LENGTH, readPage, NULL, &fn);

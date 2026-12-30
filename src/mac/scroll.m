@@ -257,14 +257,16 @@ static napi_value startPhases(napi_env env, napi_callback_info info) {
       if (panel && sink) {
         if (!zoom && event.momentumPhase != NSEventPhaseNone) return nil;
         bool end = event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled);
+        uint32_t phase = zoom ? ((event.phase & NSEventPhaseBegan) ? 20u : end ? 21u : 14u)
+                              : (end ? 15u : 13u);
         double direction = zoom || event.isDirectionInvertedFromDevice ? 1.0 : -1.0;
         WheelSample *input = malloc(sizeof(WheelSample));
         if (input) {
           *input = (WheelSample){
-            zoom ? 14u : end ? 15u : 13u,
+            phase,
             zoom ? p.x : direction*event.scrollingDeltaX,
             zoom ? event.window.frame.size.height - p.y : direction*event.scrollingDeltaY,
-            event.timestamp*1000, zoom ? event.magnification : 0, panel};
+            event.timestamp*1000, zoom && !(event.phase & NSEventPhaseCancelled) ? event.magnification : 0, panel};
           if (napi_call_threadsafe_function(sink,input,napi_tsfn_nonblocking) != napi_ok) free(input);
         }
         return nil;

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify native toolbar drawings, embedded playlists and the lower Library click targets
+      - name: Verify fractional call pinches and the optical placement of the Developer Mode controls
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts credits.spec.ts extensionPins.spec.ts media.spec.ts tooltip.spec.ts -g 'Library window buttons|native close still operates|Developer Extensions|a neutral developer bar uses|mini player follows real audio|transport follows the playing frame|a short embedded track|a same-origin frame can play its own detached audio|a same-origin embedded call keeps|a paused player follows|Credits expansion' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test documentPicture.spec.ts media.spec.ts tooltip.spec.ts extensionPins.spec.ts -g 'a slow native pinch|a floating document keeps|a document slides straight|the Meet header|pinch.*|Developer Extensions shows Add|a neutral developer bar uses' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

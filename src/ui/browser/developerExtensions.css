@@ -26,6 +26,7 @@
 }
 .mac .developer-extension-link {
   padding-inline-start: 9.5px;
+  padding-top: 2px;
 }
 .developer-extension-list:focus {
   outline: none;

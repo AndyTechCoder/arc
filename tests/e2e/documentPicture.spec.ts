@@ -1,5 +1,6 @@
 import { openSiteCard, secureSite, serveSites } from './siteOrigin'
 import { test, expect, type Desktop } from './browser'
+import { buildFixture } from './macFixture'
 import { exitVia } from './pictureExit'
 import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { DatabaseSync } from 'node:sqlite'
@@ -20,6 +21,41 @@ async function floating(d: Desktop, address = d.url) {
   await expect(control.getByLabel('Close Picture in Picture')).toBeVisible()
   return control
 }
+
+test('a slow native pinch scales the floating document and keeps the header at 32 points', async ({
+  desktop: d,
+}) => {
+  test.skip(process.platform !== 'darwin', 'AppKit magnify events')
+  await begin(d)
+  const open = (width: number, height: number) =>
+    d.guest(
+      `documentPictureInPicture.requestWindow({width:${width},height:${height}}).then(w=>{window.floating=w;return true})`,
+    )
+  expect(await open(400, 240)).toBe(true)
+  const header = await floating(d)
+  const win = await d.app.browserWindow(header)
+  await expect.poll(() => win.evaluate((w) => w.getContentSize())).toEqual([400, 272])
+  const content = () => d.guest('[floating.innerWidth,floating.innerHeight]')
+  await expect.poll(content).toEqual([400, 240])
+  const path = buildFixture(d)
+  expect(
+    await win.evaluate((w, path) => {
+      const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+      const id = Number(w.getMediaSourceId().split(':')[1])
+      w.center()
+      return fixture.documentPinch(id)
+    }, path),
+  ).toBe(true)
+  await expect.poll(() => win.evaluate((w) => w.getContentSize())).toEqual([410, 278])
+  await expect.poll(content).toEqual([410, 246])
+  await win.dispose()
+  await exitVia(header, 'Close Picture in Picture')
+  await expect.poll(() => !!panel(d)).toBe(false)
+  expect(await open(300, 190)).toBe(true)
+  const next = await floating(d)
+  await expect.poll(content).toEqual([410, 246])
+  await exitVia(next, 'Close Picture in Picture')
+})
 
 test('a floating document keeps the actual call controls, page events and original tab', async ({
   desktop: d,
