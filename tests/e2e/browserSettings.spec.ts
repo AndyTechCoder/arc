@@ -783,3 +783,53 @@ test('settings search reaches additional options, Max and startup with working b
     )
     .toBe(true)
 })
+
+test('Settings switches track a five-point drag and reversals without a second change on release', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/appearance')
+  const p = d.page
+  const setting = p.getByRole('switch', { name: /Pressing Tab/ })
+  const track = setting.locator('.ws-switch')
+  await expect(setting).toBeChecked()
+  const knob = () => track.evaluate((el) => getComputedStyle(el, '::after').width)
+  await expect.poll(knob).toBe('12px')
+  expect(
+    await track.evaluate((el) => getComputedStyle(el, '::after').transitionDuration.split(', ')[0]),
+  ).toBe('0.08s')
+  const box = (await track.boundingBox())!
+  const x = Math.floor(box.x + box.width / 2),
+    y = Math.floor(box.y + box.height / 2)
+  const move = (dx: number) => p.mouse.move(x + dx, y)
+  await move(0)
+  await p.mouse.down()
+  await expect.poll(knob).toBe('14px')
+  await move(-4)
+  await expect(setting).toBeChecked()
+  await move(-5)
+  await expect(setting).not.toBeChecked()
+  await expect.poll(knob).toBe('10px')
+  await move(19)
+  await expect(setting).toBeChecked()
+  await move(-8)
+  await expect(setting).not.toBeChecked()
+  await p.mouse.up()
+  await expect.poll(knob).toBe('8px')
+  await expect(setting).not.toBeChecked()
+  // An outward drag on an already-off switch is not a click.
+  await move(0)
+  await p.mouse.down()
+  await move(-6)
+  await p.mouse.up()
+  await expect(setting).not.toBeChecked()
+  await setting.press('Space')
+  await expect(setting).toBeChecked()
+  await p.keyboard.down('Enter')
+  await expect(setting).not.toBeChecked()
+  await p.keyboard.down('Enter')
+  await p.keyboard.up('Enter')
+  await expect(setting).not.toBeChecked()
+  await setting.click()
+  await expect(setting).toBeChecked()
+})

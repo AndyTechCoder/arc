@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { BrowserSwitch } from './BrowserSwitch'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 import type { SettingsRoute } from '../../shared/browserSettings'
 import type { Profile, Preferences } from '../../shared/types'
@@ -60,17 +61,15 @@ export function Switch({
   ...props
 }: RowProps & { value: boolean; change: (value: boolean) => void; disabled?: boolean }) {
   return (
-    <button
+    <BrowserSwitch
       className="ws-row"
-      role="switch"
-      aria-label={props.label}
-      aria-checked={value}
+      label={props.label}
+      value={value}
       disabled={disabled}
-      onClick={() => change(!value)}
+      change={change}
     >
       <Title {...props} />
-      <span className="ws-switch" />
-    </button>
+    </BrowserSwitch>
   )
 }
 type Flag = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences]
