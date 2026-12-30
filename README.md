@@ -328,6 +328,8 @@ In **More Settings → Privacy and security → Security**, turn on **Always use
 
 Open **Site Control Center** beside the URL. Hover over **Settings** and click **More**, or choose **… → All Site Settings…**, to manage the current site in a Peek. The permissions and data controls work separately. Changes to JavaScript and images take effect on reload. Use **More Settings → Privacy and security → Site settings** to set defaults and exceptions for the Profile.
 
+Under **Customized behaviors**, click a site to see its permissions. Use **⋮** to edit the site address, switch between Allow and Block, or remove an exception. For permissions like Camera and Location, click the trash button to remove a decision.
+
 To block a permission across a site and its subdomains, choose **Add** in the blocked list and enter `[*.]example.com`. Use `https://[*.]example.com:443` to limit the rule to HTTPS on one port. An explicit choice for a single site takes precedence. Choose the default again to follow the broader rule.
 
 When a page tries to open an unsolicited tab or window, select **Pop-ups Blocked** next to its address. Choose a destination to open just that page, or **Always Allow Pop-ups** and repeat the action on the site. Manage exceptions in `arc://settings/content/popups`. [How pop-ups work](docs/privacy.md#pop-ups)

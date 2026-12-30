@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SlidersHorizontal, Download, PanelsTopLeft, X } from 'lucide-react'
 import { SiteIcon } from './SettingsIcons'
+import { SiteExceptionRow } from './SiteExceptionRow'
 import { SiteExceptionDialog, type ExceptionDraft } from './SiteExceptionDialog'
 import { categories, description, permissionCategory, type Permission } from './SiteCategories'
 import { CookieLink } from './ThirdPartyCookies'
@@ -15,7 +16,13 @@ import {
   presentationFor,
   type RequestKind,
 } from '../../shared/requestPresentation'
-import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
+import {
+  setGrant,
+  siteGrant,
+  profileDefault,
+  secureControlOrigin,
+  permissionDefault,
+} from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import { activeSiteBlocks, matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
 import { webURL } from '../../shared/urls'
@@ -64,14 +71,15 @@ function RequestDisplay({ profile, kind }: { profile: Profile; kind: RequestKind
 function PermissionDetail({
   profile: p,
   item,
+  details,
   filter = '',
 }: {
   profile: Profile
   item: Permission
+  details?: (site: string) => void
   filter?: string
 }) {
   const fullScreen = item.key === 'automatic-fullscreen'
-  const keyboard = item.key === 'keyboardLock'
   const canAdd =
     !fullScreen && !['geolocation', 'media:video', 'media:audio', 'sensors', 'midi'].includes(item.key)
   const query = filter.trim().toLowerCase()
@@ -83,9 +91,7 @@ function PermissionDetail({
     .filter((site) => blocks[site].includes(item.key) && matches(site))
     .sort()
   const [draft, add] = useState<ExceptionDraft>()
-  function change(origin: string, grant?: Grant) {
-    siteEdit(p.id, origin, (site) => setGrant((site.permissions ??= {}), item.key, grant))
-  }
+
   return (
     <>
       <span className="ws-explanation">{item.explanation}</span>
@@ -95,7 +101,12 @@ function PermissionDetail({
           <span className="ws-explanation">
             Sites automatically follow this setting when you visit them
           </span>
-          <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
+          <div
+            className="ws-radios"
+            role="radiogroup"
+            aria-label="Default behavior"
+            data-switch={item.key === 'sensors' || !!permissionDefault(item.key)}
+          >
             {[false, true].map((value) => (
               <label key={String(value)} className="ws-row">
                 <input
@@ -176,49 +187,45 @@ function PermissionDetail({
             {!list.length && !rules.length && (
               <span className="ws-explanation">{query ? 'No results found' : 'No sites added'}</span>
             )}
-            {rules.map((pattern) => (
-              <Row
-                key={'rule:' + pattern}
-                label={pattern}
-                detail={
-                  [
-                    pattern.includes('[*.]') ? 'Includes subdomains' : '',
-                    pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
-                    pattern.endsWith(':*') ? 'All ports' : '',
-                    siteBlockDeadline(p, pattern, item.key),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'Site rule'
-                }
-              >
-                <button
-                  className="ws-round"
-                  aria-label={'Remove ' + pattern}
-                  onClick={() => editProfile(p.id, (q) => setPatternBlock(q, pattern, item.key, false))}
-                >
-                  <X size={18} />
-                </button>
-              </Row>
-            ))}
+            {rules.map((pattern) => {
+              const deadline = siteBlockDeadline(p, pattern, item.key)
+              const detail = [
+                pattern.includes('[*.]') ? 'Includes subdomains' : '',
+                pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
+                pattern.endsWith(':*') ? 'All ports' : '',
+                deadline,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <SiteExceptionRow
+                  key={'rule:' + pattern}
+                  profile={p}
+                  permission={item.key}
+                  row={{
+                    site: pattern,
+                    grant: 'deny',
+                    pattern: true,
+                    until: deadline ? p.timedSiteBlocks?.[pattern]?.[item.key] : undefined,
+                  }}
+                  editable={canAdd}
+                  label={label}
+                  detail={detail}
+                  edit={add}
+                />
+              )
+            })}
             {list.map((site) => (
-              <Row key={site} label={site}>
-                <select
-                  aria-label={'Permission for ' + site}
-                  value={grant}
-                  onChange={(e) => change(site, e.target.value as Grant)}
-                >
-                  <option
-                    value="allow"
-                    disabled={(keyboard || fullScreen) && !secureControlOrigin(site)}
-                  >
-                    {isDeviceType(item.key) ? 'Can ask' : 'Allow'}
-                  </option>
-                  <option value="deny">Block</option>
-                </select>
-                <button className="ws-round" aria-label={'Remove ' + site} onClick={() => change(site)}>
-                  <X size={18} />
-                </button>
-              </Row>
+              <SiteExceptionRow
+                key={site}
+                profile={p}
+                permission={item.key}
+                row={{ site, grant, pattern: false }}
+                editable={canAdd}
+                label={label}
+                details={details}
+                edit={add}
+              />
             ))}
           </section>
         )
@@ -552,6 +559,14 @@ export function Permissions(props: SectionProps) {
   }
   const item = permissionCategory(route)
   if (item)
-    return <PermissionDetail key={item.key} item={item} profile={profile} filter={props.siteFilter} />
+    return (
+      <PermissionDetail
+        key={item.key}
+        item={item}
+        profile={profile}
+        filter={props.siteFilter}
+        details={props.viewSite}
+      />
+    )
   return null
 }

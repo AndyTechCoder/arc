@@ -39,6 +39,7 @@ SITE_SYMBOLS = (
     'cr:arrow-right',
     'cr:check-circle',
     'cr:chevron-right',
+    'cr:delete',
     'cr:download',
     'cr:fullscreen',
     'cr:help',

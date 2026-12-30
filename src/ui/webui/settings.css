@@ -1815,7 +1815,12 @@
 .ws-subpage[data-permission-page] .ws-presentation {
   margin-top: 12px;
 }
-.ws-subpage[data-permission-page] .ws-presentation label:first-child > span {
+/* Chromium uses one fewer rule on allow/block controls than on the
+   request controls. The first 48px row has no top divider. */
+.ws-subpage[data-permission-page]
+  :is(.ws-presentation, .ws-radios[data-switch='true'])
+  label:first-child
+  > span {
   border-top: 0;
   min-height: 48px;
 }
@@ -1921,8 +1926,24 @@
 .ws-site-index .ws-detail {
   line-height: inherit;
 }
-.ws-site-index .ws-site-entry svg.ws-icon {
-  opacity: 0.55;
+/* Default light and dark favicons from Chromium 156 ui/resources.
+   Copyright The Chromium Authors. See assets/page-menu/LICENSE. */
+.ws-default-favicon {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: center / 16px 16px no-repeat
+    image-set(
+      url('../../../assets/webui/default-favicon.png') 1x,
+      url('../../../assets/webui/default-favicon@2x.png') 2x
+    );
+}
+.web-settings[data-dark='true'] .ws-default-favicon {
+  background-image: image-set(
+    url('../../../assets/webui/default-favicon-dark.png') 1x,
+    url('../../../assets/webui/default-favicon-dark@2x.png') 2x
+  );
 }
 .ws-site-index .ws-site-entry .ws-icon {
   width: 16px;
@@ -2080,9 +2101,6 @@
   width: 16px;
   height: 16px;
 }
-.ws-review-site svg.ws-icon {
-  color: var(--ws-muted);
-}
 .ws-review-site button,
 .ws-review-header button {
   flex: none;
@@ -2206,4 +2224,109 @@
   opacity: 1;
   cursor: default;
   filter: none;
+}
+.ws-exception {
+  margin: 0 20px 0 60px;
+  min-height: 48px;
+  color: var(--ws-site-ink);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-right: 4px;
+}
+.ws-exception-site {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0 16px 0 0;
+  text-align: left;
+  color: inherit;
+}
+.ws-exception-site::after {
+  content: '';
+  flex: 0 0 1px;
+  height: 32px;
+  margin-left: 16px;
+  background: var(--ws-line);
+}
+.ws-exception-icon {
+  flex: 0 0 16px;
+  width: 16px;
+  display: flex;
+  margin-right: 16px;
+}
+.ws-exception-icon .ws-icon {
+  width: 16px;
+  height: 16px;
+}
+.ws-exception-site .ws-name {
+  min-width: 0;
+}
+.ws-exception-site bdi {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ws-exception-site > svg {
+  flex: 0 0 auto;
+  margin-left: 32px;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 50%;
+}
+.web-settings button.ws-exception-site:hover > svg {
+  background: var(--ws-hover);
+}
+.web-settings .ws-rule-menu {
+  position: absolute;
+  z-index: 6;
+  width: min(128px, calc(100% - 8px));
+  max-height: calc(100% - 8px);
+  padding-block: 8px;
+  background: var(--ws-card);
+  color: var(--ws-site-ink);
+  border-radius: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 30%),
+    0 2px 6px 2px rgb(0 0 0 / 15%);
+}
+.web-settings .ws-rule-menu button {
+  display: block;
+  padding: 0 24px;
+  width: 100%;
+  height: 36px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.ws-rule-menu button:not(:disabled):is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--ws-site-ink) 8%, transparent);
+}
+.ws-rule-menu button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+@container web-settings (width < 490px) {
+  .ws-exception {
+    margin: 0 12px 0 24px;
+    gap: 4px;
+    padding: 0;
+  }
+  .ws-exception-site {
+    padding: 0;
+  }
+  .ws-exception-site::after,
+  .ws-exception-site > svg {
+    margin-left: 4px;
+  }
+  .ws-exception-icon {
+    margin-right: 8px;
+  }
 }

@@ -304,7 +304,9 @@ This list stays in memory. It contains web addresses up to 8,192 characters, inc
 
 ## Site access
 
-**More Settings → Privacy and security → Site settings** shows up to three sites under **Recent activity**. Choose a row to edit that site’s permissions. Each saved decision keeps its change time in the Profile. Resetting the permission removes its time. **Allow Once** and **Not Now** leave no entry. Site icons come from the same Profile’s history cache.
+**More Settings → Privacy and security → Site settings** shows up to three sites under **Recent activity**. Choose a row to edit that site’s permissions. Each saved decision keeps its change time in the Profile. Resetting the permission removes its time. **Allow Once** and **Not Now** leave no entry. Site icons come from the same Profile’s history cache. A built-in globe fills in for missing icons. Opening the list never asks sites for icons.
+
+In a list of site exceptions, **Edit** moves only the selected permission to the new site. Other permissions, zoom, expiry dates for other rules and stored site data stay where they were. A different rule at the destination or a change to the original decision in another window stops the edit. Wildcard rules can only block access. Temporary blocks show their expiry and can be removed.
 
 Expand **Additional permissions** for device access, keyboard override and link handling. Expand **Additional content settings** for sound, zoom, PDFs, persistent storage and automatic full screen. Returning from a setting restores the expanded sections and keyboard focus.
 

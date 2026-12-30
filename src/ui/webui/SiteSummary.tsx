@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { settingsPages } from '../../shared/browserSettings'
 import { request } from '../store'
-import { SiteIcon } from './SettingsIcons'
 import { categories } from './SiteCategories'
 
 export const names = new Map(
@@ -13,6 +12,10 @@ export const names = new Map(
     ]
   }),
 )
+
+export function DefaultSiteIcon() {
+  return <span aria-hidden="true" className="ws-default-favicon ws-icon" />
+}
 
 export function RecentIcon({ profileId, origin }: { profileId: string; origin: string }) {
   const [image, show] = useState<string>()
@@ -33,11 +36,7 @@ export function RecentIcon({ profileId, origin }: { profileId: string; origin: s
       off()
     }
   }, [profileId, origin])
-  return image ? (
-    <img className="ws-icon" src={image} alt="" draggable={false} />
-  ) : (
-    <SiteIcon name="settings:language" className="ws-icon" />
-  )
+  return image ? <img className="ws-icon" src={image} alt="" draggable={false} /> : <DefaultSiteIcon />
 }
 
 export function ReviewHeading({ count }: { count: number }) {

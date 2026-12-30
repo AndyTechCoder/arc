@@ -272,7 +272,7 @@ test('contentSettings survives a restart and an exact exemption cannot weaken th
   expect(await get(restarted, url.replace('127.0.0.1', 'localhost'))).toEqual({ setting: 'block' })
   await d.open('arc://settings/content/javascript')
   const web = d.page.locator('.web-settings')
-  await web.getByRole('radio', { name: 'Don’t allow sites to use JavaScript' }).check()
+  await web.getByRole('radio', { name: "Don't allow sites to use JavaScript" }).check()
   expect(await get(restarted, url)).toEqual({ setting: 'block' })
   await change('revokeSiteRules')
   expect((await d.snapshot()).profiles[0].blockedPermissions).toContain('javascript')

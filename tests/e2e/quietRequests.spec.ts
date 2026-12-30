@@ -28,7 +28,7 @@ test('request display survives restart independently for Location and Notificati
     web.getByRole('radio', { name: 'Collapse unwanted requests (recommended)' }),
   ).toBeChecked()
   await web.getByRole('radio', { name: 'Collapse all requests in the address bar' }).check()
-  await web.getByRole('radio', { name: 'Don’t allow sites to send notifications' }).check()
+  await web.getByRole('radio', { name: "Don't allow sites to send notifications" }).check()
   await expect(web.getByRole('radiogroup', { name: 'How to show requests' })).toHaveCount(0)
   await web.getByRole('radio', { name: 'Sites can ask to send notifications' }).check()
   await expect(

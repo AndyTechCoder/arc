@@ -8,6 +8,7 @@ import { ArrowLeft, CircleHelp, ListFilter } from 'lucide-react'
 import { sections, SectionIcon, OutboundIcon, SiteIcon } from './SettingsIcons'
 import {
   settingsPages,
+  settingsRoute,
   settingsURL,
   siteSettingsOrigin,
   siteSettingsEntry,
@@ -172,6 +173,8 @@ export function BrowserSettings({
   })
   const origin = siteSettingsOrigin(page.url)
   const category = !origin && !!permissionCategory(route)
+  const fromRoute = origin && from ? settingsRoute(from) : undefined
+  const fromPermission = fromRoute && permissionCategory(fromRoute)?.route
   const importing = route === 'importData'
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
@@ -183,7 +186,7 @@ export function BrowserSettings({
         : route === 'cookies' && from === settingsURL('content/storageAccess')
           ? 'content/storageAccess'
           : origin
-            ? 'content/all'
+            ? fromPermission || 'content/all'
             : parent(route)
   const active =
     origin || route === 'cookies' || route === 'safetyCheck'
@@ -377,6 +380,7 @@ export function BrowserSettings({
                     <Section
                       pageId={page.id}
                       siteFilter={category ? sites : undefined}
+                      viewSite={(site) => openWebUI(page, siteSettingsEntry(site).url)}
                       key={route + profile.id + reload}
                       route={route}
                       profile={profile}

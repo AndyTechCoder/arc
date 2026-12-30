@@ -52,7 +52,7 @@ test('keyboard lock has its own Profile default and exception, independent of mo
   await expect(
     web.getByRole('radio', { name: 'Sites can ask to override your keyboard input' }),
   ).toBeChecked()
-  await web.getByRole('radio', { name: 'Don’t allow sites to override your keyboard input' }).check()
+  await web.getByRole('radio', { name: "Don't allow sites to override your keyboard input" }).check()
   await d.open()
   await d.ready('Hotel de Russie')
   await watchKeyboard(d)
@@ -63,14 +63,14 @@ test('keyboard lock has its own Profile default and exception, independent of mo
   await expect(detail.getByLabel('Mouse lock')).toHaveValue('default')
   await detail.getByLabel('Keyboard override').selectOption('allow')
   await d.open('arc://settings/content/keyboardLock')
-  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('allow')
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(/^Allowed to /)
   await d.snap(info.outputPath('settings-keyboard-lock.png'))
   const filter = web.getByRole('searchbox', { name: 'Filter sites on page' })
   await filter.fill('another.example')
   await expect(web.getByLabel('Permission for ' + origin)).toHaveCount(0)
   await filter.press('Escape')
   await expect(filter).toHaveValue('')
-  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('allow')
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(/^Allowed to /)
   await d.open()
   await d.ready('Hotel de Russie')
   await watchKeyboard(d)
@@ -115,7 +115,7 @@ test('automatic full screen is opt-in for one secure site and never needed for a
   await choice.selectOption('allow')
   await d.open('arc://settings/content/automaticFullScreen')
   await expect(web.getByRole('radio')).toHaveCount(0)
-  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('allow')
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(/^Allowed to /)
   await d.snap(info.outputPath('settings-auto-fullscreen.png'))
   await open()
   await expect.poll(access).toBe('granted')
@@ -199,7 +199,8 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
       const wrap = metrics.description[0][3] - 32
       expect(wrap).toBeGreaterThanOrEqual(0)
       expect(wrap % 20).toBe(0)
-      const list = (defaults ? 360 : 200) + wrap + (warning ? 16 : 0)
+      const divider = route === 'images' ? 0 : 1
+      const list = (defaults ? 359 + divider : 200) + wrap + (warning ? 16 : 0)
       expect(metrics.warnings).toHaveLength(warning ? 1 : 0)
       expect(metrics).toMatchObject({
         card: 680,
@@ -207,14 +208,14 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
         input: [[500, 70, 160, 24]],
         radio: defaults
           ? [
-              [20, 210 + wrap, 640, 49],
-              [20, 259 + wrap, 640, warning ? 65 : 49],
+              [20, 210 + wrap, 640, 48 + divider],
+              [20, 258 + divider + wrap, 640, warning ? 65 : 49],
             ]
           : [],
         icons: defaults
           ? [
-              [56, 225 + wrap, 20, 20],
-              [56, (warning ? 282 : 274) + wrap, 20, 20],
+              [56, 224 + divider + wrap, 20, 20],
+              [56, (warning ? 281 : 273) + divider + wrap, 20, 20],
             ]
           : [],
         headings: [

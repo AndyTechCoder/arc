@@ -271,14 +271,14 @@ export function description(item: Permission, blocked?: boolean) {
   if (item.key === 'geolocation' && !blocked) return 'Sites can ask for your location'
   if (item.key === 'background-sync')
     return blocked
-      ? 'Don’t allow closed sites to finish sending or receiving data'
+      ? "Don't allow closed sites to finish sending or receiving data"
       : 'Recently closed sites can finish sending and receiving data'
   if (item.key === 'clipboard-read')
     return blocked
-      ? 'Don’t allow sites to see text or images on your clipboard'
+      ? "Don't allow sites to see text or images on your clipboard"
       : 'Sites can ask to see text and images on your clipboard'
   const direct = item.key === 'popups' || permissionDefault(item.key) === 'allow'
   return (
-    (blocked ? 'Don’t allow sites to ' : direct ? 'Sites can ' : 'Sites can ask to ') + item.description
+    (blocked ? "Don't allow sites to " : direct ? 'Sites can ' : 'Sites can ask to ') + item.description
   )
 }
