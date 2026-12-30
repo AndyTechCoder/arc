@@ -1,8 +1,10 @@
-import { dict, unwrap, windowContext, type Dict, type TabIconReader } from '../../shared/arcFormat'
+import { dict, type Dict, type TabIconReader } from '../../shared/arcFormat'
+import { unboxProfile } from '../../shared/arcProfile'
 import { activeItem } from './layout'
 import {
   matchedSidebars,
   otherContext,
+  temporarySession,
   windowSection,
   windowPage,
   windowProfile,
@@ -10,27 +12,16 @@ import {
 } from './windowSidebars'
 
 function readPage(container: Dict, row: Dict, window: string, readIcon?: TabIconReader) {
-  const style = dict(unwrap(row.style))
-  const state = dict(unwrap(style.little))
-  const session = dict(unwrap(state.session))
-  const source = unwrap(session.entryPoint)
-  if (
-    Object.keys(style).length !== 1 ||
-    !style.little ||
-    state.modalState != null ||
-    source === 'browserPopup' ||
-    Object.hasOwn(dict(source), 'browserPopup') ||
-    windowContext(source) ||
-    otherContext(state) ||
-    otherContext(session) ||
-    otherContext(dict(style.little))
-  )
-    return
+  const style = dict(unboxProfile(row.style))
+  const state = dict(unboxProfile(style.little))
+  if (Object.keys(style).length !== 1 || !style.little || otherContext(state)) return
   const section = windowSection(container, row, window)
   if (!section) return
   const { profile, children } = section
   const owner = windowProfile(state.profile)
   if (!owner || profile.name !== owner.name || profile.machine !== owner.machine) return
+  const session = temporarySession(row, state, profile)
+  if (!session) return
   const content = row.contents ?? row.windowContentsState ?? row.windowContents
   const active = activeItem(row) || (content == null && children.length === 1 ? children[0] : '')
   if (!active || !children.includes(active)) return

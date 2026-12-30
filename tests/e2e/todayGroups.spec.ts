@@ -354,3 +354,44 @@ test('Tidy keeps a folded namesake distinct and Undo restores only the new assig
   expect(tabById(restored, ids[4])?.todayGroup).toBeUndefined()
   await expect(second).toHaveAttribute('aria-expanded', 'false')
 })
+
+test('a late Undo request still restores the original Today order when the page saw the key first', async ({
+  desktop: d,
+}) => {
+  const { p, button, rule, ids } = await setup(d)
+  await rule.hover()
+  await button.click()
+  await expect(p.locator('.today-group').first()).toBeVisible()
+  const id = await p
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+  // The key and the browser's question travel independently. Simulate a
+  // busy main process delivering the question several frames after the key.
+  await d.app.evaluate(({ webContents }, id) => {
+    const target = webContents.fromId(id)!
+    const send = target.send.bind(target)
+    target.send = (name, ...args) => {
+      if (name !== 'arc:page-key') return send(name, ...args)
+      target.send = send
+      setTimeout(() => {
+        if (!target.isDestroyed()) send(name, ...args)
+      }, 120)
+    }
+  }, id)
+  // The page consumes the first Redo. Its question can arrive before
+  // the delayed Undo and must still match its own shifted key.
+  await d.guest(`window.editKeys = []
+    window.addEventListener('keydown', e => {
+      if (e.code !== 'KeyZ') return
+      window.editKeys.push(e.shiftKey)
+      if (e.shiftKey && window.editKeys.length === 2) e.preventDefault()
+    })
+    true`)
+  await d.guestKey('Z', [primary])
+  await d.guestKey('Z', [primary, 'shift'])
+  await expect.poll(() => d.guest('window.editKeys')).toEqual([false, true])
+  await expect(p.locator('.today-group')).toHaveCount(0)
+  expect((await d.snapshot()).spaces[0].today).toEqual(ids)
+  await d.guestKey('Z', [primary, 'shift'])
+  await expect(p.locator('.today-group').first()).toBeVisible()
+})

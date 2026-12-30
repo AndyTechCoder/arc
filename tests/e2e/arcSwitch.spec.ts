@@ -28,7 +28,7 @@ import {
   addWindowVisits,
   littleSnapshot,
   blankSnapshot,
-  blankSplit,
+  blankWithGroup,
   business,
   addLocalAddressBook,
   addDocumentFixture,
@@ -2325,6 +2325,74 @@ test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Sp
   expect(data.items[trails.pinned[0]]).toMatchObject({ kind: 'folder', name: 'Favorites' })
   expect(data.archive.some((r) => r.from.spaceId === trails.id)).toBe(true)
 })
+test('Switch reconciles split extension entries and never offers to reinstall a flagged extension', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const flagged = 'e'.repeat(32)
+  const removed = 'f'.repeat(32)
+  const row = (name: string) => ({
+    from_webstore: true,
+    location: 1,
+    state: 1,
+    manifest: { name, version: '2' },
+  })
+  await writeFile(
+    join(folder, 'Preferences'),
+    JSON.stringify({
+      extensions: {
+        pinned_extensions: [flagged, arcAddon],
+        external_uninstalls: [removed],
+        settings: {
+          [arcAddon]: { disable_reasons: [1] },
+          [flagged]: row('Former Reader'),
+        },
+      },
+    }),
+  )
+  await writeFile(
+    join(folder, 'Secure Preferences'),
+    JSON.stringify({
+      extensions: {
+        settings: {
+          [arcAddon]: row('Clipper'),
+          [flagged]: { blacklist_state: 1 },
+          [removed]: row('Already removed'),
+        },
+      },
+    }),
+  )
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  const select = report.getByLabel('Destination Profile')
+  await select.selectOption({ label: 'Studio · Profile 2' })
+  await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+  const rows = report.locator('.switch-extension-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Former Reader')
+  await expect(rows.first()).toContainText('Safety warning in Arc')
+  await expect(rows.first()).not.toContainText('Install manually')
+  await expect(rows.first().getByRole('button')).toHaveCount(0)
+  await expect(rows.last()).toContainText('Was disabled')
+  await expect(rows.last().getByRole('button', { name: 'Review…' })).toBeVisible()
+  await expect(report).not.toContainText('Already removed')
+  const receipt = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  if (receipt.stage !== 'done') throw Error('Missing receipt')
+  const decision = await d.page.evaluate(
+    (args) => window.arc.request('switchArc', { op: 'extension', ...args }),
+    { ticket: receipt.report.id, profileId: await select.inputValue(), id: flagged },
+  )
+  expect(decision).toMatchObject({ stage: 'error' })
+  expect(JSON.stringify(decision)).toContain('safety warning')
+})
+
 test('Switch keeps an enabled extension with limited site access off until a separate review', async ({
   desktop: d,
 }) => {
@@ -2489,7 +2557,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       location: 1,
       from_webstore: true,
       state: 1,
-      disable_reasons: index === 1 ? [1] : [],
+      disable_reasons: [],
       manifest: { ...manifest, ...(index !== 0 && search('former.example')) },
     }
     return { id, source, body: bytes.toString('base64') }
@@ -2497,7 +2565,12 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   const folder = join(root, 'User Data', 'Profile 2')
   await writeFile(
     join(folder, 'Preferences'),
-    JSON.stringify({ extensions: { pinned_extensions: packages.map((p) => p.id) } }),
+    JSON.stringify({
+      extensions: {
+        pinned_extensions: packages.map((p) => p.id),
+        settings: { [packages[1].id]: { disable_reasons: [1] } },
+      },
+    }),
   )
   await writeFile(
     join(folder, 'Secure Preferences'),
@@ -2777,6 +2850,13 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   await focusNativeWindow(d, d.page)
   const root = join(d.profile, 'Little Arc size')
   writeArcFolder(root)
+  await writeFile(
+    join(root, 'StorableFeatureFlags.json'),
+    JSON.stringify({
+      version: 1,
+      flags: [{ id: 'software-update-relaunch-animation-enabled', value: 'false' }],
+    }),
+  )
   const plist = join(root, 'company.thebrowser.Browser.plist')
   const raw =
     '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><data>' +
@@ -2791,14 +2871,20 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   await dialog.getByRole('checkbox', { name: /Arc preferences/ }).check()
   await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
   await expect(dialog.getByText('Little Arc window · 715 × 489 pt')).toBeVisible()
+  await expect(dialog.getByText('Launch animation · After updates only')).toBeVisible()
   await expect(dialog.getByText('Sidebar shortcut hint · Already shown')).toBeVisible()
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await checkWindow(false)
   await d.restart()
-  expect((await d.snapshot()).settings.sidebarHintSeen).toBe(true)
+  expect((await d.snapshot()).settings).toMatchObject({
+    sidebarHintSeen: true,
+    launchShimmer: false,
+    animations: true,
+  })
   await checkWindow(false)
+  expect(await d.page.evaluate(() => performance.getEntriesByName('arc-launch-glow').length)).toBe(0)
   await focusNativeWindow(d, d.page)
   await d.dragSidebarClosed()
   await expect(d.page.locator('.sidebar-notice')).toHaveCount(0)
@@ -3705,6 +3791,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   <key>modalEnabled</key><false/>
   <key>disableShiftClickToOpenLinksInModal</key><true/>
   <key>themeToCSSSharingAllowed</key><true/>
+  <key>automaticallyUpdateArc</key><true/>
   <key>arcMaxAutoOptInEnabled</key><true/>
   <key>gptSiteSearchEnabled</key><true/>
   <key>saveCaptureToLibrary</key><true/>
@@ -3731,6 +3818,8 @@ test('Switch offers additional Arc settings one at a time and only applies the c
   await expect(pick(/Instant Links/)).not.toBeChecked()
   await expect(pick(/Automatically enable new Max features/)).not.toBeChecked()
   await expect(pick(/Share Space colors/)).not.toBeChecked()
+  await expect(pick(/Automatically check for updates/)).not.toBeChecked()
+  await expect(more).toContainText('You choose when to download and install')
   await expect(pick(/Save Captures to Library/)).not.toBeChecked()
   await expect(more).toContainText('Keep the finished image and its web address')
   await pick(/Save Captures to Library/).click()
@@ -3749,6 +3838,7 @@ test('Switch offers additional Arc settings one at a time and only applies the c
     tidyTitles: true,
     chatGPT: true,
     saveCaptureToLibrary: true,
+    autoCheckUpdates: false,
     shareTheme: false,
     instantLinks: false,
     hoverCards: false,
@@ -4705,7 +4795,7 @@ test('Switch restores a Blank Window split with the selected pane and can move b
     file,
     (await readFile(file, 'utf8')).replaceAll('https://journal.example/', d.url + 'fixture/'),
   )
-  addWindowSidebars(root, [blankSplit('Both', d.url, business)])
+  addWindowSidebars(root, [blankWithGroup('Both', d.url, business)])
   await folderPicker(d, root)
   await d.beginSetup()
   const main = d.page
@@ -4729,6 +4819,10 @@ test('Switch restores a Blank Window split with the selected pane and can move b
   d.page = blank
   await d.ready('Italian Gardens')
   await expect(blank.locator('.page-frame.visible webview')).toHaveCount(2)
+  const group = blank.getByRole('button', { name: 'Garden visits' })
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await group.click()
+  await expect(group).toHaveAttribute('aria-expanded', 'true')
   await expect(blank.locator('.side-row.current')).toContainText('Both gardens')
   await d.snap(info.outputPath('restored-blank-split.png'))
   const closed = blank.waitForEvent('close')
@@ -4744,6 +4838,9 @@ test('Switch restores a Blank Window split with the selected pane and can move b
   const split = after.items[moved.today[1]]
   expect(split.kind).toBe('tab')
   if (split.kind !== 'tab') throw Error('Missing Split View')
+  expect(split.todayGroup?.title).toBe('Garden visits')
+  const sibling = after.items[moved.today[0]]
+  expect(sibling.kind === 'tab' && sibling.todayGroup?.id).toBe(split.todayGroup?.id)
   expect(split.activePage).toBe(split.pages[1].id)
   expect(split.pages.map((p) => p.url)).toEqual([d.url, d.url + 'next'])
   expect(split.weights).toEqual([0.4, 0.6])

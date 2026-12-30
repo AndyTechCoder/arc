@@ -1055,3 +1055,49 @@ test('Peek buttons use the browser appearance even if the Space stays dark', asy
   await expect(p.locator('.app')).toHaveClass(/dark/)
   expect(await d.guest('document.querySelector("input").value')).toBe('Capture a thought')
 })
+
+test('Add To Split keeps the pin available for another automatic Peek after closing the new pane', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('D', [primary])
+  const pin = p.locator('.pinned .side-row.tab').filter({ hasText: 'Hotel de Russie' })
+  await expect(pin).toBeVisible()
+  const space = (await d.snapshot()).spaces[0]
+  const pinId = space.activeId!
+  const peek = p.locator('.page-frame.visible.peek')
+  const target = d.url.replace('127.0.0.1', 'localhost') + 'next'
+  const follow = async () => {
+    await d.guest('document.querySelector("#new").href=' + JSON.stringify(target))
+    await d.guestClick('#new')
+    await d.ready('Italian Gardens')
+  }
+  await follow()
+  await expect(peek).toBeVisible()
+  await d.guest('document.querySelector("input").value="In the garden"')
+  await p.getByLabel('Open in Split View', { exact: true }).click()
+  const panes = p.locator('.page-frame.visible.split')
+  await expect(panes).toHaveCount(2)
+  await expect(peek).toHaveCount(0)
+  expect(await d.guest('document.querySelector("input").value')).toBe('In the garden')
+  const split = (await d.snapshot()).spaces[0]
+  expect(split.pinned).toEqual(space.pinned)
+  expect(split.today).toHaveLength(space.today.length + 1)
+  expect(split.today[0]).toBe(split.activeId)
+  await panes.last().getByLabel('Close Split View Pane').click()
+  await expect(panes).toHaveCount(0)
+  await d.ready('Hotel de Russie')
+  const after = (await d.snapshot()).spaces[0]
+  expect(after.activeId).toBe(split.activeId)
+  await follow()
+  await expect(peek).toHaveCount(0)
+  await pin.click()
+  await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).spaces[0].activeId).toBe(pinId)
+  await follow()
+  await expect(peek).toBeVisible()
+  expect((await d.snapshot()).spaces[0].activeId).toBe(pinId)
+})

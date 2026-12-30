@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Blank Window recovery, temporary navigation and Library and camera text
+      - name: Verify Mac Library labels, Archive weeks, keyboard ordering and extension switch
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts library.spec.ts libraryRail.spec.ts permissions.spec.ts downloadSample.spec.ts permissionSample.spec.ts windows.spec.ts -g 'Measure the Mac camera prompt|Measure the download labels|camera and microphone point|downloads, Archive filters|Downloads message|blank Library header space|a request in the second split|a decision made from the lock|Blank Window|Back and Forward return with the matched|open Little Arc pages|a switch can open additional regular|Switch restores each window' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissions.spec.ts permissionSample.spec.ts downloadSample.spec.ts arcSwitch.spec.ts archiveScale.spec.ts commandEditing.spec.ts windowSession.spec.ts peek.spec.ts todayGroups.spec.ts closedFolders.spec.ts shortcutChoice.spec.ts -g 'camera and microphone point|Measure the Mac camera|Measure the download labels|keyboard focus span|Switch previews the Little Arc size|a launch lights the window|after a build upgrade|Add To Split keeps|offline host suggestions|Switch restores a Blank Window split|reconciles split extension entries|Review in order stops|late Undo request|interleaved projects|Undo and Redo stay|Prefer Websites respects|Use Both waits|numbered Space keeps' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

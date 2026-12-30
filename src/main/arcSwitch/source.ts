@@ -30,6 +30,7 @@ import { readBlockLists } from './blockLists'
 import {
   preferences,
   preferenceLabels,
+  launchPreference,
   localPreferences,
   dnsReview,
   graphicsReview,
@@ -403,7 +404,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
   const downloadHints = readDownloadHints(files.json(['StorableDownloadMetadata.json'], 8 * MB))
-  const settings = { ...localPreferences(localState), ...prefs.settings }
+  const settings = { ...localPreferences(localState), ...prefs.settings, ...launchPreference(files) }
   const developerFile = 'StorableDeveloperModeState.json'
   const developer = files.optional(developerFile, () =>
     // Only fall back when the newer file is absent. A reset, unreadable

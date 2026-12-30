@@ -224,3 +224,71 @@ test('Split View restores its own panes only, including width, order and the fro
     assert.equal(remaining!.tabs[0].pages[0].url, url + 'idle')
   }
 })
+
+test('temporary windows require consistent context on the page, its saved info and every Swift wrapper', () => {
+  for (const kind of ['little', 'blank']) {
+    function recover(change: (item: Dict, record: Dict, win: Dict) => void) {
+      const fixture = (kind === 'blank' ? blankSnapshot : littleSnapshot)('proof', url, business)
+      const { key, container, window } = fixture
+      const item = dict(container.items[3])
+      change(item, dict(item.data), window)
+      const sidebar = { containers: [...global, key, container] }
+      const saved = { windows: [window] }
+      return kind === 'blank'
+        ? readBlankWindows(sidebar, saved).get('Profile 2')?.[0].tabs[0].pages[0]
+        : readLittlePages(sidebar, saved).get('Profile 2')?.[0]
+    }
+    const legacy = { _0: { url, title: 'Field reports' } }
+    assert.equal(
+      recover((_, row) => {
+        row.tab = { _0: { pageInfoWhenSaved: legacy } }
+      })?.title,
+      'Field reports',
+    )
+    const foreign = { custom: { _0: { directoryBasename: 'Profile 2', machineID: 'elsewhere' } } }
+    for (const tab of [
+      { _0: { savedURL: url }, isPrivate: true },
+      { _0: { savedURL: url }, profile: original },
+      { savedURL: url, pageInfoWhenSaved: { ...legacy, isIncognito: true } },
+      { pageInfoWhenSaved: { _0: { url, profileID: original } } },
+      { pageInfoWhenSaved: { _0: { url, profile: foreign } } },
+      { savedURL: url, profile: { profile: foreign } },
+    ]) {
+      assert.equal(
+        recover((_, row) => {
+          row.tab = tab
+        }),
+        undefined,
+        kind + ' ' + JSON.stringify(tab),
+      )
+    }
+    for (const edit of [
+      (win: Dict) => {
+        win.style = { _0: win.style, isPrivate: true }
+      },
+      (win: Dict) => {
+        win.contents = { _0: win.contents, isIncognito: true }
+      },
+      (win: Dict) => {
+        win.modalState = {}
+      },
+    ])
+      assert.equal(
+        recover((_, __, win) => edit(win)),
+        undefined,
+      )
+    for (const session of [
+      { profileID: foreign },
+      { entryPoint: { rawValue: 'browserPopup' } },
+      { _0: { startTime: 123 }, isPrivate: true },
+      { entryPoint: { _0: {}, isIncognito: true } },
+    ])
+      assert.equal(
+        recover((_, __, win) => {
+          const field = kind === 'blank' ? 'standard' : 'little'
+          dict(dict(dict(win.style)[field])._0).session = session
+        }),
+        undefined,
+      )
+  }
+})

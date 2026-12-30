@@ -16,6 +16,7 @@ export const arcSwitches = [
   ['chatGPT', 'gptSiteSearchEnabled'],
   ['maxAutoOptIn', 'arcMaxAutoOptInEnabled'],
   ['shareTheme', 'themeToCSSSharingAllowed'],
+  ['autoCheckUpdates', 'automaticallyUpdateArc'],
 ] as const satisfies readonly [keyof Preferences, string, boolean?][]
 
 export type ArcSwitch = (typeof arcSwitches)[number][0]
@@ -33,7 +34,8 @@ export function switchChanges(current: Preferences, values: ArcSwitches): ArcSwi
 }
 
 export function needsReview(key: ArcSwitch, enabled: boolean, inferredShift: boolean) {
-  if (key === 'shiftPeek' && inferredShift) return true
+  // Arc updated the app. A daily build check is a different choice in either direction.
+  if (key === 'autoCheckUpdates' || (key === 'shiftPeek' && inferredShift)) return true
   return enabled && !['peek', 'shiftPeek', 'optionLittle', 'tidyTabs'].includes(key)
 }
 

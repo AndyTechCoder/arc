@@ -40,8 +40,10 @@ export async function reviewExtension(
   dest: SwitchDestination,
   id: string,
 ): Promise<SwitchResult> {
-  const item = dest.extensions.find((e) => e.id === id && e.store)
-  if (!item || !/^[a-p]{32}$/.test(id))
+  const item = dest.extensions.find((e) => e.id === id)
+  if (item?.safetyWarning)
+    return error('Arc recorded a safety warning. Switch won’t reinstall this extension.')
+  if (!item?.store || !/^[a-p]{32}$/.test(id))
     return error('This item needs to be installed manually in Manage Extensions.')
   const key = dest.id + '/' + id
   if (active.has(key)) return error('This extension is already being reviewed.')

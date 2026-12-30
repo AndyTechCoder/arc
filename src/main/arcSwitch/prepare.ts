@@ -669,13 +669,16 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       for (const saved of p.blankWindows) {
         const pendingNavigation = new Map<ID, ImportedNavigation>()
         const blank: BlankSidebar = { profileId: p.id, tabs: [], active: null }
+        const layout: SwitchWindow['layout'] = { ...saved.layout }
         const local = separateWorkspace(data, 'blank', p.id)
         const importer = importInto(local, local.lastSpaceId)
         const openers = importOpeners(itemKey)
         for (const item of saved.tabs) {
           const id = importer.add(item, 'today')!
           const tab = tabById(local, id)!
-          tab.lastActive = Math.max(...item.pages.map((v) => v.when)) || now
+          tab.lastActive = item.lastActive || now
+          if (item.todayGroup && tab.todayGroup && saved.foldedGroups.has(item.todayGroup.id))
+            (layout.foldedGroups ??= {})[tab.todayGroup.id] = true
           if (choice.reopen && item.sourceIds.includes(saved.active)) {
             blank.active = tab.id
             delete tab.sleeping
@@ -692,7 +695,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
           blank.tabs.push(tab)
         }
         openers.resolve()
-        blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank, pendingNavigation })
+        blankWindows.push({ spaceId, selection: {}, layout, blank, pendingNavigation })
       }
     }
   }

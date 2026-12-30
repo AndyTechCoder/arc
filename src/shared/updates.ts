@@ -97,11 +97,13 @@ function numbered(value?: Stamp): value is Stamp {
 // Record an actual version change once. Opening a second window, rebuilding
 // from source or downgrading should never trigger a new release summary.
 export function recordLaunch(log: BuildLog, local: Stamp) {
-  if (!numbered(local)) return
+  if (!numbered(local)) return false
   const old = log.installed
-  if (numbered(old) && old.number >= local.number) return
+  if (numbered(old) && old.number >= local.number) return false
   log.previous = numbered(old) && old.commit !== local.commit ? old.commit : undefined
   log.installed = local
+  // Independent of the update notice, which can remain for many launches.
+  return !!log.previous
 }
 
 export function buildNotice(log: BuildLog, local: Stamp, now = Date.now()): BuildNotice | undefined {

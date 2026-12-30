@@ -420,10 +420,19 @@
     letter-spacing: -0.235px;
     -webkit-text-stroke-width: 0.2px;
   }
+  .mac .library-downloads .filter-button {
+    gap: 4px;
+  }
   .mac .library-downloads .filter-button:not(:hover, .filtering) {
     color: rgb(var(--rgb) / 0.596);
   }
+  .mac .library-downloads .filter-button:not(:hover, .filtering) .filter-title {
+    color: rgb(var(--rgb));
+    opacity: 0.596;
+  }
   .mac .library-downloads .filter-title {
+    width: 34px;
+    text-align: left;
     padding-top: 2px;
     letter-spacing: -0.235px;
     font-weight: 610;

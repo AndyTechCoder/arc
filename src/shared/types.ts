@@ -366,6 +366,8 @@ export interface Preferences {
   filterRevision?: number
   boosts: boolean
   animations: boolean
+  // A false value limits the light sweep to the first start after an update.
+  launchShimmer?: boolean
   sounds: boolean
   suggest: boolean
   maxAutoOptIn: boolean

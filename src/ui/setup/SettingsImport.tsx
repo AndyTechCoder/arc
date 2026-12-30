@@ -72,6 +72,12 @@ export function useSettingLabels(preview: Omit<ArcSettingsPreview, 'ticket'>) {
       'Automatically enable new Max features',
       preview.values.maxAutoOptIn ? 'Future features may contact online services.' : undefined,
     ],
+    autoCheckUpdates: [
+      'Automatically check for updates',
+      preview.values.autoCheckUpdates
+        ? 'Arc had automatic updates on. Arc Rebuilt can check GitHub once a day. You choose when to download and install.'
+        : 'Stop daily GitHub checks. You can still choose Check for Updates… in the Arc menu.',
+    ],
     shareTheme: [
       'Share Space colors with websites',
       preview.values.shareTheme ? 'Websites can read the colors of the current Space.' : undefined,

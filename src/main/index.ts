@@ -31,7 +31,7 @@ import { littleMinimum } from '../shared/littleFrame'
 import { startMediaProtocol } from './files'
 import { incomingEmail } from '../shared/appLinks'
 import { receiveEmail } from './incomingMail'
-import { syncUpdateChecks } from './updateNotices'
+import { showLaunchShimmer, syncUpdateChecks } from './updateNotices'
 import { applyIcon, serveIPC } from './ipc'
 import { checkForUpdates } from './updates'
 import { maxDisabledByPolicy } from './maxPolicy'
@@ -470,7 +470,8 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     else if (reopen?.minimized) window.minimize()
     // The light travels across the first visible frame, even on a Mac
     // where constructing and showing a restored window are far apart.
-    if (atLaunch && !reopen?.minimized && store.data.onboarded) send(ctx, 'launchGlow', undefined)
+    if (atLaunch && !reopen?.minimized && store.data.onboarded && showLaunchShimmer(ctx))
+      send(ctx, 'launchGlow', undefined)
   }
   // Linux can suspend the frame clock of a WebContentsView until
   // its BaseWindow is on screen. Give the compositor two normal frames

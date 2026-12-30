@@ -1,7 +1,7 @@
 import { test, expect, primary, type Desktop } from './browser'
 import type { Page } from 'playwright'
 import { DatabaseSync } from 'node:sqlite'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { join } from 'node:path'
@@ -338,4 +338,32 @@ test('Clear from the Library keeps tabs selected in either window while archivin
   d.page = second
   await second.keyboard.press('Escape')
   await d.ready('Italian Gardens')
+})
+
+test('a quiet launch shows the light only once after a build upgrade', async ({ desktop: d }) => {
+  const local: { number: number; commit: string } = JSON.parse(await readFile('dist/build.json', 'utf8'))
+  await d.shutdown()
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.launchShimmer = false
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  const db = new DatabaseSync(join(d.profile, 'Library.sqlite'))
+  try {
+    const installed = { number: 1, commit: 'f'.repeat(40) }
+    db.prepare('INSERT OR REPLACE INTO prefs VALUES(?,?)').run(
+      'desktop-builds',
+      JSON.stringify({ installed }),
+    )
+  } finally {
+    db.close()
+  }
+  const count = () => d.page.evaluate(() => performance.getEntriesByName('arc-launch-glow').length)
+  await d.launch()
+  await expect(d.page.locator('.sidebar')).toBeVisible()
+  const reduce = await d.page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const updated = local.number > 1 && !!local.commit && !reduce
+  await expect.poll(count).toBe(updated ? 1 : 0)
+  await d.restart()
+  await expect(d.page.locator('.sidebar')).toBeVisible()
+  expect(await count()).toBe(0)
 })

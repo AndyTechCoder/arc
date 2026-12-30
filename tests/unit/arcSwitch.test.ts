@@ -42,6 +42,7 @@ import {
   littleSnapshot,
   blankSnapshot,
   blankSplit,
+  blankWithGroup,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -339,6 +340,84 @@ test('Switch uses only the fresh package to match message keys before a localize
   assert.equal(packageTitle({ ...manifest, name: 'New version' }, files, 'fr_CA'), 'New version')
   files['_locales/fr_CA/messages.json'] = Buffer.from([255, 0, 1])
   assert.equal(packageTitle(manifest, files, 'fr_CA'), 'Papier · Cahier')
+})
+
+test('Switch reconciles split extension entries without reviving removed, disabled or flagged packages', (t) => {
+  const { root, hash, read, choice } = fixture(t)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const rows = [
+    // The disabled bit can be in either file, independent of the manifest.
+    [{ disable_reasons: [1], open_side_panel_on_icon_click: true }, { state: 1 }],
+    [{ disable_reasons: 8 }, { disable_reasons: [] }],
+    [{ state: 1, withholding_permissions: true }, { state: 0 }],
+    [{ state: 0 }, { state: 1 }],
+    [{ from_webstore: true }, { state: 2 }],
+    [{ state: 2 }, {}],
+    [{}, {}], // in external_uninstalls
+    [{ was_installed_by_default: true }, {}],
+    [{ location: 5 }, { location: 1 }],
+    [{ location: 4 }, { from_webstore: true, location: 1 }],
+    [{ blacklist_state: 1 }, { blacklist_state: 0 }],
+    [{}, { extension_telemetry_service_blocklist_state: 1 }],
+    [{}, { omaha_blocklist_state: 4 }],
+    [{ acknowledged_blocklist_state: 4 }, { disable_reasons: 0 }],
+    [{}, { state: 99 }],
+    [{}, { disable_reasons: 'unrecognized' }],
+  ] as const
+  const ids = [...'abcdefghijklmnop'].map((letter) => letter.repeat(32))
+  for (const [part, file] of ['Preferences', 'Secure Preferences'].entries()) {
+    const settings = Object.fromEntries(
+      rows.map((pair, i) => {
+        const identity = {
+          manifest: { name: 'Extension ' + i, version: '2' },
+          location: 1,
+          from_webstore: true,
+        }
+        return [ids[i], { ...(i % 2 === part && identity), ...pair[part] }]
+      }),
+    )
+    writeFileSync(
+      join(folder, file),
+      JSON.stringify({
+        extensions: {
+          settings,
+          ...(part === 0 && { pinned_extensions: [ids[2], ids[0], ids[6]] }),
+          ...(part === 1 && { external_uninstalls: [ids[6]] }),
+        },
+      }),
+    )
+  }
+  const before = hash()
+  const plan = read()
+  const { report } = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    archiveTargets: undefined,
+    categories: ['extensions'],
+  })
+  const results = report.profiles.find((p) => p.directory === 'Profile 2')!.extensions
+  assert.deepEqual(
+    results.map((e) => ids.indexOf(e.id)),
+    [2, 0, 1, 3, 9, 10, 11, 12, 13, 14, 15],
+  )
+  assert.deepEqual(
+    results.filter((e) => e.enabled).map((e) => e.id),
+    [ids[9], ids[13]],
+  )
+  assert.deepEqual(
+    results.filter((e) => e.safetyWarning).map((e) => e.id),
+    ids.slice(10, 13),
+  )
+  for (const e of results) {
+    const index = ids.indexOf(e.id)
+    assert.equal(e.store, index !== 9 && !e.safetyWarning, e.name)
+    assert.equal(e.name, 'Extension ' + index)
+    assert.equal(e.pinned, index === 2 || index === 0)
+    assert.equal(e.openPanel, index === 0 || undefined)
+    assert.equal(e.limitedSites, index === 2 || undefined)
+  }
+  assert.deepEqual(hash(), before)
 })
 
 test('Switch carries site limits without copying extension grants or restricted website lists', (t) => {
@@ -3639,6 +3718,61 @@ test('Library page decoding limits accepted names and leaves conflicting choices
   assert.ok(plan.preview.problems.some((s) => s.includes('different Library pages')))
 })
 
+test('only the saved launch animation flag can affect the shimmer, and only via Arc preferences', (t) => {
+  const { root, read, store, hash } = fixture(t)
+  const id = 'software-update-relaunch-animation-enabled'
+  const unrelated = { id: 'Other private experiment', value: 'private value' }
+  const file = join(root, 'StorableFeatureFlags.json')
+  function saved(flags: unknown) {
+    writeFileSync(file, JSON.stringify({ version: 1, flags }))
+  }
+  assert.equal(read().settings.launchShimmer, undefined)
+  for (const flags of [
+    [{ id, value: true }],
+    [{ id, value: 1 }],
+    [{ id, value: '1' }],
+    [{ id, value: 'false ' }],
+    [{ id: id + '-other', value: 'true' }],
+    [
+      { id, value: 'false' },
+      { id, value: 'false' },
+    ],
+    [
+      { id, value: 'true' },
+      { id, value: 'false' },
+    ],
+    { [id]: 'false' },
+  ]) {
+    saved(flags)
+    assert.equal(read().settings.launchShimmer, undefined)
+  }
+  for (const on of [false, true]) {
+    saved([unrelated, { id, value: String(on) }])
+    const before = hash()
+    const plan = read()
+    assert.equal(plan.settings.launchShimmer, on)
+    assert.ok(
+      plan.preview.settings.includes(
+        'Launch animation · ' + (on ? 'Every launch' : 'After updates only'),
+      ),
+    )
+    assert.doesNotMatch(JSON.stringify(plan.preview), /private value|Other private experiment/)
+    const bundle = (...categories: SwitchChoice['categories']) =>
+      prepareSwitch(plan, {
+        ticket: plan.preview.ticket,
+        profiles: [plan.profiles[0].id],
+        categories,
+        reopen: false,
+      })
+    assert.equal(bundle().settings.launchShimmer, undefined)
+    const result = combine(store.data, bundle('preferences'))
+    assert.equal(result.settings.launchShimmer, on)
+    assert.equal(result.settings.animations, true)
+    assert.doesNotMatch(JSON.stringify(result), /private value|Other private experiment/)
+    assert.deepEqual(hash(), before)
+  }
+})
+
 test('Switch previews only recorded Portrait Capture choices and merges them into the latest controls at commit', (t) => {
   const { root, read, store } = fixture(t)
   writeFileSync(
@@ -3931,6 +4065,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   <key>instantLinksEnabled</key><false/>
   <key>saveCaptureToLibrary</key><true/>
   <key>hoverCardsEnabled</key><true/>
+  <key>automaticallyUpdateArc</key><true/>
   <key>unknown</key><true/>
   </dict></plist>`,
   )
@@ -3945,6 +4080,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
       shareTheme: true,
       globalLittle: false,
       hoverCards: true,
+      autoCheckUpdates: true,
     },
     inferredShift: true,
   })
@@ -3961,9 +4097,17 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   const bundle = prepareSwitch(src, {
     ...base,
     categories: [],
-    optional: ['shareTheme', 'chatGPT', 'shiftPeek', 'pictureOnAppSwitch', 'saveCaptureToLibrary'],
+    optional: [
+      'shareTheme',
+      'chatGPT',
+      'shiftPeek',
+      'pictureOnAppSwitch',
+      'saveCaptureToLibrary',
+      'autoCheckUpdates',
+    ],
   })
   assert.deepEqual(bundle.settings, {
+    autoCheckUpdates: true,
     shareTheme: true,
     chatGPT: true,
     shiftPeek: false,
@@ -3972,6 +4116,7 @@ test('Switch keeps extra settings independent, limits keys to the reviewed file 
   })
   const merged = combine(store.data, bundle)
   assert.equal(merged.settings.shareTheme, true)
+  assert.equal(merged.settings.autoCheckUpdates, true)
   assert.equal(merged.settings.pictureOnAppSwitch, true)
   assert.equal(merged.settings.saveCaptureToLibrary, true)
   assert.equal(merged.settings.shiftPeek, false)
@@ -4842,6 +4987,57 @@ test('Blank Window opener links, split selection and labels use fresh IDs within
   assert.equal(closed.active, null)
   assert.ok(closed.tabs.every((t) => t.sleeping))
   assert.equal(closed.tabs[1].activePage, closed.tabs[1].pages[1].id)
+})
+
+test('Blank Windows restore Today groups, folds and activity within each individual window', (t) => {
+  const { root, read } = fixture(t)
+  const first = blankWithGroup('First', url)
+  const second = blankWithGroup('Second', url + 'other')
+  Object.assign(second.window, { expandedItemIDs: [second.group.id] })
+  Object.assign(second.split.data, { splitView: {} })
+  addWindowSidebars(root, [first, second])
+  const plan = read()
+  const profile = plan.profiles[0]
+  assert.equal(plan.preview.profiles[0].counts.blankWindows, 2)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Garden visits/)
+  const staged = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['blankWindows'],
+    reopen: false,
+  })
+  const [a, b] = staged.blankWindows
+  const [tab, pair] = a.blank.tabs
+  const group = tab.todayGroup!
+  assert.equal(group.title, 'Garden visits')
+  assert.notEqual(group.id, first.group.id)
+  assert.deepEqual(pair.todayGroup, group)
+  assert.deepEqual(a.layout.foldedGroups, { [group.id]: true })
+  assert.equal(pair.lastActive, base + 88000)
+  // Two conflicting visits leave only the creation date for this member.
+  assert.equal(tab.lastActive, base + 76000)
+  assert.equal(tab.unread, true)
+  assert.equal(pair.activePage, pair.pages[1].id)
+  assert.equal(b.blank.tabs[1].pages.length, 2)
+  assert.notEqual(b.blank.tabs[0].todayGroup?.id, group.id)
+  assert.equal(b.layout.foldedGroups, undefined)
+  assert.doesNotMatch(JSON.stringify([staged.report, staged.data]), /Garden visits/)
+})
+
+test('temporary Today group recovery never traverses private or ambiguous wrappers', (t) => {
+  const { root, read } = fixture(t)
+  const privateGroup = blankWithGroup('Hidden', url)
+  Object.assign(privateGroup.group.data.tabGroup, { isIncognito: true })
+  const foreign = blankWithGroup('Foreign', url)
+  Object.assign(foreign.group, { profile: business })
+  const mixed = blankWithGroup('Mixed', url)
+  Object.assign(mixed.group.data, { folder: {} })
+  const repeated = blankWithGroup('Repeated', url)
+  repeated.section.childrenIds.push(repeated.tab.id)
+  const boxed = blankWithGroup('HiddenTag', url)
+  Object.assign(boxed.group.data, { tabGroup: { _0: { title: 'Private' }, isPrivate: true } })
+  addWindowSidebars(root, [privateGroup, foreign, mixed, repeated, boxed])
+  assert.ok(read().preview.profiles.every((p) => !p.counts.blankWindows))
 })
 
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {

@@ -230,6 +230,39 @@ gamesindustry.biz nintendo.co.jp capcom.co.jp pokemon.co.jp pokemon.com riotgame
 blizzard.com rockstargames.com ubisoft.com bethesda.net store.epicgames.com
 animenewsnetwork.com myanimelist.net pluto.tv thetvdb.com themoviedb.org justwatch.com
 itv.com allocine.fr filmstarts.de criterion.com
+
+accounts.google.com myaccount.google.com myspace.com mediafire.com mega.nz scoop.it
+usablenet.com home.pl namesilo.com yandex.ru rbc.ru rambler.ru lenta.ru
+amebaownd.com biglobe.ne.jp nifty.com sakura.ne.jp stores.jp
+abc.com thesun.co.uk ehow.com biblegateway.com answers.com
+app.box.com trends.google.com store.google.com thinkwithgoogle.com privacy.microsoft.com
+feedly.com ifttt.com iconfinder.com speakerdeck.com timeanddate.com mapquest.com
+
+science.nasa.gov scratch.mit.edu plato.stanford.edu gsb.stanford.edu med.stanford.edu
+cs.toronto.edu library.duke.edu oregonstate.edu rochester.edu ufl.edu usc.edu
+usfca.edu uvm.edu uky.edu uh.edu case.edu csulb.edu albany.edu usask.ca
+bristol.ac.uk cardiff.ac.uk ebi.ac.uk lse.ac.uk nottingham.ac.uk reading.ac.uk sheffield.ac.uk
+getty.edu nypl.org
+nsf.gov uspto.gov treasury.gov sba.gov ready.gov gsa.gov uscis.gov
+seattle.gov oregon.gov sandiego.gov tn.gov
+
+journals.sagepub.com pubs.acs.org pnas.org aaas.org nobelprize.org
+calacademy.org sfmoma.org brooklynmuseum.org mfa.org montereybayaquarium.org
+eso.org earthsky.org newscientist.com livescience.com popsci.com eurekalert.org
+edutopia.org britishcouncil.org pbskids.org kidshealth.org commonsensemedia.org
+heart.org hopkinsmedicine.org cancerresearchuk.org doctorswithoutborders.org
+redcross.org icrc.org directrelief.org aarp.org amnesty.org unhcr.org
+undp.org unwomen.org ohchr.org wto.org iaea.org icao.int weforum.org
+worldwildlife.org iucnredlist.org greenpeace.org nrdc.org grist.org
+
+eff.org letsencrypt.org eclipse.org schema.org drupal.org webpagetest.org
+virtualbox.org filezilla-project.org notepad-plus-plus.org octoprint.org
+smashingmagazine.com techrepublic.com hackaday.com techdirt.com infoworld.com
+xkcd.com boardgamegeek.com wattpad.com starwars.com tvtropes.org screenrant.com
+oscars.org deadline.com ew.com cosmopolitan.com glamour.com musicnotes.com
+kqed.org wnyc.org mprnews.org c-span.org democracynow.org oregonlive.com
+houzz.com marthastewart.com barnesandnoble.com seatgeek.com nascar.com sxsw.com
+marriott.com hyatt.com ritzcarlton.com shangri-la.com choicehotels.com klook.com cruisecritic.com
 `
   .trim()
   .split(/\s+/)
