@@ -244,6 +244,30 @@ export function Other(props: SectionProps) {
               ))}
             </select>
           </Row>
+          <Switch
+            label="Pressing Tab on a webpage highlights links, as well as form fields"
+            value={p.tabsToLinks !== false}
+            change={(enabled) =>
+              editProfile(p.id, (profile) => {
+                profile.tabsToLinks = enabled
+              })
+            }
+          />
+          <Setting
+            label={
+              mac ? 'Show warning before quitting with ⌘Q' : 'Show warning before quitting with Ctrl+Q'
+            }
+            name="warnBeforeQuit"
+          />
+          <Switch
+            label="Allow split view drag-and-drop on left, right, or bottom edge of window"
+            value={p.splitViewDragAndDrop !== false}
+            change={(enabled) =>
+              editProfile(p.id, (profile) => {
+                profile.splitViewDragAndDrop = enabled
+              })
+            }
+          />
           <Jump label="Zoom levels" action={() => go('content/zoomLevels')} />
           <Jump label="App icon" action={() => settings('Icon')} />
         </Group>

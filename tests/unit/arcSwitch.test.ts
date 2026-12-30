@@ -1991,6 +1991,49 @@ test('local documents keep the pin and split with no file grant or source path, 
   assert.deepEqual(f.hash(), before)
 })
 
+test('Switch reads Chromium Appearance choices within the source Profile and honors an explicit Mac quit preference', (t) => {
+  const f = fixture(t)
+  const path = join(f.root, 'User Data', 'Profile 2', 'Preferences')
+  const state = join(f.root, 'User Data', 'Local State')
+  const prefs = JSON.parse(readFileSync(path, 'utf8'))
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  local.browser = { confirm_to_quit: true }
+  writeFileSync(state, JSON.stringify(local))
+  prefs.webkit.webprefs.tabs_to_links = false
+  prefs.browser.split_view_drag_and_drop_enabled = false
+  writeFileSync(path, JSON.stringify(prefs))
+  const before = f.hash()
+  const plan = f.read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['profile', 'preferences'],
+    reopen: false,
+  }
+  const bundle = prepareSwitch(plan, choice)
+  const [home, studio] = bundle.data.profiles
+  assert.equal(studio.tabsToLinks, false)
+  assert.equal(studio.splitViewDragAndDrop, false)
+  assert.equal(home.tabsToLinks, undefined)
+  assert.equal(home.splitViewDragAndDrop, undefined)
+  assert.ok(plan.preview.settings.includes('Warn before quitting · On'))
+  const plain = prepareSwitch(plan, { ...choice, categories: ['preferences'] })
+  assert.equal(plain.data.profiles[1].tabsToLinks, undefined)
+  assert.equal(plain.data.profiles[1].splitViewDragAndDrop, undefined)
+  assert.deepEqual(f.hash(), before)
+  prefs.webkit.webprefs.tabs_to_links = 'false'
+  prefs.browser.split_view_drag_and_drop_enabled = 1
+  writeFileSync(path, JSON.stringify(prefs))
+  writeFileSync(
+    join(f.root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>shouldWarnBeforeQuitting</key><false/></dict></plist>',
+  )
+  const again = f.read()
+  assert.equal(again.profiles[1].profile.changes.tabsToLinks, undefined)
+  assert.equal(again.profiles[1].profile.changes.splitViewDragAndDrop, undefined)
+  assert.ok(again.preview.settings.includes('Warn before quitting · Off'))
+})
+
 test('native appearance, performance, search triggers and separately reviewed app previews keep preferences scoped', (t) => {
   const f = fixture(t)
   const write = (path: string, edit: (v: Record<string, unknown>) => void) => {

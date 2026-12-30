@@ -1001,3 +1001,55 @@ for (const dark of [false, true]) {
     }
   })
 }
+
+test('the Appearance switch blocks window-edge Split View drops while retaining live pages and sidebar moves', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  const { first, second } = await two(d)
+  await d.open('arc://settings/appearance')
+  const option = p.getByRole('switch', { name: /Allow split view drag/ })
+  await expect(option).toBeChecked()
+  await option.click()
+  await expect(option).not.toBeChecked()
+  await second.click()
+  await d.ready('Italian Gardens')
+  const view = p.locator('.split-preview')
+  await lift(d, first)
+  for (const [x, y] of [
+    [292, 294],
+    [978, 288],
+    [715, 581],
+  ]) {
+    await p.mouse.move(x, y)
+    await expect(view).toHaveCount(0)
+  }
+  await p.mouse.up()
+  await expect(p.locator('.drag-preview')).toHaveCount(0)
+  await expect(p.locator('.page-frame.visible')).toHaveCount(1)
+  await first.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Morning note')
+  await second.click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
+  await lift(d, first)
+  const target = (await second.boundingBox())!
+  await p.mouse.move(target.x + 90, target.y + 1)
+  await p.mouse.up()
+  await expect
+    .poll(async () => {
+      const a = await first.boundingBox(),
+        b = await second.boundingBox()
+      return !!(a && b && a.y < b.y)
+    })
+    .toBe(true)
+  await p.locator('.side-row.tab').filter({ hasText: 'Settings' }).click()
+  await option.click()
+  await second.click()
+  await lift(d, first)
+  await p.mouse.move(292, 294)
+  await expect(view).toHaveClass(/horizontal/)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+})

@@ -298,6 +298,8 @@ export function localPreferences(localState: Dict) {
   const memory = dict(tuning.high_efficiency_mode)
   const power = dict(tuning.battery_saver_mode).state
   const prefs: Partial<Preferences> = {}
+  const confirm = dict(localState.browser).confirm_to_quit
+  if (typeof confirm === 'boolean') prefs.warnBeforeQuit = confirm
   const alerts = dict(dict(localState.settings).toast).alert_level
   if (alerts === 0 || alerts === 1) prefs.clipboardConfirmations = alerts === 0
   if (power === 0 || power === 1 || power === 2) {

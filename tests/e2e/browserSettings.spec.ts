@@ -483,3 +483,71 @@ test('The dark Profile picker fits compact windows and its custom dialog follows
   await expect(settings.getByRole('radio', { name: 'Cool grey' })).toBeChecked()
   await expect(custom).toBeFocused()
 })
+
+test('Appearance lets Tab skip ordinary links without disabling buttons, authored tab stops or typing', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const visit = async () => {
+    await d.guest(`document.body.innerHTML='<input id="before"><a href="#end" id="link">Link</a><button id="button">Action</button><a href="#end" tabindex="0" id="explicit">Intentional</a><input id="after"><div id="component"></div><iframe></iframe>'
+      document.querySelector('#component').attachShadow({mode:'open'}).innerHTML='<a href="#end" id="shadow">Inside</a><button id="shadow-button">Action</button>'
+      const sub = document.querySelector('iframe').contentDocument
+      sub.body.innerHTML='<a href="#link" id="sub-link">Nested</a><input id="sub-field">'
+      window.keySeen=0
+      document.addEventListener('keydown',e=>{ if(e.key==='Tab') window.keySeen++ })
+      document.querySelector('#before').focus()
+      true`)
+  }
+  const key = async (target: string, shift = false) => {
+    await d.guestKey('Tab', shift ? ['shift'] : [])
+    await expect
+      .poll(() =>
+        d.guest(
+          `(() => {let el=document.activeElement;while (el.shadowRoot?.activeElement||el.contentDocument?.activeElement) el=el.shadowRoot?.activeElement||el.contentDocument?.activeElement;return el.id})()`,
+        ),
+      )
+      .toBe(target)
+  }
+  await visit()
+  await key('link')
+  await d.open('arc://settings/appearance')
+  const setting = p.getByRole('switch', { name: /Pressing Tab/ })
+  await expect(setting).toBeChecked()
+  await setting.click()
+  await expect(setting).not.toBeChecked()
+  await p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).click()
+  await d.ready('Hotel de Russie')
+  await d.guest('document.querySelector("#before").focus();true')
+  await key('button')
+  await key('before', true)
+  await key('button')
+  await key('explicit')
+  await key('after')
+  await key('shadow-button')
+  await key('sub-field')
+  await key('shadow-button', true)
+  expect(await d.guest('window.keySeen')).toBe(8)
+  await expect
+    .poll(() =>
+      d.guest(
+        `[...document.adoptedStyleSheets, ...document.querySelector('iframe').contentDocument.adoptedStyleSheets].filter(s=>[...s.cssRules].some(r=>r.cssText.includes("interactivity: inert"))).length`,
+      ),
+    )
+    .toBe(0)
+  expect(await d.guest(`document.querySelector('#link').hasAttribute('tabindex')`)).toBe(false)
+  await d.guest(`document.querySelector('#before').focus()
+    const block=e=>{if(e.key==='Tab'){e.preventDefault();document.querySelector('#link').focus()}}
+    document.addEventListener('keydown',block,{once:true});true`)
+  await key('link')
+  await d.guestClick('#before')
+  await expect.poll(() => d.guest('document.activeElement.id')).toBe('before')
+  await d.app.evaluate(({ webContents }) => webContents.getFocusedWebContents()!.insertText('a'))
+  await expect.poll(() => d.guest('document.querySelector("#before").value')).toBe('a')
+  await d.guestClick('#link')
+  await expect.poll(() => d.guest('location.hash')).toBe('#end')
+  await d.restart()
+  expect((await d.snapshot()).profiles[0].tabsToLinks).toBe(false)
+})

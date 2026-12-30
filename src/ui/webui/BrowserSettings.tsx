@@ -83,7 +83,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
   searchEngines: 'site search shortcut keyword edit add',
   appearance:
-    'theme mode device dark light toolbar show full url customize space app icon page zoom font size',
+    'theme mode device dark light toolbar show full url customize space app icon page zoom font size keyboard tab links form fields show warning before quitting split view drag and drop',
   fonts:
     'customize fonts size minimum serif fixed-width monospace sans-serif standard mathematical tiny huge',
   'content/zoomLevels': 'zoom exceptions site magnification reset',

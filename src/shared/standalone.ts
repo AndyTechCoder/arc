@@ -53,6 +53,8 @@ export function separateWorkspace(
     profile.caretBrowsing = parent.caretBrowsing
     profile.skipCaretPrompt = parent.skipCaretPrompt
     profile.focusHighlight = parent.focusHighlight
+    profile.tabsToLinks = parent.tabsToLinks
+    profile.splitViewDragAndDrop = parent.splitViewDragAndDrop
     if (parent.pageFonts) profile.pageFonts = structuredClone(parent.pageFonts)
     if (parent.webLanguages?.length) profile.webLanguages = parent.webLanguages.slice(0, 1)
     if (parent.translation) {
