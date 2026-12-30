@@ -57,3 +57,41 @@ test('Chromium credits open locally with keyboard disclosures, printing and app 
   await expect(thanks.locator('script, [src]')).toHaveCount(0)
   await d.snap(info.outputPath('acknowledgements.png'))
 })
+
+test('Credits expansion can jump to a match at the far end of all licenses', async ({ desktop: d }) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://credits')
+  const frame = p.frameLocator('iframe[title="Credits"]')
+  const all = frame.locator('.show-all')
+  await expect(all).toHaveAccessibleName('Show all licenses')
+  await all.click()
+  await expect(all).toHaveAccessibleName('Hide all licenses')
+  const last = frame.locator('.license pre').last()
+  await expect(last).toHaveCSS('content-visibility', 'auto')
+  await p.keyboard.press(mod + '+f')
+  const search = p.getByRole('search', { name: 'Find in page' })
+  await search.locator('input').fill('Copyright')
+  const count = await all.evaluate(
+    (label) => label.ownerDocument.body.textContent?.match(/copyright/gi)?.length ?? 0,
+  )
+  expect(count).toBeGreaterThan(1200)
+  await expect(search.getByRole('status')).toHaveText('1/' + count)
+  await search.locator('input').press('Shift+Enter')
+  await expect(search.getByRole('status')).toHaveText(count + '/' + count)
+  const focus = () =>
+    all.evaluate((label) => {
+      const view = label.ownerDocument.defaultView!
+      const match = [...(view.CSS.highlights.get('current') ?? [])][0] as Range | undefined
+      const rect = match?.getBoundingClientRect()
+      return !!rect && rect.width > 0 && rect.top >= 0 && rect.bottom <= view.innerHeight
+    })
+  await expect.poll(focus).toBe(true)
+  await search.locator('input').press('Enter')
+  await expect(search.getByRole('status')).toHaveText('1/' + count)
+  await expect.poll(focus).toBe(true)
+  await search.locator('input').press('Escape')
+  await p.emulateMedia({ media: 'print' })
+  await expect(last).toHaveCSS('content-visibility', 'visible')
+  await expect(last).toBeVisible()
+})

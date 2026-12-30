@@ -1195,6 +1195,8 @@ Arc 1.178.2 includes an Acknowledgements document in `ARC_AboutWindow.bundle` wi
 
 The build reads text from the notices and escapes it before generating either document. Each loads in a script-free frame. The parent handles disclosure keys, Print, Find, and deliberate navigation to project pages. Find searches visible text in the selected document. A one-letter query can match hundreds of thousands of places, so only 1,200 ranges and the current match are painted. Other results remain reachable with Return and Shift-Return.
 
+The [offscreen Find test](../tests/e2e/credits.spec.ts) expands all the licenses and wraps in both directions. Each license reserves space for its line breaks until Chromium measures the text wrapping. This optimization applies on screen only. In a Linux build with 501 notices, three synchronous Show All layout measurements dropped from 622–1,421 ms to 10–15 ms. These measurements stop after reading the document height and exclude painting, search and printing.
+
 ### About window
 
 The [August 28, 2025 release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) date the About redesign to Arc 1.110.0. On a clean macOS 15 runner, the [original Arc 1.178.2 panel](https://github.com/AndyTechCoder/arc/actions/runs/51017489762) measured 360 × 258 pt including its 28 pt title bar. The icon frame starts at (147, 43), the title at y = 115, the two version lines at y = 139 and the three links at y = 198.

@@ -55,6 +55,10 @@ export async function writeCredits(entries) {
     const name = DomUtils.textContent(title),
       id = 'license-' + index
     const text = pre.map((p) => escape(DomUtils.textContent(p))).join('\n')
+    // Keep an offscreen notice as tall as its hard line breaks until
+    // Chromium has measured its wrapped lines. A trailing newline does
+    // not produce an extra line box in a preformatted block.
+    const lines = text.split('\n').length - Number(text.endsWith('\n'))
     return (
       '<div class="product"><span class="title">' +
       escape(name) +
@@ -63,7 +67,9 @@ export async function writeCredits(entries) {
       disclosure(id, 'license for ' + name) +
       '<div class="license" id="' +
       id +
-      '"><pre>' +
+      '"><pre style="--lines:' +
+      lines +
+      '">' +
       text +
       '</pre></div></div>'
     )
@@ -74,7 +80,12 @@ export async function writeCredits(entries) {
     '<div class="open-sourced">Chromium software is made available as source code ' +
     link('https://source.chromium.org/chromium', 'here') +
     '.</div>'
-  const css = 'body{font-family:system-ui,sans-serif;}' + theme
+  // Show All otherwise forces layout of more than five megabytes of
+  // license text before the first notice can paint. Printing stays eager.
+  const css =
+    'body{font-family:system-ui,sans-serif;}' +
+    theme +
+    '@media screen{.license pre{content-visibility:auto;contain-intrinsic-block-size:auto calc(var(--lines)*1lh)}}'
   await writeFile(
     'dist/credits.html',
     document(
