@@ -4168,3 +4168,9 @@ The [Retina captures](https://github.com/crabrowser/cra/issues/1397) put the dar
 [The long-address report](https://github.com/crabrowser/cra/issues/756) describes Arc showing the first character with the entire URL selected. A [comparison of the two entry points](https://github.com/crabrowser/cra/issues/1442) prompted a check across consecutive openings. With a 502-character address, our compact field opened scrolled about 2,940 px and the centered bar about 4,245 px. The site name was out of view in both.
 
 [Select from the start](../src/ui/command/CommandBar.tsx) resets the horizontal offset before paint. [The test](../tests/e2e/commandFrame.spec.ts) switches between a sidebar click, ⌘T and ⌘L. It checks the first layout and nine frames after it, including focus and the selected range. → still reveals the final character and collapses the selection. Only the result list can change height while suggestions arrive.
+
+### 0.87.0 · Clipped hostnames and the HTTP warning
+
+In [the short-field comparison](https://github.com/crabrowser/cra/issues/1489) the beginning of the hostname stays in place. The last letters fade from 16 pt to 2 pt before Copy Link. In [the recording of an exceptionally long HTTP host](https://github.com/user-attachments/assets/122b2ed4-bc81-4144-abaa-19b1fbccf5f1), the rightmost label stays visible and the left edge fades with the controls both hidden and visible. The [warning measurement](https://github.com/crabrowser/cra/issues/1737) puts the lock’s center 17.5 pt inside the field and the label 34 pt inside.
+
+The [sidebar](../src/ui/browser/Toolbar.tsx) uses the space available with controls hidden to choose which edge to keep. This rule for intermediate lengths is an inference from the two captures. [Address checks](../tests/e2e/addressFade.spec.ts) resize the sidebar and test both hover states, the lock hit area, loopback and HTTPS. The edit field always opens with the beginning of the address in view.
