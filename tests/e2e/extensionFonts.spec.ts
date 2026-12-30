@@ -240,9 +240,9 @@ test('clearing one font setting reveals later Profile edits and notifies the ext
   })
   await expect(
     page.evaluate(() =>
-      chrome.fontSettings.setFont({ genericFamily: 'serif', script: 'Hant', fontId: 'Test' }),
+      chrome.fontSettings.setFont({ genericFamily: 'serif', script: 'Zzzz', fontId: 'Test' }),
     ),
-  ).rejects.toThrow(/Zyyy/)
+  ).rejects.toThrow(/Unknown font script/)
   await expect(
     page.evaluate(() => chrome.fontSettings.setMinimumFontSize({ pixelSize: -9 })),
   ).rejects.toThrow(/Unsupported font size/)
@@ -400,4 +400,75 @@ test('approving the same reader again cannot release a pending font list', async
   })
   expect(await pending).toContain('font permission changed')
   expect((await page.evaluate(() => chrome.fontSettings.getFontList())).length).toBeGreaterThan(0)
+})
+test('a font grant can change Cyrillic independently, remove its last choice and leave another Profile alone', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const [personal] = (await d.snapshot()).profiles
+  const { page, change, id } = await install(d, personal.id)
+  const fontId = process.platform === 'darwin' ? 'Menlo' : 'DejaVu Sans Mono'
+  const field = { genericFamily: 'serif', script: 'Cyrl' } as const
+  const get = () => page.evaluate((field) => chrome.fontSettings.getFont(field), field)
+  const events = () => page.evaluate(() => Reflect.get(window, 'fontChanges'))
+  await expect(get()).rejects.toThrow(/Allow font settings/)
+  await change('grantFontSettings')
+  const baseline = await get()
+  expect(baseline.levelOfControl).toBe('controllable_by_this_extension')
+  const common = () => page.evaluate(() => chrome.fontSettings.getFont({ genericFamily: 'serif' }))
+  const original = await common()
+  await page.evaluate(
+    async (details) => {
+      const fontChanges: unknown[] = []
+      Object.assign(window, { fontChanges })
+      chrome.fontSettings.onFontChanged.addListener((value) => fontChanges.push(value))
+      await chrome.fontSettings.setFont(details)
+      await chrome.fontSettings.setFont(details)
+    },
+    { ...field, fontId },
+  )
+  const value = { fontId, levelOfControl: 'controlled_by_this_extension' }
+  expect(await get()).toEqual(value)
+  expect(await common()).toEqual(original)
+  await expect.poll(events).toEqual([{ ...field, ...value }])
+  expect((await change('list')).find((e) => e.id === id)).toMatchObject({ fontSettingCount: 1 })
+  const widths = () =>
+    d.guest<number[]>(`(()=>{
+    const sample=document.createElement('span')
+    sample.textContent='Wellington III iii WWW 300'
+    sample.style.cssText='display:inline-block;font-size:30px;white-space:nowrap'
+    document.body.append(sample)
+    const widths=[['en','serif'],['ru','serif'],['en','"${fontId}"']].map(([lang,family])=>{
+      sample.lang=lang
+      sample.style.fontFamily=family
+      return sample.getBoundingClientRect().width
+    })
+    sample.remove()
+    return widths
+  })()`)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const first = await widths()
+  expect(first[0]).not.toBe(first[2])
+  expect(first[1]).toBe(first[2])
+  await d.page.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await d.open(d.url + '?studio')
+  await d.ready('A postcard from Rome')
+  const other = await widths()
+  expect(other[1]).not.toBe(other[2])
+  await d.page.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await d.ready('Hotel de Russie')
+  await page.evaluate((field) => chrome.fontSettings.clearFont(field), field)
+  await expect.poll(events).toEqual([
+    { ...field, ...value },
+    { ...field, ...baseline },
+  ])
+  expect(await get()).toEqual(baseline)
+  expect((await change('list')).find((e) => e.id === id)).toMatchObject({ fontSettingCount: 0 })
+  expect((await d.snapshot()).profiles[0].pageFonts).toBeUndefined()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const fresh = await widths()
+  expect(fresh[1]).not.toBe(fresh[2])
 })

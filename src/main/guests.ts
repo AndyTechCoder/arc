@@ -1,5 +1,6 @@
 import { shortcutCode } from '../shared/shortcutCode'
 import { webFontPreferences } from '../shared/pageFonts'
+import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
 import { backgroundVisibility } from './backgroundCPU'
 import { dismissExtensionPopup } from './extensionWindow'
@@ -697,16 +698,18 @@ export function allowGuests(ctx: WindowContext) {
     bindPage(ctx, guest, launch)()
   })
 }
+function pageFontSettings(ctx: WindowContext, profileId: string, session: Electron.Session) {
+  const base = ctx.store.data.profiles.find((p) => p.id === profileId)?.pageFonts
+  return extensionFonts(session)?.apply(base) ?? base
+}
 function pagePreferences(
   ctx: WindowContext,
   file: boolean,
   profileId: string,
   session: Electron.Session,
 ): Electron.WebPreferences {
-  const base = ctx.store.data.profiles.find((p) => p.id === profileId)?.pageFonts
-  const fonts = extensionFonts(session)?.apply(base) ?? base
   return {
-    ...webFontPreferences(fonts, mac),
+    ...webFontPreferences(pageFontSettings(ctx, profileId, session), mac),
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     nodeIntegrationInWorker: false,
@@ -754,6 +757,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   const file = localFile(launch.url)
   const extension = extensionDocumentId(launch.url)
   attachDiscard(launch, guest)
+  if (!file && !extension) bindScriptFonts(guest, pageFontSettings(ctx, launch.profileId, guest.session))
   if (!file) trackGuest(ctx, guest, launch.pageId, launch.profileId)
   observeKeys(ctx, guest)
   watchBluetooth(guest)

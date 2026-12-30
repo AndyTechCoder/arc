@@ -1,33 +1,45 @@
-import { familyName, fontSize, pageFonts, webFontPreferences, type PageFonts } from '../shared/pageFonts'
+import {
+  familyName,
+  fontFields,
+  fontScript,
+  fontSize,
+  pageFonts,
+  scriptFonts,
+  webFontPreferences,
+  type PageFonts,
+} from '../shared/pageFonts'
 
-// Chrome's generic names differ both from Preferences and from Electron.
-// The native view accepts these families for Blink's common script only.
-const families = {
-  standard: 'standard',
-  serif: 'serif',
-  sansserif: 'sansSerif',
-  fixed: 'monospace',
-  cursive: 'cursive',
-  fantasy: 'fantasy',
-  math: 'math',
-} as const
 const sizes = {
   DefaultFontSize: 'size',
   DefaultFixedFontSize: 'fixed',
   MinimumFontSize: 'minimum',
 } as const
-type Family = keyof typeof families
+type Family = keyof typeof fontFields
 type Size = keyof typeof sizes
-export type FontKey = Family | Size
-export type FontOverrides = Partial<Record<Size, number> & Record<Family, string>>
-export const fontKeys = [...Object.keys(families), ...Object.keys(sizes)] as FontKey[]
+// Keep the original keys for common-script controls, including old grants.
+type Name = Family | `${Family}:${string}`
+export type FontKey = Name | Size
+export type FontOverrides = Partial<Record<Size, number> & Record<Name, string>>
 export type FontRequest = 'get' | 'set' | 'clear'
-function isFamily(key: FontKey): key is Family {
-  return Object.hasOwn(families, key)
+const families = Object.keys(fontFields) as Family[]
+function isSize(key: string): key is Size {
+  return Object.hasOwn(sizes, key)
+}
+function isFamily(key: unknown): key is Family {
+  return typeof key === 'string' && Object.hasOwn(fontFields, key)
+}
+function familyKey(family: Family, script: string): Name {
+  return script === 'Zyyy' ? family : `${family}:${script}`
+}
+function familyInfo(key: string) {
+  if (isFamily(key)) return { genericFamily: key, script: 'Zyyy' }
+  const [genericFamily, script, extra] = key.split(':')
+  if (!isFamily(genericFamily) || !fontScript(script) || extra !== undefined) return
+  return { genericFamily, script }
 }
 
 export function fontOperation(op: FontRequest, name: unknown, input: unknown) {
-  if (typeof name !== 'string' || (name !== 'Font' && !Object.hasOwn(sizes, name)))
+  if (typeof name !== 'string' || (name !== 'Font' && !isSize(name)))
     throw Error('Unknown font setting.')
   if (input === undefined && name !== 'Font' && op !== 'set') input = {}
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw Error('Expected font settings.')
@@ -37,17 +49,16 @@ export function fontOperation(op: FontRequest, name: unknown, input: unknown) {
   if (Object.keys(details).some((k) => !allowed.includes(k))) throw Error('Unsupported font options.')
   let key: FontKey
   if (name === 'Font') {
-    if (details.script !== undefined && details.script !== 'Zyyy')
-      throw Error('Only common-script fonts (Zyyy) are supported.')
-    if (typeof details.genericFamily !== 'string' || !Object.hasOwn(families, details.genericFamily))
-      throw Error('Unknown font family.')
-    key = details.genericFamily as Family
-  } else key = name as Size
+    const script = details.script === undefined ? 'Zyyy' : details.script
+    if (script !== 'Zyyy' && !fontScript(script)) throw Error('Unknown font script.')
+    if (!isFamily(details.genericFamily)) throw Error('Unknown font family.')
+    key = familyKey(details.genericFamily, script)
+  } else key = name
   const edit = (values: FontOverrides) => {
     const next = { ...values }
-    if (op === 'clear' || (op === 'set' && isFamily(key) && details.fontId === '')) delete next[key]
+    if (op === 'clear' || (op === 'set' && !isSize(key) && details.fontId === '')) delete next[key]
     else if (op === 'set') {
-      if (isFamily(key)) {
+      if (!isSize(key)) {
         const value = familyName(details.fontId)
         if (!value) throw Error('Invalid font name.')
         next[key] = value
@@ -79,32 +90,49 @@ export function effectiveFonts(base: PageFonts | undefined, layers: readonly Lay
     fixed: defaults.fixed,
     families: mergedFamilies,
   }
-  for (const key of fontKeys) {
-    if (isFamily(key)) values[key] = names?.[families[key]] ?? ''
-    else values[key] = defaults[sizes[key]]
+  for (const key of Object.keys(sizes) as Size[]) values[key] = defaults[sizes[key]]
+  for (const name of families) values[name] = names?.[fontFields[name]] ?? ''
+  const scripts: NonNullable<PageFonts['scripts']> = {}
+  for (const { script, families: choices } of scriptFonts(base)) {
+    scripts[script] = choices
+    for (const name of families) {
+      const value = choices[fontFields[name]]
+      if (value) values[familyKey(name, script)] = value
+    }
   }
   // An extension owns only the fields it set. Clearing a field reveals
   // the previous extension's choice or the user's most recent preference.
   for (const layer of layers) {
-    for (const key of fontKeys) {
-      if (!Object.hasOwn(layer.values, key)) continue
-      if (isFamily(key)) {
-        const value = familyName(layer.values[key])
-        if (!value) continue
-        mergedFamilies[families[key]] = value
-        values[key] = value
-      } else {
+    for (const key of Object.keys(layer.values) as FontKey[]) {
+      if (isSize(key)) {
         const value = fontSize(sizes[key], layer.values[key])
         if (value === undefined) continue
         settings[sizes[key]] = value
+        values[key] = value
+      } else {
+        const info = familyInfo(key)
+        const value = familyName(layer.values[key])
+        if (!info || !value) continue
+        const { script, genericFamily } = info
+        const field = fontFields[genericFamily]
+        if (script === 'Zyyy') mergedFamilies[field] = value
+        else (scripts[script] ??= {})[field] = value
         values[key] = value
       }
       owners[key] = layer.id
     }
   }
+  if (Object.keys(scripts).length) settings.scripts = scripts
   return { owners, values, settings: Object.keys(owners).length ? settings : base }
 }
 type State = ReturnType<typeof effectiveFonts>
+
+export function changedFonts(before: State, after: State) {
+  const keys = new Set([...Object.keys(before.values), ...Object.keys(after.values)] as FontKey[])
+  return [...keys].filter(
+    (key) => before.values[key] !== after.values[key] || before.owners[key] !== after.owners[key],
+  )
+}
 export function fontDetails(state: State, id: string, key: FontKey) {
   const owner = state.owners[key]
   const levelOfControl = !owner
@@ -112,13 +140,13 @@ export function fontDetails(state: State, id: string, key: FontKey) {
     : owner === id
       ? 'controlled_by_this_extension'
       : 'controlled_by_other_extensions'
-  return isFamily(key)
-    ? { fontId: state.values[key], levelOfControl }
-    : { pixelSize: state.values[key], levelOfControl }
+  return isSize(key)
+    ? { pixelSize: state.values[key], levelOfControl }
+    : { fontId: state.values[key] ?? '', levelOfControl }
 }
 export function fontChange(state: State, id: string, key: FontKey) {
   const properties = fontDetails(state, id, key)
-  return isFamily(key)
-    ? { name: 'onFontChanged', details: { ...properties, genericFamily: key, script: 'Zyyy' } }
-    : { name: 'on' + key + 'Changed', details: properties }
+  return isSize(key)
+    ? { name: 'on' + key + 'Changed', details: properties }
+    : { name: 'onFontChanged', details: { ...properties, ...familyInfo(key)! } }
 }

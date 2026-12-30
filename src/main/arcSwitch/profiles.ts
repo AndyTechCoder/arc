@@ -13,7 +13,7 @@ import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
 import { languageCode, type TranslationRules } from '../../shared/languages'
 import { languageOrder } from '../../shared/webLanguages'
 import { activeSites } from '../../shared/activeSites'
-import { familyName, fontSize, type PageFonts } from '../../shared/pageFonts'
+import { familyName, fontFields, fontScript, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
 import { type SourceFolder, label, directoryName } from './files'
 import { savedExtensionTitle } from './extensionNames'
@@ -610,21 +610,20 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     fonts[field] = size
     count++
   }
-  // Blink also has cursive and fantasy outside the Fonts pane. Only a
-  // common-script (Zyyy) preference can safely become a global family.
-  for (const [field, key] of [
-    ['standard', 'standard'],
-    ['serif', 'serif'],
-    ['sansSerif', 'sansserif'],
-    ['monospace', 'fixed'],
-    ['math', 'math'],
-    ['cursive', 'cursive'],
-    ['fantasy', 'fantasy'],
-  ] as const) {
-    const name = familyName(dict(dict(web.fonts)[key]).Zyyy)
-    if (!name) continue
-    ;(fonts.families ??= {})[field] = name
-    count++
+  // A local script choice must never become the Profile's global
+  // default. Only the common-script (Zyyy) key applies everywhere.
+  const sourceFonts = dict(web.fonts)
+  for (const [key, field] of Object.entries(fontFields)) {
+    for (const [script, value] of Object.entries(dict(sourceFonts[key]))) {
+      const name = familyName(value)
+      if (!name) continue
+      if (script === 'Zyyy') (fonts.families ??= {})[field] = name
+      else if (fontScript(script)) {
+        const scripts = (fonts.scripts ??= {})
+        ;(scripts[script] ??= {})[field] = name
+      } else continue
+      count++
+    }
   }
   if (Object.keys(fonts).length) changes.pageFonts = fonts
   const partition = dict(prefs.partition)
