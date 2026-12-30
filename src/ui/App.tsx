@@ -304,13 +304,22 @@ export function App() {
     const label = settings ? 'Arc Settings' : little ? 'Little Arc' : (page?.title ?? 'Arc Rebuilt')
     void request('setTitle', label)
   }, [page?.title, little, settings])
-  useEffect(() => {
-    if (mac)
-      void request('trafficLights', {
-        visible: !little && !full && !sliding && !toggling && (!hidden || state.intro),
-        lightInk: colors.lightInk,
-        intro: state.intro,
-      })
+  const leavingFullScreen = useRef(false)
+  useLayoutEffect(() => {
+    if (!mac) return
+    const visible = !little && !full && !sliding && !toggling && (!hidden || state.intro)
+    const apply = () => {
+      leavingFullScreen.current = full
+      void request('trafficLights', { visible, lightInk: colors.lightInk, intro: state.intro })
+    }
+    if (!visible || !leavingFullScreen.current || state.intro) return apply()
+    // AppKit draws above the web view. Present one frame with the sidebar
+    // button back in its docked position before showing the window buttons.
+    // Cancel a pending reveal if the sidebar hides or we re-enter full screen.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(apply)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [hidden, mac, full, little, state.intro, sliding, toggling, colors.lightInk])
   const sidebar = (
     <Sidebar
