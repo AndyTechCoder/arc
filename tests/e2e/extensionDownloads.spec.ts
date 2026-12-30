@@ -1,5 +1,5 @@
 import type { Page } from 'playwright'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
@@ -30,6 +30,7 @@ async function manager(
   profileId: string,
   allowed: boolean | 'optional' = true,
   worker = false,
+  opening: boolean | 'optional' = false,
 ) {
   const name = allowed ? 'Transfer manager' : 'Notes'
   const dir = join(d.profile, name)
@@ -38,8 +39,14 @@ async function manager(
     manifest_version: 3,
     name,
     version: '1.0',
-    permissions: allowed === true ? ['downloads'] : [],
-    optional_permissions: allowed === 'optional' ? ['downloads'] : undefined,
+    permissions: [
+      ...(allowed === true ? ['downloads'] : []),
+      ...(opening === true ? ['downloads.open'] : []),
+    ],
+    optional_permissions: [
+      ...(allowed === 'optional' ? ['downloads'] : []),
+      ...(opening === 'optional' ? ['downloads.open'] : []),
+    ],
     options_ui: { page: 'options.html', open_in_tab: false },
     background: worker ? { service_worker: 'worker.js' } : undefined,
   }
@@ -56,6 +63,7 @@ async function manager(
       if (id?.permissions) chrome.permissions.request(id).then(reply)
       else if (id === 'changes') reply(changes)
       else if (id === 'folder') { chrome.downloads.showDefaultFolder(); reply('shown') }
+      else if (id?.open) chrome.downloads.open(id.open,()=>reply(chrome.runtime.lastError?.message??'opened'))
       else if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
       else if (id?.url) chrome.downloads.download(id, value => reply(value))
       else chrome.downloads.search({ id }, rows => reply({seen, rows}))
@@ -592,4 +600,139 @@ test('download managers reveal only the original file and selected Profile folde
     ['show', file],
     ['folder', chosen],
   ])
+})
+
+async function openFileQuestion(d: Desktop, opening: true | 'optional' = true) {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  await d.app.evaluate(({ app }, dir) => app.setPath('downloads', dir), d.profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const { options } = await manager(d, profile, true, true, opening)
+  await d.app.evaluate(({ dialog, shell }) => {
+    const opened: string[] = []
+    const prompts: Electron.MessageBoxOptions[] = []
+    Reflect.set(globalThis, 'fileQuestions', { opened, prompts })
+    shell.openPath = async (path) => {
+      opened.push(path)
+      return ''
+    }
+    dialog.showMessageBox = async (
+      owner: Electron.BaseWindow | Electron.MessageBoxOptions,
+      params?: Electron.MessageBoxOptions,
+    ) => {
+      prompts.push(params ?? (owner as Electron.MessageBoxOptions))
+      const response = await new Promise<number>((resolve) =>
+        Reflect.set(globalThis, 'decideOpen', resolve),
+      )
+      return { response, checkboxChecked: false }
+    }
+  })
+  const results = () =>
+    d.app.evaluate(
+      () =>
+        Reflect.get(globalThis, 'fileQuestions') as {
+          opened: string[]
+          prompts: Electron.MessageBoxOptions[]
+        },
+    )
+  const answer = async (n: number, response: number) => {
+    await expect.poll(async () => (await results()).prompts).toHaveLength(n)
+    await d.app.evaluate((_, a) => {
+      ;(Reflect.get(globalThis, 'decideOpen') as (n: number) => void)(a)
+    }, response)
+  }
+  await d.guestClick('#file')
+  await expect.poll(() => search(options)).toMatchObject([{ filename: 'Rome.txt', exists: true }])
+  const [{ id }] = await search(options)
+  const click = async () => {
+    await focusNativeWindow(d, options)
+    await options.getByText('Transfer details').click()
+  }
+  // The installed Chrome types still describe open as void. Current
+  // Chrome returns a Promise, or invokes a callback with runtime.lastError.
+  const worker = () => options.evaluate((open) => chrome.runtime.sendMessage({ open }), id)
+  const page = () =>
+    options.evaluate(async (id) => {
+      const open = chrome.downloads.open as unknown as (id: number) => Promise<void>
+      return open(id).then(
+        () => 'opened',
+        (e) => String(e.message),
+      )
+    }, id)
+  return { options, click, page, worker, results, answer, path: join(d.profile, 'Rome.txt') }
+}
+
+test('a download needs a fresh action and a one-time decision before opening in its default app', async ({
+  desktop: d,
+}) => {
+  const file = await openFileQuestion(d)
+  expect(await file.page()).toMatch(/user gesture/)
+  await file.click()
+  const cancel = file.worker()
+  await file.answer(1, 0)
+  expect(await cancel).toMatch(/cancelled/)
+  expect(await file.worker()).toMatch(/user gesture/)
+  expect(await file.results()).toMatchObject({
+    prompts: [
+      {
+        message: 'Allow “Transfer manager” to open “Rome.txt”?',
+        detail: 'This file from ' + new URL(d.url).origin + ' will open in its default app.',
+        buttons: ['Cancel', 'Open Once'],
+        cancelId: 0,
+        defaultId: 0,
+      },
+    ],
+    opened: [],
+  })
+  await file.click()
+  const approve = file.page()
+  await file.answer(2, 1)
+  expect(await approve).toBe('opened')
+  expect(await file.page()).toMatch(/user gesture/)
+  await chmod(file.path, 0o700)
+  await file.click()
+  expect(await file.page()).toMatch(/can’t be opened/)
+  await chmod(file.path, 0o600)
+  // Deliver the key through the native input route. DevTools' synthetic
+  // key dispatch can bypass the browser's before-input-event.
+  const window = await d.app.browserWindow(file.options)
+  try {
+    await window.evaluate(({ webContents }) => {
+      webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' })
+      webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
+    })
+  } finally {
+    await window.dispose()
+  }
+  const replaced = file.worker()
+  await expect.poll(async () => (await file.results()).prompts).toHaveLength(3)
+  await writeFile(file.path, 'A new document')
+  await file.answer(3, 1)
+  expect(await replaced).toMatch(/can’t be opened/)
+  expect((await file.results()).opened).toEqual([file.path])
+})
+
+test('downloads.open is independent from downloads and a revoked grant closes the request', async ({
+  desktop: d,
+}) => {
+  const file = await openFileQuestion(d, 'optional')
+  const permission = { permissions: ['downloads.open'] }
+  await file.click()
+  expect(await file.page()).toMatch(/downloads.open permission/)
+  await focusNativeWindow(d, d.page)
+  const review = file.options.evaluate((p) => chrome.runtime.sendMessage(p), permission)
+  const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Transfer manager”?' })
+  await expect(sheet).toContainText('downloads.open · Ask you to open')
+  await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+  expect(await review).toBe(true)
+  expect(await file.page()).toMatch(/user gesture/)
+  await file.click()
+  const pending = file.worker()
+  await expect.poll(async () => (await file.results()).prompts).toHaveLength(1)
+  expect(await file.options.evaluate((p) => chrome.permissions.remove(p), permission)).toBe(true)
+  await file.answer(1, 1)
+  expect(await pending).toMatch(/can’t be opened/)
+  expect(await search(file.options)).toMatchObject([{ filename: 'Rome.txt', exists: true }])
+  expect((await file.results()).opened).toEqual([])
 })

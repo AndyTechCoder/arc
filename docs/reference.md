@@ -4606,3 +4606,11 @@ The [Chrome storage limits](https://developer.chrome.com/docs/extensions/referen
 [Chrome’s downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads#method-show) has two Finder commands. Both return immediately. The host resolves `show` by numeric ID within the extension’s Profile and `showDefaultFolder` using that Profile’s download preference. No directory path crosses the extension bridge.
 
 The browser checks the grant, the active window and the Profile again after looking up the file. A listener can call `show` during the completion event, before the file’s identity has been recorded. The [reveal handler](../src/main/extensionDownloads.ts) waits up to twenty short intervals for this exact transfer and still requires a matching file version. The [browser test](../tests/e2e/extensionDownloads.spec.ts) changes the file in place, tries from a second Profile and selects a custom folder for a Manifest V3 worker.
+
+### 0.100.0 · One-time opening from a download manager
+
+[Chrome’s open method](https://developer.chrome.com/docs/extensions/reference/api/downloads#method-open) requires `downloads`, `downloads.open` and user interaction. With an absent ID, Chrome for Testing 159 returned a rejected Promise in both a page and a Manifest V3 worker. A callback received `runtime.lastError` instead. The older TypeScript declarations still say `void`.
+
+[The browser](../src/main/extensionDownloads.ts) records the gesture when an extension receives a toolbar action, command, menu selection or native input in an extension window or panel. One attempt consumes it, including a refusal. Both grants must be live before the input and remain valid after the native question. The gesture expires in five seconds. The selected tab, Profile and focused window must still match. Only a verified, non-executable document or media file from the original transfer can reach the default app. The question shows the filename, source origin and requesting extension, with **Cancel** selected.
+
+[The desktop tests](../tests/e2e/extensionDownloads.spec.ts) exercise a native key, a pointer click, a page, a background worker and separate permission review. They intercept the operating system call and change the downloaded file while the question is open. They also cover cancellation, replay, changes to executable mode and permission removal.

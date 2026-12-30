@@ -1,4 +1,4 @@
-import { whenExtensionUnloads } from './extensionEvents'
+import { extensionInvoked, whenExtensionUnloads } from './extensionEvents'
 import type { Extension, Session, WebContents } from 'electron'
 import { panelURL, type ExtensionPanelRequest, type PanelOptions } from '../shared/extensionPanel'
 import { actionEnabled, activeExtensionTab } from './extensionButtons'
@@ -219,7 +219,9 @@ class Panels {
     selectPanel(ctx)
   }
   gesture(ctx: WindowContext, id: string) {
-    if (!this.profileWindow(ctx) || !this.allowed(this.ses.extensions.getExtension(id))) return
+    if (!this.profileWindow(ctx)) return
+    extensionInvoked(this.ses, ctx, id)
+    if (!this.allowed(this.ses.extensions.getExtension(id))) return
     this.actions.set(id, {
       time: performance.now(),
       ctx: new WeakRef(ctx),
@@ -249,13 +251,13 @@ class Panels {
   action(ctx: WindowContext, id: string, tabId: number, direct = false) {
     if (!direct && !actionEnabled(this.ses, id, tabId)) return true
     const tab = this.profileWindow(ctx) && this.active(ctx)
-    if (!direct && tab && tab.id === tabId) grantActiveTab(id, tab)
+    if (!direct && tab && tab.id === tabId) {
+      grantActiveTab(id, tab)
+      this.gesture(ctx, id)
+    }
     if (!this.allowed(this.ses.extensions.getExtension(id))) return false
     const ext = this.available(ctx, id, tabId)
-    if (!ext || !(direct || this.behavior(id))) {
-      if (!direct && this.active(ctx)?.id === tabId) this.gesture(ctx, id)
-      return false
-    }
+    if (!ext || !(direct || this.behavior(id))) return false
     this.actions.delete(id)
     const current = visible.get(ctx)
     if (current?.heading.id === id) {

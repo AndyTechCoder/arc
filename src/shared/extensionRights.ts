@@ -32,6 +32,7 @@ export function optionalRights(manifest: Manifest) {
         'topSites',
         'notifications',
         'downloads',
+        'downloads.open',
         'browsingData',
         'pageCapture',
         'fontSettings',
