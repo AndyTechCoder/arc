@@ -24,6 +24,7 @@ import {
   captureDestination,
   availableCounts,
   assignedSpaces,
+  matchedProfiles,
   switchCategories,
   type DocumentFilePreview,
   type DownloadCheck,
@@ -174,11 +175,11 @@ function Swatch({
     .filter(Boolean)
     .join(' · ')
   return (
-    <div className="switch-space">
+    <span className="switch-space">
       <SpaceSwatch className="switch-swatch" space={space} theme={theme} appearance={appearance} />
       <span className="truncate">{space.name}</span>
       <small>{detail || 'Empty Space'}</small>
-    </div>
+    </span>
   )
 }
 function MembershipPreview({ card }: { card: SwitchedCard }) {
@@ -303,6 +304,56 @@ function Options({
   const selected = preview.profiles
     .filter((p) => choice.profiles.includes(p.id))
     .map((p) => ({ ...p, spaces: assignedSpaces(preview, choice, p) }))
+  const sync = preview.syncEnabled && (
+    <section className="switch-card switch-list">
+      <CheckBox
+        checked={!!choice.keepSync}
+        onChange={() => update({ ...choice, keepSync: !choice.keepSync })}
+        label={
+          <span>
+            <strong>Keep syncing my sidebar</strong>
+            <small>
+              {choice.keepSync
+                ? 'Your new Spaces, folders and web tabs can reach other devices through your connected folder.'
+                : 'Sync will pause on this Mac when the switch is saved. Resume it in Settings → Account after checking the copy.'}
+            </small>
+          </span>
+        }
+      />
+    </section>
+  )
+  const recovering = preview.recoverable?.filter((s) => choice.recover?.includes(s.id)) ?? []
+  const recovery = recovering.length > 0 && (
+    <section className="switch-card switch-recovery">
+      <strong>Recovered Spaces</strong>
+      {recovering.map((space, i) => (
+        <Swatch
+          space={space}
+          key={space.id}
+          index={i}
+          appearance={
+            selected.length && choice.categories.includes('preferences') ? preview.appearance : undefined
+          }
+        />
+      ))}
+      <small>
+        Each Space gets its own fresh Profile. Its web pages stay closed until you select a tab. No
+        history, Favorites, extensions or site permissions are linked to these Spaces.
+      </small>
+    </section>
+  )
+  if (!selected.length)
+    return (
+      <>
+        <p>
+          Only the selected Spaces and their web links will be copied. Your existing search and
+          appearance settings will stay the same.
+        </p>
+        {recovery}
+        {sync}
+        <Notes items={preview.problems} />
+      </>
+    )
   const counts = countSwitch([
     preview.counts,
     ...selected.map((p) => availableCounts(p, choice.categories)),
@@ -341,24 +392,8 @@ function Options({
         Spaces, folders, Favorites, pins, splits and Today tabs come with each Profile. Choose what else
         to copy.
       </p>
-      {preview.syncEnabled && (
-        <section className="switch-card switch-list">
-          <CheckBox
-            checked={!!choice.keepSync}
-            onChange={() => update({ ...choice, keepSync: !choice.keepSync })}
-            label={
-              <span>
-                <strong>Keep syncing my sidebar</strong>
-                <small>
-                  {choice.keepSync
-                    ? 'Your new Spaces, folders and web tabs can reach other devices through your connected folder.'
-                    : 'Sync will pause on this Mac when the switch is saved. Resume it in Settings → Account after checking the copy.'}
-                </small>
-              </span>
-            }
-          />
-        </section>
-      )}
+      {sync}
+      {recovery}
       {categories.length > 0 && (
         <section className="switch-card switch-list">
           {categories.map(([id, title, body]) => (
@@ -1000,7 +1035,7 @@ function Receipt({
           if (selection) {
             const suggestions = assignEasels(
               get().data,
-              report.profiles.map((p) => p.id),
+              matchedProfiles(report).map((p) => p.id),
               selection.documents,
               id,
             )
@@ -1064,7 +1099,7 @@ function Receipt({
         {report.profiles.map((r) => (
           <div key={r.id}>
             <strong>
-              {r.name} · {r.directory}
+              {r.name} · {r.recovered ? 'Separate Profile' : r.directory}
             </strong>
             <br />
             {[
@@ -1133,7 +1168,7 @@ function Receipt({
         >
           {report.profiles.map((r) => (
             <option value={r.id} key={r.id}>
-              {r.name} · {r.directory}
+              {r.recovered ? r.name : r.name + ' · ' + r.directory}
             </option>
           ))}
         </select>
@@ -1143,145 +1178,152 @@ function Receipt({
           Searches in this Profile were set to open at <bdi>{p.searchOrigin}</bdi>.
         </p>
       )}
-      <section className="switch-card switch-follow">
-        {!!p.counts.readingList && (
-          <button
-            disabled={busy || !data.spaces.some((s) => s.profileId === id)}
-            onClick={() => openReading(id)}
-          >
-            <BookOpen size={17} />
-            <span>
-              Open Reading List
-              <small>
-                {quantity(p.counts.readingList, 'saved page')} in <bdi>{p.name}</bdi>
-              </small>
-            </span>
-            <ChevronRight size={14} />
-          </button>
-        )}
-        <button disabled={busy} onClick={() => follow('passwords')}>
-          <KeyRound size={17} />
-          <span>
-            Import Passwords…<small>Use a CSV you exported for this Profile</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        {p.cookieReview && <ReviewCookies key={'cookies-' + id} review={p.cookieReview} busy={busy} />}
-        <ReviewSites key={'sites-' + id} profile={p} busy={busy} />
-        <button disabled={busy} onClick={() => follow('addresses')}>
-          <MapPin size={17} />
-          <span>
-            Import Addresses…<small>Choose the local address book in {p.directory} → Web Data</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        <button disabled={busy} onClick={() => findWords()}>
-          <SpellCheck size={17} />
-          <span>
-            Import Learned Words…<small>Review the custom dictionary in {p.directory}</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        {wordIssue?.id === id && (
-          <div ref={fixWords} className="dict-issue">
-            <span role="alert">{wordIssue.message}</span>
-            <button disabled={busy} onClick={() => findWords(true)}>
-              Choose Another Copy…
-            </button>
-          </div>
-        )}
-        <button disabled={busy} onClick={() => follow('easels')}>
-          <BookOpen size={17} />
-          <span>
-            Import Easels…<small>Choose a ZIP, folder or individual board</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        <button disabled={busy} onClick={() => follow('reviewNotes')}>
-          <Notebook size={17} />
-          <span>
-            Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
-          </span>
-          <ChevronRight size={14} />
-        </button>
-        {p.downloadFolder && (
-          <button disabled={busy} onClick={chooseLocation}>
-            <Folder size={17} />
-            <span>
-              Choose Download Folder…
-              <small>
-                Arc used “<bdi>{p.downloadFolder}</bdi>”.
-                {location?.id === id && (
-                  <>
-                    {' '}
-                    This Profile uses “<bdi>{location.folder}</bdi>”.
-                  </>
-                )}
-              </small>
-            </span>
-            <ChevronRight size={14} />
-          </button>
-        )}
-        {!!p.counts.downloads && (
-          <div className="switch-find-files">
-            <button disabled={busy && !matching} onClick={findDownloads}>
-              <FolderOpen size={17} />
+      {p.recovered ? (
+        <p className="switch-fine">
+          This Space was recovered in a separate Profile. There was no reliable match for its browser
+          data. Open a tab from the sidebar when you’re ready.
+        </p>
+      ) : (
+        <section className="switch-card switch-follow">
+          {!!p.counts.readingList && (
+            <button
+              disabled={busy || !data.spaces.some((s) => s.profileId === id)}
+              onClick={() => openReading(id)}
+            >
+              <BookOpen size={17} />
               <span>
-                {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
+                Open Reading List
                 <small>
-                  {matching
-                    ? checkingFiles(progress)
-                    : 'Choose a folder and review matching files from Arc'}
+                  {quantity(p.counts.readingList, 'saved page')} in <bdi>{p.name}</bdi>
                 </small>
               </span>
               <ChevronRight size={14} />
             </button>
-            <CheckBox
-              label="Include subfolders"
-              checked={subfolders}
-              disabled={busy}
-              onChange={includeSubfolders}
-            />
-          </div>
-        )}
-        <PendingDocuments
-          key={'documents-' + id}
-          rows={remaining}
-          busy={busy}
-          choose={chooseDocument}
-          match={() => follow('reviewDocuments')}
-        />
-        {p.liveFolders?.map((key) => {
-          const folder = data.items[key]
-          if (folder?.kind !== 'folder' || !folder.pendingGitHub) return null
-          const spaceId = locate(data, key)?.spaceId
-          const space = data.spaces.find((s) => s.profileId === p.id && s.id === spaceId)
-          if (!space) return null
-          return (
-            <button
-              key={key}
-              disabled={busy}
-              onClick={() => present({ kind: 'github', spaceId: space.id, id: key })}
-            >
-              <GitPullRequest size={17} />
+          )}
+          <button disabled={busy} onClick={() => follow('passwords')}>
+            <KeyRound size={17} />
+            <span>
+              Import Passwords…<small>Use a CSV you exported for this Profile</small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          {p.cookieReview && <ReviewCookies key={'cookies-' + id} review={p.cookieReview} busy={busy} />}
+          <ReviewSites key={'sites-' + id} profile={p} busy={busy} />
+          <button disabled={busy} onClick={() => follow('addresses')}>
+            <MapPin size={17} />
+            <span>
+              Import Addresses…<small>Choose the local address book in {p.directory} → Web Data</small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <button disabled={busy} onClick={() => findWords()}>
+            <SpellCheck size={17} />
+            <span>
+              Import Learned Words…<small>Review the custom dictionary in {p.directory}</small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          {wordIssue?.id === id && (
+            <div ref={fixWords} className="dict-issue">
+              <span role="alert">{wordIssue.message}</span>
+              <button disabled={busy} onClick={() => findWords(true)}>
+                Choose Another Copy…
+              </button>
+            </div>
+          )}
+          <button disabled={busy} onClick={() => follow('easels')}>
+            <BookOpen size={17} />
+            <span>
+              Import Easels…<small>Choose a ZIP, folder or individual board</small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          <button disabled={busy} onClick={() => follow('reviewNotes')}>
+            <Notebook size={17} />
+            <span>
+              Import Notes…<small>Choose an Arc Notes ZIP, HTML, Markdown or plain text files</small>
+            </span>
+            <ChevronRight size={14} />
+          </button>
+          {p.downloadFolder && (
+            <button disabled={busy} onClick={chooseLocation}>
+              <Folder size={17} />
               <span>
-                <strong className="truncate">Reconnect {folder.name}…</strong>
-                <small className="truncate">Review the public GitHub search for {space.name}</small>
+                Choose Download Folder…
+                <small>
+                  Arc used “<bdi>{p.downloadFolder}</bdi>”.
+                  {location?.id === id && (
+                    <>
+                      {' '}
+                      This Profile uses “<bdi>{location.folder}</bdi>”.
+                    </>
+                  )}
+                </small>
               </span>
               <ChevronRight size={14} />
             </button>
-          )
-        })}
-        <ReviewExtensions
-          ticket={report.id}
-          profile={p}
-          busy={busy}
-          working={working}
-          warn={warn}
-          notice={notice}
-          inform={inform}
-        />
-      </section>
+          )}
+          {!!p.counts.downloads && (
+            <div className="switch-find-files">
+              <button disabled={busy && !matching} onClick={findDownloads}>
+                <FolderOpen size={17} />
+                <span>
+                  {matching ? 'Cancel Download Check' : 'Reconnect Downloads…'}
+                  <small>
+                    {matching
+                      ? checkingFiles(progress)
+                      : 'Choose a folder and review matching files from Arc'}
+                  </small>
+                </span>
+                <ChevronRight size={14} />
+              </button>
+              <CheckBox
+                label="Include subfolders"
+                checked={subfolders}
+                disabled={busy}
+                onChange={includeSubfolders}
+              />
+            </div>
+          )}
+          <PendingDocuments
+            key={'documents-' + id}
+            rows={remaining}
+            busy={busy}
+            choose={chooseDocument}
+            match={() => follow('reviewDocuments')}
+          />
+          {p.liveFolders?.map((key) => {
+            const folder = data.items[key]
+            if (folder?.kind !== 'folder' || !folder.pendingGitHub) return null
+            const spaceId = locate(data, key)?.spaceId
+            const space = data.spaces.find((s) => s.profileId === p.id && s.id === spaceId)
+            if (!space) return null
+            return (
+              <button
+                key={key}
+                disabled={busy}
+                onClick={() => present({ kind: 'github', spaceId: space.id, id: key })}
+              >
+                <GitPullRequest size={17} />
+                <span>
+                  <strong className="truncate">Reconnect {folder.name}…</strong>
+                  <small className="truncate">Review the public GitHub search for {space.name}</small>
+                </span>
+                <ChevronRight size={14} />
+              </button>
+            )
+          })}
+          <ReviewExtensions
+            ticket={report.id}
+            profile={p}
+            busy={busy}
+            working={working}
+            warn={warn}
+            notice={notice}
+            inform={inform}
+          />
+        </section>
+      )}
       <Warning>{error}</Warning>
       <p className="switch-fine">
         Sign in again on websites. You can return to this list from Switch from Arc → View last switch.
@@ -1575,8 +1617,9 @@ export function SwitchArc() {
       back('Couldn’t read this saved version. Choose the Arc folder again.')
     }
   }
+  const profileCount = (choice?.profiles.length ?? 0) + (choice?.recover?.length ?? 0)
   async function apply() {
-    if (!choice || !choice.profiles.length || busy) return
+    if (!choice || !profileCount || profileCount > 100 || busy) return
     track(undefined)
     show('copying')
     try {
@@ -1621,7 +1664,9 @@ export function SwitchArc() {
     document.addEventListener('keydown', backToReceipt)
     return () => document.removeEventListener('keydown', backToReceipt)
   })
-  const heading = switchHeadings[step]
+  const onlyUnmatched = preview?.profiles.length === 0 && !!preview.recoverable?.length
+  const heading =
+    step === 'profiles' && onlyUnmatched ? 'Choose Spaces to recover' : switchHeadings[step]
   return (
     <Modal label="Switch from Arc" className={'arc-switch switch-' + step} close={close}>
       {heading && (
@@ -1705,10 +1750,11 @@ export function SwitchArc() {
         {step === 'profiles' && preview && choice && (
           <>
             <p>
-              Each Profile gets its own browsing data.{' '}
-              {!preview.markdownSpaces
-                ? 'Spaces that shared a Profile will stay together.'
-                : 'Match your exported Spaces to the Profiles below.'}
+              {onlyUnmatched
+                ? 'Arc’s sidebar is readable, but the original Profiles could not be identified.'
+                : preview.markdownSpaces
+                  ? 'Match your exported Spaces to the Profiles below. Each Profile gets its own browsing data.'
+                  : 'Each Profile gets its own browsing data. Spaces that shared a Profile will stay together.'}
               {!preview.setup ? ' Your existing Spaces will stay in place.' : ''}
             </p>
             <SwitchVersions preview={preview} compare={compare} />
@@ -1779,6 +1825,43 @@ export function SwitchArc() {
                 }}
               />
             ))}
+            {preview.recoverable?.length && (
+              <>
+                <p className="switch-fine">
+                  <strong>Spaces with an unknown Profile</strong>
+                  <br />
+                  Each Space you choose gets a separate new Profile. Only its web links, folders, splits
+                  and appearance come over.
+                </p>
+                <section className="switch-card switch-list">
+                  {preview.recoverable.map((space, i) => (
+                    <CheckBox
+                      key={space.id}
+                      checked={!!choice.recover?.includes(space.id)}
+                      onChange={() =>
+                        update({ ...choice, recover: change(choice.recover ?? [], space.id) })
+                      }
+                      label={
+                        <Swatch
+                          space={space}
+                          index={i}
+                          appearance={
+                            choice.profiles.length && choice.categories.includes('preferences')
+                              ? preview.appearance
+                              : undefined
+                          }
+                        />
+                      }
+                    />
+                  ))}
+                </section>
+                {profileCount > 100 && (
+                  <Warning>
+                    Choose up to 100 Profiles, including the Spaces you recover separately.
+                  </Warning>
+                )}
+              </>
+            )}
             {preview.markdownSpaces && (
               <>
                 <p className="switch-fine">
@@ -1935,7 +2018,12 @@ export function SwitchArc() {
         )}
         {step === 'note-import' && notes && report && (
           <>
-            <ReviewNotes plan={notes} profiles={report.profiles} update={setNotes} saving={saving} />
+            <ReviewNotes
+              plan={notes}
+              profiles={matchedProfiles(report)}
+              update={setNotes}
+              saving={saving}
+            />
             <Warning>{error}</Warning>
           </>
         )}
@@ -1976,7 +2064,7 @@ export function SwitchArc() {
                     }}
                   >
                     <option value="">Leave out</option>
-                    {report.profiles.map((p) => (
+                    {matchedProfiles(report).map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} · {p.directory}
                       </option>
@@ -2015,7 +2103,7 @@ export function SwitchArc() {
               Match {quantity(choice.spaceTargets.filter((id) => !id && id !== null).length, 'Space')}
             </button>
           ) : (
-            <small>{quantity(choice.profiles.length, 'Profile')} selected</small>
+            <small>{quantity(profileCount, 'Profile')} selected</small>
           ))}
         {step === 'options' && (
           <small>
@@ -2095,7 +2183,7 @@ export function SwitchArc() {
             {step === 'profiles' && (
               <button
                 className="primary"
-                disabled={!choice?.profiles.length || choice.spaceTargets?.includes('')}
+                disabled={!profileCount || profileCount > 100 || choice?.spaceTargets?.includes('')}
                 onClick={() => show('options')}
               >
                 Continue

@@ -188,6 +188,7 @@ export interface SwitchPreview {
   graphicsReview?: boolean
   ticket: ID
   profiles: SwitchProfile[]
+  recoverable?: SwitchSpace[]
   counts: SwitchCounts
   problems: string[]
   setup: boolean
@@ -219,6 +220,7 @@ export interface SwitchPreview {
   defaults: SwitchCategory[]
 }
 export interface SwitchChoice {
+  recover?: ID[]
   resumePins?: Record<ID, ID[]>
   littleSites?: string[]
   restoreLittlePrompt?: boolean
@@ -262,6 +264,7 @@ export interface SwitchExtension {
   nativeMessaging?: boolean
 }
 export interface SwitchDestination {
+  recovered?: true
   littleSiteCount?: number
   cookieReview?: SwitchCookieReview
   id: ID
@@ -308,6 +311,11 @@ export interface SwitchReport {
   backup: string
   pausedSync?: boolean
   layout?: { sidebarWidth?: number; sidebarHidden?: boolean; toolbar?: boolean }
+}
+// A recovered Space has no reliable source Profile. Keep it on the receipt
+// while excluding it from both the follow-up pickers and source lookups.
+export function matchedProfiles(report?: SwitchReport) {
+  return report?.profiles.filter((profile) => !profile.recovered) ?? []
 }
 export interface NotePreview {
   ticket: ID

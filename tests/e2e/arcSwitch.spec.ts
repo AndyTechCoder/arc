@@ -5898,3 +5898,165 @@ test('Switch previews a dated Archive independently, keeps the prior preview on 
   expect(await readFile(join(root, saved), 'utf8')).toBe(backup)
   expect(await readFile(join(root, broken), 'utf8')).toBe('{')
 })
+
+test('unmatched Spaces recover only by choice and keep independent quiet Profiles across a restart', async ({
+  desktop: d,
+}, info) => {
+  const full = join(d.profile, 'Complete fixture')
+  writeArcFolder(full)
+  const root = join(d.profile, 'Arc')
+  await mkdir(root)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(await readFile(join(full, 'StorableSidebar.json'), 'utf8'))
+  const container = sidebar.sidebar.containers[1]
+  container.topAppsContainerIDs = []
+  for (const index of [1, 3, 5])
+    container.spaces[index].profile = { custom: { _0: { directoryBasename: '../Default' } } }
+  container.spaces[1].isIncognito = true
+  await writeFile(file, JSON.stringify(sidebar))
+  const before = await readFile(file)
+  const previous = structuredClone(sidebar)
+  previous.sidebar.containers[1].spaces[5].title = 'Previous'
+  await writeFile(join(root, 'StorableSidebar.2026-03-11-09-10-12-858.json'), JSON.stringify(previous))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await expect(dialog.getByRole('heading', { name: 'Choose Spaces to recover' })).toBeVisible()
+  const fieldwork = dialog.getByRole('checkbox', { name: /Fieldwork/ })
+  const reading = dialog.getByRole('checkbox', { name: /Reading/ })
+  const next = button(d, 'Continue')
+  await expect(fieldwork).not.toBeChecked()
+  await expect(reading).not.toBeChecked()
+  await expect(dialog.getByText('Client work')).toHaveCount(0)
+  await expect(next).toBeDisabled()
+  await fieldwork.click()
+  await expect(next).toBeEnabled()
+  const chooser = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  await chooser.selectOption({ index: 1 })
+  await expect(dialog.getByRole('checkbox', { name: /Previous/ })).not.toBeChecked()
+  await expect(next).toBeDisabled()
+  await chooser.selectOption({ index: 0 })
+  await expect(fieldwork).not.toBeChecked()
+  await fieldwork.click()
+  await reading.click()
+  await expect(dialog.getByText('2 Profiles selected')).toBeVisible()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-recover-spaces.png'))
+  await next.click()
+  await expect(dialog.locator('.switch-recovery .switch-space')).toHaveCount(2)
+  await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).toHaveCount(0)
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-recover-summary.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog.getByText(/This Space was recovered/)).toBeVisible()
+  await expect(dialog.getByRole('button', { name: /Import (Passwords|Addresses)/ })).toHaveCount(0)
+  await dialog.getByLabel('Destination Profile').selectOption({ index: 1 })
+  await expect(dialog.getByText(/This Space was recovered/)).toBeVisible()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-recovered.png'))
+  await button(d, 'Done').click()
+  const check = async () => {
+    const data = await d.snapshot()
+    expect(data.spaces.map((s) => s.name)).toEqual(['Fieldwork', 'Reading'])
+    expect(data.spaces.map((s) => s.profileId)).toEqual(data.profiles.map((p) => p.id))
+    expect(data.spaces.map((s) => s.activeId)).toEqual([null, null])
+    expect(data.profiles.map((p) => p.favorites)).toEqual([[], []])
+    expect(Object.values(data.items).filter((t) => t.kind === 'tab' && t.sleeping)).toHaveLength(4)
+    expect(data.spaces[0].theme.colors).toEqual(['#f7a342', '#69b3de'])
+    expect(JSON.stringify(data.items)).not.toContain('Campaign brief')
+  }
+  await check()
+  await d.restart()
+  await expect(d.page.locator('.space-name')).toHaveText('Fieldwork')
+  await check()
+  expect(await readFile(file)).toEqual(before)
+})
+
+test('recovering one Space beside matched Profiles keeps their history and follow-up steps separate', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Mixed Arc')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const sidebar = JSON.parse(await readFile(file, 'utf8'))
+  sidebar.sidebar.containers[1].spaces[3].profile = { default: false }
+  await writeFile(file, JSON.stringify(sidebar))
+  const before = await readFile(file)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const reading = dialog.getByRole('checkbox', { name: /Reading/ })
+  await expect(reading).not.toBeChecked()
+  await expect(dialog.getByText('2 Profiles selected')).toBeVisible()
+  await reading.click()
+  await expect(dialog.getByText('3 Profiles selected')).toBeVisible()
+  await button(d, 'Continue').click()
+  await expect(dialog.locator('.switch-recovery .switch-space')).toHaveCount(1)
+  await expect(dialog.getByRole('checkbox', { name: /Reopen active/ })).not.toBeChecked()
+  await expect(dialog.locator('optgroup option').filter({ hasText: 'Reading' })).toHaveCount(0)
+  await button(d, 'Back').click()
+  await expect(reading).toBeChecked()
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-recover-mixed.png'))
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  const data = await d.snapshot()
+  expect(data.spaces.map((s) => s.name)).toEqual(['Fieldwork', 'Client work', 'Reading'])
+  const [home, studio, separate] = data.profiles
+  expect(data.spaces.map((s) => s.profileId)).toEqual([home.id, studio.id, separate.id])
+  expect(home.favorites.length).toBeGreaterThan(0)
+  expect(separate.favorites).toEqual([])
+  expect(data.spaces[2].activeId).toBeNull()
+  expect(data.archive.some((entry) => entry.from.spaceId === data.spaces[2].id)).toBe(false)
+  const select = dialog.getByLabel('Destination Profile')
+  const passwords = dialog.getByRole('button', { name: /Import Passwords/ })
+  await select.selectOption(home.id)
+  await expect(passwords).toBeVisible()
+  await select.selectOption(separate.id)
+  await expect(passwords).toHaveCount(0)
+  await expect(dialog.getByText(/This Space was recovered/)).toBeVisible()
+  const history = (profileId: string) =>
+    d.page.evaluate(
+      (id) => window.arc.request('history', { profileId: id, query: 'Botanico' }),
+      profileId,
+    )
+  expect(await history(home.id)).toMatchObject([{ url: garden, visits: 2 }])
+  expect(await history(separate.id)).toEqual([])
+  await button(d, 'Done').click()
+  await d.restart()
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  const saved = modal(d)
+  await saved.getByLabel('Destination Profile').selectOption(separate.id)
+  await expect(saved.getByRole('button', { name: /Import (Passwords|Addresses)/ })).toHaveCount(0)
+  const receipt = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  if (receipt.stage !== 'done') throw Error('Missing receipt')
+  const owner = receipt.report.profiles.find((p) => p.id === separate.id)
+  expect(owner).toMatchObject({ recovered: true, directory: '', spaces: 1, pages: 1, counts: {} })
+  expect(
+    await d.page.evaluate((args) => window.arc.request('switchArc', { op: 'addresses', ...args }), {
+      ticket: receipt.report.id,
+      profileId: separate.id,
+    }),
+  ).toMatchObject({ stage: 'error' })
+  await folderPicker(d, '')
+  for (const op of ['reviewNotes', 'reviewDocuments'] as const) {
+    expect(
+      await d.page.evaluate((args) => window.arc.request('switchArc', args), {
+        op,
+        ticket: receipt.report.id,
+        profileId: separate.id,
+      }),
+    ).toMatchObject({ stage: 'error', message: expect.stringMatching(/Choose .*Profile/) })
+  }
+  await saved.getByLabel('Destination Profile').selectOption(studio.id)
+  await expect(saved.getByRole('button', { name: /Import Passwords/ })).toBeVisible()
+  await button(d, 'Done').click()
+  expect(await readFile(file)).toEqual(before)
+})

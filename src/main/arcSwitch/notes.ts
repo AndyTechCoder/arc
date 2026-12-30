@@ -1,5 +1,10 @@
 import { dialog } from 'electron'
-import type { NoteRequest, NotePreview, SwitchResult } from '../../shared/arcSwitch'
+import {
+  matchedProfiles,
+  type NoteRequest,
+  type NotePreview,
+  type SwitchResult,
+} from '../../shared/arcSwitch'
 import { importPreview } from '../importPreview'
 import { broadcast, type WindowContext } from '../windows'
 import { SwitchError } from './files'
@@ -38,7 +43,7 @@ export async function switchNotes(ctx: WindowContext, action: NoteRequest): Prom
   function owners(receipt: string) {
     const report = readReport(ctx.library, store.data, receipt)
     if (!report || report.id !== receipt) throw new SwitchError('Choose this switch report again.')
-    return report.profiles.map((profile) => profile.id)
+    return matchedProfiles(report).map((profile) => profile.id)
   }
   try {
     if (action.op === 'cancelNotes') {

@@ -5197,6 +5197,122 @@ test('incomplete or conflicting Profile preferences cannot create Profiles, hide
   }
 })
 
+test('damaged ownership can recover selected Spaces into independent quiet Profiles only', (t) => {
+  const { root, read, hash, plan: original, home, store, lib } = fixture(t)
+  const path = join(root, 'StorableSidebar.json')
+  const file = JSON.parse(readFileSync(path, 'utf8'))
+  const row = file.sidebar.containers[1]
+  row.spaces[5].profileID = business
+  row.spaces[3].profile = { default: false }
+  row.spaces.push('private-id', {
+    title: 'Private reading',
+    profile: '../Default',
+    isIncognito: true,
+    containerIDs: ['pinned', 'unused'],
+  })
+  row.items.unused = { ...row.items.books, childrenIds: ['never'] }
+  row.items.never = { title: 'Secret', data: { tab: { savedURL: 'https://private.example' } } }
+  row.items.today.childrenIds.push('local', 'app')
+  row.items.local = { data: { tab: { savedURL: 'file:///private/memo.pdf' } } }
+  row.items.app = {
+    data: { tab: { savedURL: 'chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/panel' } },
+  }
+  writeFileSync(path, JSON.stringify(file))
+  const before = hash()
+  const plan = read()
+  const candidates = plan.preview.recoverable!
+  assert.deepEqual(
+    candidates?.map((s) => s.name),
+    ['Fieldwork', 'Reading'],
+  )
+  assert.deepEqual(candidates[0].theme, original.order[0].theme)
+  assert.deepEqual(
+    candidates.map((s) => [s.pins, s.today, s.folders, s.splits]),
+    [
+      [1, 2, 2, 1],
+      [1, 0, 0, 0],
+    ],
+  )
+  assert.doesNotMatch(JSON.stringify(candidates), /Secret|private|memo|https?:|Campaign brief/)
+  const ids = candidates.map((s) => s.id)
+  const options = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: plan.preview.defaults,
+    reopen: true,
+  }
+  const none = prepareSwitch(plan, options)
+  assert.ok(!none.data.spaces.some((s) => ids.includes(s.id)))
+  const some = prepareSwitch(plan, { ...options, recover: [ids[0]] })
+  assert.equal(some.data.spaces[0].name, 'Fieldwork')
+  assert.ok(!some.data.spaces.some((s) => s.name === 'Reading'))
+  assert.ok(some.data.spaces[1].name === 'Client work')
+  const one = some.report.profiles.find((p) => p.recovered)!
+  assert.ok(one)
+  assert.equal(one.spaceId, ids[0])
+  assert.equal(one.folders, 2)
+  assert.equal(one.pages, 4)
+  assert.deepEqual(one.counts, {})
+  assert.equal(some.data.spaces[0].activeId, null)
+  assert.ok(!some.data.boosts.some((b) => b.profileId === one.id))
+  assert.ok(!some.data.media.some((m) => m.profileId === one.id))
+  assert.ok(!some.bookmarks.has(one.id))
+  assert.ok(!some.choices.has(one.id))
+  assert.ok(!some.navigation.some((v) => v.profile === one.id))
+  assert.throws(() => prepareSwitch(plan, { ...options, recover: [ids[0], ids[0]] }))
+  assert.throws(() => prepareSwitch(plan, { ...options, recover: [uid()] }))
+  assert.throws(() =>
+    prepareSwitch(plan, {
+      ...options,
+      recover: [ids[0]],
+      archiveTargets: plan.preview.archiveGroups.map(() => ids[0]),
+    }),
+  )
+  const result = prepareSwitch(plan, { ...options, profiles: [], recover: ids })
+  const { data } = result
+  assert.deepEqual(
+    data.spaces.map((s) => s.name),
+    ['Fieldwork', 'Reading'],
+  )
+  assert.deepEqual(
+    data.spaces.map((s) => s.icon),
+    ['🍊', ''],
+  )
+  assert.deepEqual(data.spaces[0].theme, original.order[0].theme)
+  assert.deepEqual(
+    data.spaces.map((s) => s.profileId),
+    data.profiles.map((p) => p.id),
+  )
+  assert.equal(new Set(data.spaces.map((s) => s.profileId)).size, 2)
+  assert.deepEqual(
+    data.profiles.map((p) => p.favorites),
+    [[], []],
+  )
+  assert.ok(data.spaces.every((s) => !s.arcSpaceId && !s.activeId))
+  const tabs = Object.values(data.items).filter((t) => t.kind === 'tab')
+  assert.ok(tabs.every((t) => t.sleeping && t.pages.every((p) => !p.favicon)))
+  const split = tabs.find((t) => t.pages.length === 2)!
+  assert.equal(split.axis, 'vertical')
+  assert.deepEqual(split.weights, [0.4, 0.6])
+  assert.doesNotMatch(
+    JSON.stringify(data),
+    /Secret|My Journal|private\.example|memo\.pdf|Campaign brief|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/,
+  )
+  assert.deepEqual(result.settings, {})
+  assert.equal(result.windows.length, 0)
+  assert.equal(result.routes, undefined)
+  const report = new SwitchTransaction(home, store, lib, result).finish()
+  assert.deepEqual(
+    report.profiles.map((p) => p.pages),
+    [4, 1],
+  )
+  assert.deepEqual(
+    readReport(lib, store.data)?.profiles.map((p) => p.recovered),
+    [true, true],
+  )
+  assert.deepEqual(hash(), before)
+})
+
 test('unreadable Profile keys never attach Spaces, Favorites, Boosts or Captures to another Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const update = (name: string, change: (data: any) => void) => {

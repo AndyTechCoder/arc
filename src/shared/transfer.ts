@@ -128,6 +128,8 @@ export interface Plan {
   source: 'Arc sidebar' | 'Markdown' | 'Bookmarks'
   skipped: number
   unmatchedProfiles?: number
+  recoverable?: { space: ImportSpace; before: number }[]
+  recoveryLimited?: true
   conflictingLocations?: true
   expandedShares?: number
 }
@@ -183,6 +185,9 @@ class Reader {
           ' links. Import a smaller selection.',
       )
     return { type: 'tab', pages: [{ url: url.href, title: title(label) || displayURL(url.href) }] }
+  }
+  get sidebarFull() {
+    return this.count >= MAX_LINKS
   }
   reserveDocument() {
     if (++this.count > MAX_LINKS) throw Error('This sidebar has too many items.')
@@ -563,7 +568,7 @@ export function readSidebar(
   }
   for (const [key, id] of favorites) if (claimed.get(id) === null) favorites.delete(key)
   const visited = new Set<string>()
-  function children(id: string, depth = 0, paneIDs?: string[]): ImportItem[] {
+  function children(id: string, depth = 0, paneIDs?: string[], details = switchDetails): ImportItem[] {
     const item = items.get(id)
     if (!item || depth > MAX_DEPTH) return []
     const output: ImportItem[] = []
@@ -587,17 +592,23 @@ export function readSidebar(
       const icon = iconFor(entry) || iconFor(sidebarDetail(payload))
       const name = title(entry.title)
       if (payload.tab) {
+        // Recovery is optional. Running out of room for it must not make
+        // a previously readable sidebar fall back to an older snapshot.
+        if (switchDetails && !details && reader.sidebarFull) {
+          reader.plan.recoveryLimited = true
+          reader.plan.skipped++
+          continue
+        }
         const source = dict(unwrap(payload.tab))
         const saved = savedTab(source)
-        const pull =
-          switchDetails && source.liveItemID != null ? arcLivePull(source.liveItemID) : undefined
+        const pull = details && source.liveItemID != null ? arcLivePull(source.liveItemID) : undefined
         // Arc can save a live tab before the first navigation sets savedURL.
         // Recover it from this sidebar row only, never from the optional cache.
         const address = saved.url ?? (pull && githubSource(liveFolderData(item)) ? pull : undefined)
-        const link = reader.link(address, saved.title ?? entry.title, switchDetails)
+        const link = reader.link(address, saved.title ?? entry.title, details)
         if (link?.type === 'tab') {
           paneIDs?.push(key)
-          if (switchDetails && source.liveItemID) {
+          if (details && source.liveItemID) {
             const raw = unwrap(source.liveItemID)
             if (pull && pull.toLowerCase() === parsePull(link.pages[0].url)?.url.toLowerCase())
               link.livePull = pull.toLowerCase()
@@ -606,7 +617,7 @@ export function readSidebar(
           }
           const page = link.pages[0]
           if (saved.muted) page.muted = true
-          if (readIcon && !page.document && webURL(page.url)) {
+          if (details && readIcon && !page.document && webURL(page.url)) {
             const icon = readIcon(source, key)
             if (icon) page.favicon = icon
           }
@@ -619,7 +630,7 @@ export function readSidebar(
             unread: (entry.isUnread ?? source.isUnread) === true || undefined,
           })
         }
-      } else if (switchDetails && payload.welcomeToArc) {
+      } else if (details && payload.welcomeToArc) {
         const page = switchWelcomePage(payload.welcomeToArc)
         if (!page) {
           reader.plan.skipped++
@@ -635,7 +646,7 @@ export function readSidebar(
           unread: entry.isUnread === true || undefined,
           pages: [page],
         })
-      } else if (switchDetails && payload.sharedObject) {
+      } else if (details && payload.sharedObject) {
         const collection = arcCollection(
           payload.sharedObject,
           name,
@@ -674,7 +685,7 @@ export function readSidebar(
           unread: entry.isUnread === true || undefined,
           pages: [{ url, title: collection.name }],
         })
-      } else if (switchDetails && (payload.easel || payload.arcDocument)) {
+      } else if (details && (payload.easel || payload.arcDocument)) {
         reader.reserveDocument()
         paneIDs?.push(key)
         output.push({
@@ -688,14 +699,14 @@ export function readSidebar(
       } else if (payload.tabGroup) {
         // Import the children even if the original group title is missing.
         const group = title(dict(unwrap(payload.tabGroup)).title).slice(0, 160)
-        for (const child of children(key, depth + 1)) {
+        for (const child of children(key, depth + 1, undefined, details)) {
           if (group && child.type === 'tab') child.todayGroup = { id: key, title: group }
           output.push(child)
         }
       } else if (payload.list) {
         output.push({
           type: 'group',
-          ...(switchDetails
+          ...(details
             ? {
                 sourceId: key,
                 ...liveDetails(entry),
@@ -703,11 +714,11 @@ export function readSidebar(
             : {}),
           name: name || 'Untitled',
           icon: icon || undefined,
-          children: children(key, depth + 1),
+          children: children(key, depth + 1, undefined, details),
         })
       } else if (payload.splitView) {
         const ids: string[] = []
-        const tabs = children(key, depth + 1, ids)
+        const tabs = children(key, depth + 1, ids, details)
         const pages = splitPages(tabs)
         if (
           pages.length > MAX_PANES ||
@@ -726,7 +737,7 @@ export function readSidebar(
             ...splitLayout(dict(payload.splitView), ids),
           })
         else reader.plan.skipped++
-      } else if (payload.itemContainer) output.push(...children(key, depth + 1))
+      } else if (payload.itemContainer) output.push(...children(key, depth + 1, undefined, details))
       else reader.plan.skipped++
     }
     return output
@@ -766,13 +777,17 @@ export function readSidebar(
   const sharedFavorites = new Map<string, ImportItem[]>()
   const owners = spaces.map((value) => savedOwner(value))
   const reserved = new Set(owners)
+  const unassigned: { index: number; before: number }[] = []
   let recovered = 0
   for (const [i, value] of spaces.entries()) {
     if (windowSidebar(value)) continue
     let owner = owners[i]
     if (owner === null) {
       unmatched++
-      if (switchDetails) continue
+      if (switchDetails) {
+        unassigned.push({ index: i, before: reader.plan.spaces.length })
+        continue
+      }
       // The standalone importer can still recover links in a fresh Profile.
       // Keep damaged Spaces separate from each other and all known Profiles.
       do owner = 'Recovered Profile ' + ++recovered
@@ -806,6 +821,24 @@ export function readSidebar(
       space.theme = emptyTheme
       space.favorites = links
     }
+  // Parse known owners first. A damaged Space can recover its own visible
+  // links and artwork, never another Profile's Favorites, icon cache, file
+  // references, live integrations or records joined by an Arc identifier.
+  for (const { index, before } of unassigned) {
+    if (reader.plan.spaces.length + (reader.plan.recoverable?.length ?? 0) >= 500) {
+      reader.plan.recoveryLimited = true
+      reader.plan.skipped++
+      continue
+    }
+    const value = spaces[index]
+    const space = blank(title(value.title ?? value.name) || 'Space ' + (index + 1))
+    space.icon = iconFor(value)
+    space.theme = readArcTheme(dict(unwrap(value.customInfo)).windowTheme) ?? emptyTheme
+    const links = (id: string) => (repeated.has(id) ? [] : children(id, 0, undefined, false))
+    space.pinned = roots[index].pinned.flatMap(links)
+    space.today = roots[index].today.flatMap(links)
+    ;(reader.plan.recoverable ??= []).push({ space, before })
+  }
   if (unmatched) {
     reader.plan.unmatchedProfiles = unmatched
     // Do not replace the chosen sidebar with a stale snapshot just because

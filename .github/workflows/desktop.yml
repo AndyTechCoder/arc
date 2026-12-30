@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check live tab organizers, address pastes and Library motion on macOS
+      - name: Check recovery for damaged and mixed Arc Profiles on macOS
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionGroupMove.spec.ts extensionGroups.spec.ts pastedAddresses.spec.ts libraryRail.spec.ts commandEditing.spec.ts switcher.spec.ts -g 'extensionGroupMove.spec.ts|extensionGroups.spec.ts|pasting spaces in a path|libraryRail.spec.ts|holding Down keeps|closing again mid-slide' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts switchRecovery.spec.ts -g 'unmatched Spaces|recovering one Space|separate address review|official collection picker|Notes ZIP preview|Notes selection|separate sidebar backup|during setup keeps|switchRecovery.spec.ts' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

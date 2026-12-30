@@ -77,7 +77,12 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       choice.profiles,
       plan.profiles.map((p) => p.id),
     ) ||
-    !choice.profiles.length ||
+    !only(
+      choice.recover ?? [],
+      (plan.preview.recoverable ?? []).map((s) => s.id),
+    ) ||
+    (!choice.profiles.length && !choice.recover?.length) ||
+    choice.profiles.length + (choice.recover?.length ?? 0) > 100 ||
     !only(
       choice.categories,
       switchCategories.map(([k]) => k),
@@ -174,8 +179,69 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
   return selected
 }
 
+// Each selected Space with a damaged owner goes to its own fresh
+// Profile. Use only references within that Space. Its generated number
+// is never an Archive, document, activity, route or window lookup key.
+function recoverSpaces(
+  plan: SourcePlan,
+  choice: SwitchChoice,
+  data: Workspace,
+  report: SwitchReport,
+  included: Set<SourcePlan['order'][number]>,
+) {
+  if (!choice.recover?.length) return
+  const positions = [0]
+  for (const space of plan.order)
+    positions.push(positions[positions.length - 1] + Number(included.has(space)))
+  let inserted = 0
+  for (const [index, { space, before }] of plan.recoverable.entries()) {
+    const row = plan.preview.recoverable?.[index]
+    if (!row || !choice.recover.includes(row.id)) continue
+    const profile = newProfile('Recovered · ' + row.name)
+    profile.dismissedFavorites = true
+    data.profiles.push(profile)
+    const target = newSpace(space.name, profile.id, space.theme, space.icon)
+    target.id = row.id
+    data.spaces.splice(positions[before] + inserted++, 0, target)
+    const openers = importOpeners(itemKey)
+    let folders = 0
+    const importer = importInto(
+      data,
+      target.id,
+      (source, id) => {
+        openers.record(source, tabById(data, id)!, profile.id)
+      },
+      () => folders++,
+    )
+    for (const entry of space.pinned) importer.add(entry, 'pinned')
+    for (const entry of space.today) importer.add(entry, 'today')
+    openers.resolve()
+    report.profiles.push({
+      id: profile.id,
+      recovered: true,
+      name: profile.name,
+      directory: '',
+      spaceId: target.id,
+      spaces: 1,
+      pages: importer.count(),
+      folders,
+      counts: {},
+      extensions: [],
+    })
+  }
+}
+
 export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date.now()): StagedSwitch {
   const original = selectedSource(plan, choice)
+  // Recovery without a recognized Profile is a quiet sidebar-only copy.
+  if (!original.length)
+    choice = {
+      ticket: choice.ticket,
+      profiles: [],
+      recover: choice.recover,
+      categories: [],
+      reopen: false,
+    }
   const issues = [...plan.preview.problems]
   const assigned = new Map<string, SourcePlan['order'][number]>()
   const selected = original.map((profile) => {
@@ -493,7 +559,9 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   }
   openers.resolve()
   const frames = use('layout') ? plan.layout.windows.slice(0, choice.otherWindows ? 20 : 1) : []
-  data.lastSpaceId = report.spaceId = focused || data.spaces[0].id
+  const firstSelected = data.spaces[0]?.id
+  recoverSpaces(plan, choice, data, report, new Set(spaces.keys()))
+  data.lastSpaceId = report.spaceId = focused || firstSelected || data.spaces[0].id
   if (choice.reopen)
     for (const space of data.spaces) {
       const last = selectedTabs.get(space.id)

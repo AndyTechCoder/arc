@@ -8,6 +8,7 @@ import {
   exportMarkdown,
   importPlan,
   parseImport,
+  readSidebar,
 } from '../../src/shared/transfer'
 import {
   createWorkspace,
@@ -760,4 +761,37 @@ test('Wrapped sidebar item references cannot move a root between Profiles or rel
     read({ ...roots, links: { childrenIds: [{ _0: 'site', isPrivate: true }] } }),
   ])
     assert.doesNotMatch(JSON.stringify(plan), /must-stay-out/)
+})
+
+test('optional recovery cannot displace a readable sidebar at the Arc link limit', () => {
+  const page = { data: { tab: { savedURL: 'https://reading.example/' } } }
+  const ids = Array.from({ length: 29_999 }, (_, i) => 'row' + i)
+  const items = {
+    ...Object.fromEntries(ids.map((id) => [id, page])),
+    good: { childrenIds: ids },
+    lost: { childrenIds: ['a', 'b', 'c'] },
+    a: page,
+    b: page,
+    c: page,
+  }
+  const spaces = [
+    { id: 'm', profile: { default: false }, containerIDs: ['pinned', 'lost'] },
+    { id: 'g', profile: { default: {} }, containerIDs: ['pinned', 'good'] },
+  ]
+  const options = {
+    spaceForFavorites: () => undefined,
+    readIcon: () => undefined,
+    excludeWindow: () => false,
+  }
+  const plan = readSidebar({ items, spaces }, options)
+  assert.equal(plan.spaces[0].pinned.length, 29_999)
+  assert.equal(plan.recoverable?.[0].space.pinned.length, 1)
+  assert.equal(plan.recoveryLimited, true)
+  assert.equal(plan.skipped, 2)
+  // An oversized regular sidebar is still an error, never a partial import.
+  assert.throws(
+    () =>
+      readSidebar({ items, spaces: [spaces[1], { ...spaces[0], profile: { default: {} } }] }, options),
+    /30,000 links/,
+  )
 })
