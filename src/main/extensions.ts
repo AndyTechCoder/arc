@@ -16,6 +16,7 @@ import { awaitExtensionActivation, bindExtensionLifecycle, extensionLoaded } fro
 import { bindExtensionContent } from './extensionContent'
 import { contentControls } from './extensionLimits'
 import { bindExtensionFonts, extensionFonts } from './extensionFonts'
+import { bindExtensionBrowsingData } from './extensionBrowsingData'
 import { bindExtensionHistory, extensionHistory } from './extensionHistory'
 import { bindExtensionDownloads } from './extensionDownloads'
 import { extensionWindows } from './extensionWindows'
@@ -156,6 +157,7 @@ export function startExtensions(ctx: WindowContext, ses: Session, profileId: str
   bindExtensionSpeech(ses, ctx.shared, profileId)
   bindExtensionDownloads(ses, library, profileId, owner)
   bindExtensionHistory(ses, library, ctx.shared, profileId, owner)
+  bindExtensionBrowsingData(ses, library, ctx.shared, profileId, owner)
   const installing = new Set<string>()
   whenExtensionLoads(ses, (ext) => {
     if (updates.applying(ext.id)) return

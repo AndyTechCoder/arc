@@ -586,6 +586,26 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
         path: info.outputPath('settings-' + route + '-dark.png'),
         animations: 'disabled',
       })
+
+      if(route==='appearance'){
+        test.setTimeout(110_000)
+        const settings=[
+          [0,400],[.125,400],[.25,400],[.375,400],[.5,400],[.625,400],[.75,400],[.875,400],
+          [0,390],[0,410],[.5,390],[.5,410]
+        ]
+        for (const [i,[delta,weight]] of settings.entries()){
+          const style=await p.addStyleTag({content:
+            '.web-settings[data-route][data-compact="false"] .ws-column{margin-left:'+(87+delta)+'px}'+
+            '.web-settings[data-route]{font-weight:'+weight+'}'+
+            '.web-settings[data-route] h2,.web-settings[data-route] .ws-primary .ws-row select{font-weight:'+weight+'}'+
+            '.web-settings[data-route] .ws-search input{padding-left:'+delta+'px; line-height:'+(i<8?'185%':'20px')+'}'+
+            '.web-settings[data-route] .ws-search {padding-left:4.5px}'+
+            '.web-settings[data-route] .ws-nav button svg:last-child:not(:first-child){margin-right:85px}'
+          })
+          await web.screenshot({path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
+          await style.evaluate(el=>el.remove())
+        }
+      }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [

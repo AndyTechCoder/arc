@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check three Little Arc shortcut entrances and native link springs including Reduce Motion
+      - name: Measure settings at Mac text positions and check extension approval and revocation on the desktop
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleEntrance.spec.ts --repeat-each=3 -g 'shortcut card settles|Little Arc opens with the page at its final size' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts extensionBrowsingData.spec.ts extensionTabs.spec.ts -g 'Chromium settings pages match Arc|browsing data is absent|browsingData|cache requests preserve|optional search' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

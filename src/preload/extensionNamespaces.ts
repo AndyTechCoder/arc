@@ -25,18 +25,20 @@ function reserve() {
   )
     Object.assign(api, { tabGroups: {} })
   if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
-  if (!api.search && manifest.permissions?.includes('search')) Object.assign(api, { search: {} })
-  else if (!api.search && manifest.optional_permissions?.includes('search')) {
-    // The host freezes chrome before the API preload runs. Reserve an
-    // accessor now, then install its visibility check exactly once.
-    let lookup: (() => unknown) | undefined
-    Object.defineProperty(api, 'search', {
-      enumerable: true,
-      get: () => lookup?.(),
-      set: (resolve: () => unknown) => {
-        lookup ??= resolve
-      },
-    })
+  for (const key of ['search', 'browsingData'] as const) {
+    if (!api[key] && manifest.permissions?.includes(key)) Object.assign(api, { [key]: {} })
+    else if (!api[key] && manifest.optional_permissions?.includes(key)) {
+      // The host freezes chrome before the API preload runs. Reserve an
+      // accessor now, then install its visibility check exactly once.
+      let lookup: (() => unknown) | undefined
+      Object.defineProperty(api, key, {
+        enumerable: true,
+        get: () => lookup?.(),
+        set: (resolve: () => unknown) => {
+          lookup ??= resolve
+        },
+      })
+    }
   }
   if (
     !api.topSites &&
