@@ -8,7 +8,7 @@ test.skip(process.platform !== 'darwin', 'Core Animation on the Little Arc panel
 
 async function observeEntrance(d: Desktop) {
   const b = buildFixture(d)
-  return d.app.evaluateHandle(({ BaseWindow }, path) => {
+  const observation = await d.app.evaluateHandle(({ BaseWindow }, path) => {
     const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
     const show = BaseWindow.prototype.show
     let record: string | null = null
@@ -21,6 +21,21 @@ async function observeEntrance(d: Desktop) {
       return record as string | null
     }
   }, b)
+  return async () => {
+    // React can autofocus the search field in a hidden renderer. The
+    // native show waits for two paint frames. Reading the trace sooner
+    // would remove the observer before AppKit receives the animation.
+    const panel = await d.app.browserWindow(d.page)
+    try {
+      await expect.poll(() => panel.evaluate((win) => win.isVisible())).toBe(true)
+      const observed = await observation.evaluate((read) => read())
+      expect(observed).toBeTruthy()
+      return JSON.parse(observed!)
+    } finally {
+      await observation.dispose()
+      await panel.dispose()
+    }
+  }
 }
 
 test('the shortcut card settles near its full size without changing opacity', async ({ desktop: d }) => {
@@ -29,15 +44,12 @@ test('the shortcut card settles near its full size without changing opacity', as
     const settings = systemPreferences.getAnimationSettings()
     systemPreferences.getAnimationSettings = () => ({ ...settings, prefersReducedMotion: false })
   })
-  const observation = await observeEntrance(d)
+  const readEntrance = await observeEntrance(d)
   const opened = d.app.waitForEvent('window')
   await d.page.keyboard.press('Meta+Alt+n')
   d.page = await opened
   await expect(d.page.getByRole('combobox')).toBeFocused()
-  const observed = await observation.evaluate((read) => read())
-  await observation.dispose()
-  expect(observed).toBeTruthy()
-  const frame = JSON.parse(observed!)
+  const frame = await readEntrance()
   expect(frame).toMatchObject({ width: 490, height: 329, alpha: 1, opacity: 1 })
   expect(frame.duration).toBeCloseTo(0.1, 4)
   const widths: number[] = frame.scales
@@ -97,7 +109,7 @@ for (const [mode, animated, reduced] of [
       const settings = systemPreferences.getAnimationSettings()
       systemPreferences.getAnimationSettings = () => ({ ...settings, prefersReducedMotion: reduced })
     }, reduced)
-    const observation = await observeEntrance(d)
+    const readEntrance = await observeEntrance(d)
     const opened = d.app.waitForEvent('window')
     await d.page.evaluate(
       (url) => window.arc.request('openWindow', { mode: 'little', url }),
@@ -105,10 +117,7 @@ for (const [mode, animated, reduced] of [
     )
     d.page = await opened
     await d.ready('Italian Gardens')
-    const observed = await observation.evaluate((read) => read())
-    await observation.dispose()
-    expect(observed).toBeTruthy()
-    const frame = JSON.parse(observed!)
+    const frame = await readEntrance()
     const size = await d.page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
     expect(frame).toMatchObject({ ...size, alpha: 1, opacity: 1 })
     if (reduced || !animated) {

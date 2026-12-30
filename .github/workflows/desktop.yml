@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac type in More Settings and zipped web page exports with independent pictures
+      - name: Check three Little Arc shortcut entrances and native link springs including Reduce Motion
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts easelArchive.spec.ts extensionIdle.spec.ts -g 'Chromium settings pages match Arc|Finder can ZIP|standalone Easel web pages|device activity extension|tabs permission alone|requests power' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleEntrance.spec.ts --repeat-each=3 -g 'shortcut card settles|Little Arc opens with the page at its final size' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

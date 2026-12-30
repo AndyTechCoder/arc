@@ -586,25 +586,6 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
         path: info.outputPath('settings-' + route + '-dark.png'),
         animations: 'disabled',
       })
-
-      if(route==='appearance'){
-        test.setTimeout(110_000)
-        const fontsize=[
-          [13,0,400],[12,.25,400],[12,0,400],[12.35,0,400],[12.5,0,400],[12.25,0,400],[12.5,0,500],[12,.15,500],[12,0,500],[13,-.25,400],[12,.25,500],[12.35,0,500]
-        ]
-        for (const [i,[size,spacing,wd]] of fontsize.entries()){
-          const style=await p.addStyleTag({content:
-            '.web-settings[data-route]{-webkit-font-smoothing:auto}'+
-            '.web-settings[data-route] .ws-search input{font-size:'+size+'px;font-weight:'+wd+';letter-spacing:'+spacing+'px;padding-bottom:2px}'+
-            '.ws-primary button.ws-row:not([role="switch"]){padding-block:13px 11px}'+
-            '.web-settings .ws-primary .ws-row select{padding:2px 26px 0 10px}'+
-            '.web-settings[data-route] .ws-nav button svg:last-child:not(:first-child){margin-right:85px}'+
-            (i<2?'':'.web-settings[data-route]{font-weight:'+ (380+(i-2)*10)+'}.web-settings[data-route] .ws-nav button{font-weight:'+(470+(i-2)*10)+'}.web-settings[data-route] .ws-primary .ws-row select{font-weight:'+(380+(i-2)*10)+'}.web-settings h2{font-weight:'+(380+(i-2)*10)+'}.web-settings h1{font-weight:'+(470+(i-2)*10)+'}')
-          })
-          await web.screenshot({path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
-          await style.evaluate(el=>el.remove())
-        }
-      }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [
