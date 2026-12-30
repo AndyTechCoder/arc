@@ -133,3 +133,27 @@ test('toolbar optical samples at two display scales', async ({ desktop: d }, inf
   }
   await session.detach()
 })
+import { createWorkspace, uid } from '../../src/shared/workspace'
+import { join } from 'node:path'
+import { primary } from './browser'
+test('Background link notice metrics', async ({desktop: d},info)=>{
+  const data = createWorkspace()
+  data.onboarded = true
+  const [personal,work]=data.spaces
+  personal.name='Test'
+  work.name='Personal'
+  data.settings.routes = [{ id:uid(),match:'equals',pattern:d.url+'next',target: work.id }]
+  await d.shutdown()
+  await writeFile(join(d.profile,'Sidebar.json'),JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const note=d.page.locator('.toast')
+  await d.guestClick('#link',[primary])
+  await expect(note).toHaveText('New Tab Created in Personal')
+  await d.snap(info.outputPath('detail-notice.png'))
+  console.log('Background note dimensions', JSON.stringify(await note.evaluate(el=>{
+    const n=el.querySelector('span')!,style=getComputedStyle(n)
+    return {box:el.getBoundingClientRect().toJSON(),ink:n.getBoundingClientRect().toJSON(),font:style.font,letterSpacing:style.letterSpacing}
+  })))
+})

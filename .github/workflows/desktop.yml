@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify full-screen key handling, Peek, Find and sidebar layout on the small Mac display
+      - name: Verify reload shortcuts, Air Traffic Control and full screen Escape
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts windows.spec.ts shortcutChoice.spec.ts find.spec.ts findIntegrated.spec.ts peek.spec.ts sidebarDetails.spec.ts -g 'a full-screen browser lets|the full-screen Escape hint|Escape in Library search|closing a full-screen film|the full-screen video keeps advancing|a playing video in|Find live match alignment|Find positions|Peek buttons use|Peek controls lift|the narrow sidebar|a Retina sidebar|Use Both waits|in full screen the floating sidebar' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts windows.spec.ts shortcutChoice.spec.ts find.spec.ts findIntegrated.spec.ts peek.spec.ts sidebarDetails.spec.ts refresh.spec.ts routing.spec.ts toolbarTrial.spec.ts -g 'a full-screen browser lets|the full-screen Escape hint|Escape in Library search|closing a full-screen film|the full-screen video keeps advancing|a playing video in|Find live match alignment|Find positions|Peek buttons use|Peek controls lift|the narrow sidebar|a Retina sidebar|Use Both waits|Background link notice metrics|Command-clicking Reload|choosing a background tab|Command-click routed|middle-click that|reach a named Space|cannot carry a running|in full screen the floating sidebar' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

@@ -187,3 +187,45 @@ test('Developer Mode matches the separate Mac hover targets and anchors Reload O
   await reload.hover()
   await d.snap(info.outputPath('double-arrow-hover.png'))
 })
+
+test('Command-clicking Reload duplicates the tab behind its unsubmitted form and Shift brings a copy forward', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const rows = p.locator('.today .side-row.tab')
+  const active = p.locator('.page-frame.active .web-container')
+  const source = await active.getAttribute('data-page-id')
+  const button = p.locator('.window-header .refresh-button')
+  const key = process.platform === 'darwin' ? 'Meta' : 'Control'
+  await d.guest('document.querySelector("input").value = "A draft"; window.firstDocument = true')
+  await expect(button).toHaveAccessibleName('Reload')
+  await button.click({ modifiers: [key] })
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toHaveClass(/current/)
+  await expect(active).toHaveAttribute('data-page-id', source!)
+  expect(await d.guest('[document.querySelector("input").value,window.firstDocument]')).toEqual([
+    'A draft',
+    true,
+  ])
+  const firstCopy = (await d.snapshot()).spaces[0].today[1]
+  await button.click({ modifiers: [key, 'Shift'] })
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1)).toHaveClass(/current/)
+  await expect(active).not.toHaveAttribute('data-page-id', source!)
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[location.href,!!window.firstDocument]')).toEqual([d.url + 'next', false])
+  expect((await d.snapshot()).spaces[0].today[2]).toBe(firstCopy)
+  await p.getByRole('button', { name: 'Back', exact: true }).first().click()
+  await d.ready('Hotel de Russie')
+  await rows.first().click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('[document.querySelector("input").value,window.firstDocument]')).toEqual([
+    'A draft',
+    true,
+  ])
+})

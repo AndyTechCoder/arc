@@ -427,8 +427,8 @@ export function restoreInLittle(data: Workspace, url: string, profileId: string)
 // An internal open has an existing window. It can switch to a named
 // Space, but the external-link default must never pull it out of that
 // window. A matching Most Recent Space or Little Arc ends the search.
-export function routedSpace(data: Workspace, url: string) {
-  const id = linkDestination(data, url)?.target
+export function routedSpace(data: Workspace, url: string, recent = data.lastSpaceId) {
+  const id = linkDestination(data, url, false, recent)?.target
   if (!id || id === 'current' || id === 'little') return
   return data.spaces.find((space) => space.id === id)
 }

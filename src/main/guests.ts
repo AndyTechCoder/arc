@@ -32,7 +32,7 @@ import {
   extensionDocumentURL,
 } from './extensionDocuments'
 import { loadDocument } from './sourceDocument'
-import { documentURL, secureWebOrigin, sourceURL, webURL } from '../shared/urls'
+import { documentURL, routedSpace, secureWebOrigin, sourceURL, webURL } from '../shared/urls'
 import { extensionBlock, updateGuestSound } from './extensionLimits'
 import { checkSiteGrants, popupRule } from '../shared/permissions'
 import { popupGesture, takePopupGesture, watchPopups, recordPopup, refreshBlockedPopups } from './popups'
@@ -354,6 +354,23 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     const childPeek = (peek || (shifted && url !== 'about:blank' && !postBody)) && pref?.visible
     const where =
       requested || (disposition === 'background-tab' ? 'background' : childPeek ? 'peek' : 'foreground')
+    // A trusted link click (including the context menu) authorizes its
+    // exact address. Never replay a form, popup or rewritten request in
+    // another session. Decide before Chromium starts the child request.
+    const routeLink =
+      ctx.options.mode === 'browser' && requested === 'background' && !popup && !!webURL(url)
+    if (routeLink && source) {
+      const route = routedSpace(ctx.shared.data, url, ctx.state.spaceId)
+      if (route && route.profileId !== source.profileId) {
+        send(ctx, 'link', {
+          id: guest.id,
+          where: 'background',
+          url,
+          backgroundRoute: { spaceId: route.id, profileId: route.profileId },
+        })
+        return { action: 'deny' }
+      }
+    }
     // A window link gets its own trusted shell. Only reuse the Chromium
     // request when that shell can own the same non-private session.
     const background = where === 'background' && hint?.menu ? littleTabTarget(ctx) : undefined
@@ -423,6 +440,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
               url,
               childPageId: launch.pageId,
               childProfileId: profileId,
+              ...(routeLink && { backgroundRoute: 'link' as const }),
               where,
               ...(where === 'peek' && hint?.rect && { rect: hint.rect }),
             })

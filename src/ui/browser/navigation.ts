@@ -64,6 +64,7 @@ import {
   restoreInLittle,
   littleArchivePage,
   linkDestination,
+  routedSpace,
   secureWebOrigin,
   sourceURL,
   webURL,
@@ -546,10 +547,54 @@ export async function openDocument(hint = '', options: Parameters<typeof openURL
   }
 }
 
+// The destination may be outside the visible sidebar. The action
+// addresses the row so it still works if the user moves it again.
+export function backgroundNotice(id: ID, spaceId: ID) {
+  const state = get()
+  if (spaceId === state.spaceId && !state.layout.sidebarHidden) return
+  showToast({
+    message:
+      spaceId === state.spaceId
+        ? 'New Tab Created'
+        : 'New Tab Created in ' + spaceById(state.data, spaceId).name,
+    action: 'focus:' + id,
+    click: 'keep',
+  })
+}
+
+// Follow a short link once, as its first document commits. A redirect
+// cannot grant permission to transfer a session or replay an address
+// in another Profile. A selected, moved or edited row stays put.
+export function routeBackgroundRedirect(s: BrowserState, pageId: ID, url: string) {
+  const runtime = s.awake[pageId]
+  const opening = runtime?.openingTab
+  if (!opening?.routeRedirect || runtime.hasDocument || runtime.initialURL === url) return
+  const { id, spaceId } = opening
+  const target = routedSpace(s.data, url, spaceId)
+  if (!target || target.id === spaceId || target.profileId !== runtime.profileId) return
+  const tab = tabById(s.data, id)
+  if (
+    !tab?.unread ||
+    tab.pages.length !== 1 ||
+    tab.pages[0].id !== pageId ||
+    !s.pendingTabs.includes(id) ||
+    !s.data.spaces.some((space) => space.id === spaceId && space.today.includes(id)) ||
+    s.editing?.id === id ||
+    s.multi.includes(id) ||
+    !moveItems(s.data, [id], { spaceId: target.id, zone: 'today' })
+  )
+    return
+  delete tab.referrerId
+  delete tab.pages[0].referrerPageId
+  if (s.sidebarReveal?.id === id) delete s.sidebarReveal
+  return { id, spaceId: target.id }
+}
+
 export function openURL(
   url: string,
   options: {
     background?: boolean
+    backgroundLink?: 'direct' | 'follow'
     destination?: Position
     referrerId?: ID
     referrerPageId?: ID
@@ -707,7 +752,12 @@ export function openURL(
       }
       if (!promoting && !split && position.zone === 'today' && webURL(created.url)) {
         wake(s, created, target.profileId)
-        s.awake[created.id].openingTab = { id: added.id, spaceId: target.id, previous }
+        s.awake[created.id].openingTab = {
+          id: added.id,
+          spaceId: target.id,
+          previous,
+          routeRedirect: options.backgroundLink === 'follow',
+        }
       }
       if (opener) {
         added.referrerId = opener
@@ -715,10 +765,10 @@ export function openURL(
         if (parent)
           added.pages[0].referrerPageId =
             parent.pages.find((p) => p.id === options.referrerPageId)?.id ?? parent.activePage
-        // ⌘Return in the Command Bar, dropped links and separated Favorites
-        // also open behind the selection, but Arc saves those as read.
-        if (options.background) added.unread = true
       }
+      // A routed link may have no opener in the destination Space.
+      // ⌘Return in the Command Bar and dropped links open as read.
+      if (options.background && (opener || options.backgroundLink)) added.unread = true
       if (dest.zone === 'pinned') revealItem(s, added.id, dest.spaceId)
       addedId = added.id
       if (options.background) {
@@ -746,15 +796,7 @@ export function openURL(
       s.editing = undefined
     },
   )
-  if (options.background && state.layout.sidebarHidden)
-    showToast({
-      message:
-        dest.spaceId === space.id
-          ? 'New Tab Created'
-          : 'New Tab Created in ' + spaceById(state.data, dest.spaceId).name,
-      action: 'focus:' + addedId,
-      click: 'keep',
-    })
+  if (options.background && addedId) backgroundNotice(addedId, dest.spaceId)
   if (!options.background) focusContent()
 }
 
@@ -1034,6 +1076,33 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
       : parked
   const original = referrerId && locate(state.data, referrerId, space.id)
   if (original && !msg.spaceId) destination.spaceId = original.spaceId
+  // Page links follow the first explicit rule. Ignore defaults for
+  // external apps, requests for Little Arc and links from other windows.
+  let backgroundLink: 'direct' | 'follow' | undefined
+  if (
+    msg.where === 'background' &&
+    sourceId &&
+    state.options.mode === 'browser' &&
+    !msg.spaceId &&
+    !msg.email &&
+    (!msg.childPageId || msg.backgroundRoute)
+  ) {
+    const route = linkDestination(state.data, msg.url, false, destination.spaceId)
+    const target = route && state.data.spaces.find((item) => item.id === route.target)
+    const expected = msg.backgroundRoute
+    if (
+      expected &&
+      expected !== 'link' &&
+      (!target || target.id !== expected.spaceId || target.profileId !== expected.profileId)
+    ) {
+      toast('Your Air Traffic Control rules changed. Open the link again.')
+      return
+    }
+    if (target && (!msg.childPageId || target.profileId === msg.childProfileId)) {
+      destination.spaceId = target.id
+    }
+    backgroundLink = route === undefined ? 'follow' : 'direct'
+  }
   if (msg.childPageId) {
     // Revalidate the exact session before committing a sidebar row.
     // The main process independently checks session and URL at adoption.
@@ -1064,6 +1133,7 @@ export function handleLink(msg: LinkMessage | (Omit<LinkMessage, 'where'> & { wh
     case 'background':
       openURL(msg.url, {
         background: true,
+        backgroundLink,
         destination,
         referrerId,
         referrerPageId: sourceId,
