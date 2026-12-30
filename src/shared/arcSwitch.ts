@@ -67,7 +67,7 @@ export const switchCategories = [
   [
     'profile',
     'Profile preferences',
-    'Search, downloads, languages, fonts, zoom, site restrictions and archive intervals.',
+    'Avatar, search, downloads, languages, fonts, zoom, site restrictions and archive intervals.',
   ],
   ['layout', 'Window and Sidebar', 'Sidebar width, visibility, expanded folders and the last Space.'],
   [
@@ -154,6 +154,9 @@ export interface SwitchSpace {
 export type SwitchCookieReview = 'third-party' | 'rules' | 'both'
 
 export interface SwitchProfile {
+  icon?: string
+  avatarIndex?: number
+  avatarColors?: { fill: string; stroke: string }
   littleSites?: string[]
   cookieReview?: SwitchCookieReview
   id: ID

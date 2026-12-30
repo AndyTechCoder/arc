@@ -14,6 +14,7 @@ import { notifyError, request, useUI } from '../store'
 import { PreferredLanguages } from './PreferredLanguages'
 import { ActiveSites } from './ActiveSites'
 import { FontOptions } from './Fonts'
+import { ProfileAvatar } from '../common/ProfileAvatar'
 import { editProfile, Group, Jump, Row, Setting, Switch, type SectionProps } from './Rows'
 
 function GraphicsAcceleration() {
@@ -181,7 +182,7 @@ export function Other(props: SectionProps) {
             <Jump
               label={p.name}
               detail="Customize profile"
-              avatar={p.icon}
+              avatar={<ProfileAvatar profile={p} size={32} />}
               icon={CircleUserRound}
               action={() => go('manageProfile')}
             />

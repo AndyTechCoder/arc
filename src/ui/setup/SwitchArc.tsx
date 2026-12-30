@@ -47,6 +47,7 @@ import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
 import { themeList } from '../../shared/themes'
+import { ProfileAvatar } from '../common/ProfileAvatar'
 import { CheckBox, Modal } from '../common/Controls'
 import type { WordPreview } from '../../shared/spelling'
 import {
@@ -229,6 +230,7 @@ function ProfileRow({
       <CheckBox
         label={
           <>
+            <ProfileAvatar profile={p} size={26} />
             <strong className="truncate">{p.name}</strong>
             <small className="truncate">{p.directory}</small>
           </>

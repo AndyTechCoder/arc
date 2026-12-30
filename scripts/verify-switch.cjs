@@ -36,6 +36,14 @@ app
     const archive = resolve(process.argv[2])
     assert.ok(archive.endsWith('.asar'))
     const files = readdirSync(join(archive, 'dist'))
+    for (let i = 0; i < 56; i++) {
+      const file = 'avatars/' + i + '.png'
+      assert.deepEqual(
+        readFileSync(join(archive, 'dist', file)),
+        readFileSync(join(__dirname, '..', 'assets', 'webui', file)),
+        'Bundled Profile ' + file,
+      )
+    }
     for (const name of [
       'main.cjs',
       'arc-switch.cjs',

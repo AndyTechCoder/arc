@@ -6440,3 +6440,81 @@ test('Switch restores Extensions preferences in an empty Profile only as reviewe
   await expect(tools).toHaveAttribute('aria-checked', 'false')
   expect(await readFile(file, 'utf8')).toBe(source)
 })
+
+test('Switch restores the built-in Profile avatar, retains default colors, and lets the user choose a different picture', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data', 'Default', 'Preferences')
+  const source = JSON.stringify({ profile: { avatar_index: 31, using_gaia_avatar: false } })
+  await writeFile(file, source)
+  const local = join(root, 'User Data', 'Local State')
+  const state = JSON.parse(await readFile(local, 'utf8'))
+  Object.assign(state.profile.info_cache.Default, {
+    default_avatar_fill_color: -2890755,
+    default_avatar_stroke_color: -16166200,
+  })
+  state.profile.info_cache['Profile 2'].avatar_icon = 'chrome://theme/IDR_PROFILE_AVATAR_28'
+  await writeFile(local, JSON.stringify(state))
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const home = dialog.getByRole('checkbox', { name: /Home.*Default/ })
+  const studio = dialog.getByRole('checkbox', { name: /Studio/ })
+  await expect(home.locator('img[src="avatars/31.png"]')).toBeVisible()
+  await expect(studio.locator('img[src="avatars/28.png"]')).toBeVisible()
+  await d.snap(info.outputPath('switch-profile-art.png'))
+  await studio.click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const [profile] = (await d.snapshot()).profiles
+  expect(profile).toMatchObject({
+    name: 'Home',
+    avatarIndex: 31,
+    avatarColors: { fill: '#d3e3fd', stroke: '#0952c8' },
+  })
+  await d.open('arc://settings/manageProfile')
+  const settings = d.page.locator('.web-settings:visible')
+  const grid = settings.locator('.ws-profile-art')
+  const radio = (name: string) => settings.getByRole('radio', { name, exact: true })
+  const fox = radio('Fox')
+  await expect(fox).toBeChecked()
+  await expect(grid.getByRole('radio')).toHaveCount(30)
+  await expect
+    .poll(() =>
+      grid
+        .locator('img')
+        .evaluateAll((imgs) => imgs.filter((i) => (i as HTMLImageElement).naturalWidth > 0).length),
+    )
+    .toBe(29)
+  const background = grid.locator('svg:not(.lucide) circle')
+  await expect(background).toHaveAttribute('fill', '#d3e3fd')
+  await expect(background).toHaveAttribute('r', '24')
+  await expect(grid.locator('svg:not(.lucide) path')).toHaveAttribute('fill', '#0952c8')
+  const circles = await grid
+    .locator('label')
+    .evaluateAll((nodes) => nodes.map((el) => el.getBoundingClientRect().toJSON()))
+  expect(circles[0]).toMatchObject({ width: 72, height: 72 })
+  expect(circles[1].x - circles[0].x).toBeCloseTo(97)
+  if (circles[5].y === circles[0].y) expect(circles[6].y - circles[0].y).toBeCloseTo(97)
+  await d.snap(info.outputPath('profile-avatars.png'))
+  await fox.press('ArrowRight')
+  await expect(radio('Monkey')).toBeChecked()
+  await radio('🐙').check()
+  await expect(radio('🐙')).toBeChecked()
+  await expect(radio('Monkey')).not.toBeChecked()
+  await radio('Dragon').check()
+  await settings.getByRole('button', { name: 'Back to Your profile' }).click()
+  await expect(settings.locator('.ws-avatar img[src="avatars/29.png"]')).toBeVisible()
+  await d.restart()
+  expect((await d.snapshot()).profiles[0]).toMatchObject({ name: 'Home', avatarIndex: 29 })
+  expect(await readFile(file, 'utf8')).toBe(source)
+  expect(await readFile(local, 'utf8')).toBe(JSON.stringify(state))
+})

@@ -1,5 +1,6 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { timePeriod } from '../../shared/browsingData'
+import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
 import { savedDirectory, savedOwner, unboxProfile } from '../../shared/arcProfile'
@@ -422,7 +423,32 @@ function reviewCookies(profile: Dict): SwitchCookieReview | undefined {
   return rules ? 'rules' : undefined
 }
 
+// Chromium serializes opaque SkColors as signed integers in Local State.
+function avatarColor(value: unknown) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < -0x1000000 || value >= 0) return
+  return '#' + (value >>> 0).toString(16).slice(2)
+}
+
+// Chromium keeps a numeric index in Preferences and a built-in theme
+// reference in Local State. No account photo, URL or file path is opened.
+function savedAvatar(profile: Dict, cache: Dict) {
+  if (
+    profile.using_gaia_avatar === true ||
+    cache.is_using_gaia_picture === true ||
+    cache.use_gaia_picture === true
+  )
+    return
+  if (Object.hasOwn(profile, 'avatar_index'))
+    return builtInAvatar(profile.avatar_index) ? profile.avatar_index : undefined
+  const stored = cache.avatar_icon
+  if (typeof stored !== 'string' || stored.length > 64) return
+  const match = /^(?:chrome|arc):\/\/theme\/IDR_PROFILE_AVATAR_(0|[1-9]\d?)$/.exec(stored)
+  const id = match && Number(match[1])
+  return builtInAvatar(id) ? id : undefined
+}
+
 interface ProfileOptions {
+  cache?: Dict
   hours?: number
   icon?: string
   languages?: LanguageChoices
@@ -435,6 +461,15 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   if (arc?.icon && /\p{Extended_Pictographic}/u.test(arc.icon)) {
     changes.icon = arc.icon
     count++
+  } else {
+    const avatar = savedAvatar(dict(prefs.profile), arc?.cache ?? {})
+    if (avatar !== undefined) {
+      changes.avatarIndex = avatar
+      const fill = avatarColor(arc?.cache?.default_avatar_fill_color)
+      const stroke = avatarColor(arc?.cache?.default_avatar_stroke_color)
+      if (fill && stroke) changes.avatarColors = { fill, stroke }
+      count++
+    }
   }
   if (arc?.hours !== undefined) {
     changes.archiveHours = arc.hours
