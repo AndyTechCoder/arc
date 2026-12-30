@@ -243,3 +243,23 @@ test('only active, tinted dark panels admit light from a live page', () => {
   assert.equal(themeValues(split, true).style['--floating-opacity'], 0.87)
   assert.doesNotMatch(themeValues(split, true).style['--floating-page'], /NaN|Infinity/)
 })
+
+test('Peek takes both saved colors from the browser appearance even over a fixed Space', () => {
+  const base: typeof emptyTheme = {
+    ...emptyTheme,
+    appearance: 'dark',
+    contentAppearance: 'dark',
+    semantic: {
+      light: { backgroundExtra: [1, 0.98, 0.96, 1], foregroundPrimary: [0.6, 0.1, -0.01, 1] },
+      dark: { background: [0.17, 0.02, 0.03, 1], foregroundPrimary: [1.01, 0.95, 0.97, 1] },
+    },
+  }
+  const light = themeValues(base, false)
+  assert.equal(light.dark, true)
+  assert.equal(light.style['--peek-paper'], 'color(srgb 1 0.98 0.96)')
+  assert.equal(light.style['--peek-ink'], 'color(srgb 0.6 0.1 -0.01)')
+  const dark = themeValues({ ...base, appearance: 'light', contentAppearance: 'light' }, true)
+  assert.equal(dark.dark, false)
+  assert.equal(dark.style['--peek-paper'], 'color(srgb 0.17 0.02 0.03)')
+  assert.equal(dark.style['--peek-ink'], 'color(srgb 1.01 0.95 0.97)')
+})

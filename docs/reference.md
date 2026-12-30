@@ -4262,3 +4262,9 @@ On Linux the native window entered full screen just before Chromium reported the
 [The 1.178.1 comparison](https://github.com/crabrowser/cra/issues/2001) tested the pointer at 3, 5, 6, 8, 10, 12 and 20 pt from the full-screen edge. The sidebar appeared about 100 ms after entering the first five points, including a stop at exactly 5. The [pointer tracker](../src/shared/edge.ts), [AppKit monitor](../src/mac/edge.m) and webview hit area include that boundary in full screen. The ordinary window keeps its 130 ms dwell and the extra time for a moving pointer outside.
 
 [The motion tests](../tests/unit/edge.test.ts) replay 1 pt every 60 ms and half a point every 80 ms. [The browser test](../tests/e2e/windows.spec.ts) waits at 6, enters at 5 and moves to 4. It checks the sidebar at 99 and 100 ms. Before the change the sidebar was still hidden at the final check.
+
+### 0.89.0 · Peek in Light and Dark
+
+The [Light screenshot](https://github.com/crabrowser/cra/issues/1869) has 3,036 exact RGB (253, 253, 255) samples in a 61 × 62 px crop of Close at 2× and 132 at (47, 57, 255) on the mark. The previous Light result used (9, 13, 79) and (236, 237, 255). [The theme](../src/shared/themes.ts) now selects the browser appearance independently of the Space. It uses the saved palette when present, with the corresponding Space tints as a fallback.
+
+The [browser test](../tests/e2e/peek.spec.ts) switches Light → Dark → Light with the Space held dark and the same Peek open. All three controls follow the appearance without losing the text being edited. The 2× Light crop contains both reference colors and the same 87 px center spacing. Curved edges and type rendering can differ by a device pixel.

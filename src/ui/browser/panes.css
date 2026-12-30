@@ -551,8 +551,8 @@ webview {
   pointer-events: auto;
   width: 34px;
   height: 33px;
-  background: color-mix(in srgb, var(--tone-deep) 30%, black);
-  color: var(--tone-light);
+  background: var(--peek-paper);
+  color: var(--peek-ink);
   box-shadow: 0 1px 8px rgb(0 0 0 / 20%);
   border-radius: 30px;
   --control-transition:
