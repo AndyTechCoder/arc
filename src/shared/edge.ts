@@ -6,14 +6,18 @@ export interface EdgeWindow {
   width: number
   height: number
   sidebarWidth: number
+  fullscreen?: boolean
 }
 
 // A motion coming from elsewhere on the desktop must not open a window's
 // sidebar. Once armed from inside, keep following it a little way past
 // the edge, including the bottom corner of the window.
-export function edgeRegion({ x, y }: EdgePoint, { width, height, sidebarWidth }: EdgeWindow) {
+export function edgeRegion(
+  { x, y }: EdgePoint,
+  { width, height, sidebarWidth, fullscreen }: EdgeWindow,
+) {
   const beside = y >= 32 && y < height + 17
-  if (x >= -3 && x < 5 && beside && y < height) return 'strip'
+  if (x >= -3 && (fullscreen ? x <= 5 : x < 5) && beside && y < height) return 'strip'
   if (x < 0) return x >= 8 - sidebarWidth && beside ? 'outside' : 'away'
   if (x >= width || y < 0 || y >= height) return 'away'
   return x <= sidebarWidth + 81 ? 'near' : 'inside'
@@ -40,7 +44,9 @@ export class EdgeDwell {
     }
     if (this.start === undefined || this.deadline === undefined) {
       this.start = now
-      this.deadline = now + 130
+      // Full screen picks up the pointer sooner. Motion inside the strip
+      // does not restart this timer, even on a half-point approach.
+      this.deadline = now + (window.fullscreen && region === 'strip' ? 100 : 130)
     } else if (motion && region === 'outside') {
       this.deadline = Math.min(now, this.start + 75) + 130
     }

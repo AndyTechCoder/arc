@@ -1,4 +1,8 @@
 import { test, expect, primary } from './browser'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { createWorkspace } from '../../src/shared/workspace'
+import { emptyTheme } from '../../src/shared/themes'
 import { virtualPointer } from './virtualPointer'
 import { virtualDisplay } from './windowCapture'
 import { buildFixture } from './macFixture'
@@ -986,4 +990,57 @@ test('the native page stays clipped to an unfinished Peek even when the spring i
   await expect(page).toHaveCount(0)
   await d.guestClick('input')
   expect(await d.guest('document.activeElement.tagName')).toBe('INPUT')
+})
+
+test('Peek buttons use the browser appearance even if the Space stays dark', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.devLocalhost = false
+  data.settings.appearance = 'light'
+  data.settings.animations = false
+  data.spaces[0].theme = { ...emptyTheme, appearance: 'dark' }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  const buttons = p.locator('.peek-tools button')
+  await expect(buttons).toHaveCount(3)
+  await p.mouse.move(260, 340)
+  const tones = () =>
+    buttons.evaluateAll((items) => {
+      const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+      function rgb(css: string) {
+        c.fillStyle = css
+        c.fillRect(0, 0, 1, 1)
+        return [...c.getImageData(0, 0, 1, 1).data]
+      }
+      return items.map((el) => {
+        const style = getComputedStyle(el)
+        return [rgb(style.backgroundColor), rgb(style.color)]
+      })
+    })
+  const paper = Array.from({ length: 3 }, () => [
+    [253, 253, 255, 255],
+    [47, 57, 255, 255],
+  ])
+  const dark = Array.from({ length: 3 }, () => [
+    [9, 13, 79, 255],
+    [236, 237, 255, 255],
+  ])
+  await d.snap(info.outputPath('peek-tools-light.png'))
+  await expect.poll(tones).toEqual(paper)
+  await expect(p.locator('.app')).toHaveClass(/dark/)
+  await d.guest('document.querySelector("input").value="Capture a thought"')
+  await applicationAction(d, 'dark')
+  await expect.poll(tones).toEqual(dark)
+  await applicationAction(d, 'light')
+  await expect.poll(tones).toEqual(paper)
+  await expect(p.locator('.app')).toHaveClass(/dark/)
+  expect(await d.guest('document.querySelector("input").value')).toBe('Capture a thought')
 })

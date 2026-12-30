@@ -387,8 +387,16 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       '--tone-dim': toneColor(tones, 'shaded'),
       '--tone-mid': toneColor(tones, 'midTone'),
       '--tone-light': toneColor(tones, 'tintedLight'),
-      // Arc menus use the application appearance, independent of the
+      // Peek controls and menus use the application appearance, independent of the
       // foreground chosen for the sidebar and the page's toolbar.
+      '--peek-paper':
+        semanticColor(theme, isDark, isDark ? 'background' : 'backgroundExtra') ??
+        (isDark
+          ? 'color-mix(in srgb, var(--tone-deep) 30%, black)'
+          : 'color-mix(in srgb, var(--tone-deep) 1%, white)'),
+      '--peek-ink':
+        semanticColor(theme, isDark, 'foregroundPrimary') ??
+        (isDark ? 'var(--tone-light)' : 'var(--tone-dim)'),
       '--menu-paper': semanticColor(theme, isDark, 'backgroundExtra'),
       '--menu-secondary': semanticColor(theme, isDark, 'subtitle'),
       '--menu-highlight':

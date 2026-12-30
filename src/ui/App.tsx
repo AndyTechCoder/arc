@@ -202,7 +202,7 @@ export function App() {
           ? 'floating'
           : 'sidebar',
   )
-  useEdge(hidden && !sliding && !held && state.focused && !state.intro)
+  useEdge(hidden && !sliding && !held && state.focused && !state.intro, full)
   const spring = useMemo(() => edgeSpring(state.layout.sidebarWidth), [state.layout.sidebarWidth])
   const shield =
     !!state.sheet ||

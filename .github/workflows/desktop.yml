@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Profile routing, window, Peek, zoom, Capture and media changes on Mac
+      - name: Check full-screen edge timing and Peek palette, press and symbol coverage
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test pageZoom.spec.ts switcher.spec.ts incognito.spec.ts profileMove.spec.ts backgroundPage.spec.ts routing.spec.ts site.spec.ts media.spec.ts arcSwitch.spec.ts -g 'Blank Window follows|Actual Size |Recent Tabs parks|Shift-click in Incognito|Command-clicked videos|routed typed address|accepting a completed|inline completion never forwards|Little Arc captures its own|closing a full-screen film|Switch from Arc during setup' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test windows.spec.ts peek.spec.ts peekSample.spec.ts -g 'the floating rail|window full screen|element full screen|Show Sidebar over a full-screen|in full screen the floating sidebar|Peek buttons use the browser|Peek controls lift|Peek symbol coverage' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

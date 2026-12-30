@@ -86,6 +86,10 @@
   bottom: 0;
   width: 5px;
 }
+/* Include the point at x = 5 when a full-screen webview fills the card. */
+.fullscreen .edge-sensor {
+  width: 6px;
+}
 .sidebar-resize {
   position: absolute;
   cursor: col-resize;

@@ -53,7 +53,7 @@ static void sample(NSEvent *local) {
   // The only useful motion beyond our window is just to its left.
   // Emit a single exit for a covered edge or a trip across the desktop.
   // A full-screen window can share its five-point strip with the Dock.
-  BOOL sharedStrip = (win.styleMask & NSWindowStyleMaskFullScreen) && p.x < 5;
+  BOOL sharedStrip = (win.styleMask & NSWindowStyleMaskFullScreen) && p.x <= 5;
   if ((!own && p.x >= 0 && !sharedStrip) || p.x >= width || p.x < -reach ||
       p.y < 0 || p.y >= (p.x < 0 ? height + 17 : height)) {
     p = NSMakePoint(-reach - 1, -1);

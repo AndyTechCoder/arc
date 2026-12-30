@@ -10,7 +10,7 @@ export function sampleGuest(view: Electron.WebviewTag, position: EdgePoint) {
   const bounds = view.getBoundingClientRect()
   observe({ x: bounds.left + position.x * bounds.width, y: bounds.top + position.y * bounds.height })
 }
-export function useEdge(enabled: boolean) {
+export function useEdge(enabled: boolean, fullscreen: boolean) {
   const heldByKey = useUI((s) => s.edgeFromKey)
   useLayoutEffect(() => {
     if (!enabled || !heldByKey) return
@@ -62,6 +62,7 @@ export function useEdge(enabled: boolean) {
       const env = {
         width: innerWidth,
         height: innerHeight,
+        fullscreen,
         sidebarWidth: Math.min(innerWidth / 2, s.layout.sidebarWidth),
       }
       if (s.edgeFromKey) {
@@ -111,14 +112,19 @@ export function useEdge(enabled: boolean) {
         !stopped &&
         !touched &&
         point &&
-        point.x >= 5 &&
+        (fullscreen ? point.x > 5 : point.x >= 5) &&
         point.x < innerWidth &&
         point.y >= 0 &&
         point.y < innerHeight
       )
         intent.sample(
           point,
-          { width: innerWidth, height: innerHeight, sidebarWidth: get().layout.sidebarWidth },
+          {
+            width: innerWidth,
+            height: innerHeight,
+            sidebarWidth: get().layout.sidebarWidth,
+            fullscreen,
+          },
           performance.now(),
           false,
         )
@@ -135,5 +141,5 @@ export function useEdge(enabled: boolean) {
       off()
       void request('trackEdge', false)
     }
-  }, [enabled])
+  }, [enabled, fullscreen])
 }
