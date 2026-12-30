@@ -342,6 +342,84 @@ test('Switch uses only the fresh package to match message keys before a localize
   assert.equal(packageTitle(manifest, files, 'fr_CA'), 'Papier · Cahier')
 })
 
+test('Switch reconciles split extension entries without reviving removed, disabled or flagged packages', (t) => {
+  const { root, hash, read, choice } = fixture(t)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const rows = [
+    // The disabled bit can be in either file, independent of the manifest.
+    [{ disable_reasons: [1], open_side_panel_on_icon_click: true }, { state: 1 }],
+    [{ disable_reasons: 8 }, { disable_reasons: [] }],
+    [{ state: 1, withholding_permissions: true }, { state: 0 }],
+    [{ state: 0 }, { state: 1 }],
+    [{ from_webstore: true }, { state: 2 }],
+    [{ state: 2 }, {}],
+    [{}, {}], // in external_uninstalls
+    [{ was_installed_by_default: true }, {}],
+    [{ location: 5 }, { location: 1 }],
+    [{ location: 4 }, { from_webstore: true, location: 1 }],
+    [{ blacklist_state: 1 }, { blacklist_state: 0 }],
+    [{}, { extension_telemetry_service_blocklist_state: 1 }],
+    [{}, { omaha_blocklist_state: 4 }],
+    [{ acknowledged_blocklist_state: 4 }, { disable_reasons: 0 }],
+    [{}, { state: 99 }],
+    [{}, { disable_reasons: 'unrecognized' }],
+  ] as const
+  const ids = [...'abcdefghijklmnop'].map((letter) => letter.repeat(32))
+  for (const [part, file] of ['Preferences', 'Secure Preferences'].entries()) {
+    const settings = Object.fromEntries(
+      rows.map((pair, i) => {
+        const identity = {
+          manifest: { name: 'Extension ' + i, version: '2' },
+          location: 1,
+          from_webstore: true,
+        }
+        return [ids[i], { ...(i % 2 === part && identity), ...pair[part] }]
+      }),
+    )
+    writeFileSync(
+      join(folder, file),
+      JSON.stringify({
+        extensions: {
+          settings,
+          ...(part === 0 && { pinned_extensions: [ids[2], ids[0], ids[6]] }),
+          ...(part === 1 && { external_uninstalls: [ids[6]] }),
+        },
+      }),
+    )
+  }
+  const before = hash()
+  const plan = read()
+  const { report } = prepareSwitch(plan, {
+    ...choice,
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    archiveTargets: undefined,
+    categories: ['extensions'],
+  })
+  const results = report.profiles.find((p) => p.directory === 'Profile 2')!.extensions
+  assert.deepEqual(
+    results.map((e) => ids.indexOf(e.id)),
+    [2, 0, 1, 3, 9, 10, 11, 12, 13, 14, 15],
+  )
+  assert.deepEqual(
+    results.filter((e) => e.enabled).map((e) => e.id),
+    [ids[9], ids[13]],
+  )
+  assert.deepEqual(
+    results.filter((e) => e.safetyWarning).map((e) => e.id),
+    ids.slice(10, 13),
+  )
+  for (const e of results) {
+    const index = ids.indexOf(e.id)
+    assert.equal(e.store, index !== 9 && !e.safetyWarning, e.name)
+    assert.equal(e.name, 'Extension ' + index)
+    assert.equal(e.pinned, index === 2 || index === 0)
+    assert.equal(e.openPanel, index === 0 || undefined)
+    assert.equal(e.limitedSites, index === 2 || undefined)
+  }
+  assert.deepEqual(hash(), before)
+})
+
 test('Switch carries site limits without copying extension grants or restricted website lists', (t) => {
   const { root, read, choice } = fixture(t)
   const folder = join(root, 'User Data', 'Profile 2')

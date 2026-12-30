@@ -244,6 +244,12 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, notice,
         {extensions.some((e) => e.store && installed[key(e.id)]?.hasOptions) &&
           ' Use Options to restore a backup if the extension supports it.'}
       </p>
+      {extensions.some((e) => e.safetyWarning) && (
+        <p className="switch-extension-info">
+          Arc recorded a safety warning for one or more extensions. You can see their names here, but
+          Switch won’t reinstall them.
+        </p>
+      )}
       {extensions.some((e) => e.limitedSites) && (
         <p className="switch-extension-info">
           Extensions with limited site access in Arc stay off. Review their new access in Manage
@@ -331,9 +337,9 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, notice,
                 e.notificationsOff && 'Notifications off in Arc',
                 e.limitedSites && 'Limited site access in Arc',
                 !offer && e.offeredSearch && 'Offered search in Arc',
-                !e.enabled && 'Was disabled',
+                e.safetyWarning ? 'Safety warning in Arc' : !e.enabled && 'Was disabled',
                 e.nativeMessaging && 'Requests native messaging',
-                state ? state.version : e.store ? e.version : 'Install manually',
+                state ? state.version : e.store || e.safetyWarning ? e.version : 'Install manually',
               ]
                 .filter(Boolean)
                 .join(' · ')}

@@ -148,17 +148,36 @@ export function localProfiles(files: SourceFolder, localState: Dict) {
   return names
 }
 
+// Older Chromium profiles recorded a state and a bitmask. Current
+// installations can omit both and store a list of disable reasons.
+function activeExtensionRow(row: Dict) {
+  const reasons = row.disable_reasons
+  return (
+    (row.state === undefined || row.state === 1) &&
+    (reasons === undefined || reasons === 0 || (Array.isArray(reasons) && reasons.length === 0))
+  )
+}
+
+// Chromium keeps current safety findings separately from disable reasons.
+// An acknowledged finding alone isn't evidence of a current warning.
+// extensions/browser/blocklist_extension_prefs.cc
+function extensionWarning(row: Dict) {
+  return [
+    row.blacklist_state,
+    row.omaha_blocklist_state,
+    row.extension_telemetry_service_blocklist_state,
+  ].some((value) => value !== undefined && value !== 0)
+}
+
 // Retain the identity and order for the installation checklist. A source
 // manifest, extension path, service worker, storage or permission is never
 // installed. A fresh signed store package must be reviewed separately.
 function extensions(files: SourceFolder, directory: string, prefs: Dict, secure: Dict, locale?: string) {
-  const settings = {
-    ...dict(dict(prefs.extensions).settings),
-    ...dict(dict(secure.extensions).settings),
-  }
-  const pins = list(
-    dict(prefs.extensions).pinned_extensions ?? dict(secure.extensions).pinned_extensions,
-  )
+  const inputs = [prefs, secure].map((data) => dict(data.extensions))
+  const settings = inputs.map((data) => dict(data.settings))
+  const ids = new Set(settings.flatMap(Object.keys))
+  const removed = new Set(inputs.flatMap((data) => list(data.external_uninstalls)))
+  const pins = list(inputs[0].pinned_extensions ?? inputs[1].pinned_extensions)
   const order = new Map(
     pins.filter((x) => typeof x === 'string' && storeID.test(x)).map((id, i) => [id, i]),
   )
@@ -170,32 +189,37 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
   // Chromium records both an extension's on-click / specific-sites mode
   // and a separate Profile-wide exclusion list. Remember only that a
   // restriction exists. Never copy site lists or runtime grants.
-  const inputs = [prefs, secure].map((data) => dict(data.extensions))
   const restricted = inputs.some((data) => list(dict(data.user_permissions).restricted_sites).length > 0)
   const result: SwitchExtension[] = []
-  for (const [id, value] of Object.entries(settings)) {
-    const row = dict(value)
+  for (const id of ids) {
+    if (!storeID.test(id) || removed.has(id)) continue
+    // Preferences and Secure Preferences may each hold part of an entry.
+    // Prefer protected metadata, but respect restrictions in either file.
+    // Do not blend manifests across versions.
+    const rows = settings.map((table) => dict(table[id]))
     if (
-      !storeID.test(id) ||
-      [5, 10].includes(Number(row.location)) ||
-      row.was_installed_by_default === true
+      rows.some(
+        (r) =>
+          r.state === 2 ||
+          r.location === 5 ||
+          r.location === 10 ||
+          r.was_installed_by_default === true ||
+          dict(r.manifest).theme,
+      )
     )
       continue
+    const row = { ...rows[0], ...rows[1] }
     const manifest = dict(row.manifest)
-    if ((!row.path && !manifest.name) || manifest.theme) continue
+    if (!row.path && !manifest.name) continue
     const version = label(manifest.version, 40)
     const name = savedExtensionTitle(files, directory, id, manifest, version, row.path)
-    const limitedSites =
-      restricted || inputs.some((data) => dict(dict(data.settings)[id]).withholding_permissions === true)
-    const enabled =
-      row.state !== 0 &&
-      row.state !== 2 &&
-      !list(row.disable_reasons).length &&
-      !(typeof row.disable_reasons === 'number' && row.disable_reasons > 0)
+    const limitedSites = restricted || rows.some((r) => r.withholding_permissions === true)
+    const safetyWarning = rows.some(extensionWarning)
+    const enabled = !safetyWarning && rows.every(activeExtensionRow)
     const store =
+      !safetyWarning &&
       (row.location === 1 || row.from_webstore === true) &&
-      row.location !== 4 &&
-      row.location !== 8 &&
+      !rows.some((r) => r.location === 4 || r.location === 8) &&
       (row.from_webstore === true ||
         manifest.update_url === 'https://clients2.google.com/service/update2/crx')
     // Chromium stores the action preference on the extension entry, not
@@ -210,6 +234,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       store,
       ...(row.open_side_panel_on_icon_click === true && { openPanel: true }),
       ...(muted.has(id) && { notificationsOff: true }),
+      ...(safetyWarning && { safetyWarning: true }),
       ...(limitedSites && { limitedSites }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.

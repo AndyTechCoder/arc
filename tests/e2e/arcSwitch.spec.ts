@@ -2325,6 +2325,74 @@ test('Arc Data Export.md recovery assigns Spaces before copying, includes per-Sp
   expect(data.items[trails.pinned[0]]).toMatchObject({ kind: 'folder', name: 'Favorites' })
   expect(data.archive.some((r) => r.from.spaceId === trails.id)).toBe(true)
 })
+test('Switch reconciles split extension entries and never offers to reinstall a flagged extension', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const folder = join(root, 'User Data', 'Profile 2')
+  const flagged = 'e'.repeat(32)
+  const removed = 'f'.repeat(32)
+  const row = (name: string) => ({
+    from_webstore: true,
+    location: 1,
+    state: 1,
+    manifest: { name, version: '2' },
+  })
+  await writeFile(
+    join(folder, 'Preferences'),
+    JSON.stringify({
+      extensions: {
+        pinned_extensions: [flagged, arcAddon],
+        external_uninstalls: [removed],
+        settings: {
+          [arcAddon]: { disable_reasons: [1] },
+          [flagged]: row('Former Reader'),
+        },
+      },
+    }),
+  )
+  await writeFile(
+    join(folder, 'Secure Preferences'),
+    JSON.stringify({
+      extensions: {
+        settings: {
+          [arcAddon]: row('Clipper'),
+          [flagged]: { blacklist_state: 1 },
+          [removed]: row('Already removed'),
+        },
+      },
+    }),
+  )
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await button(d, 'Start Switch').click()
+  const report = modal(d)
+  const select = report.getByLabel('Destination Profile')
+  await select.selectOption({ label: 'Studio · Profile 2' })
+  await report.locator('summary').filter({ hasText: 'Extensions (2)' }).click()
+  const rows = report.locator('.switch-extension-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Former Reader')
+  await expect(rows.first()).toContainText('Safety warning in Arc')
+  await expect(rows.first()).not.toContainText('Install manually')
+  await expect(rows.first().getByRole('button')).toHaveCount(0)
+  await expect(rows.last()).toContainText('Was disabled')
+  await expect(rows.last().getByRole('button', { name: 'Review…' })).toBeVisible()
+  await expect(report).not.toContainText('Already removed')
+  const receipt = await d.page.evaluate(() => window.arc.request('switchArc', { op: 'report' }))
+  if (receipt.stage !== 'done') throw Error('Missing receipt')
+  const decision = await d.page.evaluate(
+    (args) => window.arc.request('switchArc', { op: 'extension', ...args }),
+    { ticket: receipt.report.id, profileId: await select.inputValue(), id: flagged },
+  )
+  expect(decision).toMatchObject({ stage: 'error' })
+  expect(JSON.stringify(decision)).toContain('safety warning')
+})
+
 test('Switch keeps an enabled extension with limited site access off until a separate review', async ({
   desktop: d,
 }) => {
@@ -2489,7 +2557,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       location: 1,
       from_webstore: true,
       state: 1,
-      disable_reasons: index === 1 ? [1] : [],
+      disable_reasons: [],
       manifest: { ...manifest, ...(index !== 0 && search('former.example')) },
     }
     return { id, source, body: bytes.toString('base64') }
@@ -2497,7 +2565,12 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   const folder = join(root, 'User Data', 'Profile 2')
   await writeFile(
     join(folder, 'Preferences'),
-    JSON.stringify({ extensions: { pinned_extensions: packages.map((p) => p.id) } }),
+    JSON.stringify({
+      extensions: {
+        pinned_extensions: packages.map((p) => p.id),
+        settings: { [packages[1].id]: { disable_reasons: [1] } },
+      },
+    }),
   )
   await writeFile(
     join(folder, 'Secure Preferences'),
