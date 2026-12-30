@@ -510,6 +510,8 @@ export interface Boost {
   darkOffset?: number
   // A dormant import is text for review, never a site grant.
   scriptDraft?: { host: string; text: string }
+  styleDraft?: { host: string; text: string }
+  cssOrigin?: string
   jsOrigin?: string
   saturation: number
   brightness: number

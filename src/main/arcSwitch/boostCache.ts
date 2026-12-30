@@ -1,6 +1,7 @@
 import { dirname } from 'node:path'
 import { BinaryReader, WireType } from '@bufbuild/protobuf/wire'
 import { dict, type Dict } from '../../shared/arcFormat'
+import { sharedCSS } from '../../shared/boostRules'
 import { SourceFolder } from './files'
 import { liveValues } from './levelSnapshot'
 
@@ -84,6 +85,10 @@ function design(id: string, bytes: Uint8Array) {
     if (data.js || data.javascript) data.hasJS = true
     delete data.js
     delete data.javascript
+    if (data.css && sharedCSS(data.css) === undefined) {
+      data.omittedStyles = true
+      delete data.css
+    }
   }
   return { ...data, hostPattern, title: strings.get('title') }
 }

@@ -113,6 +113,11 @@ export const switchCategories = [
   ['shortcuts', 'Keyboard shortcuts', 'Apply supported custom key combinations and priorities.'],
   ['boosts', 'Boosts', 'Bring over local visual designs. Review before turning one on.'],
   [
+    'boostCSS',
+    'Boost CSS drafts',
+    'Keep custom style sheets that need review. Choose each one and approve it in the Boost editor before it can change a site.',
+  ],
+  [
     'boostScripts',
     'Boost JavaScript drafts',
     'Choose scripts you recognize. Each copy stays off until you review the code and approve a site in the Boost editor.',
@@ -267,6 +272,7 @@ export interface SwitchChoice {
   // Only ids selected individually from this scan, grouped by source Profile.
   // The empty key denotes designs without a Profile in Arc.
   boostScripts?: Record<ID, ID[]>
+  boostCSS?: Record<ID, ID[]>
   captureTarget?: ID | null
   defaultSearchProfiles?: ID[]
   reviewBlockLists?: boolean
@@ -386,6 +392,8 @@ export interface ArchiveReviewItem {
   when: number
 }
 
+export const draftCategories = ['boostScripts', 'boostCSS'] as const
+export type DraftCategory = (typeof draftCategories)[number]
 export const draftReviewSize = 8
 export interface DraftReviewItem {
   id: ID
@@ -408,11 +416,11 @@ export interface PinVisitReview {
 }
 
 export type SwitchReviewRequest =
-  | { op: 'boostScripts'; ticket: ID; profileId: ID; offset: number }
+  | { op: DraftCategory; ticket: ID; profileId: ID; offset: number }
   | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
   | { op: 'archivePage'; ticket: ID; group: number; offset: number }
 export type SwitchReviewResult =
-  | { stage: 'boostScripts'; items: DraftReviewItem[] }
+  | { stage: DraftCategory; items: DraftReviewItem[] }
   | { stage: 'pinVisits'; visits: PinVisitReview[] }
   | { stage: 'archivePage'; items: ArchiveReviewItem[] }
 

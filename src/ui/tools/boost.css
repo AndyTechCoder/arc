@@ -846,6 +846,10 @@ body:not(.boost-material) .boost-utility .boost-flyout {
   overflow-wrap: anywhere;
   background: var(--boost-head);
 }
+.boost-draft strong {
+  display: block;
+  margin-bottom: 2px;
+}
 .boost-draft button {
   flex: none;
   border-radius: 6px;

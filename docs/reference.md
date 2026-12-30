@@ -4728,3 +4728,9 @@ The switch fixture covers a dictionary with alternating BoostID and design recor
 Arc 1.178.2’s Boost records can carry a JavaScript string inside the design, or a flag indicating that code exists. The flag and a Boost ID alone cannot reconstruct source text. Compare a local pair of designs with a cached account record. An inconsistent embedded site disqualifies the script. The destination for shared designs applies to shared drafts too.
 
 The switch separates design import from script approval. In the Home fixture, select one draft and leave a second one unchecked. After restart the visual changes can be enabled in Fieldwork without granting the code access. Opening the JS tab, canceling review or editing CSS also leaves it inactive. Approve only the exact origin in the test browser. The separate window case exercises discard after a CSS edit. These are safeguards for moving between browsers, independent of how Arc shares a Boost.
+
+### 0.102.0 · Personal Boost style sheets
+
+Arc’s design record stores a CSS string. A personal sheet can contain more than the small set of declarations available to public Boost links. The switch offers those sheets as separate text drafts. The shared link format and its allowed rules stay the same.
+
+The fixture uses a personal media query and an independent script. Both travel under the original Boost title. Opening Code, turning on the design and canceling review leave the test page unchanged. After CSS approval a 13 px heading spacing persists across restart and pages on the same origin. A page at a second port on the same host keeps its original spacing. The JavaScript stays off.

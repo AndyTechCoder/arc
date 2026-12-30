@@ -78,6 +78,8 @@ export function ShareBoost({ id }: { id: string }) {
   const b = s.data.boosts.find((b) => b.id === id && b.profileId === profile.id)
   if (s.options.mode !== 'browser' || !b || !s.data.settings.boosts)
     return <Alert message="This Boost is no longer available in the current Profile." />
+  if (b.styleDraft)
+    return <Alert message="Review or discard the imported CSS draft before sharing this Boost." />
   if (b.scriptDraft || b.js.trim())
     return <Alert message="For security reasons, Boosts with JavaScript can’t be shared." />
   return <Compose b={b} />

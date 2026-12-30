@@ -10,6 +10,7 @@ export interface EditorModel {
   fresh: boolean
   canUndo: boolean
   origin?: string
+  styleOrigin?: string
   editingZap: boolean
   picker: boolean
   selector?: { path: string; related?: string }
@@ -38,6 +39,7 @@ export type EditorCommand =
   | 'devtools'
   | 'reload'
   | 'clearScript'
+  | 'clearStyleDraft'
   | 'disableScript'
   | 'saved'
   | 'random'
@@ -48,6 +50,7 @@ export type EditorCommand =
 export type EditorAction =
   | { kind: 'command'; command: EditorCommand }
   | { kind: 'script'; origin: string; text: string }
+  | { kind: 'style'; origin: string; text: string }
   | { kind: 'edit'; patch: Partial<Boost>; single: boolean }
 
 export type BoostPanelEvent = { token: string; action: EditorAction; sequence: number }

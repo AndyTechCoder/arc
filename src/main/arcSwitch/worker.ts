@@ -92,9 +92,9 @@ try {
     if (input !== 'next' && 'review' in input) {
       const { review, request } = input
       const available = !stream && request.ticket === plan.preview.ticket
-      if (request.op === 'boostScripts') {
-        const items = available ? reviewBoosts(plan.boostScripts, request.profileId, request.offset) : []
-        return post({ review, result: { stage: 'boostScripts', items } })
+      if (request.op === 'boostScripts' || request.op === 'boostCSS') {
+        const items = available ? reviewBoosts(plan[request.op], request.profileId, request.offset) : []
+        return post({ review, result: { stage: request.op, items } })
       }
       if (request.op === 'archivePage') {
         const items = available ? reviewArchiveGroup(plan, request.group, request.offset) : []

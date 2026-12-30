@@ -461,12 +461,14 @@ test('the Shadow color arrows cross the far side of the wheel in either directio
     await handle.dispose()
   }
 })
+
 test('the floating editor keeps a Boost draft isolated across CSS edits, cancel and discard', async ({
   desktop: d,
 }, info) => {
   const data = createWorkspace()
   data.onboarded = true
   const host = new URL(d.url).hostname
+  const styleDraft = { host, text: 'h1 { color: rebeccapurple !important; }' }
   const scriptDraft = { host, text: 'document.body.dataset.unapproved = "draft"' }
   data.boosts.push({
     ...originalBoostEdits(),
@@ -475,6 +477,7 @@ test('the floating editor keeps a Boost draft isolated across CSS edits, cancel 
     profileId: data.profiles[0].id,
     enabled: false,
     name: 'Paper',
+    styleDraft,
     scriptDraft,
   })
   await d.shutdown()
@@ -490,14 +493,38 @@ test('the floating editor keeps a Boost draft isolated across CSS edits, cancel 
   const editor = panel.getByRole('dialog', { name: 'Boost Editor' })
   await editor.getByRole('button', { name: 'Code', exact: true }).click()
   const style = 'h1 { color: #c8537a !important; }'
-  await editor.getByLabel('Boost CSS').fill(style)
+  const field = editor.getByLabel('Boost CSS')
+  await expect(field).toBeFocused()
+  await expect(editor.locator('.view-lines')).toContainText('rebeccapurple')
+  const ink = () => d.guest('getComputedStyle(document.querySelector("h1")).color')
+  const original = await ink()
+  expect(original).not.toBe('rgb(102, 51, 153)')
+  await panel.keyboard.press(mod + '+a')
+  await panel.keyboard.insertText(style)
+  await panel.keyboard.press(mod + '+s')
+  const prompt = editor.getByRole('alertdialog')
+  await expect(prompt).toContainText('live preview')
+  await expect(prompt).toContainText(new URL(d.url).origin)
   const model = async () => (await d.snapshot()).boosts[0]
-  await expect.poll(async () => (await model()).css).toBe(style)
+  expect(await model()).toMatchObject({ styleDraft, scriptDraft, css: '', js: '' })
+  expect(await ink()).toBe(original)
+  await prompt.getByRole('button', { name: 'Apply CSS' }).click()
+  await expect.poll(ink).toBe('rgb(200, 83, 122)')
+  expect(await model()).toMatchObject({
+    css: style,
+    cssOrigin: new URL(d.url).origin,
+    enabled: false,
+    scriptDraft,
+    js: '',
+  })
+  expect((await model()).styleDraft).toBeUndefined()
+  await expect(editor.locator('.boost-draft')).toContainText(
+    'CSS applies only on ' + new URL(d.url).origin,
+  )
   await editor.getByRole('tab', { name: 'JS', exact: true }).click()
   await expect(editor.locator('.view-lines')).toContainText('unapproved')
   await expect(editor.getByRole('switch', { name: 'Run on this site' })).toHaveCount(0)
   await editor.getByRole('button', { name: 'Review Script…' }).click()
-  const prompt = editor.getByRole('alertdialog')
   await expect(prompt).toContainText('imported from Arc')
   await expect(prompt).toContainText(new URL(d.url).origin)
   await expect(prompt.getByRole('button', { name: 'Save for Later' })).toBeVisible()

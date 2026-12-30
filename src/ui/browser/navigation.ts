@@ -863,14 +863,23 @@ export function previewBoost(id: ID, source: HTMLElement) {
   // A Boost addresses a host. Retain the origin of a matching secure or
   // local site (including its port), without revisiting a private path,
   // query or fragment or taking over the existing tab.
-  let origin: string | undefined
+  const draftHost = boost.scriptDraft?.host ?? boost.styleDraft?.host
+  const address = boost.cssOrigin || (boost.js ? boost.jsOrigin : undefined)
+  const approved = address && secureWebOrigin(address)
+  let origin: string | undefined =
+    approved &&
+    hostOf(approved) === boost.host &&
+    (!draftHost || webURL(approved)?.hostname === draftHost)
+      ? approved
+      : undefined
   for (const space of state.data.spaces) {
+    if (origin) break
     if (space.profileId !== profile.id) continue
     for (const tab of tabsIn(state.data, space)) {
       const match = tabById(state.data, tab)?.pages.find(
         (p) =>
           hostOf(p.url) === boost.host &&
-          (!boost.scriptDraft || webURL(p.url)?.hostname === boost.scriptDraft.host) &&
+          (!draftHost || webURL(p.url)?.hostname === draftHost) &&
           secureWebOrigin(p.url),
       )
       if (match) {
@@ -878,9 +887,8 @@ export function previewBoost(id: ID, source: HTMLElement) {
         break
       }
     }
-    if (origin) break
   }
-  const url = (origin ?? 'https://' + (boost.scriptDraft?.host ?? boost.host)) + '/'
+  const url = (origin ?? 'https://' + (draftHost ?? boost.host)) + '/'
   if (!webURL(url) || hostOf(url) !== boost.host) return
   previewLibrary('boosts', pageFor(url, boost.host), source, boost.id)
 }

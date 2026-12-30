@@ -63,7 +63,7 @@ export function shareCard(
   preview?: Uint8Array,
   includeRules = true,
 ): BoostCard | undefined {
-  if (b.scriptDraft || b.js.trim()) return
+  if (b.styleDraft || b.scriptDraft || b.js.trim()) return
   const rules = includeRules ? exportRules(b) : { css: '', hidden: [] }
   if (!rules) return
   const { host, hue, strength, darkOffset, saturation, brightness, contrast, invert, size, font } = b
@@ -264,6 +264,7 @@ export function previousInstall(data: Workspace, profileId: string, card: BoostC
       b.sharedBy === card.author &&
       !b.js &&
       !b.jsEnabled &&
+      !b.styleDraft &&
       !b.scriptDraft &&
       (Object.keys(d) as (keyof Look)[]).every((key) =>
         key === 'hidden'

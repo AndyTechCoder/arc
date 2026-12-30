@@ -3143,6 +3143,132 @@ test('the switch keeps only reviewed Boost JavaScript drafts and enabling a styl
   expect(await readFile(source, 'utf8')).toBe(original)
 })
 
+test('personal Boost CSS drafts survive the switch but only affect the origin approved in the editor', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(110_000)
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const source = join(root, 'StorableBoostsData.json')
+  const host = new URL(d.url).hostname
+  const css =
+    '/* personal layout */\n@media (min-width: 100px) {\n  h1 { letter-spacing: 13px !important; }\n}'
+  const js = 'document.body.dataset.exampleColor = "indigo"'
+  const original = JSON.stringify({
+    boostData: [
+      { value: 'blue' },
+      { profile: 'Default', hostPattern: host, title: 'Typography', data: { css, js } },
+      { value: 'red' },
+      {
+        profile: 'Default',
+        hostPattern: host,
+        title: 'Alternative',
+        data: { css: 'nav{display:none}' },
+      },
+    ],
+  })
+  await writeFile(source, original)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  const dialog = modal(d)
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  for (const language of ['CSS', 'JavaScript']) {
+    const category = dialog.getByRole('checkbox', { name: new RegExp('^Boost ' + language + ' drafts') })
+    await expect(category).not.toBeChecked()
+    await category.click()
+    const summary = dialog
+      .locator('summary')
+      .filter({ hasText: 'Review ' + language + ' drafts · Home' })
+    await summary.click()
+    const choice = dialog.getByRole('checkbox', { name: new RegExp('Typography.*' + language) })
+    await expect(choice).not.toBeChecked()
+    await expect(dialog).not.toContainText('exampleColor')
+    await expect(dialog).not.toContainText('personal layout')
+    await choice.click()
+    await expect(summary).toContainText(language === 'CSS' ? '1 of 2' : '1 of 1')
+  }
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const read = async () => (await d.snapshot()).boosts
+  const drafts = await read()
+  expect(drafts).toHaveLength(1)
+  expect(drafts[0]).toMatchObject({
+    name: 'Typography',
+    host,
+    enabled: false,
+    js: '',
+    css: '',
+    scriptDraft: { text: js, host },
+    styleDraft: { text: css, host },
+  })
+  await d.page.evaluate(() => window.arc.request('command', { id: 'space:1' }))
+  await expect(d.page.getByRole('button', { name: 'Switch to Fieldwork' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const spacing = () => d.guest('getComputedStyle(document.querySelector("h1")).letterSpacing')
+  const before = await spacing()
+  expect(before).not.toBe('13px')
+  await p.locator('.sidebar .address').hover()
+  await p.locator('.sidebar .site-trigger').click()
+  await p.getByRole('switch', { name: 'Typography' }).click()
+  await expect.poll(async () => (await read())[0].enabled).toBe(true)
+  await p.getByRole('button', { name: 'Edit Typography' }).click()
+  const editor = p.getByRole('dialog', { name: 'Boost Editor' })
+  await editor.getByRole('button', { name: 'Code', exact: true }).click()
+  await expect(editor.locator('.view-lines')).toContainText('letter-spacing')
+  await expect(editor.getByText('Imported draft · Off')).toBeVisible()
+  expect(await spacing()).toBe(before)
+  const review = editor.getByRole('button', { name: 'Review CSS…' })
+  await review.click()
+  const prompt = editor.getByRole('alertdialog')
+  await expect(prompt).toContainText(new URL(d.url).origin)
+  await expect(prompt).toContainText('load images')
+  await d.snap(info.outputPath('boost-css-draft.png'))
+  await prompt.getByRole('button', { name: 'Cancel' }).click()
+  expect((await read())[0].css).toBe('')
+  expect(await spacing()).toBe(before)
+  await review.click()
+  await prompt.getByRole('button', { name: 'Apply CSS' }).click()
+  await expect.poll(spacing).toBe('13px')
+  const [approved] = await read()
+  expect(approved.styleDraft).toBeUndefined()
+  expect(approved.cssOrigin).toBe(new URL(d.url).origin)
+  expect(approved.css).toBe(css)
+  expect(approved.scriptDraft?.text).toBe(js)
+  expect(approved.js).toBe('')
+  expect(await d.guest('document.body.dataset.exampleColor')).toBeUndefined()
+  await editor.getByRole('button', { name: 'Back' }).click()
+  await editor.getByLabel('Done', { exact: true }).click()
+  await d.restart()
+  const server = createServer((_req, res) => {
+    res.setHeader('content-type', 'text/html')
+    res.end('<title>Other origin</title><h1>Other origin</h1>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await d.open('http://127.0.0.1:' + (server.address() as AddressInfo).port + '/')
+    await d.ready('Other origin')
+    expect(await spacing()).not.toBe('13px')
+    await d.open(d.url + '?approved')
+    await d.ready('A postcard from Rome')
+    await expect.poll(spacing).toBe('13px')
+    expect(await d.guest('document.body.dataset.exampleColor')).toBeUndefined()
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+  expect(await readFile(source, 'utf8')).toBe(original)
+})
+
 test('shared Boost drafts clear on Profile changes and can move by themselves', async ({
   desktop: d,
 }, info) => {

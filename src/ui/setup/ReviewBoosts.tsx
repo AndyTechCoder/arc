@@ -1,9 +1,10 @@
-import { draftReviewSize, type DraftReviewItem } from '../../shared/arcSwitch'
+import { draftReviewSize, type DraftCategory, type DraftReviewItem } from '../../shared/arcSwitch'
 import { CheckBox } from '../common/Controls'
 import { request } from '../store'
 import { PagedReview, type RevealReview } from './PagedReview'
 
 export function ReviewBoosts({
+  category,
   ticket,
   profileId,
   name,
@@ -12,6 +13,7 @@ export function ReviewBoosts({
   select,
   reveal,
 }: {
+  category: DraftCategory
   ticket: string
   profileId: string
   name: string
@@ -20,6 +22,7 @@ export function ReviewBoosts({
   select: (id: string) => void
   reveal: RevealReview
 }) {
+  const language = category === 'boostScripts' ? 'JavaScript' : 'CSS'
   return (
     <PagedReview<DraftReviewItem>
       key={ticket}
@@ -27,12 +30,12 @@ export function ReviewBoosts({
       total={total}
       size={draftReviewSize}
       className="switch-resume"
-      label={'Boost JavaScript drafts · ' + name}
+      label={'Boost ' + language + ' drafts · ' + name}
       noun="items"
       summary={
         <>
           <span>
-            Review JavaScript drafts · <bdi>{name}</bdi>
+            Review {language} drafts · <bdi>{name}</bdi>
           </span>
           <b>
             {checked.length.toLocaleString()} of {total.toLocaleString()}
@@ -41,14 +44,16 @@ export function ReviewBoosts({
       }
       hint={
         <>
-          Choose only your own scripts. Drafts are stored as plain text in the local Library. They won’t
-          run when you turn on a Boost.
+          {category === 'boostScripts'
+            ? 'Choose only your own scripts.'
+            : 'Check these style sheets for external resources and changes to page content.'}{' '}
+          Drafts are stored as plain text in the local Library. Turning on a Boost leaves them off.
           {!profileId && ' Changing the destination Profile below clears your shared draft selections.'}
         </>
       }
       load={async (offset) => {
-        const reply = await request('switchArc', { op: 'boostScripts', ticket, profileId, offset })
-        return reply.stage === 'boostScripts' ? reply.items : []
+        const reply = await request('switchArc', { op: category, ticket, profileId, offset })
+        return reply.stage === category ? reply.items : []
       }}
     >
       {(rows) =>
@@ -67,7 +72,7 @@ export function ReviewBoosts({
                 </small>
                 <small>
                   {row.bytes.toLocaleString()} bytes ·{' '}
-                  {row.design ? 'Design available separately' : 'JavaScript only'}
+                  {row.design ? 'Design available separately' : language + ' draft'}
                 </small>
               </span>
             }

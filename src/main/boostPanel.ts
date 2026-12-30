@@ -241,8 +241,9 @@ export function boostPanel(ctx: WindowContext, request: BoostPanelRequest) {
           if (!action || !Number.isSafeInteger(input.sequence) || input.sequence <= sequence) return
           if (action.kind === 'edit' && !validBrush(action.patch)) return
           if (
-            action.kind === 'script' &&
-            (action.origin !== model.origin ||
+            (action.kind === 'script' || action.kind === 'style') &&
+            (!action.origin ||
+              action.origin !== (action.kind === 'script' ? model.origin : model.styleOrigin) ||
               typeof action.text !== 'string' ||
               action.text.length > 2_000_000)
           )

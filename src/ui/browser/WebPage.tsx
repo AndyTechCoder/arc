@@ -23,7 +23,7 @@ import { extensionPage } from '../../shared/extensionPanel'
 import { filePartition, localFile } from '../../shared/localFile'
 import { displayURL, documentURL, hostOf, sourceURL, webURL } from '../../shared/urls'
 import { visualBoost } from './boost'
-import { activeBoost, tintFor } from '../../shared/boost'
+import { activeBoost, styleForSite, tintFor } from '../../shared/boost'
 import { pageTheme, siteThemeCSS } from '../../shared/siteTheme'
 import type { Boost, ID } from '../../shared/types'
 import {
@@ -52,7 +52,7 @@ import {
   routeBackgroundRedirect,
 } from './navigation'
 
-function boostStyle(boost?: Boost) {
+function boostStyle(boost: Boost | undefined, origin: string) {
   if (!boost) return ''
   const rules: string[] = []
   if (boost.font)
@@ -63,7 +63,10 @@ function boostStyle(boost?: Boost) {
     )
   if (boost.case !== 'none') rules.push('body, body * {text-transform:' + boost.case + ' !important;}')
   for (const selector of boost.hidden) rules.push(selector + ' {display:none !important;}')
-  return rules.join('\n') + '\n' + boost.css
+  const personal = styleForSite(boost, origin)
+  // @import in an approved sheet must precede all other style rules.
+  if (boost.cssOrigin && personal) return personal + '\n' + rules.join('\n')
+  return rules.join('\n') + '\n' + personal
 }
 
 function change(id: ID, edit: (runtime: GuestState) => void) {
@@ -902,12 +905,13 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     tint?.saturation,
     tint?.invert,
   ])
-  const css = boostStyle(design)
+  const css = boostStyle(design, siteOrigin)
   useEffect(() => {
     const view = liveViews.get(id)
     if (!view || doc?.view !== view) return
     const origin = webURL(view.getURL())?.origin
     if (!origin) return
+    if (design?.cssOrigin && origin !== siteOrigin) return
     const refreshPaint = () => {
       if (liveViews.get(id) === view) void view.send('boost-style-applied').catch(() => {})
     }
@@ -938,7 +942,7 @@ export const WebPage = memo(function WebPage({ id, visible }: { id: ID; visible:
     return () => {
       disposed = true
     }
-  }, [css, doc, id])
+  }, [css, doc, id, siteOrigin, design?.cssOrigin])
 
   useEffect(() => {
     // JavaScript is local, per-site and opt-in. Never execute scripts from an import.

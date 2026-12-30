@@ -727,6 +727,93 @@ test('nested Arc Boosts keep the host and Profile around InternalData and reject
   assert.deepEqual(hash(), initial)
 })
 
+test('personal CSS drafts preserve layout and media rules without granting site access or selecting JavaScript', (t) => {
+  const { root, read, hash } = fixture(t)
+  const host = 'www.sheets.example'
+  const css = '/* personal layout */\n@media (min-width:40rem){ .sheet { display: grid; gap: 12px } }'
+  const js = 'document.body.dataset.independent = "yes"'
+  const planFile = join(root, 'StorableBoostsData.json')
+  writeFileSync(
+    planFile,
+    JSON.stringify({
+      boostData: [
+        { profile: 'Default', host, title: 'Reader', data: { css, js, font: { family: 'Georgia' } } },
+        {
+          profile: 'Profile 2',
+          host: 'book.example',
+          title: 'Index',
+          data: { css: 'nav{display:none}' },
+        },
+        { host: 'invalid.example', data: { css: 'x{width:7px}\u202e' } },
+        { host: 'invalid.example', data: { css: 'é'.repeat(270000) } },
+        { host: 'a.example', data: { host: 'b.example', css } },
+        { host: 'one.example', data: { css: 'p{color:red}' } },
+      ],
+    }),
+  )
+  const initial = hash(),
+    plan = read()
+  const [a, b] = plan.profiles
+  assert.equal(plan.preview.defaults.includes('boostCSS'), false)
+  assert.equal(plan.boostCSS.length, 2)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /sheets\.example|personal layout|dataset\.independent|book\.example/,
+  )
+  const [row] = reviewBoosts(plan.boostCSS, a.id, 0)
+  assert.equal(row.host, host)
+  assert.equal(row.bytes, Buffer.byteLength(css))
+  assert.equal(row.design, true)
+  const [other] = reviewBoosts(plan.boostCSS, b.id, 0)
+  assert.equal(other.design, false)
+  const base: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [a.id, b.id],
+    categories: ['boosts', 'boostCSS', 'boostScripts'],
+    reopen: false,
+  }
+  const choice = { ...base, boostCSS: { [a.id]: [row.id] } }
+  const basic = prepareSwitch(plan, base)
+  assert.equal(basic.report.counts.boostCSS, undefined)
+  assert.doesNotMatch(JSON.stringify(basic.data), /personal layout|dataset\.independent/)
+  const sheets = prepareSwitch(plan, choice)
+  assert.equal(sheets.report.counts.boostCSS, 1)
+  assert.doesNotMatch(JSON.stringify(sheets.report), /personal layout|dataset\.independent/)
+  const first = sheets.data.boosts.find((b) => b.name === 'Reader')!
+  assert.ok(first.font)
+  assert.deepEqual(first.styleDraft, { host, text: css })
+  assert.equal(first.css, '')
+  assert.equal(first.cssOrigin, undefined)
+  assert.equal(first.scriptDraft, undefined)
+  const combined = prepareSwitch(plan, {
+    ...choice,
+    categories: ['boostCSS', 'boostScripts'],
+    boostScripts: { [a.id]: [row.id] },
+  })
+  assert.equal(combined.data.boosts.length, 1)
+  const both = combined.data.boosts[0]
+  assert.deepEqual(both.styleDraft, { host, text: css })
+  assert.deepEqual(both.scriptDraft, { host, text: js })
+  assert.equal(both.font, '')
+  assert.equal(both.css, '')
+  assert.equal(both.js, '')
+  assert.equal(both.enabled, false)
+  assert.equal(combined.report.counts.boostCSS, 1)
+  assert.equal(combined.report.counts.boostScripts, 1)
+  assert.equal(plan.boosts[0].styleDraft, undefined)
+  for (const change of [
+    { profiles: [b.id] },
+    { categories: ['boosts'] as const },
+    { boostCSS: { [a.id]: [other.id] } },
+    { boostScripts: { [b.id]: [other.id] } },
+  ])
+    assert.throws(
+      () => prepareSwitch(plan, { ...choice, ...change } as SwitchChoice),
+      /selected Boost drafts/,
+    )
+  assert.deepEqual(hash(), initial)
+})
+
 test('Boost JavaScript crosses only as inert drafts selected individually for this scan and Profile', (t) => {
   const { root, read, hash } = fixture(t)
   const js = "document.body.dataset.colorTheme = 'sunrise'"

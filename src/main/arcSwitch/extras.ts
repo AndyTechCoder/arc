@@ -85,9 +85,7 @@ function boostRows(raw: unknown) {
 function value(x: unknown, base: number, min: number, max: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(x, max)) : base
 }
-function localDraft(b: Dict) {
-  if (b.js != null && b.javascript != null && b.js !== b.javascript) return
-  const text = b.js ?? b.javascript
+function localDraft(text: unknown) {
   if (
     typeof text !== 'string' ||
     text.length > MB / 2 ||
@@ -192,16 +190,24 @@ function boostCandidate(input: unknown, profileId: string) {
     strength === undefined &&
     [boost.brightness, boost.contrast, boost.saturation].every((v) => v === 100)
   )
-  const draft = localDraft(b)
-  if (!design && !draft) return
+  const draft =
+    b.js != null && b.javascript != null && b.js !== b.javascript
+      ? undefined
+      : localDraft(b.js ?? b.javascript)
+  // Shared CSS has a small grammar. Keep personal styles outside that
+  // grammar inert, even while the user is previewing a disabled Boost.
+  const style = css === undefined ? localDraft(rawCSS) : undefined
+  if (!design && !draft && !style) return
   return {
     boost,
     design,
     draft: draft && { ...draft, host: pattern, boost, design },
+    style: style && { ...style, host: pattern, boost, design },
     partial: !!(
       (!draft && (b.js || b.javascript || b.hasJS)) ||
       hidden.length < selectors.length ||
-      css === undefined ||
+      (css === undefined && !style) ||
+      b.omittedStyles ||
       (family && !font) ||
       variant.themeDriven ||
       (size && size !== boost.size)
@@ -209,17 +215,12 @@ function boostCandidate(input: unknown, profileId: string) {
   }
 }
 
-export function boostDesign(input: unknown, profileId: string) {
-  const match = boostCandidate(input, profileId)
-  if (match?.design) return { boost: match.boost, partial: match.partial || !!match.draft }
-  return
-}
-
 export function readBoosts(files: SourceFolder, profiles: Map<string, string>, standard?: string) {
   const data = files.json(['StorableBoostsData.json'])
   const boosts: Boost[] = []
   const sharedBoosts: Boost[] = []
   const boostScripts: BoostDraft[] = []
+  const boostCSS: BoostDraft[] = []
   let bytes = 0,
     accepted = 0
   let skipped = 0,
@@ -238,17 +239,26 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
       skipped++
       return false
     }
-    if (result.draft && bytes + result.draft.bytes <= 4 * MB) {
-      boostScripts.push(result.draft)
-      bytes += result.draft.bytes
-    } else if (result.draft) {
-      if (!result.design) {
-        skipped++
-        return false
+    let included = result.design
+    let omitted = result.partial
+    for (const [draft, group] of [
+      [result.draft, boostScripts],
+      [result.style, boostCSS],
+    ] as const) {
+      if (!draft) continue
+      if (bytes + draft.bytes > 4 * MB) {
+        omitted = true
+        continue
       }
-      partial++
+      group.push(draft)
+      bytes += draft.bytes
+      included = true
     }
-    if (result.partial) partial++
+    if (!included) {
+      skipped++
+      return false
+    }
+    if (omitted) partial++
     if (result.design) target.push(result.boost)
     accepted++
     return true
@@ -287,7 +297,7 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
       partial +
         ' Boosts have unsupported styles or scripts. The available visual changes will be imported turned off.',
     )
-  return { boosts, sharedBoosts, boostScripts }
+  return { boosts, sharedBoosts, boostScripts, boostCSS }
 }
 
 export type Capture = {
