@@ -291,6 +291,13 @@
 .pull-stats b {
   text-transform: capitalize;
 }
+.pull-checks {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.pull-checks span:last-child {
+  margin-left: auto;
+}
 .pull-preview .pull-failure {
   padding: 4px 6px 4px 26px;
   font-size: 12px;

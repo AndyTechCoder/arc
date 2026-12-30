@@ -4422,3 +4422,7 @@ For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads
 ### 0.94.0 · The last page frame behind Zap
 
 With the software compositor, a page can finish changing while Arc Rebuilt copies its previous frame for a floating control. The [Zap test](../tests/e2e/boosts.spec.ts) holds that copy on orange, lets the live surface go blue, then stops further frame notifications. The old canvas stayed orange. [The renderer](../src/ui/browser/softwarePage.ts) now subscribes before the copy and takes the newest frame if a notification arrived in the meantime. It reuses one buffer. The test samples both the corrected canvas and the browser window.
+
+### 0.94.0 · Check counts on pull requests
+
+[A Mac user’s account of the Live Folder card](https://github.com/crabrowser/cra/issues/837) describes a passed count beside the total. The exact typography is an estimate. For [local cards](../tests/e2e/arcSwitch.spec.ts), the total includes Arc’s `passedCount`, `inProgressCount`, `pendingCount` and `failingCount`. A saved list of failure names can be shorter than the failure count. For [connected folders](../tests/e2e/pulls.spec.ts), the card uses the returned check runs. As elsewhere in the preview, neutral and skipped checks count as successful. It omits the fraction if a response indicates more results, and never needs another request for the fraction.

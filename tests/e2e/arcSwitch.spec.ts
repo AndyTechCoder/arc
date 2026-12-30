@@ -4545,6 +4545,7 @@ test('saved GitHub cards are opt-in and hover shows only matching local checks w
   await expect(card).toContainText('7 files')
   await expect(card).toContainText('Release tests')
   await expect(card).toContainText('2 failed')
+  await expect(card.locator('.pull-checks b')).toHaveText('6/8')
   await expect(card.getByLabel(/Show comments/)).toHaveCount(0)
   await d.snap(info.outputPath('switch-saved-pull.png'))
   await p.locator('.side-row.tab').filter({ hasText: 'My change' }).hover()

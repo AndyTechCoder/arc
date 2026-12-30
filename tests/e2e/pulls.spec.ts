@@ -52,9 +52,17 @@ async function liveFolder(d: Desktop, capture?: string) {
         ])
       if (url.pathname.endsWith('/check-runs'))
         return respond({
-          check_runs: ['Desktop tests', 'Road closures', 'Elevation map', 'Print layout'].map(
-            (name, i) => ({ name, id: 633 + i, status: 'completed', conclusion: 'failure' }),
-          ),
+          check_runs: [
+            ...['Desktop tests', 'Road closures', 'Elevation map', 'Print layout'].map((name, i) => ({
+              name,
+              id: 633 + i,
+              status: 'completed',
+              conclusion: 'failure',
+            })),
+            { name: 'Docs', status: 'completed', conclusion: 'success' },
+            { name: 'Style', status: 'completed', conclusion: 'success' },
+            { name: 'Release', status: 'queued' },
+          ],
         })
       return respond({
         state: 'open',
@@ -108,6 +116,8 @@ test('an opt-in GitHub feed creates sleeping tabs, shows check details and can b
   await expect(card).toContainText('Resolve conflicts on GitHub')
   await expect(card.getByRole('button', { name: 'Show comments, 5' })).toBeVisible()
   await expect(card).toContainText('4 failed')
+  await expect(card.locator('.pull-checks b')).toHaveText('2/7')
+  await expect(card.getByRole('button', { name: /2 of 7 passed.*4 failed/ })).toBeVisible()
   await expect(card.getByText('Print layout')).toHaveCount(0)
   await d.snap(info.outputPath('pull-preview.png'))
   await card.getByRole('button', { name: /Changes requested.*3 reviewers/ }).click()
@@ -201,6 +211,7 @@ test('a pull card opens the selected public destination and does not promote par
   await rows.filter({ hasText: 'New hotel guide' }).hover()
   await expect(card).toContainText('View all reviews on GitHub')
   await expect(card).toContainText('More checks')
+  await expect(card.locator('.pull-checks b')).toHaveCount(0)
   await expect(card).not.toContainText(/Checks passed|Approved/)
   expect(await calls()).toHaveLength(5)
   const root = 'https://github.com/rome-travel/maps'
@@ -225,6 +236,36 @@ test('a pull card opens the selected public destination and does not promote par
     await expect.poll(() => d.guest('location.href')).toBe(destination)
   }
   expect(await calls()).toHaveLength(8)
+})
+
+test('Live Folder check progress separates an all-clear from a run in progress', async ({
+  desktop: d,
+}) => {
+  const { p, rows } = await liveFolder(d)
+  await d.app.evaluate(({ net }) => {
+    const original = net.fetch
+    net.fetch = async (resource, options) => {
+      const url = new URL(String(resource))
+      if (!url.pathname.endsWith('/check-runs')) return original(resource, options)
+      const pending = url.pathname.includes('/' + 'f'.repeat(40) + '/')
+      return Response.json({
+        check_runs: [
+          { name: 'Docs', status: 'completed', conclusion: 'success' },
+          pending
+            ? { name: 'Release', status: 'in_progress' }
+            : { name: 'Release', status: 'completed', conclusion: 'success' },
+        ],
+      })
+    }
+  })
+  const checks = p.getByRole('dialog', { name: 'Pull request' }).locator('.pull-checks')
+  await rows.filter({ hasText: 'New hotel guide' }).hover()
+  await expect(checks.locator('b')).toHaveText('1/2')
+  await expect(checks).toContainText('Checks running')
+  await rows.filter({ hasText: 'james' }).hover()
+  await expect(checks.locator('b')).toHaveText('2/2')
+  await expect(checks).toContainText('Checks passed')
+  expect(await checks.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
 test('disconnecting a Live Folder while its preview loads cancels the remaining GitHub requests', async ({
