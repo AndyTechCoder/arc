@@ -9,6 +9,7 @@ type Tip = {
   shortcut?: string
   pressed?: string[]
   compact?: boolean
+  rename?: boolean
   lightBar?: boolean
   profile?: string
   anchor:
@@ -16,6 +17,7 @@ type Tip = {
     | 'library'
     | 'cursor'
     | 'row'
+    | 'tab'
     | 'control'
     | 'profile-help'
     | 'little'
@@ -92,6 +94,15 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     return { element, text: tip, shortcut, anchor: 'address', x: centerX + 8, y: centerY + 8 }
   if (tipCursor !== undefined && element.closest('.download-row'))
     return { element, text: tip, anchor: 'row', x: x + 30, y: y + 20 }
+  if (element.dataset.tipTab !== undefined)
+    return {
+      element,
+      text: tip,
+      anchor: 'tab',
+      x: x + 13,
+      y: y + 1,
+      rename: element.dataset.tipTab === 'rename',
+    }
   if (tipCursor !== undefined && element.closest('.side-row'))
     return { element, text: tip, shortcut, anchor: 'row', x: x + 13, y: y + 14 }
   if (tipCursor !== undefined)
@@ -151,6 +162,7 @@ export function Tooltips() {
     let showing = 0
     let hiding = 0
     let rowExit: { row: Element; until: number } | undefined
+    let nextTabUntil = 0
     function hide() {
       rowExit = undefined
       clearTimeout(completed)
@@ -195,6 +207,7 @@ export function Tooltips() {
       }, 150)
     }
     function leave() {
+      nextTabUntil = 0
       openingLibrary = false
       suppressed.current = null
       hovering = undefined
@@ -270,6 +283,12 @@ export function Tooltips() {
       if (suppressed.current && suppressed.current !== el) suppressed.current = null
       if (el && suppressed.current === el) return
       hovering = el ?? undefined
+      // A tab's bubble stays where the pointer first rested. When it
+      // leaves, allow a short gap to reach the next row, then wait for
+      // the pointer to settle there before showing another title.
+      const tabTitle = el?.dataset.tipTab !== undefined
+      if (displayed?.anchor === 'tab' && displayed.element !== el && !event.buttons)
+        nextTabUntil = performance.now() + 300
       // The title and the trailing button are separated by five points.
       // Crossing that gap should not start a second 1.6 s idle timer.
       const row = displayed?.element.closest('.side-row') ?? rowExit?.row
@@ -296,7 +315,9 @@ export function Tooltips() {
       )
         return hide()
       clearTimeout(showing)
-      if (displayed?.element === el && el.dataset.tipCursor === undefined) return
+      if (displayed?.element === el && (tabTitle || el.dataset.tipCursor === undefined)) return
+      const nextTab = tabTitle && performance.now() < nextTabUntil
+      if (nextTab && displayed?.anchor === 'tab') hide()
       held.clear()
       for (const key of ['Meta', 'Control', 'Alt', 'Shift']) {
         const label = modifierLabel(key)
@@ -310,10 +331,15 @@ export function Tooltips() {
         clearTimeout(completed)
         completed = 0
         next.compact = !displayed && (next.anchor === 'site' || next.anchor === 'extension')
+        nextTabUntil = 0
         displayed = next
         updateTip(next)
       }
       if (displayed || transfer || el.hasAttribute('data-tip-profile')) return show()
+      if (nextTab) {
+        showing = window.setTimeout(show, 130)
+        return
+      }
       showing = window.setTimeout(
         show,
         el.hasAttribute('data-tip-conflict') || el.closest('.download-row')
@@ -330,6 +356,7 @@ export function Tooltips() {
       )
     }
     const events = [
+      window.arc.on('webviewEntered', leave),
       window.arc.on('shortcutPress', (key) => modifier(key, true)),
       window.arc.on('shortcutRelease', (key) => modifier(key, false)),
       window.arc.on('command', command),
@@ -396,7 +423,10 @@ export function Tooltips() {
       }
       role="tooltip"
     >
-      <span className="truncate">{tip.text}</span>
+      <span className="truncate" dir="auto">
+        {tip.text}
+      </span>
+      {tip.rename && <small>Double-click to rename</small>}
       {tip.profile && (
         <span className="tip-profile">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden>

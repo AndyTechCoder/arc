@@ -356,7 +356,7 @@ The four measured stops over the address and Site Control Center put first appea
 
 The two URL actions in [the sidebar recording](https://github.com/VictorKildahl/cra/issues/2206) have centers at (208, 64) and (236, 64) for a 263 pt sidebar. The controls are 30 pt square, 28 pt apart. Their 28 pt hover fills compress to 26 pt on press. Separate outlines for the two links and the slider controls are drawn as single opacity groups. The sidebar test checks the distribution of light in the rendered icons and the placement of each hint.
 
-[Arc’s row tooltip measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put the title 13 pt right and 14 pt down from the pointer. The close button uses a fixed point near its lower right corner. The 150 ms allowance for crossing the 5 pt gap between them is inferred. Leaving the row, clicking or pressing Escape ends the handoff.
+Earlier [row tooltip measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md) put single-line hints 13 pt right and 14 pt down from the pointer. [The later recording](#0890--tab-title-tooltips) places a wrapped tab title closer to the pointer. The close button uses a fixed point near its lower right corner. The 150 ms allowance for crossing the 5 pt gap between them is inferred. Leaving the row, clicking or pressing Escape ends the handoff.
 
 ### Capture
 
@@ -4306,3 +4306,9 @@ Choosing **Other…** in **Settings → Profiles → Download location** and can
 [The 1× sidebar](https://github.com/crabrowser/cra/issues/1763) shows the margins around Gmail, while the [2× window pair](https://github.com/crabrowser/cra/issues/2290) has two Gmail icons in each row. In the active window the light in the first mark is centered 0.44 physical pixels left and 0.21 above its tile center. Previously launching at 2× put it 1.11 pixels high, even though changing from 1× to 2× gave 0.11. The layout now rounds each center in sidebar coordinates and gives the drawing a whole-point origin. The Gmail viewport has an extra point of vertical clearance. Both local 2× paths measured 0.39 pixels left and 0.17 above center.
 
 [The sidebar checks](../tests/e2e/sidebarDetails.spec.ts) measure the rendered artwork on the 228-point sidebar, then use the keyboard to set a 230-point width in the separate 12-Favorite case. Each of the four columns is then 47.5 points wide. The test verifies both the whole and half-point origins.
+
+### 0.89.0 · Tab title tooltips
+
+[The 48-second Arc recording](https://github.com/crabrowser/cra/issues/1773) shows a stationary pointer at 0.608 s and a title at 2.243 s. The next two appear 152 and 114 ms after the last movement on their respective rows. The title stays in place during movement within a row. At 2.4 s its left edge is about 13 points to the right of the pointer, and the corner facing the pointer has a smaller radius. A two-line title plus the rename hint occupies 58 points. The hover delays here are 1,600 and 130 ms. The allowance of 300 ms to reach the next row is an estimate.
+
+Tabs without a custom name show **Double-click to rename** under the title. The recording shows the hint on repeated visits. The three-line limit on very long titles is an estimate. [The tests](../tests/e2e/tooltip.spec.ts) freeze the browser clock, change rows, pause, cross the gap to Archive, leave for a page and press Escape. The embedded page renderer can receive a mouse move without delivering a matching pointer exit to the shell. In that case the first mouse move in the page dismisses the tooltip. The page still receives Escape.

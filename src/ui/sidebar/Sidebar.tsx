@@ -932,6 +932,7 @@ function Row({
             ) : (
               <span
                 data-tip={(folder || live) && s.data.settings.folderPreview ? undefined : title}
+                data-tip-tab={folder ? undefined : item.name || live || split ? 'title' : 'rename'}
                 data-tip-cursor
                 dir="auto"
                 className="row-title truncate"

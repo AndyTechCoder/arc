@@ -879,6 +879,7 @@ export interface Events {
   focus: boolean
   pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean; released?: boolean }
   stayedOnPage: { id: number; pageId: ID; url: string; title: string }
+  webviewEntered: undefined
   linkPoint: { id: number; x: number; y: number }
   linkKeys: import('./linkPreview').LinkKeys
   shortcutPress: string

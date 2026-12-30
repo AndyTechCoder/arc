@@ -70,7 +70,7 @@ test('Capture shows a two-line hint on entry and depresses each held key without
   await expect(tip).toContainText('Capture a portion of this page', { timeout: 450 })
   expect((await tip.boundingBox())!.height).toBe(28)
   await d.snap(info.outputPath('capture-tip-wide.png'))
-  await p.keyboard.press('Escape')
+  await d.guestKey('Escape')
   await expect(tip).toHaveCount(0)
   await p.locator('.dev-toolbar').getByLabel('Capture', { exact: true }).hover()
   await expect(tip).toContainText('Capture a portion of this page')
@@ -190,7 +190,7 @@ test('a neutral developer bar uses the Space palette and separates the two captu
   }
 })
 
-test('a tab title tip follows the pointer, then moves immediately to the Archive button across its gap', async ({
+test('a tab title tip stays put in its row, then moves immediately to the Archive button across its gap', async ({
   desktop: d,
 }, info) => {
   await open(d)
@@ -201,12 +201,16 @@ test('a tab title tip follows the pointer, then moves immediately to the Archive
   const tip = p.getByRole('tooltip')
   const x = Math.floor(bounds.x + 31)
   const y = Math.floor(bounds.y + bounds.height / 2)
+  await d.guest(
+    "window.escaped = false; window.addEventListener('keydown', e => { if(e.key === 'Escape') window.escaped = true }); void 0",
+  )
   await p.mouse.move(x, y)
   await expect(tip).toHaveCount(0)
-  await expect(tip).toHaveText('Hotel de Russie')
-  expect.soft(await tip.boundingBox()).toMatchObject({ x: x + 13, y: y + 14, height: 28 })
+  await expect(tip).toContainText('Hotel de Russie')
+  await expect(tip.locator('small')).toHaveText('Double-click to rename')
+  expect(await tip.boundingBox()).toMatchObject({ x: x + 13, y: y + 1, height: 43 })
   await p.mouse.move(x + 9, y + 3)
-  await expect.poll(async () => (await tip.boundingBox())?.x).toBe(x + 22)
+  expect(await tip.boundingBox()).toMatchObject({ x: x + 13, y: y + 1 })
   await d.snap(info.outputPath('tab-title-tip.png'))
   const close = row.locator('button.row-close')
   const button = (await close.boundingBox())!
@@ -217,8 +221,62 @@ test('a tab title tip follows the pointer, then moves immediately to the Archive
     x: button.x + button.width / 2 + 8,
     y: button.y + button.height / 2 + 7,
   })
-  await p.keyboard.press('Escape')
+  await d.guestKey('Escape')
   await expect(tip).toHaveCount(0)
+  expect(await d.guest('window.escaped')).toBe(true)
+})
+
+test('tab titles wait for a stationary hover, take a short pause between rows and show the full wrapped label', async ({
+  desktop: d,
+}, info) => {
+  await open(d, true)
+  const p = d.page
+  const label = 'Issues · GardenTools/arc · GitHub'
+  await d.guest('document.title=' + JSON.stringify(label))
+  const titles = p.locator('.today .side-row.tab .row-title')
+  const long = titles.filter({ hasText: label })
+  await expect(long).toBeVisible()
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const other = titles.filter({ hasText: 'Italian Gardens' })
+  await expect(other).toBeVisible()
+  const a = (await long.boundingBox())!
+  const b = (await other.boundingBox())!
+  const tip = p.getByRole('tooltip')
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 4096)
+  try {
+    await p.mouse.move(a.x + 20, a.y + a.height / 2)
+    await p.clock.runFor(1500)
+    await expect(tip).toHaveCount(0)
+    await p.clock.runFor(120)
+    await expect(tip).toContainText(label)
+    await expect(tip.locator('small')).toHaveText('Double-click to rename')
+    // Allow the native page to move behind the tooltip.
+    await p.clock.runFor(64)
+    await d.snap(info.outputPath('tab-title-long.png'))
+    expect((await tip.boundingBox())!.height).toBe(58)
+    await p.mouse.move(b.x + 20, b.y + b.height / 2)
+    await p.clock.runFor(95)
+    await expect(tip).toHaveCount(0)
+    await p.mouse.move(b.x + 24, b.y + b.height / 2)
+    await p.clock.runFor(95)
+    await expect(tip).toHaveCount(0)
+    await p.clock.runFor(55)
+    await expect(tip).toContainText('Italian Gardens')
+    await p.mouse.move(600, 380)
+    await expect(p.locator('.tip:not(.fading)')).toHaveCount(0)
+    await p.clock.runFor(400)
+    await p.mouse.move(a.x + 20, a.y + a.height / 2)
+    await p.clock.runFor(400)
+    await expect(tip).toHaveCount(0)
+    await d.guestKey('Escape')
+    await p.clock.runFor(1800)
+    await expect(tip).toHaveCount(0)
+  } finally {
+    await p.clock.resume()
+  }
 })
 
 test('Tab exposes the close action of a keyboard-focused row away from the pointer', async ({
