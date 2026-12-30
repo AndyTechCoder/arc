@@ -45,13 +45,15 @@ function retaining(report: SwitchReport, keep: (id: string) => boolean): SwitchR
   if (profiles.length === report.profiles.length) return [report]
   // Discard the original free-text notices, which can include a removed
   // Profile's local display name. No deleted Profile metadata is retained.
+  const counts = countSwitch(profiles.map((p) => p.counts))
   return [
     {
       ...report,
       profiles,
       spaceId: profiles[0].spaceId,
       skipped: [],
-      counts: countSwitch(profiles.map((p) => p.counts)),
+      archiveDate: counts.archive ? report.archiveDate : undefined,
+      counts,
     },
   ]
 }

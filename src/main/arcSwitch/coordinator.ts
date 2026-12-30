@@ -190,7 +190,7 @@ class Job {
       this.pinRequest = { id, resolve }
     })
   }
-  compare(name: string) {
+  compare(name: string, archive: boolean) {
     if (
       !this.live() ||
       this.state !== 'preview' ||
@@ -203,7 +203,10 @@ class Job {
     this.closePinRequest()
     this.state = 'comparing'
     this.expire()
-    this.worker.postMessage({ sidebar: name, ticket: uid() } satisfies SwitchInput)
+    const ticket = uid()
+    this.worker.postMessage(
+      (archive ? { archive: name, ticket } : { sidebar: name, ticket }) satisfies SwitchInput,
+    )
     return new Promise<SwitchResult>((resolve) => {
       this.done = resolve
     })
@@ -546,7 +549,10 @@ export async function switchArc(
     )
       return error(unavailable)
     if (
-      (action.op === 'inspect' || action.op === 'apply' || action.op === 'sidebar') &&
+      (action.op === 'inspect' ||
+        action.op === 'apply' ||
+        action.op === 'sidebar' ||
+        action.op === 'archiveVersion') &&
       new SourceFolder(job.location.root).isStandard(job.location.standard) &&
       appKit?.arcRunning?.()
     ) {
@@ -555,7 +561,8 @@ export async function switchArc(
     }
     if (action.op === 'pinVisits') return await job.pinVisits(action.profileId, action.offset)
     if (action.op === 'inspect') return await job.inspect()
-    if (action.op === 'sidebar') return await job.compare(action.name)
+    if (action.op === 'sidebar' || action.op === 'archiveVersion')
+      return await job.compare(action.name, action.op === 'archiveVersion')
     if (action.op === 'apply') return await job.apply(action.choice)
     if (action.op === 'cancel') await job.cancel()
     return cancelled

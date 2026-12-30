@@ -166,6 +166,10 @@ export interface SwitchProfile {
   optionalIcons?: { sources: SwitchCategory[]; count: number }[]
   previous?: string
 }
+export interface DatedSwitchFile {
+  name: string
+  date: string
+}
 export interface SwitchSidebarVersion {
   name: string
   kind: 'current' | 'dated' | 'markdown'
@@ -207,6 +211,8 @@ export interface SwitchPreview {
   markdownSpaces?: (SwitchSpace & { favorites: number })[]
   otherWindows: number
   sidebarSource?: 'backup' | 'markdown' | 'missing' | 'dated'
+  archiveVersions?: DatedSwitchFile[]
+  archiveBackup?: DatedSwitchFile
   sidebarVersions?: SwitchSidebarVersion[]
   sidebarFile?: string
   syncEnabled?: boolean
@@ -286,6 +292,7 @@ export interface SwitchDeviceChoices {
   archiveNoticeSeen?: true
 }
 export interface SwitchReport {
+  archiveDate?: string
   askLittleProfile?: boolean
   blockLists?: SwitchBlockLists
   blockExceptionCount?: number
@@ -352,7 +359,7 @@ export type SwitchRequest =
   | NoteRequest
   | { op: 'choose'; backup?: boolean; boostCache?: boolean }
   | { op: 'inspect'; ticket: ID }
-  | { op: 'sidebar'; ticket: ID; name: string }
+  | { op: 'sidebar' | 'archiveVersion'; ticket: ID; name: string }
   | { op: 'pinVisits'; ticket: ID; profileId: ID; offset: number }
   | { op: 'apply'; choice: SwitchChoice }
   | { op: 'cancel'; ticket: ID }

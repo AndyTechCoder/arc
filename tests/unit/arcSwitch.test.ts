@@ -5818,3 +5818,165 @@ test('Switch previews only the saved graphics choice, with a separate reminder a
     assert.deepEqual(hash(), before)
   }
 })
+
+test('dated Archive files are opt-in, separate from the current Archive and assigned explicitly even for reused Space IDs', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const file = join(root, 'StorableArchiveItems.json')
+  const current = JSON.parse(readFileSync(file, 'utf8'))
+  const newest = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  const legacy = 'StorableArchive-2025-11-01-11-14-50.json'
+  const item = current.items[0]
+  item.sidebarItem.data.tab.savedURL = 'https://journal.example/from-backup'
+  const rows = {
+    items: [
+      item,
+      current.items[2],
+      {
+        ...item,
+        source: 'incognito',
+        sidebarItem: { data: { tab: { savedURL: 'https://private.invalid/' } } },
+      },
+    ],
+  }
+  const from = (preferredArchive: string) =>
+    readSource({
+      root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      preferredArchive,
+    })
+  for (const name of [
+    legacy,
+    newest,
+    'StorableArchiveItems.2026-04-31-12-54-12-015.json',
+    'StorableArchiveItems.2026-12-23-14-14-20-849.json.bak',
+    'Elsewhere.json',
+  ])
+    writeFileSync(join(root, name), JSON.stringify(rows))
+  symlinkSync(join(root, legacy), join(root, 'StorableArchiveItems.2026-12-24-14-14-20-849.json'))
+  const snapshot = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.archiveVersions?.map((v) => v.name),
+    [newest, legacy],
+  )
+  assert.equal(plan.preview.archiveBackup, undefined)
+  assert.ok(plan.preview.defaults.includes('archive'))
+  assert.ok(!JSON.stringify(plan.archive).includes('from-backup'))
+  assert.throws(() => from('../' + newest), /no longer available/)
+  assert.throws(() => from('Elsewhere.json'), /no longer available/)
+  const saved = from(legacy)
+  assert.equal(saved.preview.archiveBackup?.date, '2025-11-01 11:14:50.000')
+  const backup = from(newest)
+  const p = backup.preview
+  assert.deepEqual(p.archiveBackup, { name: newest, date: '2026-03-11 09:10:12.858' })
+  assert.equal(p.defaults.includes('archive'), false)
+  assert.ok(!JSON.stringify(p).includes('from-backup'))
+  assert.equal(p.counts.archive, 2)
+  assert.equal(p.archiveGroups.length, 2)
+  assert.ok(p.archiveGroups.every((group) => group.needsChoice))
+  assert.ok(!JSON.stringify(backup.archive).includes('private.invalid'))
+  const choice: SwitchChoice = {
+    ticket: p.ticket,
+    profiles: p.profiles.map((row) => row.id),
+    categories: ['archive'],
+    reopen: false,
+  }
+  const unassigned = prepareSwitch(backup, choice)
+  assert.equal(unassigned.data.archive.length, 0)
+  assert.equal(unassigned.report.archiveDate, undefined)
+  const again = from(newest)
+  const target = again.preview.profiles[0].spaces[0]
+  const dest = prepareSwitch(again, {
+    ...choice,
+    ticket: again.preview.ticket,
+    profiles: again.preview.profiles.map((row) => row.id),
+    archiveTargets: again.preview.archiveGroups.map((g) =>
+      g.label === 'Little Arc' ? null : target.id,
+    ),
+  })
+  assert.equal(dest.report.archiveDate, p.archiveBackup.date)
+  assert.deepEqual(
+    dest.data.archive.map((row) => [row.from.spaceId, row.tab.pages[0].url]),
+    [[target.id, 'https://journal.example/from-backup']],
+  )
+  const report = new SwitchTransaction(home, store, lib, dest).finish()
+  assert.equal(readReport(lib, store.data)?.archiveDate, p.archiveBackup.date)
+  lib.clearProfile(again.profiles[0].id)
+  const remaining = readReport(lib, store.data, report.id)!
+  assert.equal(remaining.profiles.length, 1)
+  assert.equal(remaining.counts.archive, undefined)
+  assert.equal(remaining.archiveDate, undefined)
+  assert.deepEqual(hash(), snapshot)
+  writeFileSync(join(root, newest), '{')
+  assert.throws(() => from(newest), /read this Archive/)
+  assert.equal(read().preview.archiveBackup, undefined)
+})
+
+test('a cleared or missing Archive stays empty even with older copies beside it', (t) => {
+  const { root, read } = fixture(t)
+  const current = join(root, 'StorableArchiveItems.json')
+  const seed = readFileSync(current)
+  const name = (n: number) =>
+    'StorableArchiveItems.2026-03-11-09-10-12-' + String(n).padStart(3, '0') + '.json'
+  for (let n = 0; n < 28; n++) writeFileSync(join(root, name(n)), seed)
+  writeFileSync(current, '{"items":[]}')
+  const empty = read()
+  assert.equal(empty.archive, undefined)
+  assert.equal(empty.preview.archiveVersions?.length, 24)
+  assert.equal(empty.preview.archiveVersions?.at(-1)?.name, name(4))
+  assert.ok(empty.preview.problems.some((message) => message.includes('24 newest dated Archive')))
+  rmSync(current)
+  const missing = read()
+  assert.equal(missing.archive, undefined)
+  assert.equal(missing.preview.archiveVersions?.[0].name, name(27))
+  assert.equal(missing.preview.archiveBackup, undefined)
+})
+
+test('dated Archive groups keep split panes and document links without reading a present-day Note with the same ID', (t) => {
+  const { root, hash } = fixture(t)
+  addArchivedDocuments(root)
+  const preferredArchive = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  writeFileSync(join(root, preferredArchive), readFileSync(join(root, 'StorableArchiveItems.json')))
+  const before = hash()
+  const plan = readSource({
+    root,
+    standard: '',
+    preferences: '',
+    ticket: uid(),
+    setup: true,
+    preferredArchive,
+  })
+  const {
+    profiles: [home],
+    ticket,
+    archiveGroups,
+  } = plan.preview
+  assert.ok(!home.archiveNotes)
+  const { data, report } = prepareSwitch(plan, {
+    ticket,
+    profiles: [home.id],
+    categories: ['archive', 'notes', 'icons'],
+    reopen: false,
+    archiveTargets: archiveGroups.map((g) =>
+      g.label.endsWith(' · Fieldwork') ? home.spaces[0].id : null,
+    ),
+  })
+  assert.doesNotMatch(
+    JSON.stringify({ data, report }),
+    /Private shoreline measurements|Sensitive|ambiguous\.test|file:\/\//,
+  )
+  const split = data.archive.find((row) => row.tab.name === 'Coast study')!
+  assert.equal(split.profileId, home.id)
+  assert.equal(split.tab.axis, 'vertical')
+  assert.deepEqual(split.tab.weights, [0.38, 0.62])
+  assert.equal(split.tab.pages[0].url, 'https://guide.test/shore')
+  const note = remainingDocuments(data, home.id).find((v) => v.source === 'dunes')!
+  assert.equal(note.where, 'Archive')
+  assert.equal(split.tab.pages[1].url, 'arc://note/' + note.id)
+  assert.equal(data.docs[note.id], undefined)
+  assert.ok(data.archiveFolders?.some((row) => row.name === 'Scraps'))
+  assert.deepEqual(hash(), before)
+})

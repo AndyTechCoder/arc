@@ -769,6 +769,9 @@
   margin: 0;
   font-weight: 560;
 }
+.switch-versions .switch-select + .switch-select {
+  margin-top: 9px;
+}
 .switch-versions select {
   max-width: 70%;
   font-variant-numeric: tabular-nums;

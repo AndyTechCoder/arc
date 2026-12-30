@@ -10,6 +10,7 @@ export type SwitchInput =
   | 'next'
   | { choice: SwitchChoice }
   | { sidebar: string; ticket: string }
+  | { archive: string; ticket: string }
   | { pins: string; profile: string; offset: number; ticket: string }
 export type SwitchMessage =
   | { progress: Omit<SwitchProgress, 'ticket'> }
@@ -84,14 +85,29 @@ try {
         plan.profiles.find((p) => p.id === input.profile)
       return post({ pins: input.pins, visits: row ? reviewPinVisits(row.pinVisits, input.offset) : [] })
     }
-    if (input !== 'next' && 'sidebar' in input) {
-      // A broken or removed copy must not replace the reviewed plan.
-      // No history, documents or sidebar changes have been staged yet.
-      if (stream || !plan.preview.sidebarVersions?.some((s) => s.name === input.sidebar))
+    if (input !== 'next' && ('sidebar' in input || 'archive' in input)) {
+      // Only a version offered in this scan can be selected. Keep the
+      // other file fixed, even after an automatic sidebar recovery.
+      const { preview } = plan
+      if ('archive' in input) {
+        if (
+          stream ||
+          !preview.archiveVersions ||
+          (input.archive !== 'current' && !preview.archiveVersions.some((v) => v.name === input.archive))
+        )
+          return post({ unchanged: 'Choose an Archive from this folder.' })
+      } else if (stream || !preview.sidebarVersions?.some((s) => s.name === input.sidebar))
         return post({ unchanged: 'Choose a sidebar from this folder.' })
+      const preferredSidebar = 'sidebar' in input ? input.sidebar : preview.sidebarFile
+      const preferredArchive =
+        'archive' in input
+          ? input.archive === 'current'
+            ? undefined
+            : input.archive
+          : preview.archiveBackup?.name
       try {
         const next = readSource(
-          { ...location, preferredSidebar: input.sidebar, ticket: input.ticket },
+          { ...location, preferredSidebar, preferredArchive, ticket: input.ticket },
           report,
         )
         plan = next

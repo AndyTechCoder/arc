@@ -3908,3 +3908,9 @@ The [tests](../tests/e2e/extensionRemoval.spec.ts) originally lost both tabs aft
 In Chrome for Testing 159 an extension can still activate a tab with the older `selected` property. When both properties appear, [active](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-update) takes precedence. Passing `undefined` for the optional ID and a properties object in the second position updates the current tab.
 
 A [test extension](../tests/e2e/extensionTabs.spec.ts) passed `pinned: true` together with a malformed property. The tab used to become pinned. The browser now checks the full request before touching the tab or selection. The same test checks both spellings of the active flag from the page and its background worker.
+
+### 0.81.0 · Recovering a dated Archive
+
+The Mac app’s `yyyy-MM-dd-HH-mm-ss-SSS` timestamp is also recognized for files named after `StorableArchiveItems.json` or the older `StorableArchive.json`. Availability varies by source folder. The chooser only appears when it finds dated files. It lists up to 24 and reads a selected file up to 96 MiB. These limits and the recovery controls are choices in Arc Rebuilt.
+
+The current Archive can be empty, missing or damaged without triggering automatic recovery. Selecting a dated copy leaves the sidebar selection intact, keeps archived tabs off by default and requires a destination for each group. A synthetic switch changes both versions, tries an unreadable copy and checks that only the chosen group appears after relaunch. Separate tests check reused Space and Note identifiers, private entries and the receipt left after removing a Profile.

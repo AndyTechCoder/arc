@@ -40,6 +40,7 @@ import { drawCutout, cutoutColors } from '../settings/cardPatterns'
 import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewPins } from './ReviewPins'
+import { SwitchVersions } from './SwitchVersions'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
 import { ReviewDownloads, reviewFiles, type ReviewedFiles } from './ReviewDownloads'
@@ -610,7 +611,16 @@ function Options({
       )}
       {preview.archiveGroups.length > 0 && choice.categories.includes('archive') && (
         <>
-          <p className="switch-fine">Choose where to put these Archive items or leave them out.</p>
+          <p className="switch-fine">
+            {preview.archiveBackup ? (
+              <>
+                Archive from {preview.archiveBackup.date}. Space names are hints from your selected
+                sidebar. Choose a destination for each group or leave it out.
+              </>
+            ) : (
+              'Choose where to put these Archive items or leave them out.'
+            )}
+          </p>
           {preview.archiveGroups.map((group, i) => (
             <label className="switch-select" key={group.index}>
               <span>
@@ -1034,6 +1044,9 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
+      {report.archiveDate && (
+        <p className="switch-fine">Recovered Archive items from {report.archiveDate}.</p>
+      )}
       {notice.text && !notice.extension && (
         <p role="status" ref={status}>
           {notice.text}
@@ -1534,14 +1547,16 @@ export function SwitchArc() {
     })
     show('profiles')
   }
-  async function compare(name: string) {
-    if (!preview || busy || !name || preview.sidebarFile === name) return
+  async function compare(op: 'sidebar' | 'archiveVersion', name: string) {
+    if (!preview || busy || !name) return
+    const selected = op === 'sidebar' ? preview.sidebarFile : (preview.archiveBackup?.name ?? 'current')
+    if (selected === name) return
     const ticket = preview.ticket
     warn('')
     track(undefined)
     show('scanning')
     try {
-      const result = await request('switchArc', { op: 'sidebar', ticket, name })
+      const result = await request('switchArc', { op, ticket, name })
       if (result.stage === 'review') {
         if (!mounted.current || pending.current !== ticket) {
           void request('switchArc', { op: 'cancel', ticket: result.preview.ticket }).catch(() => {})
@@ -1553,7 +1568,7 @@ export function SwitchArc() {
         warn(result.message)
       } else back(result.stage === 'error' ? result.message : '')
     } catch {
-      back('Couldn’t read this saved sidebar. Choose the Arc folder again.')
+      back('Couldn’t read this saved version. Choose the Arc folder again.')
     }
   }
   async function apply() {
@@ -1692,40 +1707,7 @@ export function SwitchArc() {
                 : 'Match your exported Spaces to the Profiles below.'}
               {!preview.setup ? ' Your existing Spaces will stay in place.' : ''}
             </p>
-            {preview.sidebarVersions && (
-              <div className="switch-versions">
-                <label className="switch-select">
-                  <span>Sidebar version</span>
-                  <select
-                    aria-label="Sidebar version"
-                    value={preview.sidebarFile ?? ''}
-                    title={preview.sidebarFile}
-                    onChange={(e) => void compare(e.target.value)}
-                  >
-                    {!preview.sidebarFile && <option value="">No readable sidebar</option>}
-                    {preview.sidebarVersions.map((v) => (
-                      <option key={v.name} value={v.name}>
-                        {v.kind === 'current'
-                          ? 'Current sidebar'
-                          : v.kind === 'dated'
-                            ? 'Backup · ' + v.date
-                            : 'Arc Data Export.md'}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <p className="switch-fine">
-                  Choosing another version refreshes the preview and resets import options. The original
-                  files stay in place.
-                </p>
-                {preview.sidebarSource === 'dated' && (
-                  <p className="switch-fine">
-                    Using <strong>{preview.sidebarFile}</strong> for Spaces and tabs. Other data comes
-                    from the selected Arc folder.
-                  </p>
-                )}
-              </div>
-            )}
+            <SwitchVersions preview={preview} compare={compare} />
             <Warning>{error}</Warning>
             {preview.sidebarSource === 'missing' && (
               <Warning>

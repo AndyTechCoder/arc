@@ -113,6 +113,15 @@ The **Sidebar version** menu lists up to 24 dated copies. Choosing another versi
 
 If a Space belongs to a different Profile in the current sidebar, Switch uses the saved layout and leaves its current Archive entries unassigned. Check the Space name under **Archived tabs** and choose a destination or keep **Leave out**. Current link rules for that Space stay behind. A repeated Space identifier also prevents automatic matching. Entries from a Space marked private stay out of the preview.
 
+### Recover an older Archive
+
+If your Arc folder contains dated Archive files, **Archive version** lists up to 24 beside **Current Archive**. It recognizes names such as `StorableArchiveItems.2026-03-11-09-10-12-858.json` and the older `StorableArchive` prefix. The date comes from the filename. A missing or cleared Archive stays empty until you choose a copy.
+
+1. Select the backup you want to inspect. You can compare sidebar versions while keeping that Archive selected. A damaged backup leaves your previous preview in place.
+2. Click **Continue** and turn on **Archived tabs**. Older copies can contain tabs you intentionally deleted, so this option starts off.
+3. Choose a destination Space for each group you want to bring over. The names beside Space IDs come from your selected sidebar and may have changed since that backup. **Leave out** skips a group.
+4. Check the count before clicking **Start Switch**. The switch uses the selected Archive alone. It leaves the original and the other copies in place. Look for the backup date in the receipt. Reconnect any Notes, Easels or local files from there.
+
 When you choose a destination for Archive items or Captures, the count updates. **2 of 3** means two items have a destination. The remaining item will stay in Arc.
 
 ### Finish setting up

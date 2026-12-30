@@ -52,7 +52,7 @@ import { readingLists } from './readingList'
 import { indexArchivedDocuments, documentLinks } from './documents'
 import { readBoosts, readCaptures } from './extras'
 import { itemIcons } from './itemIcons'
-import { currentSidebar, exportedLinks, sidebarVersions } from './sidebarVersions'
+import { currentSidebar, exportedLinks, savedVersions } from './versions'
 
 export interface Location {
   root: string
@@ -61,6 +61,7 @@ export interface Location {
   boostCache?: boolean
   backupSidebar?: string
   preferredSidebar?: string
+  preferredArchive?: string
   ticket: string
   setup: boolean
 }
@@ -94,10 +95,10 @@ function sidebarInput(
   profileNames: ReadonlyMap<string, string>,
   where: Location,
   windows: Dict,
+  versions: ReturnType<typeof savedVersions>['sidebars'],
 ) {
   const { backupSidebar: backup, preferredSidebar: requested } = where
   const sidebarIcon = itemIcons(files, 'SidebarItemsFaviconCache')
-  const versions = backup ? [] : sidebarVersions(files)
   if (requested && !versions.some((v) => v.name === requested))
     throw new SwitchError(
       'This saved sidebar is no longer available. The previous preview is still selected.',
@@ -301,6 +302,39 @@ function profileBookmarks(files: SourceFolder, directory: string) {
     return plan.spaces[0]
   })
 }
+function archiveInput(files: SourceFolder, privateSpaces: Set<string>, backup?: string) {
+  function read() {
+    const raw = backup
+      ? files.text([backup], 96 * MB)
+      : (files.text(['StorableArchiveItems.json'], 96 * MB) ??
+        files.text(['StorableArchive.json'], 96 * MB))
+    if (raw === undefined) {
+      if (backup) throw new SwitchError('The selected Archive file has moved.')
+      return
+    }
+    // Parse the ordered archive only once. An empty Archive is a valid choice.
+    const archiveFile = dict(JSON.parse(raw))
+    const { items } = archiveFile
+    if (Array.isArray(items) && !items.length) return
+    if (items === dict(items) && !Object.keys(items).length) return
+    return readArchivedTabs(
+      archiveFile,
+      Date.now(),
+      backup ? undefined : itemIcons(files, 'ArchiveItemsFaviconCache'),
+      true,
+      privateSpaces,
+    )
+  }
+  if (!backup) return files.optional('Archived tabs', read)
+  // Updating the selection is transactional. A broken or missing backup
+  // must not replace the previous scan with a partially empty preview.
+  try {
+    return read()
+  } catch {
+    throw new SwitchError('Couldn’t read this Archive backup. The previous preview is still selected.')
+  }
+}
+
 export function readSource(where: Location, progress: Progress = () => {}) {
   const { root, setup, ticket } = where
   const files = new SourceFolder(root)
@@ -313,8 +347,14 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     if (files.optional('Profile ' + directory, () => files.knownProfile(directory)))
       available.set(directory, arc.get(directory)?.name || names.get(directory) || directory)
   const windowSource = files.json(['StorableWindows.json'])
+  const { sidebars, archives } = savedVersions(files, !!where.backupSidebar)
+  const archiveBackup = archives.find((v) => v.name === where.preferredArchive)
+  if (where.preferredArchive !== undefined && !archiveBackup)
+    throw new SwitchError(
+      'This Archive backup is no longer available. The previous preview is still selected.',
+    )
   const { plan, privateSpaces, changedSpaces, times, little, sidebarSource, sidebarFile, versions } =
-    sidebarInput(files, available, where, windowSource)
+    sidebarInput(files, available, where, windowSource, sidebars)
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
@@ -348,24 +388,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         ? '1 custom keyboard shortcut was invalid, conflicting or unsupported.'
         : keys.skipped + ' custom keyboard shortcuts were invalid, conflicting or unsupported.',
     )
-  const archive = files.optional('Archived tabs', () => {
-    const raw =
-      files.text(['StorableArchiveItems.json'], 96 * MB) ?? files.text(['StorableArchive.json'], 96 * MB)
-    if (!raw) return
-    // Parse a large ordered archive only once. Even an empty Archive
-    // file can be present in an otherwise complete Arc workspace.
-    const archiveFile = dict(JSON.parse(raw))
-    const { items } = archiveFile
-    if (Array.isArray(items) && !items.length) return
-    if (items === dict(items) && !Object.keys(items).length) return
-    return readArchivedTabs(
-      archiveFile,
-      Date.now(),
-      itemIcons(files, 'ArchiveItemsFaviconCache'),
-      true,
-      privateSpaces,
-    )
-  })
+  const archive = archiveInput(files, privateSpaces, archiveBackup?.name)
   if (archive?.skipped)
     files.problem(
       archive.skipped === 1
@@ -414,6 +437,19 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   const pulls = sidebarSource
     ? undefined
     : files.optional('GitHub Live Folders', () => livePulls(files, groups))
+  if (archiveBackup && archive) {
+    // A Space identifier is a hint, never permission to join two snapshots.
+    // Require a destination for every group, even in a single-Profile switch.
+    // In particular, do not resolve a historical Note, folder or bookmark
+    // against the current Profile's files by matching its number.
+    const names = new Map(order.map((space) => [space.arcSpaceId, space.name]))
+    for (const source of archive.sources) {
+      if (!source.original) continue
+      const hint = names.get(source.original) ?? changedSpaces.get(source.original)
+      if (hint) source.name += ' · ' + hint
+      delete source.original
+    }
+  }
   const archived = indexArchivedDocuments(archive, order)
   let step = 0
   const articles = readingLists(files)
@@ -668,6 +704,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'pulls' ||
     k === 'littlePages' ||
     k === 'globalKeyHints' ||
+    (k === 'archive' && archiveBackup) ||
     (k === 'shortcuts' && shortcutRemovals > 0) ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))
       ? []
@@ -695,7 +732,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         index,
         ...(documents ? { documents } : {}),
         label: (s.original && changedSpaces.get(s.original)) || s.name,
-        ...(s.original && { needsChoice: true as const }),
+        ...((archiveBackup || s.original) && { needsChoice: true as const }),
         count: s.rows.length,
         ...(icons ? { icons } : {}),
         ...(folders ? { folders } : {}),
@@ -709,6 +746,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     sidebarSource,
     sidebarFile,
     sidebarVersions: versions,
+    ...(archives.length && { archiveVersions: archives }),
+    ...(archiveBackup && { archiveBackup }),
     markdownSpaces: detached.length
       ? detached.map((s) => ({
           id: uid(),
