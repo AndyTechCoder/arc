@@ -33,6 +33,7 @@ const explanations = new Map([
   ['declarativeNetRequestWithHostAccess', 'Use rules to block or change requests on allowed sites'],
   ['declarativeNetRequestFeedback', 'See which requests matched the extension’s rules'],
   ['downloads', 'See and manage downloads and request new files'],
+  ['downloads.open', 'Ask you to open a downloaded document or media file in its default app'],
   ['fontSettings', 'Request access to installed fonts and website font preferences'],
   ['history', 'Request access to read browsing history and ask to change it'],
   ['idle', 'Know when this device is active, idle or locked'],

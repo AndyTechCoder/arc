@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac text, switched web settings and extension page saves
+      - name: Check Mac editing, idle tabs, download ownership and one-time opens
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts webToolbar.spec.ts arcSwitch.spec.ts extensionCapture.spec.ts extensionConstants.spec.ts extensionDownloads.spec.ts -g 'Chromium settings pages match Arc|monochrome toolbar mark|compact Settings drawer|Switch restores stored JavaScript|Switch restores web text|pageCapture|extension pages and workers use Chrome constants|download managers reveal only' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test activitySample.spec.ts extensionDownloads.spec.ts downloadProfiles.spec.ts pdfDocuments.spec.ts localFiles.spec.ts viewSource.spec.ts -g 'record idle frame activity|a download needs a fresh action|downloads.open is independent|attachment links and script windows|a pasted file URL|a space in a pasted source|overlapping HTTP archive|two Profiles can save' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

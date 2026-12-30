@@ -617,26 +617,6 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
             ? [[996, 265, 20, 20]]
             : []),
       ])
-
-      if(route==='appearance'){
-        test.setTimeout(110_000)
-        const settings=[
-          [0,400,.25,400],[.015625,400,.25,400],[.03125,400,.25,400],[.046875,400,.25,400],
-          [.0625,400,.25,400],[.078125,400,.25,400],[.09375,400,.25,400],[.109375,400,.25,400],
-          [.0625,400,.25,390],[.0625,400,.25,380],[.0625,400,.25,410],[.0625,400,.25,420],
-          [.0625,400,.25,500],[.0625,400,.2,400],[.0625,400,.22,400],[.0625,400,.27,400],
-        ]
-        for (const [i,[delta,weight,spacing,heading]] of settings.entries()){
-          const style=await p.addStyleTag({content:
-            '.web-settings[data-route][data-compact="false"] .ws-column{margin-left:'+(87.5+delta)+'px}'+
-            '.web-settings[data-route][data-compact="false"] .ws-search-area{margin-left:'+(81.5+delta)+'px}'+
-            '.web-settings[data-route]{font-weight:'+weight+'}'+
-            '.web-settings[data-route] h2{letter-spacing:'+spacing+'px;font-weight:'+heading+'}'
-          })
-          await p.screenshot({clip:{...bounds,y:bounds.y-1},path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
-          await style.evaluate(el=>el.remove())
-        }
-      }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [

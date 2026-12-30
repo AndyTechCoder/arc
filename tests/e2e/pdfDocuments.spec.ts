@@ -18,6 +18,11 @@ async function documents(d: Desktop, pdf = postcardPDF()) {
         <a id="open" href="/map.pdf">View map</a>
         <a id="attached" href="/ticket">Ticket</a>
         <a id="article" href="/text.pdf">Article</a>
+        <div><a id="plain" href="/ticket" target="_blank">Download</a></div>
+        <div><a id="noopener" href="/ticket" target="_blank" rel="noopener">Download separately</a></div>
+        <div><a id="opener" href="/ticket" target="_blank" rel="opener">Download with opener</a></div>
+        <button id="script" onclick="window.open('/ticket','_blank')">Scripted</button>
+        <button id="detached" onclick="window.open('/ticket','_blank','noopener')">No opener</button>
         <form action="/guide" method="post"><button id="generate">Generate</button></form>`)
       return
     }
@@ -552,4 +557,30 @@ test('saving a filled PDF from Finder preserves the original and respects its fi
   await applicationAction(d, 'save')
   await expect(d.page.getByText('Choose the original file again.')).toBeVisible()
   expect(await readFile(existing, 'utf8')).toBe('Another document')
+})
+
+test('attachment links and script windows leave no temporary tab with or without an opener', async ({
+  desktop: d,
+}) => {
+  test.setTimeout(60_000)
+  const docs = await documents(d)
+  try {
+    await docs.visit()
+    const before = await d.snapshot()
+    const [{ today, activeId }] = before.spaces
+    const cases = ['plain', 'noopener', 'opener', 'script', 'detached']
+    for (const [i, mode] of cases.entries()) {
+      await test.step(mode, async () => {
+        await d.guestClick('#' + mode)
+        await docs.saved('Ticket' + (i ? ' (' + i + ')' : '') + '.pdf')
+        await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual(today)
+        await d.ready('Guides to Rome')
+        expect((await d.snapshot()).spaces[0].activeId).toBe(activeId)
+      })
+    }
+    expect((await d.snapshot()).archive).toEqual(before.archive)
+    expect(docs.requests).toEqual(cases.map(() => 'GET /ticket'))
+  } finally {
+    docs.close()
+  }
 })

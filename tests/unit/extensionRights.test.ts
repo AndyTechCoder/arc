@@ -23,7 +23,7 @@ test('required origins and API permissions stay separate from removable access',
 })
 
 test('a collection can be optional without making a required permission revocable', () => {
-  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'downloads.open', 'nativeMessaging']
+  const permissions = ['bookmarks', 'readingList', 'bookmarks', 'downloads.ui', 'nativeMessaging']
   assert.deepEqual(optionalRights({ optional_permissions: permissions }), ['bookmarks', 'readingList'])
   assert.deepEqual(optionalRights({ permissions: ['readingList'], optional_permissions: permissions }), [
     'bookmarks',
@@ -95,8 +95,13 @@ test('optional notifications do not make a required notification permission revo
 
 test('optional download management is separate from permission to open a file', () => {
   const optional_permissions = ['downloads.open', 'downloads', 'downloads.shelf', 'downloads']
-  assert.deepEqual(optionalRights({ optional_permissions }), ['downloads'])
-  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads'] }), [])
+  assert.deepEqual(optionalRights({ optional_permissions }), ['downloads.open', 'downloads'])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads'] }), [
+    'downloads.open',
+  ])
+  assert.deepEqual(optionalRights({ optional_permissions, permissions: ['downloads.open'] }), [
+    'downloads',
+  ])
 })
 
 test('optional speech is limited to the local reader in Manifest V3', () => {
