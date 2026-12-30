@@ -4216,3 +4216,9 @@ In the [footer recording](https://github.com/crabrowser/cra/issues/1750), Librar
 [Measurements in Arc 1.174.3](https://github.com/crabrowser/cra/issues/954) show that File → Blank Window uses the calling Space’s Profile. [The command](../src/ui/browser/actions.ts) captures the Profile of the window receiving it. A Blank Window can open another Blank Window after the main window has changed Spaces. [The new sidebar](../src/shared/standalone.ts) starts with no tabs or Favorites. It uses the same site storage. If the Profile has since been deleted, the default Profile is used.
 
 [The window test](../tests/e2e/profileMove.spec.ts) sets distinct local storage values for one site in two Profiles. It invokes the File menu twice, changes Spaces in the main window between invocations, and verifies that a write in the second Blank Window reaches the first and leaves the other Profile alone.
+
+### 0.88.0 · Peek across tab changes and in Incognito
+
+The [pinned tab comparison](https://github.com/crabrowser/cra/issues/1026) shows ⌃Tab leaving the Peek with its owner. [The Recent Tabs test](../tests/e2e/switcher.spec.ts) switches back and checks the page identity and the unsubmitted field. A pointer over the pinned row offers the close control in the same slot as the Peek icon.
+
+[Shift-click inside Incognito](https://github.com/crabrowser/cra/issues/907) opens a card above that window. [The private window test](../tests/e2e/incognito.spec.ts) verifies that expanding it keeps the draft and the same private site storage. The regular window keeps its own storage, tab list and History.
