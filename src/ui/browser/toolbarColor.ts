@@ -45,8 +45,8 @@ export function useToolbarSample(id: string, doc: DocumentRef | undefined, ready
   }, [doc, id, ready])
 }
 
-export function toolbarStyle(color?: string): CSSProperties {
-  const { fill, dark } = toolbarPalette(color)
+export function toolbarStyle(color: string | undefined, darkCanvas: boolean): CSSProperties {
+  const { fill, dark } = toolbarPalette(color, darkCanvas)
   return {
     backgroundColor: fill,
     '--rgb': dark ? '255 255 255' : '0 0 0',

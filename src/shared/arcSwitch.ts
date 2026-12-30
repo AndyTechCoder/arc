@@ -162,6 +162,7 @@ export interface SwitchProfile {
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
+  archiveHours?: number
   downloadFolder?: string
   saveFolder?: string
   saveFormat?: import('./pageFormats').PageFormat
@@ -288,6 +289,7 @@ export interface SwitchDestination {
   cookieReview?: SwitchCookieReview
   id: ID
   searchOrigin?: string
+  archiveHours?: number
   downloadFolder?: string
   saveFolder?: string
   saveFormat?: import('./pageFormats').PageFormat

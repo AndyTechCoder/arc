@@ -13,7 +13,7 @@ import {
 import type { Boost } from '../../shared/types'
 import { hostOf } from '../../shared/urls'
 import { toolbarStyle } from '../browser/toolbarColor'
-import { current, update, useUI } from '../store'
+import { current, darkAppearance, update, useUI } from '../store'
 
 function done() {
   update((d) => {
@@ -37,6 +37,7 @@ function ZapShelf({ boost, highlight }: { boost: Boost; highlight: (v: string) =
   const [selected, select] = useState('')
   const cells = useRef<HTMLDivElement>(null)
   const toolbar = useUI((s) => current(s).page?.toolbarColor)
+  const dark = useUI(darkAppearance)
   const paths = boost.hidden
   const active = paths.includes(selected) ? selected : ''
   useLayoutEffect(() => {
@@ -48,7 +49,7 @@ function ZapShelf({ boost, highlight }: { boost: Boost; highlight: (v: string) =
     box.scrollLeft = box.scrollWidth
   }, [paths.length])
   return (
-    <footer className="zap-shelf" aria-label="Zapped elements" style={toolbarStyle(toolbar)}>
+    <footer className="zap-shelf" aria-label="Zapped elements" style={toolbarStyle(toolbar, dark)}>
       {!paths.length ? (
         <div className="zap-instruction">
           Click elements on the page to <b>Zap</b> them

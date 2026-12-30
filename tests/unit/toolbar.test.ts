@@ -31,10 +31,12 @@ test('a thin red rule over green contributes only its share of the patch', () =>
   for (const bytes of [[], [255]]) assert.equal(stripColor(new Uint8Array(bytes)), undefined)
 })
 
-test('the toolbar keeps a white initial fill and switches ink with the page', () => {
+test('the toolbar uses canvas ink until a valid page sample takes over', () => {
   for (const color of [undefined, 'transparent', 'url(https://example.com)', 'red', '#12345678']) {
     assert.deepEqual(toolbarPalette(color), { fill: '#ffffff', dark: false })
+    assert.deepEqual(toolbarPalette(color, true), { fill: '#000000', dark: true })
   }
+  assert.deepEqual(toolbarPalette('#f6f8fa', true), { fill: '#f6f8fa', dark: false })
   assert.equal(toolbarPalette('#222222').dark, true)
   assert.equal(toolbarPalette('#f6f8fa').dark, false)
   assert.equal(toolbarPalette('#00ff00').dark, false)

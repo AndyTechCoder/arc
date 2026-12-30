@@ -180,6 +180,8 @@ test('a tab remembers its bar across a cold launch, including while its image is
     await release()
     const day = 'rgb(246, 248, 250)'
     await expect(d.page.locator('.page-frame.active .normal-toolbar')).toHaveCSS('background-color', day)
+    await applicationAction(d, 'dark')
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
     await d.restart()
     const p = d.page
     await expect(p.locator('.page-frame.active .page-canvas')).toHaveCount(0)
@@ -350,4 +352,45 @@ test('the toolbar centers the hostname itself through sidebar, selection and URL
   expect((await measure()).room).toBeGreaterThanOrEqual(-0.5)
   expect(await url.locator(':scope > span').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
   await d.snap(info.outputPath('toolbar-clipped.png'))
+})
+
+test('a dark toolbar follows the canvas before sampling, including on a replacement in the same tab', async ({
+  desktop: d,
+}, info) => {
+  await fixtures(d, async (base, release, reveal) => {
+    const p = d.page
+    await applicationAction(d, 'dark')
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('dark')
+    await d.open(base + '/held')
+    await expect(p.locator('.side-row.current')).toContainText('Waiting')
+    await showBar(d)
+    const bar = p.locator('.page-frame.active .normal-toolbar')
+    const ink = () => bar.evaluate((e) => getComputedStyle(e).getPropertyValue('--rgb'))
+    const checkCanvas = async (dark: boolean) => {
+      await expect(bar).toHaveCSS('background-color', dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+      await expect.poll(ink).toBe(dark ? '255 255 255' : '0 0 0')
+      await expect(bar.getByLabel('Stop Loading')).toBeVisible()
+    }
+    await checkCanvas(true)
+    await d.snap(info.outputPath('bar-dark-loading.png'))
+    await applicationAction(d, 'light')
+    await checkCanvas(false)
+    await applicationAction(d, 'dark')
+    await checkCanvas(true)
+    await release()
+    await expect(bar).toHaveCSS('background-color', 'rgb(246, 248, 250)')
+    await d.guestClick('#early-dark')
+    await expect(p.locator('.side-row.current')).toContainText('Starting')
+    await checkCanvas(true)
+    await reveal()
+    await expect(p.locator('.page-frame.active .page-canvas')).toHaveCount(0)
+    await checkCanvas(true)
+    await d.snap(info.outputPath('bar-dark-replacement.png'))
+    await release()
+    await expect(bar).toHaveCSS('background-color', 'rgb(24, 24, 24)')
+    await applicationAction(d, 'light')
+    await expect.poll(async () => (await d.snapshot()).settings.appearance).toBe('light')
+    await expect(bar).toHaveCSS('background-color', 'rgb(24, 24, 24)')
+    expect(await ink()).toBe('255 255 255')
+  })
 })

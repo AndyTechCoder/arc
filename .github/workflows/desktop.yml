@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check the Mac download list and site request popovers
+      - name: Verify dark toolbar and Profile archive timers and measure camera labels
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test downloadProgress.spec.ts littleDownloads.spec.ts toolbarTrial.spec.ts permissions.spec.ts refresh.spec.ts automaticDownloads.spec.ts -g 'Background link notice metrics|a running download in Library|Open when done follows|a live badge opens|opens the shared Downloads|Developer Mode matches the separate Mac hover|two-button permission|Little Arc keeps the inset|camera and microphone point|request in the second split|decision made from|one click starting three downloads|Allow Once keeps both files|asks on the active page' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissionSample.spec.ts toolbarColor.spec.ts arcSwitch.spec.ts -g 'Measure the Mac camera prompt|a dark toolbar follows|a tab remembers its bar|the bar waits for load|a slow replacement in the same tab|Switch from Arc during setup|an optional partial switch' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

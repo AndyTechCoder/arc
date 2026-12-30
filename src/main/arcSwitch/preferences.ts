@@ -11,7 +11,13 @@ import { readLittleSize } from '../littleSize'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
 import { readRegular, type SourceFolder } from './files'
-import { arcLanguageChoices, archiveHours, validHost } from './profiles'
+import {
+  arcLanguageChoices,
+  archiveHours,
+  savedInterval,
+  validHost,
+  type ArchiveInterval,
+} from './profiles'
 import { directoryName, savedDirectory } from '../../shared/arcProfile'
 import type { Location } from './source'
 
@@ -395,12 +401,13 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
   if (interval !== undefined) settings.littleArchiveHours = interval
   const never = hostList(extra.get('translateNeverHosts'))
   if (never.length) settings.translateNeverHosts = never
-  const globalHours = archiveHours(extra.get('autoArchiveTimeThreshold'))
-  const hours = new Map<string, number>()
+  const globalHours = savedInterval(extra.get('autoArchiveTimeThreshold'))
+  const hours = new Map<string, ArchiveInterval>()
   for (const [key, v] of pairs(extra.get('autoArchiveTimeThresholdsPerProfile'))) {
     const profile = savedDirectory(key)
-    const h = archiveHours(unwrap(v))
-    if (profile && h !== undefined) hours.set(profile, h)
+    if (!profile) continue
+    const h = savedInterval(v, hours.get(profile))
+    if (h !== undefined) hours.set(profile, h)
   }
   // A present host list, even if empty, supersedes the older switches.
   const badging = hostList(extra.get('topAppsBadgingDisabledHosts'))

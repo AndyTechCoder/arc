@@ -32,8 +32,8 @@ export function stripColor(bytes: Uint8Array, dark = false): string | undefined 
   )
 }
 
-export function toolbarPalette(value?: string) {
-  const fill = value && /^#[a-f\d]{6}$/i.test(value) ? value : '#ffffff'
+export function toolbarPalette(value?: string, darkCanvas = false) {
+  const fill = value && /^#[a-f\d]{6}$/i.test(value) ? value : darkCanvas ? '#000000' : '#ffffff'
   const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(fill.slice(i, i + 2), 16))
   const dark = 0.2126 * r + 0.7152 * g + 0.0722 * b < 153
   return { fill, dark }
