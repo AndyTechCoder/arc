@@ -17,7 +17,7 @@ type RowProps = {
   label: string
   detail?: ReactNode
   icon?: LucideIcon
-  avatar?: string
+  avatar?: ReactNode
   children?: ReactNode
 }
 function Title({ label, detail, icon: Icon, avatar }: RowProps) {

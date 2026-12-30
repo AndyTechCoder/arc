@@ -49,6 +49,10 @@ export async function writeNotices(results) {
   const notices = [
     'Chromium Credits styles and internal page icons\n' +
       'https://github.com/chromium/chromium/blob/main/components/webui/about/resources/about_credits.css\n' +
+      'Built-in Profile avatars and labels from Chromium 156.0.8078.159\n' +
+      'https://github.com/chromium/chromium/blob/156.0.8078.159/components/vector_icons/account_circle.icon\n' +
+      'https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/app/theme/webui_theme_resources.grd\n' +
+      'https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/app/profiles_strings.grdp\n' +
       'Favicons from Chromium 156.0.8078.159 (standard and double resolution)\n' +
       'https://github.com/chromium/chromium/tree/156.0.8078.159/components/resources\n' +
       'https://github.com/chromium/chromium/tree/156.0.8078.159/chrome/app/theme\n' +

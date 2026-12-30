@@ -26,6 +26,8 @@ import {
   type Panel,
 } from '../store'
 import { canCloseTabs } from '../browser/navigation'
+import { builtInAvatar } from '../../shared/profileAvatar'
+import { ProfileAvatar } from '../common/ProfileAvatar'
 import { Keys, Modal } from '../common/Controls'
 import { DialogSheet } from '../common/DialogSheet'
 import { SpaceSwatch } from './SpaceSwatch'
@@ -207,7 +209,9 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
       <form onSubmit={finish}>
         <div className="profile-badge">
           <SpaceSwatch className="space-badge" space={space} theme={space.theme} size={25} />
-          <i>{profile?.icon || '🙂'}</i>
+          <i>
+            <ProfileAvatar profile={profile} size={18} fallback={profile?.icon || '🙂'} />
+          </i>
         </div>
         <h2>
           {creating ? (
@@ -237,7 +241,7 @@ export function ProfilePicker({ id, create, initial }: { id: ID; create?: boolea
             <select id="change-profile" value={profileId} onChange={(e) => select(e.target.value)}>
               {s.data.profiles.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.icon} {p.name}
+                  {builtInAvatar(p.avatarIndex) ? p.name : p.icon + ' ' + p.name}
                 </option>
               ))}
               <option value="new">+ New Profile…</option>

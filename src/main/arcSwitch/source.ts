@@ -363,6 +363,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
   progress({ stage: 'checking', label: 'Looking for Arc data', step: 0, total: 1 })
   const localState = files.json(['User Data', 'Local State'])
   const names = localProfiles(files, localState)
+  const profileCache = dict(dict(localState.profile).info_cache)
   const arc = profileInfo(files.json(['StorableProfiles.json']))
   const available = new Map<string, string>()
   for (const directory of new Set([...names.keys(), ...arc.keys()]))
@@ -483,7 +484,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const profile = readProfile(
       files,
       directory,
-      { ...original, hours, languages: prefs.languages, locale: where.locale },
+      {
+        ...original,
+        hours,
+        languages: prefs.languages,
+        locale: where.locale,
+        cache: dict(profileCache[directory]),
+      },
       developer,
     )
     if (profile.skippedRestrictions)
@@ -633,6 +640,9 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       )
     const summary: SwitchProfile = {
       id,
+      icon: profile.changes.icon,
+      avatarIndex: profile.changes.avatarIndex,
+      avatarColors: profile.changes.avatarColors,
       littleSites: prefs.littleSites.byProfile.get(directory),
       searchOrigin: profile.defaultSearch?.origin,
       cookieReview: profile.cookieReview,

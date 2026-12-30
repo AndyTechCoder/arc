@@ -40,6 +40,12 @@ const common = {
   define: { 'process.env.NODE_ENV': JSON.stringify(dev ? 'development' : 'production') },
   bundle: true,
 }
+await mkdir('dist/avatars', { recursive: true })
+await Promise.all(
+  Array.from({ length: 56 }, (_, i) =>
+    copyFile(`assets/webui/avatars/${i}.png`, `dist/avatars/${i}.png`),
+  ),
+)
 await mkdir('dist/translate', { recursive: true })
 await Promise.all([buildMacWindow(), buildLocalModel()])
 // Keep the MPL-licensed Bergamot worker unchanged and isolated from both

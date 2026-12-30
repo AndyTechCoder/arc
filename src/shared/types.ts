@@ -226,6 +226,8 @@ export interface Profile {
   id: ID
   name: string
   icon: string
+  avatarIndex?: number
+  avatarColors?: { fill: string; stroke: string }
   favorites: ID[]
   dismissedFavorites?: boolean
   badgingDisabledHosts?: string[]

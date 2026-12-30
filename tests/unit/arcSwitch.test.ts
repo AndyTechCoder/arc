@@ -6324,3 +6324,44 @@ test('Switch separates the Extensions page controls from installation, pins and 
   set(file, undefined, undefined)
   assert.equal(read().profiles[0].summary.counts.extensionDeveloperMode, 1)
 })
+
+test('Switch previews both built-in Profile pictures but restores only the ones selected with Profile preferences', (t) => {
+  const { root, read, hash } = fixture(t)
+  const local = join(root, 'User Data', 'Local State')
+  const state = JSON.parse(readFileSync(local, 'utf8'))
+  state.profile.info_cache.Default.avatar_icon = 'chrome://theme/IDR_PROFILE_AVATAR_25'
+  state.profile.info_cache['Profile 2'].avatar_icon = 'chrome://theme/IDR_PROFILE_AVATAR_28'
+  writeFileSync(local, JSON.stringify(state))
+  writeFileSync(
+    join(root, 'User Data', 'Default', 'Preferences'),
+    JSON.stringify({ profile: { avatar_index: 31 } }),
+  )
+  const before = hash()
+  const plan = read()
+  const options = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    reopen: false,
+  }
+  const avatars = (rows: { name: string; avatarIndex?: number }[]) =>
+    rows.map((p) => [p.name, p.avatarIndex])
+  const both = [
+    ['Home', 31],
+    ['Studio', 28],
+  ]
+  assert.deepEqual(avatars(plan.preview.profiles), both)
+  const chosen = prepareSwitch(plan, { ...options, categories: ['profile'] })
+  assert.deepEqual(avatars(chosen.data.profiles), both)
+  const onlyHome = prepareSwitch(plan, {
+    ...options,
+    categories: ['profile'],
+    profiles: [options.profiles[0]],
+  })
+  assert.deepEqual(avatars(onlyHome.data.profiles), both.slice(0, 1))
+  const omitted = prepareSwitch(plan, { ...options, categories: [] })
+  assert.deepEqual(avatars(omitted.data.profiles), [
+    ['Home', undefined],
+    ['Studio', undefined],
+  ])
+  assert.deepEqual(hash(), before)
+})
