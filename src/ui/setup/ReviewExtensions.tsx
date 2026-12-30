@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { BadgeCheck, ChevronRight, ExternalLink, Puzzle } from 'lucide-react'
 import type { SwitchDestination } from '../../shared/arcSwitch'
 import type { ExtensionInfo } from '../../shared/bridge'
@@ -30,11 +30,24 @@ export function ReviewExtensions({ ticket, profile, busy, working, warn, notice,
   const [installed, mark] = useState<Record<string, Installed>>({})
   const controlling = useUI((s) => s.data.profiles.find((p) => p.id === id)?.extensionSearch?.id)
   const changedRow = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    // Keep the new settings link and the next extension in reach. Jumping
-    // to the top of the receipt after each confirmation loses the list.
-    if (notice.extension) changedRow.current?.scrollIntoView({ block: 'nearest' })
-  }, [notice])
+  const receipt = installed[id + '/' + notice.extension]
+  const detailed = !!receipt?.version
+  const previous = useRef(notice)
+  useLayoutEffect(() => {
+    const row = changedRow.current
+    const fresh = previous.current !== notice
+    previous.current = notice
+    if (!row || !notice.extension) return
+    // The manager can supply the version, options link and search offer
+    // after the initial confirmation. That can grow both this row and the
+    // help text above it. Keep the whole row visible through that update.
+    if (!fresh) {
+      const area = row.closest('.switch-body')?.getBoundingClientRect()
+      const rect = row.getBoundingClientRect()
+      if (!detailed || !area || rect.bottom <= area.top || rect.top >= area.bottom) return
+    }
+    row.scrollIntoView({ block: 'nearest' })
+  }, [notice, detailed])
   const [checking, check] = useState('')
   const [expanded, expand] = useState('')
   // Keep the selection local to this receipt. Two Profiles can have the

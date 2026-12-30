@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check sleeping tabs, sign-in choices, audio targets and search consent on macOS
+      - name: Check late extension options, receipt scrolling and split pane motion on a Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionDiscard.spec.ts resubmit.spec.ts extensionSearch.spec.ts arcSwitch.spec.ts musicFavorite.spec.ts -g 'extensionDiscard.spec.ts|resubmit.spec.ts|extensionSearch.spec.ts|Review in order|previously disabled|signing back in starts|Today sign-in|split audio|custom search destination|Switch keeps an enabled extension' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts splitDrop.spec.ts splitLayout.spec.ts -g 'only an explicitly approved publisher|Review in order|Switch keeps an enabled extension|custom search destination|Today sign-in|signing back in starts|pane edges and|inserting between|a dragged pair|dragging outside the sidebar|an interior insertion|balancing an 84 pt' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -582,3 +582,201 @@ test('split previews use the indented width of a nested pin on both sides of the
   await expect(source).toBeVisible()
   await expect(target).toBeVisible()
 })
+
+// Freeze only live split previews. The page and the sidebar keep receiving
+// normal pointer input, and the renderer can advance a real transition.
+async function holdPreviews(d: Desktop) {
+  await d.page.emulateMedia({ reducedMotion: 'no-preference' })
+  await d.page.evaluate(() => {
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, timing) {
+      const effect = animate.call(this, frames, timing)
+      if (effect.id === 'split-preview') {
+        effect.pause()
+        effect.currentTime = 0
+      }
+      return effect
+    }
+  })
+}
+async function previewAt(d: Desktop, time: number) {
+  return d.page.evaluate((time) => {
+    const animations = document.getAnimations().filter((a) => a.id === 'split-preview')
+    for (const animation of animations) animation.currentTime = time
+    const rectangles = (selector: string) =>
+      [...document.querySelectorAll(selector)]
+        .map((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect()
+          return { x, y, width, height }
+        })
+        .sort((a, b) => a.x - b.x || a.y - b.y)
+    return {
+      durations: animations.map((a) => a.effect!.getTiming().duration),
+      frames: rectangles('.page-frame.visible'),
+      slots: rectangles('.split-preview'),
+      handles: rectangles('.split-divider'),
+    }
+  }, time)
+}
+
+test('pane edges and the empty card travel together, including a change of axis mid-drag', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const { first } = await two(d)
+  await holdPreviews(d)
+  await lift(d, first)
+  await p.mouse.move(292, 294)
+  await expect(p.locator('.split-preview.insert')).toHaveCount(1)
+  const initial = await previewAt(d, 0)
+  expect(initial.durations).toEqual([200, 200, 200])
+  expect(initial.frames).toEqual([{ x: 228, y: 10, width: 786, height: 620 }])
+  const middle = await previewAt(d, 100)
+  const [pane] = middle.frames
+  expect(pane.x).toBeCloseTo(228 + 398 * 0.68464, 0)
+  expect(pane.x + pane.width).toBeCloseTo(1014, 1)
+  expect(middle.slots[0].x).toBe(228)
+  expect(middle.slots[0].x + middle.slots[0].width + 10).toBeCloseTo(pane.x, 1)
+  expect(middle.handles[0].x + 10).toBeCloseTo(pane.x, 1)
+  await p.mouse.move(704, 37)
+  await expect(p.locator('.split-preview.vertical')).toHaveCount(1)
+  const turn = await previewAt(d, 0)
+  expect(turn.frames).toEqual(middle.frames)
+  const dropping = await previewAt(d, 100)
+  expect(dropping.frames[0].x).toBeLessThan(pane.x)
+  expect(dropping.frames[0].y).toBeCloseTo(10 + 315 * 0.68464, 0)
+  expect(dropping.frames[0].y + dropping.frames[0].height).toBeCloseTo(630, 1)
+  expect(dropping.slots[0].y + dropping.slots[0].height + 10).toBeCloseTo(dropping.frames[0].y, 1)
+  expect(dropping.handles[0].y + 10).toBeCloseTo(dropping.frames[0].y, 1)
+  await d.snap(info.outputPath('preview-turn.png'))
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(async () => (await previewAt(d, 100)).durations).toEqual([])
+  expect((await previewAt(d, 100)).frames).toEqual([{ x: 228, y: 325, width: 786, height: 305 }])
+  await p.mouse.move(965, 480)
+  await expect(p.locator('.split-preview.horizontal')).toHaveCount(1)
+  expect((await previewAt(d, 0)).durations).toEqual([])
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
+})
+
+test('inserting between two live pages reflows both and reverses from the visible seam', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const { first } = await two(d)
+  await lift(d, first)
+  await p.mouse.move(895, 346)
+  await p.mouse.up()
+  await expect(p.locator('.split-divider.horizontal')).toHaveCount(1)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  const third = p.locator('.side-row.tab').filter({ hasText: 'Around Rome' })
+  const split = p.locator('.side-row.split-tab')
+  await split.locator('.pane-chip').first().click()
+  await d.ready('Italian Gardens')
+  await holdPreviews(d)
+  await lift(d, third)
+  await p.mouse.move(621, 300)
+  await expect(p.locator('.split-preview.insert')).toHaveCount(1)
+  const initial = await previewAt(d, 0)
+  expect(initial.frames.map((f) => f.width)).toEqual([388, 388])
+  expect(initial.durations).toEqual([200, 200, 200, 200, 200])
+  for (const time of [24, 66, 100, 144, 177]) {
+    const {
+      frames: [a, b],
+      slots: [gap],
+      handles: [first, last],
+    } = await previewAt(d, time)
+    expect(a.x).toBe(228)
+    expect(a.x + a.width).toBeCloseTo(first.x, 1)
+    expect(gap.x).toBeCloseTo(first.x + 10, 1)
+    expect(gap.x + gap.width).toBeCloseTo(last.x, 1)
+    expect(last.x + 10).toBeCloseTo(b.x, 1)
+    expect(b.x + b.width).toBeCloseTo(1014, 1)
+  }
+  const moving = await previewAt(d, 110)
+  const views = p.locator('.page-frame.visible.split webview')
+  await expect(views).toHaveCount(2)
+  const content = await views.evaluateAll((els) => els.map((el) => [el.clientWidth, el.clientHeight]))
+  await expect
+    .poll(() =>
+      views.evaluateAll((els) =>
+        Promise.all(
+          els.map((el) => (el as Electron.WebviewTag).executeJavaScript('[innerWidth, innerHeight]')),
+        ),
+      ),
+    )
+    .toEqual(content)
+  await d.snap(info.outputPath('preview-between.png'))
+  await p.mouse.move(385, 370)
+  await expect(p.locator('.split-preview.replace')).toHaveCount(1)
+  const reversed = await previewAt(d, 0)
+  expect(reversed.frames).toEqual(moving.frames)
+  const returning = await previewAt(d, 80)
+  expect(returning.frames[0].width).toBeGreaterThan(moving.frames[0].width)
+  expect(returning.slots[0]).toEqual(returning.frames[0])
+  await p.mouse.move(621, 300)
+  await expect(p.locator('.split-preview.insert')).toHaveCount(1)
+  const again = await previewAt(d, 0)
+  expect(again.frames).toEqual(returning.frames)
+  expect(again.slots[0].x).toBeCloseTo(again.frames[0].x + again.frames[0].width + 10, 1)
+  expect(again.slots[0].x + again.slots[0].width).toBeCloseTo(again.frames[1].x - 10, 1)
+  expect(again.handles[0].x).toBeCloseTo(again.frames[0].x + again.frames[0].width, 1)
+  await p.mouse.up()
+  await expect(p.locator('.page-frame.visible')).toHaveCount(3)
+  expect((await previewAt(d, 0)).durations).toEqual([])
+  await d.ready('Around Rome')
+  await split.locator('.pane-chip').first().click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Evening note')
+})
+
+test('a dragged pair opens two slots with a shared gutter and keeps their documents through the drop', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const { first } = await two(d)
+  await lift(d, first)
+  await p.mouse.move(895, 346)
+  await p.mouse.up()
+  await expect(p.locator('.split-divider.horizontal')).toHaveCount(1)
+  await d.open(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await d.guest('document.querySelector("input").value="Last note"')
+  const split = p.locator('.side-row.split-tab')
+  await holdPreviews(d)
+  await lift(d, split)
+  await p.mouse.move(320, 312)
+  await expect(p.locator('.split-preview.insert')).toHaveCount(2)
+  const initial = await previewAt(d, 0)
+  expect(initial.frames).toEqual([{ x: 228, y: 10, width: 786, height: 620 }])
+  for (const ms of [33, 78, 100, 141, 196]) {
+    const {
+      frames: [pane],
+      slots: [a, b],
+      handles: [s, t],
+    } = await previewAt(d, ms)
+    expect(a.x).toBe(228)
+    expect(a.x + a.width).toBeCloseTo(s.x, 1)
+    expect(s.x + 10).toBeCloseTo(b.x, 1)
+    expect(b.x + b.width).toBeCloseTo(t.x, 1)
+    expect(t.x + 10).toBeCloseTo(pane.x, 1)
+    expect(pane.x + pane.width).toBeCloseTo(1014, 1)
+  }
+  await d.snap(info.outputPath('preview-pair.png'))
+  await p.mouse.up()
+  await expect(p.locator('.page-frame.visible')).toHaveCount(3)
+  await expect(split.locator('.pane-chip')).toHaveCount(3)
+  const notes = () =>
+    p.locator('.page-frame.visible webview').evaluateAll(async (elements) => {
+      const values = await Promise.all(
+        elements.map((el) =>
+          (el as Electron.WebviewTag).executeJavaScript('document.querySelector("input")?.value'),
+        ),
+      )
+      return values.filter(Boolean).sort()
+    })
+  await expect.poll(notes).toEqual(['Evening note', 'Last note', 'Morning note'])
+})

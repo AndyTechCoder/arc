@@ -130,9 +130,13 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     suspended = !visible
     const moving =
       visible &&
-      // Balancing resizes the live panes. ResizeObserver already follows
+      // Balancing and drop previews resize the live panes. ResizeObserver follows
       // those bounds, with no scaling or need to cover either document.
-      (frame.getAnimations().some((a) => a.playState === 'running' && a.id !== 'split-balance') ||
+      (frame
+        .getAnimations()
+        .some(
+          (a) => a.playState === 'running' && a.id !== 'split-balance' && a.id !== 'split-preview',
+        ) ||
         !!frame.parentElement?.hasAttribute('data-peek-swipe'))
     // A Library swipe translates the ancestor without resizing the page.
     // Follow the animation through its last frame and the final CSS snap.
