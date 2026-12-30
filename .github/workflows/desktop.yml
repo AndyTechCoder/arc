@@ -614,11 +614,11 @@ jobs:
             playwright-report/
           retention-days: 7
       # An upload can fail at artifact creation even after all tests pass.
-      # Give the runner time to recover its DNS connection. An immediate
-      # retry can hit the same outage, before the artifact is even created.
+      # Both attempts failed with ENOTFOUND 76 seconds apart on a hosted
+      # Mac. Allow two minutes for the runner's DNS service to recover.
       - name: Wait for the upload service before retrying
         if: ${{ !cancelled() && steps.screenshots.outcome == 'failure' }}
-        run: sleep 45
+        run: sleep 120
       # Use a fresh name on the retry in case the first transfer was partial.
       - name: Retry saving browser test screenshots
         if: ${{ !cancelled() && steps.screenshots.outcome == 'failure' }}
