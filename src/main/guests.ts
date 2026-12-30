@@ -11,7 +11,7 @@ import { developerTools } from './devTools'
 import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
 import { updateWindowPicture } from './windowPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
-import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
+import { adoptNativeChild, allowPinch, nativeEnabled, nativeView } from './nativePage'
 import { whenMainCommit, whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import { limitedBody } from '../shared/linkMetadata'
@@ -803,7 +803,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   // Leave the browser frame at 1× and keep host-level page zoom separate.
   if (nativeEnabled(ctx))
     guest.on('dom-ready', () => {
-      void guest.setVisualZoomLevelLimits(1, 4).catch(() => {})
+      void allowPinch(guest).catch(() => {})
     })
   watchPageMedia(guest)
   watchPlayer(ctx, guest)

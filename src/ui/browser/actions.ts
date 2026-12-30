@@ -6,6 +6,7 @@ import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomLabel } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
+import { resetPinch } from './nativePage'
 import { noticeFrame } from '../webui/noticeSearch'
 import { settingsURL } from '../../shared/browserSettings'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
@@ -337,6 +338,7 @@ export function zoom(delta: number) {
     if (url) setPageZoom(current(s).profile, url, level, visualBoost(s, profile.id, p))
   })
   if (!status?.tabZoom) view?.setZoomFactor(level)
+  if (view && delta === 0) void resetPinch(view)?.catch(notifyError)
   showToast({ message: zoomLabel(level), click: 'dismiss' })
 }
 

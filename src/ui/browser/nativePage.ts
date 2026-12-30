@@ -3,6 +3,9 @@ import type { PageKey, PageLocation, PageState } from '../../shared/nativePage'
 import { get, request, subscribe } from '../store'
 
 const commands = new WeakMap<Electron.WebviewTag, (cmd: PageCommand) => Promise<unknown>>()
+export function resetPinch(view: Electron.WebviewTag) {
+  return commands.get(view)?.({ op: 'resetPinch' })
+}
 export function nativeBoost(
   view: Electron.WebviewTag,
   op: 'boostStyle' | 'boostScript',

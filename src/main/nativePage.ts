@@ -428,6 +428,9 @@ function target(ctx: WindowContext, key: PageKey) {
 export function nativeFind(ctx: WindowContext, args: PageFind) {
   return target(ctx, args)?.guest.findInPage(args.text, args.options) ?? -1
 }
+export function allowPinch(guest: WebContents) {
+  return guest.setVisualZoomLevelLimits(1, 4)
+}
 export async function nativePage(ctx: WindowContext, action: PageRequest) {
   const page = target(ctx, action)
   if (!page) return
@@ -491,6 +494,15 @@ export async function nativePage(ctx: WindowContext, action: PageRequest) {
       break
     case 'zoom':
       g.setZoomFactor(action.value)
+      break
+    case 'resetPinch':
+      // Clamp the visual viewport of this view only. Page zoom and its
+      // host preference are independent and may already be at default.
+      try {
+        await g.setVisualZoomLevelLimits(1, 1)
+      } finally {
+        if (!g.isDestroyed()) await allowPinch(g)
+      }
       break
     case 'stopFind':
       g.stopFindInPage(action.value)

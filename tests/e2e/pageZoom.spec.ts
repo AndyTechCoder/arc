@@ -273,3 +273,79 @@ test.describe('Site zoom and off-center pinch', () => {
     })
   }
 })
+
+test('Actual Size clears a pinch, including when page zoom is already at its default', async ({
+  desktop: d,
+}, info) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Only independent page surfaces accept pinch gestures')
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const ratio = await d.guest<number>('devicePixelRatio')
+  const scale = () => d.guest<number>('visualViewport.scale')
+  const layout = () => d.guest<number>('devicePixelRatio')
+  const viewport = () => d.guest<number[]>('[visualViewport.offsetLeft,visualViewport.offsetTop]')
+  await d.guest("document.querySelector('input').value='keep this'")
+  const note = d.page.locator('.toast')
+  await d.guestPinch(2, 340, 240)
+  await expect.poll(scale).toBeGreaterThan(1.7)
+  expect((await viewport())[0]).toBeGreaterThan(20)
+  await d.guestKey('0', [primary])
+  await expect(note).toHaveText('100%')
+  await expect.poll(scale).toBeCloseTo(1, 2)
+  await expect.poll(viewport).toEqual([0, 0])
+  expect(await layout()).toBeCloseTo(ratio, 3)
+  await d.snap(info.outputPath('actual-size-after-pinch.png'))
+
+  await d.guestKey('=', [primary])
+  await expect.poll(layout).toBeCloseTo(ratio * 1.1, 3)
+  await d.guestPinch(1.65)
+  await expect.poll(scale).toBeGreaterThan(1.4)
+  await applicationAction(d, 'resetZoom')
+  await expect.poll(layout).toBeCloseTo(ratio, 3)
+  await expect.poll(scale).toBeCloseTo(1, 2)
+  expect(await d.guest("document.querySelector('input').value")).toBe('keep this')
+  await d.guestPinch(1.8)
+  await expect.poll(scale).toBeGreaterThan(1.5)
+  await d.guestKey('0', [primary])
+  await expect.poll(scale).toBeCloseTo(1, 2)
+  expect(await d.page.evaluate(() => visualViewport!.scale)).toBe(1)
+})
+
+test('Actual Size in Peek and Little Arc resets only their own magnification', async ({
+  desktop: d,
+}) => {
+  test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Only independent page surfaces accept pinch gestures')
+  await d.skip()
+  const main = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const scale = () => d.guest<number>('visualViewport.scale')
+  const center = await d.guest<number[]>(
+    "(()=>{const r=document.getElementById('link').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()",
+  )
+  await d.guestPinch(1.7, Math.round(center[0]), Math.round(center[1]))
+  await expect.poll(scale).toBeGreaterThan(1.4)
+  const original = await scale()
+  await d.guestClick('#link', ['shift'])
+  await d.ready('Italian Gardens')
+  await expect(main.locator('.page-frame.visible.peek')).toBeVisible()
+  async function reset() {
+    await d.guestPinch(1.9, 190, 120)
+    await expect.poll(scale).toBeGreaterThan(1.5)
+    await d.guestKey('0', [primary])
+    await expect.poll(scale).toBeCloseTo(1, 2)
+  }
+  await reset()
+  await main.getByLabel('Close Peek', { exact: true }).click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(scale).toBeCloseTo(original, 2)
+  const wait = d.app.waitForEvent('window')
+  await applicationAction(d, 'little')
+  d.page = await wait
+  await d.enter(d.url + 'elsewhere')
+  await d.ready('Around Rome')
+  await reset()
+  d.page = main
+  expect(await scale()).toBeCloseTo(original, 2)
+})

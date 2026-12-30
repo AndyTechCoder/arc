@@ -4222,3 +4222,9 @@ In the [footer recording](https://github.com/crabrowser/cra/issues/1750), Librar
 The [pinned tab comparison](https://github.com/crabrowser/cra/issues/1026) shows ⌃Tab leaving the Peek with its owner. [The Recent Tabs test](../tests/e2e/switcher.spec.ts) switches back and checks the page identity and the unsubmitted field. A pointer over the pinned row offers the close control in the same slot as the Peek icon.
 
 [Shift-click inside Incognito](https://github.com/crabrowser/cra/issues/907) opens a card above that window. [The private window test](../tests/e2e/incognito.spec.ts) verifies that expanding it keeps the draft and the same private site storage. The regular window keeps its own storage, tab list and History.
+
+### 0.88.0 · Resetting a pinch with ⌘0
+
+[The Arc comparison](https://github.com/crabrowser/cra/issues/825) distinguishes a site’s saved zoom from the temporary magnification of a pinch. A page at 100% can still be magnified twice. [The command](../src/ui/browser/actions.ts) restores the Profile’s normal site zoom and asks just the [active page](../src/main/nativePage.ts) to return its visual viewport to 1×. It removes the temporary limit immediately so the next pinch works.
+
+[The page tests](../tests/e2e/pageZoom.spec.ts) check both offsets, the visual scale, the device pixel ratio and the value of an edited field. They issue the keyboard and menu commands, combine a pinch with 110% page zoom and repeat a pinch after reset. Resetting in Peek and Little Arc leaves the magnified source page in place.
