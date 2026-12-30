@@ -291,6 +291,7 @@ export function Profiles() {
       void request('openManager', { profileId: target, section: 'passwords' }).catch(notifyError)
   }, [state.settingsSection, state.focused])
   const [folder, setFolder] = useState('')
+  const [defaultFolder, setDefaultFolder] = useState('')
   const [deleting, setDeleting] = useState(false)
   const p = data.profiles.find((p) => p.id === id) ?? data.profiles[0]
   const hasSpaces = data.spaces.some((s) => s.profileId === p.id)
@@ -304,9 +305,14 @@ export function Profiles() {
   const close = useSheetClose(() => show(undefined))
   useEffect(() => {
     let closed = false
-    void request('downloadPath', p.id).then((dir) => {
-      if (!closed) setFolder(dir)
-    }, notifyError)
+    void Promise.all([request('downloadPath', p.id), request('downloadPath', undefined)]).then(
+      ([dir, system]) => {
+        if (closed) return
+        setFolder(dir)
+        setDefaultFolder(system)
+      },
+      notifyError,
+    )
     return () => {
       closed = true
     }
@@ -557,7 +563,11 @@ export function Profiles() {
                   {folder.split(/[\\/]/).filter(Boolean).at(-1) || 'Downloads'}
                 </option>
                 <option value="other">Other…</option>
-                {folder && !folder.endsWith('Downloads') && <option value="reset">Downloads</option>}
+                {folder && defaultFolder && folder !== defaultFolder && (
+                  <option value="reset" title={defaultFolder}>
+                    Downloads
+                  </option>
+                )}
                 <option value="ask">Ask every time</option>
               </Choice>
             </Row>

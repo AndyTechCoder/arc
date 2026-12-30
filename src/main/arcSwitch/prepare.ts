@@ -404,6 +404,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
       ...(choice.reviewCookieProfiles?.includes(p.id) && { cookieReview: p.profile.cookieReview }),
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
+      saveFolder: use('profile') ? p.profile.saveFolder : undefined,
+      saveFormat: use('profile') ? p.profile.saveFormat : undefined,
       name: p.name,
       directory: p.directory,
       spaceId: '',

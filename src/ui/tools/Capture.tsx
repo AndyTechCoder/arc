@@ -116,6 +116,27 @@ export function Capture({ panel }: { panel: CaptureMode }) {
   )
 }
 
+// A preselected image opens directly in the menu. Mount the hint alongside
+// the instructions so Retake can be the first opportunity to see it.
+function GestureHint() {
+  const [visible] = useState(() => {
+    const { captureGesture, captureHintSeen } = get().data.settings
+    return captureGesture && !captureHintSeen
+  })
+  useEffect(() => {
+    if (visible)
+      patchWorkspace((d) => {
+        d.settings.captureHintSeen = true
+      })
+  }, [visible])
+  if (!visible) return null
+  return (
+    <div className="cap-hint">
+      Next time, hold {isMac() ? '⇧⌘' : 'Ctrl+Shift'} and drag your mouse to capture any time.
+    </div>
+  )
+}
+
 function Region({ source, panel, retake }: { source: Source; panel: CaptureMode; retake: () => void }) {
   const { page, frame, image } = source
   const whole = panel.mode === 'full' || panel.mode === 'visible'
@@ -206,16 +227,11 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     if (finish.current) finish.current()
     else dismiss()
   }
-  const [hint] = useState(get().data.settings.captureGesture && !get().data.settings.captureHintSeen)
   const start = useRef<Point | undefined>(undefined)
   const pending = useRef(0)
   const root = useRef<HTMLDivElement>(null)
   const escape = useRef(false)
   useEffect(() => {
-    if (hint && !whole)
-      patchWorkspace((d) => {
-        d.settings.captureHintSeen = true
-      })
     if (!editing) {
       if (target)
         root.current
@@ -399,11 +415,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
             <div className="cap-instructions">
               {hover ? 'Click or drag' : 'Drag'} to capture a portion of this page
             </div>
-            {hint && (
-              <div className="cap-hint">
-                Next time, hold {isMac() ? '⇧⌘' : 'Ctrl+Shift'} and drag your mouse to capture any time.
-              </div>
-            )}
+            <GestureHint />
           </>
         )}
       </div>

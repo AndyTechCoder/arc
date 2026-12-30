@@ -1,4 +1,4 @@
-import type { Rectangle } from 'electron'
+import electron, { type Display, type Rectangle } from 'electron'
 import { appKit } from './appKit'
 import { send, type WindowContext } from './windows'
 
@@ -6,11 +6,58 @@ const mac = process.platform === 'darwin'
 // Remote desktops can have a Dock yet never complete the asynchronous
 // transition. Support the same synchronous presentation there on request.
 const inPlace = mac && process.env.ARC_IN_PLACE_FULLSCREEN === '1'
-const presentations = new WeakMap<WindowContext, { frame: Rectangle; maximized: boolean }>()
+type SavedFrame = { frame: Rectangle; maximized: boolean }
+type RestoreFrame = SavedFrame & { display: number }
+const presentations = new WeakMap<WindowContext, SavedFrame>()
+// Keep AppKit Spaces separate. Entering a Space is asynchronous and the
+// request itself doesn't mean the window has changed presentation yet.
+const spaces = new WeakMap<WindowContext, RestoreFrame>()
 const update = new WeakMap<WindowContext, (on: boolean) => void>()
 
 export function presentationFrame(ctx: WindowContext) {
-  return presentations.get(ctx)
+  return presentations.get(ctx) ?? (ctx.nativeFullscreen ? spaces.get(ctx) : undefined)
+}
+
+function ordinaryFrame(win: WindowContext['window']): SavedFrame {
+  const maximized = win.isMaximized()
+  return { frame: maximized ? win.getNormalBounds() : win.getBounds(), maximized }
+}
+
+export function frameOnReturn(
+  saved: RestoreFrame,
+  actual: Rectangle,
+  display: Pick<Display, 'id' | 'workArea'>,
+) {
+  const { frame } = saved
+  const area = display.workArea
+  // Leave native zoom, monitor moves and newly constrained frames to AppKit.
+  if (
+    saved.maximized ||
+    saved.display !== display.id ||
+    frame.x < area.x ||
+    frame.y < area.y ||
+    frame.x + frame.width > area.x + area.width ||
+    frame.y + frame.height > area.y + area.height
+  )
+    return
+  if (
+    frame.x !== actual.x ||
+    frame.y !== actual.y ||
+    frame.width !== actual.width ||
+    frame.height !== actual.height
+  )
+    return frame
+}
+
+function restoreSpace(ctx: WindowContext) {
+  const saved = spaces.get(ctx)
+  if (!saved) return
+  spaces.delete(ctx)
+  const win = ctx.window
+  if (win.isFullScreen() || win.isMinimized()) return
+  const actual = win.getBounds()
+  const restored = frameOnReturn(saved, actual, electron.screen.getDisplayMatching(actual))
+  if (restored) win.setBounds(restored, false)
 }
 
 export function browserFullScreen(ctx: WindowContext) {
@@ -38,6 +85,7 @@ export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
     clearTimeout(timer)
     if (win.isDestroyed() || !!ctx.nativeFullscreen === on) return
     ctx.nativeFullscreen = on
+    if (!on && mac) restoreSpace(ctx)
     if (!on && mac && ctx.options.mode === 'little' && appKit) {
       win.setFullScreenable(false)
       appKit.littlePanel(win.getNativeWindowHandle())
@@ -69,7 +117,7 @@ export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
   // mid-transition, preventing both exit and Quit. Stay on this desktop.
   if (mac && (presentations.has(ctx) || (on && (inPlace || appKit?.hasSpaces() === false)))) {
     if (on) {
-      presentations.set(ctx, { frame: win.getNormalBounds(), maximized: win.isMaximized() })
+      presentations.set(ctx, ordinaryFrame(win))
       win.setSimpleFullScreen(true)
       if (!win.isSimpleFullScreen()) presentations.delete(ctx)
     } else {
@@ -83,5 +131,11 @@ export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
     return
   }
   if (on && mac && ctx.options.mode === 'little' && !win.isFullScreenable()) win.setFullScreenable(true)
+  // A Space can return a resized browser to the original welcome frame.
+  // Remember the live desktop geometry before AppKit takes over.
+  if (on && mac && win.isFullScreenable()) {
+    const saved = ordinaryFrame(win)
+    spaces.set(ctx, { ...saved, display: electron.screen.getDisplayMatching(saved.frame).id })
+  }
   win.setFullScreen(on)
 }

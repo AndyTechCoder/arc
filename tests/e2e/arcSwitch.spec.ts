@@ -2776,7 +2776,7 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   const raw =
     '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><data>' +
     Buffer.from('[715,489]').toString('base64') +
-    '</data></dict></plist>'
+    '</data><key>hasHiddenSidebarWithGesture</key><true/></dict></plist>'
   await writeFile(plist, raw)
   await folderPicker(d, root)
   await applicationAction(d, 'switchArc')
@@ -2786,12 +2786,17 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   await dialog.getByRole('checkbox', { name: /Arc preferences/ }).check()
   await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
   await expect(dialog.getByText('Little Arc window · 715 × 489 pt')).toBeVisible()
+  await expect(dialog.getByText('Sidebar shortcut hint · Already shown')).toBeVisible()
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await checkWindow(false)
   await d.restart()
+  expect((await d.snapshot()).settings.sidebarHintSeen).toBe(true)
   await checkWindow(false)
+  await focusNativeWindow(d, d.page)
+  await d.dragSidebarClosed()
+  await expect(d.page.locator('.sidebar-notice')).toHaveCount(0)
   expect(await readFile(plist, 'utf8')).toBe(raw)
 })
 
@@ -3365,6 +3370,7 @@ test('Switch previews Portrait Capture controls and restores them in the capture
     <key>portraitCaptureBackground</key><integer>1</integer>
     <key>portraitCaptureColorPercentage</key><real>0.225</real>
     <key>portraitCaptureHidesWatermark</key><true/>
+    <key>captureShortcutLastSeen</key><date>2025-03-19T13:22:05Z</date>
   </dict></plist>`
   await writeFile(plist, raw)
   await folderPicker(d, root)
@@ -3380,6 +3386,8 @@ test('Switch previews Portrait Capture controls and restores them in the capture
       exact: true,
     }),
   ).toBeVisible()
+  await expect(dialog.getByText('Capture gesture hint · Already shown')).toBeVisible()
+  expect((await d.snapshot()).settings.captureHintSeen).toBe(false)
   expect((await d.snapshot()).settings.portrait.watermark).toBe(true)
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
@@ -3393,6 +3401,12 @@ test('Switch previews Portrait Capture controls and restores them in the capture
   expect(await readFile(plist, 'utf8')).toBe(raw)
   await d.open()
   await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).settings.captureHintSeen).toBe(true)
+  await applicationAction(d, 'capture')
+  await expect(d.page.locator('.cap-instructions')).toBeVisible()
+  await expect(d.page.locator('.cap-hint')).toHaveCount(0)
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.cap-instructions')).toHaveCount(0)
   await applicationAction(d, 'portrait')
   const portrait = d.page.locator('.portrait')
   await expect(portrait.getByLabel('Watermark')).toHaveAttribute('aria-pressed', 'false')
@@ -5766,6 +5780,15 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   const initial = await hidden()
   await d.page.keyboard.press(mod + '+Shift+u')
   await expect.poll(hidden).toBe(!initial)
+  if (!initial) await d.page.keyboard.press(mod + '+Shift+u')
+  await expect.poll(hidden).toBe(false)
+  const p = d.page
+  await d.dragSidebarClosed()
+  await expect(p.locator('.toast kbd')).toHaveText(
+    process.platform === 'darwin' ? '⇧⌘U' : 'Ctrl+Shift+U',
+  )
+  expect((await d.snapshot()).settings.sidebarHintSeen).toBe(true)
+  await d.snap(info.outputPath('switch-sidebar-key.png'))
   expect(await readFile(file, 'utf8')).toBe(source)
 })
 

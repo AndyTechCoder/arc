@@ -1,41 +1,37 @@
 import { dialog, type WebContents } from 'electron'
 import { createWriteStream } from 'node:fs'
-import { basename, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
+import { pageFilters, pageFormats } from '../shared/pageFormats'
 import { localFile } from '../shared/localFile'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
 import { appKit } from './appKit'
 import { downloadsDirectory } from './downloads'
+import { saveDirectory } from './saveDirectory'
 import { readDocument } from './fileReader'
 import { viewedPDF } from './savePDF'
-import {
-  pageName,
-  pageFilters,
-  pageFormats,
-  pageFormat,
-  saveArchive,
-  saveDocumentCopy,
-} from './pageArchive'
+import { pageName, pageFormat, saveArchive, saveDocumentCopy } from './pageArchive'
 import { broadcast, fromGuest, send, type WindowContext } from './windows'
 
 const saving = new WeakSet<WindowContext>()
 
 async function choose(ctx: WindowContext, defaultPath: string, key: string) {
   const win = ctx.window
+  const saved = ctx.library.get<number>(key, 0)
+  const index = Number.isInteger(saved) && pageFormats[saved] ? saved : 0
   if (appKit) {
-    const index = ctx.library.get<number>(key, 0)
-    const selection = await appKit.savePagePanel(
-      win.getNativeWindowHandle(),
-      defaultPath,
-      Number.isInteger(index) && pageFormats[index] ? index : 0,
-    )
+    const selection = await appKit.savePagePanel(win.getNativeWindowHandle(), defaultPath, index)
     if (!selection || !pageFormats[selection.index]) return
     return { path: selection.path, format: pageFormat(selection.path, pageFormats[selection.index]) }
   }
-  const reply = await dialog.showSaveDialog(win, { defaultPath, filters: pageFilters })
+  const preferred = pageFilters[index]
+  const reply = await dialog.showSaveDialog(win, {
+    defaultPath: defaultPath.replace(/\.html$/i, '.' + preferred.extensions[0]),
+    filters: [preferred, ...pageFilters.filter((f) => f !== preferred)],
+  })
   if (!reply.canceled && reply.filePath)
     return { path: reply.filePath, format: pageFormat(reply.filePath) }
   return
@@ -46,6 +42,7 @@ async function copyDocument(
   guest: WebContents,
   profileId: string,
   url: string,
+  directory: string,
   current: () => boolean,
 ) {
   const address = localFile(url)
@@ -58,7 +55,7 @@ async function copyDocument(
   const active = pdf?.current ?? current
   if (!active()) return
   const { canceled, filePath: path } = await dialog.showSaveDialog(ctx.window, {
-    defaultPath: join(downloadsDirectory(ctx, profileId), address.title),
+    defaultPath: join(directory, address.title),
     filters: [{ name: 'Original Format', extensions: [extname(address.title).slice(1)] }],
   })
   if (canceled || !path || !active() || resolve(path) === resolve(source.path)) return
@@ -94,15 +91,16 @@ async function archive(
   guest: WebContents,
   profileId: string,
   url: string,
+  directory: string,
   current: () => boolean,
 ) {
   const remote = webURL(url)
-  if (!remote) return copyDocument(ctx, guest, profileId, url, current)
+  if (!remote) return copyDocument(ctx, guest, profileId, url, directory, current)
   const pdf = await viewedPDF(guest, url, current)
   if (!current()) return
   if (pdf) {
     const { canceled, filePath: path } = await dialog.showSaveDialog(ctx.window, {
-      defaultPath: join(downloadsDirectory(ctx, profileId), pdf.name),
+      defaultPath: join(directory, pdf.name),
       filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
     })
     if (canceled || !path || !pdf.current()) return
@@ -111,7 +109,7 @@ async function archive(
   }
   const key = 'webpage-format-' + profileId
   const name = pageName(guest.getTitle(), remote.hostname)
-  const choice = await choose(ctx, join(downloadsDirectory(ctx, profileId), name), key)
+  const choice = await choose(ctx, join(directory, name), key)
   if (!choice || !current()) return
   const { path, format } = choice
   if (!format) throw Error('Choose a webpage format and its matching extension.')
@@ -144,9 +142,11 @@ export async function savePage(ctx: WindowContext, guest: WebContents, profileId
   guest.on('did-navigate', changed)
   guest.on('render-process-gone', changed)
   try {
-    const saved = await archive(ctx, guest, profileId, url, current)
+    const folder = saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
+    const saved = await archive(ctx, guest, profileId, url, folder.directory, current)
     if (!saved || ctx.window.isDestroyed()) return
     const { path, bytes } = saved
+    folder.remember(dirname(path))
     const data = {
       id: uid(),
       profileId,

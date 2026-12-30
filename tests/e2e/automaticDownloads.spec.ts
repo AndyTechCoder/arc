@@ -249,3 +249,87 @@ test('discard download when navigation starts during target selection', async ({
     expect(await received()).not.toContain('pending.txt')
   }
 })
+
+test('a confirmed Save dialog supplies the next Chromium suggestion across restart', async ({
+  desktop: d,
+}) => {
+  const { files, downloads } = await prepare(d)
+  const project = join(d.profile, 'Travel')
+  await mkdir(project)
+  const id = (await d.snapshot()).profiles[0].id
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'add', path: ['profiles', 0, 'askDownload'], value: true }])
+  })
+  await expect.poll(async () => (await d.snapshot()).profiles[0].askDownload).toBe(true)
+  const next = async (choice: string) => {
+    // Listen after the browser assigned the suggestion. Replace only the
+    // native Save sheet's choice and let Chromium write the real file.
+    await d.app.evaluate(
+      ({ session, app }, { id, files, choice }) => {
+        app.setPath('downloads', files)
+        const ses = session.fromPartition('persist:arc-' + id)
+        Reflect.deleteProperty(globalThis, 'saveSuggestion')
+        ses.once('will-download', (_, item) => {
+          Reflect.set(globalThis, 'saveSuggestion', item.getSaveDialogOptions().defaultPath)
+          item.setSavePath(choice)
+        })
+      },
+      { id, files, choice },
+    )
+    await d.guestClick('#file')
+    await expect
+      .poll(async () => (await downloads()).find((f) => f.path === choice)?.state)
+      .toBe('completed')
+    return d.app.evaluate(() => Reflect.get(globalThis, 'saveSuggestion'))
+  }
+  const first = join(project, 'April.txt')
+  expect(await next(first)).toBe(join(files, 'Rome.txt'))
+  await d.restart()
+  await d.ready('Hotel de Russie')
+  const second = join(project, 'May.txt')
+  expect(await next(second)).toBe(join(project, 'Rome.txt'))
+  expect(await readFile(first, 'utf8')).toEqual(await readFile(second, 'utf8'))
+  expect(await readdir(files)).toEqual([])
+})
+
+test('queued Save dialogs start in the last confirmed folder even when another sheet is cancelled', async ({
+  desktop: d,
+}) => {
+  const { files, prompt, waiting, received } = await prepare(d)
+  const project = join(d.profile, 'Travel')
+  await mkdir(project)
+  await d.guest('batch(["Hotel.txt"])')
+  await expect.poll(received).toEqual(['Hotel.txt'])
+  await d.page.evaluate(async () => {
+    const { revision } = await window.arc.request('bootstrap', undefined)
+    window.arc.commit(revision, [{ op: 'add', path: ['profiles', 0, 'askDownload'], value: true }])
+  })
+  await d.app.evaluate(
+    ({ dialog }, { project, files }) => {
+      const seen: string[] = []
+      Reflect.set(globalThis, 'saveDialogs', seen)
+      dialog.showSaveDialog = async (...args: unknown[]) => {
+        const options = args.at(-1) as Electron.SaveDialogOptions
+        seen.push(options.defaultPath!)
+        return {
+          canceled: seen.length === 2,
+          filePath:
+            seen.length === 2 ? files + '/Discard.txt' : project + '/Selected-' + seen.length + '.txt',
+        }
+      }
+    },
+    { project, files },
+  )
+  await d.guest('batch(["First.txt","Second.txt","Third.txt"])')
+  await expect.poll(waiting).toBe(3)
+  await prompt.getByRole('button', { name: 'Allow' }).click()
+  await expect.poll(waiting).toBe(0)
+  const seen = await d.app.evaluate(() => Reflect.get(globalThis, 'saveDialogs') as string[])
+  expect(seen.map((name) => name.slice(0, name.lastIndexOf('/')))).toEqual([files, project, project])
+  expect(await readdir(project).then((names) => names.sort())).toEqual([
+    'Selected-1.txt',
+    'Selected-3.txt',
+  ])
+  expect(await received()).toEqual(['Hotel.txt'])
+})

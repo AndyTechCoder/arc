@@ -1,9 +1,9 @@
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { readFile, writeFile, symlink, lstat, rename, readdir } from 'node:fs/promises'
+import { readFile, writeFile, symlink, lstat, rename, readdir, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
-import { test, expect } from './browser'
+import { test, expect, mod } from './browser'
 import { addStudioProfile } from './studio'
 import { transfers } from './transfers'
 
@@ -207,4 +207,53 @@ test('two Profiles can save the same long name without losing the extension or e
   await expect
     .poll(async () => (await readdir(d.profile)).filter((file) => file.startsWith('.arc-download-')))
     .toEqual([])
+})
+
+test('cancelling Other preserves Ask every time and custom Downloads folders can still reset', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const original = join(d.profile, 'System Downloads')
+  const custom = join(d.profile, 'Team Downloads')
+  await mkdir(original)
+  await mkdir(custom)
+  await d.app.evaluate(({ app }, path) => app.setPath('downloads', path), original)
+  const opened = d.app.waitForEvent('window')
+  await d.page.keyboard.press(mod + '+Comma')
+  const settings = await opened
+  await settings.getByRole('tab', { name: 'Profiles' }).click()
+  const select = settings.getByLabel('Download location')
+  const initial = select.locator('option[value="location"]')
+  const reset = select.locator('option[value="reset"]')
+  await expect(initial).toHaveAttribute('title', original)
+  await expect(reset).toHaveCount(0)
+  await select.selectOption('ask')
+  const ask = () => d.snapshot().then((data) => data.profiles[0].askDownload)
+  await expect.poll(ask).toBe(true)
+  const other = async (choice: string) => {
+    await d.app.evaluate(({ dialog }, path) => {
+      Reflect.deleteProperty(globalThis, 'directoryPrompt')
+      dialog.showOpenDialog = async (...args: unknown[]) => {
+        Reflect.set(globalThis, 'directoryPrompt', (args.at(-1) as Electron.OpenDialogOptions).title)
+        return { canceled: !path, filePaths: path ? [path] : [] }
+      }
+    }, choice)
+    await select.selectOption('other')
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'directoryPrompt')))
+      .toBe('Save downloads to')
+    await settings.evaluate(
+      () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))),
+    )
+  }
+  await other('')
+  await expect(select).toHaveValue('ask')
+  expect(await ask()).toBe(true)
+  await other(custom)
+  await expect(initial).toHaveAttribute('title', custom)
+  await expect.poll(ask).toBe(false)
+  await expect(reset).toHaveCount(1)
+  await select.selectOption('reset')
+  await expect(initial).toHaveAttribute('title', original)
+  await expect(reset).toHaveCount(0)
 })

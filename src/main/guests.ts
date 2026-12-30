@@ -155,6 +155,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
 // Only a visible link needs updates in the shell.
 function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   const id = guest.id
+  const embedded = guest.getType() === 'webview'
   let point: Events['linkPoint'] | undefined
   let hovering = false
   let queued: NodeJS.Timeout | undefined
@@ -182,6 +183,10 @@ function watchLinkPoint(guest: WebContents, owner: () => WindowContext) {
   return (input: Electron.MouseInputEvent) => {
     if (input.type === 'mouseLeave') return forget()
     if (input.type !== 'mouseMove') return
+    // Crossing directly into a webview can skip pointerout in the shell.
+    // Report the crossing once, without waiting for a link under the pointer.
+    if (embedded && !point && guestPreferences.get(id)?.visible)
+      send(owner(), 'webviewEntered', undefined)
     point = { id, x: input.x, y: input.y }
     if (!hovering || queued) return
     const delay = last + 16 - performance.now()

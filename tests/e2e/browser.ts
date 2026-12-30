@@ -309,6 +309,17 @@ export class Desktop {
     await bar.press('Enter')
     await expect(bar).toHaveCount(0)
   }
+  async dragSidebarClosed() {
+    const p = this.page
+    const divider = p.getByRole('separator', { name: 'Resize Sidebar' })
+    // Wait for the settled hit area if a keyboard shortcut just revealed it.
+    await divider.hover()
+    const box = (await divider.boundingBox())!
+    await p.mouse.down()
+    await p.mouse.move(42, box.y + box.height / 2, { steps: 10 })
+    await p.mouse.up()
+    await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  }
   async scrollPhase(name: import('../../src/shared/bridge').Events['scrollPhase']) {
     const win = await this.app.browserWindow(this.page)
     try {

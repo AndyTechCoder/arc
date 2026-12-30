@@ -736,7 +736,8 @@ export interface Requests {
   extensionSize: [{ profileId: ID; id: ID }, number]
   tasks: [import('./tasks').TaskAction, import('./tasks').TaskUpdate]
   showTasks: [undefined, void]
-  chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string]
+  saveDialogFolder: [{ profileId: ID; choose?: boolean }, string | undefined]
+  chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string | undefined]
   downloadPath: [ID | undefined, string]
   openDownloads: [ID | undefined, void]
   captureKeys: [boolean, void]
@@ -878,6 +879,7 @@ export interface Events {
   focus: boolean
   pageKey: { guestId: number; cmd: string; stroke: string; handled: boolean; released?: boolean }
   stayedOnPage: { id: number; pageId: ID; url: string; title: string }
+  webviewEntered: undefined
   linkPoint: { id: number; x: number; y: number }
   linkKeys: import('./linkPreview').LinkKeys
   shortcutPress: string

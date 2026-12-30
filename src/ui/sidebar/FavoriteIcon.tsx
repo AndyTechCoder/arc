@@ -91,7 +91,7 @@ function TrayMark({ home, host }: { home: Bookmark; host: string }) {
       )
     case 'mail.google.com':
       return (
-        <svg data-tray-icon="gmail" width="14.5" height="11" viewBox="0 0 32 24">
+        <svg data-tray-icon="gmail" width="14.5" height="12" viewBox="0 0 32 24">
           <path d="M0 6 7 9v15H2.4A2.4 2.4 0 0 1 0 21.6Z" fill="#4285f4" />
           <path d="M32 6 25 9v15h4.6a2.4 2.4 0 0 0 2.4-2.4Z" fill="#34a853" />
           <path d="M7 1.7 16 8.5 25 1.7 27 6l-2 4.7-9 6.8-9-6.8L5 6Z" fill="#ea4335" />

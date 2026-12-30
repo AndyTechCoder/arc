@@ -379,6 +379,11 @@
   flex: 1;
   min-width: 0;
 }
+.switch-follow > button > span,
+.switch-follow .switch-find-files > button > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .switch-list bdi,
 .switch-follow bdi,
 .switch-fine bdi {

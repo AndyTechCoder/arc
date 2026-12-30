@@ -163,6 +163,8 @@ export interface SwitchProfile {
   id: ID
   searchOrigin?: string
   downloadFolder?: string
+  saveFolder?: string
+  saveFormat?: import('./pageFormats').PageFormat
   name: string
   directory: string
   favorites: number
@@ -287,6 +289,8 @@ export interface SwitchDestination {
   id: ID
   searchOrigin?: string
   downloadFolder?: string
+  saveFolder?: string
+  saveFormat?: import('./pageFormats').PageFormat
   name: string
   directory: string
   spaceId: ID

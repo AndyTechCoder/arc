@@ -666,6 +666,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       searchOrigin: profile.defaultSearch?.origin,
       cookieReview: profile.cookieReview,
       downloadFolder: profile.downloadFolder,
+      saveFolder: profile.saveFolder,
+      saveFormat: profile.saveFormat,
       directory,
       name,
       favorites,

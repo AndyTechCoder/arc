@@ -7,6 +7,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import type { DownloadCursor } from '../shared/downloads'
 import { downloadsDirectory } from './downloads'
+import { setDownloadsDirectory } from './saveDirectory'
 import { downloadKey } from './arcSwitch/downloadNames'
 import { askApplication } from './browserQuestions'
 import { broadcast, send, type WindowContext } from './windows'
@@ -149,7 +150,7 @@ export async function reconnectDownloads(
         valid() &&
         downloadsDirectory(ctx, profileId) === plan.destination
       ) {
-        ctx.library.put('directory-' + profileId, plan.root)
+        setDownloadsDirectory(ctx.library, profileId, plan.root)
         defaultSet = true
       }
       return valid() ? { stage: 'done', linked, remaining: plan.count - linked, defaultSet } : null

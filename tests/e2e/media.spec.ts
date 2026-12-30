@@ -2142,11 +2142,14 @@ for (const fullscreen of [false, true]) {
         await handle.evaluate((win, frame) => win.setBounds(frame), frame)
         await expect.poll(async () => (await status()).bounds).toEqual(frame)
         const browser = await status()
+        const trace = async (label:string) => console.log('FilmTransition', label,JSON.stringify(await handle.evaluate(win=>({current:win.getBounds(),normal:win.getNormalBounds(),maximized:win.isMaximized(),simple:win.isSimpleFullScreen(),fullscreen:win.isFullScreen()}))))
+        await trace('start')
         if (fullscreen) {
           await d.setWindowFullScreen(true)
           await expect(p.locator('.app')).toHaveClass(/fullscreen/)
         }
         const before = await status()
+        await trace('entered')
         expect(before.fullscreen).toBe(fullscreen)
         await d.guest(
           "document.querySelector('h1').addEventListener('click',()=>movie.requestFullscreen(), {once:true});true",
@@ -2160,6 +2163,7 @@ for (const fullscreen of [false, true]) {
         await expect(p.locator('.side-row.current')).toContainText('Getting Started')
         await expect.poll(status).toEqual(before)
         if (fullscreen) await d.setWindowFullScreen(false)
+        await trace('returned')
         await expect.poll(status).toEqual(browser)
         await expect(p.locator('.app')).not.toHaveClass(/fullscreen|sidebar-hidden/)
         await p.keyboard.press(mod + '+t')

@@ -621,6 +621,7 @@
 .favorite-slot {
   position: absolute;
   display: flex;
+  container-type: size;
 }
 .reordering .favorite-slot {
   transition:
@@ -653,28 +654,32 @@
   mask-size: 114.286%;
 }
 .favorite-icon {
+  /* Round the center once in sidebar coordinates. Painting from a whole
+     point keeps Chrome from snapping the inner SVG again at a half-point
+     tile origin or when moving between displays. */
+  --pixel: 1px;
+  --center-x: round(nearest, 50cqw + var(--tile-offset), var(--pixel));
   position: absolute;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
-  left: round(nearest, 50%, 1px);
-  top: round(down, 50%, 1px);
-  translate: -50% -50%;
+  width: 40px;
+  height: 40px;
+  left: calc(-1 * var(--tile-offset));
+  top: 0;
+  translate: calc(var(--center-x) - 20px) calc(round(down, 50cqh, var(--pixel)) - 20px);
   pointer-events: none;
+}
+.favorite-icon svg[data-tray-icon='gmail'] path {
+  transform-origin: center;
+  transform: translateX(-0.6px);
+  scale: 0.97;
 }
 @media (min-resolution: 1.5dppx) {
   .favorite-icon {
-    /* Match the tile's even/odd dimensions so Chrome doesn't round the
-       inner SVG and then translate it by a second physical pixel. */
-    width: calc(40px + mod(round(down, 100%, 1px), 2px));
-    height: 41px;
-    left: calc(round(down, 100%, 1px) / 2);
-    top: 50%;
+    --pixel: 0.5px;
   }
   .favorite-icon svg[data-tray-icon='gmail'] path {
-    transform: translateY(-0.66px);
-    transform-origin: center;
+    transform: translate(-0.35px, 0.35px);
     scale: 0.97 1;
   }
   .favorite-icon [data-tray-icon='chatgpt'] svg path {
@@ -1955,6 +1960,13 @@
   animation-name: badge-depart;
 }
 .favorite .peek-badge {
+  /* The resting center is six points from the top and trailing edges.
+     On the way in the tiny badge starts nine points above and left of
+     the tile center. On the way out it returns to the center itself. */
+  --badge-center-x: calc(6px - 50cqw);
+  --badge-center-y: calc(50cqh - 6px);
+  --badge-origin: translate(calc(var(--badge-center-x) - 9px), calc(var(--badge-center-y) - 9px));
+  --badge-destination: translate(var(--badge-center-x), var(--badge-center-y));
   position: absolute;
   top: -4px;
   right: -4px;
@@ -1969,27 +1981,30 @@
   background: black;
   color: white;
 }
+.dark .favorite .peek-badge .favicon-placeholder {
+  opacity: 0.135;
+}
 .side-row:hover:has(.row-close) .peek-badge {
   display: none;
 }
 @keyframes badge-spring {
   from {
     opacity: 0;
-    transform: scale(0.1);
+    transform: var(--badge-origin, translate(0)) scale(0.1);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(0) scale(1);
   }
 }
 @keyframes badge-depart {
   from {
     opacity: 1;
-    transform: scale(1);
+    transform: translate(0) scale(1);
   }
   to {
     opacity: 0;
-    transform: scale(0.1);
+    transform: var(--badge-destination, translate(0)) scale(0.1);
   }
 }
 

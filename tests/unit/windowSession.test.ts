@@ -2,13 +2,32 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { WindowContext } from '../../src/main/windows'
 import { EventEmitter } from 'node:events'
-import { focusedFrameState } from '../../src/main/fullscreen'
+import { focusedFrameState, frameOnReturn } from '../../src/main/fullscreen'
 import { WindowSession, restoreFrame, restoreWindows } from '../../src/main/windowSession'
 import { createWorkspace, openTab, pageFor } from '../../src/shared/workspace'
 
 const screen = { x: 0, y: 33, width: 1440, height: 810 }
 const external = { x: -1910, y: -48, width: 1910, height: 1020 }
 const frame = { x: -1900, y: -27, width: 1200, height: 900 }
+
+test('leaving a Mac Space recovers the user frame if AppKit returned the initial welcome frame', () => {
+  const display = { id: 8, workArea: { x: 0, y: 31, width: 1024, height: 696 } }
+  const original = { x: 36, y: 31, width: 952, height: 696 }
+  const chosen = { x: 23, y: 52, width: 876, height: 552 }
+  const saved = { frame: chosen, maximized: false, display: display.id }
+  assert.deepEqual(frameOnReturn(saved, original, display), chosen)
+  assert.equal(frameOnReturn(saved, chosen, display), undefined)
+  assert.equal(frameOnReturn({ ...saved, maximized: true }, original, display), undefined)
+  assert.equal(frameOnReturn(saved, original, { ...display, id: 3 }), undefined)
+  assert.equal(
+    frameOnReturn(saved, original, { id: 8, workArea: { ...screen, height: 480 } }),
+    undefined,
+  )
+  assert.deepEqual(
+    frameOnReturn({ ...saved, frame }, { ...frame, y: 0 }, { id: 8, workArea: external }),
+    frame,
+  )
+})
 
 test('a left-hand screen retains negative positions and a missing one makes room for the title bar', () => {
   assert.deepEqual(restoreFrame(frame, [screen, external]), frame)
