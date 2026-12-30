@@ -3896,3 +3896,9 @@ Across six light and dark samples the mean absolute difference per sRGB channel 
 The [Settings recordings](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L2308) time opening at about 240 ms and dismissal at about 210 ms. The sheet and the dimmed window start closing from their current positions and opacity, even when Escape interrupts the opening. The seven-point lift and ease-in curve follow the Previews sheet here and remain estimates. Switching panes still takes one frame.
 
 The [tests](../tests/e2e/settings.spec.ts) interrupt Air Traffic Control 85 ms into its opening, inspect both layers at the start and midpoint of dismissal and press Escape again. A separate check exercises the native dialog backdrop in Previews. In both cases the window stays open and focus returns to the original button. Reduce Motion skips the exit. A recovery key and the final confirmation for a deleted Profile leave immediately.
+
+### 0.80.0 · Extension requests to close tabs and windows
+
+In Chrome for Testing 159.0.8154.107, a [tabs.remove](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-remove) request with three live IDs and one stale ID closed only the tabs before the stale ID. A repeated ID had the same effect. A malformed array closed nothing, an empty array succeeded, and [windows.remove](https://developer.chrome.com/docs/extensions/reference/api/windows#method-remove) rejected both an omitted ID and the current-window sentinel.
+
+The [tests](../tests/e2e/extensionRemoval.spec.ts) originally lost both tabs after the missing ID. They now check the survivors, the error sent to a page and a service worker, and the zero-argument completion callback. A request still goes through the normal [draft review](../tests/e2e/extensionTabs.spec.ts), so the page can ask before leaving and a cancelled close keeps the same tab ID.

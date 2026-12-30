@@ -143,6 +143,10 @@ export function requestTab(
   })
 }
 
+function isBrowserId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id <= 0x7fffffff
+}
+
 function validURL(url: unknown): url is string {
   return typeof url === 'string' && (url === 'about:blank' || !!webURL(url))
 }
@@ -423,6 +427,11 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     bindWindowQueries(ses, candidates)
     bindWindowState(ses, profileId, candidates)
     watchRetention(ses)
+    handleBrowserRequest(ses, 'tabs.get', (original, event, id) => {
+      if (!isBrowserId(id)) throw Error('Expected a tab ID.')
+      if (!store.getTabById(id)) throw Error('No tab with id: ' + id + '.')
+      return original(event, id)
+    })
     handleBrowserRequest(ses, 'tabs.update', async (original, event, first, second) => {
       const caller = callingWindow(ses, event)
       const tab =
@@ -474,21 +483,29 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
       return original(event, tab.id, { url, active: props?.active === true })
     })
     handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {
-      for (const id of new Set(Array.isArray(ids) ? ids : [ids])) {
-        if (typeof id !== 'number') continue
+      const tabs: unknown[] = Array.isArray(ids) ? Array.from(ids) : [ids]
+      // Chrome validates the whole signature before the first close.
+      // Once accepted it closes in order up to the first stale ID.
+      if (!tabs.every(isBrowserId)) throw Error('Expected tab IDs.')
+      const closing = new Set<number>()
+      for (const id of tabs) {
         const tab = store.getTabById(id)
         const context = tab && fromGuest(tab)
-        if (context && tab && context.shared === ctx.shared && tab.session === ses)
-          send(context, 'closeGuest', id)
+        if (!context || !tab || context.shared !== ctx.shared || tab.session !== ses || closing.has(id))
+          throw Error('No tab with id: ' + id + '.')
+        closing.add(id)
+        send(context, 'closeGuest', id)
       }
     })
     // The host's default path removes the window from its registry and
     // fires onRemoved before a native close can be confirmed. Leave that
     // to the actual closed event, including when a page vetoes the close.
-    handleBrowserRequest(ses, 'windows.remove', (_original, event, id = -2) => {
-      const windowId = id === -2 ? (callingWindow(ses, event)?.id ?? owner()?.window.id) : id
-      const target = candidates().find((c) => c.window.id === windowId)
-      if (target) removeWindow(target.window)
+    handleBrowserRequest(ses, 'windows.remove', (_original, _event, id) => {
+      // Unlike windows.get and windows.update, remove requires a concrete ID.
+      if (!isBrowserId(id)) throw Error('Expected a window ID.')
+      const target = candidates().find((c) => c.window.id === id)
+      if (!target) throw Error('No window with id: ' + id + '.')
+      removeWindow(target.window)
     })
   }
   return { owner, bind, impl: { createTab, createWindow, removeWindow } }

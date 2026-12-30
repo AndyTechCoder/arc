@@ -30,11 +30,14 @@ function install(api: {
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) => Promise<string>
   detectLanguage: (id?: number) => Promise<string>
+  getTab: (id: number) => Promise<chrome.tabs.Tab>
+  removeTabs: (ids: number | number[]) => Promise<void>
   goBack: (id?: number) => Promise<void>
   goForward: (id?: number) => Promise<void>
   reload: (id?: number, options?: chrome.tabs.ReloadProperties) => Promise<void>
   highlight: (options: chrome.tabs.HighlightInfo) => Promise<unknown>
   windows: {
+    remove: (id: number) => Promise<void>
     get: (id: number, options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
     current: (options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
     last: (options?: chrome.windows.QueryOptions) => Promise<chrome.windows.Window>
@@ -175,8 +178,15 @@ function install(api: {
     }
   }
   const invoke = <T>(result: Promise<T>, callback?: (tab: T | undefined) => void) => {
-    if (!callback) return result
-    return void result.then(callback, (error) => onError(error, () => callback(undefined)))
+    // Failure has no positional result, including for methods that
+    // normally return one item. Keep the IPC transport out of the error.
+    if (!callback)
+      return result.catch((error) => {
+        throw Error(errorMessage(error))
+      })
+    return void result.then(callback, (error) =>
+      onError(error, () => Reflect.apply(callback, undefined, [])),
+    )
   }
   if (chrome.i18n && Object.getOwnPropertyDescriptor(chrome.i18n, 'getAcceptLanguages')?.writable) {
     const fallback = chrome.i18n.getAcceptLanguages.bind(chrome.i18n)
@@ -299,21 +309,13 @@ function install(api: {
       onUninstalled: event(api.uninstalled),
     })
   }
-  // Back, Forward and Reload supply zero callback arguments, including
-  // on failure. Only a callback can see runtime.lastError.
-  function navigate(result: Promise<void>, callback?: () => void) {
-    if (callback)
-      return void result.then(
-        () => callback(),
-        (error) => onError(error, callback),
-      )
-    return result.catch((error) => {
-      throw Error(errorMessage(error))
-    })
+  // Back, Forward, Reload and Remove supply zero callback arguments.
+  function complete(result: Promise<void>, callback?: () => void) {
+    return invoke(result, callback && (() => callback()))
   }
   function historyStep(request: (id?: number) => Promise<void>) {
     return (id?: number | (() => void), callback?: () => void) =>
-      typeof id === 'function' ? navigate(request(), id) : navigate(request(id), callback)
+      typeof id === 'function' ? complete(request(), id) : complete(request(id), callback)
   }
   function read<T>(request: (id?: number) => Promise<T>) {
     type Callback = (value: T | undefined) => void
@@ -345,6 +347,10 @@ function install(api: {
           options,
           callback,
         )
+      },
+      remove(id: number, callback?: () => void) {
+        if (callback != null && typeof callback !== 'function') throw TypeError('Expected a callback.')
+        return complete(api.windows.remove(id), callback)
       },
       getCurrent: optional(api.windows.current),
       getLastFocused: optional(api.windows.last),
@@ -1061,6 +1067,11 @@ function install(api: {
       const done = typeof first === 'function' ? first : typeof second === 'function' ? second : callback
       return invoke(api.captureVisibleTab(id, options), done)
     },
+    get: method(api.getTab),
+    remove(ids: number | number[], callback?: () => void) {
+      if (callback != null && typeof callback !== 'function') throw TypeError('Expected a callback.')
+      return complete(api.removeTabs(ids), callback)
+    },
     create: optional(api.createTab),
     update(
       first: number | chrome.tabs.UpdateProperties,
@@ -1089,7 +1100,7 @@ function install(api: {
         throw TypeError('Expected reload properties or a callback.')
       const options = typeof first === 'object' ? first : typeof second === 'object' ? second : undefined
       const done = typeof first === 'function' ? first : typeof second === 'function' ? second : callback
-      return navigate(api.reload(id, options), done)
+      return complete(api.reload(id, options), done)
     },
     detectLanguage: read(api.detectLanguage),
     getZoom: read(api.getZoom),
@@ -1218,6 +1229,9 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
       ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
     captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.captureVisibleTab', id, options),
+    getTab: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.get', id),
+    removeTabs: (ids: number | number[]) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'tabs.remove', ids),
     goBack: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.goBack', id),
     goForward: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.goForward', id),
     reload: (id?: number, options?: chrome.tabs.ReloadProperties) =>
@@ -1227,6 +1241,7 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     highlight: (options: chrome.tabs.HighlightInfo) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.highlight', options),
     windows: {
+      remove: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'windows.remove', id),
       get: (id: number, options?: chrome.windows.QueryOptions) =>
         ipcRenderer.invoke('crx-msg', extensionId, 'windows.get', id, options),
       current: (options?: chrome.windows.QueryOptions) =>
