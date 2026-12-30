@@ -67,14 +67,7 @@ export function SiteIndex({
   function category(route: SettingsRoute) {
     const item = permissionCategory(route)!
     const denied = profileDefault(profile, item.key) === 'deny'
-    let detail: string | undefined = description(item, denied)
-    if (item.key === 'automatic-fullscreen') detail = undefined
-    if (item.key === 'geolocation')
-      detail = denied ? 'Don’t allow sites to see your location' : 'Sites can ask for your location'
-    if (item.key === 'background-sync')
-      detail = denied
-        ? 'Don’t allow closed sites to finish sending or receiving data'
-        : 'Recently closed sites can finish sending and receiving data'
+    const detail = item.key === 'automatic-fullscreen' ? undefined : description(item, denied)
     return (
       <Jump
         key={route}

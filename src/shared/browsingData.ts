@@ -56,6 +56,7 @@ export function resetBrowserSettings(p: Profile) {
   delete p.extensionSearch
   delete p.siteSearchSpace
   delete p.blockedPermissions
+  delete p.requestPresentation
   delete p.allowPopups
   delete p.blockProtocolHandlers
   delete p.downloadPDFs

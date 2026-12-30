@@ -65,6 +65,7 @@ export function separateWorkspace(
       profile.translation = { disabled, target, never: never?.slice(), sites: sites?.slice() }
     }
     profile.httpsFirst = parent.httpsFirst ?? (parent.httpsPrivate ? 'strict' : undefined)
+    if (parent.requestPresentation) profile.requestPresentation = { ...parent.requestPresentation }
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     if (parent.blockedSitePatterns)
       profile.blockedSitePatterns = structuredClone(parent.blockedSitePatterns)

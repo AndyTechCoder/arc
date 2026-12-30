@@ -277,3 +277,19 @@
 .permission-anchor .permission-actions button:hover {
   background-image: linear-gradient(#80808026, #80808026);
 }
+
+.icon-btn.quiet-request {
+  position: relative;
+  flex: none;
+}
+.icon-btn.quiet-request::after {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  right: 2px;
+  top: 3px;
+  background-color: var(--accent, #007aff);
+  pointer-events: none;
+}

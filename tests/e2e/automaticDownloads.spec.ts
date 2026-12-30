@@ -121,12 +121,18 @@ test('Allow Once keeps both files without replacing a preexisting download or gr
   await expect(prompt).toHaveCount(0)
   await d.open('arc://settings/content/automaticDownloads')
   const settings = d.page.locator('.web-settings')
-  await expect(settings.getByLabel('Permission for ' + origin)).toHaveValue('deny')
+  await expect(settings.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(
+    /^Not allowed to /,
+  )
   await settings
-    .getByRole('radio', { name: 'Don’t allow sites to automatically download multiple files' })
+    .getByRole('radio', { name: "Don't allow sites to automatically download multiple files" })
     .check()
   expect((await d.snapshot()).profiles[0].blockedPermissions).toContain('automatic-downloads')
-  await settings.getByLabel('Permission for ' + origin).selectOption('allow')
+  await settings.getByLabel('More actions for ' + origin).click()
+  await settings.getByRole('menuitem', { name: 'Allow' }).click()
+  await expect(settings.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(
+    /^Allowed to /,
+  )
   await d.page.locator('.side-row').filter({ hasText: 'Hotel de Russie' }).first().click()
   await d.ready('Hotel de Russie')
   await d.guest('batch(["Museum.txt","Itinerary.txt"])')

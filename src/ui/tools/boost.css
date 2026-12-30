@@ -685,6 +685,11 @@
 .selector-prompt button:hover {
   background: var(--boost-button);
 }
+.script-permission {
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
 .script-permission p {
   font-size: 13px;
   font-weight: 410;
@@ -824,4 +829,38 @@ body:not(.boost-material) .boost-utility .boost-flyout {
   width: 224px;
   margin-left: var(--tip-offset, 0px);
   padding: 28px 19px 24px;
+}
+
+.boost-code-wrap:has(.boost-draft) {
+  display: flex;
+  flex-direction: column;
+}
+.boost-draft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  gap: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+  background: var(--boost-head);
+}
+.boost-draft strong {
+  display: block;
+  margin-bottom: 2px;
+}
+.boost-draft button {
+  flex: none;
+  border-radius: 6px;
+  padding: 6px;
+  font-weight: 500;
+}
+.boost-draft button:hover {
+  background: var(--boost-button);
+}
+.boost-draft + .boost-code-field {
+  height: auto;
+  flex: 1;
+  min-height: 0;
 }

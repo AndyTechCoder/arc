@@ -850,14 +850,18 @@ async function start() {
   })
   on('permission', (p) =>
     update((s) => {
-      const index = s.permissions.findIndex((item) => item.id === p.id)
-      if (index < 0) s.permissions.push(p)
-      else s.permissions[index] = p
+      // An unopened address-bar request must not disable browsing, drag
+      // gestures or a different permission that needs a full prompt.
+      const queue = p.quiet ? s.quietPermissions : s.permissions
+      const index = queue.findIndex((item) => item.id === p.id)
+      if (index < 0) queue.push(p)
+      else queue[index] = p
     }),
   )
   on('permissionClosed', (id) =>
     update((s) => {
       s.permissions = s.permissions.filter((p) => p.id !== id)
+      s.quietPermissions = s.quietPermissions.filter((p) => p.id !== id)
     }),
   )
   on('download', (d) => {

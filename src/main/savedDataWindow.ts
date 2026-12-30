@@ -198,6 +198,10 @@ function openTrustedManager(
     done({ cancel: !request.url.startsWith('file:') }),
   )
 
+  const pickerHeight =
+    fill && 'offerAddress' in fill.destination && (fill.destination.offerAddress?.length ?? 0) > 4
+      ? 432
+      : 392
   const win = new BrowserWindow({
     title: challenge
       ? 'Sign In — ' + profile.name
@@ -211,7 +215,7 @@ function openTrustedManager(
           ' — ' +
           profile.name,
     width: fill ? 448 : 980,
-    height: challenge ? 425 : fill ? 392 : 656,
+    height: challenge ? 425 : fill ? pickerHeight : 656,
     minWidth: fill ? 390 : 490,
     minHeight: fill ? 305 : 460,
     useContentSize: true,
@@ -371,7 +375,11 @@ function openTrustedManager(
           confirmed = vault.selectedSignIn(command.id)
           success = !!confirmed
         } else {
-          const values = vault.selectedFields(command.id, command.includeUsername)
+          const values = vault.selectedFields(
+            command.id,
+            command.includeUsername,
+            command.includeAddress,
+          )
           if (values) success = await fill.send(values)
         }
       } catch {}

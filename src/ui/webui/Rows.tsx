@@ -12,6 +12,7 @@ export type SectionProps = {
   route: SettingsRoute
   go: (route: SettingsRoute) => void
   siteFilter?: string
+  viewSite?: (site: string) => void
 }
 export function editProfile(id: string, edit: (p: Profile) => void) {
   patchWorkspace((data) => {

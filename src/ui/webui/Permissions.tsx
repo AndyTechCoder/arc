@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { SlidersHorizontal, Download, PanelsTopLeft, X } from 'lucide-react'
 import { SiteIcon } from './SettingsIcons'
+import { SiteExceptionRow } from './SiteExceptionRow'
+import { SiteExceptionDialog, type ExceptionDraft } from './SiteExceptionDialog'
 import { categories, description, permissionCategory, type Permission } from './SiteCategories'
 import { CookieLink } from './ThirdPartyCookies'
 import { ProtocolHandlers } from './ProtocolHandlers'
@@ -8,16 +10,22 @@ import { settingsPages } from '../../shared/browserSettings'
 import { activeBoost } from '../../shared/boost'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
-import type { Grant, Profile } from '../../shared/types'
 import {
-  activeSiteBlocks,
-  contentPattern,
-  matchingBlocks,
-  patternLimit,
-  setPatternBlock,
-} from '../../shared/sitePatterns'
-import { asAddress, webURL } from '../../shared/urls'
+  changePresentation,
+  hasPresentation,
+  presentationFor,
+  type RequestKind,
+} from '../../shared/requestPresentation'
+import {
+  setGrant,
+  siteGrant,
+  profileDefault,
+  secureControlOrigin,
+  permissionDefault,
+} from '../../shared/permissions'
+import type { Grant, Profile } from '../../shared/types'
+import { activeSiteBlocks, matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
+import { webURL } from '../../shared/urls'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { siteBlockDeadline, siteEdit, useSiteRestrictions } from '../settings/Permissions'
 import { editProfile, Jump, Row, type SectionProps } from './Rows'
@@ -28,17 +36,52 @@ function exceptions(p: Profile, key: string) {
     .sort()
 }
 
+function ChoiceIcon({ icon: Icon }: { icon: Permission['icon'] }) {
+  return typeof Icon === 'string' ? <SiteIcon name={Icon} /> : <Icon size={20} aria-hidden="true" />
+}
+
+function RequestDisplay({ profile, kind }: { profile: Profile; kind: RequestKind }) {
+  const selected = presentationFor(profile, kind)
+  return (
+    <>
+      <h3>How to show requests</h3>
+      <div className="ws-radios ws-presentation" role="radiogroup" aria-label="How to show requests">
+        {(
+          [
+            ['quiet', 'Collapse all requests in the address bar'],
+            ['adaptive', 'Collapse unwanted requests (recommended)'],
+            ['expand', 'Expand all requests'],
+          ] as const
+        ).map(([mode, text]) => (
+          <label className="ws-row" key={mode}>
+            <input
+              type="radio"
+              name={'display-' + kind}
+              checked={selected === mode}
+              onChange={() => editProfile(profile.id, (p) => changePresentation(p, kind, mode))}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </>
+  )
+}
+
 function PermissionDetail({
   profile: p,
   item,
+  details,
   filter = '',
 }: {
   profile: Profile
   item: Permission
+  details?: (site: string) => void
   filter?: string
 }) {
   const fullScreen = item.key === 'automatic-fullscreen'
-  const keyboard = item.key === 'keyboardLock'
+  const canAdd =
+    !fullScreen && !['geolocation', 'media:video', 'media:audio', 'sensors', 'midi'].includes(item.key)
   const query = filter.trim().toLowerCase()
   const matches = (site: string) => !query || site.toLowerCase().includes(query)
   const blocked = profileDefault(p, item.key) === 'deny'
@@ -47,37 +90,23 @@ function PermissionDetail({
   const patterns = Object.keys(blocks)
     .filter((site) => blocks[site].includes(item.key) && matches(site))
     .sort()
-  const [draft, add] = useState<Grant>()
-  const [input, edit] = useState('')
-  const [error, fail] = useState('')
-  function change(origin: string, grant?: Grant) {
-    siteEdit(p.id, origin, (site) => setGrant((site.permissions ??= {}), item.key, grant))
-  }
+  const [draft, add] = useState<ExceptionDraft>()
+
   return (
     <>
-      {fullScreen && (
-        <span className="ws-explanation">
-          Sites use this feature to enter full screen automatically. Typically, entering full screen
-          requires user interaction.
-        </span>
-      )}
-      {keyboard && (
-        <span className="ws-explanation">
-          Sites use this feature to override the input of your keyboard, like for games or remote desktop
-          apps
-        </span>
-      )}
+      <span className="ws-explanation">{item.explanation}</span>
       {!fullScreen && (
         <>
           <h3>Default behavior</h3>
           <span className="ws-explanation">
-            {isDeviceType(item.key)
-              ? 'You choose which devices to share with each site. Sites can never pick one for you.'
-              : item.key === 'popups'
-                ? 'Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows in the address bar.'
-                : 'Sites automatically follow this setting when you visit them.'}
+            Sites automatically follow this setting when you visit them
           </span>
-          <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
+          <div
+            className="ws-radios"
+            role="radiogroup"
+            aria-label="Default behavior"
+            data-switch={item.key === 'sensors' || !!permissionDefault(item.key)}
+          >
             {[false, true].map((value) => (
               <label key={String(value)} className="ws-row">
                 <input
@@ -98,22 +127,41 @@ function PermissionDetail({
                   }}
                 />
                 <span>
-                  {keyboard && (
-                    <SiteIcon
-                      name={value ? 'settings20:keyboard-lock-off' : 'settings20:keyboard-lock'}
-                    />
-                  )}{' '}
-                  {description(item, value)}
+                  <ChoiceIcon icon={value ? (item.blockedIcon ?? item.icon) : item.icon} />
+                  <span>
+                    {description(item, value)}
+                    {value && item.warning && <span className="ws-detail">{item.warning}</span>}
+                  </span>
                 </span>
               </label>
             ))}
           </div>
         </>
       )}
+      {!blocked && hasPresentation(item.key) && <RequestDisplay profile={p} kind={item.key} />}
+      {isDeviceType(item.key) && (
+        <span className="ws-explanation">
+          You choose which devices to share with each site. Sites can never pick one for you.
+        </span>
+      )}
+      {item.key === 'popups' && (
+        <span className="ws-explanation">
+          Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows
+          in the address bar.
+        </span>
+      )}
       <h3>Customized behaviors</h3>
       <span className="ws-explanation">
-        Sites listed below follow a custom setting instead of the default.
+        Sites listed below follow a custom setting instead of the default
       </span>
+      {draft && (
+        <SiteExceptionDialog
+          profile={p}
+          permission={item.key}
+          draft={draft}
+          close={() => add(undefined)}
+        />
+      )}
       {(['deny', 'allow'] as const).map((grant) => {
         const label =
           (grant === 'allow'
@@ -126,119 +174,58 @@ function PermissionDetail({
         return (
           <section className="ws-site-list" key={grant}>
             <Row label={label}>
-              {!fullScreen && (
+              {canAdd && (
                 <button
                   className="ws-button"
                   aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
-                  onClick={() => {
-                    edit('')
-                    fail('')
-                    add(grant)
-                  }}
+                  onClick={() => add({ grant })}
                 >
                   Add
                 </button>
               )}
             </Row>
-            {draft === grant && (
-              <form
-                className="ws-editor"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (input.includes('*')) {
-                    if (grant !== 'deny') return fail('Enter a single site to allow access.')
-                    const scope = contentPattern(input.trim().replace(/^(https?:\/\/)?\*\./i, '$1[*.]'))
-                    if (!scope || !('pattern' in scope))
-                      return fail('Enter a site or a pattern such as [*.]example.com.')
-                    if (!blocks[scope.pattern] && Object.keys(blocks).length >= patternLimit)
-                      return fail('Remove another rule before adding a site pattern.')
-                    editProfile(p.id, (q) => setPatternBlock(q, scope.pattern, item.key, true))
-                    add(undefined)
-                    return
-                  }
-                  const url = webURL(asAddress(input) ?? '')
-                  if (!url || url.pathname !== '/' || url.search || url.hash)
-                    return fail('Enter a site address without a path, such as https://example.com.')
-                  if (keyboard && grant === 'allow' && !secureControlOrigin(url.origin))
-                    return fail('Enter a secure site address.')
-                  change(url.origin, grant)
-                  add(undefined)
-                }}
-              >
-                <input
-                  required
-                  maxLength={2048}
-                  aria-label="Site"
-                  spellCheck={false}
-                  value={input}
-                  onChange={(e) => {
-                    edit(e.target.value)
-                    fail('')
-                  }}
-                  placeholder="https://example.com"
-                  autoFocus
-                />
-                {grant === 'deny' && (
-                  <span className="ws-explanation">
-                    Use [*.]example.com to include subdomains on HTTP and HTTPS, or https://example.com:*
-                    for all HTTPS ports.
-                  </span>
-                )}
-                {error && <p role="alert">{error}</p>}
-                <div className="ws-actions">
-                  <button type="button" className="ws-button" onClick={() => add(undefined)}>
-                    Cancel
-                  </button>
-                  <button className="ws-button main">Add</button>
-                </div>
-              </form>
-            )}
             {!list.length && !rules.length && (
               <span className="ws-explanation">{query ? 'No results found' : 'No sites added'}</span>
             )}
-            {rules.map((pattern) => (
-              <Row
-                key={'rule:' + pattern}
-                label={pattern}
-                detail={
-                  [
-                    pattern.includes('[*.]') ? 'Includes subdomains' : '',
-                    pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
-                    pattern.endsWith(':*') ? 'All ports' : '',
-                    siteBlockDeadline(p, pattern, item.key),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ') || 'Site rule'
-                }
-              >
-                <button
-                  className="ws-round"
-                  aria-label={'Remove ' + pattern}
-                  onClick={() => editProfile(p.id, (q) => setPatternBlock(q, pattern, item.key, false))}
-                >
-                  <X size={18} />
-                </button>
-              </Row>
-            ))}
+            {rules.map((pattern) => {
+              const deadline = siteBlockDeadline(p, pattern, item.key)
+              const detail = [
+                pattern.includes('[*.]') ? 'Includes subdomains' : '',
+                pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
+                pattern.endsWith(':*') ? 'All ports' : '',
+                deadline,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+              return (
+                <SiteExceptionRow
+                  key={'rule:' + pattern}
+                  profile={p}
+                  permission={item.key}
+                  row={{
+                    site: pattern,
+                    grant: 'deny',
+                    pattern: true,
+                    until: deadline ? p.timedSiteBlocks?.[pattern]?.[item.key] : undefined,
+                  }}
+                  editable={canAdd}
+                  label={label}
+                  detail={detail}
+                  edit={add}
+                />
+              )
+            })}
             {list.map((site) => (
-              <Row key={site} label={site}>
-                <select
-                  aria-label={'Permission for ' + site}
-                  value={grant}
-                  onChange={(e) => change(site, e.target.value as Grant)}
-                >
-                  <option
-                    value="allow"
-                    disabled={(keyboard || fullScreen) && !secureControlOrigin(site)}
-                  >
-                    {isDeviceType(item.key) ? 'Can ask' : 'Allow'}
-                  </option>
-                  <option value="deny">Block</option>
-                </select>
-                <button className="ws-round" aria-label={'Remove ' + site} onClick={() => change(site)}>
-                  <X size={18} />
-                </button>
-              </Row>
+              <SiteExceptionRow
+                key={site}
+                profile={p}
+                permission={item.key}
+                row={{ site, grant, pattern: false }}
+                editable={canAdd}
+                label={label}
+                details={details}
+                edit={add}
+              />
             ))}
           </section>
         )
@@ -572,6 +559,14 @@ export function Permissions(props: SectionProps) {
   }
   const item = permissionCategory(route)
   if (item)
-    return <PermissionDetail key={item.key} item={item} profile={profile} filter={props.siteFilter} />
+    return (
+      <PermissionDetail
+        key={item.key}
+        item={item}
+        profile={profile}
+        filter={props.siteFilter}
+        details={props.viewSite}
+      />
+    )
   return null
 }

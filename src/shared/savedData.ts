@@ -16,6 +16,7 @@ export const addressFields = {
   tel: 'Phone number',
 }
 export type AddressField = keyof typeof addressFields
+export type AddressInput = AddressField | 'street-address'
 export type AddressFields = Partial<Record<AddressField, string>>
 export interface SavedAddress {
   id: string
@@ -73,6 +74,7 @@ export type EntryDescription = {
   title: string
   subtitle: string
   kind: ManagerSection
+  availableFields?: AddressInput[]
 }
 
 export type ImportReview = {
@@ -91,7 +93,7 @@ export type ManagerRequest =
   | { op: 'change'; phrase: string; current: string }
   | { op: 'save'; entry: SavedEntry }
   | { op: 'edit' | 'remove'; id: string }
-  | { op: 'fill'; id: string; includeUsername?: boolean }
+  | { op: 'fill'; id: string; includeUsername?: boolean; includeAddress?: AddressInput[] }
 
 export type ManagerView = {
   status: 'empty' | 'locked' | 'unlocked'

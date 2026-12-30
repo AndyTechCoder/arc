@@ -1,4 +1,4 @@
-import { currentCard, addressFields, addressName, type AddressField, type SavedEntry } from './savedData'
+import { currentCard, addressFields, addressName, type AddressInput, type SavedEntry } from './savedData'
 
 export const fieldNames = {
   ...addressFields,
@@ -12,14 +12,35 @@ export const fieldNames = {
   'cc-exp': 'Expiration Date',
 }
 export type FormField = keyof typeof fieldNames
-export type FillDestination = { field: FormField; origin: string; offerUsername?: boolean }
-export type FieldValues = { value: string; username?: string }
+export type FillDestination = {
+  field: FormField
+  origin: string
+  offerUsername?: boolean
+  offerAddress?: AddressInput[]
+}
+export type FieldValues = {
+  value: string
+  username?: string
+  address?: Partial<Record<AddressInput, string>>
+}
 // A second field should only receive a name the picker can display faithfully.
 export function pairableUsername(value: string) {
   return !!value && value === value.trim() && !/[\p{Cc}\p{Bidi_Control}]/u.test(value)
 }
-export const isAddress = (field: string): field is AddressField | 'street-address' =>
+export const isAddress = (field: string): field is AddressInput =>
   Object.hasOwn(addressFields, field) || field === 'street-address'
+// An optional list is either a valid set of *other* address fields or the
+// whole multi-field operation is refused. Never silently drop a requested key.
+export function addressSelection(field: FormField, keys: unknown): keys is AddressInput[] {
+  return (
+    isAddress(field) &&
+    Array.isArray(keys) &&
+    keys.length > 0 &&
+    keys.length <= Object.keys(addressFields).length &&
+    new Set(keys).size === keys.length &&
+    Array.from(keys).every((key) => typeof key === 'string' && key !== field && isAddress(key))
+  )
+}
 export const isCard = (field: FormField) => field.startsWith('cc-')
 
 export function fieldContent(destination: FillDestination, item: SavedEntry) {
@@ -35,7 +56,7 @@ export function fieldContent(destination: FillDestination, item: SavedEntry) {
     const f = item.fields
     if (field === 'name') return addressName(f)
     if (field === 'street-address')
-      return [f['address-line1'], f['address-line2'], f['address-line3']].filter(Boolean).join(', ')
+      return [f['address-line1'], f['address-line2'], f['address-line3']].filter(Boolean).join('\n')
     return f[field]
   }
   if (!currentCard(item)) return

@@ -22,6 +22,8 @@ import {
 import {
   countSwitch,
   boostDestination,
+  draftCategories,
+  type DraftCategory,
   captureDestination,
   availableCounts,
   assignedSpaces,
@@ -44,6 +46,7 @@ import { membership } from '../../shared/membership'
 import type { SwitchedCard } from '../../shared/cardDesign'
 import { ReviewArchive } from './ReviewArchive'
 import { ReviewPins } from './ReviewPins'
+import { ReviewBoosts } from './ReviewBoosts'
 import { SwitchVersions } from './SwitchVersions'
 import { ReviewNotes, type ReviewedNotes } from './ReviewNotes'
 import { ReviewDocumentFiles, type ReviewedDocuments } from './ReviewDocumentFiles'
@@ -371,6 +374,27 @@ function Options({
   // Keep the category available even if all of its groups are set to
   // Leave out. Show how many items the current choices actually include.
   const assigned: typeof counts = {}
+  const sharedDesigns = choice.categories.includes('boosts') ? preview.counts.boosts : undefined
+  const sharedDrafts = draftCategories.some(
+    (category) => choice.categories.includes(category) && preview.counts[category],
+  )
+  const destination = boostDestination(selected, choice)
+  const target = selected.find((p) => p.id === destination)
+  const draftGroups = (category: DraftCategory) =>
+    [
+      ...selected.map((p) => ({ profileId: p.id, name: p.name, total: p.counts[category] ?? 0 })),
+      {
+        profileId: '',
+        name: 'Shared Boosts → ' + (target?.name ?? ''),
+        total: preview.counts[category] ?? 0,
+      },
+    ].filter((g) => g.total)
+  for (const category of draftCategories)
+    if (choice.categories.includes(category))
+      assigned[category] = draftGroups(category).reduce(
+        (count, g) => count + (choice[category]?.[g.profileId]?.length ?? 0),
+        0,
+      )
   const backups = selected.filter((profile) => profile.bookmarkBackup)
   if (backups.length) {
     if (choice.categories.includes('bookmarks')) assigned.bookmarks = counts.bookmarks ?? 0
@@ -421,6 +445,7 @@ function Options({
                     categories: change(choice.categories, id),
                     ...(id === 'profile' ? { defaultSearchProfiles: [] } : {}),
                     ...(id === 'bookmarks' && { bookmarkBackups: undefined }),
+                    ...((id === 'boostScripts' || id === 'boostCSS') && { [id]: undefined }),
                     ...((id === 'navigation' || id === 'history') && { resumePins: undefined }),
                   })
                 }
@@ -477,6 +502,30 @@ function Options({
                   </>
                 }
               />
+              {(id === 'boostScripts' || id === 'boostCSS') &&
+                choice.categories.includes(id) &&
+                draftGroups(id).map((group) => {
+                  const checked = choice[id]?.[group.profileId] ?? []
+                  return (
+                    <ReviewBoosts
+                      category={id}
+                      key={group.profileId}
+                      {...group}
+                      ticket={choice.ticket}
+                      checked={checked}
+                      reveal={revealNotes}
+                      select={(entry) =>
+                        update({
+                          ...choice,
+                          [id]: {
+                            ...choice[id],
+                            [group.profileId]: change(checked, entry),
+                          },
+                        })
+                      }
+                    />
+                  )
+                })}
               {id === 'navigation' &&
                 choice.categories.includes(id) &&
                 pins.map((profile) => {
@@ -569,18 +618,29 @@ function Options({
           </label>
         </>
       )}
-      {!!preview.counts.boosts && choice.categories.includes('boosts') && (
+      {(!!sharedDesigns || sharedDrafts) && (
         <>
           <p className="switch-fine">
             Arc keeps these Boosts outside individual Profiles. Choose where to put them. They’ll start
             turned off.
           </p>
           <label className="switch-select">
-            <span>{quantity(preview.counts.boosts, 'cached Boost')}</span>
+            <span>
+              {sharedDesigns ? quantity(sharedDesigns, 'cached Boost') : 'Shared Boost drafts'}
+            </span>
             <select
               aria-label="Profile for cached Boosts"
-              value={boostDestination(selected, choice)}
-              onChange={(e) => update({ ...choice, boostTarget: e.target.value })}
+              value={destination}
+              onChange={(e) => {
+                const next = { ...choice, boostTarget: e.target.value }
+                for (const category of draftCategories) {
+                  if (!choice[category]) continue
+                  const drafts = { ...choice[category] }
+                  delete drafts['']
+                  next[category] = drafts
+                }
+                update(next)
+              }}
             >
               {selected.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -1855,7 +1915,8 @@ export function SwitchArc() {
                 onChange={() => includeBoosts(!boostCache)}
               />
               <small>
-                Reads Arc’s local Boost cache or the Boosts folder in your backup. Scripts stay behind.
+                Reads Arc’s local Boost cache or the Boosts folder in your backup. JavaScript drafts are
+                a separate choice.
               </small>
               <CheckBox
                 label="Use a separate sidebar backup"
@@ -1945,6 +2006,8 @@ export function SwitchArc() {
                       choice.captureTarget && !profiles.includes(choice.captureTarget)
                         ? null
                         : choice.captureTarget,
+                    boostScripts: undefined,
+                    boostCSS: undefined,
                     boostTarget:
                       choice.boostTarget && profiles.includes(choice.boostTarget)
                         ? choice.boostTarget

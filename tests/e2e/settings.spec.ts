@@ -1264,7 +1264,9 @@ test('Profile notification preferences remove only the selected site pattern blo
     await web.getByRole('button', { name: 'Add blocked site' }).click()
     await web.getByLabel('Site', { exact: true }).fill(pattern)
     await web.locator('form').getByRole('button', { name: 'Add' }).click()
-    await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toBeVisible()
+    await expect(
+      web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }),
+    ).toBeVisible()
   }
   const wait = d.app.waitForEvent('window')
   await d.page.keyboard.press(mod + '+Comma')

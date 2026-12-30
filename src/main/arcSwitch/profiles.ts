@@ -1,3 +1,4 @@
+import { readPresentation, requestKinds } from '../../shared/requestPresentation'
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { chromiumPageFormat } from '../../shared/pageFormats'
 import { timePeriod } from '../../shared/browsingData'
@@ -666,6 +667,16 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     count++
   }
   const profile = dict(prefs.profile)
+  const settings = dict(profile.content_settings)
+  for (const key of requestKinds) {
+    const mode = readPresentation(
+      dict(settings.enable_quiet_permission_ui)[key],
+      dict(settings.enable_cpss)[key],
+    )
+    if (!mode || mode === 'adaptive') continue
+    ;(changes.requestPresentation ??= {})[key] = mode
+    count++
+  }
   const sites: Record<string, SitePreferences> = {}
   let siteCount = 0
   function site(origin: string, create = true) {

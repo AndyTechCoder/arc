@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import test from 'node:test'
-import { activeBoost, boostFonts } from '../../src/shared/boost'
+import {
+  activeBoost,
+  boostFonts,
+  scriptOrigin,
+  styleForSite,
+  draftStyleOrigin,
+} from '../../src/shared/boost'
 import {
   boostLink,
   shareCard,
@@ -42,6 +48,40 @@ const boost: Boost = {
   jsOrigin: 'https://private.example.org',
 }
 const share = () => shareCard(boost, 'Moon & stars 🌒', 'Test Person', [[190, 400]])!
+
+test('a CSS draft stays inert in preview and its approval binds the style sheet to one secure origin', () => {
+  const item = {
+    ...boost,
+    css: 'body{display:grid}',
+    styleDraft: { host: 'www.example.org', text: 'article { display: flex }' },
+  }
+  const origin = 'https://www.example.org:8443'
+  assert.equal(shareCard(item, 'Reading', 'Test Person', [], undefined, false), undefined)
+  assert.equal(draftStyleOrigin(item, 'https://example.org'), undefined)
+  assert.equal(draftStyleOrigin(item, 'http://www.example.org'), undefined)
+  assert.equal(draftStyleOrigin(item, origin + '/path'), origin)
+  assert.equal(styleForSite(item, origin), '')
+  const accepted = { ...item, styleDraft: undefined, cssOrigin: origin }
+  assert.equal(styleForSite(accepted, origin), item.css)
+  for (const alias of [
+    'https://example.org:8443',
+    'https://www.example.org',
+    'http://www.example.org:8443',
+    'https://other.example.org:8443',
+  ])
+    assert.equal(styleForSite(accepted, alias), '')
+  assert.equal(styleForSite(boost, 'https://example.org'), boost.css)
+})
+
+test('an imported draft cannot be shared or approved on an insecure host, an alias or another site', () => {
+  const item = { ...boost, scriptDraft: { host: 'www.example.org', text: 'document.title="Reading"' } }
+  assert.equal(shareCard(item, 'Reading', 'Test Person', []), undefined)
+  assert.equal(scriptOrigin(item, 'https://example.org'), undefined)
+  assert.equal(scriptOrigin(item, 'https://other.example.org'), undefined)
+  assert.equal(scriptOrigin(item, 'http://www.example.org'), undefined)
+  assert.equal(scriptOrigin(item, 'https://www.example.org:8443/path'), 'https://www.example.org:8443')
+  assert.equal(scriptOrigin(boost, 'https://example.org'), 'https://example.org')
+})
 
 test('Boost links contain only a canonical visual design and optional creator fields', () => {
   const card = share()

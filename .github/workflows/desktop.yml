@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac permission cleanup, recent activity and Safety Check
+      - name: Verify Mac checkout, quiet permissions and Boost draft review
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissionReview.spec.ts siteIndex.spec.ts browserSettings.spec.ts protocolHandlers.spec.ts pdfDocuments.spec.ts -g 'Safety Check lists removed|turning off permission cleanup|Site settings groups controls|Recent activity lists current|Site settings matches the Chromium title|More Settings opens|Chromium settings pages match|webcal|PDF setting|Download PDFs|Profile PDF|protocol handlers|changing tabs cancels registration' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test savedData.spec.ts quietRequests.spec.ts permissionCoverage.spec.ts siteExceptions.spec.ts arcSwitch.spec.ts popups.spec.ts boostPanel.spec.ts -g 'address picker|saved address can|address fill stops|street address|request display|location request|a collapsed|three explicit|Always Allow is per site|site actions menu|broad site exceptions|site exception dialog|a different window changing|site exception controls|reviewed Boost JavaScript|Boost draft|personal Boost CSS|cached Boosts' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

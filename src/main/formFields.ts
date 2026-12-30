@@ -9,7 +9,15 @@ import type {
   ContextMenuParams,
   IpcMainEvent,
 } from 'electron'
-import { fieldNames, isCard, isAddress, type FormField, type FieldValues } from '../shared/formFields'
+import type { AddressInput } from '../shared/savedData'
+import {
+  addressSelection,
+  fieldNames,
+  isCard,
+  isAddress,
+  type FormField,
+  type FieldValues,
+} from '../shared/formFields'
 import { webURL } from '../shared/urls'
 import { openManager, type FillTarget } from './savedDataWindow'
 import type { WindowContext } from './windows'
@@ -17,6 +25,7 @@ import type { WindowContext } from './windows'
 interface Hit {
   field: FormField
   offerUsername: boolean
+  offerAddress?: AddressInput[]
   token: string
   url: string
   frame: WebFrameMain
@@ -40,27 +49,32 @@ export function trackField(
     ctx = next
   })
   whenMainNavigation(guest, forget)
-  guest.ipc.on('entries:target', (event, field: FormField, token: string, pair: boolean) => {
-    const page = webURL(guest.getURL())
-    if (
-      event.senderFrame !== guest.mainFrame ||
-      !page ||
-      page.protocol !== 'https:' ||
-      !Object.hasOwn(fieldNames, field) ||
-      typeof token !== 'string' ||
-      !/^[0-9a-f-]{36}$/.test(token)
-    )
-      return
-    const offerUsername = field === 'password' && pair === true
-    target = {
-      field,
-      offerUsername,
-      token,
-      url: guest.getURL(),
-      frame: guest.mainFrame,
-      time: performance.now(),
-    }
-  })
+  guest.ipc.on(
+    'entries:target',
+    (event, field: FormField, token: string, pair: boolean, fields: unknown) => {
+      const page = webURL(guest.getURL())
+      if (
+        event.senderFrame !== guest.mainFrame ||
+        !page ||
+        page.protocol !== 'https:' ||
+        typeof field !== 'string' ||
+        !Object.hasOwn(fieldNames, field) ||
+        typeof token !== 'string' ||
+        !/^[0-9a-f-]{36}$/.test(token)
+      )
+        return
+      const offerUsername = field === 'password' && pair === true
+      target = {
+        field,
+        offerUsername,
+        offerAddress: addressSelection(field, fields) ? fields : undefined,
+        token,
+        url: guest.getURL(),
+        frame: guest.mainFrame,
+        time: performance.now(),
+      }
+    },
+  )
   return (params: ContextMenuParams): MenuItemConstructorOptions | undefined => {
     const hit = target
     if (!params.isEditable || !hit || params.frame !== hit.frame || performance.now() - hit.time > 1800)
@@ -81,11 +95,21 @@ export function trackField(
       guest.getURL() === url &&
       frame.url === url
     if (!live()) return
-    const destination = { field, origin: new URL(url).origin, offerUsername: hit.offerUsername }
+    const destination = {
+      field,
+      origin: new URL(url).origin,
+      offerUsername: hit.offerUsername,
+      offerAddress: hit.offerAddress,
+    }
     const send = (values: FieldValues) =>
       new Promise<boolean>((resolve) => {
         if (!live() || !values.value || (values.username !== undefined && !hit.offerUsername))
           return resolve(false)
+        if (values.address !== undefined) {
+          const keys = Object.keys(values.address)
+          if (!addressSelection(field, keys) || keys.some((key) => !hit.offerAddress?.includes(key)))
+            return resolve(false)
+        }
         const finish = (success: boolean) => {
           clearTimeout(timeout)
           if (!guest.isDestroyed()) guest.ipc.off('entries:filled', receipt)

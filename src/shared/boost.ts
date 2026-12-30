@@ -1,5 +1,27 @@
 import type { Boost, Workspace } from './types'
-import { hostOf } from './urls'
+import { hostOf, secureWebOrigin, webURL } from './urls'
+
+export function draftStyleOrigin(b: Boost | undefined, url: string) {
+  if (!b?.styleDraft || hostOf(url) !== b.host || webURL(url)?.hostname !== b.styleDraft.host) return
+  return secureWebOrigin(url)
+}
+
+// A reviewed personal sheet stays bound to its approved origin. It
+// cannot become active as a side effect of previewing a draft.
+export function styleForSite(b: Boost, origin: string) {
+  if (b.styleDraft || (b.cssOrigin !== undefined && b.cssOrigin !== origin)) return ''
+  return b.css
+}
+
+// A visual Boost treats the bare host and www as aliases. Imported code
+// has no such equivalence. Approval must name an exact secure origin.
+export function scriptOrigin(b: Boost | undefined, url: string) {
+  const page = webURL(url)
+  if (!b || !page || hostOf(url) !== b.host) return
+  if (!b.scriptDraft) return page.origin
+  if (page.hostname !== b.scriptDraft.host) return
+  return secureWebOrigin(url)
+}
 
 export function activeBoost(data: Workspace, profileId: string | undefined, url: string) {
   if (!profileId || !data.settings.boosts || !data.boosts.length) return
@@ -127,6 +149,9 @@ export function originalBoostEdits() {
     js: '',
     jsEnabled: false,
     jsOrigin: undefined,
+    scriptDraft: undefined,
+    styleDraft: undefined,
+    cssOrigin: undefined,
   }
 }
 
@@ -136,6 +161,8 @@ export function hasBoostEdits(b: Boost) {
     b.hidden.length ||
     b.css ||
     b.js ||
+    b.scriptDraft ||
+    b.styleDraft ||
     b.font ||
     b.size !== 100 ||
     b.case !== 'none'

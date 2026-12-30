@@ -393,13 +393,15 @@ test('Apps on device and Local network keep separate defaults and exact origin e
   await d.open('arc://settings/content/loopbackNetwork')
   await expect(web.getByRole('heading', { name: 'Apps on device' })).toBeVisible()
   await web
-    .getByRole('radio', { name: 'Don’t allow sites to access other apps and services on this device' })
+    .getByRole('radio', { name: "Don't allow sites to access other apps and services on this device" })
     .check()
   await web.getByRole('button', { name: 'Add blocked site' }).click()
   const form = web.locator('form')
   await form.getByLabel('Site').fill(origin)
   await form.getByRole('button', { name: 'Add' }).click()
-  await expect(web.getByLabel('Permission for ' + origin)).toHaveValue('deny')
+  await expect(web.getByLabel('Permission for ' + origin)).toHaveAccessibleDescription(
+    /^Not allowed to /,
+  )
   await d.snap(info.outputPath('apps-on-device.png'))
   await d.open('arc://settings/content/localNetwork')
   await expect(
@@ -431,15 +433,17 @@ test('a site pattern blocks an entire host family and an exact site can opt back
   await web.getByRole('button', { name: 'Add blocked site' }).click()
   const form = web.locator('form')
   await form.getByLabel('Site').fill('http://[*.]localhost/one')
-  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
   await expect(form.getByRole('alert')).toContainText('pattern')
   await form.getByLabel('Site').fill('http://[*.]localhost')
   await form.getByRole('button', { name: 'Add' }).click()
-  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toBeVisible()
+  await expect(
+    web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }),
+  ).toBeVisible()
   expect((await d.snapshot()).profiles[0].blockedSitePatterns).toEqual({ [pattern]: ['javascript'] })
   await web.getByRole('button', { name: 'Add allowed site' }).click()
   await form.getByLabel('Site').fill(pattern)
-  await form.getByRole('button', { name: 'Add' }).click()
+  await expect(form.getByRole('button', { name: 'Add' })).toBeDisabled()
   await expect(form.getByRole('alert')).toContainText('single site')
   await form.getByRole('button', { name: 'Cancel' }).click()
   await d.snap(info.outputPath('site-pattern.png'))
@@ -474,8 +478,11 @@ test('a site pattern blocks an entire host family and an exact site can opt back
   await js.selectOption('default')
   await expect(details.getByText('Blocked by ' + pattern)).toBeVisible()
   await d.open(setting)
-  await web.getByRole('button', { name: 'Remove ' + pattern, exact: true }).click()
-  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toHaveCount(0)
+  await web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }).click()
+  await web.getByRole('menuitem', { name: 'Remove' }).click()
+  await expect(
+    web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }),
+  ).toHaveCount(0)
   expect((await d.snapshot()).profiles[0].blockedSitePatterns).toBeUndefined()
   await check(url, true)
 })

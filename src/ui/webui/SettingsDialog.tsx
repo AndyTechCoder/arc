@@ -103,6 +103,9 @@ export function SettingsDialog({ title, className, children, close, anchor }: Pr
         tabIndex={-1}
         ref={panel}
         onKeyDown={(e) => {
+          // Page dialogs own text and focus traversal. Browser shortcuts
+          // such as New Window still belong to the surrounding window.
+          if ((e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) return
           e.stopPropagation()
           if (e.nativeEvent.isComposing || e.defaultPrevented) return
           if (e.key === 'Escape') {

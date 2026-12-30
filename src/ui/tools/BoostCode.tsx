@@ -7,7 +7,7 @@ import { IconButton } from '../common/IconButton'
 import { Toggle } from '../common/TextEntry'
 
 export function BoostCode({
-  model: { boost: b, selector, origin, picker, dark },
+  model: { boost: b, selector, origin: scriptSite, styleOrigin, picker, dark },
   back,
   send,
   masks,
@@ -18,15 +18,33 @@ export function BoostCode({
   send: (action: EditorAction) => void
 }) {
   const [js, choose] = useState(false)
-  const [draft, type] = useState(b.js)
-  const [decision, review] = useState<{ origin: string; text: string; enabled: boolean }>()
+  const [script, type] = useState(b.scriptDraft?.text ?? b.js)
+  const [sheet, write] = useState(b.styleDraft?.text ?? '')
+  const incoming = js ? b.scriptDraft : b.styleDraft
+  const draft = js ? script : sheet
+  const origin = js ? scriptSite : styleOrigin
+  // Undo or discard can replace the source while the editor is open.
+  useLayoutEffect(() => {
+    type(b.scriptDraft?.text ?? b.js)
+  }, [b.id, b.js, b.scriptDraft?.text])
+  useLayoutEffect(() => {
+    write(b.styleDraft?.text ?? '')
+  }, [b.id, b.styleDraft?.text])
+  const [decision, review] = useState<{
+    id: string
+    js: boolean
+    origin: string
+    text: string
+    enabled: boolean
+  }>()
   const code = useRef<HTMLDivElement>(null)
   const pending =
     !!decision &&
     decision.origin === origin &&
     decision.enabled === b.enabled &&
     decision.text === draft &&
-    js
+    decision.id === b.id &&
+    decision.js === js
   const wasPending = useRef(false)
   useLayoutEffect(() => {
     if (!pending && decision) review(undefined)
@@ -38,12 +56,14 @@ export function BoostCode({
   // checkpoint for a visit to Code, not a copy of the sheet after each key.
   const css = (value: string) => send({ kind: 'edit', patch: { css: value }, single: false })
   const command = (command: EditorCommand) => send({ kind: 'command', command })
-  function saveScript() {
-    if (!draft.trim()) command('clearScript')
-    else if (origin) review({ origin, text: draft, enabled: b.enabled })
+  function saveCode() {
+    if (!draft.trim()) {
+      if (js && !incoming) command('clearScript')
+    } else if (origin) review({ id: b.id, js, origin, text: draft, enabled: b.enabled })
   }
   function apply() {
-    if (pending) send({ kind: 'script', origin: decision.origin, text: decision.text })
+    if (pending)
+      send({ kind: decision.js ? 'script' : 'style', origin: decision.origin, text: decision.text })
     review(undefined)
   }
   function hide() {
@@ -74,14 +94,43 @@ export function BoostCode({
         </div>
       </header>
       <div className="boost-code-wrap">
+        {!js && !incoming && b.cssOrigin && (
+          <div className="boost-draft">
+            <span>
+              CSS applies only on <bdi dir="ltr">{b.cssOrigin}</bdi>
+            </span>
+          </div>
+        )}
+        {incoming && (
+          <div className="boost-draft" inert={pending}>
+            <span>
+              <strong>Imported draft · Off</strong>
+              {origin ? (
+                js ? (
+                  'Review the code before approving it.'
+                ) : (
+                  'Review the CSS before applying it.'
+                )
+              ) : (
+                <>
+                  {' '}
+                  Open <bdi>{incoming.host}</bdi> securely to approve it.
+                </>
+              )}
+            </span>
+            <button type="button" onClick={() => command(js ? 'clearScript' : 'clearStyleDraft')}>
+              Discard Draft
+            </button>
+          </div>
+        )}
         <div className="boost-code-field" ref={code} inert={pending}>
           <CodeField
             js={js}
             dark={dark}
-            value={js ? draft : b.css}
-            change={js ? type : css}
+            value={js || incoming ? draft : b.css}
+            change={js ? type : incoming ? write : css}
             save={() => {
-              if (js && draft !== b.js) saveScript()
+              if (incoming || (js && draft !== b.js)) saveCode()
               else command('saved')
             }}
           />
@@ -138,20 +187,33 @@ export function BoostCode({
             }}
           >
             <h3 id="script-question">
-              {b.enabled ? 'Run this script on ' : 'Save this script for '}
+              {!js ? 'Apply this CSS on ' : b.enabled ? 'Run this script on ' : 'Save this script for '}
               {origin}?
             </h3>
             <p id="script-summary">
-              JavaScript can read or change anything you see on this site. Only run code you trust. Your
-              script is stored on this device.
-              {!b.enabled && ' It can run when you turn this Boost back on.'}
+              {js ? (
+                <>
+                  {incoming &&
+                    'This script was imported from Arc. Only continue if you recognize it and have reviewed the code. '}
+                  JavaScript can read or change anything you see on this site. Only run code you trust.
+                  Your script is stored on this device.
+                  {!b.enabled && ' It can run when you turn this Boost back on.'}
+                </>
+              ) : (
+                <>
+                  CSS imported from Arc can hide or replace page content and load images or fonts from
+                  other sites. Only apply a style sheet you trust.
+                  {!b.enabled &&
+                    ' You’ll see a live preview while editing. The Boost stays off when you close the editor.'}
+                </>
+              )}
             </p>
             <div>
               <button autoFocus onClick={() => review(undefined)}>
                 Cancel
               </button>
               <button onClick={apply} className="primary">
-                {b.enabled ? 'Save and Run' : 'Save for Later'}
+                {!js ? 'Apply CSS' : b.enabled ? 'Save and Run' : 'Save for Later'}
               </button>
             </div>
           </div>
@@ -172,6 +234,14 @@ export function BoostCode({
             <Hammer size={17} />
           </NativeMask>
         </IconButton>
+        {!js && incoming && (
+          <>
+            <i className="spacer" />
+            <button className="code-apply" disabled={!origin || !draft.trim()} onClick={saveCode}>
+              Review CSS…
+            </button>
+          </>
+        )}
         {js && (
           <>
             <IconButton label="Refresh this Page" onClick={() => command('reload')}>
@@ -180,9 +250,13 @@ export function BoostCode({
               </NativeMask>
             </IconButton>
             <i className="spacer" />
-            {draft !== b.js ? (
-              <button className="code-apply" disabled={!origin && !!draft.trim()} onClick={saveScript}>
-                Save Script…
+            {incoming || draft !== b.js ? (
+              <button
+                className="code-apply"
+                disabled={incoming ? !origin || !draft.trim() : !origin && !!draft.trim()}
+                onClick={saveCode}
+              >
+                {incoming ? 'Review Script…' : 'Save Script…'}
               </button>
             ) : (
               <>
@@ -191,7 +265,7 @@ export function BoostCode({
                   label="Run on this site"
                   checked={permitted}
                   disabled={!draft.trim() || !origin}
-                  onChange={(v) => (v ? saveScript() : command('disableScript'))}
+                  onChange={(v) => (v ? saveCode() : command('disableScript'))}
                 />
               </>
             )}

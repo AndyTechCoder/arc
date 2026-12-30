@@ -76,7 +76,9 @@ test('resetting site settings from a Profile sheet leaves browsing history and t
   await web.getByRole('button', { name: 'Add blocked site' }).click()
   await web.getByLabel('Site', { exact: true }).fill(pattern)
   await web.locator('form').getByRole('button', { name: 'Add' }).click()
-  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toBeVisible()
+  await expect(
+    web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }),
+  ).toBeVisible()
   const original = (await d.snapshot()).profiles[0]
   const wait = d.app.waitForEvent('window')
   await d.page.keyboard.press(mod + '+Comma')
@@ -91,7 +93,9 @@ test('resetting site settings from a Profile sheet leaves browsing history and t
   await d.snap(info.outputPath('profile-clear.png'), settings)
   await dialog.getByRole('button', { name: 'Clear Data' }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(web.getByRole('button', { name: 'Remove ' + pattern, exact: true })).toHaveCount(0)
+  await expect(
+    web.getByRole('button', { name: 'More actions for ' + pattern, exact: true }),
+  ).toHaveCount(0)
   const after = (await d.snapshot()).profiles[0]
   expect(after.blockedSitePatterns).toBeUndefined()
   expect(after.blockedPermissions).toEqual(original.blockedPermissions)

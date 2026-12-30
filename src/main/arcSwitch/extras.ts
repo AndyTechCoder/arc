@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { draftReviewSize, type DraftReviewItem } from '../../shared/arcSwitch'
 import { validLayout, type CaptureLayout } from '../../shared/capture'
 import { list, dict, records, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { hostOf, webURL } from '../../shared/urls'
@@ -18,10 +19,106 @@ function sourceRecords(items: unknown) {
   return records(items)
 }
 
+// Arc BoostData stores the host, title and owner outside InternalData.
+// Older exports can instead put everything directly on the row. Preserve
+// the binding through both envelopes, rejecting contradictory identities.
+function localBoost(row: Dict) {
+  const sources: Dict[] = []
+  let current = row
+  for (let depth = 0; depth < 3; depth++) {
+    sources.push(current)
+    const inner = dict(unwrap(current))
+    if (inner !== current) sources.push(inner)
+    if (inner.data != null && inner.boostData != null) return
+    const next = inner.data ?? inner.boostData
+    if (next == null) {
+      const owner = savedOwner(...sources)
+      if (owner === null) return
+      let host: string | undefined
+      let title: string | undefined
+      for (const layer of sources) {
+        title ||= label(layer.title ?? layer.name, 80)
+        for (const name of ['hostPattern', 'host', 'domain']) {
+          if (!Object.hasOwn(layer, name)) continue
+          const value = validHost(string(layer[name]).toLowerCase())
+          if (!value || (host && value !== host)) return
+          host = value
+        }
+      }
+      if (!host) return
+      return { owner, data: { ...inner, hostPattern: host, title } }
+    }
+    if (typeof next === 'string') {
+      if (next.length > 2 * MB) return
+      try {
+        current = dict(JSON.parse(next))
+      } catch {
+        return
+      }
+    } else current = dict(next)
+    if (!Object.keys(current).length) return
+  }
+  return
+}
+
+function boostRows(raw: unknown) {
+  // A dictionary keyed by a Codable BoostID alternates {value: ...} and
+  // an object. Do not treat either side of a malformed pair as a Boost.
+  const key = (v: unknown) => Object.keys(dict(v)).length === 1 && typeof dict(v).value === 'string'
+  if (!Array.isArray(raw) || !key(raw[0])) return sourceRecords(raw)
+  const rows: Dict[] = []
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    if (!key(raw[i])) continue
+    const id = string(dict(raw[i]).value)
+    const data = dict(raw[i + 1])
+    if (
+      !id ||
+      !Object.keys(data).length ||
+      (Object.hasOwn(data, 'id') && (dict(data.id).value ?? data.id) !== id)
+    )
+      continue
+    rows.push({ ...data, id })
+  }
+  return rows
+}
+
 function value(x: unknown, base: number, min: number, max: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(x, max)) : base
 }
-export function boostDesign(input: unknown, profileId: string) {
+function localDraft(text: unknown) {
+  if (
+    typeof text !== 'string' ||
+    text.length > MB / 2 ||
+    !text.trim() ||
+    /[\p{Bidi_Control}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u.test(text)
+  )
+    return
+  const bytes = Buffer.byteLength(text)
+  if (bytes <= MB / 2) return { text, bytes }
+  return
+}
+
+type BoostDraft = {
+  boost: Boost
+  host: string
+  bytes: number
+  text: string
+  design: boolean
+}
+
+export function reviewBoosts(
+  drafts: BoostDraft[],
+  profileId: string,
+  offset: number,
+): DraftReviewItem[] {
+  if (!Number.isSafeInteger(offset) || offset < 0) return []
+  return drafts
+    .filter((d) => d.boost.profileId === profileId)
+    .slice(offset, offset + draftReviewSize)
+    .map(({ boost, host, bytes, design }) => ({ id: boost.id, name: boost.name, host, bytes, design }))
+}
+
+function boostCandidate(input: unknown, profileId: string) {
   const b = dict(unwrap(input))
   const pattern = string(b.hostPattern ?? b.host ?? b.domain)
   // Broad patterns have no lossless equivalent in the per-site editor.
@@ -83,7 +180,7 @@ export function boostDesign(input: unknown, profileId: string) {
     js: '',
     jsEnabled: false,
   }
-  if (
+  const design = !(
     !font &&
     !boost.invert &&
     mode === 'none' &&
@@ -93,15 +190,24 @@ export function boostDesign(input: unknown, profileId: string) {
     strength === undefined &&
     [boost.brightness, boost.contrast, boost.saturation].every((v) => v === 100)
   )
-    return
+  const draft =
+    b.js != null && b.javascript != null && b.js !== b.javascript
+      ? undefined
+      : localDraft(b.js ?? b.javascript)
+  // Shared CSS has a small grammar. Keep personal styles outside that
+  // grammar inert, even while the user is previewing a disabled Boost.
+  const style = css === undefined ? localDraft(rawCSS) : undefined
+  if (!design && !draft && !style) return
   return {
     boost,
+    design,
+    draft: draft && { ...draft, host: pattern, boost, design },
+    style: style && { ...style, host: pattern, boost, design },
     partial: !!(
-      b.js ||
-      b.javascript ||
-      b.hasJS ||
+      (!draft && (b.js || b.javascript || b.hasJS)) ||
       hidden.length < selectors.length ||
-      css === undefined ||
+      (css === undefined && !style) ||
+      b.omittedStyles ||
       (family && !font) ||
       variant.themeDriven ||
       (size && size !== boost.size)
@@ -113,36 +219,64 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
   const data = files.json(['StorableBoostsData.json'])
   const boosts: Boost[] = []
   const sharedBoosts: Boost[] = []
+  const boostScripts: BoostDraft[] = []
+  const boostCSS: BoostDraft[] = []
+  let bytes = 0,
+    accepted = 0
   let skipped = 0,
     partial = 0
-  const local = sourceRecords(data.boosts ?? data.boostData)
+  const local = boostRows(data.boosts ?? data.boostData)
   const cache = standard ? files.optional('Cached Boosts', () => boostCache(files, standard)) : undefined
   const found = new Set<string>()
   const reference = (id: unknown) => string(dict(id).value ?? id)
   const add = (input: unknown, profile: string, target: Boost[]) => {
-    if (boosts.length + sharedBoosts.length >= 1000) {
+    if (accepted >= 1000) {
       skipped++
       return false
     }
-    const result = boostDesign(input, profile)
+    const result = boostCandidate(input, profile)
     if (!result) {
       skipped++
       return false
     }
-    if (result.partial) partial++
-    target.push(result.boost)
+    let included = result.design
+    let omitted = result.partial
+    for (const [draft, group] of [
+      [result.draft, boostScripts],
+      [result.style, boostCSS],
+    ] as const) {
+      if (!draft) continue
+      if (bytes + draft.bytes > 4 * MB) {
+        omitted = true
+        continue
+      }
+      group.push(draft)
+      bytes += draft.bytes
+      included = true
+    }
+    if (!included) {
+      skipped++
+      return false
+    }
+    if (omitted) partial++
+    if (result.design) target.push(result.boost)
+    accepted++
     return true
   }
   for (const row of local.slice(0, 1000)) {
-    const owner = savedOwner(row, dict(row.data ?? row.boostData))
-    const id =
-      owner === undefined
-        ? (profiles.get('Default') ?? (profiles.size === 1 ? [...profiles.values()][0] : undefined))
-        : owner && profiles.get(owner)
+    const resolved = localBoost(row)
     const key = reference(row.id)
-    if (id && add(row.data ?? row.boostData ?? row, id, boosts)) {
-      if (key) found.add(key)
-    } else if (!id) skipped++
+    if (!resolved || (key && found.has(key))) {
+      skipped++
+      continue
+    }
+    const { owner, data } = resolved
+    const profile = owner === undefined ? '' : profiles.get(owner)
+    if (profile === undefined) {
+      skipped++
+      continue
+    }
+    if (add(data, profile, profile ? boosts : sharedBoosts) && key) found.add(key)
   }
   for (const [key, row] of cache ?? []) {
     if (!found.has(key) && add(row, '', sharedBoosts)) found.add(key)
@@ -163,7 +297,7 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
       partial +
         ' Boosts have unsupported styles or scripts. The available visual changes will be imported turned off.',
     )
-  return { boosts, sharedBoosts }
+  return { boosts, sharedBoosts, boostScripts, boostCSS }
 }
 
 export type Capture = {

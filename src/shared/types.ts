@@ -257,6 +257,7 @@ export interface Profile {
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean
+  requestPresentation?: import('./requestPresentation').RequestPresentation
   blockedPermissions?: string[]
   blockedSitePatterns?: import('./sitePatterns').PatternBlocks
   timedSiteBlocks?: import('./sitePatterns').TimedSiteBlocks
@@ -507,6 +508,10 @@ export interface Boost {
   hue: number
   strength?: number
   darkOffset?: number
+  // A dormant import is text for review, never a site grant.
+  scriptDraft?: { host: string; text: string }
+  styleDraft?: { host: string; text: string }
+  cssOrigin?: string
   jsOrigin?: string
   saturation: number
   brightness: number

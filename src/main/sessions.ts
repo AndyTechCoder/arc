@@ -57,6 +57,7 @@ import {
 import { installBlocker } from './filters'
 import { fromGuest, partition, broadcast, type WindowContext } from './windows'
 import { askPermission, refreshQuestions } from './permissionPrompts'
+import { quietRequest } from './quietRequests'
 import { webURL } from '../shared/urls'
 import type { ID } from '../shared/types'
 import type { ExtensionInfo, PermissionRequest, Requests } from '../shared/bridge'
@@ -128,6 +129,13 @@ export function requestSitePermission(
     {
       permission: key,
       label: app?.name ?? permissionNames[key],
+      quiet:
+        !app &&
+        quietRequest(
+          ses,
+          store.data.profiles.find((p) => p.id === profileId),
+          key,
+        ),
       application: app && { scheme: app.scheme, remember: app.remember },
       origin,
     },

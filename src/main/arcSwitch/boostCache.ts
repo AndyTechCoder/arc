@@ -1,6 +1,7 @@
 import { dirname } from 'node:path'
 import { BinaryReader, WireType } from '@bufbuild/protobuf/wire'
 import { dict, type Dict } from '../../shared/arcFormat'
+import { sharedCSS } from '../../shared/boostRules'
 import { SourceFolder } from './files'
 import { liveValues } from './levelSnapshot'
 
@@ -74,6 +75,21 @@ function design(id: string, bytes: Uint8Array) {
   // Keep the site association on the document itself authoritative.
   const data = dict(JSON.parse(raw))
   if (Object.hasOwn(data, '_0')) throw Error()
+  // An old visual payload may repeat a stale site. Keep the document's
+  // association for styling, but don't offer any code with conflicting hosts.
+  if (
+    ['hostPattern', 'host', 'domain'].some(
+      (key) => Object.hasOwn(data, key) && data[key] !== hostPattern,
+    )
+  ) {
+    if (data.js || data.javascript) data.hasJS = true
+    delete data.js
+    delete data.javascript
+    if (data.css && sharedCSS(data.css) === undefined) {
+      data.omittedStyles = true
+      delete data.css
+    }
+  }
   return { ...data, hostPattern, title: strings.get('title') }
 }
 

@@ -210,7 +210,7 @@ class Job {
       !this.live() ||
       this.state !== 'preview' ||
       !this.worker ||
-      (op === 'pinVisits'
+      (op !== 'archivePage'
         ? typeof action.profileId !== 'string'
         : !Number.isSafeInteger(action.group) || action.group < 0) ||
       !Number.isSafeInteger(offset) ||
@@ -222,7 +222,7 @@ class Job {
     this.expire(15 * 60_000)
     const ticket = this.location.ticket
     const request =
-      op === 'pinVisits'
+      op !== 'archivePage'
         ? ({ op, profileId: action.profileId, offset, ticket } as const)
         : ({ op, group: action.group, offset, ticket } as const)
     this.worker.postMessage({ review: id, request } satisfies SwitchInput)
@@ -633,7 +633,13 @@ export async function switchArc(
       job.cancel()
       return error(quitArc)
     }
-    if (action.op === 'pinVisits' || action.op === 'archivePage') return await job.reviewPage(action)
+    if (
+      action.op === 'pinVisits' ||
+      action.op === 'archivePage' ||
+      action.op === 'boostScripts' ||
+      action.op === 'boostCSS'
+    )
+      return await job.reviewPage(action)
     if (action.op === 'inspect') return await job.inspect()
     if (action.op === 'sidebar' || action.op === 'archiveVersion' || action.op === 'windowVersion')
       return await job.compare(action.name, action.op)

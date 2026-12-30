@@ -207,7 +207,7 @@ test('an exception to a profile block only enables a site to ask for a device', 
   const site = new URL(d.url).origin
   const hotel = p.locator('.side-row.tab').filter({ hasText: 'Hotel de Russie' }).first()
   await d.open('arc://settings/content/serialPorts')
-  await settings.getByRole('radio', { name: 'Don’t allow sites to connect to serial ports' }).check()
+  await settings.getByRole('radio', { name: "Don't allow sites to connect to serial ports" }).check()
   await hotel.click()
   await d.ready('Hotel de Russie')
   await emit('serial')
@@ -218,7 +218,7 @@ test('an exception to a profile block only enables a site to ask for a device', 
   const form = settings.locator('form')
   await form.getByLabel('Site').fill(site)
   await form.getByRole('button', { name: 'Add' }).click()
-  await expect(settings.getByLabel('Permission for ' + site)).toHaveValue('allow')
+  await expect(settings.getByLabel('Permission for ' + site)).toHaveAccessibleDescription(/^Allowed to /)
   await hotel.click()
   await d.ready('Hotel de Russie')
   await emit('serial')

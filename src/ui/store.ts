@@ -247,6 +247,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
   }
   sharing: import('../shared/display').Presentation[]
   permissions: PermissionRequest[]
+  quietPermissions: PermissionRequest[]
   toast?: {
     message: string
     click?: 'dismiss' | 'keep'
@@ -1012,6 +1013,7 @@ export function acceptRestore({ revision: next, data, owner }: Events['sidebarRe
       s.layout.collapsed = {}
       delete s.layout.foldedGroups
       s.permissions = []
+      s.quietPermissions = []
       s.status = undefined
     }
     reconcile(s)
@@ -1071,6 +1073,7 @@ export function init(boot: Bootstrap) {
     parked: {},
     sharing: [],
     permissions: [],
+    quietPermissions: [],
     peekOrigins: {},
     multi: [],
     closedPins: [],

@@ -70,6 +70,7 @@ import { IconButton, Lights, Keys, Popover } from '../common/Controls'
 import { changeActivePage, guestAction, openBar, openURL, focusContent } from './navigation'
 import { copyPages, dockSidebar, duplicateItems, execute } from './actions'
 import { CopyButton } from './CopyButton'
+import { PermissionGlyph } from './PermissionPopover'
 import { siteEdit } from '../settings/Permissions'
 import { setGrant } from '../../shared/permissions'
 
@@ -81,7 +82,47 @@ function activate(p?: Page) {
   })
 }
 
-export function BlockedPopups({ page }: { page: Page }) {
+export function AddressAlerts({ page }: { page: Page }) {
+  const quiet = useUI((s) => {
+    if (!s.quietPermissions.length) return
+    const guest = s.awake[page.id]?.guestId
+    const origin = webURL(page.url)?.origin
+    return s.quietPermissions.find((p) => p.guestId === guest && p.origin === origin)
+  })
+  const title =
+    quiet?.permission === 'notifications' ? 'Review notification request' : 'Review location request'
+  return (
+    <>
+      {quiet && (
+        <IconButton
+          className="quiet-request"
+          aria-haspopup="dialog"
+          label={title}
+          data-tip={title + ' from ' + webURL(quiet.origin)?.host}
+          onClick={() => {
+            activate(page)
+            update((s) => {
+              const index = s.quietPermissions.findIndex((p) => p.id === quiet.id)
+              if (
+                index < 0 ||
+                s.awake[page.id]?.guestId !== quiet.guestId ||
+                webURL(page.url)?.origin !== quiet.origin
+              )
+                return
+              const [request] = s.quietPermissions.splice(index, 1)
+              s.permissions.unshift({ ...request, quiet: false })
+            })
+          }}
+        >
+          <PermissionGlyph name={quiet.permission} />
+        </IconButton>
+      )}
+      <BlockedPopups page={page} />
+    </>
+  )
+}
+
+function BlockedPopups({ page }: { page: Page }) {
   const count = useUI((s) => s.awake[page.id]?.blockedPopups)
   if (!count) return null
   return (
@@ -644,7 +685,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
           </IconButton>
         </div>
       )}
-      {page && !internal && <BlockedPopups page={page} />}
+      {page && !internal && <AddressAlerts page={page} />}
     </div>
   )
 }
@@ -808,7 +849,7 @@ export function PeekToolbar({ page }: { page: Page }) {
       </div>
       <BarAddress page={page} peek />
       <div className="toolbar-right">
-        <BlockedPopups page={page} />
+        <AddressAlerts page={page} />
       </div>
     </div>
   )
@@ -908,7 +949,7 @@ export function PageToolbar({
           )}
         </IconButton>
         <DeveloperAddress key={page.id} page={page} />
-        <BlockedPopups page={page} />
+        <AddressAlerts page={page} />
         {runtime?.highlight && get().data.settings.sharedQuotes && permitsQuote(page.url) && (
           <QuoteButton page={page} />
         )}
@@ -1005,7 +1046,7 @@ export function PageToolbar({
       <div className="toolbar-right">
         {pins}
         <TranslationButton page={page} activate={() => activate(page)} />
-        <BlockedPopups page={page} />
+        <AddressAlerts page={page} />
         {documentURL(page.url) && (
           <IconButton label="Site Control Center" className="site-trigger" onClick={site}>
             <PageSiteIcon page={page} size={18} />

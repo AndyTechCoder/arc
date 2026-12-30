@@ -1,3 +1,4 @@
+import { originalBoostEdits } from '../../shared/boost'
 import { separateWorkspace, type BlankSidebar } from '../../shared/standalone'
 import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
@@ -12,6 +13,7 @@ import type {
 } from '../../shared/arcSwitch'
 import {
   boostDestination,
+  draftCategories,
   captureDestination,
   switchCategories,
   countSwitch,
@@ -145,6 +147,26 @@ export function selectedSource(plan: SourcePlan, choice: SwitchChoice) {
       ))
   )
     throw new SwitchError('Review the Little Arc Profile choices again.')
+  for (const category of draftCategories) {
+    const groups = choice[category]
+    if (groups === undefined) continue
+    if (
+      !groups ||
+      typeof groups !== 'object' ||
+      Array.isArray(groups) ||
+      !choice.categories.includes(category) ||
+      Object.entries(groups).some(
+        ([source, ids]) =>
+          (source === '' ? !choice.profiles.length : !choice.profiles.includes(source)) ||
+          !only(
+            ids,
+            plan[category].filter((d) => d.boost.profileId === source).map((d) => d.boost.id),
+          ),
+      )
+    ) {
+      throw new SwitchError('Review the selected Boost drafts again.')
+    }
+  }
   const candidates = choice.categories.includes('profile')
     ? selected.filter((p) => p.profile.defaultSearch).map((p) => p.id)
     : []
@@ -410,6 +432,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     for (const [key] of switchCategories)
       if (
         key !== 'archive' &&
+        key !== 'boostScripts' &&
+        key !== 'boostCSS' &&
         ((key !== 'extensionKeys' && key !== 'globalKeyHints') || use('extensions')) &&
         use(key) &&
         possible[key]
@@ -744,6 +768,32 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       const target = destinations.get(profileId)!
       target.counts.boosts = (target.counts.boosts ?? 0) + plan.sharedBoosts.length
       for (const boost of plan.sharedBoosts) data.boosts.push({ ...boost, profileId })
+    }
+  }
+  // Don't mutate this scan's objects or set any of the executable fields.
+  // Both drafts can share a Boost, even if its visual design was left out.
+  for (const category of draftCategories) {
+    const groups = choice[category]
+    if (!use(category) || !groups) continue
+    const chosen = new Set(Object.values(groups).flat())
+    const index = new Map(data.boosts.map((b, i) => [b.id, i]))
+    for (const { boost, host, text } of plan[category]) {
+      if (!chosen.has(boost.id)) continue
+      const profileId = boost.profileId || boostDestination(report.profiles, choice)
+      const target = destinations.get(profileId)!
+      const position = index.get(boost.id)
+      const base =
+        position === undefined ? { ...boost, ...originalBoostEdits(), profileId } : data.boosts[position]
+      const entry = {
+        ...base,
+        enabled: false,
+        ...(category === 'boostCSS'
+          ? { css: '', cssOrigin: undefined, styleDraft: { host, text } }
+          : { js: '', jsEnabled: false, jsOrigin: undefined, scriptDraft: { host, text } }),
+      }
+      if (position === undefined) data.boosts.push(entry)
+      else data.boosts[position] = entry
+      target.counts[category] = (target.counts[category] ?? 0) + 1
     }
   }
   if (use('media')) {

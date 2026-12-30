@@ -297,8 +297,9 @@ for (const [permission, route, label] of [
       await d.open('arc://settings/content/' + route)
       const web = d.page.locator('.web-settings')
       await expect(web.getByText(origin, { exact: true })).toBeVisible()
-      await web.getByRole('radio', { name: /Don’t allow sites/ }).check()
-      await web.getByLabel('Remove ' + origin).click()
+      await web.getByRole('radio', { name: /Don't allow sites/ }).check()
+      await web.getByRole('button', { name: 'More actions for ' + origin }).click()
+      await web.getByRole('menuitem', { name: 'Remove' }).click()
       await expect
         .poll(async () => (await d.snapshot()).profiles[0].sites[origin]?.permissions?.[permission])
         .toBeUndefined()

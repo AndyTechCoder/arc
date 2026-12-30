@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { hasBoostEdits, originalBoostEdits, shuffleBoost } from '../../shared/boost'
+import {
+  draftStyleOrigin,
+  scriptOrigin,
+  hasBoostEdits,
+  originalBoostEdits,
+  shuffleBoost,
+} from '../../shared/boost'
 import { editorMenu, validBrush, type EditorModel, type EditorAction } from '../../shared/boostPanel'
-import { hostOf, webURL } from '../../shared/urls'
+import { hostOf } from '../../shared/urls'
 import { uid } from '../../shared/workspace'
 import { themeValues } from '../../shared/themes'
 import { current, dismiss, get, notifyError, request, showToast, toast, update, useUI } from '../store'
@@ -21,7 +27,8 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
   const [inline, fallback] = useState(!s.floatingBoost)
   const [sequence, ack] = useState(0)
   const valid = !!boost && !!page && hostOf(page.url) === boost.host && profile.id === boost.profileId
-  const origin = webURL(page?.url ?? '')?.origin
+  const origin = scriptOrigin(boost, page?.url ?? '')
+  const styleOrigin = draftStyleOrigin(boost, page?.url ?? '')
   const { appearance, animations } = s.data.settings
   const dark = useMemo(
     () =>
@@ -37,6 +44,7 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
             boost,
             canUndo,
             origin,
+            styleOrigin,
             fresh,
             animations,
             dark,
@@ -45,7 +53,19 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
             picker: !!s.picker,
           }
         : undefined,
-    [boost, canUndo, origin, fresh, animations, dark, s.editingZap, s.pickedSelector, s.picker, valid],
+    [
+      boost,
+      canUndo,
+      origin,
+      styleOrigin,
+      fresh,
+      animations,
+      dark,
+      s.editingZap,
+      s.pickedSelector,
+      s.picker,
+      valid,
+    ],
   )
   const send = (action: EditorAction) => {
     const state = get()
@@ -64,22 +84,27 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
       if (size !== b.size) showToast({ message: size + '%', click: 'dismiss' })
     }
     if (action.kind === 'edit') {
-      if (validBrush(action.patch)) {
+      if (validBrush(action.patch) && !(b.styleDraft && action.patch.css !== undefined)) {
         edit(action.patch, action.single)
         if (action.patch.size !== undefined) resize(action.patch.size)
       }
       return
     }
-    if (action.kind === 'script') {
+    if (action.kind === 'script' || action.kind === 'style') {
       // A confirmation can outlive a navigation, even within this host.
       if (
         action.origin &&
-        action.origin === webURL(page.url)?.origin &&
+        action.origin ===
+          (action.kind === 'script' ? scriptOrigin(b, page.url) : draftStyleOrigin(b, page.url)) &&
         typeof action.text === 'string' &&
         action.text.trim() &&
         action.text.length <= 2_000_000
       )
-        edit({ js: action.text, jsEnabled: true, jsOrigin: action.origin })
+        edit(
+          action.kind === 'style'
+            ? { css: action.text, cssOrigin: action.origin, styleDraft: undefined }
+            : { js: action.text, jsEnabled: true, jsOrigin: action.origin, scriptDraft: undefined },
+        )
       return
     }
     const command = action.command
@@ -118,8 +143,10 @@ export function BoostEditor({ id, fresh = false }: { id: string; fresh?: boolean
           d.picker = d.editingZap && command === 'pick'
           d.pickedSelector = undefined
         })
+      case 'clearStyleDraft':
+        return edit({ styleDraft: undefined })
       case 'clearScript':
-        return edit({ js: '', jsEnabled: false })
+        return edit({ js: '', jsEnabled: false, jsOrigin: undefined, scriptDraft: undefined })
       case 'disableScript':
         return edit({ jsEnabled: false })
       case 'devtools':
