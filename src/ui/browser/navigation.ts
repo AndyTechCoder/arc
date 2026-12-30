@@ -114,6 +114,20 @@ export function focusContent() {
   })
 }
 
+export function focusPlayerTab(pageId: ID) {
+  const state = get()
+  const live = state.awake[pageId]
+  if (!live || current(state).page?.id === pageId) return
+  const match = findPage(state.data, pageId)
+  if (!match) return
+  // Space deletion or a Profile change can invalidate the saved place.
+  // Normal tab lookup still follows an unpinned or moved tab.
+  const source = state.data.spaces.find(
+    (space) => space.id === live.lastVisibleSpace && space.profileId === live.profileId,
+  )
+  focusTab(match.tab.id, pageId, source?.id)
+}
+
 export function focusTab(id: ID, pageId?: ID, spaceId?: ID, source?: 'command' | { rows: ID[] }) {
   const state = get()
   const pos = locate(state.data, id, spaceId ?? state.spaceId)

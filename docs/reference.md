@@ -4402,3 +4402,9 @@ For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads
 [The second day group in Downloads](https://github.com/crabrowser/cra/issues/898) says “1 week ago”. The [calendar](../src/ui/library/libraryDays.ts) groups adjacent local dates by whole weeks after seven full days, preserving the Today and Yesterday boundaries. At 30 days it returns to calendar dates. That upper cutoff is an estimate.
 
 [The overnight check](../tests/e2e/archiveActions.spec.ts) keeps focus on the oldest row as two groups join, another label changes from one day to two, and local midnight passes. [The unit tests](../tests/unit/libraryDays.test.ts) cover each week boundary, the year crossing, localization and both daylight saving changes.
+
+### 0.93.0 · Back to Tab for shared Favorites
+
+[This account of the Arc player](https://github.com/crabrowser/cra/issues/843) describes returning to the Space where the video was playing. Shared Favorites could previously open in the current Space and replace its selection. The [window](../src/ui/store.ts) now remembers the last visible Space on each live pane. The sidebar player, Mac video controls and floating document header use that hint only if the Space still belongs to the same Profile. A moved tab follows its current location.
+
+[The floating call](../tests/e2e/documentPicture.spec.ts) and [audio tests](../tests/e2e/media.spec.ts) open a Favorite in Work, switch to Personal, then use Back to Tab and check both selections. The Mac video case plays in Personal first, visits the same Favorite in Work, and uses the floating video controls after returning to Personal.

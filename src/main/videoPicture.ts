@@ -365,7 +365,7 @@ class FloatingVideo {
         if (ctx && !ctx.window.isDestroyed()) {
           ctx.window.show()
           ctx.window.focus()
-          send(ctx, 'selectGuest', this.guest.id)
+          send(ctx, 'showPlayerTab', this.guest.id)
         }
       }
       if (!this.guest.isDestroyed()) this.guest.send('arc:video-control', this.state.token, input)

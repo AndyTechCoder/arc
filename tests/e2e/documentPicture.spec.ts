@@ -1,7 +1,7 @@
 import { openSiteCard, secureSite, serveSites } from './siteOrigin'
 import { test, expect, type Desktop } from './browser'
 import { exitVia } from './pictureExit'
-import { pick } from './nativeMenu'
+import { applicationAction, focusNativeWindow, pick } from './nativeMenu'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 
@@ -449,4 +449,31 @@ test('Turn Off for Today pauses automatic entry for this site and Site Control c
   await back(d)
   await expect.poll(() => again.isClosed()).toBe(true)
   await d.guest('stream.getTracks().forEach(t=>t.stop())')
+})
+
+test('Back to Tab on a floating document remembers a shared Favorite’s Space', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const [home, work] = (await d.snapshot()).spaces
+  const space = p.locator('.space-name').first()
+  await applicationAction(d, 'space:2')
+  await expect(space).toHaveText(work.name)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await p.evaluate(() => window.arc.request('command', { id: 'favorite' }))
+  await expect(p.locator('.favorite.current')).toHaveCount(1)
+  await d.guest('documentPictureInPicture.requestWindow().then(()=>true)')
+  const header = await floating(d)
+  await focusNativeWindow(d, p)
+  await applicationAction(d, 'space:1')
+  await expect(space).toHaveText(home.name)
+  await expect(p.locator('.favorite.current')).toHaveCount(0)
+  await exitVia(header, 'Back to Tab')
+  await d.ready('Hotel de Russie')
+  await expect(space).toHaveText(work.name)
+  await expect(p.locator('.favorite.current')).toHaveCount(1)
+  expect((await d.snapshot()).spaces[0].activeId).toBe(home.activeId)
 })

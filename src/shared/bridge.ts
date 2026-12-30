@@ -829,6 +829,7 @@ export interface Events {
   guestPopups: { pageId: ID; id: number; count: number }
   guestAudio: { pageId: ID; id: number; audible: boolean }
   selectGuest: number
+  showPlayerTab: number
   notificationClicked: number
   closeGuest: number
   extensionTabState: { id: number; key: string } & TabChange

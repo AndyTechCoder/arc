@@ -176,6 +176,7 @@ export interface GuestState {
   audible: boolean
   media?: MediaStatus
   mediaStarted?: number
+  lastVisibleSpace?: ID
   waitingForPicture?: number
   playerDismissed?: boolean
   color?: string
@@ -742,6 +743,12 @@ function reconciled(next: BrowserState, local = false) {
       else delete s.selectedPanes[s.spaceId]
     }
     if (switched) {
+      // A Favorite has no single parent Space. Keep the last place each
+      // live pane appeared in this window, even past the recent-tab limit.
+      for (const page of previous?.pages ?? []) {
+        const live = s.awake[page.id]
+        if (live) live.lastVisibleSpace = state.spaceId
+      }
       s.previousTabs = [
         { spaceId: state.spaceId, id: before },
         ...state.previousTabs.filter((tab) => tab.id !== before),
