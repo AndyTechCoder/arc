@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { createWorkspace } from '../../src/shared/workspace'
 import {
   checkGrants,
+  secureControlOrigin,
   permissionKeys,
   promptPermission,
   setGrant,
@@ -103,4 +104,32 @@ test('combined site requests respect separate local device blocks, including the
   assert.equal(checkGrants(allowDevices, ['local-network'], ['loopback-network']).allowed, true)
   assert.equal(promptPermission(permissionKeys('media')), 'media')
   assert.equal(promptPermission(permissionKeys('media', ['video'])), 'media:video')
+})
+
+test('automatic full screen is opt-in even when other features are enabled for a Profile', () => {
+  const profile = createWorkspace().profiles[0]
+  profile.allowPopups = true
+  const origin = 'https://work.example'
+  const name = 'automatic-fullscreen'
+  assert.equal(profileDefault(profile, name, origin), 'deny')
+  assert.equal(checkGrants({}, [name]).denied, true)
+  assert.equal(checkGrants({ [name]: 'allow' }, [name]).allowed, true)
+  assert.equal(profileDefault(profile, 'keyboardLock', origin), undefined)
+  for (const url of [
+    origin,
+    'http://localhost:9000',
+    'http://app.localhost',
+    'http://127.0.0.1',
+    'http://[::1]',
+  ])
+    assert.equal(secureControlOrigin(url), true, url)
+  for (const url of [
+    'http://127.0.0.1.example',
+    'http://localhost.evil',
+    'http://work.example',
+    'http://192.168.0.12',
+    'file:///hello',
+    'https://user@example.com',
+  ])
+    assert.equal(secureControlOrigin(url), false, url)
 })

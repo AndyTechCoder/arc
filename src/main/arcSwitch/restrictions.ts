@@ -1,6 +1,11 @@
 import type { SitePreferences } from '../../shared/types'
 import { dict, type Dict } from '../../shared/arcFormat'
-import { contentPattern, patternLimit, type PatternBlocks } from '../../shared/sitePatterns'
+import {
+  contentPattern,
+  patternLimit,
+  type PatternBlocks,
+  type TimedSiteBlocks,
+} from '../../shared/sitePatterns'
 
 // Chromium's WebsiteSettingsInfo replaces hyphens with underscores in
 // preference names. A device guard says whether a site may *ask*. Never
@@ -20,6 +25,8 @@ const rules: [string, ...string[]][] = [
   ['background_sync', 'background-sync'],
   ['durable_storage', 'persistent-storage'],
   ['pointer_lock', 'pointerLock'],
+  ['keyboard_lock', 'keyboardLock'],
+  ['automatic_fullscreen', 'automatic-fullscreen'],
   ['local_fonts', 'local-fonts'],
   ['idle_detection', 'idle-detection'],
   // Chromium kept the old preference name when the API was renamed.
@@ -46,16 +53,31 @@ function restriction(key: string, value: unknown) {
   return approximate === 2 || precise === 2 ? 'partial' : undefined
 }
 
-function lasting(rule: Dict) {
+// Time and TimeDelta in Chromium Preferences are decimal strings in
+// microseconds. Never restart a lifetime relative to the import time.
+// Zero means permanent. An unreadable or session-based block stays out.
+function expiration(row: Dict): number | undefined {
+  if (row.model !== undefined && row.model !== 0) return
   const unset = (v: unknown) => v === undefined || v === 0 || v === '0'
-  return (rule.model === undefined || rule.model === 0) && unset(rule.expiration) && unset(rule.lifetime)
+  const micros = (v: unknown): v is string =>
+    typeof v === 'string' && /^[1-9][0-9]{0,18}$/.test(v) && BigInt(v) < 0x7fff_ffff_ffff_ffffn
+  if (unset(row.expiration)) return unset(row.lifetime) ? 0 : undefined
+  if (!micros(row.expiration) || (!unset(row.lifetime) && !micros(row.lifetime))) return
+  // Round up so the block never lapses a fraction of a millisecond early.
+  const stamp = Number((BigInt(row.expiration) + 999n) / 1000n) - 11_644_473_600_000
+  return stamp > 0 && stamp <= 8_640_000_000_000_000 ? stamp : undefined
 }
 
-export function readRestrictions(profile: Dict, site: (origin: string) => SitePreferences | undefined) {
+export function readRestrictions(
+  profile: Dict,
+  site: (origin: string, create?: boolean) => SitePreferences | undefined,
+) {
   const defaults = dict(profile.default_content_setting_values)
   const exceptions = dict(dict(profile.content_settings).exceptions)
   const limits = new Set<string>()
   const patterns: PatternBlocks = {}
+  const deadlines: TimedSiteBlocks = {}
+  const now = Date.now()
   let patternCount = 0
   let skipped = 0
   for (const [key, ...names] of rules) {
@@ -68,21 +90,36 @@ export function readRestrictions(profile: Dict, site: (origin: string) => SitePr
       if (!action) continue
       // A secondary origin restricts the exception to one embedder.
       // Never replace that restriction with a general site rule.
+      const until = expiration(row)
+      if (until && until <= now) continue
       const scope =
-        action === 'block' && lasting(row) && address.endsWith(',*')
+        action === 'block' && until !== undefined && address.endsWith(',*')
           ? contentPattern(address.slice(0, -2))
           : undefined
-      if (scope && 'pattern' in scope) {
-        if (!patterns[scope.pattern]) {
+      if (scope && ('pattern' in scope || until)) {
+        const pattern = 'pattern' in scope ? scope.pattern : scope.origin
+        if (!patterns[pattern] && !deadlines[pattern]) {
           if (patternCount >= patternLimit) {
             skipped++
             continue
           }
-          patterns[scope.pattern] = []
           patternCount++
         }
-        const keys = patterns[scope.pattern]
-        for (const name of names) if (!keys.includes(name)) keys.push(name)
+        // Equivalent spellings and old/new guard names can address the
+        // same permission. A lasting block wins over any earlier expiry.
+        for (const name of names) {
+          if (patterns[pattern]?.includes(name)) continue
+          if (until) {
+            const entry = (deadlines[pattern] ??= {})
+            entry[name] = Math.max(entry[name] ?? 0, until)
+          } else {
+            ;(patterns[pattern] ??= []).push(name)
+            if (deadlines[pattern]) {
+              delete deadlines[pattern][name]
+              if (!Object.keys(deadlines[pattern]).length) delete deadlines[pattern]
+            }
+          }
+        }
         continue
       }
       const target = scope && site(scope.origin)
@@ -95,5 +132,17 @@ export function readRestrictions(profile: Dict, site: (origin: string) => SitePr
       if (key === 'sound') target.muted = true
     }
   }
-  return { limits, skipped, patterns, patternCount }
+  // Permanent, exact-origin blocks are saved with the other site
+  // preferences. Reconcile aliases in either order without creating a
+  // second site or revealing an older deadline when the block is removed.
+  for (const [origin, entry] of Object.entries(deadlines)) {
+    const permanent = site(origin, false)?.permissions
+    if (!permanent) continue
+    for (const name of Object.keys(entry)) if (permanent[name] === 'deny') delete entry[name]
+    if (!Object.keys(entry).length) {
+      delete deadlines[origin]
+      patternCount--
+    }
+  }
+  return { limits, skipped, patterns, deadlines, patternCount }
 }

@@ -118,6 +118,8 @@ function install(api: {
   deleteRange: (range: chrome.history.Range) => Promise<void>
   deleteAll: () => Promise<void>
   visitRemoved: Signal
+  downloadsDetermine: Signal
+  downloadsSuggest: (key: string, value: unknown) => Promise<void>
   downloadsDownload: (options: chrome.downloads.DownloadOptions) => Promise<number>
   downloadsSearch: (query: chrome.downloads.DownloadQuery) => Promise<chrome.downloads.DownloadItem[]>
   downloadsErase: (query: chrome.downloads.DownloadQuery) => Promise<number[]>
@@ -691,7 +693,53 @@ function install(api: {
     chrome.downloads &&
     (manifest.permissions?.includes('downloads') || manifest.optional_permissions?.includes('downloads'))
   ) {
+    // Chromium permits one listener per context. The callback is valid
+    // after dispatch only when the listener explicitly returns true.
+    type Naming = Parameters<typeof chrome.downloads.onDeterminingFilename.addListener>[0]
+    let naming: Naming | undefined
+    let detach: (() => void) | undefined
+    const determine = {
+      addListener(listener: Naming) {
+        if (typeof listener !== 'function') throw new TypeError('Expected a function.')
+        if (naming) throw Error('Too many listeners.')
+        naming = listener
+        detach = api.downloadsDetermine((key, item) => {
+          if (typeof key !== 'string') return
+          let replied = false
+          const suggest: Parameters<Naming>[1] = (result) => {
+            if (replied) {
+              console.error('suggestCallback may not be called more than once.')
+              return
+            }
+            replied = true
+            // An uncloneable suggestion must release the download too.
+            const decline = () => api.downloadsSuggest(key, undefined).catch(() => {})
+            try {
+              void api.downloadsSuggest(key, result).catch(decline)
+            } catch {
+              void decline()
+            }
+          }
+          try {
+            const answer: unknown = listener(item as chrome.downloads.DownloadItem, suggest)
+            if (answer !== true && !replied) suggest()
+          } catch (error) {
+            if (!replied) suggest()
+            console.error(error)
+          }
+        })
+      },
+      removeListener(listener: Naming) {
+        if (!naming || naming !== listener) return
+        detach?.()
+        detach = undefined
+        naming = undefined
+      },
+      hasListeners: () => !!naming,
+      hasListener: (listener: Naming) => !!naming && naming === listener,
+    }
     Object.assign(chrome.downloads, {
+      onDeterminingFilename: determine,
       download: method(api.downloadsDownload),
       search: method(api.downloadsSearch),
       erase: method(api.downloadsErase),
@@ -1437,6 +1485,9 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     deleteAll: () => ipcRenderer.invoke('crx-msg', extensionId, 'history.deleteAll'),
     visited: signal('history.onVisited'),
     visitRemoved: signal('history.onVisitRemoved'),
+    downloadsDetermine: signal('downloads.onDeterminingFilename'),
+    downloadsSuggest: (key: string, value: unknown) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'downloads.suggestFilename', key, value),
     downloadsDownload: (options: chrome.downloads.DownloadOptions) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'downloads.download', options),
     downloadsSearch: (query: chrome.downloads.DownloadQuery) =>

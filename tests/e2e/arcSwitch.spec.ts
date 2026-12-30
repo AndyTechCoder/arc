@@ -97,6 +97,15 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   }
   const preferences = join(root, 'User Data/Profile 2/Preferences')
   const former = JSON.parse(await readFile(preferences, 'utf8'))
+  const blockUntil = Date.now() + 3600_000
+  former.profile.content_settings.exceptions.notifications = {
+    'https://work.example:443,*': {
+      setting: 2,
+      expiration: String(chromiumTime(blockUntil)),
+      lifetime: '86400000000',
+    },
+    'https://granted.example:443,*': { setting: 1, expiration: String(chromiumTime(blockUntil)) },
+  }
   former.browser.clear_data = { time_period: 6, download_history: true }
   former.partition.default_zoom_level.x417070 = 2
   former.partition.per_host_zoom_levels.x['reading.example'] = 0
@@ -178,6 +187,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   expect(data.profiles[1].httpsPrivate).toBe(true)
   expect(data.profiles[0].httpsFirst).toBeUndefined()
   expect(data.profiles[1].blockedPermissions).toEqual(['automatic-downloads', 'usb'])
+  expect(data.profiles[0].timedSiteBlocks).toBeUndefined()
+  expect(data.profiles[1].timedSiteBlocks).toEqual({
+    'https://work.example': { notifications: blockUntil },
+  })
   expect(data.profiles[0].blockedSitePatterns).toBeUndefined()
   expect(data.profiles[1].blockedSitePatterns).toEqual({
     'https://[*.]studio.example:*': ['javascript', 'images'],

@@ -29,10 +29,10 @@ async function manager(
   d: Desktop,
   profileId: string,
   allowed: boolean | 'optional' = true,
-  worker = false,
+  worker: boolean | 'naming' = false,
   opening: boolean | 'optional' = false,
+  name = allowed ? 'Transfer manager' : 'Notes',
 ) {
-  const name = allowed ? 'Transfer manager' : 'Notes'
   const dir = join(d.profile, name)
   await mkdir(dir, { recursive: true })
   const manifest = {
@@ -59,6 +59,16 @@ async function manager(
     const changes = []
     chrome.downloads.onCreated.addListener(item => seen.push(item.id))
     chrome.downloads.onChanged.addListener(item => changes.push(item))
+    if (${worker === 'naming'}) {
+      chrome.downloads.onDeterminingFilename.addListener((item,suggest)=>{
+        chrome.downloads.search({id:item.id},rows=>{
+          if(rows.length===1 && rows[0].filename==='' && seen.includes(item.id))
+            suggest({filename:'Suggested.txt',conflictAction:'prompt'})
+          else suggest()
+        })
+        return true
+      })
+    }
     chrome.runtime.onMessage.addListener((id, _, reply) => {
       if (id?.permissions) chrome.permissions.request(id).then(reply)
       else if (id === 'changes') reply(changes)
@@ -735,4 +745,257 @@ test('downloads.open is independent from downloads and a revoked grant closes th
   expect(await pending).toMatch(/can’t be opened/)
   expect(await search(file.options)).toMatchObject([{ filename: 'Rome.txt', exists: true }])
   expect((await file.results()).opened).toEqual([])
+})
+
+test('a filename listener sees the original name before an automatic download and the first suggestion wins', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const received = join(d.profile, 'Lecture.txt')
+    await writeFile(received, 'original')
+    const registered = await options.evaluate(() => {
+      const event = chrome.downloads.onDeterminingFilename
+      const first: Parameters<typeof event.addListener>[0] = (item, suggest) => {
+        Reflect.get(window, 'transfers').push(['proposed', item])
+        suggest({ filename: 'Lecture.txt' })
+        suggest({ filename: 'Later.txt' })
+      }
+      event.addListener(first)
+      return [event.hasListeners(), event.hasListener(first)]
+    })
+    expect(registered).toEqual([true, true])
+    await d.guestClick('#file')
+    await expect
+      .poll(() => events(options), { timeout: 5000 })
+      .toContainEqual(['proposed', expect.objectContaining({ filename: 'Guide.txt' })])
+    await expect
+      .poll(() => search(options))
+      .toMatchObject([{ filename: 'Lecture (1).txt', state: 'in_progress' }])
+    const [{ id }] = await search(options)
+    expect(await events(options)).toMatchObject([
+      ['created', { id, filename: '', state: 'in_progress' }],
+      ['proposed', { id, filename: 'Guide.txt', mime: 'text/plain', exists: true }],
+      ['changed', { id, filename: { previous: '', current: 'Lecture (1).txt' } }],
+    ])
+    finish()
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([{ state: 'complete', filename: 'Lecture (1).txt' }])
+    expect(requests()).toBe(1)
+    expect(await readFile(received, 'utf8')).toBe('original')
+    expect((await readFile(join(d.profile, 'Lecture (1).txt'))).length).toBe(160000)
+    expect(JSON.stringify(await events(options))).not.toContain(d.profile)
+    expect((await events(options)).filter(([name]: string[]) => name === 'created')).toHaveLength(1)
+  })
+})
+
+test('a background filename suggestion waits for the Save sheet and the user’s name wins, even after the response finishes', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id, true, 'naming')
+    const output = join(d.profile, 'My name.txt')
+    await d.app.evaluate(({ dialog }, output) => {
+      dialog.showSaveDialog = async (_, options?: Electron.SaveDialogOptions) => {
+        Reflect.set(globalThis, 'question', options)
+        return new Promise((resolve) =>
+          Reflect.set(globalThis, 'approveSave', () => resolve({ canceled: false, filePath: output })),
+        )
+      }
+    }, output)
+    await d.guestClick('#file')
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'question')))
+      .toMatchObject({
+        defaultPath: join(d.profile, 'Suggested.txt'),
+        message: 'Filename suggested by Transfer manager',
+      })
+    finish()
+    const [{ id }] = await search(options)
+    expect(await search(options, id)).toMatchObject([{ filename: '', state: 'in_progress' }])
+    for (const file of ['Suggested.txt', 'Guide.txt', 'My name.txt'])
+      await expect(readFile(join(d.profile, file))).rejects.toMatchObject({ code: 'ENOENT' })
+    await d.app.evaluate(() => Reflect.get(globalThis, 'approveSave')())
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([{ id, filename: 'My name.txt', state: 'complete' }])
+    expect((await readFile(output)).length).toBe(160000)
+    expect(requests()).toBe(1)
+    expect((await events(options)).filter(([name]: string[]) => name === 'created')).toHaveLength(1)
+  })
+})
+
+test('withdrawing downloads while a filename is pending invalidates delayed replies and restores the server name', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options, review, remove } = await optionalManager(d)
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        Reflect.set(window, 'lateName', () => suggest({ filename: 'Delayed.txt' }))
+        return true
+      })
+    })
+    await review('Allow')
+    await d.guestClick('#file')
+    await expect.poll(() => options.evaluate(() => Reflect.has(window, 'lateName'))).toBe(true)
+    const [{ id }] = await search(options)
+    await remove()
+    await options.evaluate(() => Reflect.get(window, 'lateName')())
+    finish()
+    await expect
+      .poll(async () =>
+        readFile(join(d.profile, 'Guide.txt')).then(
+          (f) => f.length,
+          () => 0,
+        ),
+      )
+      .toBe(160000)
+    await review('Allow')
+    await expect
+      .poll(() => search(options, id))
+      .toMatchObject([{ id, filename: 'Guide.txt', state: 'complete' }])
+    await expect(readFile(join(d.profile, 'Delayed.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(requests()).toBe(1)
+  })
+})
+
+test('a silent download listener releases the server name and can unsubscribe', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const ready = await options.evaluate(() => {
+      const event = chrome.downloads.onDeterminingFilename
+      const first = () => {
+        event.removeListener(first)
+        Reflect.set(window, 'detached', !event.hasListeners() && !event.hasListener(first))
+      }
+      event.addListener(first)
+      try {
+        event.addListener(() => {})
+      } catch (e) {
+        return String(e)
+      }
+      return ''
+    })
+    expect(ready).toContain('Too many listeners')
+    await d.guestClick('#file')
+    await expect.poll(() => options.evaluate(() => Reflect.get(window, 'detached'))).toBe(true)
+    finish()
+    await expect
+      .poll(() => search(options))
+      .toMatchObject([{ filename: 'Guide.txt', state: 'complete' }])
+  })
+})
+
+test('a canceled filename suggestion has no destination and cannot publish its bytes on a late reply', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+        Reflect.set(window, 'cancelNaming', async () => {
+          await chrome.downloads.cancel(item.id)
+          suggest({ filename: 'Late file.txt' })
+        })
+        return true
+      })
+    })
+    await d.guestClick('#file')
+    await expect.poll(() => options.evaluate(() => Reflect.has(window, 'cancelNaming'))).toBe(true)
+    finish()
+    const [{ id }] = await search(options)
+    await options.evaluate(() => Reflect.get(window, 'cancelNaming')())
+    await expect
+      .poll(() => events(options))
+      .toContainEqual([
+        'changed',
+        expect.objectContaining({ id, error: expect.objectContaining({ current: 'USER_CANCELED' }) }),
+      ])
+    expect(await search(options, id)).toEqual([])
+    for (const file of ['Guide.txt', 'Late file.txt'])
+      await expect(readFile(join(d.profile, file))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(requests()).toBe(1)
+  })
+})
+
+test('the most recently loaded download manager wins even when an older extension answers last', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const profile = (await d.snapshot()).profiles[0].id
+    const install = async (name: string) => {
+      const { options } = await manager(d, profile, true, false, false, name)
+      await options.evaluate((name) => {
+        chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+          if (name === 'Earlier') {
+            Reflect.set(window, 'release', () => suggest({ filename: 'Earlier.txt' }))
+            return true
+          }
+          suggest({ filename: 'Recent.txt' })
+          Reflect.set(window, 'sent', true)
+          return false
+        })
+      }, name)
+      return options
+    }
+    const earlier = await install('Earlier')
+    const recent = await install('Recent')
+    await d.guestClick('#file')
+    await expect.poll(() => recent.evaluate(() => Reflect.get(window, 'sent'))).toBe(true)
+    await expect.poll(() => earlier.evaluate(() => Reflect.has(window, 'release'))).toBe(true)
+    const [{ id }] = await search(earlier)
+    expect(await search(recent, id)).toMatchObject([{ filename: '', state: 'in_progress' }])
+    finish()
+    await earlier.evaluate(() => Reflect.get(window, 'release')())
+    for (const manager of [earlier, recent]) {
+      await expect
+        .poll(() => search(manager, id))
+        .toMatchObject([{ id, filename: 'Recent.txt', state: 'complete' }])
+      expect((await events(manager)).filter(([name]: string[]) => name === 'created')).toHaveLength(1)
+    }
+    expect(requests()).toBe(1)
+    await expect(readFile(join(d.profile, 'Earlier.txt'))).rejects.toMatchObject({ code: 'ENOENT' })
+  })
+})
+
+test('an extension overwrite hint requires a native decision and declining keeps the original file', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish, requests) => {
+    const { options } = await manager(d, (await d.snapshot()).profiles[0].id)
+    const earlier = join(d.profile, 'Existing.txt')
+    await writeFile(earlier, 'Original file')
+    await options.evaluate(() => {
+      chrome.downloads.onDeterminingFilename.addListener((_, suggest) => {
+        suggest({ filename: 'Existing.txt', conflictAction: 'overwrite' })
+      })
+    })
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showSaveDialog = async (_, options?: Electron.SaveDialogOptions) => {
+        Reflect.set(globalThis, 'question', options)
+        return new Promise((resolve) =>
+          Reflect.set(globalThis, 'dismissFile', () => resolve({ canceled: true, filePath: '' })),
+        )
+      }
+    })
+    await d.guestClick('#file')
+    await expect
+      .poll(() => d.app.evaluate(() => Reflect.get(globalThis, 'question')))
+      .toMatchObject({
+        defaultPath: join(d.profile, 'Existing (1).txt'),
+        message: 'Filename suggested by Transfer manager',
+      })
+    finish()
+    const [{ id }] = await search(options)
+    await d.app.evaluate(() => Reflect.get(globalThis, 'dismissFile')())
+    await expect.poll(() => search(options, id)).toEqual([])
+    expect(await readFile(earlier, 'utf8')).toBe('Original file')
+    for (const name of ['Guide.txt', 'Existing (1).txt'])
+      await expect(readFile(join(d.profile, name))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(requests()).toBe(1)
+  })
 })

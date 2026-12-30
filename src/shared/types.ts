@@ -255,6 +255,7 @@ export interface Profile {
   httpsPrivate?: boolean
   blockedPermissions?: string[]
   blockedSitePatterns?: import('./sitePatterns').PatternBlocks
+  timedSiteBlocks?: import('./sitePatterns').TimedSiteBlocks
   allowPopups?: boolean
   ignoreCacheHosts?: string[]
   developerHosts?: Record<string, boolean>

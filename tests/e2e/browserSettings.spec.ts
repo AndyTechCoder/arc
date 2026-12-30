@@ -630,19 +630,14 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
         ]
       })
       expect(geometry).toEqual([347 + 37 / 64, 353 + 37 / 64, 14.04])
-      if (route==='downloads'){
-        test.setTimeout(128_000)
-        const widths=['5.14em','82px','81.5px','81.625px','81.75px','81.875px','82.125px','82.25px','82.375px','82.5px']
-        for(const [i,width] of widths.entries()){
-          const style=await p.addStyleTag({content:'.web-settings[data-route] .ws-primary .ws-button{min-width:'+width+';}'})
-          console.log('DL_DIM',i,width,await web.locator('.ws-primary .ws-button').evaluate((el)=>{
-            const r=document.createRange()
-            r.selectNodeContents(el)
-            return [el.getBoundingClientRect().width, r.getBoundingClientRect().x, r.getBoundingClientRect().width].join(' ')
-          }))
-          await p.screenshot({clip:{...bounds,y:bounds.y-1},path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
-          await style.evaluate(el=>el.remove())
-        }
+      if (route === 'downloads' && process.platform === 'darwin') {
+        // The text runs almost half a point short of a full 82 pt button.
+        const inset = await web.locator('.ws-primary .ws-button').evaluate((button) => {
+          const label = document.createRange()
+          label.selectNodeContents(button)
+          return label.getBoundingClientRect().x - button.getBoundingClientRect().x
+        })
+        expect(inset).toBe(17)
       }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()

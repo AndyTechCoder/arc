@@ -69,6 +69,7 @@ export class WorkspaceStore {
   private warned = false
   onWriteError?: (error: unknown) => void
   onSidebarChange?: () => void
+  onSiteBlockChange?: () => void
   private profileObservers = new Map<ID, Set<(profile: Workspace['profiles'][number]) => void>>()
 
   watchProfile(id: ID, callback: (profile: Workspace['profiles'][number]) => void) {
@@ -99,7 +100,14 @@ export class WorkspaceStore {
     }
     const previous = before.profiles
     const next = this.data.profiles
-    if (previous === next || !this.profileObservers.size) return
+    if (previous === next) return
+    if (
+      this.onSiteBlockChange &&
+      (previous.length !== next.length ||
+        next.some((p, i) => previous[i]?.timedSiteBlocks !== p.timedSiteBlocks))
+    )
+      queueMicrotask(() => this.onSiteBlockChange?.())
+    if (!this.profileObservers.size) return
     for (const profile of next) {
       const observers = this.profileObservers.get(profile.id)
       if (!observers?.size || previous.includes(profile)) continue

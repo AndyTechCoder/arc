@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { contentPattern, matchingBlocks, setPatternBlock } from '../../src/shared/sitePatterns'
+import { resetSitePermissions } from '../../src/shared/browsingData'
+import {
+  activeSiteBlocks,
+  expireSiteBlocks,
+  nextSiteBlockExpiry,
+  contentPattern,
+  matchingBlocks,
+  setPatternBlock,
+} from '../../src/shared/sitePatterns'
 import { checkSiteGrants, popupRule, profileDefault, sitePermission } from '../../src/shared/permissions'
 import { createWorkspace } from '../../src/shared/workspace'
 import { separateWorkspace } from '../../src/shared/standalone'
@@ -102,4 +110,64 @@ test('private windows inherit blocks independently and cannot add rules to their
   setPatternBlock(incognito, pattern, 'sound', false)
   assert.equal(incognito.blockedSitePatterns, undefined)
   assert.deepEqual(profile.blockedSitePatterns, { [pattern]: ['sound', 'images'] })
+})
+
+test('temporary site blocks expire per permission even when no timer has fired', () => {
+  const data = createWorkspace()
+  const profile = data.profiles[0]
+  const origin = 'https://notes.example:8443'
+  const domain = 'https://[*.]notes.example:*'
+  const now = Date.now()
+  const ends = now + 3600_000
+  profile.timedSiteBlocks = {
+    [origin]: { images: now - 1, notifications: ends },
+    [domain]: { javascript: ends, sound: ends + 50 },
+  }
+  profile.allowPopups = true
+  setPatternBlock(profile, domain, 'popups', true)
+  assert.equal(nextSiteBlockExpiry(profile), now - 1)
+  assert.equal(sitePermission(profile, origin, 'images'), 'allow')
+  assert.equal(sitePermission(profile, origin, 'notifications'), 'deny')
+  assert.equal(sitePermission(profile, 'https://notes.example', 'notifications'), undefined)
+  assert.equal(sitePermission(profile, 'https://a.notes.example', 'sound'), 'deny')
+  assert.deepEqual(matchingBlocks(undefined, origin, profile.timedSiteBlocks, now), [
+    [origin, ['notifications']],
+    [domain, ['javascript', 'sound']],
+  ])
+  assert.deepEqual(activeSiteBlocks(profile, ends), { [domain]: ['popups', 'sound'] })
+  const copy = separateWorkspace(data, 'incognito').profiles[0]
+  assert.equal(checkSiteGrants(copy, origin, ['notifications']).denied, true)
+  setPatternBlock(copy, domain, 'javascript', false)
+  assert.equal(sitePermission(copy, origin, 'javascript'), 'allow')
+  assert.equal(sitePermission(profile, origin, 'javascript'), 'deny')
+  expireSiteBlocks(profile, ends)
+  assert.equal(sitePermission(profile, origin, 'notifications'), undefined)
+  assert.equal(sitePermission(profile, origin, 'javascript'), 'allow')
+  assert.equal(nextSiteBlockExpiry(profile), ends + 50)
+  setPatternBlock(profile, domain, 'sound', true)
+  assert.equal(profile.timedSiteBlocks, undefined)
+  expireSiteBlocks(profile, ends + 50)
+  assert.equal(sitePermission(profile, origin, 'sound'), 'deny')
+  assert.equal(popupRule(profile, origin), 'deny')
+  resetSitePermissions(copy)
+  assert.equal(copy.timedSiteBlocks, undefined)
+  assert.equal(copy.blockedSitePatterns, undefined)
+})
+
+test('an unreadable deadline in an old copy does not affect valid blocks or break startup', () => {
+  const p = createWorkspace().profiles[0]
+  const end = Date.now() + 65_000
+  const origin = 'https://news.example'
+  p.timedSiteBlocks = JSON.parse(
+    JSON.stringify({
+      'https://invalid.example': null,
+      'https://array.example': [end],
+      [origin]: { notifications: end, javascript: [end], images: String(end), sound: 9e15 },
+    }),
+  )
+  assert.deepEqual(activeSiteBlocks(p), { [origin]: ['notifications'] })
+  assert.equal(nextSiteBlockExpiry(p), 0)
+  expireSiteBlocks(p, Date.now())
+  assert.deepEqual(p.timedSiteBlocks, { [origin]: { notifications: end } })
+  assert.equal(nextSiteBlockExpiry(p), end)
 })

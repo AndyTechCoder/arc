@@ -1,3 +1,4 @@
+import { bindDownloadNames } from './extensionDownloadNames'
 import { trackExtensionPermission } from './extensionPermissions'
 import { askApplication } from './browserQuestions'
 import { extensionLabel } from './extensionAccess'
@@ -45,9 +46,11 @@ export function bindExtensionDownloads(
   >()
   const { permitted, access } = trackExtensionPermission(ses, 'downloads', (id) => {
     actions.delete(id)
+    names.revoke(id)
     subscribe()
   })
   const allowed = () => ses.extensions.getAllExtensions().filter(permitted)
+  const names = bindDownloadNames(ses, library, profile, allowed, access)
   function changed(before?: Download, after?: Download) {
     try {
       const row = after ?? before
@@ -60,7 +63,17 @@ export function bindExtensionDownloads(
       const id = library.downloadNumber(row.id)
       if (!after) return send('onErased', id)
       const current = describeTransfer(after, id)
-      if (!visibleTransfer(before)) return send('onCreated', current)
+      if (!visibleTransfer(before)) {
+        const preview = names.pending.get(id)
+        if (!preview) return send('onCreated', current)
+        const delta = transferDelta(preview.item, current)
+        for (const target of targets) {
+          if (!preview.recipients.get(target.id)?.())
+            router?.sendEvent(target.id, 'downloads.onCreated', current)
+          else if (delta) router?.sendEvent(target.id, 'downloads.onChanged', delta)
+        }
+        return
+      }
       if (before.profileId !== profile) return
       const delta = transferDelta(describeTransfer(before, id), current)
       if (delta) send('onChanged', delta)
@@ -301,12 +314,17 @@ export function bindExtensionDownloads(
       }),
     )
     check()
+    for (const [id, preview] of names.pending)
+      if ((filter.id === undefined || filter.id === id) && preview.recipients.get(ext.id)?.())
+        items.unshift(preview.item)
     return filter.select(items)
   })
   for (const action of ['cancel', 'pause', 'resume'] as const) {
     addExtensionMethod(ses, 'downloads.' + action, async (ext, id) => {
       const { check } = access(ext)
       const ctx = owner()
+      const pending = typeof id === 'number' && names.pending.get(id)
+      if (action === 'cancel' && pending && pending.recipients.get(ext.id)?.()) return pending.cancel()
       const row = get(id)
       if (!ctx || ctx.library !== library || !row) throw Error('No such download.')
       if (!runningDownload(row)) {

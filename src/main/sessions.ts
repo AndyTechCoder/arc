@@ -34,7 +34,13 @@ import { changeExtensionPin, restoreContentBlocker } from './extensionPreference
 import { reconcileSearch, reviewSearch, revokeSearch } from './extensionSearch'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { checkSiteGrants, permissionKeys, promptPermission, setGrant } from '../shared/permissions'
+import {
+  checkSiteGrants,
+  secureControlOrigin,
+  permissionKeys,
+  promptPermission,
+  setGrant,
+} from '../shared/permissions'
 import { watchPullCreation } from './pullCreation'
 import { listenForDownloads } from './downloads'
 import { multipleFiles } from './automaticDownloads'
@@ -67,6 +73,7 @@ const permissionNames: Record<string, string> = {
   'media:video': 'access your camera',
   'clipboard-read': 'read your clipboard',
   pointerLock: 'lock your pointer',
+  keyboardLock: 'override your keyboard input',
   'local-fonts': 'use installed fonts',
   'idle-detection': 'know when you’re using this device',
   'window-management': 'manage windows on all your displays',
@@ -159,6 +166,11 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     if (!origin || (guest && origin !== webURL(guest.getURL())?.origin)) return false
     if (isDeviceType(permission)) return canRequestDevice(guest, origin, permission, details)
     if (permission === 'display-capture') return false
+    if (
+      (permission === 'keyboardLock' || permission === 'automatic-fullscreen') &&
+      (!guest || !details.isMainFrame || !secureControlOrigin(origin))
+    )
+      return false
     if (implicit.has(permission)) return true
     return policy(
       ses,
@@ -174,6 +186,13 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     if (!owner || !origin || origin !== webURL(guest.getURL())?.origin) return callback(false)
     if (isDeviceType(permission)) return callback(canRequestDevice(guest, origin, permission, details))
     if (permission === 'display-capture') return callback(false)
+    // Automatic full screen can only be allowed through site settings.
+    // The separate fullscreen permission covers a normal user gesture.
+    if (permission === 'automatic-fullscreen' || permission === 'keyboardLock') {
+      if (!details.isMainFrame || !secureControlOrigin(origin)) return callback(false)
+      if (permission === 'automatic-fullscreen')
+        return callback(policy(ses, owner.shared, profileId, origin, [permission]).allowed)
+    }
     if (permission === 'fullscreen') notePlayerRequest(owner, guest)
     if (implicit.has(permission)) return callback(true)
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)

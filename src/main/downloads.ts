@@ -33,6 +33,7 @@ import {
   holdDownload,
   type DownloadTarget,
 } from './downloadHolding'
+import { filenameListener, type Naming } from './extensionDownloadNames'
 import { claimExtensionDownload } from './extensionDownloadRequest'
 import { launches } from './guestInfo'
 import { archiveVersion } from './archiveResources'
@@ -280,14 +281,14 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
     const pointer = screen.getCursorScreenPoint()
     const bounds = ctx.window.getContentBounds()
     const point = { x: pointer.x - bounds.x, y: pointer.y - bounds.y }
-    const filename = request ? basename(request.target.path) : item.getFilename()
+    let filename = request ? basename(request.target.path) : item.getFilename()
     const nextDestination = () => availablePath(downloadsDirectory(ctx, profileId), filename)
     let destination = request?.target.path ?? nextDestination()
     const fromClick =
       explicit || (item.hasUserGesture() && Date.now() - (pointerDown.get(guest) ?? 0) < 30_000)
     pointerDown.delete(guest)
     const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
-    const ask = !!request || explicit || (profile?.askDownload ?? ctx.store.data.settings.askDownload)
+    let ask = !!request || explicit || (profile?.askDownload ?? ctx.store.data.settings.askDownload)
     // An extension grant is limited to one secure origin. For a page
     // download, check the initiator and every hop before assigning a path.
     const insecure = request
@@ -299,10 +300,16 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
           item.getInitiatorOrigin() || guest.getURL(),
           profile?.httpsFirst,
         )
-    const automatic = !insecure && access === true && !ask
+    const determine =
+      !insecure && !request && !explicit && ctx.options.mode !== 'incognito'
+        ? filenameListener(ses, ctx.library, profileId, item.getURL())
+        : undefined
+    let naming: Naming | undefined
+    let suggested = false
+    const automatic = !determine && !insecure && access === true && !ask
     let hold: ReturnType<typeof holdDownload> | undefined
     let sheet: ReturnType<typeof saveDirectory> | undefined
-    if (automatic || insecure || access !== true) {
+    if (automatic || insecure || access !== true || determine) {
       try {
         hold = automatic
           ? holdDownload(dirname(destination), basename(destination), true)
@@ -311,7 +318,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         // The extension chooser has already returned. Pausing an item
         // before Chromium has assigned its target and immediately resuming
         // can leave the network pipe stalled until the server closes it.
-        if (!request && !automatic && !insecure) item.pause()
+        if (!request && !automatic && !insecure && (!determine || access !== true)) item.pause()
       } catch {
         hold?.discard()
         if (automatic && !ctx.window.isDestroyed()) send(ctx, 'toast', 'Could not save this download.')
@@ -395,6 +402,8 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (!confirmed || (row.state !== 'blocked' && !row.path && (ask || row.state === 'cancelled')))
         return
       ctx.library.saveDownload(row)
+      naming?.published()
+      naming = undefined
       if (started) {
         started(ctx.library.downloadNumber(data.id))
         started = undefined
@@ -477,7 +486,8 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       open?.clear()
       report()
       if (data.state !== 'completed' || !data.path) return
-      const tidy = !open && data.path === destination && !ctx.window.isDestroyed() ? input : undefined
+      const tidy =
+        !open && !suggested && data.path === destination && !ctx.window.isDestroyed() ? input : undefined
       if (tidy) pendingNames.add(data.id)
       // Chromium can finalize a file long after the pointer flight began.
       // Let the original name land in the bin before applying a suggestion.
@@ -507,6 +517,7 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
       if (!running.delete(data.id)) return
       transfer.item?.cancel()
       hold?.discard(true)
+      naming?.cancel()
       if (transfer.review) {
         transfer.review.discard()
         ctx.library.forgetDownload(data.id)
@@ -540,9 +551,33 @@ export function listenForDownloads(ses: Session, profileId: ID, askPermission: A
         chooser = approved
         data.insecure = true
       }
+      let message: string | undefined
+      if (determine) {
+        if (!transfer.item && data.state !== 'completed') return cancel()
+        // The network may finish before the reply. Keep the original
+        // bytes private until we have a destination, including for a new
+        // Save panel requested by the manager.
+        transfer.discardReview = cancel
+        naming = determine(data, cancel)
+        const choice = await naming?.choice
+        if (
+          !current() ||
+          ctx.window.isDestroyed() ||
+          !ctx.store.data.profiles.some((p) => p.id === profileId)
+        )
+          return cancel()
+        if (choice?.current()) {
+          filename = choice.filename
+          suggested = true
+          ask ||= choice.prompt
+          message = 'Filename suggested by ' + choice.manager
+        }
+      }
       const chosen =
         request?.target ??
-        (ask ? await chooseHeldFile(chooser, profileId, filename, current) : { path: nextDestination() })
+        (ask
+          ? await chooseHeldFile(chooser, profileId, filename, current, message)
+          : { path: nextDestination() })
       if (!chosen || !current() || inUse(chosen.path)) return cancel()
       delete transfer.review
       delete transfer.discardReview

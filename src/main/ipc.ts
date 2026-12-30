@@ -1090,6 +1090,7 @@ export function serveIPC(
               'sites',
               'blockedPermissions',
               'blockedSitePatterns',
+              'timedSiteBlocks',
               'allowPopups',
               'blockProtocolHandlers',
             ].includes(String(p.path[2])),

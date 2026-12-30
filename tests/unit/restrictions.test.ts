@@ -19,6 +19,8 @@ test('device guards, sensors, fonts, mouse lock and durable storage bring over b
     ['bluetooth_guard', 'bluetooth'],
     ['sensors', 'sensors'],
     ['pointer_lock', 'pointerLock'],
+    ['keyboard_lock', 'keyboardLock'],
+    ['automatic_fullscreen', 'automatic-fullscreen'],
     ['local_fonts', 'local-fonts'],
     ['midi_sysex', 'midi'],
     ['window_placement', 'window-management'],
@@ -169,4 +171,76 @@ test('Profile rendering restrictions block scripts and automatic images even in 
   }
   for (const value of [true, 'false', null, 0, 1, {}, [false]])
     assert.deepEqual(read(value, value).changes, {})
+})
+
+test('Switch reads the original microsecond deadline for a block, without extending it or activating a grant', () => {
+  const ends = Date.now() + 3600_000
+  const micros = (BigInt(ends) + 11_644_473_600_000n) * 1000n
+  const expiration = String(micros)
+  const { changes, count, skippedRestrictions } = read(
+    {},
+    {
+      notifications: {
+        'https://news.example:443,*': { setting: 2, expiration, lifetime: '604800000000', model: 0 },
+        'https://unrelated.example:443,*': { setting: 1, expiration },
+        'https://yesterday.example:443,*': {
+          setting: 2,
+          expiration: String(micros - 2n * 86_400_000_000n),
+        },
+        'https://session.example,*': { setting: 2, expiration, model: 1 },
+        'https://embedded.example,https://top.example': { setting: 2, expiration },
+        'https://bad.example,*': { setting: 2, expiration, lifetime: 'NaN' },
+        'https://future.example,*': { setting: 2, expiration: '9223372036854775807' },
+        'https://number.example,*': { setting: 2, expiration: Number(expiration) },
+      },
+      sound: { 'https://[*.]NEWS.example,*': { setting: 2, expiration: String(micros + 1n) } },
+      local_network_access: { 'http://[*.]devices.example:8080,*': { setting: 2, expiration } },
+      local_network: {
+        'http://[*.]devices.example:8080,*': { setting: 2, expiration: String(micros - 1000n) },
+      },
+      loopback_network: { 'http://[*.]devices.example:8080,*': { setting: 2 } },
+    },
+  )
+  assert.equal(count, 3)
+  assert.equal(skippedRestrictions, 5)
+  assert.equal(changes.sites, undefined)
+  assert.deepEqual(changes.timedSiteBlocks, {
+    'https://news.example': { notifications: ends },
+    'https://[*.]news.example:*': { sound: ends + 1 },
+    'http://[*.]devices.example:8080': { 'local-network': ends },
+  })
+  assert.deepEqual(changes.blockedSitePatterns, {
+    'http://[*.]devices.example:8080': ['loopback-network'],
+  })
+})
+
+test('permanent exact blocks supersede older timers for the same guard in either order', () => {
+  const end = Date.now() + 60_000
+  const expiration = String((BigInt(end) + 11_644_473_600_000n) * 1000n)
+  const address = 'https://Studio.example:443,*'
+  const origin = 'https://studio.example'
+  const { count, changes } = read(
+    {},
+    {
+      geolocation: { [address]: { setting: 2, expiration } },
+      geolocation_with_options: { [address]: { setting: { precise: 2, approximate: 2 } } },
+      local_network_access: { [address]: { setting: 2 } },
+      local_network: { [address]: { setting: 2, expiration } },
+    },
+  )
+  assert.equal(count, 1)
+  assert.deepEqual(changes.sites, {
+    [origin]: {
+      permissions: { geolocation: 'deny', 'local-network': 'deny', 'loopback-network': 'deny' },
+    },
+  })
+  assert.equal(changes.timedSiteBlocks, undefined)
+  const mixed = read(
+    {},
+    {
+      local_network_access: { [address]: { setting: 2, expiration } },
+      local_network: { [address]: { setting: 2 } },
+    },
+  )
+  assert.deepEqual(mixed.changes.timedSiteBlocks, { [origin]: { 'loopback-network': end } })
 })

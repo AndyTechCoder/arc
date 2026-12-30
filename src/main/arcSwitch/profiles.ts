@@ -661,9 +661,9 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   const profile = dict(prefs.profile)
   const sites: Record<string, SitePreferences> = {}
   let siteCount = 0
-  function site(origin: string) {
+  function site(origin: string, create = true) {
     if (!sites[origin]) {
-      if (siteCount >= 10000) return
+      if (!create || siteCount >= 10000) return
       siteCount++
       sites[origin] = {}
     }
@@ -701,10 +701,12 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   const {
     limits,
     patterns,
+    deadlines,
     patternCount,
     skipped: skippedRestrictions,
   } = readRestrictions(profile, site)
-  if (patternCount) changes.blockedSitePatterns = patterns
+  if (Object.keys(patterns).length) changes.blockedSitePatterns = patterns
+  if (Object.keys(deadlines).length) changes.timedSiteBlocks = deadlines
   const memory = dict(dict(prefs.performance_tuning).tab_discarding)
   // Older Profiles have a list. A present exceptions_with_time dictionary
   // supersedes that list, even if the user has since cleared it. Ignore

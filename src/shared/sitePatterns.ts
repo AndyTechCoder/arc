@@ -2,6 +2,9 @@ import type { Profile } from './types'
 import { webURL } from './webURL'
 
 export type PatternBlocks = Record<string, string[]>
+// Per-pattern, per-permission absolute expiry in Unix milliseconds.
+// Keep these independent from permanent rules even in older saved copies.
+export type TimedSiteBlocks = Record<string, Record<string, number>>
 export const patternLimit = 10_000
 
 // Chromium's preference format differs from entering a URL in Settings.
@@ -43,11 +46,13 @@ export function patternKeys(origin: string) {
   const scheme = url.protocol.slice(0, -1)
   // Exact origins take precedence, followed by domain, port, scheme
   // and finally an extension's all-sites fallback.
-  const matched = [url.origin]
+  const canonical = url.origin
+  const matched = [canonical]
   function match(name: string) {
     for (const p of [port, '*']) {
       for (const s of [scheme, '*']) {
-        matched.push(s + '://' + name + ':' + p)
+        const key = s + '://' + name + ':' + p
+        if (key !== canonical) matched.push(key)
       }
     }
   }
@@ -66,11 +71,50 @@ export function patternKeys(origin: string) {
   return matched
 }
 
-export function matchingBlocks(rules: PatternBlocks | undefined, origin: string) {
+type SiteRules = Pick<Profile, 'blockedSitePatterns' | 'timedSiteBlocks'>
+
+function validDeadline(value: number) {
+  return Number.isSafeInteger(value) && value > 0 && value <= 8_640_000_000_000_000
+}
+
+function activeKeys(
+  rules: PatternBlocks | undefined,
+  deadlines: TimedSiteBlocks | undefined,
+  pattern: string,
+  now: number,
+) {
+  const keys = rules?.[pattern]
+  const timed = deadlines?.[pattern]
+  if (!timed || typeof timed !== 'object' || Array.isArray(timed)) return keys
+  const extra = Object.keys(timed).filter(
+    (key) => validDeadline(timed[key]) && timed[key] > now && !keys?.includes(key),
+  )
+  if (!extra.length) return keys
+  return keys ? [...keys, ...extra] : extra
+}
+
+// For Settings lists only. The request path below checks matching host suffixes
+// without scanning every site or waiting for the expiration timer to run.
+export function activeSiteBlocks(p: SiteRules, now = Date.now()): PatternBlocks {
+  if (!p.timedSiteBlocks) return p.blockedSitePatterns ?? {}
+  const result = { ...p.blockedSitePatterns }
+  for (const pattern of Object.keys(p.timedSiteBlocks)) {
+    const keys = activeKeys(p.blockedSitePatterns, p.timedSiteBlocks, pattern, now)
+    if (keys?.length) result[pattern] = keys
+  }
+  return result
+}
+
+export function matchingBlocks(
+  rules: PatternBlocks | undefined,
+  origin: string,
+  deadlines?: TimedSiteBlocks,
+  now = Date.now(),
+) {
   const matched: [string, string[]][] = []
-  if (rules)
+  if (rules || deadlines)
     for (const key of patternKeys(origin)) {
-      const blocks = rules[key]
+      const blocks = activeKeys(rules, deadlines, key, now)
       if (Array.isArray(blocks)) matched.push([key, blocks])
     }
   return matched
@@ -78,12 +122,53 @@ export function matchingBlocks(rules: PatternBlocks | undefined, origin: string)
 
 export function blockedAt(p: Profile | undefined, origin: string) {
   const defaults = p?.blockedPermissions
-  if (!p?.blockedSitePatterns) return defaults
-  const rows = matchingBlocks(p.blockedSitePatterns, origin)
+  if (!p?.blockedSitePatterns && !p?.timedSiteBlocks) return defaults
+  const rows = matchingBlocks(p.blockedSitePatterns, origin, p.timedSiteBlocks)
   return rows.length ? [...(defaults ?? []), ...rows.flatMap(([, blocks]) => blocks)] : defaults
 }
 
+export function nextSiteBlockExpiry(p: SiteRules) {
+  let next = Infinity
+  if (p.timedSiteBlocks && (typeof p.timedSiteBlocks !== 'object' || Array.isArray(p.timedSiteBlocks)))
+    return 0
+  if (p.timedSiteBlocks)
+    for (const entry of Object.values(p.timedSiteBlocks)) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return 0
+      for (const until of Object.values(entry)) {
+        if (!validDeadline(until)) return 0
+        if (until < next) next = until
+      }
+    }
+  return next
+}
+
+export function expireSiteBlocks(p: SiteRules, now: number) {
+  const rules = p.timedSiteBlocks
+  if (!rules) return
+  if (typeof rules !== 'object' || Array.isArray(rules)) {
+    delete p.timedSiteBlocks
+    return
+  }
+  for (const [pattern, entries] of Object.entries(rules)) {
+    if (!entries || typeof entries !== 'object' || Array.isArray(entries)) {
+      delete rules[pattern]
+      continue
+    }
+    for (const [key, until] of Object.entries(entries))
+      if (!validDeadline(until) || until <= now) delete entries[key]
+    if (!Object.keys(entries).length) delete rules[pattern]
+  }
+  if (!Object.keys(rules).length) delete p.timedSiteBlocks
+}
+
 export function setPatternBlock(p: Profile, pattern: string, key: string, block: boolean) {
+  // A fresh user decision replaces a timer. It must not be reversed later.
+  const deadlines = p.timedSiteBlocks
+  if (deadlines?.[pattern]) {
+    delete deadlines[pattern][key]
+    if (!Object.keys(deadlines[pattern]).length) delete deadlines[pattern]
+    if (!Object.keys(deadlines).length) delete p.timedSiteBlocks
+  }
   if (block) {
     const names = ((p.blockedSitePatterns ??= {})[pattern] ??= [])
     if (!names.includes(key)) names.push(key)

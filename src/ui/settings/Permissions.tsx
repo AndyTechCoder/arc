@@ -1,7 +1,8 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
 import { appGrantLabel } from '../../shared/appLinks'
+import { matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
 import { isDeviceType } from '../../shared/devices'
-import { setGrant, siteGrant, profileDefault } from '../../shared/permissions'
+import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
 import { useEffect, useState } from 'react'
 import type { ContentOwners } from '../../shared/extensionContent'
 import { patchWorkspace, request, notifyError } from '../store'
@@ -14,6 +15,8 @@ export const permissions = [
   ['notifications', 'Notifications'],
   ['clipboard-read', 'Clipboard'],
   ['pointerLock', 'Mouse lock'],
+  ['keyboardLock', 'Keyboard override'],
+  ['automatic-fullscreen', 'Automatic full screen'],
   ['local-fonts', 'Fonts on this device'],
   ['midi', 'MIDI devices'],
   ['idle-detection', 'Your device use'],
@@ -35,12 +38,25 @@ export const permissions = [
   ['background-sync', 'Background sync'],
 ] as const
 
+export function siteBlockDeadline(profile: Profile, pattern: string, key: string) {
+  const until = profile.timedSiteBlocks?.[pattern]?.[key]
+  if (!until || profile.blockedSitePatterns?.[pattern]?.includes(key)) return
+  return 'Expires ' + new Date(until).toLocaleString()
+}
+
 export function siteEdit(profileId: string, origin: string, edit: (site: SitePreferences) => void) {
   patchWorkspace((d) => {
     const p = d.profiles.find((p) => p.id === profileId)
     if (!p) return
     const site = (p.sites[origin] ??= {})
+    const timed = p.timedSiteBlocks?.[origin]
+    const before = timed && { ...site.permissions }
     edit(site)
+    if (timed)
+      for (const key of Object.keys(timed)) {
+        if (siteGrant(before, key) !== siteGrant(site.permissions, key))
+          setPatternBlock(p, origin, key, false)
+      }
     if (site.permissions && !Object.keys(site.permissions).length) delete site.permissions
     if (!Object.keys(site).length) delete p.sites[origin]
   })
@@ -79,6 +95,9 @@ export function SitePermissions({
   only?: string
 }) {
   const active = profile.sites[origin]?.permissions
+  const rules = profile.timedSiteBlocks
+    ? matchingBlocks(profile.blockedSitePatterns, origin, profile.timedSiteBlocks)
+    : []
   const restricted = useSiteRestrictions(profile.id, origin)
   const all: ReadonlyArray<readonly [string, string]> = [
     ...permissions,
@@ -98,9 +117,14 @@ export function SitePermissions({
             </div>
           )
         const value = siteGrant(active, key)
+        const block = !value && rules.find(([, keys]) => keys.includes(key))
+        const ends = block && siteBlockDeadline(profile, block[0], key)
         return (
           <div className="permission-choice" key={key}>
-            <span>{label}</span>
+            <span>
+              {label}
+              {ends && <small className="permission-expiry">{ends}</small>}
+            </span>
             <Choice
               label={label}
               value={value ?? 'ask'}
@@ -118,7 +142,15 @@ export function SitePermissions({
                     ? 'Allow (default)'
                     : 'Ask'}
               </option>
-              <option value="allow">{isDeviceType(key) ? 'Can ask' : 'Allow'}</option>
+              <option
+                value="allow"
+                disabled={
+                  (key === 'keyboardLock' || key === 'automatic-fullscreen') &&
+                  !secureControlOrigin(origin)
+                }
+              >
+                {isDeviceType(key) ? 'Can ask' : 'Allow'}
+              </option>
               <option value="deny">Block</option>
             </Choice>
           </div>

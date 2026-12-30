@@ -1,11 +1,27 @@
 import type { Grant, Profile } from './types'
 import { blockedAt } from './sitePatterns'
+import { webURL } from './webURL'
+
+// Powerful display and input permissions are restricted to secure top
+// frames. Keep plain HTTP loopback development consistent with Chromium.
+export function secureControlOrigin(origin: string) {
+  const url = webURL(origin)
+  if (!url) return false
+  if (url.protocol === 'https:') return true
+  const host = url.hostname.replace(/\.$/, '')
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host === '[::1]' ||
+    /^127(\.\d+){3}$/.test(host)
+  )
+}
 
 // Chromium content switches allow ordinary page behavior until blocked.
 // Access to devices, private data and sensors still needs a permission.
 const enabledByDefault = new Set(['javascript', 'images', 'sound', 'background-sync'])
 export function permissionDefault(name: string, blocked?: string[]): Grant | undefined {
-  if (blocked?.includes(name) || name === 'popups') return 'deny'
+  if (blocked?.includes(name) || name === 'popups' || name === 'automatic-fullscreen') return 'deny'
   return enabledByDefault.has(name) ? 'allow' : undefined
 }
 

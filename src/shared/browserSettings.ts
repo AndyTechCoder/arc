@@ -32,6 +32,8 @@ export const settingsPages = {
   'content/persistentStorage': 'Persistent storage',
   'content/clipboard': 'Clipboard',
   'content/pointerLock': 'Mouse lock',
+  'content/keyboardLock': 'Keyboard override',
+  'content/automaticFullScreen': 'Automatic full screen',
   'content/localFonts': 'Fonts on this device',
   'content/midiDevices': 'MIDI devices',
   'content/idleDetection': 'Your device use',

@@ -24,8 +24,8 @@ import {
 } from '../store'
 import { IconButton, Toggle } from '../common/Controls'
 import { Card, Choice, InfoButton, Row, Sheet, useSheetClose } from './Fields'
-import { SitePermissions, permissions } from './Permissions'
-import { setPatternBlock } from '../../shared/sitePatterns'
+import { SitePermissions, permissions, siteBlockDeadline } from './Permissions'
+import { activeSiteBlocks, setPatternBlock } from '../../shared/sitePatterns'
 
 function change(id: string, edit: (p: Profile) => void) {
   patchWorkspace((d) => {
@@ -145,7 +145,7 @@ function Privacy({
   close: () => void
 }) {
   const [selected, select] = useState('')
-  const blocks = Object.entries(p.blockedSitePatterns ?? {}).filter(
+  const blocks = Object.entries(activeSiteBlocks(p)).filter(
     ([, keys]) => !notifications || keys.includes('notifications'),
   )
   const available = Object.entries(p.sites).filter(
@@ -163,25 +163,32 @@ function Privacy({
       ) : (
         <Card className="site-list">
           {blocks.map(([pattern, keys]) => (
-            <section key={pattern}>
+            <section key={'rule:' + pattern}>
               <button
                 className="pref-action"
-                aria-expanded={selected === pattern}
-                onClick={() => select(pattern === selected ? '' : pattern)}
+                aria-expanded={selected === 'rule:' + pattern}
+                onClick={() => select('rule:' + pattern === selected ? '' : 'rule:' + pattern)}
               >
                 <span>{pattern}</span>
                 <small>Blocked</small>
-                <ChevronRight size={14} style={{ rotate: selected === pattern ? '90deg' : '0deg' }} />
+                <ChevronRight
+                  size={14}
+                  style={{ rotate: selected === 'rule:' + pattern ? '90deg' : '0deg' }}
+                />
               </button>
-              {pattern === selected && (
+              {'rule:' + pattern === selected && (
                 <div className="site-permissions">
                   {keys
                     .filter((k) => !notifications || k === 'notifications')
                     .map((key) => {
                       const label = permissions.find(([id]) => id === key)?.[1] ?? key
+                      const ends = siteBlockDeadline(p, pattern, key)
                       return (
                         <div key={key} className="permission-choice">
-                          <span>{label}</span>
+                          <span>
+                            {label}
+                            {ends && <small className="permission-expiry">{ends}</small>}
+                          </span>
                           <button
                             className="pref-button"
                             aria-label={'Remove block for ' + label}
