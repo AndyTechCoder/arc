@@ -1665,3 +1665,71 @@ test('optional search access appears only after approval and revocation also blo
   expect(await worker({ text: 'peony' })).toBe('done')
   await expect.poll(active).toMatchObject({ url: d.url + '?plants=peony' })
 })
+
+test('tab updates honor selected and an omitted tab ID, and reject bad properties before changing the tab', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(
+    d,
+    false,
+    `
+    chrome.runtime.onMessage.addListener((target, _, reply) => {
+      chrome.tabs.update(target,{selected:true}, (...args)=>{
+        reply([args[0]?.active,!!chrome.runtime.lastError])
+      })
+      return true
+    })
+  `,
+  )
+  const current = await panel.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].id!)
+  const other = await panel.evaluate(
+    async (url) => (await chrome.tabs.create({ url, active: false })).id!,
+    d.url + 'next',
+  )
+  const result = await panel.evaluate(async (id) => {
+    const change = chrome.tabs.update as unknown as (...params: unknown[]) => Promise<chrome.tabs.Tab>
+    const rejected = []
+    for (const payload of [
+      [id, { pinned: true, active: 'false' }],
+      [id, { pinned: true, ignored: 1 }],
+      [{ active: true }, { pinned: true }],
+      ['mistyped', { muted: true }],
+      [id, { pinned: true, muted: 1 }],
+      [-1, { pinned: true }],
+    ]) {
+      try {
+        await change(...payload)
+        rejected.push(false)
+      } catch {
+        rejected.push(true)
+      }
+    }
+    const before = await chrome.tabs.get(id)
+    const activeWins = await change(id, { active: false, selected: true })
+    const omitted = await change(undefined, { muted: true })
+    const response = await chrome.runtime.sendMessage(id)
+    return {
+      rejected,
+      pinned: before.pinned,
+      activeWins: activeWins.active,
+      muted: omitted.mutedInfo?.muted,
+      target: omitted.id,
+      response,
+    }
+  }, other)
+  expect(result).toEqual({
+    rejected: [true, true, true, true, true, true],
+    pinned: false,
+    activeWins: false,
+    muted: true,
+    target: current,
+    response: [true, false],
+  })
+  await d.ready('Italian Gardens')
+  const selected = await panel.evaluate(
+    (id) => chrome.tabs.update(id, { active: true, selected: false }),
+    current,
+  )
+  expect(selected).toMatchObject({ id: current, active: true })
+  await d.ready('Hotel de Russie')
+})

@@ -3902,3 +3902,9 @@ The [tests](../tests/e2e/settings.spec.ts) interrupt Air Traffic Control 85 ms i
 In Chrome for Testing 159.0.8154.107, a [tabs.remove](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-remove) request with three live IDs and one stale ID closed only the tabs before the stale ID. A repeated ID had the same effect. A malformed array closed nothing, an empty array succeeded, and [windows.remove](https://developer.chrome.com/docs/extensions/reference/api/windows#method-remove) rejected both an omitted ID and the current-window sentinel.
 
 The [tests](../tests/e2e/extensionRemoval.spec.ts) originally lost both tabs after the missing ID. They now check the survivors, the error sent to a page and a service worker, and the zero-argument completion callback. A request still goes through the normal [draft review](../tests/e2e/extensionTabs.spec.ts), so the page can ask before leaving and a cancelled close keeps the same tab ID.
+
+### 0.80.0 · Validating a tab update
+
+In Chrome for Testing 159 an extension can still activate a tab with the older `selected` property. When both properties appear, [active](https://developer.chrome.com/docs/extensions/reference/api/tabs#method-update) takes precedence. Passing `undefined` for the optional ID and a properties object in the second position updates the current tab.
+
+A [test extension](../tests/e2e/extensionTabs.spec.ts) passed `pinned: true` together with a malformed property. The tab used to become pinned. The browser now checks the full request before touching the tab or selection. The same test checks both spellings of the active flag from the page and its background worker.

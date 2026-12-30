@@ -1078,11 +1078,13 @@ function install(api: {
       second?: chrome.tabs.UpdateProperties | ((tab: unknown) => void),
       callback?: (tab: unknown) => void,
     ) {
-      if (typeof first === 'number') {
-        if (!second || typeof second === 'function') throw TypeError('Expected tab update properties.')
-        return invoke(api.updateTab(first, second), callback)
-      }
-      return invoke(api.updateTab(undefined, first), typeof second === 'function' ? second : callback)
+      const hasSlot = first == null || typeof first === 'number'
+      const props = hasSlot ? second : first
+      const done = hasSlot ? callback : second
+      if (!props || typeof props !== 'object' || Array.isArray(props))
+        throw TypeError('Expected tab update properties.')
+      if (done != null && typeof done !== 'function') throw TypeError('Expected a callback.')
+      return invoke(api.updateTab(typeof first === 'number' ? first : undefined, props), done)
     },
     createSplit: method(api.createSplit),
     unsplit: method(api.unsplit),
