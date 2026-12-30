@@ -660,6 +660,70 @@ test('recent switches resolve current Profile tabs and Split panes without loadi
   assert.equal(backup.profiles[0].summary.counts.commands, 1)
 })
 
+test('nested Arc Boosts keep the host and Profile around InternalData and reject conflicting envelopes', (t) => {
+  const { root, read, hash } = fixture(t)
+  const path = join(root, 'StorableBoostsData.json')
+  const paint = { css: 'p{color:#109}', font: { family: 'Georgia' }, js: 'inert content' }
+  writeFileSync(
+    path,
+    JSON.stringify({
+      boostData: [
+        { value: 'outer' },
+        { profile: 'Profile 2', hostPattern: 'Journal.Example', title: 'Nested', data: paint },
+        { value: 'wrapped' },
+        {
+          boostData: {
+            _0: {
+              hostPattern: 'papers.example',
+              profileID: 'Default',
+              title: 'Saved',
+              data: JSON.stringify(paint),
+            },
+          },
+        },
+        { value: 'shared' },
+        { hostPattern: 'notes.example', data: paint },
+        { value: 'ambiguous' },
+        { profile: 'Default', hostPattern: 'bad.example', data: { ...paint, profileID: 'Profile 2' } },
+        { value: 'redirected' },
+        { hostPattern: 'one.example', data: { ...paint, host: 'other.example' } },
+        { value: 'wide' },
+        { hostPattern: '*.example', data: { ...paint, hostPattern: 'one.example' } },
+        { value: 'other-id' },
+        { id: 'wrong', hostPattern: 'wrong.example', data: paint },
+        { value: 'invalid' },
+        { hostPattern: 'invalid.example', data: '}{' },
+        { value: 'orphan' },
+      ],
+    }),
+  )
+  const initial = hash()
+  const plan = read()
+  assert.deepEqual(hash(), initial)
+  const [home, studio] = plan.profiles
+  assert.deepEqual(
+    plan.boosts.map((b) => [b.name, b.host, b.profileId]),
+    [
+      ['Nested', 'journal.example', studio.id],
+      ['Saved', 'papers.example', home.id],
+    ],
+  )
+  assert.equal(plan.preview.counts.boosts, 1)
+  assert.equal(plan.sharedBoosts[0].host, 'notes.example')
+  assert.doesNotMatch(JSON.stringify(plan.preview), /journal\.example|notes\.example|inert content|#109/)
+  const { data } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [home.id, studio.id],
+    categories: ['boosts'],
+    boostTarget: studio.id,
+    reopen: false,
+  })
+  assert.equal(data.boosts.length, 3)
+  assert.equal(data.boosts.find((b) => b.host === 'notes.example')!.profileId, studio.id)
+  assert.ok(data.boosts.every((b) => b.css === 'p { color: #109; }' && !b.js && !b.jsEnabled && !b.enabled))
+  assert.deepEqual(hash(), initial)
+})
+
 test('a live Arc Boost cache contributes only current visual designs to one selected Profile', (t) => {
   const { temp, root, hash } = fixture(t)
   const cache = join(temp, 'firestore', 'Arc', 'bcny-arc-server', 'main')

@@ -4716,3 +4716,9 @@ I compared Chromium’s Location, Camera, Images, Sound, and Notifications pages
 Chromium’s [preference names](https://github.com/chromium/chromium/blob/156.0.8078.159/components/content_settings/core/common/pref_names.h) and [registered defaults](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/permissions/quiet_notification_permission_ui_state.cc) pair `enable_quiet_permission_ui` with `enable_cpss` for each category. I changed Notifications to **Collapse all** and Location to **Expand all** in a disposable Chromium 159 Profile. After quit, the corresponding boolean pairs were true/false and false/false. A fresh Profile starts with **Collapse unwanted requests** selected.
 
 The switch accepts those booleans independently of the deny rules. Contradictory pairs or non-boolean values keep the local default. The address buttons open the existing Arc-style permission prompts. The rule based on three consecutive dismissals is a local approximation of adaptive requests. The browser does not call Chromium’s permission prediction service.
+
+### 0.102.0 · Nested Boost designs
+
+Arc 1.178.2’s BoostData record has a title and host pattern beside an optional InternalData object. The latter holds the font, text transform, zoom, colors, Zaps and code. Previously the switch could look inside the object and lose the host around it. It now checks the outer and inner Profile and host identifiers together. A record without a Profile follows the account-level destination picker.
+
+The switch fixture covers a dictionary with alternating BoostID and design records, a wrapped object, a JSON string and conflicting owners or hosts. Designs start disabled. The importer accepts single hosts only, and the original files remain untouched.

@@ -18,6 +18,69 @@ function sourceRecords(items: unknown) {
   return records(items)
 }
 
+// Arc BoostData stores the host, title and owner outside InternalData.
+// Older exports can instead put everything directly on the row. Preserve
+// the binding through both envelopes, rejecting contradictory identities.
+function localBoost(row: Dict) {
+  const sources: Dict[] = []
+  let current = row
+  for (let depth = 0; depth < 3; depth++) {
+    sources.push(current)
+    const inner = dict(unwrap(current))
+    if (inner !== current) sources.push(inner)
+    if (inner.data != null && inner.boostData != null) return
+    const next = inner.data ?? inner.boostData
+    if (next == null) {
+      const owner = savedOwner(...sources)
+      if (owner === null) return
+      let host: string | undefined
+      let title: string | undefined
+      for (const layer of sources) {
+        title ||= label(layer.title ?? layer.name, 80)
+        for (const name of ['hostPattern', 'host', 'domain']) {
+          if (!Object.hasOwn(layer, name)) continue
+          const value = validHost(string(layer[name]).toLowerCase())
+          if (!value || (host && value !== host)) return
+          host = value
+        }
+      }
+      if (!host) return
+      return { owner, data: { ...inner, hostPattern: host, title } }
+    }
+    if (typeof next === 'string') {
+      if (next.length > 2 * MB) return
+      try {
+        current = dict(JSON.parse(next))
+      } catch {
+        return
+      }
+    } else current = dict(next)
+    if (!Object.keys(current).length) return
+  }
+  return
+}
+
+function boostRows(raw: unknown) {
+  // A dictionary keyed by a Codable BoostID alternates {value: ...} and
+  // an object. Do not treat either side of a malformed pair as a Boost.
+  const key = (v: unknown) => Object.keys(dict(v)).length === 1 && typeof dict(v).value === 'string'
+  if (!Array.isArray(raw) || !key(raw[0])) return sourceRecords(raw)
+  const rows: Dict[] = []
+  for (let i = 0; i + 1 < raw.length; i += 2) {
+    if (!key(raw[i])) continue
+    const id = string(dict(raw[i]).value)
+    const data = dict(raw[i + 1])
+    if (
+      !id ||
+      !Object.keys(data).length ||
+      (Object.hasOwn(data, 'id') && (dict(data.id).value ?? data.id) !== id)
+    )
+      continue
+    rows.push({ ...data, id })
+  }
+  return rows
+}
+
 function value(x: unknown, base: number, min: number, max: number) {
   return typeof x === 'number' && Number.isFinite(x) ? Math.max(min, Math.min(x, max)) : base
 }
@@ -115,7 +178,7 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
   const sharedBoosts: Boost[] = []
   let skipped = 0,
     partial = 0
-  const local = sourceRecords(data.boosts ?? data.boostData)
+  const local = boostRows(data.boosts ?? data.boostData)
   const cache = standard ? files.optional('Cached Boosts', () => boostCache(files, standard)) : undefined
   const found = new Set<string>()
   const reference = (id: unknown) => string(dict(id).value ?? id)
@@ -134,15 +197,19 @@ export function readBoosts(files: SourceFolder, profiles: Map<string, string>, s
     return true
   }
   for (const row of local.slice(0, 1000)) {
-    const owner = savedOwner(row, dict(row.data ?? row.boostData))
-    const id =
-      owner === undefined
-        ? (profiles.get('Default') ?? (profiles.size === 1 ? [...profiles.values()][0] : undefined))
-        : owner && profiles.get(owner)
+    const resolved = localBoost(row)
     const key = reference(row.id)
-    if (id && add(row.data ?? row.boostData ?? row, id, boosts)) {
-      if (key) found.add(key)
-    } else if (!id) skipped++
+    if (!resolved || (key && found.has(key))) {
+      skipped++
+      continue
+    }
+    const { owner, data } = resolved
+    const profile = owner === undefined ? '' : profiles.get(owner)
+    if (profile === undefined) {
+      skipped++
+      continue
+    }
+    if (add(data, profile, profile ? boosts : sharedBoosts) && key) found.add(key)
   }
   for (const [key, row] of cache ?? []) {
     if (!found.has(key) && add(row, '', sharedBoosts)) found.add(key)
