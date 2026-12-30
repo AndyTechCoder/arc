@@ -8,13 +8,37 @@ import { request, useUI } from '../store'
 import { setProfileEngine } from '../settings/searchEngine'
 import { editProfile, Group, Jump, Row, Switch, type SectionProps } from './Rows'
 
+export function SearchSuggestions({
+  profile: p,
+  googleServices = false,
+}: Pick<SectionProps, 'profile'> & { googleServices?: boolean }) {
+  const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
+  const available = offersSuggestions(p)
+  return (
+    <Switch
+      label={googleServices ? 'Improve search suggestions' : 'Include search engine suggestions'}
+      detail={
+        googleServices && available
+          ? 'When you type a search in the Command Bar, Arc Rebuilt sends what you type to your default search engine to get better suggestions. This is off in Incognito.'
+          : 'Send what you type to your search engine for suggestions. Available with Google, Bing and DuckDuckGo.'
+      }
+      value={available && suggested}
+      disabled={!available}
+      change={(value) =>
+        editProfile(p.id, (q) => {
+          q.suggest = value
+        })
+      }
+    />
+  )
+}
+
 export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
   const [change, setChange] = useState(false)
   const [engine, choose] = useState(defaultChoice(p))
   const { draft, edit, change: changeDraft, cancel, save, stale, error, isNew } = useSearchEditor(p)
   const [remove, confirm] = useState<SiteSearch>()
   const [query, filter] = useState('')
-  const suggested = useUI((s) => p.suggest ?? s.data.settings.suggest)
   const provider = searchProvider(p)
   const custom = provider?.site !== undefined
   const engines = Object.keys(ENGINES).map((id) => ({ id, label: id, template: '' }))
@@ -107,17 +131,7 @@ export function SearchEngineSection({ profile: p, route, go }: SectionProps) {
           <Jump label="Manage search engines and site search" action={() => go('searchEngines')} />
         </Group>
         <Group>
-          <Switch
-            label="Include search engine suggestions"
-            detail="Send what you type to your search engine for suggestions. Available with Google, Bing and DuckDuckGo."
-            value={offersSuggestions(p) && suggested}
-            disabled={!offersSuggestions(p)}
-            change={(value) =>
-              editProfile(p.id, (q) => {
-                q.suggest = value
-              })
-            }
-          />
+          <SearchSuggestions profile={p} />
         </Group>
       </>
     )

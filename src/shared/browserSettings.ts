@@ -1,7 +1,8 @@
 // These pages are drawn by the trusted shell. Resolve each path explicitly.
 // Neither a user-supplied host nor a guest's navigation is a WebUI entry point.
 export const settingsPages = {
-  '': 'Your profile',
+  '': 'You and Google',
+  googleServices: 'Google services',
   manageProfile: 'Customize profile',
   autofill: 'Autofill and passwords',
   passwords: 'Password Manager',
@@ -65,6 +66,10 @@ export type SettingsRoute = keyof typeof settingsPages
 const paths = new Map(
   (Object.keys(settingsPages) as SettingsRoute[]).map((route) => [route.toLowerCase(), route]),
 )
+
+// Chromium returns to People when a signed-out Profile opens the old
+// account or sync setup pages. This browser has no Chrome sync account.
+for (const path of ['people', 'account', 'syncsetup']) paths.set(path, '')
 
 // A site detail page is a child of All sites. Its only argument is a
 // canonical web origin. It cannot set preferences by navigation.

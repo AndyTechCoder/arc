@@ -22,7 +22,15 @@ test('Settings only accepts named routes and preserves the canonical subpage spe
     assert.equal(internalURL(url), true)
     assert.equal(internalURL(url.replace(/^arc:/, 'chrome:')), false)
   }
+  for (const path of ['people', 'account', 'syncSetup']) {
+    assert.equal(settingsRoute('arc://settings/' + path), '')
+    assert.equal(asAddress('chrome://settings/' + path + '/'), 'arc://settings')
+  }
+  assert.equal(asAddress('chrome://settings/GOOGLESERVICES'), 'arc://settings/googleServices')
   for (const url of [
+    'arc://settings/people/googleServices',
+    'arc://settings/syncSetup?enable=1',
+    'arc://settings/googleServices#enable',
     'arc://settings/dead',
     'arc://settings/invalid',
     'arc://settings/security?dns=external',

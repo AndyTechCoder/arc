@@ -6924,7 +6924,7 @@ test('Switch restores the built-in Profile avatar, retains default colors, and l
   await expect(radio('🐙')).toBeChecked()
   await expect(radio('Monkey')).not.toBeChecked()
   await radio('Dragon').check()
-  await settings.getByRole('button', { name: 'Back to Your profile' }).click()
+  await settings.getByRole('button', { name: 'Back to You and Google' }).click()
   await expect(settings.locator('.ws-avatar img[src="avatars/29.png"]')).toBeVisible()
   await d.restart()
   expect((await d.snapshot()).profiles[0]).toMatchObject({ name: 'Home', avatarIndex: 29 })

@@ -15,6 +15,7 @@ import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
+import { SearchSuggestions } from './Search'
 import { PreferredLanguages } from './PreferredLanguages'
 import { fallbackEncoding, fallbackEncodings } from '../../shared/pageDefaults'
 import { ActiveSites } from './ActiveSites'
@@ -335,22 +336,23 @@ export function Other(props: SectionProps) {
     case '':
       return (
         <>
-          <Group title="Your profile">
+          <Group title={settingsPages['']}>
             <Jump
               label={p.name}
-              detail="Customize profile"
-              avatar={<ProfileAvatar profile={p} size={32} />}
+              avatar={<ProfileAvatar profile={p} size={40} />}
               icon={CircleUserRound}
               action={() => go('manageProfile')}
             />
+            <Jump label={settingsPages.googleServices} action={() => go('googleServices')} />
+            <Jump label={settingsPages.manageProfile} action={() => go('manageProfile')} />
+            <Jump label="Import bookmarks and settings" action={() => execute('import')} />
+          </Group>
+          <Group title="Arc">
             <Jump label="Bookmark manager" action={() => openURL('arc://bookmarks')}>
               <ExternalLink size={17} />
             </Jump>
-            <Jump label="Import bookmarks and settings" action={() => execute('import')} />
             <Jump label="Export bookmarks as HTML" action={() => void exportFile('html')} />
             <Jump label="Privacy and security" action={() => go('privacy')} />
-          </Group>
-          <Group title="Arc">
             <Jump label="On startup" action={() => go('onStartup')} />
             <Jump label="Space and Sidebar settings" action={() => settings('General')}>
               <ExternalLink size={17} />
@@ -363,6 +365,12 @@ export function Other(props: SectionProps) {
             </Jump>
           </Group>
         </>
+      )
+    case 'googleServices':
+      return (
+        <Group>
+          <SearchSuggestions profile={p} googleServices />
+        </Group>
       )
     case 'ai':
       return <AIOptions />
@@ -561,8 +569,6 @@ export function Other(props: SectionProps) {
             >
               <ExternalLink size={17} />
             </Jump>
-          </Group>
-          <Group title="Arc">
             <Jump label="On startup" action={() => go('onStartup')} />
             <Setting label="Animate transitions" name="animations" />
             <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />

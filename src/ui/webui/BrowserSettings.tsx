@@ -28,7 +28,9 @@ import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
 const keywords: Partial<Record<SettingsRoute, string>> = {
-  '': 'import export html bookmarks manage profile name account sidebar spaces',
+  '': 'import export html bookmarks your profile manage profile name account sidebar spaces',
+  googleServices:
+    'improve search engine suggestions autocomplete searches and urls address bar command bar',
   manageProfile:
     'edit change profile name icon avatar image picture spaces rename pick a theme color custom hue emoji',
   autofill: 'manage forms addresses payments',
@@ -74,7 +76,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   'help/options': 'updates report issue privacy urls information',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {
-  if (route === 'manageProfile' || route === 'onStartup') return ''
+  if (route === 'manageProfile' || route === 'googleServices' || route === 'onStartup') return ''
   if (route === 'appearance/options') return 'appearance'
   if (route === 'downloads/options') return 'downloads'
   if (route === 'help/options') return 'help'
