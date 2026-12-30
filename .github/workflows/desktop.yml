@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check built-in Profile avatar import and edits on Mac
+      - name: Check light and dark Profile colors including the custom hue control on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts browserSettings.spec.ts -g 'Switch restores the built-in|Customize profile edits|Switch restores Extensions preferences|Payment and address settings|the default search engine' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts browserSettings.spec.ts -g 'Switch restores the built-in|Customize profile edits|Profile colors reproduce|The dark Profile picker|More Settings opens an addressable|Reset settings is reachable' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

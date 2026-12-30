@@ -23,9 +23,10 @@ type Props = {
   title: string
   className: string
   close: () => void
+  anchor?: Element
   children: ReactNode
 }
-export function SettingsDialog({ title, className, children, close }: Props) {
+export function SettingsDialog({ title, className, children, close, anchor }: Props) {
   const surface = useContext(SettingsSurface)
   // A direct link can open a dialog on the very first render, before
   // its Settings page ref is populated.
@@ -57,9 +58,44 @@ export function SettingsDialog({ title, className, children, close }: Props) {
         focus.focus({ preventScroll: true })
     }
   }, [host])
+  useLayoutEffect(() => {
+    const current = panel.current
+    if (!anchor || !current || !host) return
+    const position = () => {
+      const surface = host.getBoundingClientRect()
+      const rect = anchor.getBoundingClientRect()
+      const { offsetWidth: w, offsetHeight: h } = current
+      const x = Math.min(rect.right - surface.left - w, surface.width - w - 8)
+      const bottom = rect.bottom - surface.top
+      const y = bottom + h + 8 <= surface.height ? bottom : rect.top - surface.top - h
+      current.style.left = Math.max(8, x) + 'px'
+      current.style.top = Math.max(8, Math.min(surface.height - h - 8, y)) + 'px'
+    }
+    const observer = new ResizeObserver(position)
+    observer.observe(host)
+    observer.observe(current)
+    position()
+    return () => observer.disconnect()
+  }, [host, anchor])
   if (!host) return null
   return createPortal(
-    <div className="ws-shade">
+    <div
+      className="ws-shade"
+      onMouseDown={
+        anchor
+          ? (e) => {
+              if (e.target === e.currentTarget) e.preventDefault()
+            }
+          : undefined
+      }
+      onClick={
+        anchor
+          ? (e) => {
+              if (e.target === e.currentTarget) close()
+            }
+          : undefined
+      }
+    >
       <div
         role="dialog"
         aria-label={title}

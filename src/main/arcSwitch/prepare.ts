@@ -334,6 +334,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     const profile = newProfile(p.name)
     profile.id = p.id
     if (use('profile')) {
+      if (p.profile.changes.icon) delete profile.avatarIndex
       Object.assign(profile, p.profile.changes)
       // Arc seeds these shortcuts once. Absence from a saved list is a
       // user decision, including the case where every site was removed.

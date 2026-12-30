@@ -226,6 +226,7 @@ export interface Profile {
   id: ID
   name: string
   icon: string
+  profileColor?: import('./profileColor').ProfileColor
   avatarIndex?: number
   avatarColors?: { fill: string; stroke: string }
   favorites: ID[]

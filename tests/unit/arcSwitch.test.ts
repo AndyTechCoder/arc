@@ -6360,8 +6360,61 @@ test('Switch previews both built-in Profile pictures but restores only the ones 
   assert.deepEqual(avatars(onlyHome.data.profiles), both.slice(0, 1))
   const omitted = prepareSwitch(plan, { ...options, categories: [] })
   assert.deepEqual(avatars(omitted.data.profiles), [
-    ['Home', undefined],
-    ['Studio', undefined],
+    ['Home', 26],
+    ['Studio', 26],
   ])
+  assert.deepEqual(hash(), before)
+})
+
+test('Switch keeps two variants of one Profile seed separate, including the Profile with an Arc emoji', (t) => {
+  const { root, read, hash } = fixture(t)
+  const profileStore = join(root, 'StorableProfiles.json')
+  const store = JSON.parse(readFileSync(profileStore, 'utf8'))
+  store.profiles[1].emoji = '🌼'
+  writeFileSync(profileStore, JSON.stringify(store))
+  for (const [directory, variant] of [
+    ['Default', 1],
+    ['Profile 2', 2],
+  ] as const) {
+    writeFileSync(
+      join(root, 'User Data', directory, 'Preferences'),
+      JSON.stringify({
+        profile: { avatar_index: 26 },
+        browser: { theme: { user_color2: -806210, color_variant2: variant } },
+      }),
+    )
+  }
+  const before = hash()
+  const plan = read()
+  const options = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    reopen: false,
+  }
+  const expected = [
+    { seed: 0xf3b2be, variant: 1 },
+    { seed: 0xf3b2be, variant: 2 },
+  ]
+  const chosen = prepareSwitch(plan, { ...options, categories: ['profile'] })
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.profileColor),
+    expected,
+  )
+  assert.deepEqual(
+    chosen.data.profiles.map((p) => p.profileColor),
+    expected,
+  )
+  assert.equal(chosen.data.profiles[0].icon, '🌼')
+  assert.equal(chosen.data.profiles[0].avatarIndex, undefined)
+  assert.equal(chosen.data.profiles[1].avatarIndex, 26)
+  const skipped = prepareSwitch(plan, { ...options, categories: [] })
+  assert.deepEqual(
+    skipped.data.profiles.map((p) => p.profileColor),
+    [undefined, undefined],
+  )
+  assert.deepEqual(
+    chosen.data.spaces.map((s) => s.theme),
+    skipped.data.spaces.map((s) => s.theme),
+  )
   assert.deepEqual(hash(), before)
 })

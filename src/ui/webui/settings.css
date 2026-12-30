@@ -698,16 +698,190 @@
   font-size: 24px;
   line-height: 32px;
 }
-.web-settings .ws-profile-name {
+.web-settings[data-route='manageProfile'] .ws-toprow {
+  margin-bottom: 25.375px;
+}
+.web-settings[data-route='manageProfile'] .ws-toprow h2,
+.web-settings .ws-profile-section h3 {
+  color: var(--ws-muted);
+}
+.web-settings[data-route='manageProfile'][data-dark='false'] .ws-toprow h2,
+.web-settings[data-dark='false'] .ws-profile-section h3 {
+  color: #5a5a5a;
+}
+.ws-profile-section {
+  display: flow-root;
+  padding: 0 20px 24px;
+}
+.ws-profile-section + .ws-profile-section {
+  border-top: 1px solid var(--ws-line);
+  padding-top: 4px;
+}
+.web-settings .ws-profile-section > h3 {
+  margin: 0.67em 0;
+  line-height: 1.43;
+}
+.web-settings .ws-profile-name h3 {
+  margin-top: 0;
+}
+.ws-profile-section .ws-avatars {
+  padding-inline: 0;
+}
+.ws-profile-name > div,
+.ws-profile-swatches {
+  padding: 4px 0 0 clamp(0px, 100% - 566px, 40px);
+}
+.ws-profile-name input {
+  display: block;
+  background: #e1e3e1;
+  width: min(288px, 100%);
+  box-sizing: border-box;
   border: none;
-  padding: 0;
-  max-width: 400px;
+  border-radius: 8px 8px 0 0;
+  box-shadow: inset 0 -1px 0 #747775;
+  padding: 10px;
+  color: #1f1f1f;
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+.web-settings[data-dark='true'] .ws-profile-name input {
+  background: var(--ws-field);
+  color: var(--ws-fg);
+}
+.web-settings .ws-profile-name input:focus {
+  outline: none;
+  box-shadow: inset 0 -2px 0 var(--ws-accent);
+}
+.ws-profile-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 81px);
+  gap: 16px;
+  margin-bottom: 10px;
+}
+.ws-profile-swatches label {
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 81px;
+  height: 81px;
+  border-radius: 12px;
+  padding: 8px;
+  background: #f2f2f2;
+}
+.web-settings[data-dark='true'] .ws-profile-swatches label {
+  background: #333538;
+}
+.ws-profile-swatches label:hover {
+  background: var(--ws-hover);
+}
+.web-settings .ws-profile-swatches input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.ws-profile-swatches label:has(:focus-visible) {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
+}
+.ws-palette-sample,
+.ws-palette-custom {
+  display: grid;
+  width: 65px;
+  height: 65px;
+  place-items: center;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.ws-palette-custom > span {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--ws-second);
+}
+.ws-swatch-check {
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  display: none;
+}
+.ws-profile-swatches input:checked ~ .ws-swatch-check {
+  display: block;
+}
+.ws-shade:has(.ws-profile-hue) {
+  background: rgb(0 0 0 / 10%);
+}
+.ws-profile-hue {
+  position: absolute;
+  width: min(296px, calc(100% - 16px));
+  min-height: min(137px, calc(100% - 28px));
+  padding: 20px;
+  background: var(--ws-card);
+  color: var(--ws-fg);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 30%),
+    0 2px 8px rgb(0 0 0 / 22%);
+  border-radius: 12px;
+}
+.ws-profile-hue header {
+  display: flex;
+  height: 24px;
+  align-items: center;
+  justify-content: space-between;
+}
+.web-settings .ws-profile-hue header h2 {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.ws-profile-hue header button {
+  margin-right: -6px;
+}
+.ws-profile-slider {
+  position: relative;
+}
+.ws-profile-slider::before {
+  content: '';
+  position: absolute;
+  inset: 37px 0 auto;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+}
+.ws-profile-hue input[type='range'] {
+  appearance: none;
+  width: calc(100% + 32px);
+  height: 40px;
+  margin: 21px -16px 0;
+  cursor: pointer;
+  background: transparent;
+  position: relative;
+  outline: none;
+}
+.ws-profile-hue input::-webkit-slider-thumb {
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  background: currentColor;
+  border: 4px solid white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+}
+.ws-profile-hue input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--ws-accent);
+  outline-offset: 2px;
 }
 .ws-profile-art {
   display: grid;
   grid-template-columns: repeat(auto-fill, 72px);
   gap: 25px;
-  padding: 6px 20px 14px clamp(16px, 100% - 580px, 64px);
+  padding: 8px 4px 14px clamp(4px, 100% - 561px, 44px);
 }
 .ws-profile-art label {
   position: relative;

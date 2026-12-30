@@ -1,6 +1,7 @@
 import { mkdir, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, type Desktop } from './browser'
+import { createWorkspace } from '../../src/shared/workspace'
 import { dnsProviders } from '../../src/shared/dns'
 
 async function resize(d: Desktop, width: number) {
@@ -351,4 +352,134 @@ test('Reset settings is reachable from search in a narrow pane and starts with a
   await p.keyboard.press('Enter')
   await expect(dialog).toHaveCount(0)
   await expect(web).toHaveAttribute('data-route', 'reset')
+})
+
+test('Profile colors reproduce the Chromium palette, keep custom hues and leave Space colors intact', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const original = await d.snapshot()
+  await d.open('arc://settings/manageProfile')
+  const settings = d.page.locator('.web-settings:visible')
+  await resize(d, process.platform === 'darwin' ? 1004 : 1092)
+  const group = settings.getByRole('radiogroup', { name: 'Pick a theme color' })
+  const button = (name: string) => group.getByRole('radio', { name, exact: true })
+  const portrait = settings.locator('.ws-profile-art svg:not(.lucide)')
+  await expect(group.getByRole('radio')).toHaveCount(16)
+  await expect(button('Default color')).toBeChecked()
+  await expect(settings.getByRole('radio', { name: 'Default avatar' })).toBeChecked()
+  await expect(portrait.locator('circle')).toHaveAttribute('fill', '#d3e3fd')
+  const layout = await settings.evaluate((root) => {
+    const origin = root.querySelector('.ws-subpage')!.getBoundingClientRect()
+    return [
+      '.ws-profile-name input',
+      '.ws-profile-swatches label',
+      '.ws-profile-swatches label:nth-child(7)',
+      '.ws-profile-art label',
+    ].map((selector) => {
+      const { x, y, width, height } = root.querySelector(selector)!.getBoundingClientRect()
+      return [x - origin.x, y - origin.y, width, height]
+    })
+  })
+  for (const [index, bounds] of [
+    [60, 114.765625, 288, 36],
+    [60, 222.53125, 81, 81],
+    [60, 319.53125, 81, 81],
+    [64, 583.296875, 72, 72],
+  ].entries())
+    for (const [j, value] of bounds.entries())
+      expect(Math.abs(layout[index][j] - value), JSON.stringify(layout)).toBeLessThan(0.1)
+  await d.snap(info.outputPath('profile-theme-default.png'))
+  await button('Rose').check()
+  await expect(portrait.locator('path')).toHaveAttribute('fill', '#d90022')
+  await button('Rose').press('ArrowRight')
+  await expect(button('Pink')).toBeChecked()
+  await expect(portrait.locator('path')).toHaveAttribute('fill', '#9a3744')
+  await button('Custom color').click()
+  const dialog = settings.getByRole('dialog', { name: 'Color picker' })
+  const slider = dialog.getByRole('slider')
+  await expect(slider).toBeFocused()
+  await expect(slider).toHaveValue('0')
+  await slider.press('ArrowRight')
+  await expect(slider).toHaveValue('1')
+  await d.snap(info.outputPath('profile-theme-hue.png'))
+  await slider.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(button('Custom color')).toBeChecked()
+  await expect(button('Custom color')).toBeFocused()
+  await button('Cool grey').check()
+  await button('Custom color').click()
+  await expect(slider).toHaveValue('1')
+  for (const angle of [30, 120, 300]) {
+    await slider.fill(String(angle))
+    await expect(slider).toHaveValue(String(angle))
+    await slider.press('ArrowRight')
+    await expect(slider).toHaveValue(String(angle + 1))
+  }
+  await slider.press('End')
+  await expect(slider).toHaveValue('359')
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const after = await d.snapshot()
+  expect(after.profiles[0].profileColor).toEqual({ seed: 0xff0004, variant: 1 })
+  expect(after.spaces.map((s) => s.theme)).toEqual(original.spaces.map((s) => s.theme))
+  const restored = d.page.locator('.web-settings:visible')
+  const custom = restored.getByRole('radio', { name: 'Custom color', exact: true })
+  await expect(custom).toBeChecked()
+  await custom.click()
+  const picked = restored.getByRole('dialog', { name: 'Color picker' }).getByRole('slider')
+  await expect(picked).toHaveValue('359')
+  await picked.press('Escape')
+  await restored.getByRole('radio', { name: 'Default color', exact: true }).check()
+  await expect(restored.locator('.ws-profile-art svg:not(.lucide) circle')).toHaveAttribute(
+    'fill',
+    '#d3e3fd',
+  )
+})
+
+test('The dark Profile picker fits compact windows and its custom dialog follows the pane during resize', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.profiles[0].profileColor = { seed: 0x8cabe4, variant: 2 }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  await d.open('arc://settings/manageProfile')
+  const settings = d.page.locator('.web-settings:visible')
+  await expect(settings).toHaveAttribute('data-dark', 'true')
+  await expect(settings.getByRole('radio', { name: 'Cool grey' })).toBeChecked()
+  const portrait = settings.locator('.ws-profile-art svg:not(.lucide)')
+  await expect(portrait.locator('circle')).toHaveAttribute('fill', '#1c2027')
+  await expect(portrait.locator('path')).toHaveAttribute('fill', '#c4c6d0')
+  await resize(d, 390)
+  const main = settings.locator('main')
+  await expect.poll(() => main.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  const custom = settings.getByRole('radio', { name: 'Custom color' })
+  await custom.click()
+  const dialog = settings.getByRole('dialog', { name: 'Color picker' })
+  const fits = () =>
+    settings.evaluate((el) => {
+      const outer = el.getBoundingClientRect(),
+        box = el.querySelector('[role=dialog]')?.getBoundingClientRect()
+      return (
+        box &&
+        box.left >= outer.left &&
+        box.right <= outer.right &&
+        box.top >= outer.top &&
+        box.bottom <= outer.bottom
+      )
+    })
+  await expect(dialog).toBeVisible()
+  await expect.poll(fits).toBe(true)
+  await d.snap(info.outputPath('profile-theme-dark.png'))
+  await resize(d, 710)
+  await expect.poll(fits).toBe(true)
+  await settings.locator('.ws-shade').click({ position: { x: 4, y: 4 } })
+  await expect(dialog).toHaveCount(0)
+  await expect(settings.getByRole('radio', { name: 'Cool grey' })).toBeChecked()
+  await expect(custom).toBeFocused()
 })

@@ -22,6 +22,7 @@ import { editArchive, readArchive } from './archivePatches'
 import { detachPull, dismissPull, restorePull } from './pullPins'
 import { maxDefaults } from './max'
 import { pageLabel } from './tabTitles'
+import { defaultAvatar } from './profileAvatar'
 import { groupColor } from './groupColors'
 import { siteSearches } from './search'
 import { insertionWeights, normalise } from './splitLayout'
@@ -40,6 +41,7 @@ export function newProfile(name = 'Default'): Profile {
     id: uid(),
     name,
     icon: '🙂',
+    avatarIndex: defaultAvatar,
     favorites: [],
     archiveHours: 12,
     engine: 'Google',

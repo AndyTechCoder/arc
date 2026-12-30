@@ -1,5 +1,6 @@
 import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFormat'
 import { timePeriod } from '../../shared/browsingData'
+import { profilePalette, profileSeed, type ProfileColor } from '../../shared/profileColor'
 import { builtInAvatar } from '../../shared/profileAvatar'
 import { readRestrictions } from './restrictions'
 import { customSearch } from './engines'
@@ -429,6 +430,41 @@ function avatarColor(value: unknown) {
   return '#' + (value >>> 0).toString(16).slice(2)
 }
 
+function savedProfileColor(theme: Dict, cache: Dict): ProfileColor | undefined {
+  const current = ['user_color2', 'color_variant2', 'is_grayscale2'].some((key) =>
+    Object.hasOwn(theme, key),
+  )
+  const gray = current ? theme.is_grayscale2 : theme.is_grayscale
+  if (gray === true) return 'gray'
+  if (gray !== undefined && gray !== false) return
+  const raw = current ? theme.user_color2 : theme.user_color
+  const variant = current ? theme.color_variant2 : theme.color_variant
+  if (raw === 0) return 'default'
+  if (raw !== undefined) {
+    const hex = avatarColor(raw)
+    if (!hex) return
+    return profileSeed(
+      Number.parseInt(hex.slice(1), 16),
+      variant === undefined || variant === 0 ? 1 : variant,
+    )
+  }
+  // Local State doesn't store the variant. Match both portrait colors to
+  // avoid turning Cool grey into Blue or Pink into Rose on the next launch.
+  const stored = avatarColor(cache.profile_color_seed)
+  const fill = avatarColor(cache.default_avatar_fill_color)
+  const stroke = avatarColor(cache.default_avatar_stroke_color)
+  if (!stored || !fill || !stroke) return
+  const seed = Number.parseInt(stored.slice(1), 16)
+  const candidates: ProfileColor[] = seed === 0x0b57d0 ? ['default', 'gray'] : []
+  for (const variant of [1, 2, 3, 4] as const) candidates.push({ seed, variant })
+  return candidates.find((color) =>
+    [false, true].some((dark) => {
+      const portrait = profilePalette(color, dark)
+      return portrait.fill === fill && portrait.stroke === stroke
+    }),
+  )
+}
+
 // Chromium keeps a numeric index in Preferences and a built-in theme
 // reference in Local State. No account photo, URL or file path is opened.
 function savedAvatar(profile: Dict, cache: Dict) {
@@ -470,6 +506,11 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
       if (fill && stroke) changes.avatarColors = { fill, stroke }
       count++
     }
+  }
+  const profileColor = savedProfileColor(dict(dict(prefs.browser).theme), arc?.cache ?? {})
+  if (profileColor !== undefined) {
+    changes.profileColor = profileColor
+    count++
   }
   if (arc?.hours !== undefined) {
     changes.archiveHours = arc.hours
