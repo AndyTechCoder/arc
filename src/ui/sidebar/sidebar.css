@@ -1408,13 +1408,16 @@
   font-size: 12px;
   opacity: 0.68;
 }
-.new-tab:hover:not(.current) {
-  background: rgb(255 255 255 / 0.48);
-  box-shadow: var(--active-shadow);
-  color: rgb(var(--rgb) / 0.62);
+/* A light sidebar darkens under the pointer. The raised tile belongs
+   to the open Command Bar, even if the pointer hasn't moved. */
+.app:not(.light-ink) .new-tab {
+  --hover-fill: rgb(0 0 0 / 3.5%);
 }
-.light-ink .new-tab:hover:not(.current) {
-  background: rgb(255 255 255 / 0.135);
+.app:not(.light-ink) .new-tab:hover:not(.current) .new-tab-label {
+  color: rgb(0 0 0 / 0.3);
+}
+.app:not(.light-ink) .new-tab:hover:not(.current) .row-icon {
+  color: rgb(0 0 0 / 0.5);
 }
 .new-tab:hover kbd {
   display: block;
@@ -2212,9 +2215,6 @@
 .private-palette:not(.inactive) .side-row.new-tab.current {
   background: rgb(255 255 255 / 0.195);
   color: var(--tab-ink);
-}
-.private-palette .new-tab:hover:not(.current) {
-  background: var(--hover-fill);
 }
 .standalone:not(.edge) {
   --gradient: linear-gradient(166deg, #e3e3f4, #e9e7f1) !important;

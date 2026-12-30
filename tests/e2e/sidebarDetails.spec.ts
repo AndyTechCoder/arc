@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { windowPixel } from './windowCapture'
 import { primaryPalette } from '../../src/shared/colors'
 import { createWorkspace, newFolder, newSpace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
@@ -915,4 +916,48 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
     await session.detach()
     if (expanded) await d.setWindowFullScreen(false)
   }
+})
+
+test('hover on New Tab keeps the label muted and reserves the selected fill for the Command Bar', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'light'
+  data.settings.animations = false
+  data.spaces[0].theme = { ...emptyTheme, appearance: 'light', colors: ['#f2e09b'], intensity: 1 }
+  data.spaces[1].theme = { ...emptyTheme, appearance: 'dark', colors: ['#0f0f1d'], intensity: 1 }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  const row = p.locator('.side-row.new-tab').first()
+  await expect(row).toBeVisible()
+  await p.mouse.move(580, 310)
+  const resting = await row.boundingBox()
+  await row.hover()
+  await d.snap(info.outputPath('new-tab-light-hover.png'))
+  await expect(row).toHaveAttribute('aria-pressed', 'false')
+  await expect(row).toHaveCSS('box-shadow', 'none')
+  await expect(row.locator('.row-icon')).toHaveCSS('color', 'rgba(0, 0, 0, 0.5)')
+  await expect(row.locator('.new-tab-label')).toHaveCSS('color', 'rgba(0, 0, 0, 0.3)')
+  expect(await row.boundingBox()).toEqual(resting)
+  const pixel = await windowPixel(d, resting!.x + 130, resting!.y + 16)
+  for (const [index, channel] of [233, 216, 149].entries()) {
+    expect(Math.abs(pixel[index] - channel), pixel.join(',')).toBeLessThanOrEqual(2)
+  }
+  await row.click()
+  await expect(row).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).not.toHaveCSS('box-shadow', 'none')
+  await expect(row).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.68)')
+  await p.keyboard.press('Escape')
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(p.locator('.app')).toHaveClass(/light-ink/)
+  await expect(p.locator('.space-name').first()).toHaveText('Work')
+  const muted = await row.evaluate((el) => getComputedStyle(el).color)
+  await row.hover()
+  await expect(row).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.09)')
+  await expect(row).toHaveCSS('box-shadow', 'none')
+  await expect(row.locator('.new-tab-label')).toHaveCSS('color', muted)
+  await d.snap(info.outputPath('new-tab-dark-hover.png'))
 })

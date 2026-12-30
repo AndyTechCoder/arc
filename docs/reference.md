@@ -4414,3 +4414,7 @@ For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads
 [The follow-up in Arc 1.174](https://github.com/crabrowser/cra/issues/716) reports a visit to a pin in another Space appearing in History. [The Mac release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) also describe selecting a Split View from another Space through the Command Bar. [Ranking](../src/shared/ranking.ts) leaves ordinary pins in their own Space, including nested pins. It keeps existing handling for Today, shared Favorites and Split Views.
 
 [The Home and Work example](../tests/e2e/commandSpaces.spec.ts) changes a live page in Work and checks that opening its history entry in Personal starts a fresh page. The change remains visible when you return to Work. [The split case](../tests/e2e/commandSplit.spec.ts) still visits both panes in a closed folder across Spaces.
+
+### 0.94.0 · New Tab under the pointer
+
+[The 1.174.1 measurements](https://github.com/crabrowser/cra/issues/788) give the sidebar color as RGB 242, 224, 155 and the hovered New Tab row as 233, 216, 149. In [the same color fixture](../tests/e2e/sidebarDetails.spec.ts) the previous white wash gave 248, 239, 203. The new black fill measures 233, 216, 149 at 1×. The plus uses 50% black and the label 30% while the pointer is over the row. Its raised tile appears when the Command Bar opens. In a dark Space the row follows the ordinary hover fill and keeps its normal label.
