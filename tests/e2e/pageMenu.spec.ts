@@ -98,6 +98,7 @@ test('Capture Image lifts a 160 by 100 image, keeping its rendered resolution an
     menu = p.locator('.capture-menu')
   await expect(menu).toBeVisible()
   await d.snap(info.outputPath('capture-image.png'))
+  expect((await d.snapshot()).settings.captureHintSeen).toBe(false)
   const rect = (await p.locator('.cap-lens').boundingBox())!
   const field = (await p.locator('.capture-field').boundingBox())!
   const controls = (await menu.boundingBox())!
@@ -116,6 +117,8 @@ test('Capture Image lifts a 160 by 100 image, keeping its rendered resolution an
   await menu.getByText('Retake').click()
   await expect(menu).toHaveCount(0)
   await expect(p.locator('.cap-instructions')).toBeVisible()
+  await expect(p.locator('.cap-hint')).toContainText('Next time, hold')
+  await expect.poll(async () => (await d.snapshot()).settings.captureHintSeen).toBe(true)
 })
 
 async function splitState(d: Desktop) {

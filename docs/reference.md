@@ -4318,3 +4318,9 @@ Tabs without a custom name show **Double-click to rename** under the title. The 
 [Arc’s drag behavior](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5946-L5949) includes a one-time notice at the top right. Arc 1.178.2 retains the `hasHiddenSidebarWithGesture` preference. Switch accepts only a boolean true with **Arc preferences** selected. A missing or false value leaves any existing dismissal intact.
 
 The default key is ⌘S. The hint uses the actual binding after the switch. [The gesture tests](../tests/e2e/arcSwitch.spec.ts) import a previously dismissed hint and a custom ⇧⌘U shortcut in separate sessions, relaunch and drag the divider closed. [The Settings test](../tests/e2e/settings.spec.ts) removes the shortcut before dragging.
+
+### 0.90.0 · Capture gesture hint
+
+The [Capture walkthrough](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5127-L5135) describes the one-time message alongside the selection instructions. The hint appears when those instructions appear, including on **Retake** after **Capture Image…**. Opening an image straight into the actions menu no longer counts as seeing the tip.
+
+Arc 1.178.2 includes `captureShortcutLastSeen` and `dragToCaptureDisabled`. The first key’s storage format can vary. The importer recognizes a property list Date between 2019 and now and retains only a boolean. Unknown encodings leave the local choice alone. [The switch test](../tests/e2e/arcSwitch.spec.ts) uses a synthetic Date, then opens Capture after restarting. The [image menu](../tests/e2e/pageMenu.spec.ts) and [ordinary selection](../tests/e2e/site.spec.ts) tests exercise Retake in both cases.

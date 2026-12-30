@@ -3370,6 +3370,7 @@ test('Switch previews Portrait Capture controls and restores them in the capture
     <key>portraitCaptureBackground</key><integer>1</integer>
     <key>portraitCaptureColorPercentage</key><real>0.225</real>
     <key>portraitCaptureHidesWatermark</key><true/>
+    <key>captureShortcutLastSeen</key><date>2025-03-19T13:22:05Z</date>
   </dict></plist>`
   await writeFile(plist, raw)
   await folderPicker(d, root)
@@ -3385,6 +3386,8 @@ test('Switch previews Portrait Capture controls and restores them in the capture
       exact: true,
     }),
   ).toBeVisible()
+  await expect(dialog.getByText('Capture gesture hint · Already shown')).toBeVisible()
+  expect((await d.snapshot()).settings.captureHintSeen).toBe(false)
   expect((await d.snapshot()).settings.portrait.watermark).toBe(true)
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
@@ -3398,6 +3401,12 @@ test('Switch previews Portrait Capture controls and restores them in the capture
   expect(await readFile(plist, 'utf8')).toBe(raw)
   await d.open()
   await d.ready('Hotel de Russie')
+  expect((await d.snapshot()).settings.captureHintSeen).toBe(true)
+  await applicationAction(d, 'capture')
+  await expect(d.page.locator('.cap-instructions')).toBeVisible()
+  await expect(d.page.locator('.cap-hint')).toHaveCount(0)
+  await d.page.keyboard.press('Escape')
+  await expect(d.page.locator('.cap-instructions')).toHaveCount(0)
   await applicationAction(d, 'portrait')
   const portrait = d.page.locator('.portrait')
   await expect(portrait.getByLabel('Watermark')).toHaveAttribute('aria-pressed', 'false')

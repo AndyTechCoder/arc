@@ -73,6 +73,8 @@ Expand **Arc preferences to apply** to see the last Library page, the sources un
 
 **Local Notes** reads Note files linked to the sidebar in each imported Profile. If you also select **Archived tabs**, it includes Notes from matching archived tabs, folders and splits. A formatted Note opens with editable headings, lists, emphasis, links and supported PNGs. Select text to format it, press ⌘K to edit a link or paste a web address on the selection. Use the export button to save a self-contained HTML page. Right-click a formatted Note in **Library → Easels** for Markdown. Keep the original for unsupported pictures and styles. A missing Note stays in place for reconnection.
 
+**Capture gesture hint · Already shown** appears when Arc saved a valid earlier date for the Capture shortcut. Keeping **Arc preferences** checked skips the introductory tip. It keeps only the dismissal. The separate **Capture gesture** choice controls whether ⇧⌘-drag starts a Capture.
+
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.
 
 An imported `view-source:` tab keeps its source view in the sidebar and Archive. Only HTTP and HTTPS pages with no sign-in details in the address qualify. This also applies to a source pane in a split.

@@ -567,6 +567,7 @@ test('a wide capture places the menu over the page, keeps its search field and o
   await expect(menu).toHaveCount(0)
   await expect(notice).toHaveCount(0)
   await expect(p.locator('.cap-instructions')).toBeVisible()
+  await expect(p.locator('.cap-hint')).toHaveCount(0)
 })
 
 test('a saved Capture joins the Library hover list without folder access and reopens without replaying its badge', async ({

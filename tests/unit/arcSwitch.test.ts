@@ -3049,6 +3049,26 @@ test('Switch carries a seen Sidebar shortcut hint without rearming a dismissed h
     assert.equal(Object.hasOwn(read(other), 'sidebarHintSeen'), false)
 })
 
+test('Switch recognizes a prior Capture shortcut date without copying a timestamp', () => {
+  const read = (value: string) =>
+    decodePreferences(
+      Buffer.from('<plist><dict><key>captureShortcutLastSeen</key>' + value + '</dict></plist>'),
+      Date.UTC(2025, 6, 1),
+    ).settings
+  const seen = read('<date>2025-03-19T13:22:05Z</date>')
+  assert.deepEqual(seen, { captureHintSeen: true })
+  assert.deepEqual(preferenceLabels(seen), ['Capture gesture hint · Already shown'])
+  for (const other of [
+    '<true/>',
+    '<string>2025-03-19T13:22:05Z</string>',
+    '<date>2025-02-31T14:37:05Z</date>',
+    '<date>2001-01-01T00:00:00Z</date>',
+    '<date>2025-07-01T00:00:01Z</date>',
+    '<integer>1</integer>',
+  ])
+    assert.equal(Object.hasOwn(read(other), 'captureHintSeen'), false)
+})
+
 test('only the current Arc Dock choice selects one of the seven built-in icons', () => {
   const read = (value: string) =>
     decodePreferences(
