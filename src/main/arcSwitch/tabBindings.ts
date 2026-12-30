@@ -4,7 +4,7 @@ import { sourcePageId } from '../../shared/importOpeners'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
 import { normalBrowserContext, savedDirectory } from '../../shared/arcProfile'
-import { littleProfile, savedIdentifier, type LittlePage } from './littlePages'
+import { windowProfile, savedIdentifier, type WindowPage } from './windowSidebars'
 
 // Arc maps a sidebar item inside a specific window and Profile to
 // a local Chromium tab number. This file contains references, not the
@@ -13,13 +13,13 @@ type Binding = { window: string; item: string; tab: number; little?: boolean }
 export function readBindings(
   source: Dict,
   windows: ArcWindow[],
-  little?: ReadonlyMap<string, LittlePage[]>,
+  little?: ReadonlyMap<string, WindowPage[]>,
 ) {
   const profiles = new Map<string, Binding[]>()
   const records = list(dict(source.mapping).keysToValues)
   if (records.length % 2 || records.length > 200_000) return profiles
   const regular = new Set(windows.map((w) => w.id).filter(Boolean))
-  const panels = new Map<string, { directory: string; page: LittlePage }>()
+  const panels = new Map<string, { directory: string; page: WindowPage }>()
   if (little)
     for (const [directory, pages] of little)
       for (const page of pages) panels.set(page.window, { directory, page })
@@ -53,7 +53,7 @@ export function readBindings(
     )
       continue
     const raw = context.profile
-    const owner = panel && littleProfile(raw)
+    const owner = panel && windowProfile(raw)
     if (
       panel &&
       (!owner ||
@@ -121,7 +121,7 @@ export interface TabTarget {
   address: string
   pin?: { name: string; location: string }
 }
-export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: LittlePage[] = []) {
+export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: WindowPage[] = []) {
   const targets = new Map<number, TabTarget>()
   if (!bindings.length) return targets
   const owners = new Map<number, string>()

@@ -1,3 +1,4 @@
+import type { BlankSidebar } from '../../shared/standalone'
 import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
 import type { StagedArticle } from '../readingList'
@@ -6,6 +7,7 @@ import type {
   SwitchCategory,
   SwitchReport,
   SwitchDestination,
+  SwitchWindow,
   SwitchCounts,
 } from '../../shared/arcSwitch'
 import {
@@ -62,6 +64,7 @@ export type StagedSwitch = {
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
+  blankWindows: (SwitchWindow & { blank: BlankSidebar })[]
 }
 function only(list: string[], keys: string[]) {
   if (!Array.isArray(list) || list.length > keys.length) return false
@@ -654,6 +657,27 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       }
     }
   }
+  // Open Blank Windows after publication. They have no entries in the
+  // saved sidebar, Archive or session to restore on a subsequent launch.
+  const blankWindows: StagedSwitch['blankWindows'] = []
+  if (use('blankWindows')) {
+    for (const p of selected) {
+      const spaceId = destinations.get(p.id)!.spaceId
+      for (const saved of p.blankWindows) {
+        const blank: BlankSidebar = { profileId: p.id, tabs: [], active: null }
+        for (const item of saved.pages) {
+          const page = pageFor(item.url, item.title, use('icons') ? item.favicon : undefined)
+          if (item.muted) page.muted = true
+          const tab = tabFor(page, item.when || now)
+          if (item.name) tab.name = item.name
+          if (choice.reopen && item.item === saved.active) blank.active = tab.id
+          else tab.sleeping = true
+          blank.tabs.push(tab)
+        }
+        blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank })
+      }
+    }
+  }
   if (use('littlePages')) {
     // Little Arc's temporary Space is local to the panel. Keep its page
     // asleep in the same Profile, separate from ordinary closed tabs.
@@ -742,6 +766,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     bookmarks,
     readingList,
     windows,
+    blankWindows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
     card,

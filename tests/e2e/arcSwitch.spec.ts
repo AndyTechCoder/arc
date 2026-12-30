@@ -24,9 +24,10 @@ import {
   addOlderDownloads,
   addLiveFixture,
   addSavedPulls,
-  addLittlePages,
+  addWindowSidebars,
   addLittleVisits,
   littleSnapshot,
+  blankSnapshot,
   business,
   addLocalAddressBook,
   addDocumentFixture,
@@ -4621,6 +4622,78 @@ test('a team-only GitHub Live Folder keeps its filters and waits for a verified 
     .toEqual(['is:pr is:open team-review-requested:sample-org/design repo:sample-org/demo'])
 })
 
+test('Switch restores Blank Windows offline and discards their separate sidebars on close', async ({
+  desktop: d,
+}, info) => {
+  const requests: string[] = []
+  const server = createServer((req, res) => {
+    requests.push(req.url ?? '')
+    res.writeHead(200, { 'Content-Type': 'text/html' })
+    res.end('<title>Concert schedule</title><p>Opening night</p>')
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await d.skip()
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const root = join(d.profile, 'Blank Window recovery')
+    writeArcFolder(root)
+    const snapshot = blankSnapshot('Concert', base + '/concert', business)
+    snapshot.add('tickets', base + '/tickets')
+    addWindowSidebars(root, [snapshot, littleSnapshot('Morning', base + '/morning')])
+    await folderPicker(d, root)
+    await applicationAction(d, 'switchArc')
+    await button(d, 'Choose Arc Folder…').click()
+    await button(d, 'Continue').click()
+    const dialog = modal(d)
+    const blanks = dialog.getByRole('checkbox', { name: /Blank Windows/ })
+    await expect(blanks).not.toBeChecked()
+    await expect(dialog.getByRole('checkbox', { name: /Little Arc windows/ })).not.toBeChecked()
+    await expect(dialog).toContainText('Studio · 2 tabs')
+    await expect(dialog).not.toContainText('Draft Concert')
+    await blanks.check()
+    await expect(dialog.getByRole('checkbox', { name: /Reopen active tabs/ })).not.toBeChecked()
+    await button(d, 'Start Switch').click()
+    const blank = await restoredBrowser(d)
+    await expect(dialog).toContainText('Blank Windows open separately.')
+    await expect(blank.locator('.blank-header')).toContainText('This Window')
+    await expect(blank.locator('.app')).toHaveCSS('--sidebar-width', '276px')
+    const rows = blank.locator('.side-row').filter({ hasText: /Draft / })
+    await expect(rows).toHaveCount(2)
+    await expect(rows.nth(0)).toContainText('Draft Concert-tab')
+    await expect(rows.nth(1)).toContainText('Draft tickets')
+    await expect(blank.locator('webview')).toHaveCount(0)
+    await button(d, 'Done').click()
+    const main = d.page
+    const data = await d.snapshot()
+    const studio = data.profiles.find((p) => p.name === 'Studio')!
+    expect(JSON.stringify(data)).not.toContain(base)
+    const boot = await blank.evaluate(() => window.arc.request('bootstrap', undefined))
+    expect(boot.options).toMatchObject({ mode: 'blank', profileId: studio.id })
+    expect(boot.data.spaces[0].activeId).toBeNull()
+    expect(requests).toEqual([])
+    d.page = blank
+    await blank.bringToFront()
+    await d.snap(info.outputPath('restored-blank-window.png'))
+    await rows.nth(1).click()
+    await d.ready('Concert schedule')
+    expect(requests).toContain('/tickets')
+    expect(requests).not.toContain('/concert')
+    expect(requests).not.toContain('/morning')
+    await blank.locator('.blank-header').hover()
+    await expect(blank.getByRole('button', { name: 'Move to…' })).toBeVisible()
+    const closed = blank.waitForEvent('close')
+    await (await d.app.browserWindow(blank)).evaluate((w) => w.close())
+    await closed
+    d.page = main
+    await d.restart()
+    expect(JSON.stringify(await d.snapshot())).not.toContain(base)
+    expect(d.app.windows().filter((w) => w.url() === d.page.url())).toHaveLength(1)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
 test('open Little Arc pages stay offline through the switch and restore muted in their original Profile', async ({
   desktop: d,
 }, info) => {
@@ -4637,7 +4710,7 @@ test('open Little Arc pages stay offline through the switch and restore muted in
     const address = base + '/tickets'
     const root = join(d.profile, 'Live Little Arc')
     writeArcFolder(root)
-    addLittlePages(root, [
+    addWindowSidebars(root, [
       littleSnapshot('Concert', address, business),
       littleSnapshot('Home', base + '/morning'),
     ])

@@ -293,7 +293,12 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   const store = separate
     ? new WorkspaceStore(
         undefined,
-        separateWorkspace(workspace.data, mode, isPrivate ? openingProfile : options.profileId),
+        separateWorkspace(
+          workspace.data,
+          mode,
+          isPrivate ? openingProfile : options.profileId,
+          reopen?.blank,
+        ),
       )
     : workspace
   const db = isPrivate ? new LibraryDB() : library

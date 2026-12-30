@@ -152,6 +152,8 @@ Use ⌘N for another window with its own selected tab, sidebar width, toolbar an
 
 Press ⌃⌘N or choose **File → Blank Window** for a fresh sidebar in the current Profile. Its tabs stay separate while sites keep the same sign-in. Opening another Blank Window from there keeps that Profile, even if you’ve changed Spaces in the main window.
 
+When switching from Arc, select **Blank Windows** to recover open temporary windows from the current sidebar. Leave **Reopen active tabs** unchecked to keep their sites closed until you select a tab.
+
 Drag a Today tab outside the window to move it into a Blank Window. In another window’s sidebar, drop on an insertion line, a folder or a Favorite slot to choose its exact position. A pin makes a separate copy in a Blank Window. Use **Move to…** beside **This Window** to return the tabs to a Space. A transfer within a Profile keeps running pages, including background tabs and splits.
 
 Drag selected text, a link, or up to 32 files into the sidebar. A text selection starts a search with the destination Profile’s engine. Dropping onto a closed folder keeps it closed. You can also drag a web address from the sidebar or the single-page toolbar into another app. Finder web shortcuts open as links and follow Air Traffic Control.

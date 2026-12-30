@@ -13,12 +13,17 @@ import {
   uid,
 } from './workspace'
 
+// Kept in memory only, between a switch commit and first paint of the
+// separate window. The regular workspace never owns these tab records.
+export type BlankSidebar = { profileId: ID; tabs: Tab[]; active: ID | null }
+
 // A Blank Window owns its sidebar but uses the regular Profile. Incognito
 // copies non-secret preferences and gets its own in-memory Chromium partition.
 export function separateWorkspace(
   main: Workspace,
   mode: 'incognito' | 'blank',
   profileId?: ID,
+  restored?: BlankSidebar,
 ): Workspace {
   const data = createWorkspace(mode)
   const parent = main.profiles.find((p) => p.id === profileId) ?? main.profiles[0]
@@ -33,6 +38,13 @@ export function separateWorkspace(
     data.docs = main.docs
     data.boosts = main.boosts
     data.media = main.media
+    if (restored && restored.profileId === parent.id && profileId === parent.id) {
+      for (const tab of restored.tabs) {
+        data.items[tab.id] = tab
+        space.today.push(tab.id)
+      }
+      if (restored.active && space.today.includes(restored.active)) space.activeId = restored.active
+    }
   } else {
     profile.engine = parent.engine
     if (parent.defaultSearchId !== undefined) profile.defaultSearchId = parent.defaultSearchId

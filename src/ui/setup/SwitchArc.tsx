@@ -434,6 +434,14 @@ function Options({
                         )}
                       </strong>
                       <small>{body}</small>
+                      {id === 'blankWindows' && (
+                        <small>
+                          {selected
+                            .filter((p) => p.blankTabs)
+                            .map((p) => p.name + ' · ' + quantity(p.blankTabs!, 'tab'))
+                            .join('  /  ')}
+                        </small>
+                      )}
                       {id === 'layout' && preview.windowBackup && (
                         <small>Layout from {preview.windowBackup.date}</small>
                       )}
@@ -763,8 +771,10 @@ function Options({
             <span>
               <strong>Reopen active tabs</strong>
               <small>
-                Load the selected page when you enter each Space. Leave this off to keep sites closed
-                until you choose a tab.
+                {choice.categories.includes('blankWindows') && counts.blankWindows
+                  ? 'Load each Blank Window’s selected page now and each Space’s selected page when you enter it.'
+                  : 'Load the selected page when you enter each Space.'}{' '}
+                Leave this off to keep sites closed until you choose a tab.
               </small>
             </span>
           }
@@ -1176,6 +1186,12 @@ function Receipt({
         <div>Before switching, Arc Rebuilt saved a sidebar backup. Find it in Help → Restore Data.</div>
       </details>
       <Notes summary="Things to check" items={report.skipped} />
+      {!!report.counts.blankWindows && (
+        <p className="switch-fine">
+          Blank Windows open separately. To keep their tabs, hover over <strong>This Window</strong> and
+          choose <strong>Move to…</strong> before closing the window.
+        </p>
+      )}
       {!!report.counts.littlePages && (
         <p className="switch-fine">
           To reopen a Little Arc page, go to Library → Archived Tabs in its Profile. Filter by Little

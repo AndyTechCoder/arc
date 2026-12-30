@@ -1195,7 +1195,60 @@ export function littleSnapshot(id: string, address: string, profile: object = or
   return { key, container, window }
 }
 
-export function addLittlePages(root: string, snapshots: ReturnType<typeof littleSnapshot>[]) {
+export function blankSnapshot(id: string, address: string, profile: object = original) {
+  const { window, container } = littleSnapshot(id, address, profile)
+  const key = { standalone: { _0: window.id } }
+  const today = id + '-today'
+  const first = id + '-tab'
+  const section = {
+    id: today,
+    childrenIds: [first],
+    data: { itemContainer: { containerType: { spaceItems: { _0: window.focusedSpaceID } } } },
+  }
+  function entry(name: string, savedURL: string) {
+    return {
+      id: name,
+      parentID: today,
+      data: {
+        tab: {
+          _0: {
+            savedURL,
+            savedTitle: 'Draft ' + name,
+            timeLastActiveAt: sec + 73,
+            savedMuteStatus: 'mute',
+          },
+        },
+      },
+    }
+  }
+  const tab = entry(first, address)
+  const items: unknown[] = [today, section, first, tab]
+  function add(name: string, address: string) {
+    const next = entry(name, address)
+    section.childrenIds.push(name)
+    items.push(name, next)
+    return next
+  }
+  return {
+    key,
+    container: { ...container, items },
+    window: {
+      ...window,
+      sidebarWidth: 276,
+      sidebarMode: { anchored: {} },
+      toolbarVisible: false,
+      style: { standard: { _0: { sidebarContext: { standalone: {} } } } },
+    },
+    section,
+    tab,
+    add,
+  }
+}
+
+export function addWindowSidebars(
+  root: string,
+  snapshots: { key: object; container: object; window: object }[],
+) {
   const sidebarPath = join(root, 'StorableSidebar.json')
   const windowsPath = join(root, 'StorableWindows.json')
   const sidebar = JSON.parse(readFileSync(sidebarPath, 'utf8'))
@@ -1217,7 +1270,7 @@ export function addLittleVisits(
   addTabVisits(root, current, before, after)
   // The regular tab has the same URL. Only the Little Arc binding owns
   // tab 31 and may receive the navigation list.
-  addLittlePages(root, [littleSnapshot('Travel', current)])
+  addWindowSidebars(root, [littleSnapshot('Travel', current)])
   const path = join(root, 'StorableSessionRestorationData.json')
   const binding = {
     itemId: 'Travel-tab',

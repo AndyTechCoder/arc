@@ -109,6 +109,10 @@ Leave a page unchecked to start at the saved address. Checking it keeps the orig
 
 Some 2023 versions of Arc kept Today separate in each window. If the selected sidebar has those separate lists, look for their tabs together in the corresponding Space. When a shared list exists, it takes precedence. The current window records can still reopen different tabs from that Space in each regular window.
 
+**Blank Windows** is off by default. It appears when the current sidebar and window records agree on a temporary window with web tabs. Review the tab count for each Profile. Check the box to open those windows separately after the switch. They keep each window’s tab order, mute settings, sidebar width and toolbar preference. Select **Website icons** to include available local favicons.
+
+Leave **Reopen active tabs** off to keep the sites closed. Checking it can load a selected page in each recovered window immediately. To keep the tabs, hover over **This Window** and choose **Move to…**, then pick a Space. Closing a Blank Window discards its temporary sidebar. Like other Blank Windows, it uses the regular Profile, so visits can appear in history.
+
 **Little Arc windows** appears separately when the current sidebar and window records agree on a saved web page and its Profile. Check it to keep those pages without opening any sites. This choice works even with **Archived tabs** off. After switching, choose a Space in the imported Profile, open **Library → Archived Tabs** and choose **Filter → Little Arc**. Right-click a title and choose **Restore in Little Arc**.
 
 This recovers the saved page, including its mute setting. Select **Website icons** to include available local favicons. With **Browsing history** selected, choose **Back and Forward** to include matching navigation, if available. It skips browser popups, Peek, private windows and uncertain matches. It does not resume a running document, a form or an authenticated session. Older backups and Markdown exports have no matching current window records.
