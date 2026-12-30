@@ -61,10 +61,9 @@ jobs:
         run: npm ci --prefer-offline --fetch-timeout=45000 --fetch-retry-mintimeout=3000 --fetch-retries=2
       - run: npm run check
         if: matrix.shard == 1
-      - run: npm test
-        if: matrix.shard == 1
-      # The prebuilt browser is fetched separately from npm and verified
-      # against Electron's bundled checksums on each new download.
+      # Some unit suites import main-process helpers. Fetch Electron once
+      # with retries and its bundled checksums before parallel test workers
+      # can trigger independent lazy downloads on a cold runner.
       - &install-electron
         name: Fetch Electron
         timeout-minutes: 7
@@ -74,6 +73,8 @@ jobs:
             if npm run setup:electron; then exit 0; fi
           done
           exit 1
+      - run: npm test
+        if: matrix.shard == 1
       - name: Install X11 capture and private desktop notification test tools
         run: |
           if ! command -v import >/dev/null || ! command -v xfwm4 >/dev/null || ! command -v xprop >/dev/null || ! command -v dbus-run-session >/dev/null || ! /usr/bin/python3 -c 'from gi.repository import GLib, Gio; import ctypes; ctypes.CDLL("libnotify.so.4")'; then
@@ -255,8 +256,8 @@ jobs:
       - *install-dependencies
       - run: npm run check
         timeout-minutes: 8
-      - run: npm test
       - *install-electron
+      - run: npm test
       - name: Verify the AppKit integration loads and ignores invalid input
         run: |
           npm run build
