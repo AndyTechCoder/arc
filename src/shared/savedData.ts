@@ -84,7 +84,7 @@ export type ImportReview = {
 }
 
 export type ManagerRequest =
-  | { op: 'choosePasswords' | 'chooseAddresses' | 'cancelImport' }
+  | { op: 'choosePasswords' | 'chooseAddresses' | 'useSwitchAddresses' | 'cancelImport' }
   | { op: 'importPasswords' | 'importAddresses'; id: string }
   | { op: 'state' | 'lock' }
   | { op: 'create' | 'unlock'; phrase: string }
@@ -99,6 +99,7 @@ export type ManagerView = {
   error?: string
   entry?: SavedEntry
   chosen?: boolean
+  switchCopyUnavailable?: boolean
   review?: ImportReview
   imported?: number
 }
@@ -112,6 +113,7 @@ export type ManagerInfo = {
   profile: string
   section: ManagerSection
   fromSwitch?: boolean
+  addressDirectory?: string
   dark: boolean
   destination?: ManagerDestination
 }

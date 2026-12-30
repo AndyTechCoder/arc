@@ -1185,9 +1185,7 @@ test('Switch resolves content IDs and older window bindings to different active 
   await expect.poll(tops).toEqual(before)
 })
 
-test('a separate address review protects local contact data and ignores other Profiles and account records', async ({
-  desktop: d,
-}, info) => {
+async function startAddressSwitch(d: Desktop) {
   await d.skip()
   const root = join(d.profile, 'Arc Fixture')
   writeArcFolder(root)
@@ -1198,15 +1196,36 @@ test('a separate address review protects local contact data and ignores other Pr
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
   await button(d, 'Start Switch').click()
+  return { root, path, original }
+}
+
+async function openStudioAddresses(d: Desktop) {
   const report = modal(d)
   await expect(report.getByText('Your Spaces are ready')).toBeVisible()
   await report.getByLabel('Destination Profile').selectOption({ label: 'Studio · Profile 2' })
-  const phrase = 'Synthetic passphrase for one temporary Profile'
   const opened = d.app.waitForEvent('window')
   await report.getByRole('button', { name: /Import Addresses/ }).click()
   const manager = await opened
   await expect(manager.getByRole('dialog')).toContainText('Save to Studio')
   await d.waitForWindowFocus(manager)
+  return manager
+}
+
+test('a separate address review protects local contact data and ignores other Profiles and account records', async ({
+  desktop: d,
+}, info) => {
+  const { root, path, original } = await startAddressSwitch(d)
+  const phrase = 'Synthetic passphrase for one temporary Profile'
+  const manager = await openStudioAddresses(d)
+  const recent = manager.getByRole('button', { name: 'Use Switch Copy' })
+  await expect(recent).toBeVisible()
+  await expect(manager.getByRole('dialog')).toContainText('Profile 2 → Web Data')
+  await expect(manager.getByRole('dialog')).not.toContainText(root)
+  await d.waitForWindowFocus(manager)
+  await manager.screenshot({
+    path: info.outputPath('switch-address-source.png'),
+    animations: 'disabled',
+  })
   await folderPicker(d, join(root, 'User Data', 'Default', 'Web Data'))
   await manager.getByRole('button', { name: 'Choose Web Data…' }).click()
   await expect(manager.getByRole('alert')).toContainText('matching Profile')
@@ -1233,7 +1252,12 @@ test('a separate address review protects local contact data and ignores other Pr
   await expect(restart.getByRole('alert')).toContainText('Choose Web Data again')
   await expect(manager.locator('input[type="password"]')).toHaveCount(0)
   await d.waitForWindowFocus(manager)
-  await chooseAgain.click()
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showOpenDialog = async () => {
+      throw Error('The previous choice needs no new file picker')
+    }
+  })
+  await recent.click()
   await expect(manager.getByLabel('New passphrase')).toHaveValue('')
   await manager.getByLabel('New passphrase').fill(phrase)
   await manager.getByLabel('Confirm passphrase').fill(phrase)
@@ -1262,6 +1286,85 @@ test('a separate address review protects local contact data and ignores other Pr
         /Demo Contact|Revised City|10 Test Lane|address-042|Account only/,
       )
   }
+})
+
+test('a replaced address book needs a new choice if it changes before unlock', async ({
+  desktop: d,
+}, info) => {
+  const { path, original } = await startAddressSwitch(d)
+  const manager = await openStudioAddresses(d)
+  const recent = manager.getByRole('button', { name: 'Use Switch Copy' })
+  const choose = manager.getByRole('button', { name: 'Choose Web Data…' })
+  const phrase = 'Synthetic passphrase for one temporary Profile'
+  const native = await d.app.browserWindow(manager)
+  await native.evaluate((w) => w.setSize(490, 460))
+  await expect(recent).toBeInViewport({ ratio: 1 })
+  const dialog = manager.getByRole('dialog')
+  await expect.poll(() => dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await manager.screenshot({
+    path: info.outputPath('switch-source-minimum.png'),
+    animations: 'disabled',
+  })
+  await recent.click()
+  await manager.getByLabel('New passphrase').fill(phrase)
+  await manager.getByLabel('Confirm passphrase').fill(phrase)
+  // Replacing a file with the same bytes must still require the picker.
+  await rename(path, path + '.original')
+  await writeFile(path, original)
+  await manager.getByRole('button', { name: 'Continue' }).click()
+  await expect(manager.getByRole('alert')).toContainText('selection expired or the file changed')
+  await expect(manager.getByRole('dialog', { name: 'Review addresses' })).toHaveCount(0)
+  await expect(recent).toHaveCount(0)
+  await folderPicker(d, path)
+  await d.waitForWindowFocus(manager)
+  await choose.click()
+  await manager.getByLabel('Passphrase', { exact: true }).fill(phrase)
+  await manager.getByRole('button', { name: 'Unlock', exact: true }).click()
+  const review = manager.getByRole('dialog', { name: 'Review addresses' })
+  await expect(review).toContainText('1 address ready to import')
+  await review.getByRole('button', { name: 'Cancel' }).click()
+  await expect(manager.locator('.entry')).toHaveCount(0)
+  await manager.close()
+  await d.waitForWindowFocus(d.page)
+  const reopened = await openStudioAddresses(d)
+  await expect(reopened.getByRole('button', { name: 'Use Switch Copy' })).toHaveCount(0)
+  await expect(reopened.getByRole('button', { name: 'Choose Web Data…' })).toBeVisible()
+  await reopened.close()
+})
+
+test('the address shortcut declines new pending changes before asking for a passphrase', async ({
+  desktop: d,
+}) => {
+  const { path } = await startAddressSwitch(d)
+  const manager = await openStudioAddresses(d)
+  const recent = manager.getByRole('button', { name: 'Use Switch Copy' })
+  await expect(recent).toBeVisible()
+  await writeFile(path + '-wal', 'synthetic pending changes')
+  await recent.click()
+  await expect(manager.getByRole('alert')).toContainText('original Web Data file changed')
+  await expect(manager.locator('input[type="password"]')).toHaveCount(0)
+  await expect(manager.getByRole('button', { name: 'Choose Web Data…' })).toBeVisible()
+  await expect(recent).toHaveCount(0)
+  await manager.close()
+})
+
+test('the address shortcut follows only the most recent switch in this app session', async ({
+  desktop: d,
+}) => {
+  const { root } = await startAddressSwitch(d)
+  const manager = await openStudioAddresses(d)
+  await expect(manager.getByRole('button', { name: 'Use Switch Copy' })).toBeVisible()
+  await manager.close()
+  await d.waitForWindowFocus(d.page)
+  await button(d, 'Done').click()
+  await d.restart()
+  await applicationAction(d, 'switchArc')
+  await button(d, 'View last switch').click()
+  const reopened = await openStudioAddresses(d)
+  await expect(reopened.getByRole('button', { name: 'Use Switch Copy' })).toHaveCount(0)
+  await expect(reopened.getByRole('button', { name: 'Choose Web Data…' })).toBeVisible()
+  await expect(reopened.getByRole('dialog')).not.toContainText(root)
+  await reopened.close()
 })
 
 test('only reconnecting a GitHub Live Folder starts public searches and the original links stay in place', async ({

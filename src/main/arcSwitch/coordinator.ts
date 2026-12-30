@@ -9,6 +9,7 @@ import { reviewSwitchSync } from '../sync/service'
 import type { Patch } from 'immer'
 import { uid } from '../../shared/workspace'
 import { openImportedManager } from '../savedDataWindow'
+import { unchangedWebData } from './webData'
 import { appKit } from '../appKit'
 import { broadcast, send, type WindowContext } from '../windows'
 import type { WorkspaceStore } from '../storage'
@@ -75,7 +76,10 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
 const jobs = new WeakMap<WorkspaceStore, Job>()
 // Keep only the most recent picker location and only in this process.
 // A switch receipt must not store absolute paths to a user's backup.
-const lastSource = new WeakMap<WorkspaceStore, { ticket: string; root: string }>()
+const lastSource = new WeakMap<
+  WorkspaceStore,
+  { ticket: string; root: string; webData: Map<string, string> }
+>()
 const unavailable = 'Choose the Arc folder again. This preview is no longer available.'
 const error = (message: string): SwitchResult => ({ stage: 'error', message })
 const cancelled: SwitchResult = { stage: 'cancelled' }
@@ -320,7 +324,11 @@ class Job {
           const before = store.data
           if (paused) tx.bundle.report.pausedSync = true
           const report = tx.finish(this.registerLittle)
-          lastSource.set(store, { ticket: report.id, root: this.location.root })
+          lastSource.set(store, {
+            ticket: report.id,
+            root: this.location.root,
+            webData: message.webData,
+          })
           this.tx = undefined
           return { before, report }
         }
@@ -558,17 +566,23 @@ export async function switchArc(
       const destination = matchedProfiles(report).find((p) => p.id === action.profileId)
       if (!window.isFocused() || !report || report.id !== action.ticket || !destination)
         return error('Reopen this switch in a regular window.')
-      if (action.op !== 'extension')
-        return openImportedManager(
-          ctx,
-          destination.id,
-          action.op,
-          destination.directory,
-          lastSource.get(store)?.ticket === action.ticket ? lastSource.get(store)?.root : undefined,
-        )
-          ? { stage: 'empty' }
-          : error('Couldn’t open saved data for this Profile.')
-      return reviewExtension(ctx, action.ticket, destination, action.id)
+      if (action.op === 'extension') return reviewExtension(ctx, action.ticket, destination, action.id)
+      const recent = lastSource.get(store)
+      const source = recent?.ticket === report.id ? recent : undefined
+      const { directory, id } = destination
+      const stamp = action.op === 'addresses' && source?.webData.get(directory)
+      const addressFile =
+        source && stamp
+          ? () => {
+              if (lastSource.get(store) !== source) return
+              const current = readReport(ctx.library, store.data, source.ticket)
+              if (!matchedProfiles(current).some((p) => p.id === id && p.directory === directory)) return
+              return unchangedWebData(source.root, directory, stamp)
+            }
+          : undefined
+      return openImportedManager(ctx, id, action.op, { directory, root: source?.root, addressFile })
+        ? { stage: 'empty' }
+        : error('Couldn’t open saved data for this Profile.')
     }
     if (
       !job ||

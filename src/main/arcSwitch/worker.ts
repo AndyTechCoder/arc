@@ -28,7 +28,7 @@ export type SwitchMessage =
   | { bundle: StagedSwitch }
   | { rows: ImportedVisit[]; profile: string }
   | { picture: string; bytes: Uint8Array }
-  | { complete: true }
+  | { complete: true; webData: Map<string, string> }
 
 const port = parentPort!
 const post = (message: SwitchMessage) => port.postMessage(message)
@@ -74,7 +74,9 @@ function* sequence(plan: SourcePlan, choice: SwitchChoice): Generator<SwitchMess
       if (selected.has(item.data.id)) yield { picture: item.data.id, bytes: item.bytes }
     }
   }
-  yield { complete: true }
+  const webData = new Map<string, string>()
+  for (const p of profiles) if (p.webDataStamp) webData.set(p.directory, p.webDataStamp)
+  yield { complete: true, webData }
 }
 
 // Keep the scan and the immutable preview in this isolated worker. A single

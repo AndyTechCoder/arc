@@ -4086,3 +4086,13 @@ The second [Mac screenshot in the Incognito discussion](https://github.com/crabr
 Converting the screenshot’s display profile to sRGB gives #26272A for the empty page, #3D3E42 for New Tab, #171718 for the Command Bar and #4148D7 for its selected row. A [full-screen desktop test](../tests/e2e/incognito.spec.ts) switches appearance, opens the bar from the empty address strip, and dismisses it without creating a tab. At 2×, the four color samples matched on the Linux test display. The selected tab in a docked window still uses the quieter fill from the earlier clip. This comparison excludes the OS full-screen reminder and the original browser’s migration banner.
 
 [Back and Forward lists](../tests/e2e/historyMenu.spec.ts) now have a scroll containment check. A 406 pt tall window leaves room for only part of the list. Repeated wheel movement at both ends leaves the selected document 800 pixels down the same page. This exercises the toolbar menu over a live view. A horizontal swipe still uses the separate [Chromium-style history indicator](../src/ui/browser/historySwipe.ts).
+
+### 0.85.0 · Window buttons after full screen
+
+[Electron’s Mac window](https://github.com/electron/electron/blob/v45.8.2/shell/browser/native_window_mac.mm) hides its controls while leaving full screen and respects the last visibility request on return. A probe on a virtual Linux display timed the main process request relative to the first animation frame at the sidebar toggle’s docked position (x = 77 pt). On four exits the request arrived 3–10 ms before that frame. Waiting through the first frame kept it behind the move on eight repeats. The [Mac test](../tests/e2e/windowButtons.spec.ts) times the real window method and checks five points on each native button after the transition. A frame timestamp alone cannot establish what was visible during a physical monitor refresh.
+
+### 0.85.0 · Reusing the selected Profile for address review
+
+The [switch worker](../src/main/arcSwitch/worker.ts) retains an in-memory identity for the selected Profile’s `Web Data` file. That database can contain both site search shortcuts and addresses. The initial switch only queries the shortcuts. [Address review](../src/main/addressImport.ts) stays in the protected saved data flow after a separate choice and unlock.
+
+The [fixture](../tests/e2e/arcSwitch.spec.ts) switches two Profiles, blocks a manual choice from the wrong one, then disables the file picker to exercise **Use Switch Copy**. It checks the screen lock, cancellation, app restart, replacement with identical bytes and a newly pending write. The [file checks](../tests/unit/addressImport.test.ts) cover replaced folders and links as well. The address and passphrase in these checks are synthetic.
