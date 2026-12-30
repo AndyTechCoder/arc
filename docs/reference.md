@@ -4556,3 +4556,9 @@ The [collection test](../tests/e2e/easelArchive.spec.ts) uses `Café à Kyoto` i
 I compared the [first](https://github.com/AndyTechCoder/arc/actions/runs/52806296912) and [second](https://github.com/AndyTechCoder/arc/actions/runs/52808247968) Intel Mac runs to the empty [Arc menu](https://github.com/crabrowser/cra/issues/2375) at 2×. The two labels were 2 physical pixels high. Moving them down 1 pt reduced the difference from 0.541 to 0.154. For each comparison I subtracted the background, scaled the ink to a range of zero to one and divided the sum of absolute differences by the sum of the brighter pixels in the two masks.
 
 Six toolbar icons moved half a point on Retina displays. The largest changes were Split View (0.633 to 0.154), Network (0.469 to 0.065) and the console (0.560 to 0.211). The portrait and extensions icons stayed in place. In a separate check, shifting any of the eight 48 × 48 pixel samples by a whole pixel in either direction now makes the fit worse. Differences in outlines and text rasterization remain.
+
+### 0.99.0 · Web Page exports saved together
+
+The [browser test](../tests/e2e/easelArchive.spec.ts) saves an editable board as a web page, then imports a ZIP containing that page under its original filename and as a separate `index.html`. The previous reader found one board and reported one missing picture. Now both pages and the original have independent local pictures on relaunch. The test compares the original HTML and ZIP bytes after import.
+
+The [reader](../src/shared/easelArchive.ts) uses the same PNG checks for standalone files and ZIPs. The [archive tests](../tests/unit/easelArchive.test.ts) exercise a larger embedded image, unrelated pages, overlapping names, duplicate data blocks and damaged picture lists. Recognizing named pages inside a ZIP is an Arc Rebuilt convenience. Arc’s normal collection still gives priority to each board’s `easel.json`.
