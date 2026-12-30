@@ -5,6 +5,7 @@ import { readArchive } from '../shared/archivePatches'
 import { recentEntries } from '../shared/extensionSessions'
 import { editExtensionSplit } from './browser/extensionSplits'
 import { applyGroup } from '../shared/extensionGroups'
+import { applyExtensionMove } from '../shared/extensionMove'
 import { setGroupFolded } from '../shared/folderListing'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
@@ -30,8 +31,6 @@ import {
   pageFor,
   findPage,
   locate,
-  listAt,
-  moveItems,
   HOUR,
 } from '../shared/workspace'
 import { forgetTranslationModels, translateFromMenu } from './browser/translate'
@@ -776,18 +775,26 @@ async function start() {
       )
     }
     if (move) {
-      const { ids, destination } = move
-      const space = here.data.spaces.find((s) => s.id === destination.spaceId)
-      const list = new Set(listAt(here.data, destination))
-      // If the user has moved a row in the meantime, don't bring it back.
-      if (space && space.profileId === here.awake[pageId]?.profileId && ids.every((id) => list.has(id)))
+      let applied = false
+      if (
+        move.profileId === here.awake[pageId]?.profileId &&
+        !here.drag &&
+        !here.editing &&
+        !here.sheet &&
+        !here.permissions.length
+      ) {
         organize(
-          ids.length === 1 ? 'Move Tab' : 'Move Tabs',
+          move.moved.ids.length === 1 ? 'Move Tab' : 'Move Tabs',
           (s) => {
-            moveItems(s.data, ids, destination, false)
+            applied = applyExtensionMove(s.data, move)
           },
-          ids,
+          move.moved,
         )
+      }
+      if (!applied) {
+        void request('cancelTabRequest', key).catch(notifyError)
+        return
+      }
     }
     update((s) => {
       const live = s.awake[pageId]

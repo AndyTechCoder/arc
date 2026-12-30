@@ -373,7 +373,7 @@ test('tabs.duplicate keeps separate Back lists and does not change the source pa
   expect(original.url).toBe(d.url + 'next')
 })
 
-test('tabs.move keeps a form alive, returns final positions and sends one onMoved per moved document', async ({
+test('tabs.move keeps a form alive and sends one onMoved per step that changes an index', async ({
   desktop: d,
 }) => {
   const options = await notebook(d)
@@ -410,6 +410,7 @@ test('tabs.move keeps a form alive, returns final positions and sends one onMove
   await expect.poll(reports).toEqual([
     [a, 0, 2],
     [a, 2, 0],
+    [c, 2, 1],
   ])
   expect(await order()).toEqual([a, c, b])
   const off = await options.evaluate(async (b) => {
@@ -424,6 +425,7 @@ test('tabs.move keeps a form alive, returns final positions and sends one onMove
   expect(await reports()).toEqual([
     [a, 0, 2],
     [a, 2, 0],
+    [c, 2, 1],
   ])
   expect(await d.guest('document.querySelector("input").value')).toBe('still editing')
   await options.evaluate(() => chrome.tabs.onMoved.addListener(Reflect.get(globalThis, 'report')))
@@ -432,6 +434,7 @@ test('tabs.move keeps a form alive, returns final positions and sends one onMove
   await expect.poll(reports).toEqual([
     [a, 0, 2],
     [a, 2, 0],
+    [c, 2, 1],
     [a, 1, 0],
   ])
   expect(await order()).toEqual([a, b, c])
@@ -1732,4 +1735,181 @@ test('tab updates honor selected and an omitted tab ID, and reject bad propertie
   )
   expect(selected).toMatchObject({ id: current, active: true })
   await d.ready('Hotel de Russie')
+})
+
+test('tabs.move uses each preceding index and returns the position after each individual move', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d)
+  const ids = await options.evaluate(async (url) => {
+    const [a] = await chrome.tabs.query({ active: true })
+    const t = [a.id!]
+    for (let i = 1; i < 6; i++)
+      t.push((await chrome.tabs.create({ url: url + 'next?i=' + i, index: i, active: false })).id!)
+    const changes: unknown[] = []
+    chrome.tabs.onMoved.addListener((id, info) => changes.push([id, info.fromIndex, info.toIndex]))
+    Object.assign(globalThis, { changes })
+    return t
+  }, d.url)
+  const [a, b, c, fourth, e, f] = ids
+  const order = () => options.evaluate(async () => (await chrome.tabs.query({})).map(({ id }) => id))
+  const moves = () => options.evaluate(() => Reflect.get(globalThis, 'changes'))
+  await d.guest("document.querySelector('input').value='keep my work'")
+  const pair = await options.evaluate(
+    async (pair) => (await chrome.tabs.move(pair, { index: 2 })).map((t) => [t.id, t.index]),
+    [a, b],
+  )
+  expect(pair).toEqual([
+    [a, 2],
+    [b, 3],
+  ])
+  expect(await order()).toEqual([c, a, fourth, b, e, f])
+  await expect.poll(moves).toEqual([
+    [a, 0, 2],
+    [b, 0, 3],
+  ])
+  expect(await d.guest("document.querySelector('input').value")).toBe('keep my work')
+  await d.page.evaluate(() => window.arc.request('command', { id: 'undo' }))
+  await expect.poll(order).toEqual(ids)
+  const tail = await options.evaluate(
+    async (pair) => (await chrome.tabs.move(pair, { index: -1 })).map((t) => [t.id, t.index]),
+    [a, c],
+  )
+  expect(tail).toEqual([
+    [a, 5],
+    [c, 5],
+  ])
+  expect(await order()).toEqual([b, fourth, e, f, a, c])
+  const single = await options.evaluate(async (id) => {
+    const t = (await chrome.tabs.move([id], { index: 0 })) as chrome.tabs.Tab | chrome.tabs.Tab[]
+    return Array.isArray(t) ? 'array' : [t.id, t.index]
+  }, a)
+  expect(single).toEqual([a, 0])
+  const twice = await options.evaluate(
+    async (id) => (await chrome.tabs.move([id, id], { index: 3 })).map((t) => [t.id, t.index]),
+    a,
+  )
+  expect(twice).toEqual([
+    [a, 3],
+    [a, 4],
+  ])
+  expect(await order()).toEqual([b, fourth, e, f, a, c])
+})
+
+test('tabs.move joins a group between its members and leaves it again without closing the active document', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d, false, undefined, 'groups')
+  const [a, b, c, r, e, g] = await options.evaluate(async (url) => {
+    const [first] = await chrome.tabs.query({ active: true })
+    const t = [first.id!]
+    for (let i = 1; i < 5; i++)
+      t.push((await chrome.tabs.create({ url: url + 'next?i=' + i, index: i, active: false })).id!)
+    const group = await chrome.tabs.group({ tabIds: t.slice(1, 4) })
+    await chrome.tabGroups.update(group, { title: 'Places', color: 'pink' })
+    const changes: unknown[] = []
+    chrome.tabs.onUpdated.addListener((id, { groupId }) => {
+      if (groupId !== undefined) changes.push([id, groupId])
+    })
+    Object.assign(globalThis, { changes })
+    return [...t, group]
+  }, d.url)
+  const order = () =>
+    options.evaluate(async () => (await chrome.tabs.query({})).map(({ id, groupId }) => [id, groupId]))
+  const moves = () => options.evaluate(() => Reflect.get(globalThis, 'changes'))
+  const move = (id: number, index: number) =>
+    options.evaluate(
+      async ({ id, index }) => {
+        const t = await chrome.tabs.move(id, { index })
+        return [t.id, t.index, t.groupId]
+      },
+      { id, index },
+    )
+  await d.guest("document.querySelector('input').value='keep this too'")
+  expect(await move(a, 2)).toEqual([a, 2, g])
+  expect(await order()).toEqual([
+    [b, g],
+    [c, g],
+    [a, g],
+    [r, g],
+    [e, -1],
+  ])
+  await expect.poll(moves).toEqual([[a, g]])
+  expect(await move(a, 0)).toEqual([a, 0, g])
+  expect(await move(a, -1)).toEqual([a, 4, -1])
+  expect(await order()).toEqual([
+    [b, g],
+    [c, g],
+    [r, g],
+    [e, -1],
+    [a, -1],
+  ])
+  await expect.poll(moves).toEqual([
+    [a, g],
+    [a, -1],
+  ])
+  expect(await d.guest("document.querySelector('input').value")).toBe('keep this too')
+})
+
+test('tabs.move reports group changes at each destination before its movement event', async ({
+  desktop: d,
+}) => {
+  const options = await notebook(d, false, undefined, 'groups')
+  const { ids, group } = await options.evaluate(async (url) => {
+    const [first] = await chrome.tabs.query({ active: true })
+    const ids = [first.id!]
+    for (let i = 1; i < 6; i++)
+      ids.push((await chrome.tabs.create({ url: url + 'next?i=' + i, index: i, active: false })).id!)
+    const group = await chrome.tabs.group({ tabIds: ids.slice(1, 4) })
+    const events: unknown[] = []
+    chrome.tabs.onUpdated.addListener((id, changes, t) => {
+      if (changes.groupId !== undefined) events.push(['group', id, changes.groupId, t.groupId, t.index])
+    })
+    chrome.tabs.onMoved.addListener((id, info) =>
+      events.push(['move', id, info.fromIndex, info.toIndex]),
+    )
+    Object.assign(globalThis, { events })
+    return { ids, group }
+  }, d.url)
+  const [a, b, c, r, e, f] = ids
+  const events = () => options.evaluate(() => Reflect.get(globalThis, 'events'))
+  const move = (ids: number[], index: number) =>
+    options.evaluate(
+      async ({ ids, index }) =>
+        (await chrome.tabs.move(ids, { index })).map((t) => [t.id, t.index, t.groupId]),
+      { ids, index },
+    )
+  expect(await move([e, f], 2)).toEqual([
+    [e, 2, group],
+    [f, 3, group],
+  ])
+  await expect.poll(events).toEqual([
+    ['group', e, group, group, 2],
+    ['move', e, 4, 2],
+    ['group', f, group, group, 3],
+    ['move', f, 5, 3],
+  ])
+  await options.evaluate(() => {
+    Reflect.get(globalThis, 'events').length = 0
+  })
+  expect(await move([c, r], 0)).toEqual([
+    [c, 0, -1],
+    [r, 1, -1],
+  ])
+  await expect.poll(events).toEqual([
+    ['group', c, -1, -1, 0],
+    ['move', c, 4, 0],
+    ['group', r, -1, -1, 1],
+    ['move', r, 5, 1],
+  ])
+  expect(
+    await options.evaluate(async () => (await chrome.tabs.query({})).map((t) => [t.id, t.groupId])),
+  ).toEqual([
+    [c, -1],
+    [r, -1],
+    [a, -1],
+    [b, group],
+    [e, group],
+    [f, group],
+  ])
 })

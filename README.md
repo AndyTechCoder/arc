@@ -106,6 +106,8 @@ If an extension offers a compatible search engine, open **Manage Extensions → 
 
 Some extensions have a **Command Bar shortcut** under **Manage Extensions → Details**. Type the full keyword, check the extension name next to the puzzle piece, then press Tab. The extension receives what you type next and can offer suggestions. Press Escape to leave the shortcut. Use ⌘⌥Delete on a removable suggestion to ask the extension to forget it.
 
+When an extension moves several tabs in one window, each tab stays in its own Space, section and folder. A Today tab moved between two members of a group joins them. You can undo the entire reorder in one step.
+
 Tab organizers can gather live Today tabs from several windows into a group in the same Profile. Keep the participating Spaces visible in their windows. The group appears as a regular header in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it. To move a whole group between windows, open all of its tabs in one window and use the same Profile in both windows. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
 Some organizers ask for **tabGroups** when you first use them. Check the extension and Profile before choosing **Allow**. You can withdraw that permission under **Manage Extensions → Details**. If it’s the only optional permission, choose **Remove optional access**.

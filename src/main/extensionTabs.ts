@@ -11,8 +11,8 @@ import { zoomSettings } from '../shared/extensionZoom'
 import { guestPreferences } from './guestInfo'
 import { descendants, findPage, tabById, uid } from '../shared/workspace'
 import { moveLiveTabs } from './liveTabs'
-import { scanGroups, dropGroupIndex } from './extensionGroupIndex'
-import { extensionMove } from '../shared/extensionMove'
+import { scanGroups, dropGroupIndex, listedGroups } from './extensionGroupIndex'
+import { extensionMove, type MovedRows, type MoveSequence } from '../shared/extensionMove'
 import { enterTabWindow, extensionHost, moveExtensionTab } from './extensionHost'
 import { whenMainCommit, whenMoved, type WindowContext } from './windows'
 
@@ -201,7 +201,7 @@ export function gatheringTabs(ses: Session, pages: Map<WindowContext, Set<string
   }
 }
 
-function order(ses: Session, context: WindowContext, moved?: Set<string>) {
+function order(ses: Session, context: WindowContext, moved?: Set<string>, replaying?: Set<string>) {
   const group = live.get(ses)
   if (!enabled.has(ses) || context.window.isDestroyed()) return
   const headers = scanGroups(ses, context, moved)
@@ -258,7 +258,10 @@ function order(ses: Session, context: WindowContext, moved?: Set<string>) {
             !pinned && spaceId && item.todayGroup
               ? headers.visit(item.todayGroup, spaceId, slot.guest, slot.index, page.id)
               : -1
-          if ((pinned !== slot.pinned || (slot.groupId ?? -1) !== groupId) && !slot.creating)
+          if (
+            (pinned !== slot.pinned || ((slot.groupId ?? -1) !== groupId && !replaying?.has(page.id))) &&
+            !slot.creating
+          )
             changed.push(slot.guest)
           slot.groupId = groupId
           slot.pinned = pinned
@@ -403,7 +406,47 @@ export function planExtensionMove(context: WindowContext, guests: WebContents[],
   )
 }
 
-export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[], moved?: string[]) {
+export function groupIds(ses: Session, context: WindowContext) {
+  return new Map([...listedGroups(ses, context)].map((g) => [g.group.id, g.info.id]))
+}
+
+export function announceMoves(
+  ses: Session,
+  context: WindowContext,
+  steps: MoveSequence['steps'],
+  groups = groupIds(ses, context),
+) {
+  const host = extensionHost(ses)?.ctx
+  if (!host || !steps.length || context.window.isDestroyed()) return
+  const byPage = new Map(extensionRows(ses, context).map((s) => [s.pageId, s]))
+  for (const { pageId, fromIndex, toIndex, group } of steps) {
+    const slot = byPage.get(pageId)
+    if (!slot) continue
+    const id = slot.guest.id
+    // A group change arrives immediately before its move, even if a
+    // later step changes that same tab again. Listeners still receive
+    // only the fields allowed by their own extension's host grants.
+    if (group !== undefined) {
+      const groupId = group === null ? -1 : (groups.get(group) ?? slot.groupId ?? -1)
+      const tab = host.store.tabDetailsCache.get(id)
+      if (tab)
+        host.router.broadcastEvent(
+          'tabs.onUpdated',
+          id,
+          { groupId },
+          { ...tab, groupId, index: toIndex },
+        )
+    }
+    host.router.broadcastEvent('tabs.onMoved', id, { windowId: context.window.id, fromIndex, toIndex })
+  }
+}
+
+export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[], changes?: MovedRows) {
+  const sequence = Array.isArray(changes) ? undefined : changes
+  const moved = Array.isArray(changes) ? changes : changes?.ids
+  const replaying =
+    sequence &&
+    new Set(sequence.steps.filter((step) => step.group !== undefined).map((step) => step.pageId))
   if (
     !patches.some(
       ({ path: [collection, , field, , property] }) =>
@@ -437,8 +480,13 @@ export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[],
         found.add(slot.context)
         if (pages?.has(slot.pageId)) before.set(slot, slot.index)
       }
-    for (const context of found) order(ses, context, pages)
+    const prior = sequence && found.has(ctx) ? groupIds(ses, ctx) : undefined
+    for (const context of found) order(ses, context, pages, context === ctx ? replaying : undefined)
+    // Another window showing the same sidebar has its own live indices.
+    // Only the calling window uses the intermediate Chrome positions.
+    if (sequence && prior) announceMoves(ses, ctx, sequence.steps, prior)
     for (const [slot, fromIndex] of before) {
+      if (sequence && slot.context === ctx) continue
       if (slot.index === fromIndex || slot.guest.isDestroyed() || slot.context.window.isDestroyed())
         continue
       extensionHost(ses)?.ctx?.router.broadcastEvent('tabs.onMoved', slot.guest.id, {
