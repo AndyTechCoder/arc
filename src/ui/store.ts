@@ -1,3 +1,4 @@
+import type { MovedRows } from '../shared/extensionMove'
 import type { LinkKeys } from '../shared/linkPreview'
 import { isLibraryPage } from '../shared/libraryPages'
 import { recentTabs, switcherTab } from '../shared/switcher'
@@ -747,7 +748,7 @@ function reuseIndexes(before: Workspace, after: Workspace, patches: Patch[]) {
   if (tabs) shareTabSearch(before, after, tabs)
 }
 
-function commit(edit: Edit, label?: string, moved?: ID[]) {
+function commit(edit: Edit, label?: string, moved?: MovedRows) {
   for (let attempt = 0; attempt < 3; attempt++) {
     const [next, patches, inverse] = produceWithPatches(state, (draft) => {
       edit(draft)
@@ -844,7 +845,7 @@ export function observeEdits(fn: (before: Workspace, after: Workspace) => void) 
 // Positional Undo must never revive a cleared archive or move a document
 // back across a Profile boundary without confirmation.
 export const irreversible = Symbol('irreversible')
-export function organize(label: string | typeof irreversible, edit: Edit, moved?: ID[]) {
+export function organize(label: string | typeof irreversible, edit: Edit, moved?: MovedRows) {
   const before = state.data
   commit(edit, label === irreversible ? undefined : label, moved)
   if (before !== state.data) {

@@ -407,19 +407,32 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check intranet navigation, fast Return and the floating Split View card on a Mac
+      - name: Check group changes, multi-tab reorders, undo and drag cards on a Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test searchProvider.spec.ts location.spec.ts splitDrop.spec.ts edgeDrag.spec.ts -g 'opens new intranet paths|opens local devices|saved intranet completion|known local address|large runs of failed intranet|cancels a pending local|accepting a local address|dragging outside the sidebar|split drag card|the original row size|a short brush|pane edges and' --retries=0 --output=test-detail
-      - uses: actions/upload-artifact@v6
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionTabs.spec.ts extensionGroups.spec.ts extensionGroupMove.spec.ts extensionWindows.spec.ts splitDrop.spec.ts -g 'tabs.move|an extension moves|extension groups use real|a folded group moves|grouping live tabs|split drag card|dragging outside the sidebar|a live split group|extension pinning, explicit|only an approved organizer' --retries=0 --output=test-detail
+      - name: Save sidebar samples
+        id: samples
+        uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
+        continue-on-error: true
         with:
           name: macOS-sidebar-samples
-          path: |
+          path: &sidebar-samples |
             test-detail/**/*.png
             test-detail/**/error-context.md
+          retention-days: 4
+      - name: Wait for the upload service before retrying
+        if: ${{ !cancelled() && steps.samples.outcome == 'failure' }}
+        run: sleep 120
+      - name: Retry saving sidebar samples
+        if: ${{ !cancelled() && steps.samples.outcome == 'failure' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: macOS-sidebar-samples-retry
+          path: *sidebar-samples
           retention-days: 4
 
   # Keep a single interactive desktop per suite. Separate native hosts

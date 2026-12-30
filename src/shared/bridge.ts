@@ -914,7 +914,7 @@ export interface ArcBridge {
   commit(
     revision: number,
     patches: Patch[],
-    moved?: ID[],
+    moved?: import('./extensionMove').MovedRows,
     folded?: WindowLayout['foldedGroups'] | null,
   ): Snapshot | null
 }

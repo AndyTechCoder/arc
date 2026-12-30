@@ -953,6 +953,20 @@ for (const dark of [false, true]) {
       expect(text.height / 16).toBeCloseTo(Math.round(text.height / 16), 3)
       expect(text.y + text.height + icon.y).toBeCloseTo(2 * rect.y + 250, 1)
       await expect(card.locator('.row-title')).toHaveText(title)
+      if (dark) {
+        await p.mouse.move(485, 315)
+        await p.mouse.move(788, 355)
+        await expect(p.locator('.split-preview.replace')).toHaveCount(1)
+        expect(await p.locator('.panes').boundingBox()).toMatchObject({ width: 1400, height: 1078 })
+        const replaced = (await card.boundingBox())!
+        expect(replaced.width).toBeCloseTo(107, 3)
+        expect(replaced.height).toBeCloseTo(250, 3)
+        await p.mouse.move(x, y)
+        await expect(p.locator('.split-preview.replace')).toHaveCount(0)
+        await expect.poll(() => card.boundingBox()).toEqual(rect)
+      }
+      // A clipped capture can restore the native window size on macOS.
+      // Measure both targets at the emulated resolution before taking it.
       await p.screenshot({
         path: info.outputPath('drag-card-' + appearance + '.png'),
         clip: {
@@ -962,14 +976,6 @@ for (const dark of [false, true]) {
           height: 347,
         },
       })
-      if (dark) {
-        await p.mouse.move(485, 315)
-        await p.mouse.move(788, 355)
-        await expect(p.locator('.split-preview.replace')).toHaveCount(1)
-        const replaced = (await card.boundingBox())!
-        expect(replaced.width).toBeCloseTo(107, 3)
-        expect(replaced.height).toBeCloseTo(250, 3)
-      }
       await p.keyboard.press('Escape')
       await p.mouse.up()
     } finally {
