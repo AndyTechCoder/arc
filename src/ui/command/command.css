@@ -3,6 +3,7 @@
   inset: 0;
   z-index: 70;
   pointer-events: none;
+  --command-pixel: 1px;
   --bar: rgb(246 246 246 / 0.92);
   --ui: #323232;
   --muted: #777780;
@@ -28,11 +29,16 @@
 }
 .command-position {
   position: absolute;
-  top: max(18px, calc(50% - 169px));
+  top: max(18px, calc(50% - var(--command-offset)));
   left: 50%;
   width: min(766px, calc(100vw - 44px));
   translate: -50% 0;
   max-height: calc(100vh - 40px);
+}
+@media (min-width: 810px) {
+  :where(.app:not(.little)) .centered .command-position {
+    left: round(down, 50%, var(--command-pixel));
+  }
 }
 .command-layer.compact .command-position {
   /* Use the same containing block as the moving sidebar anchor. */
@@ -661,7 +667,10 @@
    Let the system face keep its natural baseline and restore a little ink on
    the smaller text without changing the width of the input or its selection. */
 @media (min-resolution: 1.5dppx) {
-  .mac .centered .command-input {
+  .command-layer {
+    --command-pixel: 0.5px;
+  }
+  .centered .command-input {
     box-shadow: inset 0 -0.5px var(--line);
   }
   .mac .centered .command-input input {
@@ -715,6 +724,31 @@
     inset 0 0 0 1px #ffffff40,
     0 0 0 1px #0005,
     var(--command-shadow);
+}
+/* Along the sides the hairline fits inside the 766 pt span. At the top
+   and bottom it sits beyond the field and the last result. Keep both
+   strokes on the animated card, including during a site search. */
+:where(.app:not(.little)) .centered.bar-dark .command {
+  --rim: #030303;
+  box-shadow:
+    0 var(--command-pixel) var(--rim),
+    0 calc(-1 * var(--command-pixel)) var(--rim),
+    var(--command-shadow);
+}
+:where(.app:not(.little)) .centered.bar-dark .command::after {
+  content: '';
+  position: absolute;
+  inset: 0 var(--command-pixel);
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.23),
+    0 0 0 var(--command-pixel) var(--rim);
+  pointer-events: none;
+}
+@media (min-resolution: 1.5dppx) {
+  .private-palette .centered.bar-dark .command {
+    --rim: #3c3c3c;
+  }
 }
 @media (max-width: 570px) {
   .command-position {
