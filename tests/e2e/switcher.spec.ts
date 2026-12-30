@@ -397,15 +397,13 @@ test('hover previews independently of the keyboard cursor, Return waits and Cont
   await d.ready('Italian Gardens')
 })
 
-test('closing a highlighted card slides only later contents and admits the sixth most recent tab', async ({
-  desktop: d,
-}) => {
+async function openRecentCards(d: Desktop, count: number) {
   await d.shutdown()
   const data = createWorkspace()
   data.onboarded = true
   for (const item of Object.values(data.items)) if (item.kind === 'tab') item.sleeping = true
   const spaceId = data.spaces[0].id
-  for (let i = 6; i >= 1; i--) {
+  for (let i = count; i >= 1; i--) {
     const t = openTab(data, i === 1 ? d.url : d.url + '?card=' + i, { spaceId, zone: 'today' })
     t.name = 'Card ' + i
     t.lastActive = Date.now() - i * 1000
@@ -427,19 +425,67 @@ test('closing a highlighted card slides only later contents and admits the sixth
   const cards = panel.getByRole('option')
   await expect(cards).toHaveText(['Card 1', 'Card 2', 'Card 3', 'Card 4', 'Card 5'])
   await expect(picked).toHaveAccessibleName('Card 2')
-  await panel.evaluate((panel) => {
-    const observer = new MutationObserver(() => {
-      const motions = panel.getAnimations({ subtree: true }).filter((m) => m.id === 'switcher-slide')
-      if (motions.length) {
-        for (const m of motions) {
+  const freezeNext = (time: number) =>
+    panel.evaluate((el, time) => {
+      const slides = () => el.getAnimations({ subtree: true }).filter((m) => m.id === 'switcher-slide')
+      const existing = new Set(slides())
+      const observer = new MutationObserver(() => {
+        const next = slides().filter((m) => !existing.has(m))
+        if (!next.length) return
+        for (const m of next) {
           m.pause()
-          m.currentTime = 0
+          m.currentTime = time
         }
         observer.disconnect()
-      }
-    })
-    observer.observe(panel, { childList: true, subtree: true })
-  })
+      })
+      observer.observe(el, { childList: true, subtree: true })
+    }, time)
+  return { p, panel, cards, picked, freezeNext }
+}
+
+test('closing again mid-slide keeps each preview on its path and admits the next card in order', async ({
+  desktop: d,
+}) => {
+  const { p, panel, cards, picked, freezeNext } = await openRecentCards(d, 7)
+  const offsets = () =>
+    cards.evaluateAll((tiles) =>
+      tiles.map((tile) =>
+        Array.from(tile.children, (child) => {
+          const transform = getComputedStyle(child).transform
+          return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41
+        }),
+      ),
+    )
+  await freezeNext(25)
+  await p.keyboard.press('w')
+  await expect(cards).toHaveText(['Card 1', 'Card 3', 'Card 4', 'Card 5', 'Card 6'])
+  const remaining = (182 * 204) / 318
+  const compare = async (positions: number[]) => {
+    const measured = await offsets()
+    for (const [i, x] of positions.entries()) {
+      expect(measured[i]).toHaveLength(2)
+      for (const offset of measured[i]) expect(offset).toBeCloseTo(x, 1)
+    }
+  }
+  await compare([0, remaining, remaining, remaining, remaining])
+  await p.keyboard.press('ArrowRight')
+  await expect(picked).toHaveAccessibleName('Card 4')
+  await freezeNext(0)
+  await p.keyboard.press('w')
+  await expect(cards).toHaveText(['Card 1', 'Card 3', 'Card 5', 'Card 6', 'Card 7'])
+  await compare([0, remaining, remaining + 182, remaining + 182, remaining + 182])
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(offsets).toEqual(Array.from({ length: 5 }, () => [0, 0]))
+  await p.keyboard.up('Control')
+  await expect(panel).toHaveCount(0)
+  await expect(d.page.locator('.side-row.current')).toContainText('Card 5')
+})
+
+test('closing a highlighted card slides only later contents and admits the sixth most recent tab', async ({
+  desktop: d,
+}) => {
+  const { p, panel, cards, picked, freezeNext } = await openRecentCards(d, 6)
+  await freezeNext(0)
   await p.keyboard.press('w')
   await expect(cards).toHaveText(['Card 1', 'Card 3', 'Card 4', 'Card 5', 'Card 6'])
   await expect(picked).toHaveAccessibleName('Card 3')

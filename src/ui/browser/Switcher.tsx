@@ -124,29 +124,56 @@ export function Switcher({ panel }: { panel: Selection }) {
   const pageKey = pages.join(',')
   const prior = useRef(panel.ids)
   useLayoutEffect(() => {
-    const before = prior.current
-    prior.current = panel.ids
+    const root = layer.current!
     const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-    if (!state.data.settings.animations || reduced.matches || before === panel.ids) return
-    const motions: Animation[] = []
-    // The panel recenters immediately. Only the image and caption travel
-    // over the stationary selection, clipped to the new panel bounds.
-    layer.current?.querySelectorAll<HTMLElement>('.preview-card').forEach((card, i) => {
-      const previous = before.indexOf(panel.ids[i])
-      const places = (previous === -1 ? before.length : previous) - i
-      if (places <= 0) return
-      for (const child of card.children) {
-        const motion = child.animate(previewSlide(places * card.offsetWidth), 25000 / 120)
-        motion.id = 'switcher-slide'
-        motions.push(motion)
+    const stop = () => {
+      for (const motion of root.getAnimations({ subtree: true })) {
+        if (motion.id === 'switcher-slide') motion.cancel()
       }
-    })
-    if (!motions.length) return
-    const stop = () => motions.forEach((m) => m.cancel())
+    }
+    if (!state.data.settings.animations) {
+      stop()
+      return
+    }
     reduced.addEventListener('change', stop)
     return () => {
       reduced.removeEventListener('change', stop)
       stop()
+    }
+  }, [state.data.settings.animations])
+  useLayoutEffect(() => {
+    const before = prior.current
+    prior.current = panel.ids
+    if (
+      !state.data.settings.animations ||
+      before === panel.ids ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return
+    // React keeps each surviving card keyed by tab. A second close can
+    // arrive before the first slide has settled. Leave unmoved cards on
+    // their original clock and carry the trailing offset into new cards.
+    let remaining = 0
+    let next = before.length
+    const moves: [HTMLElement, number][] = []
+    layer.current?.querySelectorAll<HTMLElement>('.preview-card').forEach((card, i) => {
+      const previous = before.indexOf(panel.ids[i])
+      if (previous !== -1) {
+        const transform = getComputedStyle(card.firstElementChild!).transform
+        remaining = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41
+      }
+      const places = (previous === -1 ? next++ : previous) - i
+      if (places > 0) moves.push([card, places * card.offsetWidth + remaining])
+    })
+    // The panel recenters immediately. Only the image and caption travel
+    // over the stationary selection, clipped to the new panel bounds.
+    for (const [card, distance] of moves) {
+      for (const child of card.children) {
+        for (const motion of child.getAnimations()) {
+          if (motion.id === 'switcher-slide') motion.cancel()
+        }
+        child.animate(previewSlide(distance), 25000 / 120).id = 'switcher-slide'
+      }
     }
   }, [panel.ids, state.data.settings.animations])
   useLayoutEffect(() => {

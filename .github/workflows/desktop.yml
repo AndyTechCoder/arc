@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac launch recovery, dated Archives and destination reviews through relaunch
+      - name: Check continuous Command Bar scrolling and overlapping Recent Tabs slides on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts switchRecovery.spec.ts -g 'relaunch hides an interrupted|Stop during a large switch|dated Archive independently|optional partial switch|Switch keeps pin choices|Switch can resume a reviewed|reviewing saved sidebars|Switch leaves archived|a separate sidebar backup|Arc Data Export.md recovery|Archive links reconnect|Switch previews Mac shortcut states' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandEditing.spec.ts switcher.spec.ts -g 'holding Down keeps|fifteen matches cycle|closing again mid-slide|closing a highlighted card|recent tab previews|a split has one thumbnail|hovered card|arrow keys|Escape cancels' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
