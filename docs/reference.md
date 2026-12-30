@@ -4648,3 +4648,9 @@ On `arc://settings/googleServices`, **Improve search suggestions** shares the se
 I compared the dialog in a fresh Chrome for Testing 159 Profile with [Chromium’s People page](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/resources/settings/people_page/people_page.html.ts). The link and `arc://settings/importData` open the dialog over You and Google. No file picker opens until **Choose File**. The first source imports into the Profile’s bookmark collection using the same file limits and revision checks as Bookmark manager. **Arc** opens the switch review. **Sidebar or history file** opens the separate import flow.
 
 The [bookmark test](../tests/e2e/bookmarks.spec.ts) cancels both the page dialog and native picker, imports a nested folder with one accepted link and one rejected link, checks Undo, imports again and opens the Arc switch. It compares pinned tabs and source bytes, then checks the result after relaunch.
+
+### 0.100.0 · Activating the browser as Settings closes
+
+[One Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52823967227/job/163516521687) left the browser hidden after closing Settings. I reproduced this by delivering activation in the accepted close event while the window still reported itself visible. The active window lookup now excludes a frame from the moment the close is accepted. If an unload check or another dialog prevents the close, the frame still counts. [The test](../tests/e2e/windows.spec.ts) cancels once, then closes the same Settings window and retrieves the same browser.
+
+[An Intel Mac trace](https://github.com/AndyTechCoder/arc/actions/runs/52836542370) followed the minimized shell for 36 seconds with 30 tabs in Today. The largest burst after minimizing coincided with V8 marking and compacting the heap. The renderer working set fell from 250 to 207 MiB. A separate layout pass ran later. This single synthetic run measures the shell process, excluding the tabs’ renderers.

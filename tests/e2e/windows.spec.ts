@@ -943,3 +943,49 @@ test('the full-screen Escape hint opens the shortcut and keeps the browser in it
     await d.setWindowFullScreen(false)
   }
 })
+
+test('Dock activation ignores an accepted Settings close while a canceled close keeps it in front', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const main = await d.app.browserWindow(d.page)
+  const opened = d.app.waitForEvent('window')
+  await d.page.evaluate(() => window.arc.request('openWindow', { mode: 'settings' }))
+  const settings = await opened
+  await expect(settings.getByRole('tab', { name: 'General' })).toBeVisible()
+  const prefs = await d.app.browserWindow(settings)
+  await expect.poll(() => prefs.evaluate((w) => w.isVisible())).toBe(true)
+  const id = await prefs.evaluate((w) => w.id)
+  await main.evaluate((w) => w.hide())
+  const visible = () => main.evaluate((w) => w.isVisible() && !w.isMinimized())
+  await expect.poll(visible).toBe(false)
+  const activateDuringClose = (cancel: boolean) =>
+    d.app.evaluate(
+      ({ app, BrowserWindow }, args) => {
+        const win = BrowserWindow.fromId(args.id)!
+        if (args.cancel) win.prependOnceListener('close', (e: Electron.Event) => e.preventDefault())
+        let accepted: boolean | undefined
+        win.once('close', (e) => {
+          accepted = !e.defaultPrevented
+          // AppKit may deliver activation before NSWindowDidClose and
+          // before isVisible() reflects the close. Don't wait for page teardown.
+          app.emit('activate', { preventDefault() {} }, false)
+        })
+        win.close()
+        return accepted
+      },
+      { id, cancel },
+    )
+  try {
+    expect(await activateDuringClose(true)).toBe(false)
+    expect(await visible()).toBe(false)
+    const closed = settings.waitForEvent('close')
+    expect(await activateDuringClose(false)).toBe(true)
+    await closed
+    await expect.poll(visible).toBe(true)
+    expect(d.app.windows()).toHaveLength(1)
+  } finally {
+    await prefs.dispose()
+    await main.dispose()
+  }
+})
