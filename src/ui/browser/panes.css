@@ -66,6 +66,24 @@
 .app .empty-wash ~ .panes > .empty-page {
   background: transparent;
 }
+.private-palette .empty-lift {
+  background: #26272a;
+  mix-blend-mode: normal;
+}
+.empty-page > .empty-toolbar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 33px;
+  justify-content: center;
+  box-shadow: none;
+  border-bottom: 1px solid rgb(var(--rgb) / 0.05);
+}
+.empty-toolbar .toolbar-url {
+  margin-right: 10px;
+  color: rgb(var(--rgb) / 0.7);
+  font-weight: 600;
+  app-region: no-drag;
+}
 .private-page {
   max-width: 370px;
   text-align: center;
@@ -235,7 +253,7 @@ webview {
 .split-divider.offered i {
   opacity: 1;
 }
-.app.fullscreen.sidebar-hidden .panes,
+.app.fullscreen.sidebar-hidden :is(.panes, .empty-lift),
 .app .panes.media-fullscreen {
   inset: 0;
   --frame-radius: 0px;

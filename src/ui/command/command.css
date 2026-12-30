@@ -19,6 +19,13 @@
   --line: #ffffff1a;
   color-scheme: dark;
 }
+.private-palette .command-layer.bar-dark .command {
+  --focus: #4148d7;
+  --bar: rgb(22 22 23 / 0.92);
+}
+.private-palette .command-layer:not(.bar-dark) .command {
+  --focus: #8989fb;
+}
 .command-position {
   position: absolute;
   top: max(18px, calc(50% - 169px));

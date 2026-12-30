@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check native writing systems, live tab transfers and Split View line breaks
+      - name: Check private windows, empty pages, navigation history and scrolling with Mac controls
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionWindowMove.spec.ts extensionTabs.spec.ts splitDrop.spec.ts arcSwitch.spec.ts extensionFonts.spec.ts pageFonts.spec.ts -g 'tabs.move|an extension moves|Profile fonts imported outside|a font grant can|fontSettings needs|clearing one font setting|font preferences apply|split drag card|Memory Saver choice while changing' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test incognito.spec.ts historyMenu.spec.ts historySwipe.spec.ts emptyCard.spec.ts windows.spec.ts commandPaint.spec.ts settings.spec.ts -g 'Incognito (places|window keeps)|historyMenu.spec.ts|historySwipe.spec.ts|an empty dark page|window full screen removes|Command Bar shadow|Air Traffic Control keeps' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

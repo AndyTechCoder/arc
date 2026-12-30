@@ -106,3 +106,54 @@ test('a history item jumps to its settings subpage, while modifier-click opens i
   expect(after.spaces[0].today).toHaveLength(prior.length + 1)
   expect(after.items[prior[0]]).toMatchObject({ kind: 'tab', pages: [{ url: 'arc://settings' }] })
 })
+
+test('a long Back list keeps wheel movement over the menu at both ends', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.locator('.dev-toolbar').getByRole('button', { name: 'Site Settings' }).click()
+  await p.getByRole('switch', { name: 'Developer Mode' }).click()
+  await p.keyboard.press('Escape')
+  await d.guestKey('D', [primary, 'shift'])
+  const host = await d.app.browserWindow(p)
+  try {
+    await host.evaluate((win) => win.setContentSize(1008, 406))
+  } finally {
+    await host.dispose()
+  }
+  await d.guest(`(()=>{
+    document.body.style.height='5000px'
+    for(let i=1;i<=16;i++) history.pushState({i}, '', '#step-'+i)
+    scrollTo(0, 800)
+  })()`)
+  const back = p.locator('.normal-toolbar').getByRole('button', { name: 'Back', exact: true })
+  await expect(back).toBeEnabled()
+  await expect.poll(() => d.guest('scrollY')).toBe(800)
+  await back.click({ button: 'right' })
+  const menu = p.getByRole('menu', { name: 'Back history' })
+  const list = menu.locator('.history-options')
+  await expect(menu.getByRole('menuitem')).toHaveCount(12)
+  const rect = (await list.boundingBox())!
+  const x = rect.x + rect.width - 18
+  const y = rect.y + Math.round(rect.height / 2)
+  const viewport = (await p.locator('.page-frame.visible webview').boundingBox())!
+  expect(x).toBeGreaterThan(viewport.x)
+  expect(y).toBeGreaterThan(viewport.y)
+  await p.mouse.move(x, y)
+  const max = await list.evaluate((el) => el.scrollHeight - el.clientHeight)
+  expect(max).toBeGreaterThan(0)
+  for (const direction of [1, -1]) {
+    for (let i = 0; i < 3; i++) await p.mouse.wheel(0, 800 * direction)
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(direction === 1 ? max : 0)
+    await expect(menu.locator('.chosen')).toHaveCount(1)
+    await d.snap(info.outputPath(direction === 1 ? 'back-oldest.png' : 'back-newest.png'))
+    await expect(menu).toBeVisible()
+    expect(await d.guest('[scrollY,location.hash]')).toEqual([800, '#step-16'])
+  }
+  await p.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  expect(await d.guest('[scrollY,location.hash]')).toEqual([800, '#step-16'])
+})

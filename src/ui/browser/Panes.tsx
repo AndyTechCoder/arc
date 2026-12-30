@@ -254,6 +254,13 @@ export function Panes() {
       )}
       {!pages.length && (
         <div className="empty-page" onDoubleClick={() => openBar()}>
+          {usesToolbar(s) && !['little', 'settings'].includes(s.options.mode) && (
+            <div className="page-toolbar empty-toolbar">
+              <button type="button" className="toolbar-url" onClick={() => openBar()}>
+                Search or Enter URL…
+              </button>
+            </div>
+          )}
           {s.options.mode === 'incognito' && (
             <div className="private-page">
               <h1>Incognito</h1>
