@@ -4336,3 +4336,7 @@ The browser remembers its live, unzoomed frame on entry. If the returned frame d
 The [Light reference](https://github.com/crabrowser/cra/issues/1869) gives about 55.6, 57.3 and 92.6 square points of ink for Close, Expand and Add To Split. These figures sum the red-channel change from the background, normalized to the darkest ink in each crop and divided by the four pixels per square point. They describe coverage, not path identity.
 
 Sampling the [three system symbols](../src/shared/systemSymbols.ts) on a Mac at 4× and displaying at 2× gave 55.60, 57.26 and 92.63 at the selected point sizes. [The fallback vectors](../src/ui/browser/Panes.tsx) gave 55.48, 57.02 and 92.88 in the [2× browser test](../tests/e2e/peek.spec.ts). The buttons keep their 34 × 33 pt hit areas and 43.5 pt pitch.
+
+### 0.90.0 · Find typography on Mac
+
+The [Find recording](https://github.com/crabrowser/cra/issues/1812) shows the “1/27”, “3/27” and “NOT FOUND” states at the same trailing edge. I compared those regions against Mac renders across 18 font weights, ten tracking values and six sizes. At 1× the closest overall count samples used 10.5 pt at weight 520. The red label used 10.25 pt at weight 650. Both use −0.1 pt tracking. The two arrowheads have separate subpixel vertical offsets and stroke weights so the down arrow stays legible at the same line height. [The keyboard tests](../tests/e2e/find.spec.ts) keep the control bounds fixed as match counts change.

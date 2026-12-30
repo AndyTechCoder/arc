@@ -113,13 +113,13 @@ function FindArrow({ down = false }: { down?: boolean }) {
       viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.57"
+      strokeWidth={down ? 1.58 : 1.53}
       strokeLinecap="round"
       strokeLinejoin="round"
     >
       <path
         d="M8 3.6V12.85M3.3 8.3 8 3.6l4.7 4.7"
-        transform={down ? 'translate(0 16.49) scale(1 -1)' : undefined}
+        transform={down ? 'translate(0 16.31) scale(1 -1)' : 'translate(0 -0.09)'}
       />
     </svg>
   )
