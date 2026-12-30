@@ -5,7 +5,7 @@
     left var(--sidebar-toggle),
     transform var(--sidebar-toggle);
   --frame-radius: 6px;
-  --frame-shadow: 0 0.8px 7.2px rgb(0 0 0 / 0.26);
+  --frame-shadow: 0 1px 6px rgb(0 0 0 / 0.25);
 }
 .sidebar-hidden :is(.panes, .empty-lift) {
   left: 10px;
@@ -24,6 +24,7 @@
   flex-direction: column;
 }
 .empty-page {
+  container: empty-page / inline-size;
   align-items: center;
   justify-content: center;
   background: rgb(255 255 255 / var(--empty-veil, 0.73));
@@ -79,10 +80,66 @@
   border-bottom: 1px solid rgb(var(--rgb) / 0.05);
 }
 .empty-toolbar .toolbar-url {
-  margin-right: 10px;
-  color: rgb(var(--rgb) / 0.7);
+  margin-right: 15px;
+  color: rgb(var(--rgb) / 0.6);
   font-weight: 600;
   app-region: no-drag;
+}
+.dark .empty-toolbar .toolbar-url {
+  color: rgb(var(--rgb) / 0.75);
+}
+.empty-toolbar .icon-btn:disabled {
+  color: rgb(var(--rgb));
+  opacity: 0.25;
+}
+/* Optical offsets from the 2× empty toolbar. Keep the 32 pt buttons
+   on their original centers, including on narrow windows. */
+.empty-toolbar .nav-controls .icon-btn svg.nav-glyph {
+  width: 18px;
+  height: 18px;
+  transform: translate(-0.35px, 0.25px) scale(0.985);
+}
+.empty-toolbar .nav-controls .refresh-button svg.nav-glyph {
+  transform: translate(0.1px, 0.5px) scale(0.965);
+}
+.empty-toolbar .site-trigger svg {
+  transform: translate(-0.3px, -0.1px);
+}
+.empty-toolbar .bar-split svg {
+  transform: translateY(0.5px);
+}
+/* Align the Inter fallback with the baseline of the Mac system face. */
+.app:not(.mac) .empty-toolbar .toolbar-url {
+  padding-top: 2px;
+  letter-spacing: 0.07px;
+}
+.empty-toolbar .toolbar-left,
+.empty-toolbar .toolbar-right {
+  min-width: max-content;
+}
+@container empty-page (width < 414px) {
+  .empty-page .empty-toolbar .nav-controls {
+    gap: 1px;
+  }
+  .empty-page .empty-toolbar .nav-controls .icon-btn {
+    width: 24px;
+  }
+}
+@container empty-page (width < 346px) {
+  .empty-toolbar .nav-controls {
+    display: none;
+  }
+}
+@container empty-page (width < 260px) {
+  .empty-toolbar .toolbar-right {
+    display: none;
+  }
+  .empty-toolbar .toolbar-left {
+    flex: none;
+  }
+  .empty-toolbar .toolbar-url {
+    margin: 0;
+  }
 }
 .private-page {
   max-width: 370px;

@@ -1,4 +1,4 @@
-import { test, expect, type Desktop } from './browser'
+import { test, expect, mod, type Desktop } from './browser'
 import { pick, applicationAction } from './nativeMenu'
 
 async function colors(d: Desktop) {
@@ -166,4 +166,59 @@ test('Easels and Notes let the Space show through at the measured light and dark
       await d.snap(info.outputPath(id + '-' + appearance + '.png'))
     }
   }
+})
+
+test('an empty toolbar keeps the prompt centered between unavailable page controls', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(p.locator('.empty-page')).toBeVisible()
+  await applicationAction(d, 'light')
+  await applicationAction(d, 'toolbar')
+  const host = await d.app.browserWindow(p)
+  await host.evaluate((w) => w.setContentSize(639, 420))
+  const toolbar = p.locator('.empty-toolbar')
+  const address = toolbar.getByRole('button', { name: 'Search or Enter URL…' })
+  await expect(address).toBeVisible()
+  await p.getByRole('button', { name: 'Dismiss Favorites' }).click()
+  const grip = (await p.getByRole('separator', { name: 'Resize Sidebar' }).boundingBox())!
+  const start = grip.x + grip.width / 2
+  const width = await p.locator('.sidebar').evaluate((s) => s.clientWidth)
+  await p.mouse.move(start, 180)
+  await p.mouse.down()
+  await p.mouse.move(start + 196 - width, 180, { steps: 7 })
+  await p.mouse.up()
+  await p.mouse.move(580, 250)
+  await expect.poll(() => toolbar.boundingBox()).toMatchObject({ x: 196, y: 10, width: 433, height: 33 })
+  const controls = ['Back', 'Forward', 'Reload', 'Site Control Center', 'Split View Menu']
+  const centers = [21, 58, 95, 376, 412]
+  for (const [index, name] of controls.entries()) {
+    const button = toolbar.getByRole('button', { name, exact: true })
+    await expect(button).toBeDisabled()
+    const rect = (await button.boundingBox())!
+    expect(rect.x + rect.width / 2 - 196, name).toBeCloseTo(centers[index], 0)
+  }
+  const label = (await address.boundingBox())!
+  expect(label.x + label.width / 2 - 196).toBeCloseTo(207, 0)
+  await d.snap(info.outputPath('empty-toolbar.png'))
+  const opened = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+Comma')
+  const settings = await opened
+  await expect(p.locator('.app')).toHaveClass(/inactive/)
+  await p.screenshot({ path: info.outputPath('empty-toolbar-behind.png'), animations: 'disabled' })
+  await settings.close()
+  await host.evaluate((w) => w.focus())
+  await d.waitForWindowFocus(p)
+  await address.click()
+  await expect(p.getByRole('combobox', { name: /Search or Enter URL/ })).toBeFocused()
+  await p.keyboard.press('Escape')
+  // Only the address stays live as space for the disabled controls disappears.
+  await host.evaluate((w) => w.setContentSize(430, 420))
+  await host.dispose()
+  await expect(address).toBeInViewport({ ratio: 1 })
+  await expect.poll(() => toolbar.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
+  await address.click()
+  await expect(p.getByRole('combobox', { name: /Search or Enter URL/ })).toBeFocused()
 })
