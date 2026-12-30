@@ -1062,10 +1062,6 @@ webview {
   inset: 46px 0 0;
   --frame-radius: 0;
 }
-.extension-menu p {
-  padding: 12px;
-  color: var(--muted);
-}
 .clear-data .row {
   margin-bottom: 14px;
 }

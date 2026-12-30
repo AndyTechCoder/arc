@@ -32,7 +32,8 @@ import { removeDocument } from '../shared/workspace'
 import { current, dismiss, hidePanel, irreversible, organize, useUI, type Panel } from './store'
 import { CommandBar } from './command/CommandBar'
 import { closeTabs } from './browser/navigation'
-import { ExtensionMenu, ClearData } from './browser/Utility'
+import { ClearData } from './browser/Utility'
+import { DeveloperExtensions } from './browser/DeveloperExtensions'
 
 function NewFolder({ panel }: { panel: Extract<Panel, { kind: 'newFolder' }> }) {
   const [name, setName] = useState('')
@@ -160,7 +161,7 @@ function PanelContent({ panel: p, navigating }: { panel: Panel; navigating: bool
     case 'site':
       return <SiteControl panel={p} />
     case 'extensions':
-      return <ExtensionMenu />
+      return <DeveloperExtensions />
     case 'confirm':
       return <Confirm panel={p} />
     case 'bar':

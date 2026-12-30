@@ -954,7 +954,16 @@ export function PageToolbar({
         <i className="dev-rule dev-tools" />
         <TranslationButton page={page} activate={() => activate(page)} />
         {!runtime?.elsewhere && (
-          <IconButton label="Extensions Menu" className="ext-menu" onClick={site}>
+          <IconButton
+            label="Extensions Menu"
+            className="ext-menu"
+            aria-haspopup="dialog"
+            aria-expanded={s.panel?.kind === 'extensions' && current(s).page?.id === page.id}
+            onClick={(e) => {
+              activate(page)
+              present({ kind: 'extensions' }, e.currentTarget)
+            }}
+          >
             <ExtensionsIcon />
           </IconButton>
         )}

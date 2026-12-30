@@ -309,7 +309,12 @@ export function App() {
     const visible = !little && !full && !sliding && !toggling && (!hidden || state.intro)
     const apply = () => {
       leavingFullScreen.current = full
-      void request('trafficLights', { visible, lightInk: colors.lightInk, intro: state.intro })
+      void request('trafficLights', {
+        visible,
+        lightInk: colors.lightInk,
+        intro: state.intro,
+        library: showingLibrary,
+      })
     }
     if (!visible || !leavingFullScreen.current || state.intro) return apply()
     // AppKit draws above the web view. Present one frame with the sidebar
@@ -319,7 +324,7 @@ export function App() {
       frame = requestAnimationFrame(apply)
     })
     return () => cancelAnimationFrame(frame)
-  }, [hidden, mac, full, little, state.intro, sliding, toggling, colors.lightInk])
+  }, [hidden, mac, full, little, state.intro, showingLibrary, sliding, toggling, colors.lightInk])
   const sidebar = (
     <Sidebar
       movingLights={sliding || toggling}

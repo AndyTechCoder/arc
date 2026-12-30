@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useActionIcons } from './ExtensionIcon'
-import { Plus, Puzzle } from 'lucide-react'
 import type { ExtensionInfo, Requests } from '../../shared/bridge'
 import type { ID, Profile } from '../../shared/types'
 import { timePeriod, timePeriods } from '../../shared/browsingData'
 import { useBrowsingData } from './useBrowsingData'
-import { CheckBox, Modal, Popover } from '../common/Controls'
+import { CheckBox, Modal } from '../common/Controls'
 import { current, dismiss, notifyError, request, toast, useUI } from '../store'
-import { execute } from './actions'
-import { runExtension } from './site'
 import { TaskTable } from '../tasks/TaskTable'
 import type { TaskClient } from '../../shared/tasks'
 
@@ -145,49 +141,6 @@ export function useExtensions(profileId: string, enabled = true, manager = false
     }
   }, [profileId, enabled, manager])
   return { items, busy, run, error }
-}
-
-export function ExtensionMenu() {
-  const s = useUI()
-  const profile = current(s).profile
-  const { items, busy } = useExtensions(profile.id)
-  const icon = useActionIcons(profile.id, !!items.length, current(s).status?.guestId)
-  return (
-    <Popover width={255} className="extension-menu">
-      {items.map((item) => (
-        <button
-          className="menu-line"
-          key={item.id}
-          aria-disabled={icon.disabled(item)}
-          data-tip={icon.hint(item)}
-          onClick={(e) => !icon.disabled(item) && runExtension(profile.id, item, e.currentTarget)}
-        >
-          {icon(item, 18)}
-          <span className="truncate">{item.name}</span>
-        </button>
-      ))}
-      {!items.length && !busy && (
-        <p>
-          {s.options.mode === 'incognito'
-            ? 'Extensions are off in Incognito.'
-            : 'No extensions installed'}
-        </p>
-      )}
-      {s.options.mode !== 'incognito' && (
-        <>
-          <hr />
-          <button className="menu-line" onClick={() => execute('extensions')}>
-            <Puzzle />
-            Manage Extensions…
-          </button>
-          <button className="menu-line" onClick={() => execute('addExtension')}>
-            <Plus />
-            Add Extension…
-          </button>
-        </>
-      )}
-    </Popover>
-  )
 }
 
 const taskClient: TaskClient = (action) => request('tasks', action)

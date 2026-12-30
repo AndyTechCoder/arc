@@ -766,7 +766,7 @@ export interface Requests {
   firstPaint: ['mounted' | 'painted', void]
   endDim: [undefined, void]
   windowMaterial: [boolean, void]
-  trafficLights: [{ visible: boolean; lightInk: boolean; intro: boolean }, void]
+  trafficLights: [{ visible: boolean; lightInk: boolean; intro: boolean; library: boolean }, void]
   setTitle: [string, void]
 }
 

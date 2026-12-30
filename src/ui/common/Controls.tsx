@@ -1,5 +1,13 @@
 import { TextEntry } from './TextEntry'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type CSSProperties,
+  type RefObject,
+} from 'react'
 import { Check, Minus, Plus, X } from 'lucide-react'
 import { keyFor, shortcutText } from '../../shared/commands'
 import { dismiss, isMac, request, update, useUI } from '../store'
@@ -96,6 +104,8 @@ export function Popover({
   close = dismiss,
   point,
   arrow = false,
+  inset = 8,
+  focusOnOpen,
   frame,
 }: {
   children: ReactNode
@@ -105,6 +115,8 @@ export function Popover({
   close?: () => void
   point?: { x: number; y: number }
   arrow?: boolean
+  inset?: number
+  focusOnOpen?: RefObject<HTMLElement | null>
   frame?: (width: number, height: number, tip?: number) => ReactNode
 }) {
   const anchor = useUI((s) => s.anchor)
@@ -132,9 +144,14 @@ export function Popover({
     obs.observe(el)
     return () => obs.disconnect()
   }, [frame])
+  useLayoutEffect(() => {
+    // A keyboard-driven dialog must receive an immediate Arrow key even
+    // while the mouse shield is waiting for its first composited frame.
+    focusOnOpen?.current?.focus({ preventScroll: true })
+  }, [focusOnOpen])
   const x = point?.x ?? anchor?.x ?? 12
   const y = point?.y ?? (anchor ? anchor.y + anchor.height + 6 : 48)
-  const left = Math.min(Math.max(8, x), innerWidth - width - 8)
+  const left = Math.min(Math.max(inset, x), innerWidth - width - inset)
   const top = Math.max(8, Math.min(innerHeight - size - 10, y))
   const tip =
     arrow && anchor && y <= top + 1
@@ -154,7 +171,9 @@ export function Popover({
           left,
           top,
           width,
-          visibility: ready ? undefined : 'hidden',
+          visibility: ready || focusOnOpen ? undefined : 'hidden',
+          opacity: ready || !focusOnOpen ? undefined : 0,
+          pointerEvents: ready || !focusOnOpen ? undefined : 'none',
           animationPlayState: ready ? undefined : 'paused',
           transformOrigin: frame && tip !== undefined ? `${tip}px -11px` : undefined,
         }}

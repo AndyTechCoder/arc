@@ -909,3 +909,259 @@ test('three letters keep a matching extension beside the inline address in a cro
   await expect(rows.first()).toHaveClass(/selected/)
   await expect(rows.nth(1)).toHaveText('atl')
 })
+
+test('Developer Extensions shows Add and Manage even without extensions and keeps Site Settings separate', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const profile = (await d.snapshot()).profiles[0].id
+  // Handle the store locally. The real button must open its actual address.
+  await d.app.evaluate(({ session }, id) => {
+    session
+      .fromPartition('persist:arc-' + id)
+      .protocol.handle(
+        'https',
+        (request) =>
+          new Response(
+            '<title>' +
+              (request.url === 'https://chromewebstore.google.com/'
+                ? 'Store fixture'
+                : 'Unexpected page') +
+              '</title>',
+            { headers: { 'Content-Type': 'text/html' } },
+          ),
+      )
+  }, profile)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const trigger = p.locator('.page-frame.active .dev-toolbar .ext-menu')
+  const menu = p.getByRole('dialog', { name: 'Extensions', exact: true })
+  await trigger.click()
+  await expect(menu.getByRole('button')).toHaveText(['Add Extension…', 'Manage Extensions…'])
+  await expect(p.locator('.site-card')).toHaveCount(0)
+  await expect(menu).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  const add = menu.getByRole('button', { name: 'Add Extension…' })
+  const manage = menu.getByRole('button', { name: 'Manage Extensions…' })
+  const piece = (await trigger.boundingBox())!
+  const x = await p.evaluate(() => innerWidth - 256)
+  const y = piece.y + piece.height / 2 + 30
+  await expect.poll(() => menu.boundingBox()).toEqual({ x, y, width: 250, height: 96 })
+  expect(await add.boundingBox()).toEqual({ x: x + 8, y: y + 8, width: 234, height: 40 })
+  expect(await manage.boundingBox()).toEqual({ x: x + 8, y: y + 48, width: 234, height: 40 })
+  expect(await menu.locator('.developer-extension-tip').boundingBox()).toMatchObject({
+    x: piece.x + piece.width / 2 - 6,
+    y: y - 6,
+    width: 12,
+  })
+  await add.hover()
+  await d.snap(info.outputPath('detail-extensions-empty.png'))
+  // Probe how the same Mac renders the SF text over the black menu.
+  const media=await p.context().newCDPSession(p)
+  const capture=async (name:string,width:number,height:number)=>{
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    const { data }=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
+    const encoded=Buffer.from(data,'base64')
+    expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([width*2,height*2])
+    await writeFile(info.outputPath('detail-extensions-'+name+'.png'),encoded)
+  }
+  await media.send('Emulation.setDeviceMetricsOverride',{width:1024,height:640,mobile:false,deviceScaleFactor:2})
+  await add.hover()
+  await capture('retina',1024,640)
+  await media.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1440,mobile:false,deviceScaleFactor:2})
+  await p.evaluate(()=>{
+    const layer = document.createElement('div')
+    layer.id='mac-grid'
+    layer.style.cssText='display:grid;grid-template-columns:repeat(12,160px);grid-template-rows:repeat(24,60px);position:fixed;inset:0;z-index:2147483647;background:black;color:#fff;pointer-events:none;overflow:hidden'
+    for(let i=0;i<288;i++){
+      const cell=document.createElement('div')
+      cell.style.cssText='width:160px;height:60px;text-align:left;overflow:hidden;font-size:14px;line-height:30px;white-space:nowrap;'
+      cell.style.fontWeight=String(Math.floor(i/12)*10+520)
+      cell.style.letterSpacing=(i%12*.05-.55)+'px'
+      const top=document.createElement('div')
+      top.style.cssText='padding-left:6px;background:#222;height:30px'
+      top.textContent='Add Extension…'
+      const bottom=document.createElement('div')
+      bottom.style.cssText='padding-left:6px;height:30px'
+      bottom.textContent='Manage Extensions…'
+      cell.append(top,bottom)
+      layer.append(cell)
+    }
+    document.body.append(layer)
+  })
+  await capture('matrix',1920,1440)
+  await p.evaluate(()=>document.getElementById('mac-grid')!.remove())
+  await media.send('Emulation.clearDeviceMetricsOverride')
+  await media.detach()
+  await p.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await p.locator('.page-frame.active .dev-toolbar .site-trigger').click()
+  await expect(p.locator('.site-card')).toBeVisible()
+  await p.keyboard.press('Escape')
+  await trigger.click()
+  await p.keyboard.press('ArrowUp')
+  await expect(manage).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  await expect(p.locator('.web-extensions')).toBeVisible()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await trigger.click()
+  await add.click()
+  await d.ready('Store fixture')
+  await expect(menu).toHaveCount(0)
+})
+
+test('Developer Extensions follows the pinned button, keeps the menu open and runs its action', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await loadFixtures(d, 1)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const bar = p.locator('.page-frame.active .dev-toolbar')
+  const trigger = bar.locator('.ext-menu')
+  const menu = p.getByRole('dialog', { name: 'Extensions', exact: true })
+  await trigger.click()
+  const action = menu.getByRole('button', { name: 'Atlas 1', exact: true })
+  const pin = menu.locator('.developer-pin')
+  await expect(action).toBeVisible()
+  await expect(pin).toHaveAccessibleName('Pin Atlas 1')
+  await expect.poll(async () => (await menu.boundingBox())?.height).toBe(153)
+  const { x, y } = (await menu.boundingBox())!
+  expect(await menu.locator('.action-icon').boundingBox()).toMatchObject({
+    x: x + 16,
+    y: y + 16,
+    width: 24,
+    height: 24,
+  })
+  expect(await menu.locator('.developer-extension-rule').boundingBox()).toEqual({
+    x: x + 12,
+    y: y + 56,
+    width: 226,
+    height: 1,
+  })
+  expect(await menu.getByRole('button', { name: 'Add Extension…' }).boundingBox()).toEqual({
+    x: x + 8,
+    y: y + 65,
+    width: 234,
+    height: 40,
+  })
+  const before = (await trigger.boundingBox())!
+  await p.keyboard.press('ArrowDown')
+  await expect(action).toBeFocused()
+  await p.keyboard.press('ArrowRight')
+  await expect(pin).toBeFocused()
+  await pin.click()
+  await expect(pin).toHaveAttribute('aria-pressed', 'true')
+  await expect(pin).toHaveAccessibleName('Unpin Atlas 1')
+  await expect(bar.locator('.extension-pin')).toHaveCount(1)
+  const after = (await trigger.boundingBox())!
+  expect(before.x - after.x).toBe(28)
+  const tip = menu.locator('.developer-extension-tip')
+  await expect.poll(async () => (await tip.boundingBox())?.x).toBe(after.x + after.width / 2 - 6)
+  await action.hover()
+  await d.snap(info.outputPath('detail-extensions-pinned.png'))
+  await pin.click()
+  await expect(bar.locator('.extension-pin')).toHaveCount(0)
+  await expect.poll(async () => (await tip.boundingBox())?.x).toBe(before.x + before.width / 2 - 6)
+  const pending = d.app.waitForEvent('window')
+  await action.click()
+  const popup = await pending
+  await expect(menu).toHaveCount(0)
+  await expect(popup.locator('h1')).toHaveText('Map 1')
+  await popup.close()
+})
+
+test('Developer Extensions targets the clicked Split View pane and keeps the badge on its page', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const dir = join(d.profile, 'pane-reporter')
+  await mkdir(dir)
+  await writeFile(
+    join(dir, 'manifest.json'),
+    JSON.stringify({
+      name: 'Pane Reporter',
+      version: '1.0',
+      manifest_version: 3,
+      permissions: ['tabs'],
+      action: {},
+      background: { service_worker: 'events.js' },
+    }),
+  )
+  await writeFile(
+    join(dir, 'events.js'),
+    `
+  chrome.action.onClicked.addListener(tab => {
+    chrome.action.setBadgeText({ tabId:tab.id, text:tab.url.endsWith('/next') ? 'B' : 'A' })
+  })`,
+  )
+  await add(d, [dir])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value = 'Leave me here'")
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const p = d.page
+  const menu = p.getByRole('dialog', { name: 'Extensions', exact: true })
+  const other = p.locator('.page-frame.visible:not(.active) .dev-toolbar')
+  const active = p.locator('.page-frame.active .dev-toolbar')
+  const piece = other.locator('.ext-menu')
+  const run = menu.getByRole('button', { name: 'Pane Reporter', exact: true })
+  const badge = '.bar-pins .action-badge'
+  await piece.click()
+  await menu.getByRole('button', { name: 'Pin Pane Reporter' }).click()
+  await run.click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Leave me here')
+  await expect(active.locator(badge)).toHaveText('A')
+  await expect(other.locator(badge)).toHaveCount(0)
+  await piece.click()
+  await run.click()
+  await d.ready('Italian Gardens')
+  await expect(active.locator(badge)).toHaveText('B')
+  await expect(other.locator(badge)).toHaveText('A')
+})
+
+test('Developer Extensions flips over a lower split, scrolls the list and keeps both footer actions visible', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await loadFixtures(d, 9)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await p.evaluate(() => window.arc.request('command', { id: 'vertical' }))
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const trigger = p.locator('.page-frame.active .dev-toolbar .ext-menu')
+  const menu = p.getByRole('dialog', { name: 'Extensions', exact: true })
+  await trigger.click()
+  const pin = menu.getByRole('button', { name: 'Pin Atlas 9' })
+  const add = menu.getByRole('button', { name: 'Add Extension…' })
+  const manage = menu.getByRole('button', { name: 'Manage Extensions…' })
+  await expect(pin).not.toBeInViewport()
+  await expect(menu.locator('.developer-extension')).toHaveCount(9)
+  const { y } = (await trigger.boundingBox())!
+  await expect.poll(async () => (await menu.boundingBox())?.y).toBe(8)
+  const origin = (await add.boundingBox())!
+  expect(origin.y + 80 + 8).toBe(y - 16)
+  await p.keyboard.press('End')
+  await expect(manage).toBeFocused()
+  await p.keyboard.press('ArrowUp')
+  await expect(add).toBeFocused()
+  await p.keyboard.press('Shift+Tab')
+  await expect(pin).toBeFocused()
+  await expect(pin).toBeInViewport({ ratio: 1 })
+  expect(await add.boundingBox()).toEqual(origin)
+  await d.snap(info.outputPath('detail-extensions-vertical.png'))
+  await p.keyboard.press('Home')
+  await expect(menu.getByRole('button', { name: 'Atlas 1', exact: true })).toBeFocused()
+  await expect(pin).not.toBeInViewport()
+  await p.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+})

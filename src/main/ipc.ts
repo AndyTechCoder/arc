@@ -495,7 +495,7 @@ export function serveIPC(
       if (needed) opaqueWindows.delete(ctx)
       else opaqueWindows.add(ctx)
     },
-    trafficLights: (ctx, { visible, lightInk, intro }) => {
+    trafficLights: (ctx, { visible, lightInk, intro, library }) => {
       if (process.platform === 'darwin') {
         const { window: win, options } = ctx
         if (options.mode === 'browser' && intro && ctx.store.data.settings.animations) showWelcome(win)
@@ -506,8 +506,8 @@ export function serveIPC(
         // native title bar again, resetting their centers to (16,16).
         // Apply the sidebar margin after the hidden-state transition.
         if (options.mode !== 'little' && options.mode !== 'settings') {
-          if (shown) win.setWindowButtonPosition(browserLightPosition())
-          appKit?.windowButtons(win.getNativeWindowHandle(), shown, lightInk)
+          if (shown) win.setWindowButtonPosition(browserLightPosition(library))
+          appKit?.windowButtons(win.getNativeWindowHandle(), shown, lightInk, library)
         }
       }
     },

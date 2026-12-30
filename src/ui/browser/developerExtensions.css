@@ -1,0 +1,112 @@
+.popover.developer-extensions {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  overflow: visible;
+  animation: none;
+}
+.developer-extension-list {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding: 8px;
+  background: black;
+  color: white;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  border-radius: 12px;
+  box-shadow: 0 1px 7px #0004;
+  animation: zoom-in 180ms var(--spring);
+}
+.developer-extension-list:focus {
+  outline: none;
+}
+.developer-extension-tip {
+  position: absolute;
+  pointer-events: none;
+  top: -6px;
+  width: 12px;
+  height: 7px;
+  margin-left: -6px;
+  clip-path: polygon(50% 0, 100% 6px, 100% 100%, 0 100%, 0 6px);
+  background: black;
+}
+.developer-extension-list.above .developer-extension-tip {
+  top: auto;
+  bottom: -6px;
+  transform: scaleY(-1);
+}
+.developer-extension-scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.developer-extension-list p,
+.developer-extension-link,
+.developer-extension {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  border-radius: 8px;
+}
+.developer-extension-list p,
+.developer-extension-link {
+  padding: 0 10px;
+}
+.developer-extension-link:is(:hover, :focus-visible),
+.developer-extension:is(:hover, :has(:focus-visible)) {
+  background: #222;
+}
+.developer-extension-link:active,
+.developer-extension:has(button:active) {
+  background: #373737;
+}
+.developer-extension-rule {
+  flex: none;
+  height: 1px;
+  margin: 8px 4px;
+  background: #383838;
+}
+.developer-extension-list button {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+.developer-extension-list button:focus-visible {
+  outline: 2px solid #8abeff;
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.developer-action {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  gap: 10px;
+  padding: 0 6px 0 8px;
+  min-width: 0;
+}
+.developer-action[aria-disabled='true'] .truncate {
+  opacity: 0.53;
+}
+.developer-pin {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  opacity: 0.6;
+}
+.developer-pin[aria-pressed='true'] {
+  opacity: 0.85;
+}
+.developer-extension-list .developer-pin:is(:hover, :focus-visible) {
+  opacity: 1;
+  background: rgb(255 255 255 / 10%);
+}
+.inactive .developer-extension-list :is(button, p) {
+  color: #999;
+}

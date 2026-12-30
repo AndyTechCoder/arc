@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac Library labels, Archive weeks, keyboard ordering and extension switch
+      - name: Verify Library controls on AppKit and the attached Developer Mode extension menu
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissions.spec.ts permissionSample.spec.ts downloadSample.spec.ts arcSwitch.spec.ts archiveScale.spec.ts commandEditing.spec.ts windowSession.spec.ts peek.spec.ts todayGroups.spec.ts closedFolders.spec.ts shortcutChoice.spec.ts -g 'camera and microphone point|Measure the Mac camera|Measure the download labels|keyboard focus span|Switch previews the Little Arc size|a launch lights the window|after a build upgrade|Add To Split keeps|offline host suggestions|Switch restores a Blank Window split|reconciles split extension entries|Review in order stops|late Undo request|interleaved projects|Undo and Redo stay|Prefer Websites respects|Use Both waits|numbered Space keeps' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts libraryRail.spec.ts paging.spec.ts extensionPins.spec.ts tooltip.spec.ts -g 'Library window buttons|all three quiet buttons|button reveal keeps the old Space|Library tile background|blank Library header space|Developer Extensions|a neutral developer bar uses|the extension picker tracks|sidebar pins move|the quiet window buttons' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

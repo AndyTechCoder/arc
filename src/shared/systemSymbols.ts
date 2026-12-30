@@ -121,6 +121,7 @@ export const systemSymbols = {
   siteShield: ['shield.fill', 12, 'medium', 10.5, 13],
   siteGear: ['gearshape.fill', 12, 'medium', 13.5, 13.5],
   sitePin: ['pin.fill', 9, 'medium', 8, 10],
+  extensionPin: ['pin.fill', 13, 'medium', 10, 15],
   developerInfo: ['info', 12, 'semibold', 7, 13.5],
   siteLock: ['lock.fill', 12, 'medium', 10, 13.5],
   siteUnlocked: ['lock.slash.fill', 12, 'medium', 14, 14],
