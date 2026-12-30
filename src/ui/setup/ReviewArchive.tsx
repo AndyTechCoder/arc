@@ -36,7 +36,6 @@ export function ReviewArchive({
         <ol tabIndex={-1} aria-label={'Archive items for ' + group.label} start={offset + 1}>
           {rows.map(({ title, detail, when }, i) => {
             const date = new Date(when)
-            const action = group.count === 1 ? 'Review item' : 'Review items'
             return (
               <li key={offset + i}>
                 <span>
