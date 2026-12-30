@@ -202,6 +202,9 @@ export type Grant = 'allow' | 'deny'
 export interface SitePreferences {
   handlers?: import('./protocolHandlers').WebHandler[]
   permissions?: Record<string, Grant>
+  permissionChanges?: Record<string, number>
+  permissionVisits?: Record<string, number | 'keep'>
+  removedPermissions?: { keys: string[]; until: number }
   zoom?: number
   blockAds?: boolean
   // Read only for workspaces saved before host-scoped Developer Mode.
@@ -238,6 +241,7 @@ export interface Profile {
   // Keep the user's own choice underneath an approved extension override.
   extensionSearch?: ExtensionSearch
   sites: Record<string, SitePreferences>
+  removeUnusedPermissions?: boolean
   defaultZoom?: number
   pageFonts?: import('./pageFonts').PageFonts
   activeSites?: string[]

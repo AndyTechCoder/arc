@@ -6,6 +6,7 @@ import { setBlocking, type BlockingSwitch } from '../../shared/contentBlocking'
 import { editProfile, Group, Jump, Setting, Switch, type SectionProps } from './Rows'
 import { CookieLink, ThirdPartyCookies } from './ThirdPartyCookies'
 import { SecureDNS } from './SecureDNS'
+import { SafetyCheck } from './SafetyCheck'
 import { Permissions } from './Permissions'
 import { SettingsDialog } from './SettingsDialog'
 
@@ -121,6 +122,7 @@ function SecureConnections({ profile }: SectionProps) {
 
 export function Privacy(props: SectionProps) {
   const { route, go } = props
+  if (route === 'safetyCheck') return <SafetyCheck {...props} />
   if (route === 'cookies')
     return (
       <>
@@ -158,6 +160,12 @@ export function Privacy(props: SectionProps) {
             label="Site settings"
             detail="Controls what information sites can use and show (location, camera, notifications, and more)"
             action={() => go('content')}
+          />
+          <Jump
+            label="Safety Check"
+            icon="cr:security"
+            detail="Review site permissions and security settings"
+            action={() => go('safetyCheck')}
           />
         </Group>
         <Group>

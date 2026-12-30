@@ -68,6 +68,7 @@ test('web calendar providers require confirmation to replace each other and can 
   await card.getByRole('button', { name: 'Allow' }).click()
   await d.open('arc://settings/content')
   const prefs = d.page.locator('.web-settings')
+  await prefs.getByRole('button', { name: 'Additional permissions' }).click()
   await prefs.getByRole('button', { name: 'Protocol handlers' }).click()
   await expect(prefs).toHaveAttribute('data-route', 'handlers')
   const provider = (name: string) =>

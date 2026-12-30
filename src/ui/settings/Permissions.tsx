@@ -1,4 +1,5 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
+import { notePermissionChanges } from '../../shared/siteActivity'
 import { appGrantLabel } from '../../shared/appLinks'
 import { matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
 import { isDeviceType } from '../../shared/devices'
@@ -50,8 +51,9 @@ export function siteEdit(profileId: string, origin: string, edit: (site: SitePre
     if (!p) return
     const site = (p.sites[origin] ??= {})
     const timed = p.timedSiteBlocks?.[origin]
-    const before = timed && { ...site.permissions }
+    const before = { ...site.permissions }
     edit(site)
+    notePermissionChanges(site, before, Date.now(), p.removeUnusedPermissions)
     if (timed)
       for (const key of Object.keys(timed)) {
         if (siteGrant(before, key) !== siteGrant(site.permissions, key))

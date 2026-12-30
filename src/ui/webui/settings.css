@@ -1871,3 +1871,232 @@
     padding-left: 24px;
   }
 }
+
+/* Site settings has its own icon column, 48px section headings and
+   full-width rules. Preserve the fractional text height down long lists. */
+.web-settings[data-route='content'] .ws-toprow {
+  margin-bottom: 16px;
+}
+.web-settings[data-route='content'] .ws-toprow h2 {
+  font-size: 14px;
+  margin-right: 6px;
+  color: var(--ws-fg);
+}
+.web-settings[data-route='content'] .ws-round:not(.ws-up) {
+  color: var(--ws-muted);
+}
+.web-settings .ws-site-index h3 {
+  display: flex;
+  align-items: flex-end;
+  height: 48px;
+  padding: 8px 20px;
+  margin: 0;
+  color: var(--ws-second);
+  font-size: 13px;
+}
+.ws-site-index .ws-row {
+  min-height: 64px;
+  padding-right: 18px;
+  gap: 0;
+}
+.ws-site-index .ws-row + .ws-row {
+  border-top: 1px solid var(--ws-line);
+  min-height: 65px;
+}
+.ws-site-index .ws-icon {
+  margin-right: 20px;
+  flex: none;
+}
+.ws-site-index .ws-detail {
+  line-height: inherit;
+}
+.ws-site-index .ws-site-entry svg.ws-icon {
+  opacity: 0.55;
+}
+.ws-site-index .ws-site-entry .ws-icon {
+  width: 16px;
+  height: 16px;
+  margin-right: 24px;
+}
+.ws-site-entry bdi {
+  overflow-wrap: anywhere;
+}
+.ws-site-scheme {
+  margin-left: 4px;
+  color: var(--ws-second);
+}
+.ws-site-arrow {
+  flex: none;
+  color: var(--ws-muted);
+  margin-left: 26px;
+}
+.ws-site-index .ws-site-empty {
+  padding-left: 60px;
+  color: var(--ws-second);
+}
+.ws-site-index .ws-site-empty,
+.ws-site-index .ws-site-entry + .ws-row:not(.ws-site-entry),
+.ws-site-index .ws-site-empty + .ws-row {
+  min-height: 48px;
+}
+.ws-site-index .ws-site-empty + .ws-row {
+  border-top: 0;
+}
+.ws-site-index .ws-row.ws-site-more {
+  min-height: 49px;
+  padding-right: 20px;
+}
+.ws-site-more svg {
+  color: var(--ws-muted);
+  transition: transform 150ms ease;
+}
+.ws-site-more[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.ws-site-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 218ms ease;
+}
+.ws-site-fold[inert] {
+  grid-template-rows: 0fr;
+}
+.ws-site-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ws-site-more svg,
+  .ws-site-fold {
+    transition: none;
+  }
+}
+
+.ws-site-index > [role='switch'] {
+  border-top: 1px solid var(--ws-line);
+  column-gap: 16px;
+  min-height: 65px;
+}
+.ws-site-index .ws-review-notice {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 20px;
+}
+.ws-review-notice > svg {
+  color: var(--ws-accent);
+  flex: none;
+}
+.ws-review-notice .ws-button {
+  flex: none;
+  padding-inline: 15px;
+}
+.ws-safety strong,
+.ws-review-notice strong {
+  font-weight: 500;
+}
+.web-settings[data-route='safetyCheck'] .ws-subpage {
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+.web-settings[data-route='safetyCheck'] .ws-toprow {
+  margin-bottom: 16px;
+}
+.web-settings[data-route='safetyCheck'] .ws-toprow h2 {
+  margin-right: 6px;
+}
+.web-settings .ws-safety h3 {
+  font-size: 14px;
+  font-weight: 400;
+  margin: 0 0 16px;
+  color: inherit;
+}
+.ws-safety-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 30px;
+}
+.ws-safety-grid .ws-card {
+  min-height: 114px;
+  padding: 14px 16px 16px;
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--ws-second);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ws-safety-grid .ws-card:hover {
+  background: color-mix(in srgb, var(--ws-fg) 6%, var(--ws-card));
+}
+.ws-safety-grid strong {
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 19px;
+  color: var(--ws-fg);
+}
+.ws-safety-grid svg {
+  color: var(--ws-muted);
+  flex: none;
+}
+.ws-safety-grid button[data-warnings='true'] svg,
+.ws-review-empty svg {
+  color: var(--ws-safe, #137333);
+}
+.web-settings[data-dark='true'] .ws-safety {
+  --ws-safe: #81c995;
+}
+.ws-review {
+  padding: 0 20px 12px;
+}
+.ws-review-site,
+.ws-review-empty,
+.ws-review-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.ws-review-site {
+  min-height: 64px;
+  padding-block: 12px;
+}
+.ws-review-site .ws-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.ws-review-site svg.ws-icon {
+  color: var(--ws-muted);
+}
+.ws-review-site button,
+.ws-review-header button {
+  flex: none;
+}
+.ws-review-header {
+  min-height: 88px;
+  padding: 20px 0 27px;
+  border-bottom: 1px solid var(--ws-line);
+}
+.ws-review-empty {
+  padding: 20px;
+}
+.ws-review-empty span {
+  flex: 1;
+}
+@container web-settings (max-width:620px) {
+  .ws-safety-grid {
+    grid-template-columns: 1fr;
+  }
+  .ws-safety-grid .ws-card {
+    min-height: 84px;
+  }
+  .ws-review-header,
+  .ws-review-notice,
+  .ws-review-empty {
+    flex-wrap: wrap;
+  }
+}

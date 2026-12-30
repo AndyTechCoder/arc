@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac permission lifetimes, keyboard override, fullscreen and file naming
+      - name: Verify Mac permission cleanup, recent activity and Safety Check
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissionCoverage.spec.ts siteDetails.spec.ts arcSwitch.spec.ts settings.spec.ts extensionDownloads.spec.ts -g 'timed site blocks expire|a site pattern blocks|Switch from Arc during setup keeps|Profile notification preferences remove|keyboard lock |automatic full screen is opt|site exception controls|filename|silent download listener|most recently loaded download manager|an extension overwrite hint' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test permissionReview.spec.ts siteIndex.spec.ts browserSettings.spec.ts protocolHandlers.spec.ts pdfDocuments.spec.ts -g 'Safety Check lists removed|turning off permission cleanup|Site settings groups controls|Recent activity lists current|Site settings matches the Chromium title|More Settings opens|Chromium settings pages match|webcal|PDF setting|Download PDFs|Profile PDF|protocol handlers|changing tabs cancels registration' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

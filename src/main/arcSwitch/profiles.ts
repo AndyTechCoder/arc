@@ -631,6 +631,13 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     changes.doNotTrack = true
     count++
   }
+  // Match the source Profile’s cleanup switch without bringing over
+  // grants or allowing its list of removed permissions to be restored.
+  const removeUnused = dict(dict(prefs.safety_hub).unused_site_permissions_revocation).enabled
+  if (typeof removeUnused === 'boolean') {
+    changes.removeUnusedPermissions = removeUnused
+    count++
+  }
   const pdf = dict(prefs.plugins).always_open_pdf_externally
   if (typeof pdf === 'boolean') {
     changes.downloadPDFs = pdf
