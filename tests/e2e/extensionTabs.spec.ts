@@ -517,7 +517,12 @@ test('tabs.move can hand a live document to a regular window sharing the same wo
     ({ id, windowId }) => chrome.tabs.move(id!, { windowId, index: 0 }),
     { id: first.id, windowId: second.windowId },
   )
-  expect(result).toMatchObject({ id: first.id, windowId: second.windowId, index: 0 })
+  expect(result).toMatchObject({ id: first.id, windowId: second.windowId, index: 0, active: false })
+  await d.ready('Document rules')
+  await expect
+    .poll(() => options.evaluate(async (id) => (await chrome.tabs.get(id)).active, second.id!))
+    .toBe(true)
+  await options.evaluate((id) => chrome.tabs.update(id, { active: true }), first.id!)
   await d.ready('Hotel de Russie')
   expect(await d.guest('document.querySelector("input").value')).toBe('move to second')
   await expect

@@ -953,6 +953,41 @@ for (const dark of [false, true]) {
       expect(text.height / 16).toBeCloseTo(Math.round(text.height / 16), 3)
       expect(text.y + text.height + icon.y).toBeCloseTo(2 * rect.y + 250, 1)
       await expect(card.locator('.row-title')).toHaveText(title)
+      const sample = await card.locator('.row-title').evaluate((label)=>{
+        const lines=()=>{
+          const range = document.createRange()
+        const text = label.firstChild!
+        const lines = new Map<number, string>()
+        for (let i=0;i<text.textContent!.length;i++){
+          range.setStart(text,i)
+          range.setEnd(text,i+1)
+          const {top} = range.getBoundingClientRect()
+          lines.set(top,(lines.get(top)??'')+text.textContent![i])
+        }
+        return [...lines.values()].map(l=>l.trim()).filter(Boolean)
+        }
+        const face = label.parentElement!
+        const samples: Record<string,number[]> = {}
+        for(let i=56;i>=24;i--){
+          face.style.paddingInline = i/4+'px'
+          const rendering = lines().join('|')
+          if(!(rendering in samples)) samples[rendering]=[i/4]
+          else samples[rendering][1]=i/4
+        }
+        face.style.removeProperty('padding-inline')
+        const glyphs: Record<string, number> = {}
+        const probe = document.createElement('span')
+        probe.style.cssText = 'position:fixed;left:0;top:0;white-space:pre;display:block;width:max-content;max-width:none;visibility:hidden'
+        label.append(probe)
+        for(const str of ['Issues ·','VictorKildah','VictorKildahl','VictorKildahl/','/cra · GitHub','Recipe Scale','Conversion','Calculator - Recipe','Multiplier - Inch','Calculator']){
+          probe.textContent=str
+          glyphs[str]=probe.getBoundingClientRect().width
+        }
+        probe.remove()
+        return {samples,glyphs}
+      })
+      console.log('CARDTRACK',appearance,JSON.stringify(sample))
+
       if (dark) {
         await p.mouse.move(485, 315)
         await p.mouse.move(788, 355)

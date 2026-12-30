@@ -42,6 +42,7 @@ interface Slot {
   detecting?: { result: Promise<string>; finish: (code?: string) => void }
 }
 const slots = new WeakMap<WebContents, Slot>()
+const transferring = new WeakSet<WebContents>()
 const live = new Map<Session, Set<Slot>>()
 const observing = new WeakSet<Session>()
 const enabled = new WeakSet<Session>()
@@ -415,6 +416,7 @@ export function announceMoves(
   context: WindowContext,
   steps: MoveSequence['steps'],
   groups = groupIds(ses, context),
+  attach?: (pageId: string, index: number) => void,
 ) {
   const host = extensionHost(ses)?.ctx
   if (!host || !steps.length || context.window.isDestroyed()) return
@@ -422,6 +424,10 @@ export function announceMoves(
   for (const { pageId, fromIndex, toIndex, group } of steps) {
     const slot = byPage.get(pageId)
     if (!slot) continue
+    if (fromIndex === -1) {
+      attach?.(pageId, toIndex)
+      continue
+    }
     const id = slot.guest.id
     // A group change arrives immediately before its move, even if a
     // later step changes that same tab again. Listeners still receive
@@ -439,6 +445,39 @@ export function announceMoves(
     }
     host.router.broadcastEvent('tabs.onMoved', id, { windowId: context.window.id, fromIndex, toIndex })
   }
+}
+
+// Native moves can arrive in batches by source, whereas Chrome reports
+// them in request order. Keep the synchronous reparent phase private,
+// then refresh live order once per window before notifying extensions.
+export function transferExtensionTabs(
+  ses: Session,
+  target: WindowContext,
+  incoming: Slot[],
+  run: () => MoveSequence['steps'] | undefined,
+  attach: (pageId: string, index: number) => void,
+) {
+  const groups = groupIds(ses, target)
+  const sources = new Set(incoming.map((s) => s.context))
+  if (incoming.some((s) => transferring.has(s.guest))) return false
+  let steps
+  for (const { guest } of incoming) transferring.add(guest)
+  try {
+    steps = run()
+  } finally {
+    for (const { guest } of incoming) transferring.delete(guest)
+  }
+  if (!steps) return false
+  const replay = new Set(
+    steps.filter((s) => s.fromIndex === -1 || s.group !== undefined).map((s) => s.pageId),
+  )
+  for (const source of sources) order(ses, source)
+  order(ses, target, undefined, replay)
+  announceMoves(ses, target, steps, groups, attach)
+  activeTabs(ses)
+  for (const source of sources) publishHighlights(ses, source)
+  publishHighlights(ses, target)
+  return true
 }
 
 export function extensionMembershipChanged(ctx: WindowContext, patches: Patch[], changes?: MovedRows) {
@@ -563,6 +602,7 @@ export function registerExtensionTab(
   whenMoved(guest, (next) => {
     const old = slot.context
     slot.context = next
+    if (transferring.has(guest)) return moveExtensionTab(guest, next.window)
     moveExtensionTab(guest, next.window, () => {
       order(ses, old)
       order(ses, next)

@@ -16,7 +16,7 @@ export function groupRows(
   ses: Session,
   contexts: WindowContext[],
   ids: unknown,
-  action: 'group' | 'ungroup' = 'group',
+  action: 'group' | 'ungroup' | 'move' = 'group',
 ) {
   const requested = new Set(Array.isArray(ids) ? ids : [ids])
   if (!requested.size || !extensionHost(ses)?.ctx?.store) throw Error('Invalid group selection.')
@@ -34,7 +34,7 @@ export function groupRows(
     const { guest, profileId, position, context: source } = row
     const data = source.store.data
     const space = data.spaces.find((s) => s.id === position?.spaceId && s.profileId === profileId)
-    if (!position || !space || row.pinned) throw Error('Choose live Today tabs to group.')
+    if (!position || !space || row.pinned) throw Error('Choose live Today tabs to ' + action + '.')
     const id = space.today[position.index]
     const tab = tabById(data, id)
     if (!tab?.pages.some((p) => p.id === row.pageId)) throw Error('The tab moved.')

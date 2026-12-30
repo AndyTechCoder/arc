@@ -1606,6 +1606,9 @@
   padding: 0 12px;
   box-shadow: 0 3px 20px rgb(0 0 0/25%);
 }
+.mac .drag-image.split {
+  padding-inline: 11px;
+}
 .dark .drag-image.split {
   color: white;
   background: black;

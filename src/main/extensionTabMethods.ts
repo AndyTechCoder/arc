@@ -1,15 +1,10 @@
 import type { Extension, Session, WebContents } from 'electron'
-import {
-  groupIds,
-  announceMoves,
-  changeTabWindow,
-  detectTabLanguage,
-  planExtensionMove,
-} from './extensionTabs'
+import { groupIds, announceMoves, detectTabLanguage, planExtensionMove } from './extensionTabs'
 import { zoomSettings, readZoomMode } from '../shared/extensionZoom'
 import { tabZoom, watchZoomOwners, zoomHost } from './extensionZoom'
 import { bindCapture } from './extensionCapture'
 import { bindSplits } from './extensionSplits'
+import { moveWindowTabs } from './extensionWindowMove'
 import { bindGroups } from './extensionGroups'
 import { bindHighlights } from './extensionSelection'
 import { resumeDiscarded } from './discardedPage'
@@ -156,10 +151,11 @@ export function bindTabMethods(
         throw Error('Invalid tab move.')
       const tabs = requested.map(liveTab)
       const context = tabs[0].context
-      if (tabs.some((t) => t.context !== context)) throw Error('Choose tabs in one window.')
+      const mixed = tabs.some((t) => t.context !== context)
+      if (mixed && windowId === undefined) throw Error('Choose a destination window.')
       const guests = tabs.map((t) => t.guest)
       const id = windowId === -2 ? (current?.window.id ?? -1) : windowId
-      if (windowId === undefined || id === context.window.id) {
+      if (!mixed && (windowId === undefined || id === context.window.id)) {
         const plan = planExtensionMove(context, guests, index)
         if (!plan) throw Error('Choose live tabs in the sidebar.')
         const { move, results } = plan
@@ -174,13 +170,15 @@ export function bindTabMethods(
         return moved.length === 1 ? moved[0] : moved
       }
       const target = candidates().find((c) => c.window.id === id)
-      if (
-        !target ||
-        new Set(guests).size !== guests.length ||
-        !changeTabWindow(context, target, guests, index)
-      )
-        throw Error('Only live Today tabs can move to another window in the same Profile.')
-      const moved = guests.map((guest) => describeExtensionTab(guest, extension))
+      if (!target) throw Error('Choose a window in the same Profile.')
+      const groups = groupIds(ses, target)
+      const results = moveWindowTabs(ses, target, tabs, index)
+      if (!results) throw Error('Choose live Today tabs in the same Profile and a gap outside a group.')
+      const moved = guests.map((guest, i) => {
+        const tab = describeExtensionTab(guest, extension)
+        const { index, group } = results[i]
+        return { ...tab, index, groupId: group ? (groups.get(group) ?? tab.groupId) : -1 }
+      })
       return moved.length === 1 ? moved[0] : moved
     }
     return enqueue(run)
