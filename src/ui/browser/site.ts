@@ -111,15 +111,21 @@ export function openControl(cycle = false) {
     })
     return
   }
-  const sidebar =
-    !s.layout.sidebarHidden || s.edge ? document.querySelector('.sidebar .site-trigger') : null
-  const anchor =
+  present({ kind: 'site', cycle: cycle ? 0 : undefined }, siteAnchor())
+}
+
+// A local developer toolbar has an info button as a fallback. Prefer the
+// visible Site Controls sliders when the sidebar or a regular toolbar owns them.
+export function siteAnchor() {
+  const s = get()
+  const triggers = [
     document.querySelector(
       '.page-frame.active .normal-toolbar .site-trigger,.little-toolbar .site-trigger',
-    ) ??
-    sidebar ??
-    document.querySelector('.page-frame.active .site-trigger')
-  present({ kind: 'site', cycle: cycle ? 0 : undefined }, anchor)
+    ),
+    !s.layout.sidebarHidden || s.edge ? document.querySelector('.sidebar .site-trigger') : null,
+    document.querySelector('.page-frame.active .dev-toolbar .site-trigger'),
+  ]
+  return triggers.find((el) => el && el.getClientRects().length)
 }
 
 export function releaseControl() {

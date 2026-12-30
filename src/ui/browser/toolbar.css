@@ -273,7 +273,8 @@
   max-width: 70px;
   font-size: 11px;
 }
-.popover.site-card {
+.popover.site-card,
+.permission-anchor {
   animation: site-arrive var(--site-open);
   padding: 0;
   overflow: visible;
@@ -295,7 +296,8 @@
     0 0 2px #0002,
     0 5px 21px #08070f2e;
 }
-.dark .site-card {
+.dark .site-card,
+.dark .permission-anchor {
   --site-fill: rgb(53 53 57 / 0.64);
   --site-filter: blur(12px) saturate(1.7) brightness(1.45);
   --surface-sheen: #fff4;
@@ -317,7 +319,9 @@
   }
 }
 .site-card .site-card-content,
-.site-card .site-material > * {
+.site-card .site-material > *,
+.permission-anchor .permission-content,
+.permission-anchor .site-material > * {
   animation: appear var(--site-open);
   animation-play-state: inherit;
 }

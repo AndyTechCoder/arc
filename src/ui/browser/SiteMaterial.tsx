@@ -7,8 +7,8 @@ import { get, useUI } from '../store'
 
 // The 262 pt AX frame includes a 13 pt halo on either side of the panel.
 // The 236 pt visible surface includes the 10 pt inset around the tools.
-const panelWidth = 236
-const opening = { display: 'contents', '--site-open': springTiming(0.31, 0.8, 0.42) } as CSSProperties
+export const sitePanelWidth = 236
+export const siteOpening = { '--site-open': springTiming(0.31, 0.8, 0.42) } as CSSProperties
 
 // Leave a noninteractive copy during dismissal. Keyboard focus and pointer
 // events return to the page immediately, even on an interrupted opening.
@@ -55,12 +55,12 @@ export function SitePanel({ children, height }: { children: ReactNode; height: n
     return () => retreat(card)
   }, [])
   const a = useUI((s) => s.anchor)
-  const point = a ? { x: a.x + (a.width - panelWidth) / 2, y: a.y + a.height + 12 } : undefined
+  const point = a ? { x: a.x + (a.width - sitePanelWidth) / 2, y: a.y + a.height + 12 } : undefined
   return (
-    <div ref={mount} style={opening}>
+    <div ref={mount} style={{ ...siteOpening, display: 'contents' }}>
       <Popover
         className="site-card"
-        width={panelWidth}
+        width={sitePanelWidth}
         height={height}
         point={point}
         arrow

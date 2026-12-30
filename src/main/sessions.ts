@@ -62,7 +62,7 @@ const permissionNames: Record<string, string> = {
   notifications: 'send notifications',
   geolocation: 'know your location',
   'geolocation-approximate': 'know your approximate location',
-  media: 'access your microphone and camera',
+  media: 'access your camera, microphone',
   'media:audio': 'access your microphone',
   'media:video': 'access your camera',
   'clipboard-read': 'read your clipboard',

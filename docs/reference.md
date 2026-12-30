@@ -4366,3 +4366,9 @@ In [the Arc recording](https://github.com/crabrowser/cra/issues/1184), the Perso
 In the [Arc recording](https://github.com/crabrowser/cra/issues/1172) the 288 × 56 pt row has the same circular indicator as the shelf. Its center is 26 pt from the left. The filename and progress label begin at 52 pt, and the menu is centered 26 pt from the right. Hovering shows a live rate with a one-decimal reading such as “9.7 MB/s” in a separate bubble. The [row](../src/ui/library/DownloadRow.tsx) shares the indicator and progress formatter with the shelf. More includes Pause, Resume and Cancel. A blocked file still requires explicit review.
 
 [Transfer tests](../tests/e2e/downloadProgress.spec.ts) change the rate while the pointer stays still, check that pausing dismisses the bubble and revisit Downloads from the footer ring after opening Archived Tabs. [Little Arc](../tests/e2e/littleDownloads.spec.ts) follows actions on the same transfer in the main window.
+
+### 0.92.0 · Requests for site access
+
+In the [Arc camera prompt](https://github.com/crabrowser/cra/issues/943), the pointer meets the address field 2 pt above its bottom edge. The 236 × 119 pt body starts 9 pt below that edge. The 32 pt symbol and the three lines of text are inset 10 and 50 pt respectively. Not Now and Allow each occupy 104 × 32 pt. The brightest parts of the text on the dark surface are about two-thirds of the way from the material to white.
+
+The [regular window](../src/ui/browser/PermissionPopover.tsx) shares the Site Controls surface, width and spring. Little Arc keeps its inset card. The [browser tests](../tests/e2e/permissions.spec.ts) exercise a simulated camera and microphone, the toolbar and sidebar, a window without either field, a second split pane, Little Arc and a decision made in settings. The visible host always comes from the requesting security origin.

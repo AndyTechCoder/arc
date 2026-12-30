@@ -186,3 +186,75 @@
 :is(.app-link, .protocol-handler) .permission-actions button:nth-child(3) {
   grid-column: 1 / -1;
 }
+
+/* Hang regular site requests from the sliders. Keep the question and both
+   choices on one scrollable surface when the requesting host is very long. */
+.permission-anchor {
+  position: absolute;
+  z-index: 47;
+  app-region: no-drag;
+}
+.permission-content {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: inherit;
+}
+.permission-anchor .permission {
+  color: var(--site-title);
+  background: transparent;
+  box-shadow: none;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  position: relative;
+  inset: auto;
+  animation: none;
+  padding: 10px;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 17px;
+  letter-spacing: -0.02em;
+}
+.dark .permission-anchor .permission {
+  color: rgb(255 255 255 / 67%);
+}
+.permission-anchor .permission-question {
+  align-items: flex-start;
+  margin-bottom: 16px;
+}
+.permission-anchor .permission-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: inherit;
+  background: var(--site-tile);
+}
+.permission-anchor .permission-badge:hover {
+  background: rgb(128 128 128 / 23%);
+}
+.permission-anchor .permission-actions button {
+  color: inherit;
+  border-radius: 6px;
+  box-shadow: none;
+  font-weight: 650;
+  background: var(--site-tile);
+}
+.permission-anchor .permission-actions .grant {
+  background: rgb(255 255 255 / 54%);
+  box-shadow:
+    0 0 0 1px #0001,
+    0 2px 6px #0001,
+    inset 0 1px #ffffff38;
+}
+.dark .permission-anchor .permission-actions .grant {
+  background: rgb(255 255 255 / 20%);
+  box-shadow:
+    0 0 0 1px #0005,
+    0 2px 7px #0002,
+    inset 0 1px #ffffff21;
+}
+.permission-anchor .permission-actions button:hover {
+  background-image: linear-gradient(#80808026, #80808026);
+}
