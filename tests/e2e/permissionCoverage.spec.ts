@@ -162,7 +162,7 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
   })
   try {
     await expect.poll(() => web.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1266, 712])
-    for (const route of ['keyboardLock', 'automaticFullScreen']) {
+    for (const route of ['keyboardLock', 'automaticFullScreen', 'camera', 'images']) {
       if (route !== 'keyboardLock') await d.open('arc://settings/content/' + route)
       await expect(web).toHaveAttribute('data-route', 'content/' + route)
       await web.evaluate(async (el) => {
@@ -182,6 +182,8 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
           title: position('.ws-toprow h2'),
           input: position('.ws-toprow input'),
           radio: position('.ws-radios label'),
+          icons: position('.ws-radios label svg'),
+          warnings: position('.ws-radios label .ws-detail'),
           headings: position('.ws-site-list > .ws-row:first-child'),
           empty: position('.ws-site-list > .ws-explanation'),
           button: position('.ws-site-list > .ws-row .ws-button'),
@@ -191,19 +193,28 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
       await web.screenshot({ path: info.outputPath(route + '-rules.png'), animations: 'disabled' })
       // Chromium reserves an extra 20 points per wrapped description line,
       // which can vary with the installed system font.
-      const keyboard = route === 'keyboardLock'
+      const defaults = route !== 'automaticFullScreen'
+      const warning = route === 'camera' || route === 'images'
+      const add = route === 'keyboardLock' || route === 'images'
       const wrap = metrics.description[0][3] - 32
       expect(wrap).toBeGreaterThanOrEqual(0)
       expect(wrap % 20).toBe(0)
-      const list = (keyboard ? 360 : 200) + wrap
+      const list = (defaults ? 360 : 200) + wrap + (warning ? 16 : 0)
+      expect(metrics.warnings).toHaveLength(warning ? 1 : 0)
       expect(metrics).toMatchObject({
         card: 680,
         title: [[52, 74, 408, 20]],
         input: [[500, 70, 160, 24]],
-        radio: keyboard
+        radio: defaults
           ? [
               [20, 210 + wrap, 640, 49],
-              [20, 259 + wrap, 640, 49],
+              [20, 259 + wrap, 640, warning ? 65 : 49],
+            ]
+          : [],
+        icons: defaults
+          ? [
+              [56, 225 + wrap, 20, 20],
+              [56, (warning ? 282 : 274) + wrap, 20, 20],
             ]
           : [],
         headings: [
@@ -214,7 +225,7 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
           [0, list + 64, 680, 48],
           [0, list + 176, 680, 48],
         ],
-        button: keyboard
+        button: add
           ? [
               [593, list + 20, 67, 36],
               [593, list + 132, 67, 36],

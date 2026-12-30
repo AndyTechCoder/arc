@@ -28,6 +28,10 @@ function exceptions(p: Profile, key: string) {
     .sort()
 }
 
+function ChoiceIcon({ icon: Icon }: { icon: Permission['icon'] }) {
+  return typeof Icon === 'string' ? <SiteIcon name={Icon} /> : <Icon size={20} aria-hidden="true" />
+}
+
 function PermissionDetail({
   profile: p,
   item,
@@ -39,6 +43,8 @@ function PermissionDetail({
 }) {
   const fullScreen = item.key === 'automatic-fullscreen'
   const keyboard = item.key === 'keyboardLock'
+  const canAdd =
+    !fullScreen && !['geolocation', 'media:video', 'media:audio', 'sensors', 'midi'].includes(item.key)
   const query = filter.trim().toLowerCase()
   const matches = (site: string) => !query || site.toLowerCase().includes(query)
   const blocked = profileDefault(p, item.key) === 'deny'
@@ -55,27 +61,12 @@ function PermissionDetail({
   }
   return (
     <>
-      {fullScreen && (
-        <span className="ws-explanation">
-          Sites use this feature to enter full screen automatically. Typically, entering full screen
-          requires user interaction.
-        </span>
-      )}
-      {keyboard && (
-        <span className="ws-explanation">
-          Sites use this feature to override the input of your keyboard, like for games or remote desktop
-          apps
-        </span>
-      )}
+      <span className="ws-explanation">{item.explanation}</span>
       {!fullScreen && (
         <>
           <h3>Default behavior</h3>
           <span className="ws-explanation">
-            {isDeviceType(item.key)
-              ? 'You choose which devices to share with each site. Sites can never pick one for you.'
-              : item.key === 'popups'
-                ? 'Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows in the address bar.'
-                : 'Sites automatically follow this setting when you visit them.'}
+            Sites automatically follow this setting when you visit them
           </span>
           <div className="ws-radios" role="radiogroup" aria-label="Default behavior">
             {[false, true].map((value) => (
@@ -98,21 +89,31 @@ function PermissionDetail({
                   }}
                 />
                 <span>
-                  {keyboard && (
-                    <SiteIcon
-                      name={value ? 'settings20:keyboard-lock-off' : 'settings20:keyboard-lock'}
-                    />
-                  )}{' '}
-                  {description(item, value)}
+                  <ChoiceIcon icon={value ? (item.blockedIcon ?? item.icon) : item.icon} />
+                  <span>
+                    {description(item, value)}
+                    {value && item.warning && <span className="ws-detail">{item.warning}</span>}
+                  </span>
                 </span>
               </label>
             ))}
           </div>
         </>
       )}
+      {isDeviceType(item.key) && (
+        <span className="ws-explanation">
+          You choose which devices to share with each site. Sites can never pick one for you.
+        </span>
+      )}
+      {item.key === 'popups' && (
+        <span className="ws-explanation">
+          Blocking pop-ups still lets you follow links and open new tabs. You can review blocked windows
+          in the address bar.
+        </span>
+      )}
       <h3>Customized behaviors</h3>
       <span className="ws-explanation">
-        Sites listed below follow a custom setting instead of the default.
+        Sites listed below follow a custom setting instead of the default
       </span>
       {(['deny', 'allow'] as const).map((grant) => {
         const label =
@@ -126,7 +127,7 @@ function PermissionDetail({
         return (
           <section className="ws-site-list" key={grant}>
             <Row label={label}>
-              {!fullScreen && (
+              {canAdd && (
                 <button
                   className="ws-button"
                   aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
