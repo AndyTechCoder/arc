@@ -134,6 +134,7 @@ test('a neutral developer bar uses the Space palette and separates the two captu
     'Toggle Network Panel',
     'Inspect Element',
     'Extensions Menu',
+    'Split View Menu',
   ]
   const centers: number[] = []
   for (const label of keys) {
@@ -141,7 +142,20 @@ test('a neutral developer bar uses the Space palette and separates the two captu
     expect(box).toMatchObject({ width: 28, height: 28 })
     centers.push(box.x + box.width / 2)
   }
-  expect(centers.map((x) => x - centers[0])).toEqual([0, 56, 84, 128.5, 156.5, 184.5, 229])
+  expect(centers.map((x) => x - centers[0])).toEqual([0, 56, 84, 128.5, 156.5, 184.5, 229, 257])
+  if (process.platform === 'darwin') {
+    for (const [name, width, height] of [
+      ['Link', 15, 15],
+      ['Camera', 17, 13],
+      ['Terminal', 16, 13],
+      ['Network', 14, 14],
+      ['Inspect', 17, 17],
+      ['Split', 13, 13],
+    ] as const) {
+      const shape = bar.locator('[data-system-symbol="developer' + name + '"]')
+      await expect.poll(() => shape.boundingBox()).toMatchObject({ width, height })
+    }
+  }
   const button = bar.getByLabel('Capture Window', { exact: true })
   await expect(button.locator('svg rect')).toBeVisible()
   await expect(bar.locator('.dev-rule')).toHaveCount(3)

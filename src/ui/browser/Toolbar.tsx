@@ -50,6 +50,7 @@ import { chooseReload, developer, ignoresCache, openControl } from './site'
 import { keyFor } from '../../shared/commands'
 import { SearchMark } from '../sidebar/SidebarSearch'
 import { ToolbarPins } from './ExtensionPins'
+import { SystemSymbol } from '../common/SystemSymbol'
 import {
   BackIcon,
   ForwardIcon,
@@ -863,7 +864,13 @@ export function PageToolbar({
       className="bar-split"
       onClick={(e) => present({ kind: 'developer' }, e.currentTarget)}
     >
-      <Columns2 size={16} />
+      {dev ? (
+        <SystemSymbol name="developerSplit">
+          <Columns2 size={16} strokeWidth={1.6} />
+        </SystemSymbol>
+      ) : (
+        <Columns2 size={16} />
+      )}
     </IconButton>
   )
   const close = split && (
@@ -906,7 +913,9 @@ export function PageToolbar({
           <QuoteButton page={page} />
         )}
         <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
-          <LinkIcon size={18} />
+          <SystemSymbol name="developerLink">
+            <LinkIcon size={20} strokeWidth={1.2} />
+          </SystemSymbol>
         </IconButton>
         <i className="dev-rule capture-tools" />
         <IconButton
@@ -924,7 +933,9 @@ export function PageToolbar({
           className="capture-tools"
           onClick={() => execute('capture')}
         >
-          <PortionIcon size={17} />
+          <SystemSymbol name="developerCamera">
+            <PortionIcon size={17} />
+          </SystemSymbol>
         </IconButton>
         <i className="dev-rule dev-tools" />
         <IconButton
@@ -933,7 +944,9 @@ export function PageToolbar({
           action="console"
           onClick={() => execute('console')}
         >
-          <TerminalIcon />
+          <SystemSymbol name="developerTerminal">
+            <TerminalIcon />
+          </SystemSymbol>
         </IconButton>
         <IconButton
           label="Toggle Network Panel"
@@ -941,7 +954,9 @@ export function PageToolbar({
           className="dev-tools"
           onClick={() => execute('network')}
         >
-          <NetworkIcon />
+          <SystemSymbol name="developerNetwork">
+            <NetworkIcon />
+          </SystemSymbol>
         </IconButton>
         <IconButton
           label="Inspect Element"
@@ -949,7 +964,9 @@ export function PageToolbar({
           action="inspect"
           onClick={() => execute('inspect')}
         >
-          <InspectIcon />
+          <SystemSymbol name="developerInspect">
+            <InspectIcon />
+          </SystemSymbol>
         </IconButton>
         <i className="dev-rule dev-tools" />
         <TranslationButton page={page} activate={() => activate(page)} />
