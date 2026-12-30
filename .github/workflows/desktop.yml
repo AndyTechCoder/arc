@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Command Bar alignment, folding, retaining and closing nested pins on Mac
+      - name: Check resized Captures, Little Arc and direct Profile routes across restarts
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandPaint.spec.ts desktop.spec.ts splitLayout.spec.ts folderListing.spec.ts disclosure.spec.ts previews.spec.ts incognito.spec.ts -g 'dark Command Bar|Command Bar shadow|first launch, keyboard|the split address editor|an empty pane anchors|Switch to Tab shows|folding a branch|Close This Folder|a folder moves the following|closed folder opens|folder preview times|full-screen Incognito' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test routeImport.spec.ts captureText.spec.ts captureLibrary.spec.ts site.spec.ts -g 'direct Profile routes|Little Arc imports a Space-bound Profile|a resized crop|resizing a Capture|closing Edit after resize|Edit carries the bitmap|drawing colors flip|saving finished Captures' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

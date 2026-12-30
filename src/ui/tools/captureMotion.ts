@@ -7,7 +7,7 @@ import { get } from '../store'
 export function captureMotion(card: HTMLDivElement, origin: Box) {
   const shade = card.parentElement!
   if (!get().data.settings.animations || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const rest = card.getBoundingClientRect()
+  let rest = card.getBoundingClientRect()
   const offset = (r: Box) =>
     `translate(${r.x - rest.x}px, ${r.y - rest.y}px) scale(${r.width / rest.width}, ${r.height / rest.height})`
   const dark = getComputedStyle(shade).backgroundColor
@@ -27,17 +27,19 @@ export function captureMotion(card: HTMLDivElement, origin: Box) {
     for (const animation of animations) animation.cancel()
     animations.length = 0
   }
-  function leave(done: () => void) {
+  function leave(done: () => void, target: Box) {
     const current = card.getBoundingClientRect()
     const backgroundColor = getComputedStyle(shade).backgroundColor
     cancel()
+    // The card and lens can both have moved since the opening flight.
+    rest = card.getBoundingClientRect()
     const closing: KeyframeAnimationOptions = {
       duration: 255,
       easing:
         'linear(0, .039 7%, .359 18.6%, .602 30.2%, .719 41.8%, .891 53.4%, .961 65%, .984 76.6%, .992 88.2%, 1)',
       fill: 'forwards',
     }
-    const motion = card.animate([{ transform: offset(current) }, { transform: offset(origin) }], closing)
+    const motion = card.animate([{ transform: offset(current) }, { transform: offset(target) }], closing)
     animations.push(motion, shade.animate([{ backgroundColor }, { backgroundColor: clear }], closing))
     motion.onfinish = () => {
       if (card.isConnected) done()

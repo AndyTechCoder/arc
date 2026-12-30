@@ -100,6 +100,9 @@ test('reviewing a long route file retains a skipped rule across pages and Escape
 test('Little Arc imports a Space-bound Profile for typed and external links until the route is changed', async ({
   desktop: d,
 }, info) => {
+  // Two relaunches, four Little Arc windows and a trip through Settings.
+  // Leave the shorter per-navigation and locator deadlines in place.
+  test.setTimeout(75_000)
   await d.skip()
   await addStudioProfile(d)
   const { spaces } = await d.snapshot()
@@ -167,6 +170,8 @@ test('Little Arc imports a Space-bound Profile for typed and external links unti
 test('direct Profile routes require a choice for a standalone file and retain it across restarts', async ({
   desktop: d,
 }, info) => {
+  // A relaunch, a Settings window and three independent Little Arc visits.
+  test.setTimeout(75_000)
   await d.skip()
   await addStudioProfile(d)
   const studio = (await d.snapshot()).spaces[1].profileId

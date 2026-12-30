@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import {
   captureLayout,
+  fitCapture,
   type CapturedViewport,
   boxFor,
   centeredImage,
@@ -63,8 +64,6 @@ export function Capture({ panel }: { panel: CaptureMode }) {
         ? current(state).profile.id
         : undefined
     let canceled = false
-    const close = () => dismiss()
-    window.addEventListener('resize', close)
     const capture = async () => {
       const [data, metrics] = await Promise.all([
         guestAction(panel.mode === 'full' ? 'fullCapture' : 'captureVisible', page),
@@ -88,9 +87,14 @@ export function Capture({ panel }: { panel: CaptureMode }) {
     })
     return () => {
       canceled = true
-      window.removeEventListener('resize', close)
     }
   }, [page?.id, key, panel.mode])
+  useLayoutEffect(() => {
+    if (source && panel.mode !== 'portrait') return
+    const close = () => dismiss()
+    window.addEventListener('resize', close)
+    return () => window.removeEventListener('resize', close)
+  }, [source, panel.mode])
   if (!source || page?.id !== source.page.id)
     return (
       <div className="capture-busy" onClick={dismiss}>
@@ -103,7 +107,7 @@ export function Capture({ panel }: { panel: CaptureMode }) {
     <Region
       key={source.page.id}
       source={source}
-      panel={panel}
+      panel={key && panel.box ? { ...panel, box: undefined } : panel}
       retake={() => {
         setSource(undefined)
         reload((v) => v + 1)
@@ -160,6 +164,24 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     return () => lift.cancel()
   }, [from])
   const selected = !!target
+  // Page hit testing needs the original live bounds until a crop is
+  // chosen. Afterwards resize only the preview, never the source image.
+  const [viewport, refit] = useState(frame)
+  useLayoutEffect(() => {
+    const view = liveViews.get(page.id)
+    const resize = () => {
+      if (!selected) return dismiss()
+      const rect = view?.getBoundingClientRect()
+      if (rect && rect.width > 0 && rect.height > 0) refit(rect)
+    }
+    const observer = new ResizeObserver(resize)
+    if (selected && view) observer.observe(view)
+    window.addEventListener('resize', resize)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', resize)
+    }
+  }, [selected, page.id])
   useEffect(() => {
     if (selected) {
       shutter()
@@ -245,9 +267,10 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
   }
   function down(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0) return
-    if (target) {
-      const { x, y } = point(e)
-      const b = target.box
+    if (fitted) {
+      const x = e.clientX - viewport.x
+      const y = e.clientY - viewport.y
+      const b = fitted.lens
       if (x < b.x || x > b.x + b.width || y < b.y || y > b.y + b.height) done()
       return
     }
@@ -280,8 +303,18 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     setTarget({ box: selection, image: cropImage(image, selection, frame) })
     setHover(undefined)
   }
-  const rect = target?.box ?? drag ?? hover
-  const origin = target && { ...target.box, x: target.box.x + frame.x, y: target.box.y + frame.y }
+  const fitted = target && fitCapture(frame, viewport, target.box)
+  const rect = fitted?.lens ?? drag ?? hover
+  const origin = fitted && {
+    ...fitted.lens,
+    x: fitted.lens.x + viewport.x,
+    y: fitted.lens.y + viewport.y,
+  }
+  const resized =
+    viewport.width !== frame.width ||
+    viewport.height !== frame.height ||
+    viewport.x !== frame.x ||
+    viewport.y !== frame.y
   const position = (r: Box) => ({ left: r.x, top: r.y, width: r.width, height: r.height })
   return (
     <div
@@ -296,9 +329,12 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
     >
       <div
         className={
-          'capture-field' + (hover && !drag ? ' capture-ready' : '') + (target ? ' selected' : '')
+          'capture-field' +
+          (hover && !drag ? ' capture-ready' : '') +
+          (target ? ' selected' : '') +
+          (resized && !whole ? ' fitted' : '')
         }
-        style={position(frame)}
+        style={position(viewport)}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -324,7 +360,13 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           </defs>
         </svg>
         {!whole ? (
-          <img className="cap-dim" src={image.src} alt="" draggable={false} />
+          <img
+            className="cap-dim"
+            style={fitted ? position(fitted.image) : undefined}
+            src={image.src}
+            alt=""
+            draggable={false}
+          />
         ) : (
           <div className="cap-cover" />
         )}
@@ -376,7 +418,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           }
           image={target.image}
           centered={!!target.from}
-          viewport={frame}
+          viewport={viewport}
           editing={editing}
           layout={captureLayout(source.metrics, frame, whole ? undefined : (target.from ?? target.box))}
           frame={origin}
@@ -384,7 +426,7 @@ function Region({ source, panel, retake }: { source: Source; panel: CaptureMode;
           edit={() => edit(true)}
           retake={() => {
             setKeep(true)
-            if (whole) retake()
+            if (whole || resized) retake()
             else {
               setTarget(undefined)
               escape.current = false

@@ -59,6 +59,11 @@
 .capture-field.selected {
   cursor: default;
 }
+/* A fitted screenshot can leave margins. Nothing from the changing
+   live page should show through those parts of the frozen preview. */
+.capture-field.fitted {
+  background: #161c2f;
+}
 .cap-lens {
   overflow: hidden;
   position: absolute;

@@ -235,3 +235,53 @@ test('the browser rechecks the Profile and the live setting before committing a 
   expect(await pending(profile)).toBe(false)
   expect(await files()).toEqual([])
 })
+
+test('a resized crop stays frozen until Retake and saves only the new selection', async ({
+  desktop: d,
+}, info) => {
+  const { menu, begin, select, files } = await enabled(d)
+  const p = d.page
+  const image = p.getByAltText('Selected area')
+  await begin()
+  const original = await select()
+  const png = await image.getAttribute('src')
+  // The site can change under a frozen selection. A window resize must
+  // neither take a fresh screenshot nor commit the pending Library copy.
+  await d.guest(
+    "document.body.replaceChildren();document.documentElement.style.background=document.body.style.background='#f0461e';true",
+  )
+  const main = await d.app.browserWindow(p)
+  await main.evaluate((w) => w.setContentSize(770, 490))
+  await main.dispose()
+  const field = p.locator('.capture-field')
+  await expect.poll(async () => (await field.boundingBox())?.width).toBeLessThan(original.width - 50)
+  await expect(field).toHaveCSS('background-color', 'rgb(22, 28, 47)')
+  await expect(menu).toBeInViewport({ ratio: 1 })
+  await expect(image).toBeInViewport({ ratio: 1 })
+  expect((await image.getAttribute('src')) === png).toBe(true)
+  expect((await d.snapshot()).media).toEqual([])
+  expect(await files()).toEqual([])
+  await d.snap(info.outputPath('capture-frozen-resize.png'))
+  await menu.getByText('Retake', { exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(field).toBeVisible()
+  const fresh = await select()
+  expect(fresh.width).toBeLessThan(original.width - 50)
+  expect(await files()).toEqual([])
+  const pixel = await image.evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0, 1, 1)
+    return Array.from(ctx.getImageData(0, 0, 1, 1).data)
+  })
+  expect(pixel[0]).toBeGreaterThan(200)
+  expect(pixel[1]).toBeLessThan(110)
+  expect(pixel[2]).toBeLessThan(70)
+  await p.mouse.click(fresh.x + 12, fresh.y + 13)
+  await expect(menu).toHaveCount(0)
+  const { media } = await d.snapshot()
+  expect(media).toHaveLength(1)
+  expect(await files()).toEqual([media[0].id + '.png'])
+})

@@ -9,6 +9,22 @@ export interface Point {
   y: number
 }
 
+// The frozen image keeps its original coordinate space. A resized
+// window fits that image and the selected crop with the same transform.
+export function fitCapture(source: Box, view: Box, selection: Box) {
+  const scale = Math.min(view.width / source.width, view.height / source.height)
+  const width = source.width * scale
+  const height = source.height * scale
+  const image = { x: (view.width - width) / 2, y: (view.height - height) / 2, width, height }
+  const lens = {
+    x: image.x + selection.x * scale,
+    y: image.y + selection.y * scale,
+    width: selection.width * scale,
+    height: selection.height * scale,
+  }
+  return { image, lens }
+}
+
 export function boxFor(a: Point, b: Point): Box {
   return {
     x: Math.min(a.x, b.x),

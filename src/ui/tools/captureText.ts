@@ -95,11 +95,12 @@ export function restyleCaption(
   return reflow({ ...resized, width })
 }
 
-export function captionStyle(item: EaselObject): CSSProperties {
+export function captionStyle(item: EaselObject, zoom = 1): CSSProperties {
   const font = format(item)
   return {
-    left: item.x,
-    top: item.y,
+    left: item.x * zoom,
+    top: item.y * zoom,
+    ...(zoom !== 1 && { scale: zoom, transformOrigin: 'top left' }),
     width: item.width,
     height: item.height,
     fontFamily: font.name,
