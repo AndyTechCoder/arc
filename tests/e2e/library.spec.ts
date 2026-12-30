@@ -396,6 +396,7 @@ test('a clipboard picture starts a formatted Note and can be copied, pasted, cut
     '<svg xmlns="http://www.w3.org/2000/svg" width="72" height="56">' +
       '<rect width="72" height="56" fill="#ecc4a1"/><circle cx="56" cy="17" r="7" fill="#fffbed"/>' +
       '<path d="M0 49L32 20 60 39 72 33V56H0" fill="#588e9b"/></svg>',
+    { font: { loadSystemFonts: false } },
   )
     .render()
     .asPng()

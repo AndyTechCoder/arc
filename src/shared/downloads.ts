@@ -172,11 +172,33 @@ export function downloadFraction(d: Pick<Download, 'size' | 'bytes'>) {
 export function transferSize(received: number, total: number) {
   const size = Math.max(0, total, received)
   const unit = Math.max(1, Math.min(4, Math.floor(Math.log10(Math.max(size, 1)) / 3)))
-  const value = (n: number) =>
-    Number((Math.max(0, n) / 1000 ** unit).toFixed(unit === 1 || size >= 100 * 1000 ** unit ? 0 : 1))
+  const value = (n: number) => Number((Math.max(0, n) / 1000 ** unit).toFixed(unit === 1 ? 0 : 1))
   return (
     value(received) + (total > 0 ? '/' + value(total) : '') + ' ' + ['B', 'KB', 'MB', 'GB', 'TB'][unit]
   )
+}
+
+// Keep both ends of a download name visible at the measured text width.
+// Segment as composed characters, so a flag, accent or joined emoji never
+// breaks in half when the cancel control takes part of the row.
+export function fitDownloadName(name: string, width: number, measure: (text: string) => number) {
+  if (measure(name) <= width) return name
+  const parts = Array.from(
+    new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(name),
+    ({ segment }) => segment,
+  )
+  const clip = (count: number) =>
+    parts.slice(0, Math.ceil(count / 2)).join('') +
+    '…' +
+    parts.slice(parts.length - Math.floor(count / 2)).join('')
+  let from = 0
+  let to = parts.length
+  while (to - from > 1) {
+    const count = (from + to) >> 1
+    if (measure(clip(count)) <= width) from = count
+    else to = count
+  }
+  return clip(from)
 }
 
 export function transferStatus(d: Download, now = Date.now()) {

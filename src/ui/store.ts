@@ -286,6 +286,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     splitCard?: { width: number; height: number }
     easel?: ID
   }
+  // Ongoing transfers started here, independent of the shared Library.
+  littleTransfers?: ID[]
   downloadPopup?: {
     id: ID
     profileId: ID

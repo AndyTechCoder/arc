@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify restored film frame and native symbol coverage on the Mac display
+      - name: Verify concurrent Little Arc downloads, native page coverage and the SVG fixtures
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts peekSample.spec.ts favicon.spec.ts -g 'closing a full-screen film|Peek symbol coverage|broken and oversized icons' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleDownloads.spec.ts littleSearch.spec.ts tidyDownloads.spec.ts media.spec.ts peekSample.spec.ts library.spec.ts arcSwitch.spec.ts favicon.spec.ts -g 'Little Arc paints|Little Arc shows received|while another window downloads|Little Arc anchors Tidy|finishing a second|opens the shared Downloads|HTML Notes from|clipboard picture|broken and oversized icons|closing a full-screen film|Peek symbol coverage' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

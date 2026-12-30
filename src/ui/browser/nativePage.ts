@@ -196,7 +196,7 @@ export function mountPage(view: Electron.WebviewTag, key: PageKey) {
     // A detached download is a control above the lower left of the page.
     // Reserve its footer strip only in panes it intersects. The rest of
     // each document keeps native hit testing, even during a long transfer.
-    const bin = visible && document.querySelector<HTMLElement>('.floating-download')
+    const bin = visible && document.querySelector<HTMLElement>('.floating-download, .little-transfer')
     if (bin && !modal) {
       const card = document.querySelector<HTMLElement>('.download-rename')
       for (const item of [bin, card]) {

@@ -4311,6 +4311,7 @@ for (const batch of [true, false]) {
         '<svg xmlns="http://www.w3.org/2000/svg" width="216" height="90">' +
           '<rect width="216" height="90" fill="#c6defa"/><circle cx="158" cy="27" r="13" fill="#ffdd8c"/>' +
           '<path d="M0 49L52 37 81 53H216V90H0" fill="#477491"/><path d="M0 65Q62 55 124 78L178 90H0" fill="#efd5a1"/></svg>',
+        { font: { loadSystemFonts: false } },
       )
         .render()
         .asPng()

@@ -5,6 +5,7 @@ import type { Desktop } from './browser'
 export async function transfers(
   d: Desktop,
   work: (finish: () => void, requests: () => number) => Promise<void>,
+  file: { name?: string; unknownSize?: boolean } = {},
 ) {
   let pipe: ServerResponse | undefined
   let requests = 0
@@ -13,8 +14,8 @@ export async function transfers(
     pipe = res
     res.writeHead(200, {
       'Content-Type': 'text/plain',
-      'Content-Length': 160000,
-      'Content-Disposition': 'attachment; filename=Guide.txt',
+      ...(file.unknownSize ? {} : { 'Content-Length': 160000 }),
+      'Content-Disposition': 'attachment; filename="' + (file.name ?? 'Guide.txt') + '"',
     })
     res.write('A'.repeat(64000))
   })
