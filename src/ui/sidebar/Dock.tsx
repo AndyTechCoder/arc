@@ -299,7 +299,9 @@ export function Dock({ journey }: { journey?: PageJourney }) {
   return (
     <div className="sidebar-footer">
       <DownloadDock />
-      {!blank && <SpaceRail journey={journey} />}
+      {!blank && (s.options.mode !== 'incognito' || s.data.spaces.length > 1) && (
+        <SpaceRail journey={journey} />
+      )}
       <button
         type="button"
         aria-label="Create"

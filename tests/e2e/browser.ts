@@ -318,8 +318,8 @@ export class Desktop {
       await win.dispose()
     }
   }
-  async setWindowFullScreen(on: boolean) {
-    const handle = await this.app.browserWindow(this.page)
+  async setWindowFullScreen(on: boolean, page = this.page) {
+    const handle = await this.app.browserWindow(page)
     try {
       const full = () =>
         handle.evaluate(
@@ -327,8 +327,7 @@ export class Desktop {
             win.isFullScreen() ||
             (typeof win.isSimpleFullScreen === 'function' && win.isSimpleFullScreen()),
         )
-      if ((await full()) !== on)
-        await this.page.evaluate(() => window.arc.request('window', 'fullscreen'))
+      if ((await full()) !== on) await page.evaluate(() => window.arc.request('window', 'fullscreen'))
       await expect.poll(full).toBe(on)
       if (process.platform === 'darwin' && process.env.ARC_IN_PLACE_FULLSCREEN === '1')
         expect(await handle.evaluate((win) => win.isSimpleFullScreen())).toBe(on)

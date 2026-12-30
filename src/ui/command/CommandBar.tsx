@@ -283,6 +283,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   )
   const littleSearch = state.options.mode === 'little' && !state.little
   const showInfo =
+    state.options.mode !== 'incognito' &&
     !littleSearch &&
     !developer &&
     !siteHint &&
