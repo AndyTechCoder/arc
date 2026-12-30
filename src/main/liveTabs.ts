@@ -2,7 +2,7 @@ import { produceWithPatches, type Patch } from 'immer'
 import type { Requests } from '../shared/bridge'
 import { applyGroup, planGroup } from '../shared/extensionGroups'
 import { finishTransfer, receiveTabs, transferPlan } from '../shared/standalone'
-import type { TodayGroup } from '../shared/types'
+import type { TodayGroup, Workspace } from '../shared/types'
 import { moveItems, selectTab, tabById } from '../shared/workspace'
 import { announceArrivals, preparePageMoves } from './ownership'
 import type { WorkspaceStore } from './storage'
@@ -18,6 +18,13 @@ type GroupMove = {
 
 export type LiveRow = { source: WindowContext; id: string }
 
+type TabPlacement = {
+  // A tabs.move transfer stages incoming rows at the end of Today,
+  // then orders them with the destination's existing live documents.
+  focus?: string
+  place(data: Workspace): boolean
+}
+
 type Edit = { store: WorkspaceStore; patches: Patch[]; undo: Patch[] }
 
 // A tabs API move promises the same tab IDs. Prepare every view and
@@ -27,12 +34,13 @@ export function moveLiveTabs(
   rows: LiveRow[],
   target: WindowContext,
   profileId: string,
-  index: number,
+  position: number | TabPlacement,
   groupMove?: GroupMove,
 ) {
   const to = target.store
   const spaceId = target.state.spaceId
   const space = to.data.spaces.find((s) => s.id === spaceId)
+  const index = typeof position === 'number' ? position : (space?.today.length ?? -1)
   if (
     target.window.isDestroyed() ||
     !space ||
@@ -76,7 +84,7 @@ export function moveLiveTabs(
     }
   }
 
-  const focus = groupMove ? groupMove.active : ids[0]
+  const focus = typeof position !== 'number' ? position.focus : groupMove ? groupMove.active : ids[0]
   let complete = false
   const [arrived, patches, undo] = produceWithPatches(to.data, (d) => {
     // receiveTabs prepends. Account for those temporary rows in the
@@ -88,7 +96,9 @@ export function moveLiveTabs(
       gap += plan.tabs.length
     }
     if (!moveItems(d, ids, { spaceId, zone: 'today', index: gap }, false)) return
-    if (groupMove?.join) {
+    if (typeof position !== 'number') {
+      if (!position.place(d)) return
+    } else if (groupMove?.join) {
       const { local, create } = groupMove.join
       const destination = d.spaces.find((s) => s.id === spaceId)!
       const edit = planGroup(d, destination, {

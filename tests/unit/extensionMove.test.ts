@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { applyPatches, enablePatches, produceWithPatches } from 'immer'
 import assert from 'node:assert/strict'
-import { applyExtensionMove, extensionMove } from '../../src/shared/extensionMove'
+import { applyExtensionMove, departureOrder, extensionMove } from '../../src/shared/extensionMove'
 import { createWorkspace, newFolder, openTab, pageFor } from '../../src/shared/workspace'
 import type { ID, Position, Tab } from '../../src/shared/types'
 
@@ -314,4 +314,119 @@ test('a repeated ID can cross from one group into another in the same request', 
   )
   assert.deepEqual(b.todayGroup, next)
   assert.deepEqual(c.todayGroup, old)
+})
+test('arrivals use the destination’s visible order, with local moves and repeated IDs interleaved', () => {
+  const { data, space, add } = setup()
+  const pin = add('pin', { zone: 'pinned' })
+  const [z, g, h, i, a, d] = ['z', 'g', 'h', 'i', 'a', 'd'].map((name) => add(name))
+  const plan = extensionMove(
+    data,
+    [pin, z, g, h, i].map(page),
+    [a, a, d, a].map(page),
+    2,
+    space.profileId,
+    space.id,
+    new Set([a.id, d.id]),
+  )!
+  assert.deepEqual(
+    plan.results.map((r) => r.index),
+    [2, 3, 4, 5],
+  )
+  assert.deepEqual(plan.move.moved.steps, [
+    { pageId: page(a), fromIndex: -1, toIndex: 2 },
+    { pageId: page(a), fromIndex: 2, toIndex: 3 },
+    { pageId: page(d), fromIndex: -1, toIndex: 4 },
+    { pageId: page(a), fromIndex: 3, toIndex: 5 },
+  ])
+  assert.equal(applyExtensionMove(data, plan.move), true)
+  assert.deepEqual(
+    space.today,
+    [z, g, d, h, a, i].map((t) => t.id),
+  )
+})
+
+test('cross-window transfers reject the inside of a live group and leave a sleeping edge outside', () => {
+  const { data, space, add } = setup()
+  const [z, g, h, i, a] = ['z', 'g', 'h', 'i', 'a'].map((name) => add(name))
+  g.todayGroup = h.todayGroup = i.todayGroup = { id: 'maps', title: 'Maps' }
+  const plan = (order: Tab[]) =>
+    extensionMove(data, order.map(page), [page(a)], 2, space.profileId, space.id, new Set([a.id]))
+  assert.equal(plan([z, g, h, i]), undefined)
+  h.sleeping = i.sleeping = true
+  const allowed = plan([z, g])!
+  assert.deepEqual(
+    allowed.results.map((r) => r.index),
+    [2],
+  )
+  assert.equal(applyExtensionMove(data, allowed.move), true)
+  assert.deepEqual(
+    space.today,
+    [z, g, h, i, a].map((t) => t.id),
+  )
+  assert.equal(a.todayGroup, undefined)
+})
+
+test('an empty Today section accepts a whole split past its pins, once, even when both panes are named', () => {
+  const { data, space, add } = setup()
+  const p = add('p', { zone: 'pinned' })
+  const a = add('a')
+  const b = pageFor('https://map.test/b')
+  a.pages.push(b)
+  a.activePage = b.id
+  a.weights = [0.6, 0.4]
+  const plan = extensionMove(
+    data,
+    [page(p)],
+    [b.id, page(a)],
+    0,
+    space.profileId,
+    space.id,
+    new Set([a.id]),
+  )!
+  assert.deepEqual(
+    plan.results.map((r) => r.index),
+    [2, 1],
+  )
+  assert.deepEqual(plan.move.moved.steps, [
+    { pageId: page(a), fromIndex: -1, toIndex: 1 },
+    { pageId: b.id, fromIndex: -1, toIndex: 2 },
+  ])
+  assert.equal(applyExtensionMove(data, plan.move), true)
+  assert.deepEqual(space.today, [a.id])
+  assert.deepEqual(a.weights, [0.6, 0.4])
+})
+test('multiple detaches announce the sender’s selection before each attach without leaving the Space', () => {
+  const visible = (pageId: ID, groupId = -1, spaceId = 'current') => ({
+    pageId,
+    groupId,
+    position: { spaceId },
+    pinned: false,
+  })
+  const slots = [visible('a', 1), visible('b', 1), visible('c'), visible('d', -1, 'other')]
+  const detach = departureOrder(slots, 'current', 'b')
+  // An attach can reassign a slot before its departure is reported.
+  slots[1].position.spaceId = 'other'
+  slots[1].groupId = -1
+  assert.deepEqual(detach('b'), { oldPosition: 1, grouped: true, activate: 'a' })
+  assert.equal(detach('b'), undefined)
+  assert.deepEqual(detach('a'), { oldPosition: 0, grouped: true, activate: 'c' })
+  assert.deepEqual(detach('c'), { oldPosition: 0, grouped: false, activate: undefined })
+})
+
+test('an arrival cannot borrow a tab from another Space or replace a tab already live in this one', () => {
+  const { data, space, add } = setup()
+  const a = add('a')
+  const b = add('b')
+  assert.equal(
+    extensionMove(data, [a, b].map(page), [page(b)], 0, space.profileId, space.id, new Set([b.id])),
+    undefined,
+  )
+  assert.equal(
+    extensionMove(data, [page(a)], [page(b)], 0, space.profileId, 'another', new Set([b.id])),
+    undefined,
+  )
+  assert.equal(
+    extensionMove(data, [page(a)], [page(a)], 0, space.profileId, space.id, new Set([b.id])),
+    undefined,
+  )
 })

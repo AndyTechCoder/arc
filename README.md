@@ -108,6 +108,8 @@ Some extensions have a **Command Bar shortcut** under **Manage Extensions → De
 
 When an extension moves several tabs in one window, each tab stays in its own Space, section and folder. A Today tab moved between two members of a group joins them. You can undo the entire reorder in one step.
 
+An extension can also bring live Today tabs from several windows into one Space in the same Profile. A split travels as one row. The destination keeps its selected page. If an active tab leaves a window, the browser prefers a sibling from its group before selecting a nearby tab.
+
 Tab organizers can gather live Today tabs from several windows into a group in the same Profile. Keep the participating Spaces visible in their windows. The group appears as a regular header in the sidebar. A split stays together even if the extension selected only one pane. With the **tabGroups** permission, an extension can name a group, color its marker, fold it or move it. To move a whole group between windows, open all of its tabs in one window and use the same Profile in both windows. Click a title to unfold it, or right-click and choose **Remove header** to keep its tabs loose.
 
 Some organizers ask for **tabGroups** when you first use them. Check the extension and Profile before choosing **Allow**. You can withdraw that permission under **Manage Extensions → Details**. If it’s the only optional permission, choose **Remove optional access**.

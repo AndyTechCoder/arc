@@ -159,13 +159,13 @@ export function enterTabWindow(ses: Session, win: Electron.BaseWindow) {
 export function moveExtensionTab(
   tab: Electron.WebContents,
   win: Electron.BaseWindow,
-  reorder: () => void,
+  reorder?: () => void,
 ) {
   const context = extensionHost(tab.session)?.ctx
-  if (!context) return reorder()
+  if (!context) return reorder?.()
   const { store, router } = context
   const prior = store.tabToWindow.get(tab)
-  if (!prior || prior === win || prior.isDestroyed() || win.isDestroyed()) return reorder()
+  if (!prior || prior === win || prior.isDestroyed() || win.isDestroyed()) return reorder?.()
   const detail = store.tabDetailsCache.get(tab.id)
   const oldPosition = detail?.index ?? -1
   if (store.windowToActiveTab.get(prior) === tab) store.windowToActiveTab.delete(prior)
@@ -173,6 +173,9 @@ export function moveExtensionTab(
   store.addWindow(win)
   store.tabToWindow.set(tab, win)
   if (detail) Object.assign(detail, { windowId: win.id, active: false, highlighted: false })
+  // A batch reorders the windows once, then publishes each intermediate
+  // detach and attach in the request's order after all mappings are valid.
+  if (!reorder) return
   reorder()
   router.broadcastEvent('tabs.onDetached', tab.id, { oldWindowId: prior.id, oldPosition })
   router.broadcastEvent('tabs.onAttached', tab.id, {

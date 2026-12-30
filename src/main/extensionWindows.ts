@@ -6,7 +6,8 @@ import { bindOptions } from './extensionOptions'
 import { searchURL, webURL } from '../shared/urls'
 import type { TabChange } from '../shared/bridge'
 import { uid } from '../shared/workspace'
-import { changeTabWindow, createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
+import { createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
+import { moveWindowTabs } from './extensionWindowMove'
 import { splitForNewTab, type TabCreate } from './extensionSplits'
 import { hasExtensionPermission } from './extensionPermissions'
 import { bindDiscard } from './extensionDiscard'
@@ -264,11 +265,14 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
     )
     if (details.type === 'popup') markPopup(target.window)
     if (guest && source) {
-      if (!changeTabWindow(source, target, [guest], 0)) {
-        target.window.close()
-        throw Error('Only a live Today tab can be moved into a new window.')
+      try {
+        if (!moveWindowTabs(ses, target, [{ context: source, guest }], 0))
+          throw Error('Only a live Today tab can be moved into a new window.')
+        return target.window
+      } catch (error) {
+        if (!target.window.isDestroyed()) target.window.close()
+        throw error
       }
-      return target.window
     }
     for (const [index, url] of urls.entries())
       await openTab(target, ses, profileId, { url, active: index === 0, index })
