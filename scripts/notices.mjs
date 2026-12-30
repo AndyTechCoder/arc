@@ -1,5 +1,5 @@
-import { readFile, readdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, readdir, realpath, writeFile } from 'node:fs/promises'
+import { join, relative, sep } from 'node:path'
 import { writeCredits } from './credits.mjs'
 
 // Follow actual esbuild inputs, including transitive dependencies. Runtime
@@ -7,7 +7,18 @@ import { writeCredits } from './credits.mjs'
 export async function writeNotices(results) {
   const { packages } = JSON.parse(await readFile('package-lock.json', 'utf8'))
   const modules = Object.keys(packages).filter((path) => path.startsWith('node_modules/'))
-  const inputs = new Set(results.flatMap((r) => Object.keys(r.metafile.inputs)))
+  // esbuild resolves symlinks. When multiple checkouts share a dependency
+  // directory, translate that real path back to the lockfile's spelling.
+  const root = await realpath('node_modules')
+  const inputs = new Set(
+    results.flatMap((r) =>
+      Object.keys(r.metafile.inputs).map((file) => {
+        if (file.startsWith('node_modules/')) return file
+        const name = relative(root, file).split(sep).join('/')
+        return name.startsWith('../') ? file : 'node_modules/' + name
+      }),
+    ),
+  )
   const included = modules.filter(
     (path) =>
       !packages[path].dev ||

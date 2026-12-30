@@ -970,14 +970,16 @@ test('Developer Extensions shows Add and Manage even without extensions and keep
   await add.hover()
   await capture('retina',1024,640)
   await media.send('Emulation.setDeviceMetricsOverride',{width:1920,height:1440,mobile:false,deviceScaleFactor:2})
-  await p.evaluate(()=>{
+  for (const pt of [12.75,13,13.25,13.5,13.75]) {
+  await p.evaluate((pt)=>{
     const layer = document.createElement('div')
     layer.id='mac-grid'
     layer.style.cssText='display:grid;grid-template-columns:repeat(12,160px);grid-template-rows:repeat(24,60px);position:fixed;inset:0;z-index:2147483647;background:black;color:#fff;pointer-events:none;overflow:hidden'
     for(let i=0;i<288;i++){
       const cell=document.createElement('div')
       cell.style.cssText='width:160px;height:60px;text-align:left;overflow:hidden;font-size:14px;line-height:30px;white-space:nowrap;'
-      cell.style.fontWeight=String(Math.floor(i/12)*10+520)
+      cell.style.fontSize=pt+'px'
+      cell.style.fontWeight=String(Math.floor(i/12)*10+580)
       cell.style.letterSpacing=(i%12*.05-.55)+'px'
       const top=document.createElement('div')
       top.style.cssText='padding-left:6px;background:#222;height:30px'
@@ -989,9 +991,10 @@ test('Developer Extensions shows Add and Manage even without extensions and keep
       layer.append(cell)
     }
     document.body.append(layer)
-  })
-  await capture('matrix',1920,1440)
+  },pt)
+  await capture('matrix-'+(pt*100),1920,1440)
   await p.evaluate(()=>document.getElementById('mac-grid')!.remove())
+  }
   await media.send('Emulation.clearDeviceMetricsOverride')
   await media.detach()
   await p.keyboard.press('Escape')
@@ -1164,4 +1167,41 @@ test('Developer Extensions flips over a lower split, scrolls the list and keeps 
   await expect(pin).not.toBeInViewport()
   await p.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
+})
+
+test('Developer art comparison at native and double resolution', async ({ desktop:d }, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p=d.page
+  const media=await p.context().newCDPSession(p)
+  for(const scale of [2,1]){
+    await media.send('Emulation.setDeviceMetricsOverride',{width:840,height:792,mobile:false,deviceScaleFactor:scale})
+    await p.evaluate(async (set)=>{
+      const {systemMasks} = await window.arc.request('bootstrap',undefined)
+      const masks = systemMasks as Record<string,string>
+      const grid=document.createElement('div')
+      grid.id='toolbar-weights'
+      grid.style.cssText='display:grid;grid-template-columns:repeat(35,24px);grid-template-rows:repeat(18,24px);position:fixed;inset:0;z-index:2147483647;background:#38414d;pointer-events:none;overflow:hidden'
+      for(let i=0;i<18;i++) for(let step=-2;step<=2;step++) for(let j=0;j<set.length;j++){
+        const url=masks['siteTrial'+j+'v'+i]
+        const width=Number(set[j][2])+step/2,height=Number(set[j][3])+step/2
+        const wrap=document.createElement('div')
+        wrap.style.cssText='display:grid;place-items:center;width:24px;height:24px'
+        const icon=document.createElement('span')
+        if(url) icon.style.cssText='display:block;width:'+width+'px;height:'+height+'px;background:#eff1f4;mask-size:100% 100%;mask-image:url("'+url+'")'
+        wrap.append(icon)
+        grid.append(wrap)
+      }
+      document.body.append(grid)
+    },[["link","link",15,15],["camera","camera",17,13],["terminal","terminal",16,13],["network","network",14,14],["inspect","scope",17,17],["extension","puzzlepiece.extension",19,13],["split","square.split.2x1",13,13]])
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+    const { data }=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
+    const encoded=Buffer.from(data,'base64')
+    expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([840*scale,792*scale])
+    await writeFile(info.outputPath('detail-developer-art-'+scale+'.png'),encoded)
+    await p.evaluate(()=>document.getElementById('toolbar-weights')!.remove())
+  }
+  await media.send('Emulation.clearDeviceMetricsOverride')
+  await media.detach()
 })
