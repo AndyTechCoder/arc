@@ -617,6 +617,19 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
             ? [[996, 265, 20, 20]]
             : []),
       ])
+      // Rounding would hide a 5/64-point shift in the label positions.
+      // Keep Chromium’s 96% calculation through layout.
+      const geometry = await web.evaluate((el) => {
+        const area = el.getBoundingClientRect()
+        const heading = el.querySelector<HTMLElement>('.ws-group h2')!
+        const left = (selector: string) => el.querySelector(selector)!.getBoundingClientRect().x - area.x
+        return [
+          left('.ws-search'),
+          left('.ws-group .ws-card'),
+          parseFloat(getComputedStyle(heading).fontSize),
+        ]
+      })
+      expect(geometry).toEqual([347 + 37 / 64, 353 + 37 / 64, 14.04])
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [
