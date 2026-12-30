@@ -14,6 +14,7 @@ export interface WindowContext {
   commandBarShield?: number
   captureKeys?: boolean
   windowChanged?: () => void
+  dismissLittleSearch?: () => void
   nativeFullscreen?: boolean
   inactive?: boolean
   sharedTab?: boolean

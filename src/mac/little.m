@@ -54,10 +54,12 @@ static napi_value littlePanel(napi_env env, napi_callback_info info) {
 }
 
 static napi_value littleEntrance(napi_env env, napi_callback_info info) {
-  napi_value args[4];
-  size_t count = 4;
+  napi_value args[5];
+  size_t count = 5;
   double x, y, scale;
-  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 4 ||
+  bool search;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok || count != 5 ||
+      napi_get_value_bool(env, args[4], &search) != napi_ok ||
       napi_get_value_double(env, args[1], &x) != napi_ok ||
       napi_get_value_double(env, args[2], &y) != napi_ok ||
       napi_get_value_double(env, args[3], &scale) != napi_ok ||
@@ -78,7 +80,8 @@ static napi_value littleEntrance(napi_env env, napi_callback_info info) {
   // Critically damped expansion fitted to the measured widths of Little
   // Arc. Translate and scale together around the link. AppKit keeps one
   // real window frame throughout, including for a live WebContentsView.
-  const NSInteger steps = 17;
+  // A shortcut card is almost fully visible when it first appears.
+  const NSInteger steps = search ? 12 : 17;
   const double rate = 45.25 / 120.0;
   const double end = 1 - (1 + steps * rate) * exp(-steps * rate);
   NSMutableArray<NSValue *> *frames = [NSMutableArray arrayWithCapacity:steps + 1];

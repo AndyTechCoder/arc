@@ -164,7 +164,9 @@ Choose one of nine Dock icons in **Settings → Icon**. Canary and Early Birds c
 
 Right-click Arc Rebuilt in the Mac Dock for **New Window**, **New Incognito Window**, **Show Little Arc Windows** and **Close Little Arc Windows**. If a page asks to stay, choosing **Cancel** keeps the group open.
 
-Press ⌥⌘N for Little Arc. A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**. Follow a link to reveal the Back arrow. At the first page, ⌘[ leaves Little Arc open and a two-finger swipe back closes it.
+Press ⌥⌘N for Little Arc. Start typing in the card at the top right of the screen. Choose a result to open the page in that window. Escape, ⌘W or switching windows dismisses the card. Once you open a page, switching windows leaves it open.
+
+A fresh Mac install also listens for this shortcut in other apps when the key is free. Change it in **Settings → Shortcuts → New Little Arc Window**. Turn off system-wide use under **Settings → Links**. Follow a link to reveal the Back arrow. At the first page, ⌘[ leaves Little Arc open and a two-finger swipe back closes it.
 
 If macOS sends a page from another device through Handoff, Arc Rebuilt opens it using your external link rules. Handoff availability depends on your Mac, your devices and the app’s signing status. [What the browser receives](docs/privacy.md#web-handoff)
 

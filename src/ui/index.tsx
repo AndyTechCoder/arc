@@ -1020,6 +1020,12 @@ async function start() {
       const target = e.target as Element
       const state = get()
       if (modal() || state.panel?.kind !== 'bar' || target.closest('.command')) return
+      // Below an empty Little Arc's results there is no underlying page
+      // to focus. Keep the search and its insertion point intact.
+      if (state.options.mode === 'little' && !state.little && !state.sheet) {
+        e.preventDefault()
+        return
+      }
       if (e.button === 0 && target.closest('.space-dot') && followsSpace(state)) return
       dismissBarOutside(!!target.closest('.sidebar'))
     },

@@ -588,7 +588,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
   const tones = siteColors(theme.palette ?? primaryPalette(theme.colors[0], theme.extended?.[0]), dark)
   const standard = !theme.colors.length || (theme.accent === '#1f2aff' && !theme.palette)
   const lilac = !theme.palette && theme.accent === '#6341cb'
-  const darkFocus = littleSearch ? '#423ec9' : '#464ddb'
+  const darkFocus = littleSearch ? '#4247d0' : '#464ddb'
   const focus = standard || lilac ? (dark ? darkFocus : lilac ? '#b29de2' : '#8989fb') : tones.focus
   const hue = useSiteColor(profile.id, site ?? siteHint)
   const color = chat && dark ? '#64ab9c' : site && hue
@@ -613,6 +613,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
             'command' +
             (site || keyword ? ' scoped-site' : '') +
             (siteSuffix && (suffix || preview) ? ' site-completion' : '') +
+            (littleSearch && text ? ' has-query' : '') +
             (chat ? ' compose-message' : '') +
             (notice ? ' show-notice' : '')
           }
@@ -648,7 +649,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
               ) : (
                 <ResultIcon
                   result={value ? top : undefined}
-                  size={16}
+                  size={littleSearch && (!value || top?.kind === 'search') ? 15 : 16}
                   field={!littleSearch || top?.kind !== 'history'}
                 />
               )}
@@ -767,7 +768,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
                 aria-label="Close Little Arc"
                 onClick={() => void request('window', 'close')}
               >
-                <X size={16} strokeWidth={2.2} />
+                <X size={16} strokeWidth={1.8} />
               </button>
             )}
             {showInfo && (

@@ -400,7 +400,8 @@ export function serveIPC(
           break
         }
         case 'close':
-          win.close()
+          if (ctx.dismissLittleSearch) ctx.dismissLittleSearch()
+          else win.close()
           break
         case 'applyGraphicsControls': {
           const state = graphicsControls(ctx)
