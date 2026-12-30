@@ -235,3 +235,25 @@ export function extensionDownload(raw: unknown) {
   }
   return { address, name: filename ?? (visibleName(suggested) ? suggested : 'Download') }
 }
+
+// A manager may change the visible stem of a document, image or media
+// file. It cannot change the type, select a directory, hide the file
+// or authorize replacement. "overwrite" needs the same native approval
+// as "prompt", even when automatic saving is enabled in the Profile.
+export function filenameSuggestion(original: string, value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const { filename, conflictAction } = value as Record<string, unknown>
+  if (
+    !visibleName(original) ||
+    !openableDownload({ path: original }) ||
+    !visibleName(filename) ||
+    !visibleName(filename.normalize('NFKC')) ||
+    !filename.endsWith(original.slice(original.lastIndexOf('.'))) ||
+    filename.slice(0, filename.lastIndexOf('.')).trimEnd().endsWith('.') ||
+    Object.keys(value).some((key) => key !== 'filename' && key !== 'conflictAction') ||
+    (conflictAction !== undefined &&
+      !['uniquify', 'prompt', 'overwrite'].some((action) => action === conflictAction))
+  )
+    return
+  return { filename, prompt: conflictAction === 'prompt' || conflictAction === 'overwrite' }
+}

@@ -103,6 +103,7 @@ export function bindExtensionListeners(ses: Session) {
     if (!ext) return
     for (const permission of [
       'webNavigation',
+      'downloads',
       'management',
       'bookmarks',
       'readingList',

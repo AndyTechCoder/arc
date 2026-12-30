@@ -66,7 +66,7 @@ export function permissionLabel(permission: string, optional = false) {
   if (optional && permission === 'readingList')
     return 'readingList · Read saved articles, addresses, read status and dates in this Profile'
   if (optional && permission === 'downloads')
-    return 'downloads · See addresses and filenames, manage downloads in this Profile and request new files. Imported downloads stay private.'
+    return 'downloads · See download addresses, suggest filenames, manage transfers in this Profile and request new files. Imported downloads stay private.'
   if (optional && permission === 'contentSettings')
     return 'contentSettings · See site settings and block features like JavaScript, sound and notifications in this Profile. Only you can grant site access.'
   if (optional && permission === 'fontSettings')

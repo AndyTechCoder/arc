@@ -4,6 +4,7 @@ import {
   describeTransfer,
   downloadFilter,
   extensionDownload,
+  filenameSuggestion,
   iconSize,
   transferDelta,
   visibleTransfer,
@@ -187,4 +188,55 @@ test('download type icons accept Chrome’s square sizes only', () => {
     { path: 'item.txt' },
   ])
     assert.throws(() => iconSize(options), /16 or 32/)
+})
+
+test('download managers may suggest a stem, keeping the type and the user’s control over conflicts', () => {
+  for (const [filename, conflictAction, prompt] of [
+    ['Notes for tomorrow.txt', undefined, false],
+    ['Plan de la journée.txt', 'uniquify', false],
+    ['東京.txt', 'prompt', true],
+    ['Lecture.txt', 'overwrite', true],
+  ] as const) {
+    assert.deepEqual(filenameSuggestion('Guide.txt', { filename, conflictAction }), { filename, prompt })
+  }
+  for (const filename of [
+    '../Private.txt',
+    '/tmp/Private.txt',
+    'Folder/Private.txt',
+    'Folder\\Private.txt',
+    '.secrets.txt',
+    'Notes.command',
+    'Notes.txt.app',
+    'Hidden.txt\u202E.exe.txt',
+    'Folder:Notes.txt',
+    '／private.txt',
+    'Notes.TXT',
+    'Notes.txt ',
+    '\n.txt',
+    'x'.repeat(220) + '.txt',
+    null,
+    {},
+    'Note.txt\u0000',
+    'x..txt',
+  ])
+    assert.equal(filenameSuggestion('Guide.txt', { filename }), undefined, String(filename))
+  for (const item of [
+    undefined,
+    null,
+    [],
+    {},
+    { filename: 'Okay.txt', folder: 'Desktop' },
+    { filename: 'Okay.txt', conflictAction: 'always' },
+  ])
+    assert.equal(filenameSuggestion('Guide.txt', item), undefined)
+  for (const name of [
+    'App.app',
+    'Unknown.exe',
+    'Disk.dmg',
+    'Start.sh',
+    'Run.command',
+    'Notes',
+    'Web.html',
+  ])
+    assert.equal(filenameSuggestion(name, { filename: 'New' + name }), undefined)
 })
