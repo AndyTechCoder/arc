@@ -1,9 +1,7 @@
 import type { PageHistory } from './bridge'
 import type { Bookmark } from './types'
 
-// Arc 1.172.2's long press opens the panel at about 0.8 seconds. The
-// maximum observed list is shorter than Chromium's twelve-item menu.
-export const holdHistory = 780
+// The maximum observed list is shorter than Chromium's twelve-item menu.
 export const menuHistoryLimit = 12
 export type NavigationRow = Bookmark & { index: number | 'opener' }
 

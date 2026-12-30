@@ -2873,9 +2873,55 @@
   width: clamp(19px, var(--width) - 199px, 32px);
   margin-right: clamp(0px, var(--width) - 216px, 2px);
 }
-.window-header .dev-refresh .icon-btn:hover,
-.window-header .dev-refresh .icon-btn[aria-expanded='true'] {
-  background: rgb(var(--rgb) / 0.075);
+/* Keep the 32 pt hit areas fixed while pressing their artwork. An
+   active mouse button stops looking pressed when dragged off target. */
+.sidebar .window-header .icon-btn {
+  background: none;
+  transform: none;
+}
+.window-header .icon-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  corner-shape: inherit;
+  scale: 1;
+  transition:
+    background-color 150ms ease-in-out,
+    scale 150ms ease-in-out;
+}
+.window-header .icon-btn:enabled:is(:hover, [aria-expanded='true'])::before {
+  background-color: rgb(var(--rgb) / 0.075);
+}
+.window-header .icon-btn:enabled:active:is(:hover, :focus-visible)::before {
+  scale: 0.9375;
+  background-color: rgb(var(--rgb) / 0.1);
+}
+.window-header .icon-btn:enabled .nav-glyph {
+  transition:
+    opacity 150ms ease-in-out,
+    translate var(--navigation-press),
+    scale 150ms ease-in-out;
+}
+.window-header .icon-btn:enabled:active:is(:hover, :focus-visible) .nav-glyph {
+  opacity: 0.92;
+  scale: 0.95;
+}
+.window-header [data-tip-action='back']:active:is(:hover, :focus-visible) .nav-glyph {
+  translate: -2.8px;
+}
+.window-header [data-tip-action='forward']:active:is(:hover, :focus-visible) .nav-glyph {
+  translate: 2.8px;
+}
+/* The outer press turns around the icon center. The inner hard-refresh
+   animation still turns around its ring during a network request. */
+.window-header .reload-glyph {
+  rotate: 0deg;
+  transition: rotate var(--navigation-press);
+}
+.window-header .refresh-button:active:is(:hover, :focus-visible) .reload-glyph[data-icon='reload'] {
+  rotate: 90deg;
 }
 
 .sidebar:has(.site-trigger.active) .url-actions {

@@ -408,7 +408,8 @@ test('a Space’s hover fill and inactive icon fade together on a normal-width d
       const group = +style.opacity
       const glyph = el.firstElementChild
       const ink = group * (glyph ? +getComputedStyle(glyph).opacity : 1)
-      const fill = group * Number(style.backgroundColor.match(/, ([.\d]+)\)$/)?.[1])
+      const fill =
+        group * Number(getComputedStyle(el, '::before').backgroundColor.match(/, ([.\d]+)\)$/)?.[1])
       return { ink, fill }
     }
     const from = sample(0)
@@ -584,4 +585,68 @@ test('a long custom Create shortcut keeps its entire label on one line beside th
   const tip = (await menu.locator('.plus-tail').boundingBox())!
   const button = (await create.boundingBox())!
   expect(Math.abs(tip.x + tip.width / 2 - (button.x + button.width / 2))).toBeLessThan(4)
+})
+
+test('holding the Library, Space and Create buttons changes the drawings within the same targets', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const footer = p.locator('.sidebar-footer')
+  const work = footer.getByRole('button', { name: 'Switch to Work', exact: true })
+  const library = footer.getByRole('button', { name: 'Library', exact: true })
+  const plus = footer.getByRole('button', { name: 'Create', exact: true })
+  for (const [label, button, field, icon] of [
+    ['library', library, 0.9375, 0.95],
+    ['space', work, 0.96, 0.96],
+    ['create', plus, 1, 1],
+  ] as const) {
+    await button.hover()
+    const original = (await button.boundingBox())!
+    expect(original.width).toBe(label === 'space' ? 34 : 32)
+    const read = () =>
+      button.evaluate((el) => {
+        const glyph = el.firstElementChild!
+        const icon = getComputedStyle(glyph)
+        const ink = getComputedStyle(el.querySelector('.library-box') ?? glyph).color
+        const background = getComputedStyle(el, '::before')
+        return {
+          pressure: parseFloat(background.scale) || 1,
+          scale: parseFloat(icon.scale) || 1,
+          alpha: Number(ink.match(/, ([.\d]+)\)$/)?.[1] ?? 1),
+        }
+      })
+    await p.mouse.down()
+    try {
+      await expect.poll(() => button.boundingBox()).toEqual(original)
+      await expect.poll(async () => (await read()).pressure).toBeCloseTo(field, 4)
+      await expect.poll(async () => (await read()).scale).toBeCloseTo(icon, 3)
+      if (label !== 'space') await expect.poll(async () => (await read()).alpha).toBeCloseTo(0.92, 2)
+      expect(await button.boundingBox()).toEqual(original)
+      await expect(plus).toHaveAttribute('aria-expanded', 'false')
+      await expect(work).toHaveAttribute('aria-pressed', label === 'create' ? 'true' : 'false')
+      await d.snap(info.outputPath('dock-held-' + label + '.png'))
+      if (label === 'library') {
+        await p.mouse.move(640, 380)
+        await expect.poll(async () => (await read()).pressure).toBe(1)
+        await expect.poll(async () => (await read()).alpha).toBeLessThan(0.65)
+      }
+    } finally {
+      await p.mouse.up()
+    }
+    await expect.poll(async () => (await read()).pressure).toBe(1)
+    await expect.poll(async () => (await read()).scale).toBe(1)
+    if (label === 'library') await expect(library).toBeVisible()
+    if (label === 'space') {
+      await expect(work).toHaveAttribute('aria-pressed', 'true')
+    }
+    if (label === 'create') {
+      await expect(plus).toHaveAttribute('aria-expanded', 'true')
+      await expect(p.locator('.plus-menu')).toBeVisible()
+      await expect.poll(async () => (await read()).alpha).toBeLessThan(0.65)
+      await p.keyboard.press('Escape')
+      await expect(plus).toHaveAttribute('aria-expanded', 'false')
+    }
+  }
 })

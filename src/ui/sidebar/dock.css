@@ -27,8 +27,41 @@
     1
   );
 }
-.sidebar .icon-btn.library-trigger:is(:hover, :focus-visible):not(:active) {
-  background: rgb(var(--rgb) / 0.08);
+/* The Library box moves independently of its hover light and the
+   download bounce. A held press never moves the edge of a hit area. */
+.sidebar .sidebar-footer .library-trigger {
+  background: none;
+  transform: none;
+}
+.library-trigger::before,
+.space-dots:not(.squeezed) > .space-dot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  corner-shape: inherit;
+  scale: 1;
+  transition:
+    background-color 150ms ease-in-out,
+    scale 150ms ease-in-out;
+}
+.library-trigger:is(:hover, :focus-visible)::before {
+  background-color: rgb(var(--rgb) / 0.08);
+}
+.library-trigger:active:is(:hover, :focus-visible)::before {
+  scale: 0.9375;
+  background-color: rgb(var(--rgb) / 0.1);
+}
+.library-trigger > svg {
+  transition: scale 150ms ease-in-out;
+}
+.library-trigger:active:is(:hover, :focus-visible) > svg {
+  scale: 0.95;
+}
+.library-trigger .library-box {
+  transition: color 150ms ease-in-out;
 }
 .library-light-gradient,
 .library-pieces {
@@ -45,7 +78,6 @@
 }
 .light-ink .library-box {
   color: rgb(var(--rgb) / 0.5);
-  transition: color 0.15s ease-in-out;
 }
 .light-ink .library-trigger:is(:hover, :focus-visible) .library-box {
   color: rgb(var(--rgb) / 0.57);
@@ -61,6 +93,12 @@
 .light-ink .library-trigger:is(:hover, :focus-visible) .library-figures {
   opacity: 0.86;
   filter: drop-shadow(0 0 1.2px rgb(var(--rgb) / 0.42));
+}
+.sidebar-footer .library-trigger:active:is(:hover, :focus-visible) .library-box {
+  color: rgb(var(--rgb) / 0.92);
+}
+.sidebar-footer .library-trigger:active:is(:hover, :focus-visible) .library-figures {
+  opacity: 0.92;
 }
 .light-ink .library-trigger:is(:hover, :focus-visible) .library-light {
   opacity: 1;
@@ -630,7 +668,6 @@
   border-radius: var(--curve-6);
   font-size: 14px;
   line-height: 20px;
-  transition: background-color 0.15s ease;
   touch-action: none;
 }
 .dock-glyph {
@@ -642,7 +679,8 @@
   opacity: var(--rest);
   transition:
     opacity 0.15s ease,
-    filter 0.15s ease;
+    filter 0.15s ease,
+    scale 150ms ease-in-out;
 }
 /* Monochrome symbols and plain dots have matching contrast at both
    ends of a swipe. Emoji keep their own grayscale fade. */
@@ -653,12 +691,24 @@
   filter: grayscale(0);
   opacity: 1;
 }
-.space-dot:hover,
-.space-dot.drag-over {
-  background: rgb(0 0 0/0.05);
+/* A 34 pt cell loses about 0.7 pt on either edge. Let the fill
+   and glyph shrink together while retaining the whole drag target. */
+.space-dots:not(.squeezed) > .space-dot {
+  position: relative;
+  isolation: isolate;
 }
-.light-ink .space-dot:is(:hover, .drag-over) {
-  background: rgb(255 255 255/0.078);
+.space-dots:not(.squeezed) > .space-dot::before {
+  transition-timing-function: ease, ease-in-out;
+}
+.space-dots:not(.squeezed, .dragging-space) > .space-dot:is(:hover, .drag-over)::before {
+  background-color: rgb(0 0 0/0.05);
+}
+.light-ink .space-dots:not(.squeezed, .dragging-space) > .space-dot:is(:hover, .drag-over)::before {
+  background-color: rgb(255 255 255/0.078);
+}
+.space-dots:not(.squeezed, .dragging-space) > .space-dot:active:is(:hover, :focus-visible)::before,
+.space-dots:not(.squeezed, .dragging-space) > .space-dot:active:is(:hover, :focus-visible) > * {
+  scale: 0.96;
 }
 .dragging-space .space-dot {
   transition: translate 0.17s var(--ease);
@@ -741,6 +791,21 @@
 [data-finished-swipe] .space-dots > .space-dot > *,
 [data-finished-swipe] .space-dot {
   transition: none;
+}
+/* Create brightens while held and rotates only as its menu opens.
+   It keeps its size throughout the press in Arc 1.178.2. */
+.sidebar .sidebar-footer .plus-btn {
+  transform: none;
+  transition:
+    color 150ms ease-in-out,
+    background-color 150ms ease-in-out;
+}
+.sidebar .sidebar-footer .plus-btn:enabled:active {
+  background: none;
+}
+.sidebar .sidebar-footer .plus-btn:enabled:active:is(:hover, :focus-visible) {
+  color: rgb(var(--rgb) / 0.92);
+  background-color: rgb(var(--rgb) / 0.1);
 }
 .plus-btn svg {
   transition: transform 0.18s cubic-bezier(0.31, 1.5, 0.45, 1);

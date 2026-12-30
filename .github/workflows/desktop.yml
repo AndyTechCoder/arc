@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify toolbar positions, native crops, tile shadows and scrolling controls on macOS
+      - name: Check sidebar press responses and secondary history menus on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test emptyCard.spec.ts toolbarColor.spec.ts favoriteTint.spec.ts peek.spec.ts sidebarScroll.spec.ts -g 'Easels and Notes let the Space|an empty dark page|the toolbar centers|the bar waits for load|a tab remembers its bar|Peek follows the measured|a Space swipe hides|selected Favorites borrow their rim|the tab scrollbar follows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test historyMenu.spec.ts dock.spec.ts libraryGlyph.spec.ts loading.spec.ts -g 'holding a toolbar arrow|holding sidebar arrows|holding the Library|Library keeps a 32|a Space’s hover fill|Developer Mode keeps its arrow|Back and Forward menus' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
