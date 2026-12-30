@@ -458,9 +458,14 @@ function Favorites() {
       ) : (
         ids.map((id) => {
           const item = tabById(s.data, id)
+          const frame = grid.frame(order.indexOf(id))
           return (
             item && (
-              <div className="favorite-slot" key={id} style={grid.frame(order.indexOf(id))}>
+              <div
+                className="favorite-slot"
+                key={id}
+                style={{ ...frame, '--tile-offset': (frame.left % 1) + 'px' } as CSSProperties}
+              >
                 <Favorite item={item} />
               </div>
             )

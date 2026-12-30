@@ -4300,3 +4300,9 @@ Choosing **Other…** in **Settings → Profiles → Download location** and can
 [Two Mac screen recordings](https://github.com/crabrowser/cra/issues/1767) show the 20-point badge traveling as it springs. The first recording puts the Favorite at x = 8…65, y = 145…192 and the resting badge at x = 49…69, y = 141…161. During entry the badge center passes through (37.5, 156.5), (47, 154.5) and (61, 150.5). During dismissal the icon passes through (52, 156.5) and (40.5, 165). These paths fit an entry starting nine points above and left of the tile center and an exit to the tile center. The dark placeholder measures about 34 over black. The badge keeps the established response of 400 ms and damping ratio of 0.6.
 
 [The test](../tests/e2e/peek.spec.ts) freezes both directions at 100 ms on a wider tile, measures the center and size, then checks the resting frame, parked state and removal. A pinned row keeps its separate in-place animation.
+
+### 0.89.0 · Favorite alignment at both display scales
+
+[The 1× sidebar](https://github.com/crabrowser/cra/issues/1763) shows the margins around Gmail, while the [2× window pair](https://github.com/crabrowser/cra/issues/2290) has two Gmail icons in each row. In the active window the light in the first mark is centered 0.44 physical pixels left and 0.21 above its tile center. Previously launching at 2× put it 1.11 pixels high, even though changing from 1× to 2× gave 0.11. The layout now rounds each center in sidebar coordinates and gives the drawing a whole-point origin. The Gmail viewport has an extra point of vertical clearance. Both local 2× paths measured 0.39 pixels left and 0.17 above center.
+
+[The sidebar checks](../tests/e2e/sidebarDetails.spec.ts) measure the rendered artwork on the 228-point sidebar, then use the keyboard to set a 230-point width in the separate 12-Favorite case. Each of the four columns is then 47.5 points wide. The test verifies both the whole and half-point origins.

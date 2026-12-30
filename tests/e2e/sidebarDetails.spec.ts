@@ -157,7 +157,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
       const centerY = scale === 1 ? 113 : 113.5
       expect(art).toEqual([
         ['youtube', 43, centerY, 20, 14],
-        ['gmail', 121, centerY, 14.5, 11],
+        ['gmail', 121, centerY, 14.5, 12],
       ])
       const png = await sidebarPixels(d, session, scale, 164, 350)
       await writeFile(info.outputPath('narrow-' + scale + 'x.png'), Buffer.from(png, 'base64'))
@@ -300,6 +300,22 @@ test('Favorite artwork honors the chosen page, custom icons and exact site names
   })
   await d.page.mouse.move(600, 300)
   await d.snap(info.outputPath('favorite-artwork.png'))
+  const divider = d.page.getByRole('separator', { name: 'Resize Sidebar' })
+  await expect(divider).toHaveAttribute('aria-valuenow', '228')
+  await divider.press('ArrowRight')
+  await divider.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '230')
+  // A 230-point sidebar has alternating whole/half-point slot origins.
+  // Align in window coordinates so every icon lands on a backing pixel.
+  const centers = await tiles.evaluateAll((nodes) =>
+    nodes.slice(0, 4).map((tile) => {
+      const art = tile.querySelector('.favorite-icon')!.getBoundingClientRect()
+      const box = tile.getBoundingClientRect()
+      const center = (art.x + art.width / 2) * devicePixelRatio
+      return [box.width, center - Math.round((box.x + box.width / 2) * devicePixelRatio)]
+    }),
+  )
+  expect(centers).toEqual(Array(4).fill([47.5, 0]))
 })
 
 test('the last Space fills the plus from the rim on the same pull and clears it on reversal', async ({
