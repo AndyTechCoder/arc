@@ -5,7 +5,7 @@ import type { Easel, EaselObject, ID } from './types'
 import { documentSource } from './documentLinks'
 import { webURL } from './urls'
 import { readFormats } from './easelText'
-import { galleryMetadata, type BoardMetadata } from './easelGallery'
+import { galleryMetadata, siblingLookup, type BoardMetadata } from './easelGallery'
 import { videoPlayer } from './easelEmbed'
 
 // Archives are untrusted. Import data only. No scripts, pages, local IDs,
@@ -51,10 +51,19 @@ const site = (v: unknown) => (typeof v === 'string' && v.length <= 8192 ? webURL
 const id = () => crypto.randomUUID()
 
 export function imagePath(path: unknown) {
-  const value = string(path).replace(/^\.\//, '')
-  if (!/^images\/[^\\/:\u0000-\u001f\u007f]{1,255}$/u.test(value)) return
-  if (value.slice(7).startsWith('.') || value.includes('%')) return
-  return value
+  const value = string(path)
+  if (value.length > 3100) return
+  const match = /^(?:\.\/)?images\/([^/]+)$/u.exec(value)
+  if (!match) return
+  try {
+    // Arc's web viewer can escape a leaf in a URL. Never decode a path,
+    // a protocol or a second layer of escapes into a file request.
+    const leaf = decodeURIComponent(match[1])
+    if (leaf.startsWith('.') || !/^([^\\/:%\u0000-\u001f\u007f]){1,255}$/u.test(leaf)) return
+    return 'images/' + leaf
+  } catch {
+    return
+  }
 }
 // A separately selected easel.json can only refer to regular files inside
 // its sibling images subdirectory. Never interpret markup as a file request.
@@ -65,7 +74,7 @@ export function namedPictures(data: unknown) {
       c = dict(o.content)
     for (const key of [o.href, o.image, o.favicon, c.src, dict(c.image).src, dict(c.favicon).src]) {
       const path = imagePath(key)
-      if (path) files.add(path)
+      if (path) files.add(path.normalize('NFC'))
     }
     if (files.size > MAX_FILES) throw Error('Too many pictures in this Easel.')
   }
@@ -381,6 +390,7 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
     if (!readableEasel(entries.get(key))) needed.set(viewer, key)
   }
   if (needed.size) {
+    const folderFor = siblingLookup([...boards.keys(), ...viewers.keys()])
     const copies = unzipSync(input.data, {
       filter({ name, originalSize, size, compression }) {
         if (!needed.has(name)) return false
@@ -398,7 +408,8 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
       if (!body) {
         const base = viewer.slice(0, viewer.lastIndexOf('/') + 1)
         for (const [folder, metadata] of galleryMetadata(raw)) {
-          const dir = base + folder + '/'
+          const dir = folderFor(base + folder + '/')
+          if (!dir) continue
           const file = boards.get(dir) ?? dir + 'easel.json'
           labels.set(file, metadata)
         }
@@ -415,6 +426,7 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
   const recovered = new Set<string>()
   const labels = new Map<string, BoardMetadata>()
   const entries = files(input, recovered, labels)
+  const pictureFor = siblingLookup(entries.keys())
   const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
   const seen = new Map<string, string>()
   let total = 0,
@@ -428,9 +440,9 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
     const asset = (value: unknown) => {
       if (!value) return
       const relative = imagePath(value)
-      const path = dir + relative
-      const data = relative ? entries.get(path) : undefined
-      if (!data || !data.byteLength || data.byteLength > MAX_IMAGE) {
+      const path = relative && pictureFor(dir + relative)
+      const data = path ? entries.get(path) : undefined
+      if (!path || !data || !data.byteLength || data.byteLength > MAX_IMAGE) {
         stats.missing++
         return
       }

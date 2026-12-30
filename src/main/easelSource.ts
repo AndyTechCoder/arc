@@ -1,4 +1,4 @@
-import { galleryMetadata, type BoardMetadata } from '../shared/easelGallery'
+import { galleryMetadata, siblingLookup, type BoardMetadata } from '../shared/easelGallery'
 import { lstat, open, opendir, realpath } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -11,6 +11,7 @@ import {
   MAX_JSON,
   MAX_VIEWER,
   embeddedEasel,
+  imagePath,
   namedPictures,
   readableEasel,
   viewerData,
@@ -31,9 +32,18 @@ function bundledPictures(body: string, names: Set<string>) {
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return selected
   if (names.size >= MAX_FILES) throw Error('Too many pictures in this Easel.')
+  const members: string[] = []
+  let count = 0
+  for (const key in raw) {
+    if (!Object.hasOwn(raw, key)) continue
+    if (++count > MAX_FILES) throw Error('Too many pictures in this Easel.')
+    if (imagePath(key) === key) members.push(key)
+  }
+  const lookup = siblingLookup(members)
   for (const name of names) {
-    if (!Object.hasOwn(raw, name)) continue
-    const encoded = (raw as Record<string, unknown>)[name]
+    const key = lookup(name)
+    if (!key) continue
+    const encoded = (raw as Record<string, unknown>)[key]
     if (
       typeof encoded !== 'string' ||
       encoded.length > 4 * Math.ceil(MAX_IMAGE / 3) ||
@@ -105,6 +115,16 @@ class Collection {
   readonly boards: LooseBoard[] = []
   private labels = new Map<string, BoardMetadata>()
 
+  matchGallery(names: string[]) {
+    const match = siblingLookup(names)
+    const resolved = new Map<string, BoardMetadata>()
+    for (const [name, value] of this.labels) {
+      const key = match(name)
+      if (key) resolved.set(key, value)
+    }
+    this.labels = resolved
+  }
+
   private async read(path: string, max: number, selected = false) {
     const stat = await lstat(path).catch(() => undefined)
     if (!stat?.isFile() || (!selected && stat.nlink !== 1)) return
@@ -165,9 +185,21 @@ class Collection {
       return true
     }
     if (!pictures.size || !(await folder(join(dir, 'images')))) return true
+    // Resolve against actual children only. A case-insensitive volume
+    // must not select an arbitrary file when multiple ZIP names collide.
+    const available: string[] = []
+    let scanned = 0
+    for await (const entry of await opendir(join(dir, 'images'))) {
+      if (++scanned > MAX_FILES * 2) throw Error('Too many pictures in this Easel.')
+      const key = 'images/' + entry.name
+      if (imagePath(key) === key) available.push(key)
+    }
+    const lookup = siblingLookup(available)
     board.images = []
     for (const key of pictures) {
-      const image = await this.read(join(dir, key), MAX_IMAGE)
+      const actual = lookup(key)
+      if (!actual) continue
+      const image = await this.read(join(dir, actual), MAX_IMAGE)
       if (image) board.images.push([key, image])
     }
     return true
@@ -190,6 +222,7 @@ export async function readEaselSource(selected: string): Promise<EaselInput> {
           names.push(entry.name)
         if (names.length > MAX_FILES) throw Error('Choose a smaller collection of Easels.')
       }
+      collection.matchGallery(names)
       for (const board of names.sort((a, b) => a.localeCompare(b))) {
         const dir = join(path, board)
         if (await folder(dir)) await collection.board(dir)

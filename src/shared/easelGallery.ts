@@ -6,6 +6,23 @@ export type BoardMetadata = {
   updated?: number
 }
 
+// A ZIP may have separate composed and decomposed filenames, while
+// Finder can change their spelling on extraction. Compare only the
+// final component. Parent paths, case and compatibility forms stay exact.
+function keyFor(path: string) {
+  const start = path.lastIndexOf('/', path.length - 2) + 1
+  return path.slice(0, start) + path.slice(start).normalize('NFC')
+}
+export function siblingLookup(paths: Iterable<string>) {
+  const found = new Map<string, string | undefined>()
+  for (const name of paths) {
+    const key = keyFor(name)
+    if (found.has(key) && found.get(key) !== name) found.set(key, undefined)
+    else found.set(key, name)
+  }
+  return (name: string) => found.get(keyFor(name))
+}
+
 // The gallery sorts using numeric UTC timestamps. Only use plausible
 // values, leaving a board undated if its original data is ambiguous.
 function timestamp(value: string | undefined) {
@@ -49,7 +66,7 @@ export function galleryMetadata(html: string) {
                 : undefined,
         }
       } else if (row && name === 'a' && attrs.class?.split(/\s+/).includes('row')) {
-        const key = directory(attrs.href)
+        const key = directory(attrs.href)?.normalize('NFC')
         if (!key || seen.size > 2048) return
         if (seen.has(key)) result.delete(key)
         else result.set(key, row)

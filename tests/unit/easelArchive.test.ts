@@ -353,3 +353,84 @@ test('export gallery rows restore dates and sharing only for unambiguous sibling
   assert.equal(third.created, undefined)
   assert.equal(fourth.wasShared, undefined)
 })
+
+test('Easel gallery and pictures survive Finder changing Unicode spelling within one folder', () => {
+  const gallery = strToU8(
+    '<ul><li data-created="1546300800" data-shared="true"><a class="row" href="Caf%C3%A9/index.html">Trip</a></li></ul>',
+  )
+  const board = 'Café'.normalize('NFD')
+  const object = (src: string) => ({ frame, content: { type: 'image', src } })
+  const picture = 'images/Curaçao 雲.png'
+  const encodedName = 'images/' + encodeURIComponent('Curaçao 雲.png')
+  const result = zip({
+    'Notes/index.html': gallery,
+    ['Notes/' + board + '/easel.json']: encoded({
+      title: 'Cake',
+      objects: [object(picture), object(encodedName), object(picture.normalize('NFD'))],
+    }),
+    ['Notes/' + board + '/' + picture.normalize('NFD')]: new Uint8Array([19]),
+    ['Other/' + board + '/easel.json']: encoded({ title: 'Postcard', objects: [object(picture)] }),
+    ['Other/' + board + '/' + picture]: new Uint8Array([20]),
+  })
+  assert.equal(result.documents[0].wasShared, true)
+  assert.equal(result.documents[0].created, 1546300800000)
+  assert.equal(result.documents[1].wasShared, undefined)
+  assert.equal(result.missing, 0)
+  assert.deepEqual(
+    result.documents[0].objects.map((o) => o.href),
+    ['picture:0', 'picture:0', 'picture:0'],
+  )
+  assert.deepEqual(
+    result.documents[1].objects.map((o) => o.href),
+    ['picture:1'],
+  )
+  assert.deepEqual(
+    result.images.map((b) => b[0]),
+    [19, 20],
+  )
+})
+
+test('Easel lookup rejects ambiguous Unicode names, compatibility lookalikes and encoded path elements', () => {
+  const row = (folder: string) =>
+    '<li data-created="1546300800" data-shared="true"><a class="row" href="' +
+    folder +
+    '/index.html">Board</a></li>'
+  const composed = 'Café',
+    decomposed = composed.normalize('NFD')
+  const image = 'images/résumé.png'
+  const board = encoded({ title: 'Trip', objects: [{ frame, content: { type: 'image', src: image } }] })
+  const result = zip({
+    'Gallery/index.html': strToU8('<ul>' + row(composed) + '</ul>'),
+    ['Gallery/' + composed + '/easel.json']: board,
+    ['Gallery/' + decomposed + '/easel.json']: board,
+    ['Gallery/' + composed + '/' + image]: new Uint8Array([1]),
+    ['Gallery/' + composed + '/' + image.normalize('NFD')]: new Uint8Array([2]),
+    ['Gallery/' + decomposed + '/images/Ｒésumé.png']: new Uint8Array([3]),
+    'Other/index.html': strToU8('<ul>' + row(composed) + row(decomposed) + '</ul>'),
+    ['Other/' + composed + '/easel.json']: board,
+  })
+  assert.equal(result.documents.length, 3)
+  for (const d of result.documents) {
+    assert.equal(d.created, undefined)
+    assert.equal(d.wasShared, undefined)
+    assert.equal(d.objects[0].href, undefined)
+  }
+  assert.equal(result.missing, 3)
+  assert.deepEqual(result.images, [])
+  for (const base of [
+    '%2fother',
+    '%5cname',
+    '%252ename',
+    '%00name',
+    '%2ehidden',
+    '%2e%2e',
+    '%3a',
+    '%ZZ',
+    '%EF%BC%8F%2F',
+    '%80',
+    '%E0%A4%A',
+  ]) {
+    assert.equal(imagePath('images/' + base), undefined, base)
+  }
+  assert.equal(imagePath('im%61ges/icon.png'), undefined)
+})
