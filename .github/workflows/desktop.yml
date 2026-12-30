@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check extension transfers across windows and measure native title wrapping
+      - name: Check native writing systems, live tab transfers and Split View line breaks
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionTabs.spec.ts extensionWindowMove.spec.ts extensionGroupMove.spec.ts extensionPanel.spec.ts splitDrop.spec.ts -g 'tabs.move|an extension moves|a tab-local panel|a folded group moves|grouping live tabs|split drag card|a live split group|gathers several windows' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionWindowMove.spec.ts extensionTabs.spec.ts splitDrop.spec.ts arcSwitch.spec.ts extensionFonts.spec.ts pageFonts.spec.ts -g 'tabs.move|an extension moves|Profile fonts imported outside|a font grant can|fontSettings needs|clearing one font setting|font preferences apply|split drag card|Memory Saver choice while changing' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

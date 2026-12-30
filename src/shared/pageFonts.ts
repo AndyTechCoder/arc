@@ -25,7 +25,58 @@ export interface PageFonts {
   minimum?: number
   // Chromium has two additional common-script families outside its
   // five Appearance controls. Preserve them on unrelated edits.
-  families?: Partial<Record<FontSlot | 'cursive' | 'fantasy', string>>
+  families?: FontFamilies
+  scripts?: Record<string, FontFamilies>
+}
+
+// The Profile and Electron use the names on the right. Chromium's
+// Preferences and the extension API use the names on the left.
+export const fontFields = {
+  standard: 'standard',
+  serif: 'serif',
+  sansserif: 'sansSerif',
+  fixed: 'monospace',
+  math: 'math',
+  cursive: 'cursive',
+  fantasy: 'fantasy',
+} as const
+export type FontField = (typeof fontFields)[keyof typeof fontFields]
+export type FontFamilies = Partial<Record<FontField, string>>
+
+// The extension API accepts more ISO 15924 codes than the current
+// renderer. Submitting even one unsupported script to Blink would
+// reject the entire batch, including all of the supported families.
+const rendered = new Set(
+  `Arab Armn Bali Batk Beng Blis Bopo Brah Brai Bugi Buhd Cans Cham Cher Cirt Copt Cprt
+Cyrl Cyrs Deva Dsrt Egyd Egyh Egyp Ethi Geor Geok Glag Goth Grek Gujr Guru Hang Hani
+Hano Hans Hant Hebr Hmng Hung Inds Ital Java Jpan Kali Khar Khmr Knda Laoo Latf Latg
+Latn Lepc Limb Lina Linb Mand Maya Mero Mlym Mong Mymr Nkoo Ogam Orkh Orya Osma Perm
+Phag Phnx Plrd Roro Runr Sara Shaw Sinh Sylo Syrc Syre Syrj Syrn Tagb Tale Talu Taml
+Telu Teng Tfng Tglg Thaa Thai Tibt Ugar Vaii Visp Xpeo Xsux Yiii`.split(/\s+/),
+)
+const stored = new Set([
+  ...rendered,
+  ...`Afak Aran Armi Avst Bamu Bass Cakm Cari Dupl Elba Gran Hluw Jurc Khoj Kpel Kthi Lana
+Lisu Loma Lyci Lydi Mani Mend Merc Moon Mroo Mtei Narb Nbat Nkgb Nshu Olck Palm Phli
+Phlp Phlv Prti Rjng Samr Sarb Saur Sgnw Shrd Sind Sora Sund Takr Tang Tavt Tirh Wara
+Wole Zmth Zsym`.split(/\s+/),
+])
+export function fontScript(code: unknown): code is string {
+  return typeof code === 'string' && stored.has(code)
+}
+
+export function scriptFonts(preferences?: PageFonts) {
+  const values = []
+  for (const [script, source] of Object.entries(preferences?.scripts ?? {})) {
+    if (!fontScript(script)) continue
+    const families: FontFamilies = {}
+    for (const slot of Object.values(fontFields)) {
+      const name = familyName(source?.[slot])
+      if (name) families[slot] = name
+    }
+    if (Object.keys(families).length) values.push({ script, families, available: rendered.has(script) })
+  }
+  return values
 }
 
 export function familyName(name: unknown) {

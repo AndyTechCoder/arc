@@ -6,6 +6,8 @@ import {
   minimumSizes,
   fontSlots,
   pageFonts,
+  scriptFonts,
+  type FontField,
 } from '../../shared/pageFonts'
 import { notifyError, request, useUI } from '../store'
 import { editProfile, Jump, Row, type SectionProps } from './Rows'
@@ -140,6 +142,102 @@ function Sample({ name, size, math }: { name: string; size: number; math?: boole
   )
 }
 
+const scriptNames = new Intl.DisplayNames('en', { type: 'script', fallback: 'none' })
+const systemFields = [...fontSlots, ['cursive', 'Cursive font'], ['fantasy', 'Fantasy font']] as const
+
+function WritingSystems({
+  profile,
+  installed,
+  options,
+}: {
+  profile: SectionProps['profile']
+  installed: string[]
+  options: ReactNode
+}) {
+  const [selected, select] = useState<string>()
+  const systems = useMemo(
+    () =>
+      scriptFonts(profile.pageFonts)
+        .map((row) => ({ ...row, label: scriptNames.of(row.script) ?? row.script }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [profile.pageFonts],
+  )
+  const active = systems.find((s) => s.script === selected) ?? systems[0]
+  if (!active) return null
+  const { script, label, families, available } = active
+  function update(field: FontField, name: string) {
+    editProfile(profile.id, (p) => {
+      const scripts = p.pageFonts?.scripts
+      const choices = scripts?.[script]
+      if (!choices || !scripts) return
+      if (name) choices[field] = name
+      else {
+        delete choices[field]
+        if (!Object.keys(choices).length) delete scripts[script]
+        if (!Object.keys(scripts).length) delete p.pageFonts!.scripts
+      }
+    })
+  }
+  return (
+    <section className="ws-writing-systems ws-expanded" aria-label="Fonts by writing system">
+      <Row
+        label="Writing system"
+        detail={
+          available
+            ? 'Use these fonts on pages in this writing system. Changes apply to new tabs.'
+            : 'Your Profile keeps these choices. This version can’t apply them to web pages.'
+        }
+      >
+        <select
+          aria-label="Writing system"
+          value={script}
+          onChange={(e) => select(e.currentTarget.value)}
+        >
+          {systems.map(({ label, script }) => (
+            <option key={script} value={script}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {systemFields.map(([key, title]) => {
+        const name = families[key]
+        if (!name) return null
+        const field = label + ' ' + title.toLowerCase()
+        const missing = installed.length > 0 && !installed.includes(name)
+        return (
+          <Row
+            key={key}
+            label={title}
+            detail={
+              !available ? name : missing ? 'This font is unavailable on this computer.' : undefined
+            }
+          >
+            {available ? (
+              <select
+                aria-label={field}
+                value={name}
+                onChange={(e) => update(key, e.currentTarget.value)}
+              >
+                <option value="">Use browser default</option>
+                {options}
+              </select>
+            ) : (
+              <button
+                className="ws-button"
+                aria-label={'Remove ' + field}
+                onClick={() => update(key, '')}
+              >
+                Remove
+              </button>
+            )}
+          </Row>
+        )
+      })}
+    </section>
+  )
+}
+
 export function Fonts({ profile }: SectionProps) {
   const mac = useUI((s) => s.platform === 'darwin')
   const [installed, setInstalled] = useState<string[]>([])
@@ -161,6 +259,7 @@ export function Fonts({ profile }: SectionProps) {
       ...installed,
       ...Object.values(pageFonts(undefined, mac).families),
       ...Object.values(pageFonts(profile.pageFonts, mac).families),
+      ...scriptFonts(profile.pageFonts).flatMap((row) => Object.values(row.families)),
     ])
     return [...names]
       .sort(new Intl.Collator(undefined, { numeric: true }).compare)
@@ -231,6 +330,7 @@ export function Fonts({ profile }: SectionProps) {
           />
         </div>
       ))}
+      <WritingSystems key={profile.id} profile={profile} installed={installed} options={options} />
     </div>
   )
 }

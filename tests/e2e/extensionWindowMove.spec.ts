@@ -1,10 +1,11 @@
 import { test, expect, type Desktop } from './browser'
 import { notebook } from './notebook'
+import { focusNativeWindow } from './nativeMenu'
 
 test.skip(process.env.ARC_NATIVE_PAGES === '0', 'Moving documents requires native page views')
 
-async function organizer(d: Desktop) {
-  const options = await notebook(d, false, undefined, 'groups')
+async function organizer(d: Desktop, secondProfile = false) {
+  const options = await notebook(d, secondProfile, undefined, 'groups')
   const target = await options.evaluate(async () => (await chrome.tabs.query({ active: true }))[0])
   const ready = async (id: number) => {
     await expect
@@ -238,4 +239,132 @@ test('tabs.move prefers another member of the sender’s group over an unrelated
     ['activate', a, left.windowId],
     ['attach', b, target, 1],
   ])
+})
+test('tabs.move without a destination keeps each tab in its own window and carries the next index across windows', async ({
+  desktop: d,
+}) => {
+  const { options, target, first, blank, add, listen, events, tabs } = await organizer(d)
+  const b = await add(target, '?b')
+  const c = await add(target, '?c')
+  const other = await blank('next')
+  const from = other.windowId
+  const f = await add(from, '?f')
+  const g = await add(from, '?g')
+  const h = await add(from, '?h')
+  const move = (ids: number[], index: number) =>
+    options.evaluate(
+      async ({ ids, index }) => {
+        const result = await chrome.tabs.move(ids, { index })
+        return (Array.isArray(result) ? result : [result]).map((t) => [t.id, t.windowId, t.index])
+      },
+      { ids, index },
+    )
+  await listen()
+  const before = await tabs()
+  await expect(move([c, g, 999998], 0)).rejects.toThrow(/no longer available/)
+  expect(await tabs()).toEqual(before)
+  expect(await move([c, g, first], 0)).toEqual([
+    [c, target, 0],
+    [g, from, 1],
+    [first, target, 2],
+  ])
+  expect(await tabs()).toEqual([
+    [c, target, 0, -1, false],
+    [b, target, 1, -1, false],
+    [first, target, 2, -1, true],
+    [other.id, from, 0, -1, true],
+    [g, from, 1, -1, false],
+    [f, from, 2, -1, false],
+    [h, from, 3, -1, false],
+  ])
+  await expect.poll(events).toEqual([
+    ['move', c, target, 2, 0],
+    ['move', g, from, 2, 1],
+    ['move', first, target, 1, 2],
+  ])
+  // The actual index reached in the shorter first window determines
+  // placement in the next one, even when asked to go past its end.
+  expect(await move([b, other.id], 50)).toEqual([
+    [b, target, 2],
+    [other.id, from, 3],
+  ])
+  expect(await tabs()).toEqual([
+    [c, target, 0, -1, false],
+    [first, target, 1, -1, true],
+    [b, target, 2, -1, false],
+    [g, from, 0, -1, false],
+    [f, from, 1, -1, false],
+    [h, from, 2, -1, false],
+    [other.id, from, 3, -1, true],
+  ])
+})
+test('tabs.move keeps both live panes, their drafts and the destination Profile boundary', async ({
+  desktop: d,
+}) => {
+  const { options, target, first, blank, listen, events, move } = await organizer(d, true)
+  const main = d.page
+  const source = await blank('next')
+  d.page = source.page
+  await focusNativeWindow(d, source.page)
+  await d.ready('Italian Gardens')
+  await d.guest("document.querySelector('input').value='left notes'")
+  await d.guestKey('=', ['control', 'shift'])
+  await d.enter(d.url + '?right')
+  await d.ready('A postcard from Rome')
+  await d.guest("document.querySelector('input').value='right notes'")
+  const right = await options.evaluate(
+    async ({ windowId, id }) => (await chrome.tabs.query({ windowId })).find((t) => t.id !== id)!.id!,
+    { windowId: source.windowId, id: source.id },
+  )
+  const describe = () =>
+    options.evaluate(async () =>
+      (await chrome.tabs.query({})).map((t) => [
+        t.id,
+        t.windowId,
+        t.index,
+        Reflect.get(t, 'splitViewId'),
+      ]),
+    )
+  const before = await describe()
+  expect(before[1][3]).toBeGreaterThanOrEqual(0)
+  expect(before[2][3]).toEqual(before[1][3])
+  d.page = main
+  await focusNativeWindow(d, main)
+  await main.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(main.locator('.space-name')).toHaveText('Work')
+  await d.open(d.url + '?work')
+  await d.ready('A postcard from Rome')
+  await expect(move([right], 0)).rejects.toThrow(/same Profile/)
+  expect(await describe()).toEqual(before)
+  await main.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await d.ready('Hotel de Russie')
+  await listen()
+  expect(await move([right, source.id], 0)).toEqual([
+    [right, target, 1, -1, false],
+    [source.id, target, 0, -1, false],
+  ])
+  await expect
+    .poll(async () =>
+      (await events()).filter(([name]: string[]) => name === 'detach' || name === 'attach'),
+    )
+    .toEqual([
+      ['detach', source.id, source.windowId, 0],
+      ['attach', source.id, target, 0],
+      ['detach', right, source.windowId, 0],
+      ['attach', right, target, 1],
+    ])
+  const after = await describe()
+  expect(after[0][3]).toBeGreaterThanOrEqual(0)
+  expect(after).toEqual([
+    [source.id, target, 0, after[0][3]],
+    [right, target, 1, after[0][3]],
+    [first, target, 2, -1],
+  ])
+  await d.ready('Hotel de Russie')
+  await options.evaluate((id) => chrome.tabs.update(id, { active: true }), right)
+  await d.ready('A postcard from Rome')
+  expect(await d.guest("document.querySelector('input').value")).toBe('right notes')
+  await options.evaluate((id) => chrome.tabs.update(id, { active: true }), source.id)
+  await d.ready('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('left notes')
 })

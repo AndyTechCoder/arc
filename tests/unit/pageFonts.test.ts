@@ -38,7 +38,7 @@ test('Arc uses separate fixed and variable sizes and the Mac defaults stay nativ
   )
 })
 
-test('the switch reads only supported script and family keys from web preferences', () => {
+test('the switch keeps common families separate from each writing system', () => {
   const fonts = {
     standard: { Zyyy: 'Baskerville', Hani: 'Script-specific' },
     serif: { Zyyy: 'New York' },
@@ -56,11 +56,12 @@ test('the switch reads only supported script and family keys from web preference
     },
     {},
   )
-  assert.equal(count, 10)
+  assert.equal(count, 12)
   assert.deepEqual(changes.pageFonts, {
     size: 19,
     fixed: 13,
     minimum: 12,
+    scripts: { Hani: { standard: 'Script-specific' }, Hang: { cursive: 'Script-specific' } },
     families: {
       standard: 'Baskerville',
       serif: 'New York',
@@ -95,10 +96,10 @@ test('the switch reads only supported script and family keys from web preference
           default_fixed_font_size: 1000,
           minimum_font_size: -8,
           fonts: {
-            standard: { Hani: 'A' },
+            standard: { Hani: '', Invalid: 'A', latn: 'A' },
             fixed: { Zyyy: ['invalid'] },
             sansserif: { Zyyy: 'A"bad' },
-            cursive: { Hant: 'B' },
+            cursive: { Hant: '.Private', Zzzz: 'B' },
             fantasy: { Zyyy: 'LastResort' },
           },
         },
@@ -126,10 +127,16 @@ test('the switch reads only supported script and family keys from web preference
 
 test('a private window inherits type choices without sharing subsequent edits', () => {
   const data = createWorkspace()
-  data.profiles[0].pageFonts = { size: 15, families: { standard: 'Geneva' } }
+  data.profiles[0].pageFonts = {
+    size: 15,
+    families: { standard: 'Geneva' },
+    scripts: { Latn: { standard: 'A' } },
+  }
   const other = separateWorkspace(data, 'incognito')
   const fonts = other.profiles[0].pageFonts!
   assert.deepEqual(fonts, data.profiles[0].pageFonts)
   fonts.families!.standard = 'Times'
+  fonts.scripts!.Latn.standard = 'B'
+  assert.equal(data.profiles[0].pageFonts.scripts?.Latn.standard, 'A')
   assert.equal(data.profiles[0].pageFonts.families?.standard, 'Geneva')
 })

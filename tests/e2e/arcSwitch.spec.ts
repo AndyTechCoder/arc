@@ -4622,7 +4622,7 @@ test('Back and Forward return with the matched Little Arc page after relaunch', 
 
 test('Profile fonts imported outside the five Fonts controls reach CSS cursive and fantasy in a new tab', async ({
   desktop: d,
-}) => {
+}, info) => {
   const root = join(d.profile, 'Profile fonts')
   writeArcFolder(root)
   const path = join(root, 'User Data/Profile 2/Preferences')
@@ -4633,6 +4633,8 @@ test('Profile fonts imported outside the five Fonts controls reach CSS cursive a
   Object.assign(source.webkit.webprefs.fonts, {
     cursive: { Zyyy: cursive, Hans: fantasy },
     fantasy: { Zyyy: fantasy, Hant: cursive },
+    serif: { Cyrl: cursive, Aran: 'Saved Urdu font' },
+    sansserif: { Jpan: fantasy },
   })
   const raw = JSON.stringify(source)
   await writeFile(path, raw)
@@ -4656,18 +4658,77 @@ test('Profile fonts imported outside the five Fonts controls reach CSS cursive a
   await d.page.getByRole('button', { name: 'Switch to Client work', exact: true }).click()
   await d.open()
   await d.ready('Hotel de Russie')
-  const widths = await d.guest<number[]>(`(()=>{
-    const sample = document.createElement('span')
+  const samples = () =>
+    d.guest<number[]>(`(()=>{
+    const sample=document.createElement('span')
     sample.textContent='Wellington III iii WWW 300'
     sample.style.cssText='display:inline-block;font-size:30px;white-space:nowrap'
     document.body.append(sample)
-    return ['cursive','fantasy','"${cursive}"','"${fantasy}"'].map(family=>{
+    const widths = [['en','cursive'],['zh-CN','cursive'],['zh-TW','fantasy'],['en','fantasy'],['ru','serif'],['ja','sans-serif'],['en','"${cursive}"'],['en','"${fantasy}"']].map(([lang,family])=>{
+      sample.lang=lang
       sample.style.fontFamily=family
       return sample.getBoundingClientRect().width
     })
+    sample.remove()
+    return widths
   })()`)
-  expect(widths[2]).not.toBe(widths[3])
-  expect(widths.slice(0, 2)).toEqual(widths.slice(2))
+  const [mono, serif] = (await samples()).slice(-2)
+  expect(mono).not.toBe(serif)
+  const widths = [mono, serif, mono, serif, mono, serif, mono, serif]
+  await expect.poll(samples).toEqual(widths)
+  await d.guest('document.getElementById("link").click()')
+  await d.ready('Italian Gardens')
+  await expect.poll(samples).toEqual(widths)
+  await d.app.evaluate(async ({ webContents }) => {
+    const page = webContents.getAllWebContents().find((w) => w.getTitle() === 'Italian Gardens')!
+    await new Promise<void>((done) => {
+      page.once('did-finish-load', () => done())
+      page.reload()
+    })
+  })
+  await expect.poll(samples).toEqual(widths)
+  await expect
+    .poll(() =>
+      d.app.evaluate(({ webContents }) =>
+        webContents
+          .getAllWebContents()
+          .find((w) => w.getTitle() === 'Italian Gardens')
+          ?.debugger.isAttached(),
+      ),
+    )
+    .toBe(false)
+  await d.open('arc://settings/fonts')
+  const systems = d.page.getByRole('region', { name: 'Fonts by writing system' })
+  const selected = systems.getByRole('combobox', { name: 'Writing system' })
+  await expect(selected.locator('option')).toHaveCount(5)
+  await selected.selectOption('Aran')
+  await expect(systems).toContainText('can’t apply')
+  await expect(systems).toContainText('Saved Urdu font')
+  await systems.getByRole('button', { name: /Remove/ }).click()
+  await expect(selected.locator('option')).toHaveCount(4)
+  await selected.selectOption('Cyrl')
+  const family = systems.getByRole('combobox', { name: 'Cyrillic serif font' })
+  await expect(family).toHaveValue(cursive)
+  await systems.scrollIntoViewIfNeeded()
+  await d.snap(info.outputPath('fonts-by-script.png'))
+  await family.selectOption(fantasy)
+  const studio = async () => (await d.snapshot()).profiles.find((p) => p.name === 'Studio')!.pageFonts!
+  await expect.poll(async () => (await studio()).scripts?.Cyrl?.serif).toBe(fantasy)
+  expect((await studio()).scripts).not.toHaveProperty('Aran')
+  await d.open(d.url + '?font')
+  await d.ready('A postcard from Rome')
+  await expect.poll(samples).toEqual([mono, serif, mono, serif, serif, serif, mono, serif])
+  await d.open('arc://settings/fonts')
+  await selected.selectOption('Cyrl')
+  await family.selectOption('')
+  await expect(selected.locator('option')).toHaveCount(3)
+  await expect.poll(async () => (await studio()).scripts?.Cyrl).toBeUndefined()
+  expect((await studio()).families).toMatchObject({ cursive, fantasy })
+  expect((await studio()).scripts).toEqual({
+    Jpan: { sansSerif: fantasy },
+    Hans: { cursive: fantasy },
+    Hant: { fantasy: cursive },
+  })
   expect(await readFile(path, 'utf8')).toBe(raw)
 })
 

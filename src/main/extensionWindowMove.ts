@@ -40,6 +40,7 @@ export function moveWindowTabs(
     ids.push(guest.id)
     if (origins.has(source)) continue
     const order = extensionRows(ses, source)
+    const selected = store.getActiveTabFromWindow(source.window)
     for (const row of order) byGuest.set(row.guest, row)
     origins.set(source, {
       source,
@@ -48,7 +49,7 @@ export function moveWindowTabs(
       detach: departureOrder(
         order,
         source.state.spaceId,
-        order.find((row) => row.guest === store.getActiveTabFromWindow(source.window))?.pageId,
+        order.find((row) => row.guest === selected)?.pageId,
       ),
     })
   }

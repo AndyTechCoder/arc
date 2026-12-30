@@ -116,11 +116,11 @@ test('all seven common-script names and three sizes reach native page preference
   )
 })
 
-test('invalid font options cannot choose a scope, an unimplemented script or unsafe preferences', () => {
+test('invalid font options cannot choose a scope, an unknown script or unsafe preferences', () => {
   for (const [name, input] of [
     ['Font', {}],
     ['Font', { genericFamily: 'sansSerif' }],
-    ['Font', { genericFamily: 'serif', script: 'Hant', fontId: 'B' }],
+    ['Font', { genericFamily: 'serif', script: 'Zzzz', fontId: 'B' }],
     ['Font', { genericFamily: 'serif', fontId: 'B', scope: 'incognito_session_only' }],
     ['Font', { genericFamily: 'fixed', fontId: '\u202eInvalid' }],
     ['Font', { genericFamily: 'cursive', fontId: '.Private' }],
@@ -137,4 +137,69 @@ test('invalid font options cannot choose a scope, an unimplemented script or uns
     ['DefaultFontSize', { pixelSize: 15, profileId: 'other' }],
   ])
     assert.throws(() => fontOperation('set', name, input).edit({}), Error, JSON.stringify(input))
+})
+test('writing systems override one field at a time and clear back to the original Profile', () => {
+  const base = {
+    scripts: {
+      Jpan: { serif: 'Hiragino Mincho ProN', sansSerif: 'Gothic' },
+      Hans: { serif: 'Songti SC' },
+    },
+    families: { serif: 'Times' },
+  }
+  const saved = structuredClone(base)
+  const japanese = { genericFamily: 'serif', script: 'Jpan' }
+  const cyrillic = { genericFamily: 'fixed', script: 'Cyrl' }
+  const one = fontOperation('set', 'Font', { ...japanese, fontId: 'New Mincho' })
+  const two = fontOperation('set', 'Font', { ...cyrillic, fontId: 'Mono' })
+  const values = two.edit(one.edit({}))
+  const override = fontOperation('set', 'Font', { ...japanese, fontId: 'Another Mincho' })
+  const first = { id: 'one', values }
+  const second = { id: 'two', values: override.edit({}) }
+  const active = effectiveFonts(base, [first, second], true)
+  assert.deepEqual(active.settings?.scripts, {
+    ...saved.scripts,
+    Jpan: { ...saved.scripts.Jpan, serif: 'Another Mincho' },
+    Cyrl: { monospace: 'Mono' },
+  })
+  assert.deepEqual(fontChange(active, 'one', one.key), {
+    name: 'onFontChanged',
+    details: {
+      script: 'Jpan',
+      genericFamily: 'serif',
+      fontId: 'Another Mincho',
+      levelOfControl: 'controlled_by_other_extensions',
+    },
+  })
+  assert.deepEqual(fontDetails(active, 'one', two.key), {
+    fontId: 'Mono',
+    levelOfControl: 'controlled_by_this_extension',
+  })
+  assert.equal(fontDetails(active, 'one', 'serif').fontId, 'Times')
+  assert.equal(
+    fontDetails(active, 'one', fontOperation('get', 'Font', { ...japanese, script: 'Hans' }).key).fontId,
+    'Songti SC',
+  )
+  const after = effectiveFonts(
+    base,
+    [first, { id: 'two', values: fontOperation('clear', 'Font', japanese).edit(second.values) }],
+    true,
+  )
+  assert.equal(fontDetails(after, 'one', one.key).fontId, 'New Mincho')
+  const user = effectiveFonts(base, [], true)
+  assert.equal(fontDetails(user, 'one', one.key).fontId, 'Hiragino Mincho ProN')
+  assert.equal(fontDetails(user, 'one', two.key).fontId, '')
+  assert.deepEqual(base, saved)
+})
+
+test('an invalid script or field in an old font grant cannot reach a page', () => {
+  const stale = {
+    'serif:__proto__': 'Invalid',
+    'standard:Latn:Hans': 'Extra',
+    'invalid:Jpan': 'Invalid',
+    'serif:Cyrl': '.Private',
+    'fixed:Zyyy': 'Conflicting',
+  }
+  const active = effectiveFonts(undefined, [{ id: 'one', values: stale as FontOverrides }], true)
+  assert.deepEqual(active.owners, {})
+  assert.equal(active.settings, undefined)
 })

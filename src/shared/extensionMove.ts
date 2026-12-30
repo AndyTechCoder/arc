@@ -252,7 +252,7 @@ export function extensionMove(
     groups: [...changes.values()],
     moved: { ids: [...moving], steps },
   }
-  return { move, results }
+  return { move, results, nextIndex: index }
 }
 
 // Resolve every affected list before writing any. A concurrent sidebar

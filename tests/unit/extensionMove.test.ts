@@ -395,24 +395,38 @@ test('an empty Today section accepts a whole split past its pins, once, even whe
   assert.deepEqual(space.today, [a.id])
   assert.deepEqual(a.weights, [0.6, 0.4])
 })
-test('multiple detaches announce the sender’s selection before each attach without leaving the Space',()=>{
-  const visible=(pageId:ID,groupId=-1,spaceId='current')=>({pageId,groupId,position:{spaceId},pinned:false})
-  const slots=[visible('a',1),visible('b',1),visible('c'),visible('d',-1,'other')]
-  const detach=departureOrder(slots,'current','b')
+test('multiple detaches announce the sender’s selection before each attach without leaving the Space', () => {
+  const visible = (pageId: ID, groupId = -1, spaceId = 'current') => ({
+    pageId,
+    groupId,
+    position: { spaceId },
+    pinned: false,
+  })
+  const slots = [visible('a', 1), visible('b', 1), visible('c'), visible('d', -1, 'other')]
+  const detach = departureOrder(slots, 'current', 'b')
   // An attach can reassign a slot before its departure is reported.
-  slots[1].position.spaceId='other'
-  slots[1].groupId=-1
-  assert.deepEqual(detach('b'),{oldPosition:1,grouped:true,activate:'a'})
-  assert.equal(detach('b'),undefined)
-  assert.deepEqual(detach('a'),{oldPosition:0,grouped:true,activate:'c'})
-  assert.deepEqual(detach('c'),{oldPosition:0,grouped:false,activate:undefined})
+  slots[1].position.spaceId = 'other'
+  slots[1].groupId = -1
+  assert.deepEqual(detach('b'), { oldPosition: 1, grouped: true, activate: 'a' })
+  assert.equal(detach('b'), undefined)
+  assert.deepEqual(detach('a'), { oldPosition: 0, grouped: true, activate: 'c' })
+  assert.deepEqual(detach('c'), { oldPosition: 0, grouped: false, activate: undefined })
 })
 
-test('an arrival cannot borrow a tab from another Space or replace a tab already live in this one',()=>{
-  const {data,space,add}=setup()
-  const a=add('a')
-  const b=add('b')
-  assert.equal(extensionMove(data,[a,b].map(page),[page(b)],0,space.profileId,space.id,new Set([b.id])),undefined)
-  assert.equal(extensionMove(data,[page(a)],[page(b)],0,space.profileId,'another',new Set([b.id])),undefined)
-  assert.equal(extensionMove(data,[page(a)],[page(a)],0,space.profileId,space.id,new Set([b.id])),undefined)
+test('an arrival cannot borrow a tab from another Space or replace a tab already live in this one', () => {
+  const { data, space, add } = setup()
+  const a = add('a')
+  const b = add('b')
+  assert.equal(
+    extensionMove(data, [a, b].map(page), [page(b)], 0, space.profileId, space.id, new Set([b.id])),
+    undefined,
+  )
+  assert.equal(
+    extensionMove(data, [page(a)], [page(b)], 0, space.profileId, 'another', new Set([b.id])),
+    undefined,
+  )
+  assert.equal(
+    extensionMove(data, [page(a)], [page(a)], 0, space.profileId, space.id, new Set([b.id])),
+    undefined,
+  )
 })

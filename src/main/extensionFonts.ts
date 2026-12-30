@@ -6,7 +6,7 @@ import {
   effectiveFonts,
   fontChange,
   fontDetails,
-  fontKeys,
+  changedFonts,
   fontOperation,
   type FontOverrides,
 } from './extensionFontValues'
@@ -77,12 +77,7 @@ export function bindExtensionFonts(ses: Session, ctx: WindowContext, profileId: 
     active.sort((a, b) => (a.grantedAt ?? 0) - (b.grantedAt ?? 0))
     for (const row of recipients) if (!active.some((next) => same(row, next))) generations.delete(row.id)
     current = effectiveFonts(profile()?.pageFonts, active, mac)
-    for (const field of fontKeys) {
-      if (
-        before.values[field] === current.values[field] &&
-        before.owners[field] === current.owners[field]
-      )
-        continue
+    for (const field of changedFonts(before, current)) {
       for (const row of active) {
         if (!recipients.some((prior) => same(prior, row))) continue
         const update = fontChange(current, row.id, field)

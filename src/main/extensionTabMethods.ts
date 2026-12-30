@@ -150,35 +150,64 @@ export function bindTabMethods(
       )
         throw Error('Invalid tab move.')
       const tabs = requested.map(liveTab)
-      const context = tabs[0].context
-      const mixed = tabs.some((t) => t.context !== context)
-      if (mixed && windowId === undefined) throw Error('Choose a destination window.')
-      const guests = tabs.map((t) => t.guest)
       const id = windowId === -2 ? (current?.window.id ?? -1) : windowId
-      if (!mixed && (windowId === undefined || id === context.window.id)) {
-        const plan = planExtensionMove(context, guests, index)
-        if (!plan) throw Error('Choose live tabs in the sidebar.')
-        const { move, results } = plan
-        const groups = groupIds(ses, context)
-        if (move.lists.length || move.groups.length) await change(guests[0], { move })
-        else announceMoves(ses, context, move.moved.steps, groups)
-        const moved = guests.map((guest, i) => {
+      const describe = (
+        guests: WebContents[],
+        results: { index: number; group?: string }[],
+        groups: Map<string, number>,
+      ) =>
+        guests.map((guest, i) => {
           const tab = describeExtensionTab(guest, extension)
           const { index, group } = results[i]
           return { ...tab, index, groupId: group ? (groups.get(group) ?? tab.groupId) : -1 }
         })
+      if (id !== undefined && tabs.some((t) => t.context.window.id !== id)) {
+        const target = candidates().find((c) => c.window.id === id)
+        if (!target) throw Error('Choose a window in the same Profile.')
+        const groups = groupIds(ses, target)
+        const results = moveWindowTabs(ses, target, tabs, index)
+        if (!results)
+          throw Error('Choose live Today tabs in the same Profile and a gap outside a group.')
+        const moved = describe(
+          tabs.map((t) => t.guest),
+          results,
+          groups,
+        )
         return moved.length === 1 ? moved[0] : moved
       }
-      const target = candidates().find((c) => c.window.id === id)
-      if (!target) throw Error('Choose a window in the same Profile.')
-      const groups = groupIds(ses, target)
-      const results = moveWindowTabs(ses, target, tabs, index)
-      if (!results) throw Error('Choose live Today tabs in the same Profile and a gap outside a group.')
-      const moved = guests.map((guest, i) => {
-        const tab = describeExtensionTab(guest, extension)
-        const { index, group } = results[i]
-        return { ...tab, index, groupId: group ? (groups.get(group) ?? tab.groupId) : -1 }
-      })
+
+      // Without a destination each tab stays in its own window. Carry
+      // the actual index forward, even across a change of window. A
+      // consecutive run in a single window remains one undoable edit.
+      const runs: { context: WindowContext; guests: WebContents[] }[] = []
+      for (const { context, guest } of tabs) {
+        const last = runs.at(-1)
+        if (last?.context === context) last.guests.push(guest)
+        else runs.push({ context, guests: [guest] })
+      }
+      if (runs.length > 1) {
+        // Check all sections before the first edit. A sender can still be
+        // closed by the user, so recheck ownership as we reach each run.
+        const byWindow = new Map<WindowContext, WebContents[]>()
+        for (const { context, guests } of runs) {
+          if (!byWindow.has(context)) byWindow.set(context, [])
+          byWindow.get(context)!.push(...guests)
+        }
+        for (const [context, guests] of byWindow)
+          if (!planExtensionMove(context, guests, index)) throw Error('Choose live tabs in the sidebar.')
+      }
+      let at = index
+      const moved = []
+      for (const { context, guests } of runs) {
+        const plan = planExtensionMove(context, guests, at)
+        if (!plan) throw Error('Choose live tabs in the sidebar.')
+        const { move, results, nextIndex } = plan
+        const groups = groupIds(ses, context)
+        if (move.lists.length || move.groups.length) await change(guests[0], { move })
+        else announceMoves(ses, context, move.moved.steps, groups)
+        moved.push(...describe(guests, results, groups))
+        at = nextIndex
+      }
       return moved.length === 1 ? moved[0] : moved
     }
     return enqueue(run)
