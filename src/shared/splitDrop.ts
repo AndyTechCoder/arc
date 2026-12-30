@@ -16,6 +16,19 @@ export type SplitDrop = Placement & {
   count: number
 }
 
+// The floating tab keeps the proportions of the pane it would add,
+// even over the middle of an existing pane (Replace). The two captured
+// sizes constrain its long edge to 250 pt and its short edge to about
+// 40% of the slot. Keep an icon and one line in unusually thin splits.
+export function splitDragSize(rect: { width: number; height: number }, axis: Axis, panes: number) {
+  const count = Math.min(MAX_PANES, panes)
+  const slot = (length: number) => (length - (count - 1) * paneGap) / count
+  const w = axis === 'horizontal' ? slot(rect.width) : rect.width
+  const h = axis === 'vertical' ? slot(rect.height) : rect.height
+  const short = Math.max(64, Math.round(Math.min(w, h) * Math.min(0.4, 250 / Math.max(w, h))))
+  return w < h ? { width: short, height: 250 } : { width: 250, height: short }
+}
+
 export function rowDrop(tab: Tab, count: number, left: boolean): SplitDrop | undefined {
   if (tab.pages.length + count > MAX_PANES) return
   return {

@@ -1,6 +1,6 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
+import { combine, createWorkspace, makeFolder, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
 import { test, expect, primary, type Desktop } from './browser'
 import type { Locator } from 'playwright'
@@ -34,13 +34,22 @@ test('the original row size follows the pointer and holding in the center offers
   const p = d.page
   const { first, second } = await two(d)
   await second.evaluate((el) => {
+    // The dwell timer starts while handling the move, before React
+    // paints drop-hold. Rendering that first frame can take a full tick.
     const timings: Record<string, number> = {}
+    function enter() {
+      if (el.classList.contains('drop-before')) {
+        timings.entered = performance.now()
+        window.removeEventListener('pointermove', enter, true)
+      }
+    }
+    window.addEventListener('pointermove', enter, true)
     const observer = new MutationObserver(() => {
       for (const name of ['drop-hold', 'drop-right']) {
         if (el.classList.contains(name) && !timings[name]) timings[name] = performance.now()
       }
       if (timings['drop-hold'] && timings['drop-right']) {
-        el.setAttribute('data-time', String(timings['drop-right'] - timings['drop-hold']))
+        el.setAttribute('data-time', String(timings['drop-right'] - timings.entered))
         observer.disconnect()
       }
     })
@@ -150,7 +159,9 @@ test('dragging outside the sidebar carves a live region, holds rather than flipp
   await expect
     .poll(() => p.locator('.page-frame.visible').boundingBox())
     .toMatchObject({ x: 626, width: 388 })
-  expect(await p.locator('.drag-preview.split').boundingBox()).toMatchObject({ width: 216, height: 238 })
+  await expect
+    .poll(() => p.locator('.drag-preview.split').boundingBox(), { timeout: 2000 })
+    .toMatchObject({ width: 155, height: 250 })
   await expect(p.locator('.drag-preview.split .developer-outline')).toHaveCount(0)
   await expect(card).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(card).toHaveCSS('box-shadow', /0px 0px 0px 2px inset/)
@@ -780,3 +791,190 @@ test('a dragged pair opens two slots with a shared gutter and keeps their docume
     })
   await expect.poll(notes).toEqual(['Evening note', 'Last note', 'Morning note'])
 })
+
+// Pause only the floating image. Both the pointer and the pane underneath
+// it keep receiving real input, including a reversal halfway through.
+test('the split drag card stretches the row around the grab point and reverses in place', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  const { first } = await two(d)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const start = await lift(d, first)
+  await p.evaluate(() => {
+    document.addEventListener(
+      'transitionrun',
+      (e) => {
+        const el = e.target as HTMLElement
+        if (!el.closest('.drag-lift')) return
+        for (const effect of el.getAnimations())
+          if (effect instanceof CSSTransition) {
+            effect.pause()
+            effect.currentTime = 0
+          }
+      },
+      true,
+    )
+  })
+  const card = p.locator('.drag-preview.split')
+  const liftBox = p.locator('.drag-lift')
+  await p.mouse.move(350, 430)
+  await expect(card).toBeVisible()
+  await expect
+    .poll(() =>
+      liftBox.evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'paused').length,
+      ),
+    )
+    .toBe(4)
+  const frame = (ms: number) =>
+    liftBox.evaluate((el, ms) => {
+      const animations = el.getAnimations({ subtree: true })
+      for (const a of animations) a.currentTime = ms
+      const box = (key: string) => {
+        const face = el.querySelector(key)!
+        const { x, y, width, height } = face.getBoundingClientRect()
+        return { x, y, width, height, opacity: Number(getComputedStyle(face).opacity) }
+      }
+      return {
+        durations: animations.map((a) => a.effect!.getTiming().duration),
+        row: box('.drag-image:not(.split)'),
+        card: box('.split'),
+      }
+    }, ms)
+  const from = await frame(0)
+  expect(from.durations).toEqual([300, 300, 300, 300])
+  expect(from.card.width).toBeCloseTo(start.width, 1)
+  expect(from.card.height).toBeCloseTo(start.height, 1)
+  const middle = await frame(150)
+  for (const image of [middle.row, middle.card]) {
+    expect(image.width).toBeCloseTo(start.width + (155 - start.width) * 0.68464, 1)
+    expect(image.height).toBeCloseTo(36 + 214 * 0.68464, 1)
+    expect(image.x + (44 * image.width) / start.width).toBeCloseTo(350, 1)
+    expect(image.y + image.height / 2).toBeCloseTo(430, 1)
+  }
+  expect(middle.card.opacity).toBeCloseTo(0.9 * 0.68464, 2)
+  expect(middle.row.opacity + middle.card.opacity).toBeCloseTo(0.9, 2)
+  await d.snap(info.outputPath('drag-card-turn.png'))
+  await p.mouse.move(401, 370)
+  const moving = await frame(150)
+  expect(moving.card.x - middle.card.x).toBeCloseTo(51, 1)
+  expect(moving.card.y - middle.card.y).toBeCloseTo(-60, 1)
+  await p.mouse.move(192, 314)
+  await expect(p.locator('.drag-lift.over-pane')).toHaveCount(0)
+  await expect
+    .poll(() =>
+      liftBox.evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'paused').length,
+      ),
+    )
+    .toBe(4)
+  const reverse = await frame(0)
+  expect(reverse.row.width).toBeCloseTo(middle.card.width, 1)
+  expect(reverse.row.height).toBeCloseTo(middle.card.height, 1)
+  expect(reverse.card.opacity).toBeCloseTo(middle.card.opacity, 2)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect
+    .poll(() => p.locator('.drag-preview').boundingBox())
+    .toMatchObject({ width: start.width, height: start.height })
+  await p.mouse.move(684, 37)
+  await expect.poll(() => card.boundingBox()).toMatchObject({ width: 250, height: 97 })
+  expect(await liftBox.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0)
+  await p.keyboard.press('Escape')
+  await p.mouse.up()
+  await expect(liftBox).toHaveCount(0)
+})
+
+for (const dark of [false, true]) {
+  test(`a ${dark ? 'dark' : 'light'} split drag card preserves the title, icon spacing and pointer offset`, async ({
+    desktop: d,
+  }, info) => {
+    const data = createWorkspace()
+    data.onboarded = true
+    data.settings.devLocalhost = false
+    const appearance = dark ? 'dark' : 'light'
+    data.settings.appearance = appearance
+    const space = data.spaces[0]
+    space.theme = { ...emptyTheme, appearance, colors: [dark ? '#423965' : '#e5e5e8'], intensity: 1 }
+    const pos = { spaceId: space.id, zone: 'today' } as const
+    const title = dark
+      ? 'Issues · VictorKildahl/cra · GitHub'
+      : 'Recipe Scale Conversion Calculator - Recipe Multiplier - Inch Calculator'
+    const source = openTab(data, d.url + 'recipe', pos, title, false)
+    source.name = title
+    source.sleeping = true
+    if (dark) {
+      const b = openTab(data, d.url + 'next', pos, 'Italian Gardens')
+      const a = openTab(data, d.url, pos, 'Hotel de Russie')
+      expect(combine(data, a.id, b.id, 'horizontal', false, space.id)).toBeTruthy()
+    } else openTab(data, d.url, pos, 'Hotel de Russie')
+    await d.shutdown()
+    await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+    await d.launch()
+    const p = d.page
+    await p.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(p.locator('.page-frame.visible')).toHaveCount(dark ? 2 : 1)
+    const session = await p.context().newCDPSession(p)
+    try {
+      if (dark)
+        await session.send('Emulation.setDeviceMetricsOverride', {
+          mobile: false,
+          width: 1638,
+          height: 1098,
+          deviceScaleFactor: 1,
+        })
+      const row = p.locator('.side-row.tab').filter({ hasText: title })
+      const dx = dark ? 68 : 83,
+        dy = dark ? 15 : 20
+      await row.hover({ position: { x: dx, y: dy } })
+      const start = (await row.boundingBox())!
+      const bounds = (await p.locator('.panes').boundingBox())!
+      expect(bounds).toMatchObject(dark ? { width: 1400, height: 1078 } : { width: 786, height: 620 })
+      await p.mouse.down()
+      await p.mouse.move(start.x + dx + 12, start.y + dy)
+      const x = dark ? 240 : 350,
+        y = dark ? 315 : 430
+      await p.mouse.move(x, y)
+      const card = p.locator('.drag-preview.split')
+      await expect(card).toBeVisible()
+      await expect(card).toHaveCSS('background-color', dark ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+      await expect(card).toHaveCSS('opacity', '0.9')
+      const rect = (await card.boundingBox())!
+      expect(rect.width).toBeCloseTo(dark ? 107 : 155, 3)
+      expect(rect.height).toBeCloseTo(250, 3)
+      expect(rect.x + (dx * rect.width) / start.width).toBeCloseTo(x, 1)
+      expect(rect.y + (dy * rect.height) / start.height).toBeCloseTo(y, 1)
+      const icon = (await card.locator('.row-icon').boundingBox())!
+      const text = (await card.locator('.row-title').boundingBox())!
+      expect(icon.width).toBeCloseTo(16, 3)
+      expect(icon.height).toBeCloseTo(16, 3)
+      expect(icon.x + 8).toBeCloseTo(rect.x + rect.width / 2, 1)
+      expect(text.y - icon.y).toBeCloseTo(40, 1)
+      expect(text.height / 16).toBeCloseTo(Math.round(text.height / 16), 3)
+      expect(text.y + text.height + icon.y).toBeCloseTo(2 * rect.y + 250, 1)
+      await expect(card.locator('.row-title')).toHaveText(title)
+      await p.screenshot({
+        path: info.outputPath('drag-card-' + appearance + '.png'),
+        clip: {
+          x: Math.floor(rect.x) - 48,
+          y: Math.floor(rect.y) - 48,
+          width: Math.round(rect.width) + 97,
+          height: 347,
+        },
+      })
+      if (dark) {
+        await p.mouse.move(485, 315)
+        await p.mouse.move(788, 355)
+        await expect(p.locator('.split-preview.replace')).toHaveCount(1)
+        const replaced = (await card.boundingBox())!
+        expect(replaced.width).toBeCloseTo(107, 3)
+        expect(replaced.height).toBeCloseTo(250, 3)
+      }
+      await p.keyboard.press('Escape')
+      await p.mouse.up()
+    } finally {
+      await session.send('Emulation.clearDeviceMetricsOverride')
+      await session.detach()
+    }
+  })
+}

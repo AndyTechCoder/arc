@@ -12,7 +12,7 @@ import {
   edgeHoldTime,
   spaceIconHoldTime,
 } from '../../shared/sidebar'
-import { rowDrop, rowSplitDelay, paneDrop } from '../../shared/splitDrop'
+import { rowDrop, rowSplitDelay, paneDrop, splitDragSize } from '../../shared/splitDrop'
 import {
   descendants,
   pinsCollapsed,
@@ -163,7 +163,10 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
       y - rect.top,
       state.drag?.split,
     )
-    return { split }
+    return {
+      split,
+      splitCard: split && splitDragSize(rect, split.axis, target.pages.length + split.count),
+    }
   }
   return {}
 }

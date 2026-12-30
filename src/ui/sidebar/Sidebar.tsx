@@ -97,6 +97,7 @@ import { duplicateTab, execute } from '../browser/actions'
 import { confirmDeleteFolder, itemMenu } from './context'
 import { openedOnPress, press, stopSprings } from './press'
 import { beginDrag, indicator } from './drag'
+import { DragLift } from './DragLift'
 import { Speaker } from './NowPlaying'
 import { Shelf } from './Shelf'
 import { useLiveCalendars } from './liveCalendar'
@@ -1426,8 +1427,8 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
 
 export function DragPreview() {
   const s = useUI()
-  if (!s.drag || (s.drag.external && !s.drag.rowWidth)) return null
-  const { x, y, dx, dy, ids } = s.drag
+  if (!s.drag?.rowWidth) return null
+  const { ids } = s.drag
   const item = s.data.items[ids[0]]
   if (!item) return null
   const count = current(s).profile.favorites.length
@@ -1440,55 +1441,54 @@ export function DragPreview() {
           count + (s.drag.tileWidth ? 0 : 1),
         ).frame(0).width
       : undefined
-  const pane = s.drag.split?.surface === 'pane'
   const page = item.kind === 'tab' ? activePage(item) : undefined
-  const developerPage = page && !pane && developer(page, s)
+  const developerPage = page && developer(page, s)
   const dev = developerPage && locate(s.data, item.id, s.spaceId)?.zone === 'today'
-  const width = s.drag.tileWidth ?? targetWidth
-  if (!pane && width && item.kind === 'tab' && page)
-    return (
-      <div
-        className={'drag-preview favorite-drag' + (firstFavorite ? ' first-favorite' : '')}
-        style={{
-          width,
-          left: x - (s.drag.tileWidth ? dx : width / 2),
-          top: y - (s.drag.tileWidth ? dy : 23.5),
-        }}
-      >
-        {item.icon ? (
+  const tile = s.drag.tileWidth ?? targetWidth
+  const icon = page ? (
+    <Favicon placeholder {...page} icon={item.icon ?? page.pane?.icon} />
+  ) : (
+    <FolderIcon />
+  )
+  return (
+    <DragLift
+      key={ids[0]}
+      drag={s.drag}
+      source={{ width: tile ?? s.drag.rowWidth, height: tile ? 47 : 36 }}
+      className={
+        tile ? ' favorite-drag' + (firstFavorite ? ' first-favorite' : '') : dev ? ' developer' : ''
+      }
+      label={
+        <>
+          <div className="row-icon">{icon}</div>
+          <span className="row-title truncate">{titleOf(item)}</span>
+        </>
+      }
+    >
+      {tile && item.kind === 'tab' && page ? (
+        item.icon ? (
           <Favicon placeholder {...(page.home ?? page)} icon={item.icon} />
         ) : (
           item.pages.map((p) => (
             <Favicon placeholder key={p.id} {...(p.home ?? p)} icon={p.pane?.icon} />
           ))
-        )}
-      </div>
-    )
-  return (
-    <div
-      className={'drag-preview' + (pane ? ' split' : '') + (dev ? ' developer' : '')}
-      style={
-        pane ? { left: x - 108, top: y - 119 } : { left: x - dx, top: y - dy, width: s.drag.rowWidth }
-      }
-    >
-      <div className="row-icon">
-        {page ? (
-          <Favicon placeholder {...page} icon={item.icon ?? page.pane?.icon} size={pane ? 32 : 16} />
-        ) : (
-          <FolderIcon />
-        )}
-      </div>
-      <span className="row-title truncate">
-        {titleOf(item)}
-        {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
-      </span>
-      {developerPage && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
-      {!pane && ids.length === 1 && page && (
-        <span className="drag-close" aria-hidden>
-          <ArchiveIcon keep={!!page.home} />
-        </span>
+        )
+      ) : (
+        <>
+          <div className="row-icon">{icon}</div>
+          <span className="row-title truncate">
+            {titleOf(item)}
+            {dev && page && <small className="truncate">{displayURL(page.url)}</small>}
+          </span>
+          {developerPage && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
+          {ids.length === 1 && page && (
+            <span className="drag-close" aria-hidden>
+              <ArchiveIcon keep={!!page.home} />
+            </span>
+          )}
+          {ids.length > 1 && <b>{ids.length}</b>}
+        </>
       )}
-      {ids.length > 1 && <b>{ids.length}</b>}
-    </div>
+    </DragLift>
   )
 }
