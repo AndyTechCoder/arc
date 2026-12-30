@@ -3,7 +3,17 @@ import { Info, Plus } from 'lucide-react'
 import { closeItem, moveItems, newProfile, newSpace, selectTab, tabsIn } from '../../shared/workspace'
 import { emptyTheme as startTheme } from '../../shared/themes'
 import type { ID, Theme } from '../../shared/types'
-import { current, get, hidePanel, organize, irreversible, selectInWindow, update, useUI } from '../store'
+import {
+  current,
+  get,
+  hidePanel,
+  organize,
+  irreversible,
+  selectInWindow,
+  toast,
+  update,
+  useUI,
+} from '../store'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { WindowHeader } from '../browser/Toolbar'
@@ -143,6 +153,9 @@ export function NewSpace({ move, convert, swipe }: { move?: ID[]; convert?: ID; 
       selectInWindow(d, active, space.id)
       hidePanel(d)
     })
+    // The form temporarily reveals even a hidden sidebar. Confirm the
+    // change only once the new Space has replaced it.
+    if (live.layout.sidebarHidden && get().spaceId !== live.spaceId) toast('New Space Created')
   }
   async function create(e: FormEvent) {
     e.preventDefault()
