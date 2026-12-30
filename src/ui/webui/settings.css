@@ -1692,6 +1692,12 @@
 }
 .ws-primary .ws-button {
   min-width: 82px;
+  flex-shrink: 0;
+}
+/* Chromium sizes Change from its text on macOS. The bundled fallback
+   font is narrower, so keep the same overall width on other platforms. */
+.mac .ws-primary .ws-button {
+  min-width: 5.14em;
 }
 .ws-primary .ws-product {
   padding-block: 0;

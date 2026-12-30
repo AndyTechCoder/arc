@@ -630,6 +630,15 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
         ]
       })
       expect(geometry).toEqual([347 + 37 / 64, 353 + 37 / 64, 14.04])
+      if (route === 'downloads' && process.platform === 'darwin') {
+        // The text runs almost half a point short of a full 82 pt button.
+        const inset = await web.locator('.ws-primary .ws-button').evaluate((button) => {
+          const label = document.createRange()
+          label.selectNodeContents(button)
+          return label.getBoundingClientRect().x - button.getBoundingClientRect().x
+        })
+        expect(inset).toBe(17)
+      }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [
