@@ -87,6 +87,7 @@ test('a host shares zoom across ports, survives restart and returns to the Profi
     const p = d.page
     await d.open('arc://settings/appearance')
     await p.getByRole('combobox', { name: 'Page zoom' }).selectOption({ label: '90%' })
+    await p.getByRole('button', { name: 'More Appearance settings' }).click()
     await p.getByRole('button', { name: 'Zoom levels', exact: true }).click()
     const remove = p.getByRole('button', { name: 'Remove zoom level for 127.0.0.1' })
     await expect(remove).toHaveCount(1)

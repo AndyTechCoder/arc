@@ -129,6 +129,7 @@ test('a change of Profile moves Favorites with the Space, and reduced motion ski
   await p.getByLabel('New profile name').fill('Reading')
   await p.getByRole('button', { name: 'Create Space' }).click()
   await expect(p.locator('.space-name')).toHaveText('Study')
+  await expect(p.getByText('New Space Created')).toHaveCount(0)
   await expect(p.locator('.drafting,.incoming')).toHaveCount(0)
   await p.evaluate(
     () =>
@@ -407,6 +408,42 @@ test('a draft reached from a floating Sidebar leaves the hidden tab at its full 
       'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(sizes))))',
     ),
   ).toEqual([])
+  await expect(p.getByText('New Space Created')).toHaveCount(0)
+})
+
+test('a hidden Sidebar confirms the new Space only after its card has finished', async ({
+  desktop: d,
+}, info) => {
+  const p = d.page
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestKey('S', [primary])
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  await p.evaluate(() => window.arc.request('command', { id: 'newSpace' }))
+  const input = p.getByLabel('Space name', { exact: true })
+  await expect(input).toBeFocused()
+  await input.fill('Library trips')
+  const note = p.locator('.toast').filter({ hasText: 'New Space Created' })
+  await expect(note).toHaveCount(0)
+  await p.getByRole('button', { name: 'Create Space' }).click()
+  await expect(p.locator('.draft-sidebar.creating')).toHaveCount(1)
+  await expect(note).toHaveCount(0)
+  await expect(note).toBeVisible()
+  await expect(p.locator('.draft-sidebar')).toHaveCount(0)
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
+  await expect(p.getByRole('button', { name: 'Switch to Library trips', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await d.snap(info.outputPath('space-created-from-hidden.png'))
+  await expect(note).toHaveCount(0)
+  await p.keyboard.press(mod + '+z')
+  await expect
+    .poll(async () => (await d.snapshot()).spaces.some((space) => space.name === 'Library trips'))
+    .toBe(false)
+  await d.ready('Hotel de Russie')
+  await expect(p.locator('.app')).toHaveClass(/sidebar-hidden/)
 })
 
 test('the 165 point dark draft stacks Profile, wraps its subtitle and keeps every action reachable', async ({

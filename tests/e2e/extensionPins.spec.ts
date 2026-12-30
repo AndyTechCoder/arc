@@ -957,40 +957,6 @@ test('Developer Extensions shows Add and Manage even without extensions and keep
   })
   await add.hover()
   await d.snap(info.outputPath('detail-extensions-empty.png'))
-  // Probe how the same Mac renders the SF text over the black menu.
-  const media=await p.context().newCDPSession(p)
-  const capture=async (name:string,width:number,height:number)=>{
-    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
-    const { data }=await media.send('Page.captureScreenshot',{format:'png',fromSurface:true})
-    const encoded=Buffer.from(data,'base64')
-    expect([encoded.readUInt32BE(16),encoded.readUInt32BE(20)]).toEqual([width*2,height*2])
-    await writeFile(info.outputPath('detail-extensions-'+name+'.png'),encoded)
-  }
-  await media.send('Emulation.setDeviceMetricsOverride',{width:1024,height:640,mobile:false,deviceScaleFactor:2})
-  await add.hover()
-  await capture('retina',1024,640)
-
-  // Sample the real, positioned toolbar to distinguish alignment errors
-  // from differences between the system drawings.
-  for(const [x,y] of [[-.5,0],[0,-.5],[-.5,-.5],[.5,.5],[.5,0],[0,.5],[-.5,.5],[.5,-.5]]){
-    await p.evaluate(([x,y])=>{
-      for(const icon of document.querySelectorAll<HTMLElement>('.dev-toolbar .icon-btn > [data-system-symbol]')){
-        icon.style.position='relative'
-        icon.style.left=x+'px'
-        icon.style.top=y+'px'
-      }
-    },[x,y])
-    await capture('off-'+(x*2+1)+'-'+(y*2+1),1024,640)
-  }
-  await p.evaluate(()=>{
-    for(const icon of document.querySelectorAll<HTMLElement>('.dev-toolbar .icon-btn > [data-system-symbol]')){
-      icon.style.position=''
-      icon.style.left=''
-      icon.style.top=''
-    }
-  })
-  await media.send('Emulation.clearDeviceMetricsOverride')
-  await media.detach()
   await p.keyboard.press('Escape')
   await expect(trigger).toBeFocused()
   await p.locator('.page-frame.active .dev-toolbar .site-trigger').click()

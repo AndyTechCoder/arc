@@ -440,7 +440,7 @@ export function bindingFor(stroke: string, custom: Record<string, string>, mac: 
   if (defaultId && !Object.hasOwn(custom, defaultId)) return defaultId
   const fallback = (
     {
-      ...(mac ? { F12: 'devtools' } : {}),
+      ...(mac ? { F12: 'devtools', 'Ctrl+`': 'reverseSwitcher' } : {}),
       F11: 'fullscreen',
       F5: 'reload',
       ...(!mac ? { 'Alt+Left': 'back', 'Alt+Right': 'forward' } : {}),

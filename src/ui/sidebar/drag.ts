@@ -143,6 +143,9 @@ function targetAt(drag: Drag, x: number, y: number, excluded: Set<ID>, ready?: I
           return { easel: board.dataset.easelId }
       }
     }
+    // The Profile switch covers window-edge splits. Sidebar moves,
+    // combining two rows and dropping a card on an Easel are independent.
+    if (profile.splitViewDragAndDrop === false) return {}
     let target = tab
     if (source === tab.id) {
       const ids = tabsIn(state.data, space)

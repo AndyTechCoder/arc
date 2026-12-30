@@ -1,6 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useGraphicsControls } from '../useLaunchSetting'
-import { CircleUserRound, ExternalLink, FolderOpen } from 'lucide-react'
+import { OutboundIcon } from './SettingsIcons'
+import { settingsPages } from '../../shared/browserSettings'
+import { maxFeatures } from '../../shared/max'
+import { appIconFile } from '../../shared/appIcons'
+import { CircleUserRound, Ellipsis, ExternalLink, FolderOpen } from 'lucide-react'
 import { defaultZoom, setDefaultZoom, zoomLabel, zoomSteps } from '../../shared/pageZoom'
 import { savingPower } from '../../shared/battery'
 import { TranslationOptions } from './TranslationRules'
@@ -73,7 +77,116 @@ function DefaultBrowser() {
     </Group>
   )
 }
-function Downloads({ profile: p }: SectionProps) {
+function SettingsCard({
+  section,
+  go,
+  children,
+}: Pick<SectionProps, 'go'> & { section: 'appearance' | 'downloads' | 'help'; children: ReactNode }) {
+  const next = `${section}/options` as const
+  return (
+    <section className="ws-group ws-primary">
+      <div className="ws-section-header">
+        <h2>{settingsPages[section]}</h2>
+        <button
+          className="ws-round ws-extra"
+          aria-label={settingsPages[next]}
+          title={settingsPages[next]}
+          onClick={() => go(next)}
+        >
+          <Ellipsis size={18} />
+        </button>
+      </div>
+      <div className="ws-card">{children}</div>
+    </section>
+  )
+}
+
+function About({ go }: SectionProps) {
+  const icon = useUI((s) => s.data.settings.icon)
+  const version = useUI((s) => s.version)
+  const chromium = useUI((s) => s.chromium)
+  const [arch, setArch] = useState('')
+  useEffect(() => {
+    let active = true
+    void request('browserInfo', undefined).then((info) => {
+      if (active) setArch(info.architecture)
+    }, notifyError)
+    return () => {
+      active = false
+    }
+  }, [])
+  return (
+    <>
+      <SettingsCard section="help" go={go}>
+        <div className="ws-row ws-product">
+          <img
+            draggable={false}
+            width="68"
+            height="64"
+            className={icon ? undefined : 'ws-product-mark'}
+            src={icon ? appIconFile(icon) : './icon-mark.png'}
+            alt=""
+          />
+          Arc Rebuilt
+        </div>
+        <div className="ws-row ws-version">
+          Version {version} · Chromium {chromium}
+          {arch && ' (' + arch + ')'}
+        </div>
+        <Jump label="Get help with Arc Rebuilt" action={() => execute('help')}>
+          <OutboundIcon />
+        </Jump>
+      </SettingsCard>
+      <section className="ws-card ws-attribution">
+        Arc Rebuilt
+        <br />
+        An independent browser project. Unaffiliated with The Browser Company.
+        <p>
+          Arc Rebuilt is made possible by the{' '}
+          <button className="ws-link" onClick={() => openURL('https://www.chromium.org/')}>
+            Chromium
+          </button>{' '}
+          open source project and other{' '}
+          <button className="ws-link" onClick={() => openURL('arc://credits')}>
+            open source software
+          </button>
+          .
+        </p>
+      </section>
+    </>
+  )
+}
+
+function AIOptions() {
+  const prefs = useUI((s) => s.data.settings)
+  const managed = useUI((s) => s.maxDisabledByPolicy)
+  return (
+    <Group title="AI innovations">
+      <Jump
+        label="Arc Max"
+        action={() => settings('Max')}
+        detail={
+          managed
+            ? 'Disabled by your administrator.'
+            : 'Learn how these features work and what data they use.'
+        }
+      >
+        <OutboundIcon />
+      </Jump>
+      {maxFeatures.map(([key, label]) => (
+        <Switch
+          key={key}
+          label={label}
+          disabled={managed}
+          value={!managed && prefs[key]}
+          change={(enabled) => preference(key, enabled)}
+        />
+      ))}
+    </Group>
+  )
+}
+
+function Downloads({ profile: p, route, go }: SectionProps) {
   const [folder, setFolder] = useState('')
   const focused = useUI((s) => s.focused)
   const ask = useUI((s) => p.askDownload ?? s.data.settings.askDownload)
@@ -91,16 +204,25 @@ function Downloads({ profile: p }: SectionProps) {
     void request('chooseDownloadPath', { profileId: p.id, reset }).then((path) => {
       if (path) setFolder(path)
     }, notifyError)
-  return (
-    <Group title="Downloads">
-      <Row label="Location" detail={folder}>
-        <button
-          className="ws-round"
-          onClick={() => void request('openDownloads', p.id)}
-          aria-label="Show in folder"
-        >
+  if (route === 'downloads/options')
+    return (
+      <Group>
+        <Jump label="Show in folder" action={() => void request('openDownloads', p.id)}>
           <FolderOpen size={18} />
-        </button>
+        </Jump>
+        <Jump label="Restore default download location" action={() => choose(true)} />
+        <Jump label="Show downloads" action={() => execute('downloads')} />
+        <Setting
+          name="saveCaptureToLibrary"
+          label="Save Captures to Library"
+          detail="Keep the finished image and its web address in the current Profile. Applies across Profiles, except in Incognito and Portrait Mode."
+        />
+      </Group>
+    )
+  return (
+    <SettingsCard section="downloads" go={go}>
+      <Row label="Location" detail={folder}>
+        <span className="ws-divider" aria-hidden="true" />
         <button className="ws-button" onClick={() => choose()}>
           Change
         </button>
@@ -114,14 +236,7 @@ function Downloads({ profile: p }: SectionProps) {
           })
         }
       />
-      <Jump label="Restore default download location" action={() => choose(true)} />
-      <Jump label="Show downloads" action={() => execute('downloads')} />
-      <Setting
-        name="saveCaptureToLibrary"
-        label="Save Captures to Library"
-        detail="Keep the finished image and its web address in the current Profile. Applies across Profiles, except in Incognito and Portrait Mode."
-      />
-    </Group>
+    </SettingsCard>
   )
 }
 function Languages({ profile, go }: SectionProps) {
@@ -172,8 +287,6 @@ function Languages({ profile, go }: SectionProps) {
 export function Other(props: SectionProps) {
   const { profile: p, route, go } = props
   const prefs = useUI((s) => s.data.settings)
-  const version = useUI((s) => s.version)
-  const chromium = useUI((s) => s.chromium)
   const mac = useUI((s) => s.platform === 'darwin')
   const saving = useUI(savingPower)
   switch (route) {
@@ -196,6 +309,7 @@ export function Other(props: SectionProps) {
             <Jump label="Privacy and security" action={() => go('privacy')} />
           </Group>
           <Group title="Arc">
+            <Jump label="On startup" action={() => go('onStartup')} />
             <Jump label="Space and Sidebar settings" action={() => settings('General')}>
               <ExternalLink size={17} />
             </Jump>
@@ -208,11 +322,11 @@ export function Other(props: SectionProps) {
           </Group>
         </>
       )
-    case 'appearance': {
-      const base = defaultZoom(p)
-      const steps = zoomSteps.includes(base) ? zoomSteps : [...zoomSteps, base].sort((a, b) => a - b)
+    case 'ai':
+      return <AIOptions />
+    case 'appearance/options':
       return (
-        <Group title="Appearance">
+        <Group>
           <Row label="Mode">
             <select
               aria-label="Mode"
@@ -227,6 +341,15 @@ export function Other(props: SectionProps) {
           <Jump label="Customize the current Space" action={() => execute('theme')} />
           <Setting label="Show full URL when Toolbar is enabled" name="fullURL" />
           <Setting label="Allow websites to get your theme data" name="shareTheme" />
+          <Jump label="Zoom levels" action={() => go('content/zoomLevels')} />
+          <Jump label="App icon" action={() => settings('Icon')} />
+        </Group>
+      )
+    case 'appearance': {
+      const base = defaultZoom(p)
+      const steps = zoomSteps.includes(base) ? zoomSteps : [...zoomSteps, base].sort((a, b) => a - b)
+      return (
+        <SettingsCard section="appearance" go={go}>
           <FontOptions {...props} />
           <Row label="Page zoom">
             <select
@@ -244,9 +367,31 @@ export function Other(props: SectionProps) {
               ))}
             </select>
           </Row>
-          <Jump label="Zoom levels" action={() => go('content/zoomLevels')} />
-          <Jump label="App icon" action={() => settings('Icon')} />
-        </Group>
+          <Switch
+            label="Pressing Tab on a webpage highlights links, as well as form fields"
+            value={p.tabsToLinks !== false}
+            change={(enabled) =>
+              editProfile(p.id, (profile) => {
+                profile.tabsToLinks = enabled
+              })
+            }
+          />
+          <Setting
+            label={
+              mac ? 'Show warning before quitting with ⌘Q' : 'Show warning before quitting with Ctrl+Q'
+            }
+            name="warnBeforeQuit"
+          />
+          <Switch
+            label="Allow split view drag-and-drop on left, right, or bottom edge of window"
+            value={p.splitViewDragAndDrop !== false}
+            change={(enabled) =>
+              editProfile(p.id, (profile) => {
+                profile.splitViewDragAndDrop = enabled
+              })
+            }
+          />
+        </SettingsCard>
       )
     }
     case 'performance':
@@ -313,7 +458,7 @@ export function Other(props: SectionProps) {
       return <DefaultBrowser />
     case 'onStartup':
       return (
-        <Group title="On startup">
+        <Group>
           <Setting label="When opening Arc, restore windows from previous session" name="restoreTabs" />
           <Setting label="Warn before quitting" name="warnBeforeQuit" />
           <Setting label="Warn before moving tabs between Profiles" name="warnBeforeProfileMove" />
@@ -376,6 +521,7 @@ export function Other(props: SectionProps) {
             </Jump>
           </Group>
           <Group title="Arc">
+            <Jump label="On startup" action={() => go('onStartup')} />
             <Setting label="Animate transitions" name="animations" />
             <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />
             <Setting label="Play Arc sound effects" name="sounds" />
@@ -424,6 +570,7 @@ export function Other(props: SectionProps) {
           <Jump label="Show Arc data folder" action={() => execute('revealData')} />
         </Group>
       )
+    case 'downloads/options':
     case 'downloads':
       return <Downloads {...props} />
     case 'languages':
@@ -438,9 +585,11 @@ export function Other(props: SectionProps) {
         </Group>
       )
     case 'help':
+      return <About {...props} />
+    case 'help/options':
       return (
-        <Group title="About Arc Rebuilt">
-          <Row label="Arc Rebuilt" detail={'Version ' + version + ' · Chromium ' + chromium}>
+        <Group>
+          <Row label="Updates">
             <button className="ws-button" onClick={() => execute('checkUpdates')}>
               Check for updates
             </button>

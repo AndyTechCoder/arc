@@ -246,6 +246,8 @@ export interface Profile {
   caretBrowsing?: boolean
   skipCaretPrompt?: boolean
   focusHighlight?: boolean
+  tabsToLinks?: boolean
+  splitViewDragAndDrop?: boolean
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean

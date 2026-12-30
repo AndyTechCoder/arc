@@ -1991,6 +1991,49 @@ test('local documents keep the pin and split with no file grant or source path, 
   assert.deepEqual(f.hash(), before)
 })
 
+test('Switch reads Chromium Appearance choices within the source Profile and honors an explicit Mac quit preference', (t) => {
+  const f = fixture(t)
+  const path = join(f.root, 'User Data', 'Profile 2', 'Preferences')
+  const state = join(f.root, 'User Data', 'Local State')
+  const prefs = JSON.parse(readFileSync(path, 'utf8'))
+  const local = JSON.parse(readFileSync(state, 'utf8'))
+  local.browser = { confirm_to_quit: true }
+  writeFileSync(state, JSON.stringify(local))
+  prefs.webkit.webprefs.tabs_to_links = false
+  prefs.browser.split_view_drag_and_drop_enabled = false
+  writeFileSync(path, JSON.stringify(prefs))
+  const before = f.hash()
+  const plan = f.read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['profile', 'preferences'],
+    reopen: false,
+  }
+  const bundle = prepareSwitch(plan, choice)
+  const [home, studio] = bundle.data.profiles
+  assert.equal(studio.tabsToLinks, false)
+  assert.equal(studio.splitViewDragAndDrop, false)
+  assert.equal(home.tabsToLinks, undefined)
+  assert.equal(home.splitViewDragAndDrop, undefined)
+  assert.ok(plan.preview.settings.includes('Warn before quitting · On'))
+  const plain = prepareSwitch(plan, { ...choice, categories: ['preferences'] })
+  assert.equal(plain.data.profiles[1].tabsToLinks, undefined)
+  assert.equal(plain.data.profiles[1].splitViewDragAndDrop, undefined)
+  assert.deepEqual(f.hash(), before)
+  prefs.webkit.webprefs.tabs_to_links = 'false'
+  prefs.browser.split_view_drag_and_drop_enabled = 1
+  writeFileSync(path, JSON.stringify(prefs))
+  writeFileSync(
+    join(f.root, 'company.thebrowser.Browser.plist'),
+    '<plist version="1.0"><dict><key>shouldWarnBeforeQuitting</key><false/></dict></plist>',
+  )
+  const again = f.read()
+  assert.equal(again.profiles[1].profile.changes.tabsToLinks, undefined)
+  assert.equal(again.profiles[1].profile.changes.splitViewDragAndDrop, undefined)
+  assert.ok(again.preview.settings.includes('Warn before quitting · Off'))
+})
+
 test('native appearance, performance, search triggers and separately reviewed app previews keep preferences scoped', (t) => {
   const f = fixture(t)
   const write = (path: string, edit: (v: Record<string, unknown>) => void) => {
@@ -3830,6 +3873,109 @@ test('Portrait Capture rejects malformed keys independently and preserves both e
     mode: 'wallpaper',
   })
   assert.equal(decode('<integer>3</integer>', '<real>50</real>', '<integer>1</integer>'), undefined)
+})
+
+test('Switch offers a damaged or missing bookmark tree per Profile without silently reintroducing links', (t) => {
+  const { root, lib, home, store, hash, read } = fixture(t)
+  const file = join(root, 'User Data', 'Default', 'Bookmarks')
+  const other = join(root, 'User Data', 'Profile 2', 'Bookmarks')
+  const original = readFileSync(file)
+  writeFileSync(file + '.bak', original)
+  writeFileSync(file, '{"roots":')
+  writeFileSync(
+    other + '.bak',
+    JSON.stringify({
+      roots: { other: { children: [{ name: 'Previous studio', url: 'https://previous.example/' }] } },
+    }),
+  )
+  addWebsiteIcons(root)
+  const before = hash()
+  const plan = read()
+  const [main, work] = plan.preview.profiles
+  assert.equal(main.bookmarkBackup, 'unreadable')
+  assert.equal(work.bookmarkBackup, 'missing')
+  const review = JSON.stringify(plan.preview)
+  assert.ok(!review.includes('notes.example') && !review.includes('Previous studio'))
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [main.id, work.id],
+    categories: ['bookmarks', 'icons'],
+    reopen: false,
+  }
+  const icons = availableCounts(main, choice.categories)
+  assert.equal(icons.bookmarks, 0)
+  assert.equal(availableCounts(main, choice.categories, [main.id]).icons, (icons.icons ?? 0) + 1)
+  const skip = prepareSwitch(plan, choice)
+  assert.equal(skip.report.counts.bookmarks, undefined)
+  assert.equal(skip.bookmarks.size, 0)
+  const pins = (bundle: typeof skip) =>
+    Object.values(bundle.data.items).filter(
+      (item) => item.kind === 'folder' && item.name === 'Bookmarks',
+    )
+  assert.equal(pins(skip).length, 0)
+  for (const changes of [
+    { bookmarkBackups: [main.id, main.id] },
+    { bookmarkBackups: [work.id], profiles: [main.id] },
+    { bookmarkBackups: ['Default'] },
+    { bookmarkBackups: [main.id], categories: [] },
+    { bookmarkBackups: 'Default' },
+  ])
+    assert.throws(
+      () => prepareSwitch(plan, { ...choice, ...changes } as SwitchChoice),
+      /bookmark backups/,
+    )
+  const bundle = prepareSwitch(plan, { ...choice, bookmarkBackups: [main.id] })
+  assert.equal(bundle.report.counts.bookmarks, 1)
+  assert.equal(bundle.report.profiles[0].usedBookmarkBackup, true)
+  assert.equal(bundle.report.profiles[1].usedBookmarkBackup, undefined)
+  assert.equal(pins(bundle).length, 1)
+  assert.deepEqual([...bundle.bookmarks.keys()], [main.id])
+  new SwitchTransaction(home, store, lib, bundle).finish()
+  assert.equal(lib.bookmarks.forProfile(main.id).read('search', 'notes.example')[0].title, 'Field notes')
+  assert.deepEqual(lib.bookmarks.forProfile(work.id).read('search', 'previous.example'), [])
+  assert.deepEqual(hash(), before)
+})
+
+test('current bookmarks including a valid empty tree take precedence over a stale backup', (t) => {
+  const { root, read } = fixture(t)
+  const path = join(root, 'User Data', 'Default', 'Bookmarks')
+  writeFileSync(path + '.bak', readFileSync(path))
+  const plan = read()
+  const main = plan.preview.profiles[0]
+  assert.equal(main.bookmarkBackup, undefined)
+  assert.equal(main.counts.bookmarks, 1)
+  assert.throws(
+    () =>
+      prepareSwitch(plan, {
+        ticket: plan.preview.ticket,
+        profiles: [main.id],
+        categories: ['bookmarks'],
+        bookmarkBackups: [main.id],
+        reopen: false,
+      }),
+    /bookmark backups/,
+  )
+  writeFileSync(path, JSON.stringify({ roots: { bookmark_bar: { children: [] } } }))
+  const empty = read()
+  assert.equal(empty.profiles[0].bookmarks, undefined)
+  assert.equal(empty.preview.profiles[0].bookmarkBackup, undefined)
+  assert.equal(empty.preview.profiles[0].counts.bookmarks, 0)
+})
+
+test('a linked bookmark backup stays outside the recovery choices', (t) => {
+  const { root, read } = fixture(t)
+  symlinkSync(
+    join(root, 'User Data', 'Default', 'Bookmarks'),
+    join(root, 'User Data', 'Profile 2', 'Bookmarks.bak'),
+  )
+  const plan = read()
+  assert.ok(
+    plan.preview.problems.some(
+      (text) => text.includes('Profile 2 Bookmarks.bak') && text.includes('links'),
+    ),
+  )
+  assert.equal(plan.preview.profiles[1].bookmarkBackup, undefined)
+  assert.equal(plan.profiles[1].bookmarks, undefined)
 })
 
 test('bookmark manager import is independent of pinning a copy and remains scoped to its exact Profile', (t) => {

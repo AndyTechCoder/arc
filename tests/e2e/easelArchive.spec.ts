@@ -963,3 +963,51 @@ test('an exported Easel fits fixed frames again after a resize and restores the 
     source.close()
   }
 })
+
+test('an accented Easel folder restores the date, badge and shared picture when Finder changes the spelling', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Trip export')
+  const boardName = 'Café à Kyoto'
+  const dir = join(root, boardName.normalize('NFD'))
+  const pictureName = 'Pâtisserie 花.png'
+  const local = join(dir, 'images', pictureName.normalize('NFD'))
+  const bytes = await picture(d)
+  const data = board(d.url)
+  data.title = 'Pâtisserie à Kyoto'
+  const file = JSON.stringify(data)
+    .replace('images/postcard.png', 'images/' + encodeURIComponent(pictureName))
+    .replace('images/postcard.png', 'images/' + pictureName)
+  await mkdir(join(dir, 'images'), { recursive: true })
+  await writeFile(local, bytes)
+  await writeFile(join(dir, 'easel.json'), file)
+  await writeFile(
+    join(root, 'index.html'),
+    '<ul><li data-created="1591182230" data-edited="1700000000" data-shared="true"><a class="row" href="' +
+      encodeURIComponent(boardName) +
+      '/index.html">Trip</a></li></ul>',
+  )
+  await choose(d, root, '')
+  await expect(d.page.locator('.document-tile')).toHaveCount(1)
+  await d.snap(info.outputPath('easel-accented.png'))
+  const verify = async () => {
+    const docs = await saved(d)
+    expect(docs).toHaveLength(1)
+    expect(docs[0]).toMatchObject({
+      title: data.title,
+      created: 1591182230000,
+      updated: 1700000000000,
+      wasShared: true,
+    })
+    const picture = docs[0].objects.find((o) => o.kind === 'image')?.href
+    expect(picture).toMatch(/^arc-media:\/\//)
+    expect(docs[0].objects.find((o) => o.kind === 'link')?.image).toBe(picture)
+    return picture
+  }
+  const image = await verify()
+  await d.restart()
+  expect(await verify()).toBe(image)
+  expect(await readFile(local)).toEqual(bytes)
+  expect(await readFile(join(dir, 'easel.json'), 'utf8')).toBe(file)
+})

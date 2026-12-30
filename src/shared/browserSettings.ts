@@ -42,7 +42,9 @@ export const settingsPages = {
   'content/loopbackNetwork': 'Apps on device',
   clearBrowserData: 'Delete browsing data',
   performance: 'Performance',
+  ai: 'AI innovations',
   appearance: 'Appearance',
+  'appearance/options': 'More Appearance settings',
   fonts: 'Fonts',
   search: 'Search engine',
   searchEngines: 'Manage search engines and site search',
@@ -51,11 +53,13 @@ export const settingsPages = {
   languages: 'Languages',
   editDictionary: 'Customize spell check',
   downloads: 'Downloads',
+  'downloads/options': 'More Downloads settings',
   accessibility: 'Accessibility',
   system: 'System',
   reset: 'Reset settings',
   resetProfileSettings: 'Restore settings to their original defaults',
   help: 'About Arc',
+  'help/options': 'More About settings',
 } as const
 export type SettingsRoute = keyof typeof settingsPages
 const paths = new Map(

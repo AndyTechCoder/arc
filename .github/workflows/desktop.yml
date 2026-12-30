@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify fractional call pinches and the optical placement of the Developer Mode controls
+      - name: Verify Mac keyboard focus, profile Appearance and per Profile bookmark recovery
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test documentPicture.spec.ts media.spec.ts tooltip.spec.ts extensionPins.spec.ts -g 'a slow native pinch|a floating document keeps|a document slides straight|the Meet header|pinch.*|Developer Extensions shows Add|a neutral developer bar uses' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts switcher.spec.ts splitDrop.spec.ts paging.spec.ts arcSwitch.spec.ts easelArchive.spec.ts -g 'Chromium settings pages match Arc|steps back from a focused page|Appearance lets Tab|the Appearance switch blocks|a hidden Sidebar confirms|only explicitly chosen bookmark backups|settings search reaches additional options|an accented Easel folder' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

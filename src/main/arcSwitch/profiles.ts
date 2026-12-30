@@ -735,6 +735,15 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     count++
   }
   const web = dict(dict(prefs.webkit).webprefs)
+  if (typeof web.tabs_to_links === 'boolean') {
+    changes.tabsToLinks = web.tabs_to_links
+    count++
+  }
+  const splitDrag = dict(prefs.browser).split_view_drag_and_drop_enabled
+  if (typeof splitDrag === 'boolean') {
+    changes.splitViewDragAndDrop = splitDrag
+    count++
+  }
   const fonts: PageFonts = {}
   for (const [field, key] of [
     ['size', 'default_font_size'],

@@ -20,6 +20,7 @@ import { configureJSON } from './jsonViewer'
 import type { JsonDisplay } from '../shared/jsonDocument'
 import './shortcutChoice'
 import { configureHighlight, watchFocus } from './focusHighlight'
+import { watchTabOrder } from './tabOrder'
 import { watchVideoPicture } from './videoPicture'
 import { sameOriginDocuments } from '../shared/sameOriginDocuments'
 import { shadowMedia } from '../shared/shadowMedia'
@@ -53,6 +54,7 @@ let config = {
   canSplit: false,
   hoverCards: false,
   focusHighlight: false,
+  tabsToLinks: true,
   captureGesture: true,
   jsonDisplay: 'off' as JsonDisplay,
 }
@@ -493,6 +495,7 @@ function watchDocuments(root: Document) {
     listening.add(owner)
     watchVideoPicture(owner)
     watchFocus(owner)
+    watchTabOrder(owner, () => config.tabsToLinks !== false)
     owner.addEventListener('input', noteEdit, true)
     for (const event of mediaEvents) owner.addEventListener(event, scheduleMedia, true)
     owner.addEventListener(

@@ -1505,3 +1505,177 @@
     transition: none;
   }
 }
+
+/* The Mac settings card is inset six points from the search field.
+ * At wide sizes both centre on the window. Until the rail clears
+ * that centre line they move by one point per four points of width. */
+.web-settings[data-route][data-compact='false'] .ws-search-area {
+  margin-left: max(calc(50cqw - 612px), calc(25cqw - 234.5px));
+}
+.web-settings[data-route][data-compact='false'] .ws-column {
+  margin-left: max(calc(50cqw - 606px), calc(25cqw - 228.5px));
+}
+.web-settings[data-route] {
+  --ws-muted: #5f6368;
+  --ws-option-border: #747775;
+  --ws-switch-dot: #fff;
+}
+.web-settings[data-route][data-dark='true'] {
+  --ws-muted: #9aa0a6;
+  --ws-fg: #e3e3e3;
+  --ws-option-border: #757575;
+  --ws-switch-dot: #062e6f;
+  --ws-line-button: #007db6;
+}
+.web-settings[data-route][data-dark='true'] .ws-search {
+  background: #282828;
+}
+.web-settings[data-route][data-dark='true'] .ws-nav button {
+  color: white;
+}
+.web-settings[data-route][data-dark='true'] .ws-nav button[aria-current='page'] {
+  background: #8ab4f8;
+  color: black;
+}
+.web-settings[data-route] .ws-header {
+  min-height: 0;
+  padding-top: 2px;
+}
+.web-settings[data-route] .ws-nav {
+  padding-top: 9px;
+}
+.web-settings[data-route] .ws-search {
+  padding: 0 4px 0 5px;
+}
+.web-settings[data-route] .ws-search input {
+  padding-inline: 0;
+}
+.web-settings[data-route] .ws-search input {
+  font-weight: 400;
+  font-size: 13px;
+}
+.web-settings[data-route] button[role='switch'][aria-checked='true'] .ws-switch::after {
+  background: var(--ws-switch-dot);
+  transform: translateX(10px) scale(1.5);
+}
+.ws-primary {
+  padding-top: 30px;
+}
+.ws-section-header {
+  position: relative;
+  margin-bottom: 16px;
+}
+.ws-primary .ws-extra {
+  position: absolute;
+  right: 0;
+  top: -6px;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    background 0.12s;
+}
+.ws-primary:is(:hover, :focus-within) .ws-extra,
+.web-settings[data-compact='true'] .ws-extra {
+  opacity: 1;
+}
+@media (hover: none) {
+  .ws-primary .ws-extra {
+    opacity: 1;
+  }
+}
+.ws-primary .ws-row + [role='switch'] {
+  min-height: 49px;
+}
+.ws-primary .ws-row > svg:last-child {
+  color: var(--ws-muted);
+}
+.web-settings[data-route='appearance'] .ws-primary .ws-card {
+  border-top: 2px solid var(--ws-line);
+}
+.ws-primary .ws-row:has(select) {
+  padding-block: 6px;
+}
+.web-settings .ws-primary .ws-row select {
+  appearance: none;
+  width: 200px;
+  max-width: min(100%, max(154px, 52%));
+  font-size: 12px;
+  padding: 0 26px 0 9px;
+  background: transparent;
+  border-radius: 8px;
+  border: 1px solid var(--ws-option-border);
+}
+.web-settings .ws-primary .ws-row:has(select) {
+  position: relative;
+}
+.ws-primary .ws-row:has(select)::after {
+  position: absolute;
+  right: 31px;
+  content: '';
+  width: 7px;
+  height: 4px;
+  background: var(--ws-muted);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+.ws-primary .ws-divider {
+  height: 32px;
+  width: 1px;
+  background: var(--ws-line);
+}
+.ws-primary .ws-button {
+  min-width: 82px;
+}
+.ws-primary .ws-product {
+  padding-block: 0;
+  gap: 6px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.ws-product img {
+  object-fit: contain;
+  flex: none;
+}
+.ws-product .ws-product-mark {
+  width: 90px;
+  height: 90px;
+  margin: -13px -11px;
+}
+.ws-primary .ws-version {
+  min-height: 65px;
+  color: var(--ws-second);
+}
+.ws-attribution {
+  padding: 12px 20px;
+  margin-top: 45px;
+  min-height: 108px;
+  color: var(--ws-second);
+}
+.ws-attribution p {
+  margin: 12px 0;
+}
+.ws-attribution .ws-link {
+  display: inline;
+}
+.web-settings[data-route] .ws-nav button svg:last-child:not(:first-child) {
+  margin-left: auto;
+  margin-right: clamp(0px, 100% - 145px, 82px);
+  flex: none;
+}
+@container web-settings (width < 400px) {
+  .web-settings .ws-primary .ws-row select {
+    width: 100%;
+    max-width: none;
+  }
+  .ws-primary .ws-row:has(select)::after {
+    right: 25px;
+    bottom: 22px;
+  }
+  .ws-primary .ws-divider {
+    display: none;
+  }
+  .ws-primary .ws-row:has(select) {
+    gap: 4px;
+    padding-block: 8px;
+  }
+}

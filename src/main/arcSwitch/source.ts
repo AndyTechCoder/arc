@@ -302,21 +302,42 @@ function pagesOf(items: ImportItem[], dest: Set<string>, icons?: Set<string>) {
   }
 }
 
-function profileBookmarks(files: SourceFolder, directory: string) {
-  return files.optional(directory + ' bookmarks', () => {
-    const text = files.text(['User Data', directory, 'Bookmarks'], 48 * MB)
-    if (!text) return
-    const record = dict(JSON.parse(text))
-    if (!record.roots) return
-    const roots = Object.values(dict(record.roots))
-    if (!roots.some((r) => Array.isArray(dict(r).children) && (dict(r).children as unknown[]).length))
-      return
+function profileBookmarks(
+  files: SourceFolder,
+  directory: string,
+): {
+  bookmarks?: ImportSpace
+  bookmarkBackup?: SwitchProfile['bookmarkBackup']
+} {
+  const read = (file: 'Bookmarks' | 'Bookmarks.bak') => {
+    const text = files.text(['User Data', directory, file], 48 * MB)
+    if (text === undefined) return 'missing'
+    const { roots } = dict(JSON.parse(text))
+    if (!roots || typeof roots !== 'object') throw new SwitchError('Unrecognized bookmark format.')
+    // An empty tree is a valid current choice, even if a previous tree
+    // remains on disk. Never merge deleted links into a live collection.
+    if (
+      !Object.values(roots).some((r) => {
+        const { children } = dict(r)
+        return Array.isArray(children) && children.length
+      })
+    )
+      return 'empty'
     const plan = parseImport(text)
-    if (plan.source !== 'Bookmarks') return
+    if (plan.source !== 'Bookmarks') throw new SwitchError('Unrecognized bookmark format.')
     if (plan.skipped)
       files.problem(directory + ' · ' + plan.skipped + ' unsupported bookmark addresses were skipped.')
     return plan.spaces[0]
-  })
+  }
+  const current = files.optional(directory + ' bookmarks', () => read('Bookmarks'))
+  if (current === 'empty') return {}
+  if (current && current !== 'missing') return { bookmarks: current }
+  // Keep the older snapshot in this worker for an explicit, per-Profile
+  // recovery. The review receives only the reason and the item count.
+  const backup = files.optional(directory + ' Bookmarks.bak', () => read('Bookmarks.bak'))
+  return backup && typeof backup === 'object'
+    ? { bookmarks: backup, bookmarkBackup: current === 'missing' ? 'missing' : 'unreadable' }
+    : {}
 }
 function archiveInput(files: SourceFolder, privateSpaces: Set<string>, backup?: string) {
   function read() {
@@ -593,7 +614,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       files.problem(directory + ' · The sidebar is available, but its User Data folder is missing.')
     const documents = documentLinks(files, spaces, id, directory, archived)
     const cachedIcons = new Set<string>()
-    const bookmarks = profileBookmarks(files, directory)
+    const { bookmarks, bookmarkBackup } = profileBookmarks(files, directory)
     const readingList = articles(directory)
     const urls = new Set<string>()
     pagesOf(spaces[0].favorites, urls, cachedIcons)
@@ -696,6 +717,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       )
     const summary: SwitchProfile = {
       id,
+      ...(bookmarkBackup && { bookmarkBackup }),
       icon: profile.changes.icon,
       profileColor: profile.changes.profileColor,
       avatarIndex: profile.changes.avatarIndex,

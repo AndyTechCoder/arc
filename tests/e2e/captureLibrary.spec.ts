@@ -6,6 +6,7 @@ import { join } from 'node:path'
 async function enabled(d: Desktop) {
   await d.skip()
   await d.open('arc://settings/downloads')
+  await d.page.getByRole('button', { name: 'More Downloads settings' }).click()
   const toggle = d.page.getByRole('switch', { name: 'Save Captures to Library' })
   await expect(toggle).not.toBeChecked()
   await toggle.click()
@@ -169,6 +170,7 @@ test('changing the preference elsewhere cannot quietly add the current Capture t
   const bar = other.getByRole('combobox', { name: /Search or Enter URL/ })
   await bar.fill('arc://settings/downloads')
   await bar.press('Enter')
+  await other.getByRole('button', { name: 'More Downloads settings' }).click()
   const toggle = other.getByRole('switch', { name: 'Save Captures to Library' })
   await expect(toggle).toBeChecked()
   await focusNativeWindow(d, d.page)
@@ -228,6 +230,7 @@ test('the browser rechecks the Profile and the live setting before committing a 
   expect(await pending('different-profile')).toBe(false)
   const profile = (await d.snapshot()).profiles[0].id
   await d.open('arc://settings/downloads')
+  await d.page.getByRole('button', { name: 'More Downloads settings' }).click()
   const toggle = d.page.getByRole('switch', { name: 'Save Captures to Library' })
   await expect(toggle).toBeChecked()
   await toggle.click()
