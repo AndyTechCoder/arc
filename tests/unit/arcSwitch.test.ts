@@ -42,6 +42,7 @@ import {
   littleSnapshot,
   blankSnapshot,
   blankSplit,
+  blankWithGroup,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -4853,6 +4854,57 @@ test('Blank Window opener links, split selection and labels use fresh IDs within
   assert.equal(closed.active, null)
   assert.ok(closed.tabs.every((t) => t.sleeping))
   assert.equal(closed.tabs[1].activePage, closed.tabs[1].pages[1].id)
+})
+
+test('Blank Windows restore Today groups, folds and activity within each individual window', (t) => {
+  const { root, read } = fixture(t)
+  const first = blankWithGroup('First', url)
+  const second = blankWithGroup('Second', url + 'other')
+  Object.assign(second.window, { expandedItemIDs: [second.group.id] })
+  Object.assign(second.split.data, { splitView: {} })
+  addWindowSidebars(root, [first, second])
+  const plan = read()
+  const profile = plan.profiles[0]
+  assert.equal(plan.preview.profiles[0].counts.blankWindows, 2)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /Garden visits/)
+  const staged = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [profile.id],
+    categories: ['blankWindows'],
+    reopen: false,
+  })
+  const [a, b] = staged.blankWindows
+  const [tab, pair] = a.blank.tabs
+  const group = tab.todayGroup!
+  assert.equal(group.title, 'Garden visits')
+  assert.notEqual(group.id, first.group.id)
+  assert.deepEqual(pair.todayGroup, group)
+  assert.deepEqual(a.layout.foldedGroups, { [group.id]: true })
+  assert.equal(pair.lastActive, base + 88000)
+  // Two conflicting visits leave only the creation date for this member.
+  assert.equal(tab.lastActive, base + 76000)
+  assert.equal(tab.unread, true)
+  assert.equal(pair.activePage, pair.pages[1].id)
+  assert.equal(b.blank.tabs[1].pages.length, 2)
+  assert.notEqual(b.blank.tabs[0].todayGroup?.id, group.id)
+  assert.equal(b.layout.foldedGroups, undefined)
+  assert.doesNotMatch(JSON.stringify([staged.report, staged.data]), /Garden visits/)
+})
+
+test('temporary Today group recovery never traverses private or ambiguous wrappers', (t) => {
+  const { root, read } = fixture(t)
+  const privateGroup = blankWithGroup('Hidden', url)
+  Object.assign(privateGroup.group.data.tabGroup, { isIncognito: true })
+  const foreign = blankWithGroup('Foreign', url)
+  Object.assign(foreign.group, { profile: business })
+  const mixed = blankWithGroup('Mixed', url)
+  Object.assign(mixed.group.data, { folder: {} })
+  const repeated = blankWithGroup('Repeated', url)
+  repeated.section.childrenIds.push(repeated.tab.id)
+  const boxed = blankWithGroup('HiddenTag', url)
+  Object.assign(boxed.group.data, { tabGroup: { _0: { title: 'Private' }, isPrivate: true } })
+  addWindowSidebars(root, [privateGroup, foreign, mixed, repeated, boxed])
+  assert.ok(read().preview.profiles.every((p) => !p.counts.blankWindows))
 })
 
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {

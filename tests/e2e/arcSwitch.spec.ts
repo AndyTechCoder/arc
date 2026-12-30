@@ -28,7 +28,7 @@ import {
   addWindowVisits,
   littleSnapshot,
   blankSnapshot,
-  blankSplit,
+  blankWithGroup,
   business,
   addLocalAddressBook,
   addDocumentFixture,
@@ -4709,7 +4709,7 @@ test('Switch restores a Blank Window split with the selected pane and can move b
     file,
     (await readFile(file, 'utf8')).replaceAll('https://journal.example/', d.url + 'fixture/'),
   )
-  addWindowSidebars(root, [blankSplit('Both', d.url, business)])
+  addWindowSidebars(root, [blankWithGroup('Both', d.url, business)])
   await folderPicker(d, root)
   await d.beginSetup()
   const main = d.page
@@ -4733,6 +4733,10 @@ test('Switch restores a Blank Window split with the selected pane and can move b
   d.page = blank
   await d.ready('Italian Gardens')
   await expect(blank.locator('.page-frame.visible webview')).toHaveCount(2)
+  const group = blank.getByRole('button', { name: 'Garden visits' })
+  await expect(group).toHaveAttribute('aria-expanded', 'false')
+  await group.click()
+  await expect(group).toHaveAttribute('aria-expanded', 'true')
   await expect(blank.locator('.side-row.current')).toContainText('Both gardens')
   await d.snap(info.outputPath('restored-blank-split.png'))
   const closed = blank.waitForEvent('close')
@@ -4748,6 +4752,9 @@ test('Switch restores a Blank Window split with the selected pane and can move b
   const split = after.items[moved.today[1]]
   expect(split.kind).toBe('tab')
   if (split.kind !== 'tab') throw Error('Missing Split View')
+  expect(split.todayGroup?.title).toBe('Garden visits')
+  const sibling = after.items[moved.today[0]]
+  expect(sibling.kind === 'tab' && sibling.todayGroup?.id).toBe(split.todayGroup?.id)
   expect(split.activePage).toBe(split.pages[1].id)
   expect(split.pages.map((p) => p.url)).toEqual([d.url, d.url + 'next'])
   expect(split.weights).toEqual([0.4, 0.6])

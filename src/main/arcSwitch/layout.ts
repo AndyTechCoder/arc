@@ -202,7 +202,7 @@ export function windowAppearance(row: Dict) {
   return layout
 }
 
-function windowData(row: Dict) {
+export function windowData(row: Dict) {
   const expanded = new Set<string>()
   const folded = new Set<string>()
   const dates = uniqueEntries(row.itemLastActiveDates, arcMillis)

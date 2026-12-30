@@ -13,7 +13,7 @@ import {
   type TabIconReader,
 } from '../../shared/arcFormat'
 import { unboxProfile } from '../../shared/arcProfile'
-import { activeItem, windowAppearance } from './layout'
+import { windowData, type ArcWindow } from './layout'
 import {
   matchedSidebars,
   otherContext,
@@ -30,9 +30,10 @@ type BlankTab = Omit<Extract<ImportItem, { type: 'tab' }>, 'pages' | 'sourceIds'
 }
 
 type BlankWindow = {
-  tabs: BlankTab[]
+  tabs: (BlankTab & { lastActive: number })[]
   active: string
-  layout: ReturnType<typeof windowAppearance>
+  layout: ArcWindow['layout']
+  foldedGroups: Set<string>
 }
 
 // Arc encodes standalone either as an enum tag or with a window identifier.
@@ -109,8 +110,9 @@ function blankTab(
     }
   }
   if (!data.splitView) return
-  const split = dict(unboxProfile(data.splitView))
-  if (!Object.keys(split).length || otherContext(split) || !sameOwner(section.profile, split)) return
+  const raw = unboxProfile(data.splitView)
+  const split = dict(raw)
+  if (split !== raw || otherContext(split) || !sameOwner(section.profile, split)) return
   const children = list(entry.childrenIds).map(sidebarItemId)
   if (children.length < 2 || children.length > MAX_PANES) return
   const panes = { ...section, sectionId: id }
@@ -135,6 +137,39 @@ function blankTab(
   }
 }
 
+// A Today group owns only direct tabs or splits. Never descend through
+// an unknown, private or differently owned wrapper to salvage its children.
+function* blankEntries(section: Section, window: string, active: string, readIcon?: TabIconReader) {
+  for (const id of section.children) {
+    const item = section.items.get(id)
+    const data = dict(item?.data)
+    if (!Object.hasOwn(data, 'tabGroup')) {
+      const tab = blankTab(section, window, id, active, readIcon)
+      if (tab) yield tab
+      continue
+    }
+    const raw = unboxProfile(data.tabGroup)
+    const group = dict(raw)
+    if (
+      !item ||
+      Object.keys(data).length !== 1 ||
+      raw !== group ||
+      otherContext(item) ||
+      otherContext(group) ||
+      !sameOwner(section.profile, item, group)
+    )
+      continue
+    const title = label(group.title, 160)
+    const members = { ...section, sectionId: id }
+    for (const child of list(item.childrenIds)) {
+      const tab = blankTab(members, window, savedIdentifier(child), active, readIcon)
+      if (!tab) continue
+      if (title) tab.todayGroup = { id, title }
+      yield tab
+    }
+  }
+}
+
 export function readBlankWindows(sidebar: Dict, saved: Dict, readIcon?: TabIconReader) {
   const windows = new Map<string, BlankWindow[]>()
   let count = 0
@@ -147,18 +182,24 @@ export function readBlankWindows(sidebar: Dict, saved: Dict, readIcon?: TabIconR
     if (!section || !sameOwner(section.profile, style) || !uniqueParents(section)) continue
     // Do not infer the selected tab from sidebar order or from another
     // window. A missing focus leaves every recovered tab asleep.
-    const active = activeItem(row)
-    const tabs: BlankTab[] = []
-    for (const child of section.children) {
-      const tab = blankTab(section, id, child, active, readIcon)
-      if (!tab || tab.pages.length > remaining) continue
-      tabs.push(tab)
+    const { active, dates, created, expanded, folded, layout } = windowData(row)
+    const foldedGroups = new Set<string>()
+    const tabs: BlankWindow['tabs'] = []
+    for (const tab of blankEntries(section, id, active, readIcon)) {
+      if (tab.pages.length > remaining) continue
+      const group = tab.todayGroup?.id
+      if (group && folded.has(group) && !expanded.has(group)) foldedGroups.add(group)
+      const lastActive = Math.max(
+        ...tab.pages.map((v) => v.when),
+        ...tab.sourceIds.map((key) => Math.max(dates.get(key) ?? 0, created.get(key) ?? 0)),
+      )
+      tabs.push({ ...tab, lastActive })
       remaining -= tab.pages.length
       if (!remaining) break
     }
     if (!tabs.length) continue
     const group = windows.get(section.profile.name) ?? []
-    group.push({ tabs, active, layout: windowAppearance(row) })
+    group.push({ tabs, active, layout, foldedGroups })
     windows.set(section.profile.name, group)
     count++
   }

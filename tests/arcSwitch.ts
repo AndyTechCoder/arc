@@ -1275,6 +1275,26 @@ export function blankSplit(id: string, base: string, profile: object = original)
   return { ...snapshot, split, left, right }
 }
 
+export function blankWithGroup(id: string, address: string, profile: object = original) {
+  const snapshot = blankSplit(id, address, profile)
+  const { section, tab, split, right, container, window } = snapshot
+  const group = {
+    id: 'travel',
+    parentID: section.id,
+    data: { tabGroup: { title: 'Garden visits' } },
+    childrenIds: [...section.childrenIds],
+  }
+  tab.parentID = split.parentID = group.id
+  section.childrenIds = [group.id]
+  container.items.push(group.id, group)
+  Object.assign(window, {
+    expandedItems: [group.id, { collapsed: {} }],
+    itemLastActiveDates: [right.id, sec + 88, tab.id, sec + 84, tab.id, sec + 86],
+    itemCreatedDates: { [tab.id]: sec + 76 },
+  })
+  return { ...snapshot, group }
+}
+
 export function addWindowSidebars(
   root: string,
   snapshots: { key: object; container: object; window: object }[],

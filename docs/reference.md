@@ -4450,3 +4450,9 @@ For **Back and Forward**, every temporary page needs an exact window, item, Prof
 ### 0.96.0 · Reviewing Arc’s update preference
 
 The Mac reference bundle pairs “Automatically update my Arc” with `automaticallyUpdateArc`. The two settings imports recognize that top-level Boolean. They leave the change unchecked even if Arc had updates disabled. This build can check the public Desktop feed and display a notice. Installation remains manual. The [browser test](../tests/e2e/preferenceImport.spec.ts) uses a local replacement for the feed to count requests and verify the notice changes as soon as the choice is saved.
+
+### 0.96.0 · Today groups in temporary windows
+
+Arc stores [a group title and its children](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#tidy-tabs-arc-1171-4-nov-2026-swift-metadata--strings-victors-arc-with-arc-max-on-offline-arc-at-2x-120-fps) in the unpinned section. The temporary importer walks each group once, gives it a new ID in that window, and checks its own expansion list. The most recent valid activity or creation time for a tab or any of its panes determines the last visit. Repeated dates for the same key are ignored.
+
+The [switch fixture](../tests/arcSwitch.ts) includes a closed group with an unread page and a two-pane Split View. In the [desktop test](../tests/e2e/arcSwitch.spec.ts) expanding the group reveals the selected pane and moving the whole window to a Space preserves both memberships. A second window in the [unit test](../tests/unit/arcSwitch.test.ts) reuses the same source ID with a different fold state.
