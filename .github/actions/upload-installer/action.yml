@@ -33,7 +33,8 @@ runs:
         cp "release/$IMAGE" "$RUNNER_TEMP/$name"
         cmp "release/$IMAGE" "$RUNNER_TEMP/$name"
         echo "name=$name" >> "$GITHUB_OUTPUT"
-        sleep 30
+        # Mac runners can lose DNS for more than a minute during uploads.
+        sleep 120
     - id: retry
       if: ${{ !cancelled() && steps.copy.outcome == 'success' }}
       uses: actions/upload-artifact@v7.0.2
