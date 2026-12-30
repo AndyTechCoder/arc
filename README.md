@@ -58,6 +58,8 @@ During a call, a compatible site can bring its meeting controls into a [floating
 
 To change the speed of a local movie, move the pointer over the video, click **⋮** at the bottom right and choose **Playback speed**. Scroll the list for faster rates.
 
+In a full-screen window, the page gets the first chance to use Escape. When **⎋ again to exit fullscreen** appears, press Escape again to leave. If the Library is covering a page, the first press closes the Library. With no page open, Escape in the Library leaves full screen immediately.
+
 While a video is full screen, press ⌘S to reveal the sidebar without interrupting playback. Press ⌘S again to tuck it away or Escape to exit full screen. Swipe up or right on the Escape reminder or another notification in the upper-right corner to dismiss it.
 
 Play a video and choose **Extensions → Picture in Picture**, or search for **Open Picture in Picture**. With the Mac player controls, Space toggles playback and the arrow keys skip 15 seconds. Drag the scrubber upward for finer control. Two-finger scrolling moves the floating player. Pinch to resize it. The player stays at its corner or, away from an edge, grows around its center. Hold ⌘ and scroll to resize it around the pointer. **Minimize** keeps playback running, **Close** pauses, and double-clicking the video returns to its tab. The floating window can also open automatically when you switch tabs during playback. Return to the tab to continue inline. Paused videos stay put. Change this in **Settings → Advanced**.

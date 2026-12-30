@@ -64,7 +64,7 @@ export function pageShortcuts(
     const priority =
       arrows || editing
         ? 'web'
-        : escape && options?.peekPage
+        : escape && (options?.peekPage || (stroke === 'Escape' && browserFullScreen(ctx)))
           ? 'both'
           : cmd === 'fullscreen' && process.platform === 'darwin' && browserFullScreen(ctx)
             ? 'browser'

@@ -430,6 +430,9 @@ export function serveIPC(
         case 'fullscreen':
           setBrowserFullScreen(ctx, !browserFullScreen(ctx))
           break
+        case 'exitFullscreen':
+          setBrowserFullScreen(ctx, false)
+          break
         case 'hide':
           win.hide()
           break

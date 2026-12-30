@@ -163,6 +163,7 @@ export type WindowOp =
   | 'pasteMatch'
   | 'maximize'
   | 'fullscreen'
+  | 'exitFullscreen'
   | 'hide'
   | 'quit'
   | 'applyCookieControls'
@@ -869,7 +870,8 @@ export interface Events {
   downloadNavigation: { pageId: ID; guestId: number }
   downloadStarted: { id: ID; profileId: ID; point?: MenuPosition }
   removeDownload: string | string[]
-  fullscreen: boolean
+  fullscreen: { active: boolean; remind: boolean }
+  playerEntered: { guestId: number; priorFullscreen: boolean }
   maxDisabledByPolicy: boolean
   appearance: Pick<Bootstrap, 'dark' | 'systemDark' | 'accent' | 'legacyScrollers' | 'macOSMajor'>
   toast: string

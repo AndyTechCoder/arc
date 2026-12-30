@@ -2154,6 +2154,7 @@ for (const fullscreen of [false, true]) {
         await d.guestClick('h1')
         await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
         await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
+        if (fullscreen) expect(await p.locator('.fullscreen-reminder').count()).toBe(0)
         await d.guestKey('W', [primary])
         await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([])
         await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)

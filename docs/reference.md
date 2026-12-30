@@ -4340,3 +4340,9 @@ Sampling the [three system symbols](../src/shared/systemSymbols.ts) on a Mac at 
 ### 0.90.0 · Find typography on Mac
 
 The [Find recording](https://github.com/crabrowser/cra/issues/1812) shows the “1/27”, “3/27” and “NOT FOUND” states at the same trailing edge. I compared those regions against Mac renders across 18 font weights, ten tracking values and six sizes. At 1× the closest overall count samples used 10.5 pt at weight 520. The red label used 10.25 pt at weight 650. Both use −0.1 pt tracking. The two arrowheads have separate subpixel vertical offsets and stroke weights so the down arrow stays legible at the same line height. [The keyboard tests](../tests/e2e/find.spec.ts) keep the control bounds fixed as match counts change.
+
+### 0.90.0 · Full-screen window and video notices
+
+The [two Arc screenshots and Escape sequence](https://github.com/crabrowser/cra/issues/1398) show separate entry and exit hints. The 2× entry notice is about 411 × 84 pixels and the second press offer is about 411 × 94 with a 221 × 38 edit link. The [video comparison](https://github.com/crabrowser/cra/issues/1373) reports no second reminder when a page plays a movie inside an existing full-screen window. The [window tests](../tests/e2e/windows.spec.ts) cover both Library paths, a site calling preventDefault, a modal dialog, and the shortcut editor. [The movie test](../tests/e2e/media.spec.ts) checks for an unwanted duplicate on entry.
+
+The window’s explicit exit request is idempotent. A press that dismisses a browser panel or that the page consumes does not count as a second press. Reopening a saved window in full screen skips the entry hint.

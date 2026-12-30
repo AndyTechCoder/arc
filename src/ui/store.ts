@@ -257,7 +257,8 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     undoHint?: boolean
     sidebarKey?: string
     fullscreenPage?: ID
-    retry?: { pageId: ID; stroke: string }
+    fullscreenWindow?: boolean
+    retry?: { pageId: ID; stroke: string; exitFullscreen?: boolean }
     sequence: number
     leaving?: boolean
     swiped?: boolean
@@ -758,6 +759,15 @@ function commit(edit: Edit, label?: string, moved?: MovedRows) {
       if (
         draft.toast?.fullscreenPage &&
         (draft.toast.fullscreenPage !== draft.mediaFullscreen || draft.edge || draft.panel)
+      )
+        draft.toast = undefined
+      if (
+        (draft.toast?.fullscreenWindow || draft.toast?.retry?.exitFullscreen) &&
+        (!draft.fullscreen ||
+          draft.mediaFullscreen ||
+          draft.edge ||
+          draft.panel ||
+          (draft.toast.retry?.exitFullscreen && (draft.find || draft.library || draft.peek)))
       )
         draft.toast = undefined
       if (draft.editing && draft.pinRenames?.[draft.editing.id])

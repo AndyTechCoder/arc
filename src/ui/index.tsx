@@ -62,6 +62,7 @@ import {
   request,
   subscribe,
   toast,
+  showToast,
   update,
   wake,
   guestState,
@@ -396,7 +397,7 @@ async function start() {
     if (modal() || !page || s.awake[page.id]?.guestId !== guestId || s.intro || s.shortcutRecording)
       return
     if (!handled) {
-      if (s.toast?.retry)
+      if (s.toast?.retry && !(cmd === 'escape' && s.toast.retry.exitFullscreen))
         update((d) => {
           d.toast = undefined
         })
@@ -405,6 +406,12 @@ async function start() {
       return
     }
     if (cmd === 'escape') {
+      // A press used by the page cancels the offer, including the second
+      // press. The page always gets first refusal while a hint is visible.
+      if (s.toast?.retry?.exitFullscreen)
+        update((d) => {
+          d.toast = undefined
+        })
       if (s.peek && !s.mediaFullscreen && !s.panel && !s.find) askClosePeek('escape')
       else if (s.mediaFullscreen || s.find || s.panel || s.edge) execute('escape')
       return
@@ -909,11 +916,23 @@ async function start() {
       })
   })
   on('toast', (message) => toast(message))
-  on('fullscreen', (value) =>
+  on('fullscreen', ({ active, remind }) => {
     update((s) => {
-      s.fullscreen = value
-    }),
-  )
+      s.fullscreen = active
+    })
+    if (active && remind && !get().mediaFullscreen && !get().intro)
+      showToast({ message: 'To exit full screen, press Escape.', fullscreenWindow: true })
+  })
+  on('playerEntered', ({ guestId, priorFullscreen }) => {
+    const { page, status } = current()
+    if (!page || status?.guestId !== guestId) return
+    update((s) => {
+      s.edge = false
+      s.mediaFullscreen = page.id
+    })
+    if (!priorFullscreen && get().mediaFullscreen === page.id)
+      showToast({ message: 'To exit full screen, press Escape.', fullscreenPage: page.id })
+  })
   on('archiveEducation', (education) =>
     update((s) => {
       s.archiveEducation = education

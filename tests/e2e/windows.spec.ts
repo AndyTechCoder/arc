@@ -821,3 +821,125 @@ test('in full screen the floating sidebar waits at five points and stays put at 
     await d.setWindowFullScreen(false)
   }
 })
+
+test('a full-screen browser lets the page and Library use Escape before offering to exit', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const root = p.locator('.app')
+  const entry = p.locator('.fullscreen-reminder')
+  const again = p.locator('.shortcut-hint').filter({ hasText: 'again to exit fullscreen' })
+  try {
+    await d.setWindowFullScreen(true)
+    await expect(root).toHaveClass(/fullscreen/)
+    await expect(entry).toHaveAccessibleName('To exit full screen, press Escape.')
+    await d.snap(info.outputPath('browser-fullscreen-entry.png'))
+    await d.guest(`window.escapes = 0
+      window.consume = true
+      window.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+          window.escapes++
+          if (window.consume) e.preventDefault()
+        }
+      },true)
+      true`)
+    await d.guestKey('Escape')
+    await d.guestKey('Escape')
+    await expect.poll(() => d.guest('escapes')).toBe(2)
+    await expect(again).toHaveCount(0)
+    await expect(root).toHaveClass(/fullscreen/)
+    await d.guest('window.consume = false; true')
+    await d.guestKey('Escape')
+    await expect(again).toBeVisible()
+    await expect(again.getByRole('button', { name: 'Edit the shortcut' })).toBeVisible()
+    await d.snap(info.outputPath('browser-fullscreen-again.png'))
+    // A native dialog's cancel action needn't prevent the keydown itself.
+    await d.guest(
+      'window.sheet=document.createElement("dialog"); document.body.append(sheet); sheet.showModal(); true',
+    )
+    await d.guestKey('Escape')
+    await expect.poll(() => d.guest('sheet.open')).toBe(false)
+    await expect(again).toHaveCount(0)
+    await expect(root).toHaveClass(/fullscreen/)
+    await d.guestKey('Escape')
+    await expect(again).toBeVisible()
+    await d.guest('window.consume = true; true')
+    await d.guestKey('Escape')
+    await expect(again).toHaveCount(0)
+    await d.guest('window.consume = false; true')
+    await d.guestKey('L', [primary, 'shift'])
+    await expect(p.locator('.library')).toBeVisible()
+    await p.keyboard.press('Escape')
+    await expect(p.locator('.library')).toHaveCount(0)
+    await expect(again).toHaveCount(0)
+    await expect(root).toHaveClass(/fullscreen/)
+    await d.guestKey('Escape')
+    await expect(again).toBeVisible()
+    await d.guestKey('Escape')
+    await expect(root).not.toHaveClass(/fullscreen/)
+    await expect(again).toHaveCount(0)
+    expect(await d.guest('document.title')).toBe('Hotel de Russie')
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
+})
+
+test('Escape in Library search leaves full screen immediately with no page behind it', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const root = p.locator('.app')
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(p.locator('.panes>.empty-page')).toBeVisible()
+  try {
+    await d.setWindowFullScreen(true)
+    await expect(root).toHaveClass(/fullscreen/)
+    await p.keyboard.press(mod + '+Shift+l')
+    const library = p.locator('.library')
+    await expect(library).toBeVisible()
+    await library.getByText('Archived Tabs', { exact: true }).click()
+    const field = p.getByLabel('Search Archive')
+    await field.focus()
+    await field.press('Escape')
+    await expect(root).not.toHaveClass(/fullscreen/)
+    await expect(library).toBeVisible()
+    await expect(p.locator('.fullscreen-reminder, .exit-hint')).toHaveCount(0)
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
+})
+
+test('the full-screen Escape hint opens the shortcut and keeps the browser in its Space', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  try {
+    await d.setWindowFullScreen(true)
+    await expect(p.locator('.app')).toHaveClass(/fullscreen/)
+    await d.guestKey('Escape')
+    const edit = p.locator('.exit-hint').getByRole('button', { name: 'Edit the shortcut' })
+    await expect(edit).toBeVisible()
+    const ready = d.app.waitForEvent('window')
+    await edit.click()
+    const settings = await ready
+    await expect(settings.getByRole('tab', { name: 'Shortcuts' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await expect(
+      settings.getByRole('button', { name: 'Enter/Exit Full Screen', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await closeNative(d, settings)
+    await expect(p.locator('.app')).toHaveClass(/fullscreen/)
+    await expect(p.locator('.exit-hint')).toHaveCount(0)
+  } finally {
+    await d.setWindowFullScreen(false)
+  }
+})

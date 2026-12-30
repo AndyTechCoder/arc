@@ -17,6 +17,24 @@ import { execute, shareLink } from '../browser/actions'
 import { developer } from '../browser/site'
 import { toastSwipe } from './toastSwipe'
 
+function EscapeGlyph() {
+  return (
+    <svg
+      width="12"
+      aria-hidden="true"
+      height="12"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.45"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M6.3 1A5 5 0 1 1 1 6M5.7 5.7 1.1 1.1M1.1 3.8V1.1H4" />
+    </svg>
+  )
+}
+
 export function Toast({
   note,
   floating,
@@ -35,7 +53,8 @@ export function Toast({
   const { raw, theme } = themeStops(state.themePreview ?? space.theme, systemDark)
   const { dark, rgb } = toastColors(raw, theme.extended)
   const bar = !little && page && !state.peek && developer(page, state) ? 40 : usesToolbar(state) ? 32 : 0
-  const top = little || state.mediaFullscreen ? 8 : 18 + bar
+  const reminder = !!(note.fullscreenWindow || note.fullscreenPage)
+  const top = note.fullscreenWindow ? 4 : little || state.mediaFullscreen ? 8 : 18 + bar
   const exit = note.swiped ? ' leaving swiped' : note.leaving ? ' leaving' : ''
   useLayoutEffect(() => {
     const el = ref.current
@@ -106,10 +125,22 @@ export function Toast({
         ref={ref}
         role="status"
         popover={floating ? 'manual' : undefined}
-        className={'toast shortcut-hint' + (systemDark ? ' deep' : '') + exit}
-        style={{ top }}
+        className={
+          'toast shortcut-hint' +
+          (note.retry.exitFullscreen ? ' exit-hint' : '') +
+          ((note.retry.exitFullscreen ? dark : systemDark) ? ' deep' : '') +
+          exit
+        }
+        aria-label={note.retry.exitFullscreen ? 'Escape again to exit fullscreen' : undefined}
+        style={{ top, '--toast': rgb } as CSSProperties}
       >
-        <kbd>{shortcutText(note.retry.stroke, state.platform === 'darwin')}</kbd>
+        <kbd>
+          {note.retry.exitFullscreen ? (
+            <EscapeGlyph />
+          ) : (
+            shortcutText(note.retry.stroke, state.platform === 'darwin')
+          )}
+        </kbd>
         <span>{note.message}</span>
         <button onClick={activate}>
           {note.label}
@@ -127,12 +158,13 @@ export function Toast({
         'toast' +
         (note.undoHint ? ' undo-notice' : '') +
         (note.sidebarKey ? ' sidebar-notice' : '') +
-        (note.fullscreenPage ? ' fullscreen-reminder' : '') +
+        (reminder ? ' fullscreen-reminder' : '') +
+        (note.fullscreenWindow ? ' window-entry' : '') +
         (dark ? ' deep' : '') +
         exit +
         (shareURL ? ' copied' : '')
       }
-      aria-label={note.fullscreenPage ? note.message : undefined}
+      aria-label={reminder ? note.message : undefined}
       style={{ top, '--toast': rgb } as CSSProperties}
     >
       {note.sidebarKey ? (
@@ -147,22 +179,9 @@ export function Toast({
         <button className="toast-link" onClick={activate}>
           <span>{note.message}</span>
         </button>
-      ) : note.fullscreenPage ? (
+      ) : reminder ? (
         <span aria-hidden>
-          To exit full screen, press{' '}
-          <svg
-            width="12"
-            height="12"
-            viewBox="0 0 12 12"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.45"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M6.3 1A5 5 0 1 1 1 6M5.7 5.7 1.1 1.1M1.1 3.8V1.1H4" />
-          </svg>
-          .
+          To exit full screen, press <EscapeGlyph />.
         </span>
       ) : (
         <span>{note.message}</span>
