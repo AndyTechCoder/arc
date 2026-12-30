@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { extensionConstants } from './extensionConstants'
 import type { LoadEvents } from '../shared/extensionLifecycle'
 import { contentTypes } from '../shared/extensionContent'
 import type { navigationSignals } from './extensionNavigation'
@@ -859,12 +860,6 @@ function install(api: {
         invoke(fn(id, options), callback)
     const tabGroups = {
       TAB_GROUP_ID_NONE: -1,
-      ColorEnum: Object.fromEntries(
-        ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan', 'orange'].map((k) => [
-          k.toUpperCase(),
-          k,
-        ]),
-      ),
       get: method(groups.get),
       query: method(groups.query),
       update: edit(groups.update),
@@ -1488,6 +1483,11 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     discard: (id?: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.discard', id),
     duplicate: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.duplicate', id),
   }
-  if (process.contextIsolated) contextBridge.executeInMainWorld({ func: install, args: [api] })
-  else install(api)
+  if (process.contextIsolated) {
+    contextBridge.executeInMainWorld({ func: install, args: [api] })
+    contextBridge.executeInMainWorld({ func: extensionConstants })
+  } else {
+    install(api)
+    extensionConstants()
+  }
 }
