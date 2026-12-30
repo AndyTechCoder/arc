@@ -4408,3 +4408,9 @@ For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads
 [This account of the Arc player](https://github.com/crabrowser/cra/issues/843) describes returning to the Space where the video was playing. Shared Favorites could previously open in the current Space and replace its selection. The [window](../src/ui/store.ts) now remembers the last visible Space on each live pane. The sidebar player, Mac video controls and floating document header use that hint only if the Space still belongs to the same Profile. A moved tab follows its current location.
 
 [The floating call](../tests/e2e/documentPicture.spec.ts) and [audio tests](../tests/e2e/media.spec.ts) open a Favorite in Work, switch to Personal, then use Back to Tab and check both selections. The Mac video case plays in Personal first, visits the same Favorite in Work, and uses the floating video controls after returning to Personal.
+
+### 0.93.0 · Ordinary pins and cross-Space splits
+
+[The follow-up in Arc 1.174](https://github.com/crabrowser/cra/issues/716) reports a visit to a pin in another Space appearing in History. [The Mac release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) also describe selecting a Split View from another Space through the Command Bar. [Ranking](../src/shared/ranking.ts) leaves ordinary pins in their own Space, including nested pins. It keeps existing handling for Today, shared Favorites and Split Views.
+
+[The Home and Work example](../tests/e2e/commandSpaces.spec.ts) changes a live page in Work and checks that opening its history entry in Personal starts a fresh page. The change remains visible when you return to Work. [The split case](../tests/e2e/commandSplit.spec.ts) still visits both panes in a closed folder across Spaces.

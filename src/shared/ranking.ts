@@ -657,7 +657,14 @@ function tabRanks(
       for (let i = first; i < end; i++) if (rows[i].primary) ranks[i] = rank
     }
   }
-  if (!here) ranks.fill(0, 0, favorites)
+  if (!here) {
+    ranks.fill(0, 0, favorites)
+    // An ordinary pin in another Space must not take over a visit
+    // from this Profile's history. A Split View is a distinct target.
+    for (let i = favorites; i < index.pinnedEnd; i++) {
+      if (ranks[i] && rows[i].tab.pages.length === 1) ranks[i] = 0
+    }
+  }
   if (splitCapacity !== undefined) {
     for (let i = 0; i < rows.length; i++)
       if (ranks[i] && rows[i].tab.pages.length > splitCapacity) ranks[i] = 0

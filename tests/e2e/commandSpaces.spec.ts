@@ -399,3 +399,39 @@ test('a dock jump carries the outgoing list across the seam with shared Favorite
   const instant = await change('Work')
   expect(instant).toMatchObject({ from: null, to: 0, favorite: 0 })
 })
+
+test('a visit to a pin in another Space opens here and keeps the original tab intact', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const [personal, work] = (await d.snapshot()).spaces
+  const space = p.locator('.space-name').first()
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await expect(space).toHaveText(work.name)
+  await d.open(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest("document.body.dataset.edition='Work'")
+  await p.evaluate(() => window.arc.request('command', { id: 'pin' }))
+  const id = (await d.snapshot()).spaces[1].activeId!
+  await expect.poll(async () => (await d.snapshot()).spaces[1].pinned.includes(id)).toBe(true)
+  await p.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await expect(space).toHaveText(personal.name)
+  const bar = p.locator('.command input')
+  await p.keyboard.press(mod + '+t')
+  await bar.fill('Italian')
+  const visit = p.locator('.result').filter({ hasText: 'Italian Gardens' })
+  await expect(visit).toHaveCount(1)
+  await visit.click()
+  await d.ready('Italian Gardens')
+  await expect(space).toHaveText(personal.name)
+  const [here, there] = (await d.snapshot()).spaces
+  expect(here.today).toContain(here.activeId)
+  expect(here.activeId).not.toBe(id)
+  expect(there.activeId).toBe(id)
+  expect(await d.guest("document.body.dataset.edition??'new'")).toBe('new')
+  await p.getByRole('button', { name: 'Switch to Work', exact: true }).click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('document.body.dataset.edition')).toBe('Work')
+})
