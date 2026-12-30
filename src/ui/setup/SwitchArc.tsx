@@ -424,6 +424,14 @@ function Options({
                         )}
                       </strong>
                       <small>{body}</small>
+                      {(id === 'pinNewExtensions' || id === 'extensionDeveloperMode') && (
+                        <small>
+                          {selected
+                            .filter((p) => p.counts[id])
+                            .map((p) => p.name + ' · ' + p.directory)
+                            .join('  /  ')}
+                        </small>
+                      )}
                       {id === 'shortcuts' && preview.shortcutRemovals > 0 && (
                         <small>
                           Includes {quantity(preview.shortcutRemovals, 'removed shortcut')}. Only default

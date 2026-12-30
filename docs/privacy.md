@@ -142,6 +142,8 @@ Website icons are optional. The switch can read small local PNGs embedded in Arc
 
 **Keyboard shortcuts** reads the local `StorableKeyBindings.json`. The preview uses action names from this app and shows the supported Mac keys, removals and website priorities. It skips ambiguous, invalid and conflicting assignments. A shortcut change can affect what happens when you type on a site. Review any **Prefer Arc** choices and check the switch receipt for conflicts with existing keys. An active system-wide Little Arc shortcut stays unchanged.
 
+The Extensions page has two independent choices. **Pin new extensions to Toolbar** applies to future installations. Existing pins come with the **Extensions** list. **Developer mode in Manage Extensions** starts unchecked and reveals controls for working with extensions. It does not import folders, run extensions or turn on Developer Mode for websites. You still confirm each local installation.
+
 The switch records whether an old extension offered search. Only the installed package supplies an address for **Use for search…**. Installing it alone leaves search settings untouched. Check the new destination on the native confirmation, especially if the package has changed.
 
 **Sign in to websites** builds its list locally from the selected Profile’s current Favorites and Pinned Tabs, including folders and split panes. The list uses each pin’s saved home address. **Include Today tabs** adds the HTTPS sites currently open in Today across the same Profile. A Today tab might have followed a redirect. Check each address before opening it.

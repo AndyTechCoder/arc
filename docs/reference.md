@@ -4132,3 +4132,9 @@ I could not verify Arc’s behavior when you resize a window during an edit. Her
 [Edit](../src/ui/tools/CaptureEdit.tsx) keeps text, shapes and Undo in the original coordinates. The preview follows the window, including the text insertion point and handles. The [opening animation](../src/ui/tools/captureMotion.ts) runs once for 220 ms. The 255 ms return travels from the current card to the refitted selection.
 
 The [editing tests](../tests/e2e/captureText.spec.ts) change the window while typing, compare the PNG bytes across Undo and Redo and sample both ends of the return. The [Library test](../tests/e2e/captureLibrary.spec.ts) changes the live page behind the crop and checks which image is saved after Retake.
+
+### 0.86.0 · Extension preferences without an install list
+
+In a temporary Chrome for Testing 159 Profile, switching Developer mode on at `chrome://extensions` wrote `extensions.ui.developer_mode: true` to Preferences. Switching it off after a restart wrote `false`. [The reader](../src/main/arcSwitch/profiles.ts) checks for a literal true and uses the same rule for `extensions.pinned_by_default`. A saved false wins over an older true in Secure Preferences.
+
+[Switch from Arc](../src/ui/setup/SwitchArc.tsx) lists the affected Profiles for each setting. These choices used to depend on whether the Profile still had an extension to list. Automatic pinning could apply without a visible review. Developer mode was missing. The [desktop test](../tests/e2e/arcSwitch.spec.ts) switches just an empty Profile, restarts, declines a local extension installation and then approves it. Only the approved extension appears on the toolbar.

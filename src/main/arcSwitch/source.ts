@@ -661,6 +661,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         downloads: tables.downloads.length,
         icons: cachedIcons.size + littleIcons,
         extensions: profile.extensions.length,
+        ...(profile.pinNewExtensions && { pinNewExtensions: 1 }),
+        ...(profile.extensionDeveloperMode && { extensionDeveloperMode: 1 }),
         extensionKeys: Object.keys(profile.extensionKeys).length,
         globalKeyHints: Object.keys(profile.globalKeyHints).length,
         boosts: boosts.filter((b) => b.profileId === id).length,
@@ -724,6 +726,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'pulls' ||
     k === 'littlePages' ||
     k === 'globalKeyHints' ||
+    k === 'extensionDeveloperMode' ||
     (k === 'archive' && archiveBackup) ||
     (k === 'shortcuts' && shortcutRemovals > 0) ||
     (!setup && ['routes', 'preferences', 'shortcuts', 'layout', 'extensionKeys'].includes(k))

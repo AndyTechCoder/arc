@@ -6275,3 +6275,52 @@ test('Switch reports unsupported Site Search fields and POST requests without di
   )
   assert.deepEqual(hash(), before)
 })
+
+test('Switch separates the Extensions page controls from installation, pins and site developer tools', (t) => {
+  const { root, read, hash } = fixture(t)
+  const folder = join(root, 'User Data', 'Default')
+  const file = join(folder, 'Preferences')
+  const secure = join(folder, 'Secure Preferences')
+  const set = (path: string, value: unknown, pin: unknown) =>
+    writeFileSync(
+      path,
+      JSON.stringify({ extensions: { ui: { developer_mode: value }, pinned_by_default: pin } }),
+    )
+  set(file, true, true)
+  const before = hash()
+  const plan = read()
+  const [a, b] = plan.profiles
+  assert.equal(a.summary.counts.extensions, 0)
+  assert.equal(a.summary.counts.pinNewExtensions, 1)
+  assert.equal(b.summary.counts.pinNewExtensions, 1)
+  assert.equal(a.summary.counts.extensionDeveloperMode, 1)
+  assert.equal(b.summary.counts.extensionDeveloperMode, undefined)
+  const choices = { ticket: plan.preview.ticket, profiles: [a.id, b.id], reopen: false }
+  const ordinary = prepareSwitch(plan, { ...choices, categories: plan.preview.defaults })
+  assert.equal(ordinary.data.profiles[0].pinNewExtensions, true)
+  assert.equal(ordinary.data.profiles[0].extensionDeveloperMode, undefined)
+  assert.equal(ordinary.report.counts.pinNewExtensions, 2)
+  assert.equal(ordinary.report.counts.extensionDeveloperMode, undefined)
+  const explicit = prepareSwitch(plan, { ...choices, categories: ['extensionDeveloperMode'] })
+  assert.equal(explicit.report.counts.extensionDeveloperMode, 1)
+  assert.equal(explicit.data.profiles[0].extensionDeveloperMode, true)
+  assert.equal(explicit.data.profiles[0].pinNewExtensions, undefined)
+  assert.equal(explicit.data.profiles[0].developerHosts, undefined)
+  assert.equal(explicit.data.profiles[1].extensionDeveloperMode, undefined)
+  assert.equal(explicit.data.profiles[1].pinnedExtensions, undefined)
+  assert.deepEqual(explicit.report.profiles[1].extensions, [])
+  const listOnly = prepareSwitch(plan, { ...choices, categories: ['extensions'] })
+  assert.equal(listOnly.data.profiles[0].extensionDeveloperMode, undefined)
+  assert.equal(listOnly.data.profiles[1].pinNewExtensions, undefined)
+  assert.deepEqual(listOnly.data.profiles[1].pinnedExtensions, [arcAddon])
+  assert.deepEqual(hash(), before)
+  set(secure, true, true)
+  for (const off of [false, null, 1, 'true', [], {}]) {
+    set(file, off, off)
+    const p = read().profiles[0].summary.counts
+    assert.equal(p.extensionDeveloperMode, undefined)
+    assert.equal(p.pinNewExtensions, undefined)
+  }
+  set(file, undefined, undefined)
+  assert.equal(read().profiles[0].summary.counts.extensionDeveloperMode, 1)
+})
