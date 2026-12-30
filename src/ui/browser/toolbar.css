@@ -176,6 +176,21 @@
   width: 28px;
   height: 28px;
 }
+/* The native masks are tightly cropped. At 2×, align their ink to the
+   reference without moving the 28 pt hit areas or the menu anchors. */
+@media (min-resolution: 2dppx) {
+  .dev-toolbar [data-system-symbol='developerCamera'],
+  .dev-toolbar [data-system-symbol='developerNetwork'] {
+    transform: translateX(-0.5px);
+  }
+  .dev-toolbar [data-system-symbol='developerTerminal'],
+  .dev-toolbar [data-system-symbol='developerSplit'] {
+    transform: translate(-0.5px, -0.5px);
+  }
+  .dev-toolbar [data-system-symbol='developerInspect'] {
+    transform: translateY(-0.5px);
+  }
+}
 .dev-toolbar .icon-btn:hover:not(:active) {
   background: #ffffff14;
 }

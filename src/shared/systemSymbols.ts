@@ -122,7 +122,6 @@ export const systemSymbols = {
   siteGear: ['gearshape.fill', 12, 'medium', 13.5, 13.5],
   sitePin: ['pin.fill', 9, 'medium', 8, 10],
   extensionPin: ['pin.fill', 13, 'medium', 10, 15],
-  developerLink: ['link', 14, 'medium', 15, 15],
   developerCamera: ['camera', 19, 'regular', 17, 13],
   developerTerminal: ['terminal', 12, 'regular', 16, 13],
   developerNetwork: ['network', 14, 'regular', 14, 14],

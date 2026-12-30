@@ -913,9 +913,7 @@ export function PageToolbar({
           <QuoteButton page={page} />
         )}
         <IconButton label="Copy Link" action="copy" onClick={() => void copyPages([page])}>
-          <SystemSymbol name="developerLink">
-            <LinkIcon size={20} strokeWidth={1.2} />
-          </SystemSymbol>
+          <LinkIcon size={20} strokeWidth={1.2} />
         </IconButton>
         <i className="dev-rule capture-tools" />
         <IconButton
