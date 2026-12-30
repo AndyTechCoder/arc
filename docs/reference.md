@@ -4378,3 +4378,9 @@ The [regular window](../src/ui/browser/PermissionPopover.tsx) shares the Site Co
 [The Arc comparison](https://github.com/crabrowser/cra/issues/84) distinguishes switching back to a known tab from waiting for a new page. The toolbar now uses the same appearance choice as the page canvas when there is no sample yet. A replacement document at a different address clears the old sample on commit. A same-document change, reload or cold launch at the same address keeps it.
 
 [Toolbar tests](../tests/e2e/toolbarColor.spec.ts) change the appearance while an image is held back, follow a link to a page with a blocking stylesheet and release the image only after the new page appears. A separate restart case checks that a stored light sample takes precedence on a dark launch.
+
+### 0.92.0 · Auto-Archive in the switch review
+
+[Arc’s release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe separate Profile timers. [The Little Arc notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe a six-hour default for those windows. Before copying, the review shows the resolved Today interval beside each Profile that has one. The receipt repeats it for the selected destination. A per-Profile preference takes precedence over a Profile record, which takes precedence over the global fallback.
+
+[The reader](../src/main/arcSwitch/profiles.ts) accepts one recognized Swift case or raw value. A malformed record or a disagreement at the same level leaves the Profile on Never and adds a review note. [The tests](../tests/unit/arcSwitch.test.ts) exercise both orders of conflicting cases, duplicate Profile records, Never, older durations, explicit opt-out and an archive sweep a year later.

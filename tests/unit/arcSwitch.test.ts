@@ -6688,3 +6688,92 @@ test('a failed switch removes the staged webpage format on rollback', async (t) 
   }
   assert.equal(lib.get('webpage-format-' + id, -1), -1)
 })
+
+test('Switch previews each Today timer, preserves Never and leaves out unselected Profile preferences', (t) => {
+  const { root, plan, choice, read, hash } = fixture(t)
+  const periods = (profiles: { archiveHours?: number }[]) => profiles.map((p) => p.archiveHours)
+  assert.deepEqual(periods(plan.preview.profiles), [168, 720])
+  assert.deepEqual(periods(prepareSwitch(plan, choice).report.profiles), [168, 720])
+  const skip = prepareSwitch(plan, { ...choice, categories: ['preferences'] })
+  assert.deepEqual(periods(skip.data.profiles), [12, 12])
+  assert.deepEqual(periods(skip.report.profiles), [undefined, undefined])
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  writeFileSync(
+    plist,
+    `<plist version="1.0"><dict>
+    <key>autoArchiveTimeThresholdsPerProfile</key><array>
+      <string>Default</string><dict><key>_0</key><dict><key>never</key><dict/></dict></dict>
+      <string>Profile 2</string><dict><key>rawValue</key><string>sixHours</string></dict>
+      <string>Profile 2</string><string>sixHours</string>
+    </array>
+    <key>autoArchiveTimeThreshold</key><string>oneHour</string>
+    <key>autoArchiveLittleArcTimeThreshold</key><string>thirtyMinutes</string>
+  </dict></plist>`,
+  )
+  const before = hash()
+  const next = read()
+  assert.deepEqual(periods(next.preview.profiles), [0, 6])
+  const saved = prepareSwitch(next, {
+    ticket: next.preview.ticket,
+    profiles: next.profiles.map((p) => p.id),
+    categories: ['profile', 'preferences'],
+    reopen: false,
+  })
+  assert.deepEqual(periods(saved.data.profiles), [0, 6])
+  assert.deepEqual(periods(saved.report.profiles), [0, 6])
+  assert.equal(saved.settings.littleArchiveHours, 0.5)
+  assert.deepEqual(hash(), before)
+})
+
+test('conflicting Auto-Archive records cannot shorten a Profile timer through key order or inheritance', (t) => {
+  const { root, read } = fixture(t)
+  const plist = join(root, 'company.thebrowser.Browser.plist')
+  for (const [a, b] of [
+    ['oneHour', 'never'],
+    ['never', 'oneHour'],
+  ]) {
+    writeFileSync(
+      plist,
+      `<plist version="1.0"><dict>
+      <key>autoArchiveTimeThresholdsPerProfile</key><array>
+        <string>Default</string><dict><key>${a}</key><dict/><key>${b}</key><dict/></dict>
+        <string>Profile 2</string><string>${a}</string>
+        <string>Profile 2</string><string>${b}</string>
+      </array>
+      <key>autoArchiveTimeThreshold</key><string>sixHours</string>
+    </dict></plist>`,
+    )
+    const plan = read()
+    assert.deepEqual(
+      plan.preview.profiles.map((p) => p.archiveHours),
+      [0, 0],
+    )
+    assert.equal(plan.preview.problems.filter((s) => s.includes('Auto-Archive interval')).length, 2)
+    const result = prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: plan.profiles.map((p) => p.id),
+      categories: ['profile'],
+      reopen: false,
+    })
+    assert.deepEqual(
+      result.data.profiles.map((p) => p.archiveHours),
+      [0, 0],
+    )
+    assert.deepEqual(autoArchive(result.data, Date.now() + 365 * 86400000, new Set()), [])
+  }
+  writeFileSync(
+    plist,
+    `<plist version="1.0"><dict>
+    <key>autoArchiveTimeThreshold</key><string>oneHour</string>
+  </dict></plist>`,
+  )
+  const profileStore = join(root, 'StorableProfiles.json')
+  const rows = JSON.parse(readFileSync(profileStore, 'utf8'))
+  Object.assign(rows.profiles[1], { archiveTiming: 'never' })
+  rows.profiles[3].archiveThreshold = { twelveHours: false }
+  writeFileSync(profileStore, JSON.stringify(rows))
+  assert.deepEqual(
+    read().preview.profiles.map((p) => p.archiveHours),
+    [0, 0],
+  )
+})

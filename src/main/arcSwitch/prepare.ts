@@ -403,6 +403,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       id: p.id,
       searchOrigin: profile.defaultSearchId ? p.profile.defaultSearch?.origin : undefined,
       ...(choice.reviewCookieProfiles?.includes(p.id) && { cookieReview: p.profile.cookieReview }),
+      archiveHours: use('profile') ? p.summary.archiveHours : undefined,
       downloadFolder: use('profile') ? p.profile.downloadFolder : undefined,
       saveFolder: use('profile') ? p.profile.saveFolder : undefined,
       saveFormat: use('profile') ? p.profile.saveFormat : undefined,

@@ -61,6 +61,8 @@ For the original artwork, save your card as a PNG in Arc. In this browser, choos
 
 If **Arc preferences to apply** shows a Little Arc window size, check the width and height in points. Keep **Arc preferences** selected to use that size for the next page you open in Little Arc. Each page fits the current display. The empty search card stays compact. You can resize a page later to change the preference.
 
+With **Profile preferences** checked, review **Auto-archive Today tabs** for each Profile. The same interval appears under **Finish setting up** after the switch. When Arc’s saved interval is conflicting or unreadable, the review shows **Never auto-archive Today tabs** and explains why. Check **Settings → Profiles** before choosing a timer. If you skip Profile preferences, the new Profiles start with the regular 12-hour interval. The Little Arc interval is separate and appears under **Arc preferences to apply**.
+
 Expand **Arc preferences to apply** to see the last Library page, the sources under **Hide in Library**, and whether Arc already showed the Auto-Archive introduction. Leave **Arc preferences** checked to keep these choices on this Mac. Sources you turned off in Arc will be hidden here across Profiles. The switch keeps existing exclusions, leaves folder access unchanged and ignores system permission records. Right-click Library to change sources after the switch.
 
 **Sidebar shortcut hint · Already shown** means you’ve already dragged the Sidebar closed in Arc. Keep **Arc preferences** checked to skip that first-use tip here. Otherwise, when you first drag the Sidebar closed, the tip uses your current Show/Hide Sidebar shortcut. If you removed that shortcut, the tip waits until you assign one.

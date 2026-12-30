@@ -71,7 +71,7 @@ import { GraphicsInvitation, ReviewGraphics } from './ReviewGraphics'
 import { CookieInvitation, ReviewCookies } from './ReviewCookies'
 import { ReviewSites } from './ReviewSites'
 import { ReviewExtensions } from './ReviewExtensions'
-import { locate } from '../../shared/workspace'
+import { archivePeriod, locate } from '../../shared/workspace'
 import { focusSpace } from '../browser/navigation'
 import { showArticles } from '../browser/articles'
 import { dismiss, get, isMac, present, request, useUI } from '../store'
@@ -80,6 +80,12 @@ import type { ImportedEasels } from '../../shared/easelArchive'
 import { mediaTimeLabel } from '../../shared/localFile'
 import { assignEasels, remainingDocuments } from '../../shared/documentLinks'
 import { chooseLinkedDocument, DocumentChoiceError } from './Reconnect'
+
+function archiveSetting(hours: number) {
+  return hours
+    ? 'Auto-archive Today tabs after ' + archivePeriod(hours)
+    : 'Never auto-archive Today tabs'
+}
 
 function quantity(n: number, singular: string, plural = singular + 's') {
   return n.toLocaleString() + ' ' + (n === 1 ? singular : plural)
@@ -544,11 +550,12 @@ function Options({
       {choice.categories.includes('profile') &&
         selected.map(
           (p) =>
-            (p.downloadFolder || p.saveFolder || p.saveFormat) && (
+            (p.archiveHours !== undefined || p.downloadFolder || p.saveFolder || p.saveFormat) && (
               <p key={p.id} className="switch-fine">
                 <strong>
                   <bdi>{p.name}</bdi>
                 </strong>
+                {p.archiveHours !== undefined && <> · {archiveSetting(p.archiveHours)}</>}
                 {p.downloadFolder && (
                   <>
                     {' '}
@@ -1219,6 +1226,11 @@ function Receipt({
           ))}
         </select>
       </label>
+      {p.archiveHours !== undefined && (
+        <p className="switch-fine">
+          {archiveSetting(p.archiveHours)}. You can change this in Settings → Profiles.
+        </p>
+      )}
       {p.searchOrigin && (
         <p className="switch-fine">
           Searches in this Profile were set to open at <bdi>{p.searchOrigin}</bdi>.

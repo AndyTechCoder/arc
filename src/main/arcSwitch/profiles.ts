@@ -42,36 +42,52 @@ const hours = new Map<string, number>([
   ['never', 0],
 ])
 
-export function archiveHours(raw: unknown) {
-  const threshold = unwrap(raw)
-  if (typeof threshold === 'number' && [0, 0.5, 1, 6, 12, 24, 168, 720].includes(threshold))
-    return threshold
-  return hours.get(
-    string(threshold) || string(dict(threshold).rawValue) || Object.keys(dict(threshold))[0],
-  )
+// Accept a single enum case or raw value. A record with multiple cases
+// must never let property order select the shortest archive interval.
+export function archiveHours(raw: unknown, depth = 0): number | undefined {
+  if (typeof raw === 'string') return hours.get(raw)
+  if (typeof raw === 'number' && [0, 0.5, 1, 6, 12, 24, 168, 720].includes(raw)) return raw
+  const entries = Object.entries(dict(raw))
+  if (entries.length !== 1 || depth > 3) return
+  const [key, value] = entries[0]
+  if (key === 'rawValue' || key === '_0') return archiveHours(value, depth + 1)
+  if (value && typeof value === 'object' && !Array.isArray(value) && !Object.keys(value).length)
+    return hours.get(key)
+  return undefined
+}
+
+// Distinguish an absent value (inherit) from an unreadable one. Only
+// apply a timer if all records at this level agree on the same duration.
+export type ArchiveInterval = number | 'unknown'
+export function savedInterval(raw: unknown, previous?: ArchiveInterval): ArchiveInterval | undefined {
+  if (raw == null) return previous
+  const value = archiveHours(raw)
+  return value !== undefined && (previous === undefined || value === previous) ? value : 'unknown'
 }
 
 export function profileInfo(root: Dict) {
-  const result = new Map<string, { name?: string; hours?: number; icon?: string }>()
+  const result = new Map<string, { name?: string; hours?: ArchiveInterval; icon?: string }>()
   function append(raw: unknown, key?: unknown) {
     const value = dict(unwrap(raw))
     const owner = savedOwner(value)
     if (owner === null) return
     const directory = owner ?? savedDirectory(value.id ?? key ?? value)
     if (!directory) return
-    const threshold = unwrap(
-      value.autoArchiveTimeThreshold ??
-        value.autoArchiveThreshold ??
-        value.archiveThreshold ??
-        value.archiveTiming ??
-        value.autoArchiveAfter,
-    )
-    const number = archiveHours(threshold)
+    const previous = result.get(directory)
+    let interval = previous?.hours
+    for (const raw of [
+      value.autoArchiveTimeThreshold,
+      value.autoArchiveThreshold,
+      value.archiveThreshold,
+      value.archiveTiming,
+      value.autoArchiveAfter,
+    ])
+      interval = savedInterval(raw, interval)
     const icon = label(value.emoji ?? dict(value.icon).emoji, 16)
     result.set(directory, {
-      name: label(value.name ?? value.title, 80) || undefined,
-      hours: number,
-      icon: icon || undefined,
+      name: label(value.name ?? value.title, 80) || previous?.name,
+      hours: interval,
+      icon: icon || previous?.icon,
     })
   }
   for (const source of [root.profiles, root.profileData, root.profilesByID]) {

@@ -498,7 +498,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const id = ids.get(directory)!
     progress({ stage: 'scanning', label: directory, step: step++, total: groups.size })
     const original = arc.get(directory)
-    const hours = prefs.hours.get(directory) ?? original?.hours ?? prefs.globalHours
+    const interval = prefs.hours.get(directory) ?? original?.hours ?? prefs.globalHours
+    if (interval === 'unknown')
+      files.problem(
+        directory +
+          ' · Arc’s Auto-Archive interval is unclear. Copying Profile preferences will set it to Never. Review it in Settings → Profiles.',
+      )
+    const hours = interval === 'unknown' ? 0 : interval
     const profile = readProfile(
       files,
       directory,
@@ -665,6 +671,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       littleSites: prefs.littleSites.byProfile.get(directory),
       searchOrigin: profile.defaultSearch?.origin,
       cookieReview: profile.cookieReview,
+      archiveHours: profile.changes.archiveHours,
       downloadFolder: profile.downloadFolder,
       saveFolder: profile.saveFolder,
       saveFormat: profile.saveFormat,
