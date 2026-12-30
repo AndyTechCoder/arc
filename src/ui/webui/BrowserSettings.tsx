@@ -1,4 +1,5 @@
 import { HistoryShield } from '../browser/HistoryShield'
+import { ImportData } from './ImportData'
 import { ResetProfileSettings } from './ResetProfileSettings'
 import { DeleteBrowsingData } from './DeleteBrowsingData'
 import { SettingsSurface } from './SettingsDialog'
@@ -28,7 +29,10 @@ import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
 const keywords: Partial<Record<SettingsRoute, string>> = {
-  '': 'import export html bookmarks manage profile name account sidebar spaces',
+  '': 'import export html bookmarks your profile manage profile name account sidebar spaces',
+  importData: 'import bookmarks html json file switch from arc transfer sidebar history favorites',
+  googleServices:
+    'improve search engine suggestions autocomplete searches and urls address bar command bar',
   manageProfile:
     'edit change profile name icon avatar image picture spaces rename pick a theme color custom hue emoji',
   autofill: 'manage forms addresses payments',
@@ -74,7 +78,13 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   'help/options': 'updates report issue privacy urls information',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {
-  if (route === 'manageProfile' || route === 'onStartup') return ''
+  if (
+    route === 'manageProfile' ||
+    route === 'googleServices' ||
+    route === 'importData' ||
+    route === 'onStartup'
+  )
+    return ''
   if (route === 'appearance/options') return 'appearance'
   if (route === 'downloads/options') return 'downloads'
   if (route === 'help/options') return 'help'
@@ -146,6 +156,7 @@ export function BrowserSettings({
   const [scrolled, scroll] = useState(false)
   const [sites, filterSites] = useState('')
   const origin = siteSettingsOrigin(page.url)
+  const importing = route === 'importData'
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
   const up = origin ? 'content/all' : parent(route)
@@ -237,7 +248,7 @@ export function BrowserSettings({
             <div className="ws-column">
               {search ? (
                 <Results query={query} go={go} />
-              ) : up !== undefined && !deleting && !resetting ? (
+              ) : up !== undefined && !deleting && !resetting && !importing ? (
                 <article className="ws-card ws-subpage">
                   <div className="ws-row ws-toprow">
                     <button
@@ -307,12 +318,13 @@ export function BrowserSettings({
                 <Section
                   pageId={page.id}
                   key={route + profile.id + reload}
-                  route={deleting ? 'privacy' : resetting ? 'reset' : route}
+                  route={deleting ? 'privacy' : resetting ? 'reset' : importing ? '' : route}
                   profile={profile}
                   go={go}
                 />
               )}
             </div>
+            {importing && <ImportData key={profile.id + reload} profile={profile} close={back} />}
             {resetting && (
               <ResetProfileSettings key={profile.id + reload} profile={profile} close={back} />
             )}

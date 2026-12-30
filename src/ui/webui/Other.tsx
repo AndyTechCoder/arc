@@ -15,6 +15,7 @@ import { openURL } from '../browser/navigation'
 import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
+import { SearchSuggestions } from './Search'
 import { PreferredLanguages } from './PreferredLanguages'
 import { fallbackEncoding, fallbackEncodings } from '../../shared/pageDefaults'
 import { ActiveSites } from './ActiveSites'
@@ -104,6 +105,7 @@ function SettingsCard({
 
 function About({ go }: SectionProps) {
   const icon = useUI((s) => s.data.settings.icon)
+  const animate = useUI((s) => s.data.settings.animations)
   const version = useUI((s) => s.version)
   const chromium = useUI((s) => s.chromium)
   const [arch, setArch] = useState('')
@@ -120,14 +122,29 @@ function About({ go }: SectionProps) {
     <>
       <SettingsCard section="help" go={go}>
         <div className="ws-row ws-product">
-          <img
-            draggable={false}
-            width="68"
-            height="64"
-            className={icon ? undefined : 'ws-product-mark'}
-            src={icon ? appIconFile(icon) : './icon-mark.png'}
-            alt=""
-          />
+          <button
+            type="button"
+            className="ws-product-logo"
+            aria-label="Spin the Arc Rebuilt logo"
+            onClick={(e) => {
+              if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+              const logo = e.currentTarget
+              for (const spin of logo.getAnimations()) spin.cancel()
+              logo.animate(
+                { transform: ['none', 'rotate(-10turn)'] },
+                { duration: 500, easing: 'cubic-bezier(1, 0, 0, 1)' },
+              )
+            }}
+          >
+            <img
+              draggable={false}
+              width="68"
+              height="64"
+              className={icon ? undefined : 'ws-product-mark'}
+              src={icon ? appIconFile(icon) : './icon-mark.png'}
+              alt=""
+            />
+          </button>
           Arc Rebuilt
         </div>
         <div className="ws-row ws-version">
@@ -319,22 +336,23 @@ export function Other(props: SectionProps) {
     case '':
       return (
         <>
-          <Group title="Your profile">
+          <Group title={settingsPages['']}>
             <Jump
               label={p.name}
-              detail="Customize profile"
-              avatar={<ProfileAvatar profile={p} size={32} />}
+              avatar={<ProfileAvatar profile={p} size={40} />}
               icon={CircleUserRound}
               action={() => go('manageProfile')}
             />
+            <Jump label={settingsPages.googleServices} action={() => go('googleServices')} />
+            <Jump label={settingsPages.manageProfile} action={() => go('manageProfile')} />
+            <Jump label={settingsPages.importData} action={() => go('importData')} />
+          </Group>
+          <Group title="Arc">
             <Jump label="Bookmark manager" action={() => openURL('arc://bookmarks')}>
               <ExternalLink size={17} />
             </Jump>
-            <Jump label="Import bookmarks and settings" action={() => execute('import')} />
             <Jump label="Export bookmarks as HTML" action={() => void exportFile('html')} />
             <Jump label="Privacy and security" action={() => go('privacy')} />
-          </Group>
-          <Group title="Arc">
             <Jump label="On startup" action={() => go('onStartup')} />
             <Jump label="Space and Sidebar settings" action={() => settings('General')}>
               <ExternalLink size={17} />
@@ -347,6 +365,12 @@ export function Other(props: SectionProps) {
             </Jump>
           </Group>
         </>
+      )
+    case 'googleServices':
+      return (
+        <Group>
+          <SearchSuggestions profile={p} googleServices />
+        </Group>
       )
     case 'ai':
       return <AIOptions />
@@ -545,8 +569,6 @@ export function Other(props: SectionProps) {
             >
               <ExternalLink size={17} />
             </Jump>
-          </Group>
-          <Group title="Arc">
             <Jump label="On startup" action={() => go('onStartup')} />
             <Setting label="Animate transitions" name="animations" />
             <Setting label="Include Favorites in numbered tab shortcuts" name="includeFavorites" />

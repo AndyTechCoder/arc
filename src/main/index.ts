@@ -95,10 +95,18 @@ let lastBrowserId: number | undefined
 const pending: string[] = []
 const pendingFiles: string[] = []
 
+// A frame can still be visible between an accepted 'close' and 'closed'.
+// In that interval a Dock click must neither raise it nor let it hide the
+// last browser. A window waiting for an unload decision still counts.
+const departing = new WeakSet<WindowContext>()
+function available(ctx: WindowContext) {
+  return !departing.has(ctx) && !ctx.window.isDestroyed()
+}
+
 function recentBrowser(spaceId?: string) {
   const recent = lastBrowserId !== undefined ? windows.get(lastBrowserId) : undefined
   const matches = (w: WindowContext) =>
-    w.options.mode === 'browser' && !w.window.isDestroyed() && (!spaceId || w.state.spaceId === spaceId)
+    w.options.mode === 'browser' && available(w) && (!spaceId || w.state.spaceId === spaceId)
   if (recent && matches(recent)) return recent
   return [...windows.values()].filter(matches).sort((a, b) => (b.lastFocus ?? 0) - (a.lastFocus ?? 0))[0]
 }
@@ -279,7 +287,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   const little = mode === 'little'
   const cursor = little ? screen.getCursorScreenPoint() : undefined
   if (settings) {
-    const existing = [...windows.values()].find((w) => w.options.mode === 'settings')
+    const existing = [...windows.values()].find((w) => w.options.mode === 'settings' && available(w))
     if (existing) {
       existing.window.show()
       if (options.section) send(existing, 'command', 'settings:' + options.section)
@@ -502,6 +510,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
   guardWindow(ctx)
   window.on('close', (event) => {
     if (event.defaultPrevented) return
+    departing.add(ctx)
     beginFrameClose(window)
     if (mode === 'browser' && !browserFullScreen(ctx) && !window.isMinimized())
       library.put('bounds', window.getNormalBounds())
@@ -600,7 +609,7 @@ if (!testing && !app.requestSingleInstanceLock()) {
     if (
       !recent ||
       ![...windows.values()].some(
-        ({ window }) => !window.isDestroyed() && window.isVisible() && !window.isMinimized(),
+        (ctx) => available(ctx) && ctx.window.isVisible() && !ctx.window.isMinimized(),
       )
     )
       mainBrowser()

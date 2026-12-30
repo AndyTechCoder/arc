@@ -688,6 +688,45 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+.ws-site-confirm.ws-import {
+  width: min(512px, calc(100% - 32px));
+  padding: 20px 20px 16px;
+  border-radius: 8px;
+}
+.ws-import > h2 {
+  font-size: 15px;
+  line-height: 20px;
+}
+.web-settings .ws-import select {
+  display: block;
+  width: 200px;
+  max-width: 100%;
+  margin-top: 12px;
+  border: 1px solid var(--ws-option-border, var(--ws-line));
+  border-radius: 8px;
+  color: var(--ws-second);
+  background-color: var(--ws-card);
+}
+.ws-site-confirm.ws-import p {
+  margin-top: 16px;
+}
+.ws-import label {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-height: 48px;
+  cursor: pointer;
+}
+.ws-import input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--ws-accent);
+}
+.ws-import .ws-actions {
+  padding: 16px 0 0;
+  flex-wrap: wrap;
+}
 .ws-site-confirm p {
   color: var(--ws-second);
   margin-top: 14px;
@@ -1659,6 +1698,14 @@
   gap: 6px;
   font-size: 153.85%;
   font-weight: 400;
+}
+.ws-product-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 68px;
+  height: 64px;
+  border-radius: 12px;
 }
 .ws-product img {
   object-fit: contain;

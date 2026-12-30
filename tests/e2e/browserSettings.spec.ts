@@ -297,7 +297,7 @@ test('Customize profile edits the current name and avatar and returns to the pro
   await expect(avatar).toBeChecked()
   await expect(name).toHaveValue('New York')
   await d.snap(info.outputPath('customize-profile.png'))
-  await settings.getByRole('button', { name: 'Back to Your profile' }).click()
+  await settings.getByRole('button', { name: 'Back to You and Google' }).click()
   await expect(settings).toHaveAttribute('data-route', '')
   await expect(settings.getByRole('button', { name: 'New York', exact: true })).toBeVisible()
   await d.restart()
@@ -630,6 +630,20 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
         ]
       })
       expect(geometry).toEqual([347 + 37 / 64, 353 + 37 / 64, 14.04])
+      if (route==='downloads'){
+        test.setTimeout(128_000)
+        const widths=['5.14em','82px','81.5px','81.625px','81.75px','81.875px','82.125px','82.25px','82.375px','82.5px']
+        for(const [i,width] of widths.entries()){
+          const style=await p.addStyleTag({content:'.web-settings[data-route] .ws-primary .ws-button{min-width:'+width+';}'})
+          console.log('DL_DIM',i,width,await web.locator('.ws-primary .ws-button').evaluate((el)=>{
+            const r=document.createRange()
+            r.selectNodeContents(el)
+            return [el.getBoundingClientRect().width, r.getBoundingClientRect().x, r.getBoundingClientRect().width].join(' ')
+          }))
+          await p.screenshot({clip:{...bounds,y:bounds.y-1},path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
+          await style.evaluate(el=>el.remove())
+        }
+      }
       const actual = await web.evaluate((el) => {
         const area = el.getBoundingClientRect()
         return [
@@ -763,11 +777,11 @@ test('settings search reaches additional options, Max and startup with working b
   await expect.poll(async () => (await d.snapshot()).settings.tidyTitles).toBe(!start)
   await titles.click()
   await expect.poll(async () => (await d.snapshot()).settings.tidyTitles).toBe(start)
-  await button('Your profile').click()
+  await button('You and Google').click()
   await button('On startup').click()
   await expect(web).toHaveAttribute('data-route', 'onStartup')
   await expect(web.getByRole('switch', { name: /restore windows from previous session/ })).toBeVisible()
-  await button('Back to Your profile').click()
+  await button('Back to You and Google').click()
   await search.fill('updates')
   await button('More About settings').click()
   await expect(button('Check for updates')).toBeEnabled()
@@ -832,4 +846,80 @@ test('Settings switches track a five-point drag and reversals without a second c
   await expect(setting).not.toBeChecked()
   await setting.click()
   await expect(setting).toBeChecked()
+})
+
+test('About logo follows the 500 ms Chromium rotation and respects reduced motion', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/help')
+  const p = d.page
+  const product = p.locator('.web-settings:visible .ws-product')
+  const logo = product.getByRole('button', { name: 'Spin the Arc Rebuilt logo' })
+  await expect(product).toHaveCSS('font-weight', '400')
+  expect(await product.evaluate((el) => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(20)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const spin = await logo.evaluate((el) => {
+    if (!(el instanceof HTMLButtonElement)) throw new Error('Logo button unavailable')
+    el.click()
+    el.click()
+    return el.getAnimations().map((anim) => {
+      const effect = anim.effect as KeyframeEffect
+      const { duration, easing } = effect.getTiming()
+      return { duration, easing, frames: effect.getKeyframes().map((f) => f.transform) }
+    })
+  })
+  expect(spin).toEqual([
+    { duration: 500, easing: 'cubic-bezier(1, 0, 0, 1)', frames: ['none', 'rotate(-10turn)'] },
+  ])
+  await expect.poll(() => logo.evaluate((el) => el.getAnimations().length)).toBe(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await logo.press('Enter')
+  expect(await logo.evaluate((el) => el.getAnimations().length)).toBe(0)
+})
+
+test('You and Google shares suggestion preferences with Search engine only in this Profile', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/people')
+  const web = p.locator('.web-settings:visible')
+  const main = web.locator('main')
+  const row = (name: string) => main.getByRole('button', { name, exact: true })
+  const toggle = (name: string) => main.getByRole('switch', { name, exact: true })
+  const preview = main.locator('.ws-group').first()
+  await expect(web).toHaveAttribute('data-route', '')
+  await expect(preview.getByRole('heading')).toHaveText('You and Google')
+  await expect(preview.getByRole('button')).toHaveText([
+    'Default',
+    'Google services',
+    'Customize profile',
+    'Import bookmarks and settings',
+  ])
+  await d.snap(info.outputPath('settings-people.png'))
+  await row('Customize profile').click()
+  await expect(main.getByLabel('Profile name')).toHaveValue('Default')
+  await row('Back to You and Google').click()
+  await row('Google services').click()
+  await expect(web).toHaveAttribute('data-route', 'googleServices')
+  const suggest = toggle('Improve search suggestions')
+  await expect(suggest).toHaveAttribute('aria-checked', 'false')
+  await expect(main).toContainText('off in Incognito')
+  await suggest.click()
+  await expect(suggest).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(async () => (await d.snapshot()).profiles[0].suggest).toBe(true)
+  expect((await d.snapshot()).settings.suggest).toBe(false)
+  await d.snap(info.outputPath('settings-google-services.png'))
+  await d.open('arc://settings/search')
+  const engine = toggle('Include search engine suggestions')
+  await expect(engine).toHaveAttribute('aria-checked', 'true')
+  await engine.click()
+  await expect(engine).toHaveAttribute('aria-checked', 'false')
+  await p.keyboard.press(mod + '+f')
+  await web.getByRole('textbox', { name: 'Search settings' }).fill('improve search suggestions')
+  await row('Google services').click()
+  await expect(suggest).toHaveAttribute('aria-checked', 'false')
+  await d.restart()
+  expect((await d.snapshot()).profiles[0].suggest).toBe(false)
 })
