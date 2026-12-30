@@ -43,6 +43,8 @@ This [sample switch](https://github.com/AndyTechCoder/arc/actions/runs/525365079
 
 A Space can have different colors for Light and Dark. Its swatch uses the appearance you’re about to apply. To compare it with your current setting, uncheck **Arc preferences** and go **Back**. Open windows keep their current appearance during this review.
 
+**Profile preferences** also keeps a supported text encoding and an explicit WebGL block. If an older page shows garbled text, review **More Settings → Languages → Fallback encoding**. To review 3D access, open **More Settings → System → Allow sites to use WebGL**. Open a new tab in that Profile to try either change.
+
 With **Profile preferences** checked, the switch keeps each Profile’s choices for tabbing to links on webpages and dragging tabs to window edges for Split View. Check them in **More Settings → Appearance**. The warning before quitting applies across Profiles. If Arc’s own setting is missing, the switch checks Chromium’s saved choice.
 
 Review any additional settings that differ on this Mac. **On in Arc** and **Off in Arc** describe what Arc saved. Check each change you want to apply across Profiles. Tidy Downloads can rename new files on disk. 5-Second Previews can load linked sites on hover. Sharing Space colors lets websites read your theme. The Little Arc shortcut uses the key shown in the preview and can work in other apps. If it’s unavailable, check **Things to check** and set a new key in Settings.

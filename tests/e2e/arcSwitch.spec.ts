@@ -7049,6 +7049,20 @@ test('Switch previews a dated window layout independently and retains it after a
   expect(await readFile(join(root, layout), 'utf8')).toBe(raw)
 })
 
+async function switchWebPreferences(d: Desktop, root: string) {
+  await d.skip()
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  await modal(d)
+    .getByRole('checkbox', { name: /Profile preferences/ })
+    .check()
+  await button(d, 'Start Switch').click()
+  await button(d, 'Done').click()
+  await d.restart()
+}
+
 test('Switch restores stored JavaScript and image opt-outs for only the matching web Profile', async ({
   desktop: d,
 }) => {
@@ -7061,17 +7075,7 @@ test('Switch restores stored JavaScript and image opt-outs for only the matching
   Object.assign(source.webkit.webprefs, { javascript_enabled: false, loads_images_automatically: false })
   const raw = JSON.stringify(source)
   await writeFile(path, raw)
-  await d.skip()
-  await folderPicker(d, root)
-  await applicationAction(d, 'switchArc')
-  await button(d, 'Choose Arc Folder…').click()
-  await button(d, 'Continue').click()
-  await modal(d)
-    .getByRole('checkbox', { name: /Profile preferences/ })
-    .check()
-  await button(d, 'Start Switch').click()
-  await button(d, 'Done').click()
-  await d.restart()
+  await switchWebPreferences(d, root)
   const check = async (space: string, scripts: string[], images: number[]) => {
     await d.page.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
     await expect(d.page.locator('.space-name')).toHaveText(space)
@@ -7088,4 +7092,92 @@ test('Switch restores stored JavaScript and image opt-outs for only the matching
   await check('Client work', [], [0, 0])
   await check('Fieldwork', ['inline', '/ordinary.js'], [1, 1])
   expect(await readFile(path, 'utf8')).toBe(raw)
+})
+
+test('Switch restores web text and 3D choices, honors declarations and resets one Profile', async ({
+  desktop: d,
+}) => {
+  const root = join(d.profile, 'Legacy webpages')
+  writeArcFolder(root)
+  const path = join(root, 'User Data/Profile 2/Preferences')
+  const source = JSON.parse(await readFile(path, 'utf8'))
+  source.disable_3d_apis = true
+  source.intl = { ...source.intl, charset_default: 'utf8' }
+  const raw = JSON.stringify(source)
+  await writeFile(path, raw)
+  await switchWebPreferences(d, root)
+  const p = d.page
+  const web = p.locator('.web-settings:visible')
+  const go = async (space: string) => {
+    await p.getByRole('button', { name: 'Switch to ' + space, exact: true }).click()
+    await expect(p.locator('.space-name')).toHaveText(space)
+  }
+  const encoding = web.getByRole('combobox', { name: 'Fallback encoding' })
+  const gl = web.getByRole('switch', { name: 'Allow sites to use WebGL' })
+  const message = '日本語 Français • Español • 日の出 🌅'
+  const server = createServer((req, res) => {
+    const label = req.url?.slice(1)
+    res.setHeader('content-type', label === 'header' ? 'text/html; charset=utf-8' : 'text/html')
+    res.end(
+      (label === 'bom' ? '\ufeff' : '') +
+        '<!doctype html>' +
+        (label === 'meta' ? '<meta charset=utf-8>' : '') +
+        '<title>Text sample</title><p>' +
+        message +
+        '</p>',
+    )
+  })
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+    const visit = async (path: string, encoding: string) => {
+      await d.open(origin + '/' + path)
+      await d.ready('Text sample')
+      await expect
+        .poll(() => d.guest('[location.pathname,document.characterSet]'))
+        .toEqual(['/' + path, encoding])
+      if (encoding === 'UTF-8')
+        expect(await d.guest("document.querySelector('p').textContent")).toBe(message)
+    }
+    await go('Client work')
+    await visit('plain', 'UTF-8')
+    // A CI machine can have no GL driver. The error tells an explicit
+    // renderer restriction apart from a normal device failure.
+    const rejected = await d.guest(`['webgl','webgl2'].map(kind=>{
+      const c=document.createElement('canvas')
+      let reason=''
+      c.addEventListener('webglcontextcreationerror',e=>reason=e.statusMessage)
+      return !c.getContext(kind) && /disabled by/i.test(reason)
+    })`)
+    expect(rejected).toEqual([true, true])
+    await d.open('arc://settings/languages')
+    await expect(encoding).toHaveValue('utf-8')
+    await encoding.selectOption('shift_jis')
+    await visit('changed', 'Shift_JIS')
+    for (const name of ['header', 'meta', 'bom']) await visit(name, 'UTF-8')
+    await d.open('arc://settings/system')
+    await expect(gl).not.toBeChecked()
+    await gl.click()
+    await expect(gl).toBeChecked()
+    await go('Fieldwork')
+    await d.open('arc://settings/languages')
+    await expect(encoding).toHaveValue('')
+    await encoding.selectOption('windows-1252')
+    await visit('other', 'windows-1252')
+    await go('Client work')
+    await d.open('arc://settings/resetProfileSettings')
+    const reset = web.getByRole('dialog', { name: 'Reset settings?' })
+    await reset.getByRole('button', { name: 'Reset settings', exact: true }).click()
+    await expect(reset).toHaveCount(0)
+    await d.restart()
+    await d.open('arc://settings/languages')
+    await expect(d.page.getByRole('combobox', { name: 'Fallback encoding' })).toHaveValue('')
+    const data = await d.snapshot()
+    expect(data.profiles.find((p) => p.name === 'Studio')!.disableWebGL).toBeUndefined()
+    expect(data.profiles.some((p) => p.defaultEncoding === 'windows-1252')).toBe(true)
+    expect(await readFile(path, 'utf8')).toBe(raw)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })

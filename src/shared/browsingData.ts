@@ -44,6 +44,8 @@ export function resetBrowserSettings(p: Profile) {
   delete p.blockProtocolHandlers
   delete p.downloadPDFs
   delete p.webLanguages
+  delete p.defaultEncoding
+  delete p.disableWebGL
   delete p.translation
   delete p.spellcheck
   delete p.defaultZoom

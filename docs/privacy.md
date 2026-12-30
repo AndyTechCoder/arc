@@ -274,6 +274,8 @@ Only regular browser windows can change this setting. The app saves the choice s
 
 When you choose website languages, Chromium sends the ordered list to sites in the `Accept-Language` request header. A distinctive list can make your browser easier to recognize. Incognito sends only the first selected tag. These preferences belong to the Profile. An installed extension’s own pages and background worker can read the preferred order with `chrome.i18n.getAcceptLanguages()` without an extra permission. JavaScript’s `navigator.languages` continues to use the languages supplied by the system and Electron.
 
+The fallback encoding in **Languages** applies to new web tabs when Chromium can’t detect a page’s encoding. The browser doesn’t rewrite site headers or send your choice in a request header. Sites can still read the encoding of their documents. **Allow sites to use WebGL** controls 3D graphics in new web tabs. Sites can test whether WebGL is available. Both choices carry over to new Incognito windows. Close existing tabs to retire their old settings.
+
 Opening **Customize fonts** asks macOS for font family names. The browser keeps the chosen names and sizes in the Profile. Web pages do not gain local font access from these settings. An extension can request the font list only if you explicitly allow font settings for it.
 
 The default is Chromium’s automatic mode. It uses your system’s resolver and can upgrade to DNS over HTTPS when supported. In `arc://settings/security`, choosing a specific provider sends lookups to that provider without a fallback to unencrypted DNS. An unreachable provider may prevent sites from loading. To undo the change, reopen the same settings page offline and select **OS default (when available)**.

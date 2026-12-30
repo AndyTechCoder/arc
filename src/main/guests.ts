@@ -1,5 +1,6 @@
 import { shortcutCode } from '../shared/shortcutCode'
 import { webFontPreferences } from '../shared/pageFonts'
+import { documentDefaults } from '../shared/pageDefaults'
 import { bindScriptFonts } from './pageFonts'
 import { extensionFonts } from './extensionFonts'
 import { backgroundVisibility } from './backgroundCPU'
@@ -405,7 +406,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
       (ctx.options.mode !== 'little' || separate || background)
     ) {
       const { profileId } = source
-      const prefs = nativePreferences(ctx, false, guest.session, profileId)
+      const prefs = nativePreferences(ctx, url, guest.session, profileId)
       const queuedFrom = where === 'background' && !separate ? guest : undefined
       if (queuedFrom) prefs.additionalArguments?.push('--arc-background-tab')
       return {
@@ -469,6 +470,9 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
             nodeIntegration: false,
             webviewTag: false,
             session: guest.session,
+            ...documentDefaults(
+              source && ctx.store.data.profiles.find((p) => p.id === source.profileId),
+            ),
             preload: undefined,
           },
         },
@@ -547,7 +551,7 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
   if ('native' in slot && slot.native) return { source: '', ...slot }
   if (nativeEnabled(ctx)) {
     if (!ownsPage(ctx, launch) || ctx.window.isDestroyed()) return null
-    const prefs = nativePreferences(ctx, !!file, session, launch.profileId)
+    const prefs = nativePreferences(ctx, launch.url, session, launch.profileId)
     const native = nativeView(ctx, prefs, (guest) => {
       launches.set(guest, launch)
       return bindPage(ctx, guest, launch)
@@ -715,7 +719,7 @@ export function allowGuests(ctx: WindowContext) {
     // exact guest with its page ID. Even loading about:blank consumes the
     // one opportunity to call Chromium's navigationHistory.restore().
     params.src = ''
-    Object.assign(prefs, pagePreferences(ctx, !!file, launch.profileId, session))
+    Object.assign(prefs, pagePreferences(ctx, launch.url, launch.profileId, session))
   })
   shell.on('did-attach-webview', (_, guest) => {
     const launch = launches.get(guest)
@@ -729,12 +733,16 @@ function pageFontSettings(ctx: WindowContext, profileId: string, session: Electr
 }
 function pagePreferences(
   ctx: WindowContext,
-  file: boolean,
+  url: string,
   profileId: string,
   session: Electron.Session,
 ): Electron.WebPreferences {
+  const file = localFile(url)
   return {
     ...webFontPreferences(pageFontSettings(ctx, profileId, session), mac),
+    ...(!file &&
+      !extensionDocumentId(url) &&
+      documentDefaults(ctx.store.data.profiles.find((p) => p.id === profileId))),
     nodeIntegration: false,
     nodeIntegrationInSubFrames: false,
     nodeIntegrationInWorker: false,
@@ -762,11 +770,11 @@ function pagePreferences(
 }
 function nativePreferences(
   ctx: WindowContext,
-  file: boolean,
+  url: string,
   session: Electron.Session,
   profileId: string,
 ) {
-  const prefs = pagePreferences(ctx, file, profileId, session)
+  const prefs = pagePreferences(ctx, url, profileId, session)
   prefs.session = session
   prefs.additionalArguments = [...(prefs.additionalArguments ?? []), '--arc-native-page']
   if (appKit?.pageFocus) prefs.additionalArguments.push('--arc-native-highlight')

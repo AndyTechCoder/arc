@@ -54,6 +54,8 @@ export function separateWorkspace(
     profile.skipCaretPrompt = parent.skipCaretPrompt
     profile.focusHighlight = parent.focusHighlight
     profile.tabsToLinks = parent.tabsToLinks
+    if (parent.defaultEncoding) profile.defaultEncoding = parent.defaultEncoding
+    if (parent.disableWebGL === true) profile.disableWebGL = true
     profile.splitViewDragAndDrop = parent.splitViewDragAndDrop
     if (parent.pageFonts) profile.pageFonts = structuredClone(parent.pageFonts)
     if (parent.webLanguages?.length) profile.webLanguages = parent.webLanguages.slice(0, 1)
