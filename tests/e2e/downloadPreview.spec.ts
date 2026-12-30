@@ -455,3 +455,57 @@ test('image navigation crosses older download pages in the same Profile and sear
   await expect(picture('Leaflet')).toBeFocused()
   await expect(picture('Leaflet')).toBeInViewport()
 })
+
+test('a finished movie has a Library still and discards frames for replaced files', async ({
+  desktop: d,
+}, info) => {
+  await prepare(d)
+  const clip = await readFile(new URL('../fixtures/movies/orchard.mp4', import.meta.url))
+  const p = d.page
+  await d.guest(`(()=>{
+    const file = new Blob([new Uint8Array(${JSON.stringify([...clip])})], {type:'video/mp4'})
+    const link=document.querySelector('#file')
+    link.href=URL.createObjectURL(file)
+    link.download='384550_medium.mp4'
+    return true
+  })()`)
+  await d.guestClick('#file')
+  await expect.poll(async () => (await rows(d))[0]?.fileVersion).toBeTruthy()
+  const file = (await rows(d))[0]
+  await library(d)
+  const row = p.locator('.download-row .row-info')
+  const icon = (id = file.id) => p.evaluate((id) => window.arc.request('downloadIcon', id), id)
+  await expect(row.locator('small')).toHaveText('Movie from ' + new URL(d.url).hostname)
+  await expect(row).toHaveAttribute('draggable', 'true')
+  await expect(row).not.toHaveAttribute('aria-haspopup', 'dialog')
+  if (process.platform === 'darwin') await expect(row.locator('img')).toBeVisible()
+  await p.mouse.move(600, 280)
+  await d.snap(info.outputPath('download-library-movie.png'))
+  expect(await icon(file.path)).toBeUndefined()
+  const saved = join(d.profile, 'Saved.mp4')
+  if (process.platform === 'darwin') {
+    // Hold Quick Look across a replacement, then resolve it with an
+    // unmistakable 96 x 58 frame. Neither version belongs in this row.
+    await d.app.evaluate(({ nativeImage }) => {
+      nativeImage.createThumbnailFromPath = async (_path, size) => {
+        if (size.width !== 96 || size.height !== 96) throw Error('Wrong thumbnail size')
+        await new Promise<void>((resolve) => Object.assign(globalThis, { sendFrame: resolve }))
+        return nativeImage.createFromBitmap(Buffer.alloc(96 * 58 * 4, 255), { width: 96, height: 58 })
+      }
+    })
+    const pending = icon()
+    await expect.poll(() => d.app.evaluate(() => 'sendFrame' in globalThis)).toBe(true)
+    await rename(file.path, saved)
+    await writeFile(file.path, clip)
+    await d.app.evaluate(() => (globalThis as { sendFrame?: () => void }).sendFrame?.())
+    expect(await pending).toEqual({ unavailable: 'changed' })
+  } else {
+    await rename(file.path, saved)
+    await writeFile(file.path, clip)
+  }
+  expect(await icon()).toEqual({ unavailable: 'changed' })
+  await rename(file.path, join(d.profile, 'Other.mp4'))
+  await symlink(saved, file.path)
+  expect(await icon()).toEqual({ unavailable: 'missing' })
+  expect(await opened(d)).toBeUndefined()
+})

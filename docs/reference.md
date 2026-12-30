@@ -4390,3 +4390,9 @@ The [regular window](../src/ui/browser/PermissionPopover.tsx) shares the Site Co
 [Two finished files in Arc](https://github.com/crabrowser/cra/issues/898) read “Movie from pixabay.com” and “Disk Image from superlogical.com”. [The Lagoon search in item 17](https://github.com/crabrowser/cra/issues/2320) shows just “Image”. Arc’s download strings describe the generic subtitle as “Download from [source domain]”.
 
 [Downloads](../src/ui/library/DownloadRow.tsx) uses the Finder type for files on disk and a [short list](../src/shared/downloadMenu.ts) of common extensions for history and other platforms. Only a web hostname belongs in this line. File sizes remain accessible descriptions. The browser keeps the From Arc marker for transferred files and gives moved, replaced and insecure files their own warnings.
+
+### 0.93.0 · From progress ring to movie frame
+
+In the [running example](https://github.com/crabrowser/cra/issues/1172) the ring center and filename start are 26 and 52 pt into the row. [The completed file](https://github.com/crabrowser/cra/issues/898) has a 24 pt image centered at 22 pt with the label at 44 pt. [The transfer test](../tests/e2e/downloadProgress.spec.ts) checks both states of the same row.
+
+For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads.ts) rows and the tray ask Quick Look for a 96 px thumbnail. A stalled provider can hold up at most twelve pending requests. The browser checks the stored file version, link count, execute bits and container header and discards a late result if the file changed. Without a usable preview it keeps the system file icon. [The movie test](../tests/e2e/downloadPreview.spec.ts) uses a silent two-color clip and switches files while the thumbnail service is answering.
