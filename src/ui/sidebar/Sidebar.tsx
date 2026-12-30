@@ -40,7 +40,6 @@ import {
   ChevronDown,
   ClipboardPaste,
   Ellipsis,
-  Minus,
   Search,
   Volume2,
   Star,
@@ -837,42 +836,44 @@ function Row({
         }}
       >
         {split && !item.name && !item.icon && !editing ? (
-          item.pages.map((p) => (
-            <button
-              key={p.id}
-              data-page={p.id}
-              aria-label={pageLabel(p)}
-              aria-pressed={selected && p.id === primary?.id}
-              className={'pane-chip' + (page && p.id === page.id ? ' active' : '')}
-              data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
-              onClick={(e) => select(e, item.id, p.id)}
-              data-tip={pageLabel(p)}
-              data-tip-cursor
-            >
-              {recording(p) && <RecordingDot />}
-              {p.muted || s.awake[p.id]?.audible ? (
-                <TabSound chip tab={item} page={p} />
-              ) : (
-                <Favicon placeholder {...p} icon={p.pane?.icon} />
-              )}
-              <span className="truncate">{pageLabel(p)}</span>
-              {paneClose && (
-                <span
-                  className="pane-archive row-close"
-                  role="button"
-                  tabIndex={-1}
-                  aria-label={'Archive ' + pageLabel(p)}
-                  data-tip="Archive this item"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    separate(item.id, p.id, true)
-                  }}
-                >
-                  <ArchiveIcon />
-                </span>
-              )}
-            </button>
-          ))
+          <span className="pane-chips">
+            {item.pages.map((p) => (
+              <button
+                key={p.id}
+                data-page={p.id}
+                aria-label={pageLabel(p)}
+                aria-pressed={selected && p.id === primary?.id}
+                className={'pane-chip' + (page && p.id === page.id ? ' active' : '')}
+                data-sharing={s.sharing.some((share) => share.sharedPage === p.id) || undefined}
+                onClick={(e) => select(e, item.id, p.id)}
+                data-tip={pageLabel(p)}
+                data-tip-cursor
+              >
+                {recording(p) && <RecordingDot />}
+                {p.muted || s.awake[p.id]?.audible ? (
+                  <TabSound chip tab={item} page={p} />
+                ) : (
+                  <Favicon placeholder {...p} icon={p.pane?.icon} />
+                )}
+                <span className="truncate">{pageLabel(p)}</span>
+                {paneClose && (
+                  <span
+                    className="pane-archive row-close"
+                    role="button"
+                    tabIndex={-1}
+                    aria-label={'Archive ' + pageLabel(p)}
+                    data-tip="Archive this item"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      separate(item.id, p.id, true)
+                    }}
+                  >
+                    <ArchiveIcon />
+                  </span>
+                )}
+              </button>
+            ))}
+          </span>
         ) : (
           <>
             {!folder && item.pages.some(recording) && <RecordingDot />}
@@ -1011,7 +1012,7 @@ function Row({
                     }
                     onClick={(e) => closeFromRow(e, item.id, keep, today)}
                   >
-                    {keep ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+                    <ArchiveIcon keep={keep} />
                   </button>
                 )}
               </>
@@ -1480,7 +1481,7 @@ export function DragPreview() {
       {developerPage && ids.length === 1 && current(s).tab?.id === item.id && <DeveloperHighlight />}
       {!pane && ids.length === 1 && page && (
         <span className="drag-close" aria-hidden>
-          {page.home ? <Minus size={18} strokeWidth={8 / 3} /> : <ArchiveIcon />}
+          <ArchiveIcon keep={!!page.home} />
         </span>
       )}
       {ids.length > 1 && <b>{ids.length}</b>}

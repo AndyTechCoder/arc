@@ -527,3 +527,157 @@ test('clicking the dimmed close control while choosing a third pane cancels only
   expect(await d.guest('document.title')).toBe('Italian Gardens')
   expect(await d.guest('document.querySelector("input").value', original)).toBe('original draft')
 })
+
+test('split rows distribute backing pixels and keep each close button inset while the sidebar resizes', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  const split = p.locator('.today .split-tab.current')
+  for (const [index, selector] of ['#link', '#new', '#link'].entries()) {
+    await d.guestClick(selector, ['alt'])
+    const count = index + 2
+    await expect(p.locator('.page-frame.split.visible')).toHaveCount(count)
+    await d.ready(selector === '#new' ? 'Around Rome' : 'Italian Gardens')
+    await split.hover({ position: { x: 8, y: 12 } })
+    await expect(split.locator('.pane-archive:visible')).toHaveCount(count)
+    const result = await split.evaluate((row, count) => {
+      const tabs = [...row.querySelectorAll<HTMLElement>('.pane-chip')]
+      const bad: number[][] = [],
+        inset: number[][] = []
+      const aligned = (n: number) => Math.round(n * devicePixelRatio) / devicePixelRatio
+      const previous = row.style.width
+      try {
+        // Vary only the lane so we can sample the entire resize range
+        // without redrawing the live pages on every pixel.
+        for (let width = 164; width <= 500; width++) {
+          row.style.width = width - 16 + 'px'
+          const { left, width: lane } = row.getBoundingClientRect()
+          const slot = (lane - 4) / count
+          for (const [i, tab] of tabs.entries()) {
+            const rect = tab.getBoundingClientRect()
+            const close = tab.querySelector('.pane-archive')!.getBoundingClientRect()
+            const first = aligned(slot * i) + 4
+            const last = aligned(slot * (i + 1))
+            if (rect.left - left !== first || rect.right - left !== last)
+              bad.push([width, i, rect.left - left, rect.right - left, first, last])
+            if (
+              rect.right - close.right !== 2 ||
+              close.top - rect.top !== 2 ||
+              close.width !== 24 ||
+              close.height !== 24
+            )
+              inset.push([
+                width,
+                i,
+                rect.right - close.right,
+                close.top - rect.top,
+                close.width,
+                close.height,
+              ])
+          }
+        }
+      } finally {
+        row.style.width = previous
+      }
+      return { edges: bad.slice(0, 3), buttons: inset.slice(0, 3), misses: [bad.length, inset.length] }
+    }, count)
+    expect.soft(result, count + ' panes').toEqual({ edges: [], buttons: [], misses: [0, 0] })
+    await d.snap(info.outputPath('split-edges-' + count + '.png'))
+  }
+})
+
+test('keyboard focus leaves room for the archive controls on a narrow split row', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  for (let i = 0; i < 7; i++) await handle.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '164')
+  const split = p.locator('.today .split-tab.current')
+  for (const [index, selector] of ['#link', '#new', '#link'].entries()) {
+    await d.guestClick(selector, ['alt'])
+    await expect(p.locator('.page-frame.split.visible')).toHaveCount(index + 2)
+    await d.ready(selector === '#new' ? 'Around Rome' : 'Italian Gardens')
+    if (!index) continue
+    await p.mouse.move(260, 100)
+    await split.focus()
+    await p.keyboard.press('Tab')
+    const buttons = split.locator('.pane-archive')
+    await expect(buttons).toHaveCount(index + 2)
+    await expect(split.locator('.pane-chip').first()).toBeFocused()
+    await d.snap(info.outputPath('split-keyboard-' + (index + 2) + '.png'))
+    const overlap = await buttons.evaluateAll((items) =>
+      items.map((button) => {
+        const close = button.getBoundingClientRect()
+        const siblings = [...button.parentElement!.children].filter(
+          (el) =>
+            el !== button &&
+            getComputedStyle(el).visibility !== 'hidden' &&
+            el.getBoundingClientRect().width > 0,
+        )
+        return [
+          close.width,
+          button.parentElement!.getBoundingClientRect().right - close.right,
+          siblings.some((el) => el.getBoundingClientRect().right > close.left),
+        ]
+      }),
+    )
+    expect.soft(overlap).toEqual(Array(index + 2).fill([24, 2, false]))
+  }
+})
+
+test('hover on a pinned split shortens only the last pill and leaves the minus clear of the pane', async ({
+  desktop: d,
+}, info) => {
+  await normal(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await d.guestClick('#link', ['alt'])
+  await d.ready('Italian Gardens')
+  await command(d, 'pin')
+  const row = p.locator('.pinned .split-tab.current')
+  await expect(row.locator('.pane-chip')).toHaveCount(2)
+  await p.mouse.move(380, 120)
+  const minus = row.locator('.row-close')
+  await expect(minus).not.toBeVisible()
+  const widths = () =>
+    row
+      .locator('.pane-chip')
+      .evaluateAll((buttons) => buttons.map((b) => b.getBoundingClientRect().width))
+  const rest = await widths()
+  await row.hover()
+  await expect(minus).toBeVisible()
+  await expect(minus).toHaveAttribute('data-tip', 'Close this item')
+  await minus.hover()
+  await d.snap(info.outputPath('split-keep-pinned.png'))
+  const detail = await minus.evaluate((button) => {
+    const row = button.closest('.split-tab')!
+    const last = [...row.querySelectorAll('.pane-chip')].at(-1)!.getBoundingClientRect()
+    const hit = button.getBoundingClientRect()
+    const glyph = button.querySelector('svg')!
+    const stroke = glyph.querySelector<SVGGeometryElement>('path,line')!
+    const width =
+      ((stroke.getTotalLength() + parseFloat(getComputedStyle(stroke).strokeWidth)) *
+        glyph.getBoundingClientRect().width) /
+      glyph.viewBox.baseVal.width
+    return [
+      hit.width,
+      hit.height,
+      row.getBoundingClientRect().right - hit.right,
+      hit.left - last.right,
+      width,
+    ]
+  })
+  expect.soft(detail).toEqual([24, 24, 6, 5, 14])
+  expect.soft(await widths()).toEqual([rest[0], rest[1] - 31])
+  await p.mouse.move(380, 120)
+  await expect.poll(widths).toEqual(rest)
+  await row.hover()
+  await minus.click()
+  await expect(row).toHaveCount(0)
+  await expect(p.locator('.pinned .split-tab .pane-chip')).toHaveCount(2)
+  expect((await d.snapshot()).archive).toHaveLength(0)
+})
