@@ -108,6 +108,9 @@ for (const dark of [true, false]) {
             }
             return {
               base: sample(b.width / 2, -4),
+              above: sample(b.width / 2, -0.5),
+              below: sample(b.width / 2, b.height + 0.25),
+              tail: sample(b.width / 2, b.height + 3.25),
               fill: sample(8, b.height / 2),
               rim: sample(1, b.height / 2),
               right: sample(b.width - 1, b.height / 2),
@@ -150,6 +153,15 @@ for (const dark of [true, false]) {
         close(spotify.fill, [243, 243, 243])
         close(spotify.rim, [144, 234, 166])
         close(git.rim, [203, 203, 203])
+        // The soft shadow in the Arc capture is stronger below the tile.
+        for (const tile of [spotify, git]) {
+          const base = tile.base[0]
+          expect(base - tile.above[0]).toBeGreaterThanOrEqual(2)
+          expect(base - tile.below[0]).toBeGreaterThanOrEqual(10)
+          expect(base - tile.below[0]).toBeLessThanOrEqual(19)
+          expect(tile.below[0]).toBeLessThan(tile.above[0])
+          expect(base - tile.tail[0]).toBeLessThanOrEqual(5)
+        }
       }
     },
   )

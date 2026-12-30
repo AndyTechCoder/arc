@@ -9,16 +9,24 @@ async function colors(d: Desktop) {
   const win = await d.app.browserWindow(d.page)
   try {
     return await win.evaluate(async (w) => {
-      const result: number[][] = []
-      for (const y of [83, 221, 354, 549]) {
-        const swatch = await w.capturePage({ x: 252, y, width: 4, height: 4 })
-        const pixels = swatch.toBitmap()
+      // All patches must describe the same presentation. Four separate
+      // captures can straddle a compositor swap and yield a mixture of
+      // background and foreground that can never match the next frame.
+      const rows = [83, 221, 354, 549]
+      const extent = rows[rows.length - 1] + 4 - rows[0]
+      const strip = await w.capturePage({ x: 252, y: rows[0], width: 4, height: extent })
+      const { width, height } = strip.getSize()
+      const pixels = strip.toBitmap()
+      if (!width || !height || pixels.length !== width * height * 4)
+        throw new Error('The compositor did not return a readable material strip')
+      const at = (y: number) => Math.round(((y - rows[0]) * height) / extent) * width * 4
+      return rows.map((y) => {
         const channels = [0, 0, 0]
-        for (let i = 0; i < pixels.length; i += 4)
-          for (let c = 0; c < 3; c++) channels[c] += pixels[i + 2 - c]
-        result.push(channels.map((v) => (v * 4) / pixels.length))
-      }
-      return result
+        const start = at(y)
+        const end = at(y + 4)
+        for (let i = start; i < end; i += 4) for (let c = 0; c < 3; c++) channels[c] += pixels[i + 2 - c]
+        return channels.map((v) => (v * 4) / (end - start))
+      })
     })
   } finally {
     await win.dispose()

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { frameRegion } from '../../src/main/paint'
 import assert from 'node:assert/strict'
 import { toolbarStrip, stripColor, toolbarPalette } from '../../src/shared/toolbar'
 
@@ -38,4 +39,29 @@ test('the toolbar keeps a white initial fill and switches ink with the page', ()
   assert.equal(toolbarPalette('#f6f8fa').dark, false)
   assert.equal(toolbarPalette('#00ff00').dark, false)
   assert.equal(toolbarPalette('#ff0000').dark, true)
+})
+
+test('a toolbar or Peek crop uses the full frame’s pixel scale exactly once', () => {
+  const view = { width: 786, content: 771, height: 588, ratio: 2, zoom: 1 }
+  const strip = toolbarStrip(view.width, view.content, view.zoom)!
+  const retina = { width: 1572, height: 1176 }
+  const logical = { width: 786, height: 588 }
+  assert.deepEqual(frameRegion(strip, logical, view), strip)
+  assert.deepEqual(frameRegion(strip, retina, view), { x: 1538, y: 0, width: 4, height: 24 })
+  const link = { x: 56, y: 128, width: 83, height: 25 }
+  assert.deepEqual(frameRegion(link, retina, view), { x: 112, y: 256, width: 166, height: 50 })
+  const zoomed = { width: 629, content: 617, height: 470, ratio: 2.5, zoom: 1.25 }
+  assert.deepEqual(frameRegion(link, retina, zoomed), { x: 112, y: 256, width: 166, height: 50 })
+  assert.deepEqual(frameRegion(link, logical, zoomed), link)
+  const fractional = { width: 900, content: 900, height: 660, ratio: 1.5, zoom: 1 }
+  assert.deepEqual(
+    frameRegion({ x: 3, y: 7, width: 11, height: 5 }, { width: 1350, height: 990 }, fractional),
+    { x: 5, y: 11, width: 16, height: 7 },
+  )
+  assert.equal(frameRegion(link, { width: 786, height: 286 }, view), undefined)
+  assert.equal(frameRegion(link, retina, { ...view, zoom: NaN }), undefined)
+  assert.equal(frameRegion(link, retina, { ...view, ratio: 0 }), undefined)
+  assert.equal(frameRegion({ ...link, x: -1 }, retina, view), undefined)
+  assert.equal(frameRegion({ ...link, y: 582 }, retina, view), undefined)
+  assert.equal(frameRegion({ ...link, x: 750 }, retina, view), undefined)
 })

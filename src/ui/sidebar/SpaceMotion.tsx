@@ -78,7 +78,10 @@ function departure(deck: HTMLElement, changeProfile: boolean) {
     })
     for (const field of image.querySelectorAll('input,textarea')) field.remove()
     const scroll = image.querySelector<HTMLElement>('.space-scroll')
-    if (scroll) offsets.set(scroll, source.querySelector('.space-scroll')!.scrollTop)
+    if (scroll) {
+      image.setAttribute('data-departing', '')
+      offsets.set(scroll, source.querySelector('.space-scroll')!.scrollTop)
+    }
     rail.append(image)
   }
   return {

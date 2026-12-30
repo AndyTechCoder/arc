@@ -1,7 +1,7 @@
 import { test, expect, primary, type Desktop } from './browser'
 import { createServer, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { applicationAction } from './nativeMenu'
+import { applicationAction, pick } from './nativeMenu'
 import { windowPixel } from './windowCapture'
 
 async function fixtures(
@@ -291,4 +291,63 @@ test('a transparent document body finishes its CSS fade before a slow image load
     expect(fade).toMatchObject({ initial: '0', state: 'interactive' })
     expect(fade.elapsed).toBeLessThan(2500)
   })
+})
+
+test('the toolbar centers the hostname itself through sidebar, selection and URL changes', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await showBar(d)
+  const frame = await d.app.browserWindow(p)
+  try {
+    await frame.evaluate((win) => win.setContentSize(806, 579))
+  } finally {
+    await frame.dispose()
+  }
+  const bar = p.locator('.page-frame.active .normal-toolbar')
+  const url = bar.locator('.toolbar-url')
+  const measure = () =>
+    bar.evaluate((el) => {
+      const area = (selector: string) => el.querySelector(selector)!.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      const text = area('.toolbar-url > span')
+      const copy = area('.confirm-url')
+      return {
+        offset: text.left + text.width / 2 - (box.left + box.width / 2),
+        gap: text.left - (copy.left + copy.width / 2),
+        room: Math.min(
+          area('.toolbar-address').left - area('.refresh-button').right,
+          area('.toolbar-right .site-trigger').left - area('.toolbar-address').right,
+        ),
+        overflow: el.scrollWidth - el.clientWidth,
+      }
+    })
+  const centered = async () => {
+    await expect.poll(async () => Math.abs((await measure()).offset)).toBeLessThanOrEqual(0.5)
+    expect((await measure()).gap).toBeCloseTo(15, 0)
+    expect((await measure()).room).toBeGreaterThanOrEqual(-0.5)
+  }
+  await centered()
+  await p.evaluate(() => window.arc.request('command', { id: 'sidebar' }))
+  await expect(bar.getByLabel('Show Sidebar')).toBeVisible()
+  await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(770)
+  await centered()
+  await d.snap(info.outputPath('toolbar-centered.png'))
+  await d.guest("document.getSelection().selectAllChildren(document.querySelector('#long-quote'))")
+  await expect(bar.getByLabel('Share Quote')).toBeVisible()
+  await centered()
+  await d.guest('getSelection().removeAllRanges()')
+  await expect(bar.getByLabel('Share Quote')).toHaveCount(0)
+  await pick(d, url, ['Show Full URL'])
+  await expect(url).toContainText('/postcard')
+  await centered()
+  await d.guest("history.replaceState(null, '', '/postcard#' + 'x'.repeat(320))")
+  await expect(url).toContainText('x'.repeat(320))
+  await expect.poll(async () => (await measure()).overflow).toBe(0)
+  expect((await measure()).room).toBeGreaterThanOrEqual(-0.5)
+  expect(await url.locator(':scope > span').evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true)
+  await d.snap(info.outputPath('toolbar-clipped.png'))
 })
