@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process'
 import { test, expect, mod } from './browser'
 import { createWorkspace, pageFor, tabFor } from '../../src/shared/workspace'
 import { join } from 'node:path'
@@ -24,95 +23,95 @@ test('record idle frame activity and native editing stops', async ({ desktop: d 
   await d.ready('Italian Gardens')
   await d.page.mouse.move(840, 396)
   console.log('IDLE_COUNT', (await d.snapshot()).spaces[0].today.length)
-  const samples = async (phase: string, n: number) => {
-    const anim = await d.page.evaluate(() =>
-      document
-        .getAnimations()
-        .map((anim) => [anim.id, (anim as CSSAnimation).animationName, anim.playState]),
-    )
-    const counts = await d.app.evaluate(async ({ app, webContents }, n) => {
-      const wc = webContents.getAllWebContents()
-      const shell = wc.find((w) => w.getType() === 'window' && w.getURL().startsWith('file:'))
-      const pids = wc.map((w) => [w.getOSProcessId(), w.getType(), w === shell])
-      const stats = () =>
-        app
-          .getAppMetrics()
-          .map((m) => ({
-            pid: m.pid,
-            kind: m.type,
-            cpu: m.cpu.cumulativeCPUUsage,
-            percent: m.cpu.percentCPUUsage,
-            wakeups: m.cpu.idleWakeupsPerSecond,
-          }))
-      const frames = [stats()]
-      let deltas = [performance.now()]
-      for (let i = 0; i < n; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 3000))
-        frames.push(stats())
-        deltas.push(performance.now())
-      }
-      return {
-        pids,
-        stat: frames.at(-1)!.map((m) => [
-          m.pid,
-          m.kind,
-          ...frames.slice(1).map((snapshot, i) => {
-            const before = frames[i].find((t) => t.pid === m.pid)?.cpu
-            const after = snapshot.find((t) => t.pid === m.pid)
-            return [
-              after?.cpu !== undefined && before !== undefined
-                ? Math.round(((after.cpu - before) * 1e7) / (deltas[i + 1] - deltas[i])) / 100
-                : Math.round((after?.percent ?? 0) * 100) / 100,
-              Math.round(after?.wakeups ?? 0),
-            ]
-          }),
-        ]),
-      }
-    }, n)
-    console.log('IDLE_' + phase + ' ' + JSON.stringify({ anim, ...counts }))
-  }
-  await samples('ACTIVE', 5)
   await d.page.getByRole('button', { name: 'Edit URL' }).click()
   const input = d.page.getByRole('combobox', { name: /Search or Enter URL/ })
-  const url = 'https://chat.labnotes.org/some/path?q=one+two'
-  if (process.platform === 'darwin') {
-    const program = join(d.profile, 'motion')
-    try {
-      execFileSync(
-        '/usr/bin/xcrun',
-        ['clang', '-x', 'objective-c', '-fobjc-arc', '-framework', 'AppKit', '-o', program, '-'],
-        {
-          input:
-            '#import <AppKit/AppKit.h>\nint main(int argc, const char *argv[]) {\n  @autoreleasepool {\n    if(argc!=2) return 1;\n    [NSApplication sharedApplication];\n    NSString *s = [NSString stringWithUTF8String:argv[1]];\n    NSTextView *v = [[NSTextView alloc] initWithFrame:NSMakeRect(0,0,800,30)];\n    [v setString:s];\n    [v setSelectedRange:NSMakeRange(0,0)];\n    printf("stops");\n    for(int i=0;i<32;i++){\n      [v moveWordRight:nil];\n      printf(" %lu",(unsigned long)v.selectedRange.location);\n      if(v.selectedRange.location>=s.length) break;\n    }\n    printf(" left");\n    for(int i=0;i<32;i++){\n      [v moveWordLeft:nil];\n      printf(" %lu",(unsigned long)v.selectedRange.location);\n      if(v.selectedRange.location==0) break;\n    }\n    printf("\\n");\n  }\n  return 0;\n}',
-        },
-      )
-      console.log('IDLE_COCOA ' + execFileSync(program, [url], { encoding: 'utf8' }))
-    } catch (error) {
-      console.log('IDLE_COCOA failed', String(error).slice(-180))
-    }
-  }
-  await input.fill(url)
-  const key = process.platform === 'darwin' ? 'Alt' : 'Control'
-  await input.evaluate((e: HTMLInputElement) => e.setSelectionRange(0, 0))
-  const stops = []
-  for (let i = 0; i < 28; i++) {
-    await input.press(key + '+ArrowRight')
-    const caret = await input.evaluate((e: HTMLInputElement) => e.selectionStart)
-    stops.push(caret)
-    if (caret === url.length) break
-  }
-  const left = []
-  for (let i = 0; i < 28; i++) {
-    await input.press(key + '+ArrowLeft')
-    const caret = await input.evaluate((e: HTMLInputElement) => e.selectionStart)
-    left.push(caret)
-    if (caret === 0) break
-  }
-  console.log('IDLE_WORDS', JSON.stringify({ url, stops, left }))
+  await input.fill('https://chat.labnotes.org/some/path?q=one+two')
   await input.press('Escape')
   const h = await d.app.browserWindow(d.page)
+  const pid = await h.evaluate((w) => w.webContents.getOSProcessId())
+  const cdp = await d.page.context().newCDPSession(d.page)
+  const trace: any[] = []
+  cdp.on('Tracing.dataCollected', (event) => {
+    for (const t of event.value) trace.push(t)
+  })
+  const end = new Promise<void>((resolve) => cdp.on('Tracing.tracingComplete', () => resolve()))
+  await cdp.send('Tracing.start', {
+    transferMode: 'ReportEvents',
+    traceConfig: {
+      includedCategories: [
+        'toplevel',
+        'blink',
+        'blink.user_timing',
+        'devtools.timeline',
+        'renderer.scheduler',
+        'v8',
+        'disabled-by-default-v8.gc',
+        'cc',
+        'scheduler',
+      ],
+    },
+  })
+  const before = await d.page.evaluate(() => performance.now())
   await h.evaluate((w) => w.minimize())
-  await samples('HIDDEN', 6)
+  await expect.poll(() => h.evaluate((w) => w.isMinimized()), { timeout: 5000 }).toBe(true)
+  console.log('IDLE_MIN', await h.evaluate((w) => [w.isMinimized(), w.isVisible()]))
+  const counts = await d.app.evaluate(async ({ app }, pid) => {
+    function stats() {
+      const m = app.getAppMetrics().find((m) => m.pid === pid)!
+      return [performance.now(), m.cpu.cumulativeCPUUsage ?? 0, m.memory.workingSetSize]
+    }
+    const now = stats()
+    let last = now
+    const logs = []
+    for (let i = 0; i < 36; i++) {
+      await new Promise((done) => setTimeout(done, 1000))
+      const [time, cpu, size] = stats()
+      logs.push([Math.round(time - now[0]), Math.round((cpu - last[1]) * 1000), Math.round(size / 1024)])
+      last = [time, cpu, size]
+    }
+    return logs
+  }, pid)
+  console.log('IDLE_CPU ' + JSON.stringify(counts))
+  await cdp.send('Tracing.end')
+  await end
+  await cdp.detach()
   await h.evaluate((w) => w.restore())
   await h.dispose()
+
+  const list = trace.filter((t: any) => t.pid === pid)
+  const names = new Map(
+    list.filter((t: any) => t.name === 'thread_name').map((t: any) => [t.tid, t.args?.name]),
+  )
+  const main = [...names].find(([, name]) => name === 'CrRendererMain')?.[0]
+  const byTime = (a: any, b: any) => ((b.tdur ?? b.dur) || 0) - ((a.tdur ?? a.dur) || 0)
+  const longest = list
+    .filter((t: any) => t.ph === 'X' && t.dur > 2000)
+    .sort(byTime)
+    .slice(0, 40)
+  const groups = new Map<string, number>()
+  for (const t of list) {
+    if (t.ph !== 'X') continue
+    const name = String(names.get(t.tid) ?? 'other') + ':' + t.name
+    groups.set(name, (groups.get(name) || 0) + (t.tdur ?? t.dur ?? 0))
+  }
+  console.log('IDLE_SUMS ' + JSON.stringify([...groups].sort((a, b) => b[1] - a[1]).slice(0, 32)))
+  const t0 = Math.min(
+    ...list
+      .map((t: any) => t.ts)
+      .filter((t: number) => t > 0)
+      .slice(0, 1500),
+  )
+  console.log(
+    'IDLE_LONG ' +
+      JSON.stringify(
+        longest.map((t: any) => [
+          names.get(t.tid),
+          Math.round((t.ts - t0) / 1000),
+          Math.round(t.dur / 1000),
+          t.name,
+          t.args?.src_func,
+        ]),
+      ),
+  )
+  console.log('IDLE_DATA', main, before, trace.length, list.length)
 })

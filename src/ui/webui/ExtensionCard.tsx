@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { BrowserSwitch } from './BrowserSwitch'
 import { ArrowLeft, ChevronRight, ExternalLink, RotateCw, Settings, X } from 'lucide-react'
 import {
   limitedSitesNotice,
@@ -40,17 +41,9 @@ export function ExtensionSwitch({
   children?: ReactNode
 }) {
   return (
-    <button
-      className="ex-switch"
-      role="switch"
-      aria-label={label}
-      aria-checked={value}
-      onClick={toggle}
-      disabled={disabled}
-    >
+    <BrowserSwitch className="ex-switch" label={label} value={value} disabled={disabled} change={toggle}>
       {children}
-      <span className="ws-switch" />
-    </button>
+    </BrowserSwitch>
   )
 }
 

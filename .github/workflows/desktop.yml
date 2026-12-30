@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check Mac editing, idle tabs, download ownership and one-time opens
+      - name: Verify Mac Settings controls and trace minimized tab activity
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test activitySample.spec.ts extensionDownloads.spec.ts downloadProfiles.spec.ts pdfDocuments.spec.ts localFiles.spec.ts viewSource.spec.ts -g 'record idle frame activity|a download needs a fresh action|downloads.open is independent|attachment links and script windows|a pasted file URL|a space in a pasted source|overlapping HTTP archive|two Profiles can save' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test activitySample.spec.ts browserSettings.spec.ts extensionManager.spec.ts webToolbar.spec.ts -g 'record idle frame activity|Settings switches track a five-point drag|Chromium settings pages match Arc|the Chromium Extensions manager fits|the built-in pages share|compact Settings drawer' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
