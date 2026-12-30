@@ -29,7 +29,13 @@ test('downloads, Archive filters and restoring a tab', async ({ desktop: d }, in
   await d.guestKey('W', [primary])
   await expect(p.locator('.page-frame.visible')).toHaveCount(1)
   await expect(p.locator('.side-row.current')).toContainText('Getting Started')
+  // The completed file is still in the bin. Its first click opens
+  // Downloads even though closing the last page just added a tab.
   await p.getByLabel('Library', { exact: true }).click()
+  await expect(p.getByLabel('Search Downloads')).toBeVisible()
+  await expect(p.locator('.download-row')).toContainText('Rome.txt')
+  await p.getByRole('button', { name: 'Archived Tabs', exact: true }).click()
+  await expect(p.getByLabel('Search Archive')).toBeVisible()
   await expect(p.locator('.library-row')).toHaveCount(1)
   await d.snap(info.outputPath('archive.png'))
   const archive = p.locator('.library-row')
