@@ -77,6 +77,8 @@ If Arc’s **Automatically update my Arc** setting differs from your current upd
 
 **Local Notes** reads Note files linked to the sidebar in each imported Profile. If you also select **Archived tabs**, it includes Notes from matching archived tabs, folders and splits. A formatted Note opens with editable headings, lists, emphasis, links and supported PNGs. Select text to format it, press ⌘K to edit a link or paste a web address on the selection. Use the export button to save a self-contained HTML page. Right-click a formatted Note in **Library → Easels** for Markdown. Keep the original for unsupported pictures and styles. A missing Note stays in place for reconnection.
 
+**Launch animation** may appear under **Arc preferences**. **Every launch** shows a brief sweep of light across the first window. **After updates only** limits it to the first start after installing a newer numbered build from a different commit. Reduce Motion takes precedence.
+
 **Capture gesture hint · Already shown** appears when Arc saved a valid earlier date for the Capture shortcut. Keeping **Arc preferences** checked skips the introductory tip. It keeps only the dismissal. The separate **Capture gesture** choice controls whether ⇧⌘-drag starts a Capture.
 
 **Portrait Capture** shows the background, slider position and watermark choices Arc saved. Missing choices keep their current values. With Desktop Wallpaper selected, the capture popover uses the current Mac’s wallpaper when you open it. Switch doesn’t read or copy wallpaper files. Check the preview before copying a capture, especially if you use the website or custom color background.

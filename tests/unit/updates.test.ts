@@ -81,19 +81,19 @@ test('sidebar announcements expire, ignore malformed cache records and dismiss a
 })
 test('only a real upgrade has a summary and the comparison stays inside the project', () => {
   const log: BuildLog = {}
-  recordLaunch(log, local)
+  assert.equal(recordLaunch(log, local), false)
   assert.equal(buildNotice(log, local), undefined)
   const newer = { number: 20, commit: 'a'.repeat(40) }
-  recordLaunch(log, newer)
-  recordLaunch(log, newer)
+  assert.equal(recordLaunch(log, newer), true)
+  assert.equal(recordLaunch(log, newer), false)
   assert.deepEqual(buildNotice(log, newer), { kind: 'updated', number: 20 })
   assert.equal(
     summaryURL(log, newer),
     'https://github.com/AndyTechCoder/arc/compare/' + local.commit + '...' + newer.commit,
   )
-  recordLaunch(log, local)
+  assert.equal(recordLaunch(log, local), false)
   assert.equal(summaryURL(log, local), undefined)
-  recordLaunch(log, { number: 0, commit: 'b'.repeat(40) })
+  assert.equal(recordLaunch(log, { number: 0, commit: 'b'.repeat(40) }), false)
   assert.equal(log.installed?.number, 20)
   log.previous = '../invalid'
   assert.equal(summaryURL(log, newer), undefined)

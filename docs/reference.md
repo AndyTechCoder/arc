@@ -4462,3 +4462,9 @@ The [switch fixture](../tests/arcSwitch.ts) includes a closed group with an unre
 In [the Arc comparison](https://github.com/crabrowser/cra/issues/2004), the remaining pane after closing the new one looks like the original pin. It is now a Today tab. The [desktop regression](../tests/e2e/peek.spec.ts) checks that the original pin keeps its place, a live draft in Peek stays in the split, a new-window link on the remaining Today tab opens a tab and following that link from the pin still opens Peek.
 
 [Two Arc users saw different launch behavior](https://github.com/crabrowser/cra/issues/2283) on the same version. The current light sweep follows the repeated cold launch on Arc 1.178.2. The reference app has a `software-update-relaunch-animation-enabled` flag. This build does not query Arc’s flag service.
+
+### 0.97.0 · Matching the launch animation after a switch
+
+The 1.178.2 bundle names `StorableFeatureFlags.json`, `StorableFeatureFlags.flags` and string fields `id` and `value` on each record. [Recordings on the same release](https://github.com/crabrowser/cra/issues/2283) show both launch patterns. Interpreting a single `software-update-relaunch-animation-enabled` value of `"false"` as **After updates only** and `"true"` as **Every launch** is an inference. No saved Arc user file was available to confirm these spellings. Unrecognized or duplicate records leave the existing behavior unchanged.
+
+The [switch test](../tests/e2e/arcSwitch.spec.ts) checks that the imported setting survives closing the app. The [launch test](../tests/e2e/windowSession.spec.ts) seeds a previous build, checks how many light sweeps start and opens the same build again. It passed with a simulated numbered upgrade and with an unnumbered development build. An unread update notice does not cause the light to play again.

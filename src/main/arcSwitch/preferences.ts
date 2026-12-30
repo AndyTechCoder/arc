@@ -10,7 +10,7 @@ import { dict, list, pairs, string, unwrap, type Dict } from '../../shared/arcFo
 import { readLittleSize } from '../littleSize'
 import { maxPreferencesSize, readArcPreferences } from '../preferenceReader'
 import { arcSwitches, needsReview, type ArcSwitches } from '../../shared/arcPreferences'
-import { readRegular, type SourceFolder } from './files'
+import { MB, readRegular, type SourceFolder } from './files'
 import {
   arcLanguageChoices,
   archiveHours,
@@ -180,9 +180,26 @@ function portraitChoices(extra: Map<string, unknown>) {
   return Object.keys(choices).length ? choices : undefined
 }
 
+// Arc stores this animation choice among many unrelated experiments.
+// Keep only one exact, unambiguous string value from the local snapshot.
+export function launchPreference(files: SourceFolder): SwitchPreferences {
+  const { flags } = files.json(['StorableFeatureFlags.json'], 2 * MB, 'Launch animation')
+  if (!Array.isArray(flags) || flags.length > 4096) return {}
+  let enabled: boolean | undefined
+  for (const raw of flags) {
+    const { id, value } = dict(raw)
+    if (id !== 'software-update-relaunch-animation-enabled') continue
+    if (enabled !== undefined || (value !== 'true' && value !== 'false')) return {}
+    enabled = value === 'true'
+  }
+  return enabled === undefined ? {} : { launchShimmer: enabled }
+}
+
 export function preferenceLabels(settings: SwitchPreferences) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if (k === 'launchShimmer')
+      return value ? 'Launch animation · Every launch' : 'Launch animation · After updates only'
     if (k === 'sidebarHintSeen') return 'Sidebar shortcut hint · Already shown'
     if (k === 'captureHintSeen') return 'Capture gesture hint · Already shown'
     if (k === 'icon' && typeof value === 'number' && appIcons[value])

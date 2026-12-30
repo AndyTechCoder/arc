@@ -15,6 +15,7 @@ import type { LibraryDB } from './storage'
 // There is one daily check for the whole desktop. A private window neither
 // schedules traffic nor turns an incomplete response into a cached result.
 let log: BuildLog | undefined
+let firstStartAfterUpdate = false
 let pending: AbortController | undefined
 let clock: NodeJS.Timeout | undefined
 let retry = 0
@@ -45,10 +46,16 @@ function history(db: LibraryDB) {
     } catch {}
     log ??= {}
     const old = log.installed
-    recordLaunch(log, installedBuild)
+    firstStartAfterUpdate = recordLaunch(log, installedBuild)
     if (old !== log.installed) save(db)
   }
   return log
+}
+
+export function showLaunchShimmer(ctx: WindowContext) {
+  if (ctx.store.data.settings.launchShimmer !== false) return true
+  history(ctx.library)
+  return firstStartAfterUpdate
 }
 
 export function noticeFor(ctx: WindowContext) {

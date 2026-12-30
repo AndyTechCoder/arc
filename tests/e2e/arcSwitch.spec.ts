@@ -2777,6 +2777,13 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   await focusNativeWindow(d, d.page)
   const root = join(d.profile, 'Little Arc size')
   writeArcFolder(root)
+  await writeFile(
+    join(root, 'StorableFeatureFlags.json'),
+    JSON.stringify({
+      version: 1,
+      flags: [{ id: 'software-update-relaunch-animation-enabled', value: 'false' }],
+    }),
+  )
   const plist = join(root, 'company.thebrowser.Browser.plist')
   const raw =
     '<plist version="1.0"><dict><key>LittleBrowserWindow_size</key><data>' +
@@ -2791,14 +2798,20 @@ test('Switch previews the Little Arc size and replaces an earlier resize for the
   await dialog.getByRole('checkbox', { name: /Arc preferences/ }).check()
   await dialog.locator('summary').filter({ hasText: 'Arc preferences to apply' }).click()
   await expect(dialog.getByText('Little Arc window · 715 × 489 pt')).toBeVisible()
+  await expect(dialog.getByText('Launch animation · After updates only')).toBeVisible()
   await expect(dialog.getByText('Sidebar shortcut hint · Already shown')).toBeVisible()
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
   await checkWindow(false)
   await d.restart()
-  expect((await d.snapshot()).settings.sidebarHintSeen).toBe(true)
+  expect((await d.snapshot()).settings).toMatchObject({
+    sidebarHintSeen: true,
+    launchShimmer: false,
+    animations: true,
+  })
   await checkWindow(false)
+  expect(await d.page.evaluate(() => performance.getEntriesByName('arc-launch-glow').length)).toBe(0)
   await focusNativeWindow(d, d.page)
   await d.dragSidebarClosed()
   await expect(d.page.locator('.sidebar-notice')).toHaveCount(0)

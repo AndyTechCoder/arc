@@ -3640,6 +3640,61 @@ test('Library page decoding limits accepted names and leaves conflicting choices
   assert.ok(plan.preview.problems.some((s) => s.includes('different Library pages')))
 })
 
+test('only the saved launch animation flag can affect the shimmer, and only via Arc preferences', (t) => {
+  const { root, read, store, hash } = fixture(t)
+  const id = 'software-update-relaunch-animation-enabled'
+  const unrelated = { id: 'Other private experiment', value: 'private value' }
+  const file = join(root, 'StorableFeatureFlags.json')
+  function saved(flags: unknown) {
+    writeFileSync(file, JSON.stringify({ version: 1, flags }))
+  }
+  assert.equal(read().settings.launchShimmer, undefined)
+  for (const flags of [
+    [{ id, value: true }],
+    [{ id, value: 1 }],
+    [{ id, value: '1' }],
+    [{ id, value: 'false ' }],
+    [{ id: id + '-other', value: 'true' }],
+    [
+      { id, value: 'false' },
+      { id, value: 'false' },
+    ],
+    [
+      { id, value: 'true' },
+      { id, value: 'false' },
+    ],
+    { [id]: 'false' },
+  ]) {
+    saved(flags)
+    assert.equal(read().settings.launchShimmer, undefined)
+  }
+  for (const on of [false, true]) {
+    saved([unrelated, { id, value: String(on) }])
+    const before = hash()
+    const plan = read()
+    assert.equal(plan.settings.launchShimmer, on)
+    assert.ok(
+      plan.preview.settings.includes(
+        'Launch animation · ' + (on ? 'Every launch' : 'After updates only'),
+      ),
+    )
+    assert.doesNotMatch(JSON.stringify(plan.preview), /private value|Other private experiment/)
+    const bundle = (...categories: SwitchChoice['categories']) =>
+      prepareSwitch(plan, {
+        ticket: plan.preview.ticket,
+        profiles: [plan.profiles[0].id],
+        categories,
+        reopen: false,
+      })
+    assert.equal(bundle().settings.launchShimmer, undefined)
+    const result = combine(store.data, bundle('preferences'))
+    assert.equal(result.settings.launchShimmer, on)
+    assert.equal(result.settings.animations, true)
+    assert.doesNotMatch(JSON.stringify(result), /private value|Other private experiment/)
+    assert.deepEqual(hash(), before)
+  }
+})
+
 test('Switch previews only recorded Portrait Capture choices and merges them into the latest controls at commit', (t) => {
   const { root, read, store } = fixture(t)
   writeFileSync(
