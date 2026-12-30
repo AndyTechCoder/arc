@@ -4204,3 +4204,9 @@ The [Arc 1.178.2 recordings](https://github.com/crabrowser/cra/issues/1750) incl
 In the Reload release at 4.67 s, matching the angle of the arrow in successive frames gives 76°, 56°, 34° and a peak overshoot of about 7° past rest. Fitting the frame times gives a spring response of about 0.30 s and a damping ratio of 0.625. [Reload](../src/ui/browser/Toolbar.tsx) turns the whole drawing through 90° on press. The full turn during Refresh (Ignore Cache) belongs to the inner ring.
 
 The [navigation tests](../tests/e2e/historyMenu.spec.ts) hold past the old threshold, move off the button, open history with a secondary click and measure the held and released states. They also cover disabled arrows and reduced motion.
+
+### 0.88.0 · Holding Library, Spaces and Create
+
+In the [footer recording](https://github.com/crabrowser/cra/issues/1750), Library’s hover background spans 32 pt at 8.35 s and 30 pt at 8.80 s. On the active Space, the pixels at the two edges retain about 30% of the contrast between the background and fill while held. This puts the width at roughly 32.6 pt, down from 34 pt. Aligning the artwork across the frames gives scales of 95% for Library and 96% for the Space. The Plus button keeps its size.
+
+[The footer](../src/ui/sidebar/dock.css) leaves the buttons at their resting widths throughout. The Library hover pieces and download bounce move independently of the press. [The dock test](../tests/e2e/dock.spec.ts) cancels the Library press by moving off, switches Spaces on release and checks that Create opens only on release.
