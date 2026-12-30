@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify returning from a full-screen film, Save panels, first-use hints and Retina controls
+      - name: Verify full-screen key handling, Peek, Find and sidebar layout on the small Mac display
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test savePage.spec.ts automaticDownloads.spec.ts downloadProfiles.spec.ts find.spec.ts findSample.spec.ts tooltip.spec.ts sidebarDetails.spec.ts peek.spec.ts arcSwitch.spec.ts settings.spec.ts media.spec.ts pageMenu.spec.ts site.spec.ts -g 'Switch suggests only the old folder name|queued Save dialogs|confirmed Save dialog|remembers a project folder|cancelling Other preserves|the Mac Save Page As sheet|the Mac Save Image As sheet|Find waits|Find positions|Find count spacing|tab title|a Favorite retains|a Retina sidebar|Favorite artwork|the narrow sidebar|Switch previews Mac shortcut states|Switch previews the Little Arc size|dragging the Sidebar|closing a full-screen film|Capture Image lifts|Switch previews Portrait Capture|a wide capture places' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts windows.spec.ts shortcutChoice.spec.ts find.spec.ts findIntegrated.spec.ts peek.spec.ts sidebarDetails.spec.ts -g 'a full-screen browser lets|the full-screen Escape hint|Escape in Library search|closing a full-screen film|the full-screen video keeps advancing|a playing video in|Find live match alignment|Find positions|Peek buttons use|Peek controls lift|the narrow sidebar|a Retina sidebar|Use Both waits|in full screen the floating sidebar' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

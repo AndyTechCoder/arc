@@ -8,9 +8,10 @@ export const systemSymbols = {
   settingsRouteClose: ['xmark', 14, 'regular', 12.5, 12.5],
   settingsShortcuts: ['keyboard', 17, 'medium', 22.5, 14.5],
   settingsAdvanced: ['slider.horizontal.3', 17, 'medium', 18, 15.5],
-  peekClose: ['xmark', 12, 'semibold', 12, 12],
-  peekExpand: ['arrow.up.left.and.arrow.down.right', 13, 'semibold', 14.5, 14.5],
-  peekSplit: ['square.split.2x1', 13, 'semibold', 14, 14],
+  // Optical weights sampled at 4× and fitted into the measured Peek ink boxes.
+  peekClose: ['xmark', 17, 'semibold', 12, 12],
+  peekExpand: ['arrow.up.left.and.arrow.down.right', 8.25, 'semibold', 14.5, 14.5],
+  peekSplit: ['square.split.2x1', 14.75, 'semibold', 14, 14],
   commandBook: ['book', 13, 'regular', 14, 12],
   commandFieldBook: ['book', 11, 'regular', 12, 10],
   commandGlass: ['magnifyingglass', 10.5, 'semibold', 12, 12],

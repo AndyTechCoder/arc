@@ -141,6 +141,18 @@ window.addEventListener(
     )
       return
     const code = shortcutCode(event)
+    // Browser-managed dismissal of a dialog, popover or search field can
+    // consume Escape without cancelling keydown. Check before dispatch.
+    if (
+      event.key === 'Escape' &&
+      (document.querySelector(
+        'dialog:modal,[popover=auto]:popover-open,[popover=""]:popover-open,[popover=hint]:popover-open',
+      ) ||
+        (event.target instanceof HTMLInputElement &&
+          event.target.type === 'search' &&
+          event.target.value))
+    )
+      editorKeys.add(event)
     if (
       code === 'KeyZ' &&
       !event.altKey &&

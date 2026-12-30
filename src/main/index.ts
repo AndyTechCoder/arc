@@ -461,7 +461,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     else if (cursor) openLittle(ctx, cursor)
     else window.show()
     if (little) updateDock(open)
-    if (fullscreen) setBrowserFullScreen(ctx, true)
+    if (fullscreen) setBrowserFullScreen(ctx, true, false)
     else if (reopen?.minimized) window.minimize()
     // The light travels across the first visible frame, even on a Mac
     // where constructing and showing a restored window are far apart.

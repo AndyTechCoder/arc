@@ -34,7 +34,6 @@ import {
   notifyError,
   pageById,
   request,
-  showToast,
   toast,
   update,
   useUI,
@@ -351,8 +350,6 @@ function bindPage(view: Electron.WebviewTag, id: ID, ready: () => void) {
       s.edge = false
       s.mediaFullscreen = id
     })
-    if (current().page?.id === id && get().mediaFullscreen === id)
-      showToast({ message: 'To exit full screen, press Escape.', fullscreenPage: id })
   })
   view.addEventListener('leave-html-full-screen', () =>
     update((s) => {

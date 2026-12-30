@@ -12,6 +12,7 @@ const presentations = new WeakMap<WindowContext, SavedFrame>()
 // Keep AppKit Spaces separate. Entering a Space is asynchronous and the
 // request itself doesn't mean the window has changed presentation yet.
 const spaces = new WeakMap<WindowContext, RestoreFrame>()
+const announce = new WeakMap<WindowContext, boolean>()
 const update = new WeakMap<WindowContext, (on: boolean) => void>()
 
 export function presentationFrame(ctx: WindowContext) {
@@ -47,6 +48,7 @@ export function frameOnReturn(
     frame.height !== actual.height
   )
     return frame
+  return undefined
 }
 
 function restoreSpace(ctx: WindowContext) {
@@ -92,7 +94,11 @@ export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
     }
     menuChanged()
     ctx.windowChanged?.()
-    send(ctx, 'fullscreen', on)
+    // On Mac a green-button Space goes straight to the native event. On
+    // other platforms a page can resize its host before the player event.
+    const remind = on && (announce.get(ctx) ?? mac)
+    announce.delete(ctx)
+    send(ctx, 'fullscreen', { active: on, remind })
   }
   update.set(ctx, changed)
   win.on('enter-full-screen', () => changed(true))
@@ -110,9 +116,10 @@ export function observeFullScreen(ctx: WindowContext, menuChanged: () => void) {
   win.once('closed', () => clearTimeout(timer))
 }
 
-export function setBrowserFullScreen(ctx: WindowContext, on: boolean) {
+export function setBrowserFullScreen(ctx: WindowContext, on: boolean, remind = true) {
   const win = ctx.window
   if (win.isDestroyed() || browserFullScreen(ctx) === on) return
+  if (on) announce.set(ctx, remind)
   // With no Dock to create a Space the OS can strand toggleFullScreen
   // mid-transition, preventing both exit and Quit. Stay on this desktop.
   if (mac && (presentations.has(ctx) || (on && (inPlace || appKit?.hasSpaces() === false)))) {

@@ -390,6 +390,10 @@ export function escape() {
     return
   }
   if (s.library) {
+    if (s.fullscreen && !current(s).page) {
+      void request('window', 'exitFullscreen')
+      return
+    }
     showLibrary()
     focusContent()
     return
@@ -417,6 +421,22 @@ export function escape() {
       d.edge = false
       d.downloadPopup = undefined
     })
+    return
+  }
+  if (s.fullscreen) {
+    const { page } = current(s)
+    if (!page || (s.toast?.retry?.exitFullscreen && !s.toast.leaving)) {
+      // A repeated key during the outgoing native transition must never
+      // toggle the browser back into another full-screen Space.
+      void request('window', 'exitFullscreen')
+    } else {
+      showToast({
+        message: 'again to exit fullscreen',
+        label: 'Edit the shortcut',
+        action: 'settings:Shortcuts/fullscreen',
+        retry: { pageId: page.id, stroke: 'Escape', exitFullscreen: true },
+      })
+    }
     return
   }
   if (s.options.mode === 'little') {
@@ -1127,6 +1147,7 @@ export function handleKey(event: KeyboardEvent) {
     !editing
   ) {
     event.preventDefault()
+    if (get().fullscreen && (event.repeat || (editor && !panel && !get().library && !get().find))) return
     if (intro && !panel)
       update((s) => {
         s.data.onboarded = true

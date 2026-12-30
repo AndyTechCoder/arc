@@ -1,4 +1,4 @@
-import { whenMainCommit, whenDestroyed, whenMoved } from './windows'
+import { send, whenMainCommit, whenDestroyed, whenMoved } from './windows'
 import type { Rectangle, WebContents } from 'electron'
 import type { WindowContext } from './windows'
 import { browserFullScreen, presentationFrame } from './fullscreen'
@@ -52,6 +52,9 @@ export function watchPlayer(ctx: WindowContext, guest: WebContents) {
     const background = previous?.background ?? (mac ? '#00000000' : win.getBackgroundColor())
     const player: Player = { guest, priorFullscreen, prior: previous?.prior ?? request, background }
     current.set(ctx, player)
+    // Only the main process still knows whether the window was already
+    // full screen before Chromium presented the document.
+    send(ctx, 'playerEntered', { guestId: guest.id, priorFullscreen })
     win.setBackgroundColor('#000000')
     // Electron mirrors guest full screen into the host webContents.
     // When both request a Cocoa transition, Chromium can still report

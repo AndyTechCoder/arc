@@ -12,11 +12,18 @@ import { expect, mod, test, type Desktop } from './browser'
 async function roomForRetina(d: Desktop) {
   const host = await d.app.browserWindow(d.page)
   try {
-    await host.evaluate((w) => w.setContentSize(1024, 820))
+    const height = await host.evaluate((w) => {
+      w.setContentSize(1024, 820)
+      return w.getContentSize()[1]
+    })
+    // The Dock and menu can leave only 677 pt of work area on a
+    // 1024 × 768 Mac. Use the complete display for the same pixel checks.
+    if (height < 740) await d.setWindowFullScreen(true)
+    await expect.poll(() => d.page.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(740)
+    return height < 740
   } finally {
     await host.dispose()
   }
-  await expect.poll(() => d.page.evaluate(() => innerHeight)).toBeGreaterThanOrEqual(740)
 }
 
 async function sidebarPixels(
@@ -88,7 +95,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
   await d.ready('Hotel de Russie')
   const p = d.page
   await p.emulateMedia({ reducedMotion: 'reduce' })
-  await roomForRetina(d)
+  const expanded = await roomForRetina(d)
   const grip = (await p.getByRole('separator', { name: 'Resize Sidebar' }).boundingBox())!
   const start = grip.x + grip.width / 2
   const sidebarWidth = () => p.locator('.sidebar').evaluate((s) => s.clientWidth)
@@ -230,6 +237,7 @@ test('the narrow sidebar holds its row pitch and replaces a Peek badge with the 
   } finally {
     await session.send('Emulation.clearDeviceMetricsOverride')
     await session.detach()
+    if (expanded) await d.setWindowFullScreen(false)
   }
   await p.getByLabel('Close Peek').click()
   await d.ready('Hotel de Russie')
@@ -824,7 +832,7 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
   await d.launch()
   await d.ready('Hotel de Russie')
   const p = d.page
-  await roomForRetina(d)
+  const expanded = await roomForRetina(d)
   if (await p.locator('.sidebar .address').isVisible()) await p.keyboard.press(mod + '+Shift+d')
   await expect(p.locator('.sidebar .address')).toHaveCount(0)
   await p.mouse.move(650, 300)
@@ -905,5 +913,6 @@ test('a Retina sidebar keeps the palette title on all three folders and the sele
   } finally {
     await session.send('Emulation.clearDeviceMetricsOverride')
     await session.detach()
+    if (expanded) await d.setWindowFullScreen(false)
   }
 })

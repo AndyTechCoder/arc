@@ -162,7 +162,7 @@ export function bindWindowState(ses: Session, profileId: string, candidates: () 
         win.maximize()
         await until(win, () => win.isMaximized())
       } else if (state === 'fullscreen') {
-        setBrowserFullScreen(ctx, true)
+        setBrowserFullScreen(ctx, true, false)
         await until(win, () => browserFullScreen(ctx))
       }
       confirm()
