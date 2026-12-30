@@ -932,3 +932,179 @@ for (const dark of [false, true])
         }
     },
   )
+
+test('the appearance buttons stagger their stars, pause the sun and respect reduced motion', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await openTheme(d)
+  // Use one free-standing swatch. On the starter gradient the second
+  // handle sits partly underneath the sun.
+  await p.getByLabel('Preset 1', { exact: true }).click()
+  const controls = p.locator('.theme-editor .pad-options').first()
+  const auto = controls.getByRole('button', { name: 'Auto' })
+  const light = controls.getByRole('button', { name: 'Light' })
+  const dark = controls.getByRole('button', { name: 'Dark' })
+  const rays = controls.locator('.appearance-rays')
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  const bounds = await controls.locator('button').evaluateAll((nodes) =>
+    nodes.map((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x, y, width, height }
+    }),
+  )
+  const first = bounds[0]
+  expect(first).toMatchObject({ width: 32, height: 32 })
+  expect(bounds).toEqual([first, { ...first, x: first.x + 40 }, { ...first, x: first.x + 80 }])
+  async function picture(name: string) {
+    await p.mouse.move(60, 40)
+    await controls.evaluate(async (el) => {
+      await Promise.allSettled(
+        el
+          .getAnimations({ subtree: true })
+          .filter((a) => a instanceof CSSTransition)
+          .map((a) => a.finished),
+      )
+    })
+    await p.screenshot({
+      path: info.outputPath('appearance-' + name + '.png'),
+      clip: { x: first.x - 40, y: first.y - 13, width: 204, height: 59 },
+    })
+  }
+  const stars = (time: number) =>
+    controls.locator('[aria-pressed="true"] .appearance-star').evaluateAll(
+      (els, ms) =>
+        els.map((el) => {
+          const a = el.getAnimations()[0]
+          a.pause()
+          a.currentTime = ms
+          return new DOMMatrix(getComputedStyle(el).transform).a
+        }),
+      time,
+    )
+  const moving = () =>
+    controls.evaluate(
+      (el) =>
+        el
+          .getAnimations({ subtree: true })
+          .filter(
+            (a) =>
+              a instanceof CSSAnimation && a.effect?.getTiming().duration && a.playState === 'running',
+          ).length,
+    )
+  await expect.poll(moving).toBe(3)
+  expect(await stars(0)).toEqual([1, 1, 1])
+  await picture('auto')
+  const [big, middle, small] = await stars(300)
+  expect(big).toBeCloseTo(0.54, 2)
+  expect(middle).toBeLessThan(1)
+  expect(small).toBe(1)
+  expect((await stars(467))[1]).toBeCloseTo(0.33, 2)
+  expect((await stars(633))[2]).toBeCloseTo(0.26, 2)
+  await picture('twinkle')
+  expect(await stars(1500)).toEqual([1, 1, 1])
+
+  await light.click()
+  await expect.poll(moving).toBe(1)
+  await expect(rays).toHaveCSS('animation-play-state', 'running')
+  const angle = () =>
+    rays.evaluate((el) => {
+      const m = new DOMMatrix(getComputedStyle(el).transform)
+      return (Math.atan2(m.b, m.a) * 180) / Math.PI
+    })
+  // Keep the CSS play state live while sampling exactly half a second.
+  await rays.evaluate((el) => {
+    const a = el.getAnimations()[0]
+    a.playbackRate = 0
+    a.currentTime = 500
+  })
+  expect(await angle()).toBeCloseTo(22.5, 2)
+  await picture('light')
+  await dark.click()
+  await expect.poll(moving).toBe(2)
+  await expect(rays).toHaveCSS('animation-play-state', 'paused')
+  expect(await angle()).toBeCloseTo(22.5, 2)
+  expect(await stars(0)).toEqual([1, 1])
+  await picture('dark')
+  expect((await stars(350))[0]).toBeCloseTo(0.15, 2)
+  expect((await stars(550))[1]).toBeCloseTo(0.04, 2)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await light.click()
+  await expect(rays).toHaveCSS('animation-duration', '0s')
+  await expect.poll(moving).toBe(0)
+  await auto.click()
+  await expect(auto.locator('.appearance-star').first()).toHaveCSS('animation-duration', '0s')
+  await expect.poll(moving).toBe(0)
+})
+
+test('dragging a color behind the appearance controls keeps the grab point and clicking still switches', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await openTheme(d)
+  const light = p.getByRole('button', { name: 'Light', exact: true })
+  const auto = p.getByRole('button', { name: 'Auto', exact: true })
+  const knob = p.getByLabel('Adjust color 2', { exact: true })
+  const center = () =>
+    knob.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+    })
+  // On the starter gradient the second handle is directly under Light.
+  const before = await center()
+  expect(await light.evaluate((el, p) => el.contains(document.elementFromPoint(p.x, p.y)), before)).toBe(
+    true,
+  )
+  await p.mouse.move(before.x + 1, before.y + 2)
+  await p.mouse.down()
+  await p.mouse.move(before.x + 1, before.y + 92, { steps: 10 })
+  await p.mouse.up()
+  const after = await center()
+  expect(Math.abs(after.y - before.y - 90)).toBeLessThan(1)
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1)
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  await p.keyboard.press(mod + '+z')
+  await expect.poll(center).toEqual(before)
+  await p.mouse.click(before.x, before.y)
+  await expect(light).toHaveAttribute('aria-pressed', 'true')
+  expect(await center()).toEqual(before)
+  await auto.click()
+  // Even a drag that ends within the same button must not trigger it.
+  await p.mouse.move(before.x, before.y)
+  await p.mouse.down()
+  await p.mouse.move(before.x + 6, before.y + 3, { steps: 5 })
+  await p.mouse.up()
+  await expect(auto).toHaveAttribute('aria-pressed', 'true')
+  const near = await center()
+  expect(Math.abs(near.x - before.x - 6)).toBeLessThan(1)
+  expect(Math.abs(near.y - before.y - 3)).toBeLessThan(1)
+
+  // The primary handle has its own layer. Even directly under the sun,
+  // both a click on the sun and a pull of the handle must remain possible.
+  await p.getByLabel('Preset 4', { exact: true }).click()
+  const main = p.getByLabel('Adjust color 1', { exact: true })
+  const at = async (target: typeof main) => {
+    const r = (await target.boundingBox())!
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+  }
+  const from = await at(main)
+  const to = await at(light)
+  await p.mouse.move(from.x, from.y)
+  await p.mouse.down()
+  await p.mouse.move(to.x, to.y, { steps: 10 })
+  await p.mouse.up()
+  const under = await at(main)
+  expect(Math.hypot(under.x - to.x, under.y - to.y)).toBeLessThan(1.5)
+  await light.click()
+  await expect(light).toHaveAttribute('aria-pressed', 'true')
+  await p.mouse.down()
+  await p.mouse.move(to.x + 8, to.y + 60, { steps: 7 })
+  await p.mouse.up()
+  const moved = await at(main)
+  expect(Math.abs(moved.x - under.x - 8)).toBeLessThan(1)
+  expect(Math.abs(moved.y - under.y - 60)).toBeLessThan(1)
+  await expect(auto).toHaveAttribute('aria-pressed', 'false')
+})

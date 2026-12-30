@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check resized Captures, Little Arc and direct Profile routes across restarts
+      - name: Check Space appearance animations and the empty Profile extension settings after switching
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test routeImport.spec.ts captureText.spec.ts captureLibrary.spec.ts site.spec.ts -g 'direct Profile routes|Little Arc imports a Space-bound Profile|a resized crop|resizing a Capture|closing Edit after resize|Edit carries the bitmap|drawing colors flip|saving finished Captures' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts themeTexture.spec.ts themePanel.spec.ts theme.spec.ts -g 'Switch restores Extensions preferences|appearance buttons stagger|dragging a color behind|a dark reduced-motion palette|pad centers|grabbing the rim|only an explicitly approved publisher|the default (Light|Dark) Space follows' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

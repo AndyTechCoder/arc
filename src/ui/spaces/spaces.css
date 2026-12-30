@@ -718,6 +718,7 @@
   pointer-events: none;
 }
 .pad-options {
+  z-index: 2;
   display: flex;
   position: absolute;
   top: 24px;
@@ -786,14 +787,67 @@
 .pad-options .icon-btn:disabled {
   pointer-events: none;
 }
-.pad-options [aria-label='Auto'][aria-pressed='true'] svg path:nth-child(n + 2) {
-  transform-origin: center;
-  transform-box: fill-box;
-  animation: twinkle 1.5s ease-in-out infinite;
+.pad-options:not(.pad-color-controls) .icon-btn {
+  border-radius: 8px;
+  color: rgb(var(--rgb));
 }
-@keyframes twinkle {
-  50% {
-    transform: scale(0.08);
+.pad-options .appearance-glyph {
+  opacity: 0.54;
+  pointer-events: none;
+}
+.dark .pad-options .appearance-glyph {
+  opacity: 0.48;
+}
+.pad-options:has(.appearance-glyph) .icon-btn[aria-pressed='true']:hover {
+  background: rgb(var(--rgb) / 0.21);
+}
+/* The rays stop where they are when another appearance is selected. */
+.appearance-rays {
+  animation: appearance-day 8s linear infinite paused;
+}
+[aria-pressed='true'] .appearance-rays {
+  animation-play-state: running;
+}
+@keyframes appearance-day {
+  to {
+    transform: rotate(1turn);
+  }
+}
+[aria-pressed='true'] .appearance-star {
+  --minimum: 0.54;
+  animation: appearance-night 1.5s infinite;
+}
+.appearance-glyph[data-mode='auto'] > g:nth-child(2) .appearance-star {
+  --minimum: 0.33;
+  animation-delay: 166.67ms;
+}
+.appearance-glyph[data-mode='auto'] > g:nth-child(3) .appearance-star {
+  --minimum: 0.26;
+  animation-delay: 333.33ms;
+}
+.appearance-glyph[data-mode='dark'] > g:first-of-type .appearance-star {
+  --minimum: 0.15;
+  animation-delay: 50ms;
+}
+.appearance-glyph[data-mode='dark'] > g:last-of-type .appearance-star {
+  --minimum: 0.04;
+  animation-delay: 250ms;
+}
+@keyframes appearance-night {
+  0% {
+    transform: scale(1);
+    animation-timing-function: cubic-bezier(0.39, 0, 0.38, 1);
+  }
+  20% {
+    transform: scale(var(--minimum));
+    animation-timing-function: cubic-bezier(0.36, 0, 0.56, 1);
+  }
+  54% {
+    transform: scale(1.04);
+  }
+  66%,
+  100% {
+    transform: scale(1);
   }
 }
 .pad-knob {

@@ -689,11 +689,20 @@ export function readProfile(
     directory + ' extension list',
   )
   const list = extensions(files, directory, p, s, arc?.locale)
-  const pin = dict(p.extensions).pinned_by_default ?? dict(s.extensions).pinned_by_default
+  // Both are display choices. A present preference, including false,
+  // takes precedence over a stale copy in the other file.
+  const normal = dict(p.extensions)
+  const secure = dict(s.extensions)
+  const pin = Object.hasOwn(normal, 'pinned_by_default')
+    ? normal.pinned_by_default
+    : secure.pinned_by_default
+  const ui = dict(normal.ui)
+  const tools = Object.hasOwn(ui, 'developer_mode') ? ui.developer_mode : dict(secure.ui).developer_mode
   return {
     ...profilePreferences(p, s, arc, developer),
     extensions: list,
-    pinNewExtensions: typeof pin === 'boolean' ? pin : undefined,
+    pinNewExtensions: pin === true,
+    extensionDeveloperMode: tools === true,
     ...extensionBindings(list, p, s),
     name: label(dict(p.profile).name, 80),
   }

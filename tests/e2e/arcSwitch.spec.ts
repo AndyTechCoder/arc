@@ -6362,3 +6362,81 @@ test('recovering one Space beside matched Profiles keeps their history and follo
   await button(d, 'Done').click()
   expect(await readFile(file)).toEqual(before)
 })
+
+test('Switch restores Extensions preferences in an empty Profile only as reviewed', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'User Data', 'Default', 'Preferences')
+  const source = JSON.stringify({
+    extensions: { pinned_by_default: true, ui: { developer_mode: true } },
+  })
+  await writeFile(file, source)
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  await dialog.getByRole('checkbox', { name: /Studio/ }).click()
+  await button(d, 'Continue').click()
+  const future = dialog.getByRole('checkbox', { name: /Pin new extensions to Toolbar/ })
+  const dev = dialog.getByRole('checkbox', { name: /Developer mode in Manage Extensions/ })
+  await expect(future).toBeChecked()
+  await expect(dev).not.toBeChecked()
+  await expect(dev).toContainText('Home · Default')
+  await expect(dev).not.toContainText('Studio')
+  await expect(dialog.getByRole('checkbox', { name: /Save an install list/ })).toHaveCount(0)
+  await dev.click()
+  await expect(dev).toBeChecked()
+  await d.snap(info.outputPath('switch-extension-preferences.png'))
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog.locator('summary').filter({ hasText: /Extensions \(\d/ })).toHaveCount(0)
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const [profile] = (await d.snapshot()).profiles
+  expect(profile).toMatchObject({ name: 'Home', extensionDeveloperMode: true, pinNewExtensions: true })
+  expect(profile.pinnedExtensions ?? []).toHaveLength(0)
+  await d.open('arc://extensions')
+  const web = d.page.locator('.web-extensions')
+  const tools = web.getByRole('switch', { name: 'Developer mode' })
+  await expect(tools).toHaveAttribute('aria-checked', 'true')
+  await expect(web.getByRole('article')).toHaveCount(0)
+  const extension = join(d.profile, 'Garden Guide')
+  await mkdir(extension)
+  await writeFile(
+    join(extension, 'manifest.json'),
+    JSON.stringify({ manifest_version: 3, name: 'Garden Guide', version: '1.0', action: {} }),
+  )
+  await folderPicker(d, extension)
+  type Confirm = typeof globalThis & { approvals: string[] }
+  await d.app.evaluate(({ dialog }) => {
+    const approvals = ((globalThis as Confirm).approvals = [] as string[])
+    dialog.showMessageBox = async (...args: unknown[]) => {
+      const offer = args.at(-1) as Electron.MessageBoxOptions
+      approvals.push(offer.message)
+      const load = approvals.length === 2 && offer.message === 'Load this extension?'
+      return { response: load ? 1 : 0, checkboxChecked: false }
+    }
+  })
+  const load = web.getByRole('button', { name: 'Load unpacked' })
+  await load.click()
+  await expect
+    .poll(() => d.app.evaluate(() => (globalThis as Confirm).approvals))
+    .toEqual(['Load this extension?'])
+  await expect(load).toBeEnabled()
+  await expect(web.getByRole('article')).toHaveCount(0)
+  expect((await d.snapshot()).profiles[0].pinnedExtensions ?? []).toHaveLength(0)
+  await load.click()
+  await expect(web.getByRole('heading', { name: 'Garden Guide' })).toBeVisible()
+  await expect(web.getByRole('switch', { name: 'Pin new extensions to Toolbar' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  )
+  await expect.poll(async () => (await d.snapshot()).profiles[0].pinnedExtensions).toHaveLength(1)
+  await tools.click()
+  await expect(tools).toHaveAttribute('aria-checked', 'false')
+  expect(await readFile(file, 'utf8')).toBe(source)
+})

@@ -371,9 +371,12 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       if (note) data.docs[id] = note
       else (profile.pendingDocuments ??= {})[id] = link
     }
+    // A Profile can remember either choice even with no extensions left.
+    if (use('pinNewExtensions') && p.profile.pinNewExtensions) profile.pinNewExtensions = true
+    if (use('extensionDeveloperMode') && p.profile.extensionDeveloperMode)
+      profile.extensionDeveloperMode = true
     if (use('extensions')) {
       profile.pinnedExtensions = p.profile.extensions.filter((e) => e.pinned).map((e) => e.id)
-      if (p.profile.pinNewExtensions !== undefined) profile.pinNewExtensions = p.profile.pinNewExtensions
       if (use('extensionKeys') && Object.keys(p.profile.extensionKeys).length)
         profile.extensionShortcuts = p.profile.extensionKeys
       if (use('globalKeyHints') && Object.keys(p.profile.globalKeyHints).length)

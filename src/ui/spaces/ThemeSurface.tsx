@@ -6,7 +6,8 @@ import {
   type PointerEvent,
   type KeyboardEvent,
 } from 'react'
-import { ChevronLeft, ChevronRight, Minus, Moon, Plus, Sparkles, Sun } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
+import { AppearanceGlyph } from './AppearanceGlyph'
 import { emptyTheme, nextTexture, textureStyle, themeStops } from '../../shared/themes'
 import { ThemeEdits, crossesMark, dialValue, wheelAdjustment } from './themeControls'
 import { springTiming } from '../../shared/spring'
@@ -283,11 +284,11 @@ function AppearanceButtons({ mode, change }: { mode: Appearance; change: (mode: 
     <div className="pad-options" onKeyDown={dismiss} onPointerDown={dismiss}>
       {(
         [
-          ['auto', 'Auto', Sparkles],
-          ['light', 'Light', Sun],
-          ['dark', 'Dark', Moon],
+          ['auto', 'Auto'],
+          ['light', 'Light'],
+          ['dark', 'Dark'],
         ] as const
-      ).map(([id, name, Icon]) => (
+      ).map(([id, name]) => (
         <IconButton
           key={id}
           label={name}
@@ -298,11 +299,7 @@ function AppearanceButtons({ mode, change }: { mode: Appearance; change: (mode: 
           onPointerLeave={dismiss}
           onClick={() => change(id)}
         >
-          <Icon
-            size={17}
-            fill={id === 'light' ? 'none' : 'currentColor'}
-            strokeWidth={id === 'light' ? 2 : 1.6}
-          />
+          <AppearanceGlyph mode={id} />
         </IconButton>
       ))}
       {hint && (
@@ -362,7 +359,16 @@ export function ThemeSurface({
   const ref = useRef<HTMLDivElement>(null)
   const closing = useRef(false)
   const dragging = useRef<
-    { index: number; dx: number; dy: number; base: string; precise?: RGB } | undefined
+    | {
+        pointer: number
+        pending?: { x: number; y: number }
+        index: number
+        dx: number
+        dy: number
+        base: string
+        precise?: RGB
+      }
+    | undefined
   >(undefined)
   // Imported light and dark fills can have different dots and wheels.
   // Keep the pair untouched until a color is actually edited.
@@ -428,10 +434,42 @@ export function ThemeSurface({
   useLayoutEffect(() => {
     if (navigating) close()
   }, [navigating])
+  function grab(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || !e.isPrimary || !(e.target instanceof Element)) return
+    const pt = coordinates(e)
+    const control = e.target.closest('.pad-options')
+    // A knob can sit entirely behind an appearance or color button. A
+    // click still belongs to the button. Only capture a drag after it moves.
+    const handle = control
+      ? points.findIndex(({ x, y }, i) => Math.hypot(pt.x - x, pt.y - y) <= (i ? 13.5 : 22.5))
+      : e.target.closest<HTMLElement>('[data-handle]')?.dataset.handle
+    if (handle === -1) return
+    const index = Number(handle ?? 0)
+    const anchor = handle === undefined ? pt : points[index]
+    dragging.current = {
+      pointer: e.pointerId,
+      pending: control ? pt : undefined,
+      index,
+      dx: anchor.x - pt.x,
+      dy: anchor.y - pt.y,
+      base: chosen,
+      precise: primaryRGB,
+    }
+    if (!control) e.currentTarget.setPointerCapture(e.pointerId)
+    if (handle === undefined) move(e)
+  }
+  function release(e: PointerEvent) {
+    if (e.pointerId === dragging.current?.pointer) dragging.current = undefined
+  }
   function move(e: PointerEvent) {
     const drag = dragging.current
-    if (!drag) return
+    if (!drag || drag.pointer !== e.pointerId || !(e.buttons & 1)) return
     const { x, y } = coordinates(e)
+    if (drag.pending) {
+      if (Math.hypot(x - drag.pending.x, y - drag.pending.y) < 3) return
+      drag.pending = undefined
+      e.currentTarget.setPointerCapture(e.pointerId)
+    }
     const turn = angles(count, wheel)[drag.index] ?? 0
     const primary = padColor(x + drag.dx, y + drag.dy, drag.base, turn, drag.precise)
     colorsWith(arrangeFill(primary.hex, Math.max(1, count), wheel, primary.srgb))
@@ -487,7 +525,7 @@ export function ThemeSurface({
           if (
             e.button === 0 &&
             e.target instanceof Element &&
-            e.target.closest('.wave,.dot-sheet,.grain-ring')
+            e.target.closest('.wave,.pad,.grain-ring')
           )
             history.start()
         }}
@@ -497,30 +535,17 @@ export function ThemeSurface({
         style={{ left, top, transformOrigin: (flip ? 'calc(100% - 1.5px) ' : '1.5px ') + mark + 'px' }}
       >
         <div className="theme-container">
-          <div className="pad">
-            <div
-              className="dot-sheet"
-              onPointerDown={(e) => {
-                const index = (e.target as HTMLElement).dataset.handle
-                if (e.button !== 0) return
-                const pt = coordinates(e)
-                const n = index === undefined ? 0 : Number(index)
-                const anchor = index === undefined ? pt : points[n]
-                dragging.current = {
-                  index: n,
-                  dx: anchor.x - pt.x,
-                  dy: anchor.y - pt.y,
-                  base: chosen,
-                  precise: primaryRGB,
-                }
-                e.currentTarget.setPointerCapture(e.pointerId)
-                if (index === undefined) move(e)
-              }}
-              onPointerMove={move}
-              onLostPointerCapture={() => {
-                dragging.current = undefined
-              }}
-            >
+          <div
+            className="pad"
+            onPointerDown={grab}
+            onPointerMove={move}
+            onPointerUp={release}
+            onPointerCancel={release}
+            onLostPointerCapture={(e) => {
+              if (e.target === e.currentTarget) release(e)
+            }}
+          >
+            <div className="dot-sheet">
               <span className="pad-grid" aria-hidden />
               {!count && <p>Tap to pick a color for this space</p>}
               {points.map(({ x, y }, i) => (

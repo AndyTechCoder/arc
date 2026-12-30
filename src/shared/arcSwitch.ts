@@ -119,6 +119,16 @@ export const switchCategories = [
     'Save an install list with the original order, pins and notification mutes. Review access before installation.',
   ],
   [
+    'pinNewExtensions',
+    'Pin new extensions to Toolbar',
+    'Keep automatic pinning on for future installs in the Profiles that used it.',
+  ],
+  [
+    'extensionDeveloperMode',
+    'Developer mode in Manage Extensions',
+    'Restore the Load unpacked, Pack extension and Update buttons. No extension will be installed or enabled.',
+  ],
+  [
     'extensionKeys',
     'Extension shortcuts',
     'Keep local Mac shortcuts and cleared keys for reinstalled extensions. Browser shortcuts take priority.',
