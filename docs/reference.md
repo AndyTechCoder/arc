@@ -558,7 +558,7 @@ The normal Mac command uses a native Space. A macOS login session without a runn
 
 ## Back and Forward menus
 
-The [2× Back menu and hold timing](https://github.com/VictorKildahl/cra/issues/416) show a 220 pt panel with 8 pt insets and 40 pt rows. The arrow tip sits 10 pt below the button. Titles start 40 pt in and have 160 pt of room. A 780 ms press threshold allows a frame for presentation. The menu lists the nearest entry first, keeps repeated URLs separate, and uses cached per-Profile icons. Twelve entries per direction is a Chromium convention. The maximum in Arc has not been confirmed.
+The [2× Back menu screenshots](https://github.com/VictorKildahl/cra/issues/416) show a 220 pt panel with 8 pt insets and 40 pt rows. The arrow tip sits 10 pt below the button. Titles start 40 pt in and have 160 pt of room. In [Arc 1.178.2](https://github.com/crabrowser/cra/issues/1750), right-click opens the menu. The long press observed in 1.172.2 no longer opens it. The menu lists the nearest entry first, keeps repeated URLs separate, and uses cached per-Profile icons. Twelve entries per direction is a Chromium convention. The maximum in Arc has not been confirmed.
 
 [Arc on relaunch](https://github.com/VictorKildahl/cra/issues/273) retains Back and Forward and the reading position. We keep up to 24 web entries on either side of the current page, with document offsets per entry. Repeated visits can have different positions. If the document grows after loading, the guest waits up to four seconds for sufficient scroll range. Interacting with the page cancels that wait. A site setting manual scroll restoration stays in charge. Iframes and separately scrolling elements have no stored offsets. Form contents and Chromium’s encoded page state are excluded from disk.
 
@@ -4196,3 +4196,11 @@ When a tab is already being captured, [the toolbar and Peek](../src/main/paint.t
 [The Mac comparison](https://github.com/crabrowser/cra/issues/1319) describes the knob disappearing during a horizontal swipe. The [sidebar](../src/ui/sidebar/sidebar.css) hides the knob at the start of the movement, including when the pointer is over it and the Mac setting is Always. The gutter stays in place. The same rule covers outgoing copies and arriving lists for a click or a drag.
 
 [The scrollbar test](../tests/e2e/sidebarScroll.spec.ts) cancels a swipe at an offset of 137 pt. The row stays 204 pt wide with the permanent gutter or 212 pt with an overlay. A permanent scrollbar returns after the gesture. An overlay can finish fading while the list moves.
+
+### 0.88.0 · Holding Back, Forward and Reload
+
+The [Arc 1.178.2 recordings](https://github.com/crabrowser/cra/issues/1750) include a two-second hold followed by a secondary click. Back waits for release. A secondary click opens history immediately. During the hold the arrow moves about 2.8 pt toward its destination and the ink reaches about 92% opacity. The 32 pt hover fill narrows to 30 pt. The [sidebar controls](../src/ui/sidebar/sidebar.css) keep their hit areas in place throughout.
+
+In the Reload release at 4.67 s, matching the angle of the arrow in successive frames gives 76°, 56°, 34° and a peak overshoot of about 7° past rest. Fitting the frame times gives a spring response of about 0.30 s and a damping ratio of 0.625. [Reload](../src/ui/browser/Toolbar.tsx) turns the whole drawing through 90° on press. The full turn during Refresh (Ignore Cache) belongs to the inner ring.
+
+The [navigation tests](../tests/e2e/historyMenu.spec.ts) hold past the old threshold, move off the button, open history with a secondary click and measure the held and released states. They also cover disabled arrows and reduced motion.

@@ -48,7 +48,7 @@ test('Back and Forward menus only list pages in their direction and jump to the 
   await expect(forwards).toBeDisabled()
 })
 
-test('holding a toolbar arrow opens history without navigating on release and Escape preserves the page', async ({
+test('holding a toolbar arrow leaves history closed and a secondary click opens it', async ({
   desktop: d,
 }, info) => {
   await d.skip()
@@ -66,10 +66,17 @@ test('holding a toolbar arrow opens history without navigating on release and Es
   await back.hover()
   const menu = p.getByRole('menu', { name: 'Back history' })
   await p.mouse.down()
-  await p.waitForTimeout(525)
+  // Arc 1.178.2 keeps a held arrow armed. A secondary click opens the
+  // list. Moving away before release neither navigates nor opens a menu.
+  await p.waitForTimeout(1000)
   await expect(menu).toHaveCount(0)
-  await expect(menu).toBeVisible()
+  await d.ready('Italian Gardens')
+  await p.mouse.move(640, 380)
   await p.mouse.up()
+  await expect(menu).toHaveCount(0)
+  await d.ready('Italian Gardens')
+  await back.click({ button: 'right' })
+  await expect(menu).toBeVisible()
   await expect(menu.getByRole('menuitem')).toHaveText(['Hotel de Russie'])
   await d.ready('Italian Gardens')
   await d.snap(info.outputPath('toolbar-history.png'))
@@ -156,4 +163,94 @@ test('a long Back list keeps wheel movement over the menu at both ends', async (
   await p.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   expect(await d.guest('[scrollY,location.hash]')).toEqual([800, '#step-16'])
+})
+
+test('holding sidebar arrows moves only the ink and wash, and navigation occurs once on release', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('#link')
+  await d.ready('Italian Gardens')
+  await d.guest("location.assign('/elsewhere')")
+  await d.ready('Around Rome')
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const head = p.locator('.window-header')
+  const back = head.getByRole('button', { name: 'Back', exact: true })
+  const forward = head.getByRole('button', { name: 'Forward', exact: true })
+  const reload = head.locator('.refresh-button')
+  const toggle = head.locator('.sidebar-button')
+  for (const [label, button, distance] of [
+    ['back', back, -2.8],
+    ['forward', forward, 2.8],
+    ['reload', reload, 0],
+    ['toggle', toggle, 0],
+  ] as const) {
+    await expect(button).toBeEnabled()
+    await button.hover()
+    const original = (await button.boundingBox())!
+    const glyph = button.locator('.nav-glyph').first()
+    await expect(glyph).toHaveCSS('opacity', '0.6')
+    const measure = () =>
+      button.evaluate((el) => {
+        const field = getComputedStyle(el, '::before')
+        const mark = el.querySelector('.nav-glyph')!
+        const icon = getComputedStyle(mark)
+        const badge = el.querySelector('.reload-glyph')
+        return {
+          opacity: Number(icon.opacity),
+          surface: Number(field.scale),
+          duration: field.transitionDuration,
+          shift: parseFloat(icon.translate) || 0,
+          turn: badge ? parseFloat(getComputedStyle(badge).rotate) : 0,
+          scale: parseFloat(icon.scale) || 1,
+        }
+      })
+    await p.mouse.down()
+    try {
+      await expect.poll(async () => (await measure()).opacity).toBeCloseTo(0.92, 3)
+      await expect.poll(async () => (await measure()).surface).toBeCloseTo(0.9375, 4)
+      await expect.poll(async () => (await measure()).shift).toBeCloseTo(distance, 2)
+      if (label === 'reload') await expect.poll(async () => (await measure()).turn).toBeCloseTo(90, 2)
+      await expect.poll(async () => (await measure()).scale).toBeCloseTo(0.95, 3)
+      expect((await measure()).duration).toContain('0.15s')
+      expect(await button.boundingBox()).toEqual(original)
+      if (label === 'back') {
+        await p.waitForTimeout(1000)
+        await d.ready('Around Rome')
+        await expect(p.getByRole('menu', { name: 'Back history' })).toHaveCount(0)
+      }
+      await d.snap(info.outputPath('sidebar-held-' + label + '.png'))
+      if (label !== 'back') {
+        await p.mouse.move(702, 300)
+        await expect.poll(async () => (await measure()).opacity).toBeCloseTo(0.6, 3)
+        await expect.poll(async () => (await measure()).surface).toBe(1)
+      }
+    } finally {
+      await p.mouse.up()
+    }
+    await d.ready('Italian Gardens')
+    await expect(forward).toBeEnabled()
+    expect(await button.boundingBox()).toEqual(original)
+  }
+  await forward.click()
+  await d.ready('Around Rome')
+  await expect(forward).toBeDisabled()
+  await expect(forward.locator('.nav-glyph')).toHaveCSS('opacity', '0.25')
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await back.hover()
+  await p.mouse.down()
+  try {
+    await expect(back.locator('.nav-glyph')).toHaveCSS('translate', '-2.8px')
+    expect(
+      await back.evaluate(
+        (el) => el.getAnimations({ subtree: true }).filter((a) => a.playState === 'running').length,
+      ),
+    ).toBe(0)
+    await p.mouse.move(604, 320)
+  } finally {
+    await p.mouse.up()
+  }
 })

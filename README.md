@@ -62,6 +62,8 @@ While a video is full screen, press ⌘S to reveal the sidebar without interrupt
 
 Play a video and choose **Extensions → Picture in Picture**, or search for **Open Picture in Picture**. With the Mac player controls, Space toggles playback and the arrow keys skip 15 seconds. Drag the scrubber upward for finer control. Two-finger scrolling moves the floating player. Pinch to resize it. The player stays at its corner or, away from an edge, grows around its center. Hold ⌘ and scroll to resize it around the pointer. **Minimize** keeps playback running, **Close** pauses, and double-clicking the video returns to its tab. The floating window can also open automatically when you switch tabs during playback. Return to the tab to continue inline. Paused videos stay put. Change this in **Settings → Advanced**.
 
+Right-click **Back** or **Forward** to jump to a page in that direction. Holding the button waits for you to release it. Drag away before releasing to cancel.
+
 Use ⌃⌘← and ⌃⌘→ to go backward and forward through the tabs you visited in this window. Under **Settings → Shortcuts**, select **Open Command Bar (Alternate)** to add another key alongside ⌘L. Back and Forward also have separate alternate bindings.
 
 In the Command Bar, type **Pin to** while a tab is open to see every folder. Add a Space or folder name to narrow the list. For example, **pin to work notes** can find **Work / Projects / Release Notes**. Selecting a folder takes the tab with you to that Space. To reveal a folder without moving your tab, type its name and choose **Open**.

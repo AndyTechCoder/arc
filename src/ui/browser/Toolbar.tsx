@@ -2,7 +2,6 @@ import {
   type DragEvent,
   type ReactNode,
   type CSSProperties,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,7 +11,7 @@ import {
 import { Quote, ChevronDown, Columns2, Ellipsis, RefreshCw, X } from 'lucide-react'
 import { springTiming } from '../../shared/spring'
 import { webUIEntry } from '../../shared/webUI'
-import { holdHistory, historyRows } from '../../shared/backForward'
+import { historyRows } from '../../shared/backForward'
 import { toolbarStyle } from './toolbarColor'
 import { ConnectionIcon, DeveloperInfo } from '../common/ConnectionIcon'
 import type { Page } from '../../shared/types'
@@ -124,8 +123,7 @@ export function BlockedPopups({ page }: { page: Page }) {
 
 function Direction({ page, forward = false }: { page?: Page; forward?: boolean }) {
   const status = useUI((s) => page && s.awake[page.id])
-  const pressed = useRef(false)
-  const timer = useRef(0)
+  const controlClick = useRef(false)
   const workspace = useUI((s) => s.data)
   const spaceId = useUI((s) => s.spaceId)
   const referrer = useUI((s) => current(s).tab?.referrerId) ?? page?.referrerPageId
@@ -142,8 +140,6 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
   const expanded = useUI(
     (s) => s.panel?.kind === 'navigationMenu' && s.panel.id === page?.id && s.panel.forward === forward,
   )
-  const cancel = () => clearTimeout(timer.current)
-  useEffect(() => cancel, [page?.id, page?.url])
   async function history(target: HTMLElement, tab = false) {
     if (!page) return
     activate(page)
@@ -181,34 +177,23 @@ function Direction({ page, forward = false }: { page?: Page; forward?: boolean }
       disabled={!enabled}
       onContextMenu={(e) => {
         e.preventDefault()
-        cancel()
         if (isMac() && e.ctrlKey) {
           activate(page)
-          if (!pressed.current) void guestAction(op, page)
-          pressed.current = true
+          if (!controlClick.current) void guestAction(op, page)
+          controlClick.current = true
           return
         }
         void history(e.currentTarget)
       }}
-      onPointerDown={(e) => {
-        cancel()
-        pressed.current = false
-        if (e.button !== 0 || e.ctrlKey || e.metaKey || e.altKey) return
-        const target = e.currentTarget
-        timer.current = window.setTimeout(() => {
-          pressed.current = true
-          void history(target)
-        }, holdHistory)
+      onPointerDown={() => {
+        controlClick.current = false
       }}
-      onPointerUp={cancel}
-      onPointerCancel={cancel}
-      onPointerLeave={cancel}
       onAuxClick={(e) => {
         if (e.button === 1) void history(e.currentTarget, true)
       }}
       onClick={(e) => {
         activate(page)
-        if (pressed.current && e.detail) return
+        if (controlClick.current && e.detail) return
         if (e.metaKey || (!isMac() && e.ctrlKey)) void history(e.currentTarget, true)
         else void guestAction(op, page)
       }}
@@ -429,11 +414,16 @@ export function SidebarMenu() {
   )
 }
 
+const headerMotion = { '--navigation-press': springTiming(0.3, 0.625, 0.5) } as CSSProperties
+
 export function WindowHeader({ movingLights }: { movingLights?: boolean }) {
   const s = useUI()
   const { page } = current(s)
   return (
-    <div className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}>
+    <div
+      style={headerMotion}
+      className={'window-header' + (s.layout.sidebarWidth < NARROW_WIDTH ? ' narrow' : '')}
+    >
       {!s.fullscreen && !s.mediaFullscreen && <Lights custom={s.edge || movingLights} />}
       {(s.layout.sidebarWidth >= NARROW_WIDTH || (usesToolbar(s) && !(page && developer(page, s)))) && (
         <IconButton
