@@ -4346,3 +4346,11 @@ The [Find recording](https://github.com/crabrowser/cra/issues/1812) shows the �
 The [two Arc screenshots and Escape sequence](https://github.com/crabrowser/cra/issues/1398) show separate entry and exit hints. The 2× entry notice is about 411 × 84 pixels and the second press offer is about 411 × 94 with a 221 × 38 edit link. The [video comparison](https://github.com/crabrowser/cra/issues/1373) reports no second reminder when a page plays a movie inside an existing full-screen window. The [window tests](../tests/e2e/windows.spec.ts) cover both Library paths, a site calling preventDefault, a modal dialog, and the shortcut editor. [The movie test](../tests/e2e/media.spec.ts) checks for an unwanted duplicate on entry.
 
 The window’s explicit exit request is idempotent. A press that dismisses a browser panel or that the page consumes does not count as a second press. Reopening a saved window in full screen skips the entry hint.
+
+### 0.91.0 · Following a link to another Space
+
+In [the Arc recording](https://github.com/crabrowser/cra/issues/1184), the Personal Space receives a link while Test stays open. Even with the sidebar in view, “New Tab Created in Personal” appears over the page. At 1× the notice starts near 2.23 s, overshoots to 44 pt high at 2.44 s and settles to 42 pt at y = 18 pt. It starts to shrink at 7.19 s.
+
+[Native link handling](../src/main/guests.ts) checks Chromium’s destination against the user’s click before starting a request in a different Profile. Within a Profile, Chromium keeps the original child and the link’s referrer policy. Across Profiles, the [window](../src/ui/browser/navigation.ts) checks the rule again and opens just the address. It carries no opener, site storage, form body or referrer. A redirect can move an unread background tab to another Space in its existing Profile only at the first page commit. An explicit rule for the original address takes priority.
+
+[Routing tests](../tests/e2e/routing.spec.ts) cover both mouse buttons, the clickable notice, referrer and storage isolation, unread state, redirects and a user selecting the tab before the short link resolves.

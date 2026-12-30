@@ -42,7 +42,15 @@ import {
 import { gripArea } from '../../shared/windowDrag'
 import { sampleGuest } from '../sidebar/useEdge'
 import { pressingRow } from '../sidebar/press'
-import { changeActivePage, guestAction, handleLink, openDocument, openURL } from './navigation'
+import {
+  backgroundNotice,
+  changeActivePage,
+  guestAction,
+  handleLink,
+  openDocument,
+  openURL,
+  routeBackgroundRedirect,
+} from './navigation'
 
 function boostStyle(boost?: Boost) {
   if (!boost) return ''
@@ -115,10 +123,12 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
   // address. Keep the controls in sync, but avoid incrementing History or
   // reranking suggestions every time a page saves its scroll position.
   const stateOnly = sameDocument && hasDocument && !pendingVisit && pageById(get(), id)?.url === url
+  let routed: ReturnType<typeof routeBackgroundRedirect>
   update((s) => {
     const p = pageById(s, id)
     const runtime = s.awake[id]
     if (!p || !runtime) return
+    if (!sameDocument && runtime.openingTab?.routeRedirect) routed = routeBackgroundRedirect(s, id, url)
     if (hostOf(p.url) !== hostOf(url)) {
       p.favicon = undefined
       p.developer = undefined
@@ -137,6 +147,7 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
     runtime.forward = view.canGoForward()
     s.status = undefined
   })
+  if (routed) backgroundNotice(routed.id, routed.spaceId)
   if (!stateOnly) logVisit(id, !resuming, pendingVisit?.kind)
 }
 

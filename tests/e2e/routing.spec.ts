@@ -1,4 +1,6 @@
 import { writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { createWorkspace, newProfile, uid } from '../../src/shared/workspace'
 import { test, expect, mod, primary, type Desktop } from './browser'
@@ -266,4 +268,120 @@ test('an inline completion never forwards an undisplayed query or fragment to a 
   await expect(d.page.locator('.space-name')).toHaveText('Personal')
   expect(await d.guest('location.href')).toBe(personal)
   expect((await d.snapshot()).spaces[1].today).toEqual([])
+})
+
+test('a Command-click routed away from a visible sidebar keeps the source in place and the notice opens the new tab', async ({
+  desktop: d,
+}, info) => {
+  await routes(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const note = p.locator('.toast')
+  await d.guest('document.querySelector("input").value="Keep this draft"')
+  await d.guestClick('#link', [primary])
+  await expect(note).toHaveText('New Tab Created in Work')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  expect(await d.guest('document.querySelector("input").value')).toBe('Keep this draft')
+  await expect.poll(() => today(d)).toEqual([[''], ['next']])
+  const data = await d.snapshot()
+  expect(data.items[data.spaces[1].today[0]]).toMatchObject({ unread: true })
+  await d.snap(info.outputPath('routed-background.png'))
+  await note.getByRole('button', { name: 'New Tab Created in Work' }).click()
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  if (process.env.ARC_NATIVE_PAGES !== '0') expect(await d.guest('document.referrer')).toBe(d.url)
+  await expect
+    .poll(async () => 'unread' in (await d.snapshot()).items[data.spaces[1].today[0]])
+    .toBe(false)
+})
+
+test('a middle-click that matches another Profile creates a fresh document with no opener or referrer', async ({
+  desktop: d,
+}) => {
+  await routes(d, true)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guest('localStorage.setItem("test-profile","personal")')
+  await d.guestClick('#link', [], undefined, 'middle')
+  const note = p.locator('.toast')
+  await expect(note).toHaveText('New Tab Created in Work')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  await expect.poll(() => today(d)).toEqual([[''], ['next']])
+  await note.getByRole('button', { name: 'New Tab Created in Work' }).click()
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  expect(
+    await d.guest('[localStorage.getItem("test-profile"),document.referrer,window.opener === null]'),
+  ).toEqual([null, '', true])
+})
+
+test('a background link can reach a named Space through a redirect', async ({ desktop: d }) => {
+  await routes(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  const note = p.locator('.toast')
+  await d.guest('document.querySelector("#link").href="/redirect"')
+  await d.guestClick('#link', [], undefined, 'middle')
+  await expect(note).toHaveText('New Tab Created in Work')
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  await expect.poll(() => today(d)).toEqual([[''], ['next']])
+  await note.getByRole('button', { name: 'New Tab Created in Work' }).click()
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+})
+
+test('a redirect cannot carry a running tab to another Profile and ordinary background links remain quiet', async ({
+  desktop: d,
+}) => {
+  await routes(d, true)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const p = d.page
+  await d.guest(
+    'document.querySelector("#link").href="/redirect"; localStorage.setItem("test-profile","personal")',
+  )
+  await d.guestClick('#link', [primary])
+  await expect.poll(() => today(d)).toEqual([['', 'next'], []])
+  await expect(p.locator('.toast')).toHaveCount(0)
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  await p.locator('.side-row.tab').filter({ hasText: 'Italian Gardens' }).first().click()
+  await d.ready('Italian Gardens')
+  expect(await d.guest('localStorage.getItem("test-profile")')).toBe('personal')
+})
+
+test('choosing a background tab while a short link resolves keeps the new page in the Space you selected', async ({
+  desktop: d,
+}) => {
+  let finish: (() => void) | undefined
+  const server = createServer((_req, res) => {
+    finish = () => {
+      res.writeHead(302, { Location: d.url + 'next' })
+      res.end()
+    }
+  })
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready))
+  try {
+    await routes(d)
+    await d.open()
+    await d.ready('Hotel de Russie')
+    const p = d.page
+    const address = 'http://127.0.0.1:' + (server.address() as AddressInfo).port + '/jump'
+    await d.guest('document.querySelector("#link").href=' + JSON.stringify(address))
+    await d.guestClick('#link', [primary])
+    await expect.poll(() => !!finish).toBe(true)
+    const tab = p.locator('.today .side-row.tab').nth(1)
+    await tab.click()
+    await expect(tab).toHaveClass(/current/)
+    finish!()
+    await d.ready('Italian Gardens')
+    await expect(p.locator('.space-name')).toHaveText('Personal')
+    await expect(p.locator('.toast')).toHaveCount(0)
+    await expect.poll(() => today(d)).toEqual([['', 'next'], []])
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
 })

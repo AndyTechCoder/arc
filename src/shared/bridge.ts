@@ -236,6 +236,9 @@ export interface LinkMessage {
   id?: number
   childPageId?: ID
   childProfileId?: ID
+  // Only a user-followed link may be routed. A running native child
+  // always belongs to its source Profile.
+  backgroundRoute?: 'link' | { spaceId: ID; profileId: ID }
   url: string
   rect?: { x: number; y: number; width: number; height: number }
   where: 'current' | 'foreground' | 'background' | 'little' | 'peek' | 'split' | 'window' | 'private'

@@ -168,7 +168,7 @@ export interface GuestState {
   loadStart?: number
   hasDocument?: boolean
   httpResponseCode?: number
-  openingTab?: { id: ID; spaceId: ID; previous: ID | null }
+  openingTab?: { id: ID; spaceId: ID; previous: ID | null; routeRedirect?: boolean }
   painted?: boolean
   darkCanvas?: boolean
   highlight?: boolean
