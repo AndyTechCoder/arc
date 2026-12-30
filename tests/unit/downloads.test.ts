@@ -10,7 +10,7 @@ import {
   transferSize,
   downloadFraction,
   runningDownload,
-  libraryProgress,
+  downloadSpeed,
   openableDownload,
 } from '../../src/shared/downloads'
 
@@ -136,10 +136,15 @@ test('the hover list keeps cancelled and interrupted labels free of URL paths an
     state: 'progressing' as const,
   }
   assert.equal(transferStatus(d, 5000), '0/1 KB · 7s')
-  assert.equal(libraryProgress(d), '0/1 KB · 100 B/s')
-  assert.equal(libraryProgress({ ...d, bytesPerSecond: 3000000 }), '0/1 KB · 3 MB/s')
+  assert.equal(downloadSpeed(d), '100 B/s')
+  assert.equal(downloadSpeed({ ...d, bytesPerSecond: 3000000 }), '3 MB/s')
+  assert.equal(downloadSpeed({ ...d, bytesPerSecond: 0 }, 5000), '60 B/s')
+  const large = { ...d, bytes: 2570000000, size: 5000000000, bytesPerSecond: 9720000 }
+  assert.equal(downloadSpeed(large), '9.7 MB/s')
+  assert.equal(transferStatus(large), '2.57/5.00 GB · 4min 10s')
+  assert.equal(downloadSpeed({ ...large, state: 'paused' }), undefined)
   assert.equal(transferStatus({ ...d, openWhenDone: true }), '0/1 KB · Open when done')
-  assert.equal(libraryProgress({ ...d, state: 'interrupted' }), 'Failed to Download · from example.com')
+  assert.equal(downloadSpeed({ ...d, state: 'interrupted' }), undefined)
   assert.equal(transferStatus({ ...d, state: 'paused' }), '0/1 KB · Paused')
   assert.equal(transferStatus({ ...d, state: 'cancelled' }), 'Cancelled · from example.com')
   assert.equal(
@@ -272,7 +277,7 @@ test('an insecure download never advertises a file, pause, or open-on-completion
     path: '',
   }
   assert.equal(transferStatus(d), 'Insecure download blocked')
-  assert.equal(libraryProgress(d), 'Insecure download blocked')
+  assert.equal(downloadSpeed(d), undefined)
   assert.equal(runningDownload(d), true)
   assert.deepEqual(
     downloadItems(d, true).map((item) => item.id),

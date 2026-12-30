@@ -4360,3 +4360,9 @@ In [the Arc recording](https://github.com/crabrowser/cra/issues/1184), the Perso
 [An Arc user describes ⌘-click on Reload](https://github.com/crabrowser/cra/issues/1149) to keep their place and open a fresh copy. The sidebar, toolbar and Developer Mode share the [same control](../src/ui/browser/Toolbar.tsx). Shift brings the new copy to the front. During a load the button remains Stop.
 
 [The browser test](../tests/e2e/refresh.spec.ts) navigates to another page, edits a form, uses both gestures and checks the tab order. Back visits the previous page in the copy while the original still contains the draft.
+
+### 0.91.0 · Active downloads in the Library
+
+In the [Arc recording](https://github.com/crabrowser/cra/issues/1172) the 288 × 56 pt row has the same circular indicator as the shelf. Its center is 26 pt from the left. The filename and progress label begin at 52 pt, and the menu is centered 26 pt from the right. Hovering shows a live rate with a one-decimal reading such as “9.7 MB/s” in a separate bubble. The [row](../src/ui/library/DownloadRow.tsx) shares the indicator and progress formatter with the shelf. More includes Pause, Resume and Cancel. A blocked file still requires explicit review.
+
+[Transfer tests](../tests/e2e/downloadProgress.spec.ts) change the rate while the pointer stays still, check that pausing dismisses the bubble and revisit Downloads from the footer ring after opening Archived Tabs. [Little Arc](../tests/e2e/littleDownloads.spec.ts) follows actions on the same transfer in the main window.

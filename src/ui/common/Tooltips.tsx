@@ -17,6 +17,7 @@ type Tip = {
     | 'library'
     | 'cursor'
     | 'row'
+    | 'transfer'
     | 'tab'
     | 'control'
     | 'profile-help'
@@ -92,6 +93,8 @@ function describe(element: HTMLElement, x: number, y: number): Tip | undefined {
     return { element, text: tip, shortcut, anchor: 'site', x: centerX + 18, y: centerY + 24.5 }
   if (element.closest('.url-actions'))
     return { element, text: tip, shortcut, anchor: 'address', x: centerX + 8, y: centerY + 8 }
+  if (element.matches('.download-row'))
+    return { element, text: tip, anchor: 'transfer', x: rect.right + 1.5, y: rect.bottom - 5.5 }
   if (tipCursor !== undefined && element.closest('.download-row'))
     return { element, text: tip, anchor: 'row', x: x + 30, y: y + 20 }
   if (element.dataset.tipTab !== undefined)
@@ -163,17 +166,21 @@ export function Tooltips() {
     let hiding = 0
     let rowExit: { row: Element; until: number } | undefined
     let nextTabUntil = 0
+    let speed: MutationObserver | undefined
     function hide() {
+      speed?.disconnect()
+      speed = undefined
       rowExit = undefined
       clearTimeout(completed)
       completed = 0
       clearTimeout(showing)
       if (!displayed) return
-      const fade = displayed.element.hasAttribute('data-tip-profile')
-        ? 250
-        : ['site', 'extension', 'pin', 'address'].includes(displayed.anchor)
-          ? 300
-          : 50
+      const fade =
+        displayed.anchor === 'transfer' || displayed.element.hasAttribute('data-tip-profile')
+          ? 250
+          : ['site', 'extension', 'pin', 'address'].includes(displayed.anchor)
+            ? 300
+            : 50
       displayed = undefined
       clearTimeout(hiding)
       setTip((prev) => prev && { ...prev, fading: true })
@@ -332,6 +339,24 @@ export function Tooltips() {
         completed = 0
         next.compact = !displayed && (next.anchor === 'site' || next.anchor === 'extension')
         nextTabUntil = 0
+        speed?.disconnect()
+        speed = undefined
+        if (next.anchor === 'transfer') {
+          // A download can report several times a second. Keep the same
+          // bubble and timer until the transfer stops or its row goes away.
+          speed = new MutationObserver(() => {
+            if (displayed?.element !== el) return
+            if (!el.isConnected || !el.matches(':hover') || !el.dataset.tip) return hide()
+            const rate = describe(el, event.clientX, event.clientY)
+            if (rate) {
+              displayed = rate
+              updateTip(rate)
+            }
+          })
+          speed.observe(el, { attributes: true, attributeFilter: ['data-tip'] })
+          const list = el.closest('.library-scroll')
+          if (list) speed.observe(list, { childList: true, subtree: true })
+        }
         displayed = next
         updateTip(next)
       }
@@ -342,17 +367,19 @@ export function Tooltips() {
       }
       showing = window.setTimeout(
         show,
-        el.hasAttribute('data-tip-conflict') || el.closest('.download-row')
-          ? 500
-          : el.closest('.little-toolbar')
-            ? 400
-            : el.matches('.library-button')
-              ? 450
-              : el.closest('.site-tools,.site-grid,.url-actions')
-                ? 600
-                : el.matches('.space-dot,[data-dock]')
-                  ? 610
-                  : 1600,
+        el.matches('.download-row')
+          ? 625
+          : el.hasAttribute('data-tip-conflict') || el.closest('.download-row')
+            ? 500
+            : el.closest('.little-toolbar')
+              ? 400
+              : el.matches('.library-button')
+                ? 450
+                : el.closest('.site-tools,.site-grid,.url-actions')
+                  ? 600
+                  : el.matches('.space-dot,[data-dock]')
+                    ? 610
+                    : 1600,
       )
     }
     const events = [
@@ -383,6 +410,7 @@ export function Tooltips() {
       document.removeEventListener('keydown', keyDown, true)
       document.removeEventListener('keyup', keyUp, true)
       clearTimeout(completed)
+      speed?.disconnect()
       events.forEach((stop) => stop())
       window.removeEventListener('resize', hide)
     }

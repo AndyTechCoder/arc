@@ -277,13 +277,14 @@ test('Open when done follows the transfer between the tray and Library and fires
     await expect(row).toHaveAttribute('aria-pressed', 'true')
     await row.click()
     await expect(row).toHaveAttribute('aria-pressed', 'false')
-    await p.locator('.download-row').getByRole('button', { name: 'Pause', exact: true }).click()
+    const more = p.locator('.download-row').getByRole('button', { name: 'More', exact: true })
+    await pick(d, more, ['Pause'], false, 'left')
     await expect(row).toContainText('Paused')
     await row.click()
     await expect(row).toHaveAttribute('aria-pressed', 'true')
     await expect(row).toContainText('Paused · Open when done')
     await d.snap(info.outputPath('download-when-done.png'))
-    await p.locator('.download-row').getByRole('button', { name: 'Resume', exact: true }).click()
+    await pick(d, more, ['Resume'], false, 'left')
     await expect(row).not.toContainText('Paused')
     expect(await openedFiles(d)).toEqual([])
     finish()
@@ -408,5 +409,77 @@ test('the first move after Cancel dismisses the tray even when its removed butto
     })
     await p.mouse.move(110, 166)
     await expect(row).toHaveCount(0, { timeout: 2500 })
+  })
+})
+
+test('a running download in Library shows a live speed tip beside its ring without flicker', async ({
+  desktop: d,
+}, info) => {
+  await transfers(d, async (finish, _requests, writeChunk) => {
+    const p = d.page
+    await d.guestClick('#file')
+    const bin = p.locator('.download-bin')
+    await expect(bin).toHaveAttribute('data-state', 'progressing')
+    await bin.click()
+    const row = p.locator('.download-row')
+    await expect(row.locator('.download-ring')).toBeVisible()
+    await expect(row.locator('.transfer-fraction')).toHaveAttribute('stroke-dashoffset', '0.6')
+    await expect(row.locator('small')).toContainText('64/160 KB')
+    await expect(row.locator('small')).not.toContainText('/s')
+    await row.locator('.row-info').hover()
+    const tip = p.getByRole('tooltip')
+    await expect(tip).toHaveText(/^\d+(?:[.,]\d+)? (?:[KM]B|B)\/s$/)
+    const anchor = (await row.boundingBox())!
+    const box = (await tip.boundingBox())!
+    expect(box.x - anchor.x - anchor.width).toBeCloseTo(1.5, 0)
+    expect(box.y - anchor.y - anchor.height).toBeCloseTo(-5.5, 0)
+    expect(box.height).toBe(28)
+    await tip.evaluate((el) => el.setAttribute('data-first', 'visible'))
+    const text = await tip.textContent()
+    for (let i = 0; i < 6; i++) {
+      writeChunk(8000)
+      await expect(row.locator('small')).toContainText(72 + 8 * i + '/160 KB')
+      await expect(tip).toHaveAttribute('data-first', 'visible')
+    }
+    await expect(tip).not.toHaveText(text!)
+    await d.snap(info.outputPath('download-speed.png'))
+    await p.mouse.move(450, 280)
+    await expect(tip).toHaveCount(0)
+    await row.hover()
+    await expect(tip).toHaveText(/\/s$/)
+    finish()
+    await expect(row.locator('.download-ring')).toHaveCount(0)
+    await expect(tip).toHaveCount(0)
+  })
+})
+
+test('a live badge opens Downloads again after a visit to Archived Tabs and More can cancel it', async ({
+  desktop: d,
+}) => {
+  await transfers(d, async (finish) => {
+    const p = d.page
+    try {
+      await d.guestClick('#file')
+      const library = p.getByRole('button', { name: 'Library', exact: true })
+      const ring = p.locator('.download-bin .download-ring')
+      await expect(ring).toBeVisible()
+      await library.click()
+      const row = p.locator('.download-row')
+      await expect(row).toBeVisible()
+      await p.getByRole('button', { name: 'Archived Tabs', exact: true }).click()
+      await expect(row).toHaveCount(0)
+      await p.getByRole('button', { name: 'Back to Sidebar' }).click()
+      await p.mouse.move(415, 262)
+      await expect(ring).toBeVisible()
+      await library.click()
+      await expect(row).toBeVisible()
+      await row.hover()
+      await pick(d, row.getByRole('button', { name: 'More' }), ['Cancel Download'], false, 'left')
+      await expect(row).toContainText('Cancelled')
+      await expect(row.locator('.download-ring')).toHaveCount(0)
+      await expect(p.getByRole('tooltip')).toHaveCount(0)
+    } finally {
+      finish()
+    }
   })
 })

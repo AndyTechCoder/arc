@@ -252,6 +252,8 @@ Enable **Tidy Tab Titles** to shorten the names of new pins. The Mac version can
 
 When a site starts several downloads from one action, the first file can proceed. Choose **Allow**, **Allow Once** from Permission options, or **Not Now** for the others. Manage site exceptions at `arc://settings/content/automaticDownloads`.
 
+Click the progress ring at the bottom of the sidebar to open **Library → Downloads**. Hover over a running transfer for its speed. Use **More** to pause, resume or cancel it.
+
 Direct downloads go to **Library**. When the initial response is a file, the temporary tab closes and the transfer continues. Hover over **Library** for recent downloads. To include items from other apps, right-click **Library** and enable **Show Recent Items from Downloads on Hover** for the current Profile. The [folder option](docs/privacy.md#other-items-in-downloads) leaves the Downloads history unchanged.
 
 Click a finished image in **Library → Downloads** to preview it. Use ← and → to move through images in the filtered list, Escape to return, or **Open in Preview** on Mac. This works even when Media folders are off.
