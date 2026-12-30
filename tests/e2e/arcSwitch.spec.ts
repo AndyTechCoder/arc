@@ -1540,7 +1540,7 @@ test('download history scrolls past the recent shelf and searches older records 
   const old = p.locator('.download-row')
   await expect(old).toContainText('Study 1398.pdf')
   expect(await scroll.evaluate((el) => el.scrollTop)).toBe(0)
-  await expect(old).toContainText('From Arc')
+  await expect(old.locator('small')).toHaveText('From Arc · PDF from downloads.example.test')
   await expect(old.locator('.row-info')).not.toHaveAttribute('draggable', 'true')
   await expect(old.locator('.row-info')).toHaveAttribute(
     'title',

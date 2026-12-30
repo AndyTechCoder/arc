@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { insecureDownload } from '../../src/main/insecureDownload'
 import assert from 'node:assert/strict'
-import { downloadKind, downloadItems } from '../../src/shared/downloadMenu'
+import { downloadDescription, downloadKind, downloadItems } from '../../src/shared/downloadMenu'
 import {
   flightGeometry,
   trayClock,
@@ -156,6 +156,46 @@ test('the hover list keeps cancelled and interrupted labels free of URL paths an
   assert.ok(runningDownload(d))
   assert.ok(runningDownload({ state: 'paused' }))
   assert.ok(!runningDownload({ state: 'interrupted' }))
+})
+
+test('completed downloads use the kind and website, preserving warnings and Arc provenance', () => {
+  const movie = {
+    name: '384550_medium.mp4',
+    source: 'https://www.pixabay.com:443/a/movie?private#fragment',
+  }
+  assert.equal(downloadDescription(movie), 'Movie from pixabay.com')
+  assert.equal(
+    downloadDescription({ name: 'rex.dmg', source: 'https://superlogical.com/rex.dmg' }),
+    'Disk Image from superlogical.com',
+  )
+  assert.equal(
+    downloadDescription({ ...movie, name: 'MUSIC.ZIP', source: 'blob:https://files.test/id' }),
+    'Zip Archive from files.test',
+  )
+  assert.equal(downloadDescription({ ...movie, name: 'Lagoon.PNG' }), 'Image')
+  assert.equal(downloadDescription({ ...movie, imported: true }), 'From Arc · Movie from pixabay.com')
+  assert.equal(
+    downloadDescription({ ...movie, arcDownload: { linked: true } }, 'Audio'),
+    'From Arc · Audio from pixabay.com',
+  )
+  assert.equal(
+    downloadDescription({ ...movie, insecure: true }),
+    'Downloaded insecure file · pixabay.com',
+  )
+  for (const name of ['README', 'Tables.Example', 'a', 'unknown.€']) {
+    assert.equal(downloadDescription({ ...movie, name }), 'Download from pixabay.com')
+  }
+  assert.equal(downloadDescription(movie, ''), 'Download from pixabay.com')
+  for (const source of [
+    'data:text/plain,sensitive',
+    'file:///Users/folder',
+    'blob:null/id',
+    'https://user:pass@example.org/',
+    'blob:https://name@example.org/',
+  ]) {
+    assert.equal(downloadDescription({ ...movie, source }), 'Movie')
+    assert.equal(downloadDescription({ ...movie, source, insecure: true }), 'Downloaded insecure file')
+  }
 })
 
 test('download actions name the file kind and never grant a file action to a history-only record', () => {

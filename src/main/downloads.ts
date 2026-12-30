@@ -17,6 +17,7 @@ import { existsSync } from 'node:fs'
 import { saveDirectory, setDownloadsDirectory } from './saveDirectory'
 import { basename, dirname, join } from 'node:path'
 import { dragFileIcon, fileIconURL } from './fileIcons'
+import { appKit } from './appKit'
 import { withDeadline } from './deadline'
 import type { DownloadOp } from '../shared/bridge'
 import type { Download, ID } from '../shared/types'
@@ -842,7 +843,10 @@ export async function downloadIcon(ctx: WindowContext, id: ID) {
   if (typeof file === 'string') return { unavailable: file }
   // An unavailable icon service should leave a generic document glyph.
   // It tells us nothing about whether the original file is still present.
-  return { image: await fileIconURL(item.path).catch(() => undefined) }
+  return {
+    kind: appKit?.downloadKind?.(item.path),
+    image: await fileIconURL(item.path).catch(() => undefined),
+  }
 }
 
 // Resolve IDs only through this window's own download store. Never

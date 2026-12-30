@@ -4384,3 +4384,9 @@ The [regular window](../src/ui/browser/PermissionPopover.tsx) shares the Site Co
 [Arc’s release notes](https://resources.arc.net/hc/en-us/articles/20498293324823-Arc-for-macOS-2024-2026-Release-Notes) describe separate Profile timers. [The Little Arc notes](https://resources.arc.net/hc/en-us/articles/20498377604887-Arc-for-macOS-2023-Release-Notes) describe a six-hour default for those windows. Before copying, the review shows the resolved Today interval beside each Profile that has one. The receipt repeats it for the selected destination. A per-Profile preference takes precedence over a Profile record, which takes precedence over the global fallback.
 
 [The reader](../src/main/arcSwitch/profiles.ts) accepts one recognized Swift case or raw value. A malformed record or a disagreement at the same level leaves the Profile on Never and adds a review note. [The tests](../tests/unit/arcSwitch.test.ts) exercise both orders of conflicting cases, duplicate Profile records, Never, older durations, explicit opt-out and an archive sweep a year later.
+
+### 0.93.0 · File kinds and sites in Downloads
+
+[Two finished files in Arc](https://github.com/crabrowser/cra/issues/898) read “Movie from pixabay.com” and “Disk Image from superlogical.com”. [The Lagoon search in item 17](https://github.com/crabrowser/cra/issues/2320) shows just “Image”. Arc’s download strings describe the generic subtitle as “Download from [source domain]”.
+
+[Downloads](../src/ui/library/DownloadRow.tsx) uses the Finder type for files on disk and a [short list](../src/shared/downloadMenu.ts) of common extensions for history and other platforms. Only a web hostname belongs in this line. File sizes remain accessible descriptions. The browser keeps the From Arc marker for transferred files and gives moved, replaced and insecure files their own warnings.

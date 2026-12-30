@@ -4,6 +4,7 @@ import { imageFormats } from './libraryMedia'
 import { spring } from './spring'
 export interface DownloadFile {
   image?: string
+  kind?: string
   unavailable?: 'missing' | 'changed'
 }
 
