@@ -1,5 +1,6 @@
 import type { Session, WebContents } from 'electron'
 import { hasExtensionPermission } from './extensionPermissions'
+import { setGroupFolded } from '../shared/folderListing'
 import type { TodayGroup } from '../shared/types'
 import type { WindowContext } from './windows'
 import { extensionHost } from './extensionHost'
@@ -14,6 +15,32 @@ export type ListedGroup = {
 }
 const windows = new WeakMap<WindowContext, Map<Session, Map<string, ListedGroup>>>()
 let nextGroupId = 1
+
+// Native views are reparented synchronously, one pane at a time. Treat
+// the entire header as detached as soon as the first pane leaves. Keep
+// its API ID in the receiver without ever reusing the workspace key.
+const transfers = new WeakMap<Session, { source: ListedGroup; target: WindowContext }>()
+export function transferGroup(
+  ses: Session,
+  source: ListedGroup,
+  target: WindowContext,
+  move: () => boolean,
+) {
+  if (transfers.has(ses)) return false
+  const layout = target.state.layout
+  const id = source.group.id
+  const wasFolded = layout.foldedGroups?.[id] === true
+  setGroupFolded(layout, id, source.info.collapsed)
+  transfers.set(ses, { source, target })
+  let done = false
+  try {
+    done = move()
+    return done
+  } finally {
+    transfers.delete(ses)
+    if (!done) setGroupFolded(layout, id, wasFolded)
+  }
+}
 
 export function dropGroupIndex(ses: Session, context: WindowContext) {
   const groups = windows.get(context)
@@ -59,17 +86,20 @@ export function groupLayoutChanged(context: WindowContext) {
 export function scanGroups(ses: Session, context: WindowContext, moved?: Set<string>) {
   const all = windows.get(context) ?? new Map<Session, Map<string, ListedGroup>>()
   const old = all.get(ses)
+  const transfer = transfers.get(ses)
   const seen = new Map<string, ListedGroup>()
   const moves = new Set<string>()
   return {
     visit(group: TodayGroup, spaceId: string, first: WebContents, index: number, pageId: string) {
+      const moving = transfer?.source.group.id === group.id ? transfer : undefined
+      if (moving?.source.context === context) return moving.source.info.id
       const key = JSON.stringify([spaceId, group.id])
       if (moved?.has(pageId)) moves.add(key)
       const assigned = seen.get(key)
       if (assigned) return assigned.info.id
       const previous = old?.get(key)
       const info = {
-        id: previous?.info.id ?? nextGroupId++,
+        id: previous?.info.id ?? (moving?.target === context ? moving.source.info.id : nextGroupId++),
         windowId: context.window.id,
         title: group.unnamed ? '' : group.title,
         color: group.color ?? 'grey',
@@ -88,8 +118,11 @@ export function scanGroups(ses: Session, context: WindowContext, moved?: Set<str
       if (old) for (const [key, entry] of old) if (!seen.has(key)) send(ses, 'onRemoved', entry)
       for (const [key, entry] of seen) {
         const previous = old?.get(key)
-        if (!previous) send(ses, 'onCreated', entry)
-        else {
+        if (!previous) {
+          send(ses, 'onCreated', entry)
+          if (transfer?.target === context && entry.info.id === transfer.source.info.id)
+            send(ses, 'onUpdated', entry)
+        } else {
           const a = previous.info,
             b = entry.info
           if (a.title !== b.title || a.color !== b.color || a.collapsed !== b.collapsed)

@@ -165,7 +165,7 @@ export function receiveTabs(
   data: Workspace,
   spaceId: ID,
   plan: ReturnType<typeof transferPlan>,
-  active?: ID,
+  active?: ID | null,
   gap?: DropGap,
 ) {
   const space = data.spaces.find((s) => s.id === spaceId)
@@ -181,7 +181,7 @@ export function receiveTabs(
     if (!moveItems(data, ids, gap.position, false)) throw Error('Invalid window destination')
   } else space.today.unshift(...ids)
   const selected = active ? tabs[plan.originals.indexOf(active)] : undefined
-  selectTab(data, selected?.id ?? tabs[0].id, space.id)
+  if (active !== null) selectTab(data, selected?.id ?? tabs[0].id, space.id)
   return true
 }
 export function finishTransfer(data: Workspace, spaceId: ID, ids: ID[]) {

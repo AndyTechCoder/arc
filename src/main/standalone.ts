@@ -12,7 +12,16 @@ import {
   finishTransfer,
   tearOffBounds,
 } from '../shared/standalone'
-import { addTab, findPage, moveItems, pageFor, selectTab, validateWorkspace } from '../shared/workspace'
+import {
+  addTab,
+  findPage,
+  moveItems,
+  pageFor,
+  selectTab,
+  tabById,
+  validateWorkspace,
+} from '../shared/workspace'
+import type { TodayGroup, Workspace } from '../shared/types'
 import { localFile } from '../shared/localFile'
 import { documentURL, internalURL, littleArchivePage, restoreInLittle } from '../shared/urls'
 import { archivePatches, readArchive } from '../shared/archivePatches'
@@ -299,6 +308,16 @@ export async function transferTabs(
   return moved
 }
 
+type GroupMove = {
+  group: TodayGroup
+  collapsed: boolean
+  active?: string
+}
+
+function keepGroup(data: Workspace, tabs: string[], move?: GroupMove) {
+  if (move) for (const id of tabs) tabById(data, id)!.todayGroup = { ...move.group }
+}
+
 // A Chrome window-to-window move promises to keep the very same tab
 // IDs. Only commit if every document can be attached without reloading.
 // In particular a sidebar pin would make a copy on tear-off.
@@ -308,6 +327,7 @@ export function moveLiveTabs(
   ids: string[],
   profileId: string,
   index: number,
+  groupMove?: GroupMove,
 ) {
   const sourceId = source.state.spaceId,
     targetId = target.state.spaceId
@@ -347,6 +367,8 @@ export function moveLiveTabs(
     gap,
     moving,
     adoptShared: true,
+    active: groupMove?.active,
+    groupMove,
   })
 }
 
@@ -362,6 +384,7 @@ function finishDrop({
   moving,
   freshWindow,
   adoptShared,
+  groupMove,
 }: {
   source: WindowContext
   target: WindowContext
@@ -374,6 +397,7 @@ function finishDrop({
   moving: Requests['prepareGuest'][0][]
   freshWindow?: boolean
   adoptShared?: boolean
+  groupMove?: GroupMove
 }) {
   const from = source.store
   const to = target.store
@@ -385,13 +409,17 @@ function finishDrop({
   )
     return false
   const live: string[] = []
+  const background = groupMove && !active
   let focus = active && ids.includes(active) ? active : ids[0]
   if (to === from) {
     let moved = true
     const [, changes, undo] = produceWithPatches(to.data, (d) => {
       if (gap) moved = moveItems(d, ids, gap.position, false)
       else if (sourceId !== targetId) moved = moveItems(d, ids, { spaceId: targetId, zone: 'today' })
-      if (moved) selectTab(d, focus, targetId)
+      if (moved) {
+        keepGroup(d, ids, groupMove)
+        if (!background) selectTab(d, focus, targetId)
+      }
     })
     if (!moved) return false
     if (changes.length && to.commit(to.revision, changes)) return false
@@ -408,7 +436,7 @@ function finishDrop({
     if (changes.length) broadcast(to, 'patch', { revision: to.revision, patches: changes })
   } else {
     const [arrived, added, undo] = produceWithPatches(to.data, (d) => {
-      receiveTabs(d, targetId, plan, active, gap)
+      if (receiveTabs(d, targetId, plan, background ? null : active, gap)) keepGroup(d, ids, groupMove)
     })
     if (!added.length) return false
     const [left, removed] = produceWithPatches(from.data, (d) =>
@@ -434,8 +462,14 @@ function finishDrop({
       broadcast(from, 'patch', { revision: from.revision, patches: removed })
     focus = arrived.spaces.find((v) => v.id === targetId)?.activeId ?? plan.tabs[0].id
   }
-  send(target, 'arrivedTabs', { focus, live, profileId, spaceId: targetId })
-  if (target.ready) {
+  send(target, 'arrivedTabs', {
+    focus: background ? undefined : focus,
+    live,
+    profileId,
+    spaceId: targetId,
+    group: groupMove && { id: groupMove.group.id, collapsed: groupMove.collapsed },
+  })
+  if (target.ready && !background) {
     expectWindowTab(target)
     target.window.show()
     target.window.focus()

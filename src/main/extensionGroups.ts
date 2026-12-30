@@ -12,6 +12,7 @@ import type { TabChange } from '../shared/bridge'
 import { addExtensionMethod, extensionHost } from './extensionHost'
 import type { WindowMethod } from './extensionTabMethods'
 import { listedGroups } from './extensionGroupIndex'
+import { groupMoveOrder, moveGroupToWindow } from './extensionGroupMove'
 import { trackExtensionPermission } from './extensionPermissions'
 import { extensionRows } from './extensionTabs'
 import type { WindowContext } from './windows'
@@ -197,10 +198,18 @@ export function bindGroups(
   )
   inWindow('tabGroups.move', (ext, current, id, raw) =>
     edit(ext, async (check) => {
-      const { group, spaceId, context, first } = lookup(id)
+      const entry = lookup(id)
+      const { group, spaceId, context, first } = entry
       const { index, windowId } = (raw ?? {}) as chrome.tabGroups.MoveProperties
-      checkTarget(context, current, windowId)
-      const ordered = extensionRows(ses, context).map((s) => s.pageId)
+      const target =
+        windowId === undefined
+          ? context
+          : windowId === -2
+            ? current
+            : candidates().find((c) => c.window.id === windowId)
+      if (!target) throw Error('No window with id: ' + windowId + '.')
+      const ordered = groupMoveOrder(ses, target, entry.info.id, index)
+      if (target !== context) return moveGroupToWindow(ses, entry, target, index)
       return commit(context, first, spaceId, { action: 'Move Tab Group', group, ordered, index }, check)
     }),
   )

@@ -837,7 +837,13 @@ export interface Events {
   littleTarget: ID
   muteTabs: { profileId: ID; mute: boolean }
   draggedTabs: TabHover | null
-  arrivedTabs: { focus: ID; live: ID[]; profileId: ID; spaceId?: ID }
+  arrivedTabs: {
+    focus?: ID
+    live: ID[]
+    profileId: ID
+    spaceId?: ID
+    group?: { id: ID; collapsed: boolean }
+  }
   command: string
   previewState: import('./easelEmbed').PreviewEvent
   liveImage: import('./capture').LiveUpdate
