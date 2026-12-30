@@ -3,28 +3,8 @@ import { ResetProfileSettings } from './ResetProfileSettings'
 import { DeleteBrowsingData } from './DeleteBrowsingData'
 import { SettingsSurface } from './SettingsDialog'
 import { useLayoutEffect, useRef, useState } from 'react'
-import {
-  Accessibility,
-  ArrowLeft,
-  CircleHelp,
-  Download,
-  CreditCard,
-  ExternalLink,
-  Gauge,
-  Globe2,
-  Languages,
-  ListFilter,
-  Palette,
-  PanelsTopLeft,
-  Power,
-  Puzzle,
-  RotateCcw,
-  Search,
-  ShieldHalf,
-  UserRound,
-  Wrench,
-  type LucideIcon,
-} from 'lucide-react'
+import { ArrowLeft, CircleHelp, ListFilter } from 'lucide-react'
+import { sections, SectionIcon, OutboundIcon } from './SettingsIcons'
 import {
   settingsPages,
   settingsURL,
@@ -47,23 +27,6 @@ import { AllSites } from './Permissions'
 import { Privacy } from './Privacy'
 import { SiteDetails } from './SiteDetails'
 
-const sections: [SettingsRoute | 'extensions', LucideIcon][] = [
-  ['', UserRound],
-  ['autofill', CreditCard],
-  ['privacy', ShieldHalf],
-  ['performance', Gauge],
-  ['appearance', Palette],
-  ['search', Search],
-  ['defaultBrowser', PanelsTopLeft],
-  ['onStartup', Power],
-  ['languages', Languages],
-  ['downloads', Download],
-  ['accessibility', Accessibility],
-  ['system', Wrench],
-  ['reset', RotateCcw],
-  ['extensions', Puzzle],
-  ['help', Globe2],
-]
 const keywords: Partial<Record<SettingsRoute, string>> = {
   '': 'import export html bookmarks manage profile name account sidebar spaces',
   manageProfile:
@@ -82,8 +45,11 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'clear cache history download history cookies site settings permissions delete browsing data',
   search: 'include search suggestions default google bing duckduckgo ecosia kagi perplexity brave',
   searchEngines: 'site search shortcut keyword edit add',
+  ai: 'arc max tidy tabs download titles chatgpt instant links preview intelligence',
   appearance:
-    'theme mode device dark light toolbar show full url customize space app icon page zoom font size keyboard tab links form fields show warning before quitting split view drag and drop',
+    'page zoom font size keyboard tab links form fields show warning before quitting split view drag and drop',
+  'appearance/options':
+    'theme mode device dark light toolbar show full url customize space app icon websites theme data',
   fonts:
     'customize fonts size minimum serif fixed-width monospace sans-serif standard mathematical tiny huge',
   'content/zoomLevels': 'zoom exceptions site magnification reset',
@@ -96,16 +62,22 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
   editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
     'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
-  downloads: 'folder ask save location files capture screenshots automatically library',
+  downloads: 'folder ask save location files',
+  'downloads/options':
+    'open folder restore default location save captures screenshots automatically library',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7 show a quick highlight on the focused object clipboard confirmations copy images videos captions swipe trackpad gestures accessibility features chrome web store',
   system:
     'graphics hardware acceleration gpu rendering video github live folders pull requests developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
   resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',
-  help: 'version updates report issue chromium build privacy',
+  help: 'version chromium build credits open source',
+  'help/options': 'updates report issue privacy urls information',
 }
 function parent(route: SettingsRoute): SettingsRoute | undefined {
-  if (route === 'manageProfile') return ''
+  if (route === 'manageProfile' || route === 'onStartup') return ''
+  if (route === 'appearance/options') return 'appearance'
+  if (route === 'downloads/options') return 'downloads'
+  if (route === 'help/options') return 'help'
   if (route === 'resetProfileSettings') return 'reset'
   if (route === 'payments' || route === 'addresses' || route === 'passwords') return 'autofill'
   if (route === 'fonts') return 'appearance'
@@ -127,6 +99,7 @@ function Section(props: SectionProps & { pageId: string }) {
     return <SearchEngineSection {...props} />
   if (props.route === 'fonts') return <Fonts {...props} />
   if (props.route === 'editDictionary') return <Dictionary key={props.profile.id} {...props} />
+  if (props.route.endsWith('/options')) return <Other {...props} />
   if (props.route === 'privacy' || parent(props.route)) return <Privacy {...props} />
   return <Other {...props} />
 }
@@ -201,7 +174,7 @@ export function BrowserSettings({
   }, [query, sites])
   const menu = (
     <nav aria-label="Settings sections" className="ws-nav">
-      {sections.map(([key, Icon]) => (
+      {sections.map((key) => (
         <div key={key}>
           {(key === 'languages' || key === 'extensions') && <hr />}
           <button
@@ -213,11 +186,11 @@ export function BrowserSettings({
               } else go(key)
             }}
           >
-            <Icon size={18} strokeWidth={2} />
+            <SectionIcon section={key} />
             {key === 'extensions' ? (
               <>
                 Extensions
-                <ExternalLink size={17} />
+                <OutboundIcon />
               </>
             ) : (
               settingsPages[key]

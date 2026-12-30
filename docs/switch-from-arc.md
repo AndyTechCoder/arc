@@ -43,6 +43,8 @@ This [sample switch](https://github.com/AndyTechCoder/arc/actions/runs/525365079
 
 A Space can have different colors for Light and Dark. Its swatch uses the appearance you’re about to apply. To compare it with your current setting, uncheck **Arc preferences** and go **Back**. Open windows keep their current appearance during this review.
 
+With **Profile preferences** checked, the switch keeps each Profile’s choices for tabbing to links on webpages and dragging tabs to window edges for Split View. Check them in **More Settings → Appearance**. The warning before quitting applies across Profiles. If Arc’s own setting is missing, the switch checks Chromium’s saved choice.
+
 Review any additional settings that differ on this Mac. **On in Arc** and **Off in Arc** describe what Arc saved. Check each change you want to apply across Profiles. Tidy Downloads can rename new files on disk. 5-Second Previews can load linked sites on hover. Sharing Space colors lets websites read your theme. The Little Arc shortcut uses the key shown in the preview and can work in other apps. If it’s unavailable, check **Things to check** and set a new key in Settings.
 
 Expand **Little Arc Profile choices** to review sites Arc remembers. Select individual sites or search for a Profile and select the matches. This list starts unchecked. Unchecking a Profile clears its choices. Existing choices in Arc Rebuilt take priority. **Use Arc’s confirmation setting for Little Arc** is independent. Check the description before copying it, since this can let a Profile change reload the page without asking you first.
@@ -73,7 +75,7 @@ Expand **Arc preferences to apply** to see the last Library page, the sources un
 
 If Arc’s **Automatically update my Arc** setting differs from your current update checks, look under **Additional Arc settings**. Check **Automatically check for updates** to apply the change shown. Turning it on lets Arc Rebuilt check GitHub for a new build once a day. You decide when to download and install. Leave the box unchecked to keep your current setting.
 
-**Save Captures to Library** under **Additional Arc settings** is a separate choice for future images. If Arc had this on, check the box to keep saving finished captures in their respective Profiles. You can change this later in **More Settings → Downloads**. This option excludes Incognito and Portrait Mode.
+**Save Captures to Library** under **Additional Arc settings** is a separate choice for future images. If Arc had this on, check the box to keep saving finished captures in their respective Profiles. You can change this later in **More Settings → Downloads → More Downloads settings**. This option excludes Incognito and Portrait Mode.
 
 **Local Notes** reads Note files linked to the sidebar in each imported Profile. If you also select **Archived tabs**, it includes Notes from matching archived tabs, folders and splits. A formatted Note opens with editable headings, lists, emphasis, links and supported PNGs. Select text to format it, press ⌘K to edit a link or paste a web address on the selection. Use the export button to save a self-contained HTML page. Right-click a formatted Note in **Library → Easels** for Markdown. Keep the original for unsupported pictures and styles. A missing Note stays in place for reconnection.
 

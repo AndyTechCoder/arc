@@ -551,3 +551,188 @@ test('Appearance lets Tab skip ordinary links without disabling buttons, authore
   await d.restart()
   expect((await d.snapshot()).profiles[0].tabsToLinks).toBe(false)
 })
+
+test('Chromium settings pages match Arc at 1266 points with the same header and section offsets', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  data.settings.appearance = 'dark'
+  data.settings.warnBeforeQuit = true
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const p = d.page
+  await d.open('arc://settings/appearance')
+  const web = p.locator('.web-settings:visible')
+  await expect(web).toHaveAttribute('data-dark', 'true')
+  const gap = await web.evaluate((el) => [innerWidth - el.clientWidth, innerHeight - el.clientHeight])
+  const session = await p.context().newCDPSession(p)
+  await session.send('Emulation.setDeviceMetricsOverride', {
+    width: 1266 + gap[0],
+    height: 712 + gap[1],
+    deviceScaleFactor: 1,
+    mobile: false,
+  })
+  try {
+    await expect.poll(() => web.evaluate((el) => [el.clientWidth, el.clientHeight])).toEqual([1266, 712])
+    for (const route of ['appearance', 'downloads', 'help']) {
+      if (route !== 'appearance') await d.open('arc://settings/' + route)
+      await expect(web).toHaveAttribute('data-route', route)
+      await web.locator('.ws-brand').click()
+      await web.evaluate(() => document.fonts.ready.then(() => true))
+      await p.mouse.move(70, 80)
+      await web.screenshot({
+        path: info.outputPath('settings-' + route + '-dark.png'),
+        animations: 'disabled',
+      })
+      const actual = await web.evaluate((el) => {
+        const area = el.getBoundingClientRect()
+        return [
+          '.ws-search',
+          '.ws-nav [aria-current]',
+          '.ws-group h2',
+          '.ws-group .ws-card',
+          '.ws-group .ws-row',
+          '.ws-attribution',
+          '.ws-primary select',
+          '.ws-primary .ws-button',
+          '.ws-primary .ws-switch',
+        ].flatMap((selector) =>
+          [...el.querySelectorAll(selector)].map((node) => {
+            const { x, y, width, height } = node.getBoundingClientRect()
+            return [x - area.x, y - area.y, width, height].map(Math.round)
+          }),
+        )
+      })
+      if (route === 'appearance') {
+        const warning = web.getByRole('switch', { name: /Show warning before quitting/ })
+        await expect(warning).toBeChecked()
+        await warning.press('Space')
+        await expect.poll(async () => (await d.snapshot()).settings.warnBeforeQuit).toBe(false)
+      }
+      const expected =
+        route === 'appearance'
+          ? [
+              [1, 265, 263, 40],
+              [354, 86, 680, 20],
+              [354, 122, 680, 294],
+              [354, 124, 680, 48],
+              [354, 172, 680, 48],
+              [354, 220, 680, 49],
+              [354, 269, 680, 49],
+              [354, 318, 680, 49],
+              [354, 367, 680, 49],
+              [814, 130, 200, 36],
+              [814, 227, 200, 36],
+              [988, 286, 26, 16],
+              [988, 335, 26, 16],
+              [988, 384, 26, 16],
+            ]
+          : route === 'downloads'
+            ? [
+                [1, 442, 263, 40],
+                [354, 86, 680, 20],
+                [354, 122, 680, 113],
+                [354, 122, 680, 64],
+                [354, 186, 680, 49],
+                [932, 136, 82, 36],
+                [988, 203, 26, 16],
+              ]
+            : [
+                [1, 659, 263, 40],
+                [354, 86, 680, 20],
+                [354, 122, 680, 177],
+                [354, 122, 680, 64],
+                [354, 186, 680, 65],
+                [354, 251, 680, 48],
+                [354, 344, 680, 108],
+              ]
+      expect(actual, route).toEqual([[348, 11, 692, 36], ...expected])
+    }
+    // The same pages can occupy a single narrow Split View pane.
+    await session.send('Emulation.setDeviceMetricsOverride', {
+      width: 336 + gap[0],
+      height: 712 + gap[1],
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    await expect.poll(() => web.evaluate((el) => el.clientWidth)).toBe(336)
+    for (const route of ['help', 'downloads', 'appearance']) {
+      if (route !== 'help') await d.open('arc://settings/' + route)
+      await expect(web).toHaveAttribute('data-route', route)
+      await expect(web).toHaveAttribute('data-compact', 'true')
+      await expect(web.locator('.ws-extra')).toHaveCSS('opacity', '1')
+      const overflow = await web
+        .locator('.ws-primary,.ws-primary .ws-card,.ws-primary .ws-row,.ws-attribution')
+        .evaluateAll((nodes) =>
+          nodes.filter((el) => el.scrollWidth > el.clientWidth).map((el) => el.className),
+        )
+      expect(overflow, route).toEqual([])
+    }
+    await web.screenshot({ path: info.outputPath('settings-narrow-dark.png'), animations: 'disabled' })
+  } finally {
+    await session.send('Emulation.clearDeviceMetricsOverride')
+    await session.detach()
+  }
+})
+
+test('settings search reaches additional options, Max and startup with working back navigation', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/appearance')
+  const web = p.locator('.web-settings:visible')
+  const button = (name: string) => web.getByRole('button', { name, exact: true })
+  const search = web.getByRole('textbox', { name: 'Search settings' })
+  // Uncover the rail on the Mac runner’s 1024-point display.
+  await p.keyboard.press(mod + '+s')
+  await expect(web.getByRole('navigation')).toBeVisible()
+  await button('More Appearance settings').focus()
+  await expect(button('More Appearance settings')).toHaveCSS('opacity', '1')
+  await p.keyboard.press('Enter')
+  await expect(web).toHaveAttribute('data-route', 'appearance/options')
+  await expect(web.getByRole('combobox', { name: 'Mode' })).toBeVisible()
+  await expect(button('Zoom levels')).toBeVisible()
+  await expect(button('Back to Appearance')).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(web).toHaveAttribute('data-route', 'appearance')
+  await expect(web.getByRole('combobox', { name: 'Font size' })).toBeVisible()
+  await search.fill('Save Captures')
+  await button('More Downloads settings').click()
+  await expect(web).toHaveAttribute('data-route', 'downloads/options')
+  await expect(web.getByRole('switch', { name: 'Save Captures to Library' })).toBeVisible()
+  await expect(button('Show in folder')).toBeVisible()
+  await button('Back to Downloads').click()
+  await expect(web).toHaveAttribute('data-route', 'downloads')
+  await expect(button('Change')).toBeVisible()
+  await search.fill('Tidy titles')
+  await button('AI innovations').click()
+  await expect(web).toHaveAttribute('data-route', 'ai')
+  const titles = web.getByRole('switch', { name: 'Tidy Tab Titles' })
+  const start = (await d.snapshot()).settings.tidyTitles
+  await titles.click()
+  await expect.poll(async () => (await d.snapshot()).settings.tidyTitles).toBe(!start)
+  await titles.click()
+  await expect.poll(async () => (await d.snapshot()).settings.tidyTitles).toBe(start)
+  await button('Your profile').click()
+  await button('On startup').click()
+  await expect(web).toHaveAttribute('data-route', 'onStartup')
+  await expect(web.getByRole('switch', { name: /restore windows from previous session/ })).toBeVisible()
+  await button('Back to Your profile').click()
+  await search.fill('updates')
+  await button('More About settings').click()
+  await expect(button('Check for updates')).toBeEnabled()
+  await button('Back to About Arc').click()
+  await expect(web.locator('.ws-version')).toContainText('Chromium')
+  await expect(web.locator('.ws-attribution')).toContainText('independent')
+  await button('open source software').click()
+  await expect
+    .poll(async () =>
+      Object.values((await d.snapshot()).items).some(
+        (t) => t.kind === 'tab' && t.pages.some((p) => p.url === 'arc://credits'),
+      ),
+    )
+    .toBe(true)
+})
