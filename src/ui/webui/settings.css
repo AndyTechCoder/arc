@@ -2111,3 +2111,99 @@
     flex-wrap: wrap;
   }
 }
+/* cr-dialog and cr-input, scoped to this WebUI pane. */
+.ws-shade:has(> .ws-exception-dialog) {
+  background: rgb(0 0 0 / 60%);
+}
+.web-settings {
+  --ws-site-ink: #1f1f1f;
+  --ws-site-label: #474747;
+  --ws-site-invalid: #b3261e;
+  --ws-site-primary: #fff;
+}
+.web-settings[data-dark='true'] {
+  --ws-site-ink: #e3e3e3;
+  --ws-site-label: #c7c7c7;
+  --ws-site-invalid: #f2b8b5;
+  --ws-site-primary: #062e6f;
+}
+.ws-exception-dialog {
+  width: min(512px, calc(100% - 32px));
+  margin: auto;
+  border-radius: 8px;
+  color: var(--ws-site-ink);
+  background: var(--ws-card);
+  box-shadow:
+    0 0 16px rgba(0, 0, 0, 0.12),
+    0 16px 16px rgba(0, 0, 0, 0.24);
+}
+.web-settings .ws-exception-dialog h2 {
+  padding: 20px 20px 16px;
+  color: inherit;
+  font-size: 15px;
+  line-height: 15px;
+  letter-spacing: normal;
+}
+.ws-site-value {
+  margin: 0 20px;
+  min-height: 75px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ws-site-label);
+}
+.ws-site-value label {
+  display: block;
+  font-weight: 500;
+  margin-bottom: 8px;
+}
+.ws-site-value input {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border: 0;
+  border-radius: 8px 8px 0 0;
+  padding: 10px;
+  outline: none;
+  color: var(--ws-site-ink);
+  background: var(--ws-toggle-bg);
+  box-shadow: inset 0 -1px var(--ws-toggle);
+  font:
+    400 12px/16px -apple-system,
+    BlinkMacSystemFont,
+    'Arc WebUI',
+    sans-serif;
+  letter-spacing: normal;
+}
+.ws-site-value input::placeholder {
+  color: var(--ws-site-label);
+  opacity: 1;
+}
+.ws-site-value input:focus {
+  box-shadow: inset 0 -2px var(--ws-accent);
+}
+.ws-site-value[data-error='true'] {
+  color: var(--ws-site-invalid);
+}
+.ws-site-value[data-error='true'] input {
+  box-shadow: inset 0 -2px var(--ws-site-invalid);
+}
+.ws-site-value [role='alert'] {
+  display: block;
+  margin: 4px 10px 0;
+}
+.ws-exception-dialog .ws-actions {
+  padding: 20px 16px 16px;
+}
+.ws-exception-dialog .ws-button {
+  min-width: 5.14em;
+}
+.web-settings .ws-exception-dialog .ws-button.main {
+  color: var(--ws-site-primary);
+}
+.web-settings .ws-exception-dialog .ws-button.main:disabled {
+  color: color-mix(in srgb, var(--ws-site-ink) 38%, transparent);
+  background: color-mix(in srgb, var(--ws-site-ink) 12%, transparent);
+  opacity: 1;
+  cursor: default;
+  filter: none;
+}

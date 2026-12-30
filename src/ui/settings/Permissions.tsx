@@ -1,7 +1,7 @@
 import { type Grant, type Profile, type SitePreferences } from '../../shared/types'
-import { notePermissionChanges } from '../../shared/siteActivity'
+import { editSiteSettings } from '../../shared/siteExceptions'
 import { appGrantLabel } from '../../shared/appLinks'
-import { matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
+import { matchingBlocks } from '../../shared/sitePatterns'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
 import { useEffect, useState } from 'react'
@@ -48,19 +48,7 @@ export function siteBlockDeadline(profile: Profile, pattern: string, key: string
 export function siteEdit(profileId: string, origin: string, edit: (site: SitePreferences) => void) {
   patchWorkspace((d) => {
     const p = d.profiles.find((p) => p.id === profileId)
-    if (!p) return
-    const site = (p.sites[origin] ??= {})
-    const timed = p.timedSiteBlocks?.[origin]
-    const before = { ...site.permissions }
-    edit(site)
-    notePermissionChanges(site, before, Date.now(), p.removeUnusedPermissions)
-    if (timed)
-      for (const key of Object.keys(timed)) {
-        if (siteGrant(before, key) !== siteGrant(site.permissions, key))
-          setPatternBlock(p, origin, key, false)
-      }
-    if (site.permissions && !Object.keys(site.permissions).length) delete site.permissions
-    if (!Object.keys(site).length) delete p.sites[origin]
+    if (p) editSiteSettings(p, origin, edit)
   })
 }
 // Ask only for restrictions on the selected origin. Do not copy the

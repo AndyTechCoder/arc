@@ -238,3 +238,80 @@ test('site exception controls keep their WebUI columns and row spacing at 1266 p
     await session.detach()
   }
 })
+
+test('the site exception dialog validates in place, cycles focus and cancels without changing a rule', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/content/images')
+  const web = p.locator('.web-settings:visible')
+  const button = web.getByRole('button', { name: 'Add blocked site' })
+  const dialog = web.getByRole('dialog', { name: 'Add a site' })
+  await button.focus()
+  await button.press('Enter')
+  const input = dialog.getByLabel('Site', { exact: true })
+  const add = dialog.getByRole('button', { name: 'Add', exact: true })
+  const cancel = dialog.getByRole('button', { name: 'Cancel' })
+  await expect(input).toBeFocused()
+  await expect(input).toHaveAttribute('placeholder', '[*.]example.com')
+  await expect(add).toBeDisabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  const metrics = () =>
+    dialog.evaluate((el) => {
+      const rect = el.getBoundingClientRect()
+      const area = el.closest('.web-settings')!.getBoundingClientRect()
+      const bounds = (selector: string) => {
+        const r = el.querySelector(selector)!.getBoundingClientRect()
+        return [r.left - rect.left, r.top - rect.top, r.width, r.height].map(Math.round)
+      }
+      return {
+        width: rect.width,
+        height: rect.height,
+        center: [
+          rect.left + rect.width / 2 - area.left - area.width / 2,
+          rect.top + rect.height / 2 - area.top - area.height / 2,
+        ].map((n) => Math.abs(n)),
+        field: bounds('input'),
+        action: bounds('button[type="submit"]'),
+      }
+    })
+  const box = await metrics()
+  expect(box).toMatchObject({
+    width: 512,
+    height: 198,
+    field: [20, 75, 472, 36],
+    action: [429, 146, 67, 36],
+  })
+  expect(Math.max(...box.center)).toBeLessThan(1)
+  await input.press('Shift+Tab')
+  await expect(cancel).toBeFocused()
+  await cancel.press('Tab')
+  await expect(input).toBeFocused()
+  await input.fill('https://')
+  await expect(dialog.getByRole('alert')).toHaveText('Not a valid web address')
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(add).toBeDisabled()
+  expect((await metrics()).height).toBe(203)
+  await input.press('Enter')
+  await expect(input).toBeVisible()
+  await d.snap(info.outputPath('site-exception-invalid.png'))
+  await input.fill('https://example.test')
+  await expect(add).toBeEnabled()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await d.snap(info.outputPath('site-exception-dialog.png'))
+  await input.press('Shift+Tab')
+  await expect(add).toBeFocused()
+  await add.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(button).toBeFocused()
+  expect((await d.snapshot()).profiles[0].sites['https://example.test']).toBeUndefined()
+  await button.click()
+  await expect(input).toHaveValue('')
+  await input.fill('https://[*.]example.test')
+  await input.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect
+    .poll(async () => (await d.snapshot()).profiles[0].blockedSitePatterns)
+    .toEqual({ 'https://[*.]example.test:*': ['images'] })
+})

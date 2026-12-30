@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { SlidersHorizontal, Download, PanelsTopLeft, X } from 'lucide-react'
 import { SiteIcon } from './SettingsIcons'
+import { SiteExceptionDialog, type ExceptionDraft } from './SiteExceptionDialog'
 import { categories, description, permissionCategory, type Permission } from './SiteCategories'
 import { CookieLink } from './ThirdPartyCookies'
 import { ProtocolHandlers } from './ProtocolHandlers'
@@ -16,14 +17,8 @@ import {
 } from '../../shared/requestPresentation'
 import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
-import {
-  activeSiteBlocks,
-  contentPattern,
-  matchingBlocks,
-  patternLimit,
-  setPatternBlock,
-} from '../../shared/sitePatterns'
-import { asAddress, webURL } from '../../shared/urls'
+import { activeSiteBlocks, matchingBlocks, setPatternBlock } from '../../shared/sitePatterns'
+import { webURL } from '../../shared/urls'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
 import { siteBlockDeadline, siteEdit, useSiteRestrictions } from '../settings/Permissions'
 import { editProfile, Jump, Row, type SectionProps } from './Rows'
@@ -87,9 +82,7 @@ function PermissionDetail({
   const patterns = Object.keys(blocks)
     .filter((site) => blocks[site].includes(item.key) && matches(site))
     .sort()
-  const [draft, add] = useState<Grant>()
-  const [input, edit] = useState('')
-  const [error, fail] = useState('')
+  const [draft, add] = useState<ExceptionDraft>()
   function change(origin: string, grant?: Grant) {
     siteEdit(p.id, origin, (site) => setGrant((site.permissions ??= {}), item.key, grant))
   }
@@ -150,6 +143,14 @@ function PermissionDetail({
       <span className="ws-explanation">
         Sites listed below follow a custom setting instead of the default
       </span>
+      {draft && (
+        <SiteExceptionDialog
+          profile={p}
+          permission={item.key}
+          draft={draft}
+          close={() => add(undefined)}
+        />
+      )}
       {(['deny', 'allow'] as const).map((grant) => {
         const label =
           (grant === 'allow'
@@ -166,69 +167,12 @@ function PermissionDetail({
                 <button
                   className="ws-button"
                   aria-label={grant === 'allow' ? 'Add allowed site' : 'Add blocked site'}
-                  onClick={() => {
-                    edit('')
-                    fail('')
-                    add(grant)
-                  }}
+                  onClick={() => add({ grant })}
                 >
                   Add
                 </button>
               )}
             </Row>
-            {draft === grant && (
-              <form
-                className="ws-editor"
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  if (input.includes('*')) {
-                    if (grant !== 'deny') return fail('Enter a single site to allow access.')
-                    const scope = contentPattern(input.trim().replace(/^(https?:\/\/)?\*\./i, '$1[*.]'))
-                    if (!scope || !('pattern' in scope))
-                      return fail('Enter a site or a pattern such as [*.]example.com.')
-                    if (!blocks[scope.pattern] && Object.keys(blocks).length >= patternLimit)
-                      return fail('Remove another rule before adding a site pattern.')
-                    editProfile(p.id, (q) => setPatternBlock(q, scope.pattern, item.key, true))
-                    add(undefined)
-                    return
-                  }
-                  const url = webURL(asAddress(input) ?? '')
-                  if (!url || url.pathname !== '/' || url.search || url.hash)
-                    return fail('Enter a site address without a path, such as https://example.com.')
-                  if (keyboard && grant === 'allow' && !secureControlOrigin(url.origin))
-                    return fail('Enter a secure site address.')
-                  change(url.origin, grant)
-                  add(undefined)
-                }}
-              >
-                <input
-                  required
-                  maxLength={2048}
-                  aria-label="Site"
-                  spellCheck={false}
-                  value={input}
-                  onChange={(e) => {
-                    edit(e.target.value)
-                    fail('')
-                  }}
-                  placeholder="https://example.com"
-                  autoFocus
-                />
-                {grant === 'deny' && (
-                  <span className="ws-explanation">
-                    Use [*.]example.com to include subdomains on HTTP and HTTPS, or https://example.com:*
-                    for all HTTPS ports.
-                  </span>
-                )}
-                {error && <p role="alert">{error}</p>}
-                <div className="ws-actions">
-                  <button type="button" className="ws-button" onClick={() => add(undefined)}>
-                    Cancel
-                  </button>
-                  <button className="ws-button main">Add</button>
-                </div>
-              </form>
-            )}
             {!list.length && !rules.length && (
               <span className="ws-explanation">{query ? 'No results found' : 'No sites added'}</span>
             )}
