@@ -1,3 +1,4 @@
+import { separateWorkspace, type BlankSidebar } from '../../shared/standalone'
 import { latestActivity, type TabActivity } from '../../shared/tabActivity'
 import type { SourcePlan } from './source'
 import type { StagedArticle } from '../readingList'
@@ -6,6 +7,7 @@ import type {
   SwitchCategory,
   SwitchReport,
   SwitchDestination,
+  SwitchWindow,
   SwitchCounts,
 } from '../../shared/arcSwitch'
 import {
@@ -62,6 +64,10 @@ export type StagedSwitch = {
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
+  blankWindows: (SwitchWindow & {
+    blank: BlankSidebar
+    pendingNavigation: Map<ID, ImportedNavigation>
+  })[]
 }
 function only(list: string[], keys: string[]) {
   if (!Array.isArray(list) || list.length > keys.length) return false
@@ -654,6 +660,42 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
       }
     }
   }
+  // Open Blank Windows after publication. They have no entries in the
+  // saved sidebar, Archive or session to restore on a subsequent launch.
+  const blankWindows: StagedSwitch['blankWindows'] = []
+  if (use('blankWindows')) {
+    for (const p of selected) {
+      const spaceId = destinations.get(p.id)!.spaceId
+      for (const saved of p.blankWindows) {
+        const pendingNavigation = new Map<ID, ImportedNavigation>()
+        const blank: BlankSidebar = { profileId: p.id, tabs: [], active: null }
+        const local = separateWorkspace(data, 'blank', p.id)
+        const importer = importInto(local, local.lastSpaceId)
+        const openers = importOpeners(itemKey)
+        for (const item of saved.tabs) {
+          const id = importer.add(item, 'today')!
+          const tab = tabById(local, id)!
+          tab.lastActive = Math.max(...item.pages.map((v) => v.when)) || now
+          if (choice.reopen && item.sourceIds.includes(saved.active)) {
+            blank.active = tab.id
+            delete tab.sleeping
+            delete tab.unread
+          }
+          for (const [i, source] of item.pages.entries()) {
+            const page = tab.pages[i]
+            if (use('icons') && source.favicon) page.favicon = source.favicon
+            const stack = use('history') && use('navigation') && p.navigation?.get(source.item)
+            if (stack && stack.entries[stack.index]?.url === page.url)
+              pendingNavigation.set(page.id, { profile: p.id, page: page.id, url: page.url, stack })
+          }
+          openers.record(item, tab, p.id)
+          blank.tabs.push(tab)
+        }
+        openers.resolve()
+        blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank, pendingNavigation })
+      }
+    }
+  }
   if (use('littlePages')) {
     // Little Arc's temporary Space is local to the panel. Keep its page
     // asleep in the same Profile, separate from ordinary closed tabs.
@@ -742,6 +784,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     bookmarks,
     readingList,
     windows,
+    blankWindows,
     routes: use('routes') ? plan.routes : undefined,
     keys: use('shortcuts') ? plan.keys : undefined,
     card,

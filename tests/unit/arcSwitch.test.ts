@@ -37,9 +37,11 @@ import {
   addLocalFileLinks,
   addBookmarkManagerPages,
   addBrowserPages,
-  addLittlePages,
-  addLittleVisits,
+  addWindowSidebars,
+  addWindowVisits,
   littleSnapshot,
+  blankSnapshot,
+  blankSplit,
   addCalendarFixture,
   addWebsiteIcons,
   addTabVisits,
@@ -87,6 +89,7 @@ import {
 import { feedKey, sidebarPull, syncPulls } from '../../src/shared/pulls'
 import { readArchivedTabs } from '../../src/main/arcArchive'
 import { availableCounts, switchCategories, type SwitchChoice } from '../../src/shared/arcSwitch'
+import { separateWorkspace } from '../../src/shared/standalone'
 import { newSpace } from '../../src/shared/workspace'
 import { boostFolder } from '../arcBoostCache'
 import { SourceFolder } from '../../src/main/arcSwitch/files'
@@ -2205,7 +2208,7 @@ test('embedded Arc icons and mute tags stay with their own pane, archived tab an
   const { root, read, hash } = fixture(t)
   const raw = pixel.toString('base64')
   const icon = 'data:image/png;base64,' + raw
-  addLittlePages(root, [littleSnapshot('one', url + 'one')])
+  addWindowSidebars(root, [littleSnapshot('one', url + 'one')])
   const file = join(root, 'StorableSidebar.json')
   const sidebar = JSON.parse(readFileSync(file, 'utf8'))
   const [, panel, , regular] = sidebar.sidebar.containers
@@ -4718,9 +4721,132 @@ test('conflicting window IDs and repeated selections cannot supply another windo
   }
 })
 
+test('Blank Windows require consent and stay out of the committed workspace, receipt and Archive', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const studio = blankSnapshot('Review', url + 'confidential', business)
+  studio.add('second', url + 'second-draft')
+  addWindowSidebars(root, [blankSnapshot('Essay', url + 'essay'), studio])
+  const folder = join(root, 'SidebarItemsFaviconCache')
+  mkdirSync(folder)
+  const icon = createHash('md5').update('Review-tab').digest('hex')
+  writeFileSync(join(folder, icon), pixel)
+  const before = hash()
+  const plan = read()
+  const [personal, work] = plan.profiles
+  assert.equal(plan.layout.windows.length, 1)
+  assert.deepEqual(
+    plan.preview.profiles.map((p) => p.blankTabs),
+    [1, 2],
+  )
+  assert.equal(plan.preview.defaults.includes('blankWindows'), false)
+  const secret = /Draft Review|confidential|second-draft|Draft Essay/
+  assert.doesNotMatch(JSON.stringify(plan.preview), secret)
+  assert.equal(work.summary.blankIcons, 1)
+  const plain = availableCounts(work.summary, ['icons']).icons!
+  assert.equal(availableCounts(work.summary, ['icons', 'blankWindows']).icons, plain + 1)
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [work.id],
+    categories: ['blankWindows'],
+    reopen: false,
+  }
+  const off = prepareSwitch(plan, { ...choice, categories: ['icons'] })
+  assert.equal(off.report.counts.icons ?? 0, plain)
+  assert.equal(off.report.counts.blankWindows, undefined)
+  assert.deepEqual(off.blankWindows, [])
+  const asleep = prepareSwitch(plan, choice)
+  assert.equal(asleep.report.counts.blankWindows, 1)
+  assert.equal(asleep.blankWindows.length, 1)
+  const { blank, layout } = asleep.blankWindows[0]
+  assert.equal(layout.sidebarWidth, 276)
+  assert.equal(blank.profileId, work.id)
+  assert.equal(blank.active, null)
+  assert.deepEqual(
+    blank.tabs.map((t) => t.pages[0].url),
+    [url + 'confidential', url + 'second-draft'],
+  )
+  assert.ok(blank.tabs.every((t) => t.sleeping && t.pages[0].muted && !t.pages[0].favicon))
+  assert.equal(blank.tabs[0].lastActive, base + 73000)
+  const awake = prepareSwitch(plan, {
+    ...choice,
+    profiles: [personal.id, work.id],
+    categories: ['blankWindows', 'icons'],
+    reopen: true,
+  })
+  assert.equal(awake.report.counts.blankWindows, 2)
+  const restored = awake.blankWindows.find((w) => w.blank.profileId === work.id)!.blank
+  assert.equal(restored.active, restored.tabs[0].id)
+  assert.ok(restored.tabs[0].pages[0].favicon)
+  assert.ok(!restored.tabs[0].sleeping && restored.tabs[1].sleeping)
+  const main = awake.data
+  const local = separateWorkspace(main, 'blank', work.id, restored)
+  assert.equal(local.spaces[0].activeId, restored.active)
+  assert.deepEqual(
+    local.spaces[0].today,
+    restored.tabs.map((t) => t.id),
+  )
+  assert.deepEqual(separateWorkspace(main, 'incognito', work.id, restored).items, {})
+  assert.deepEqual(separateWorkspace(main, 'blank', personal.id, restored).items, {})
+  assert.deepEqual(separateWorkspace(main, 'blank', 'unknown', restored).items, {})
+  assert.doesNotMatch(JSON.stringify(main), secret)
+  const report = new SwitchTransaction(home, store, lib, awake).finish()
+  assert.doesNotMatch(JSON.stringify(report), secret)
+  const saved = new WorkspaceStore(home)
+  assert.doesNotMatch(JSON.stringify(saved.data), secret)
+  assert.deepEqual(saved.data.archive, [])
+  assert.deepEqual(hash(), before)
+  assert.ok(
+    readSource({
+      root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      backupSidebar: join(root, 'StorableSidebar.json'),
+    }).preview.profiles.every((p) => !p.counts.blankWindows),
+  )
+})
+
+test('Blank Window opener links, split selection and labels use fresh IDs within each window', (t) => {
+  const { root, read } = fixture(t)
+  const pair = blankSplit('Compare', url)
+  const second = blankSnapshot('Other', url + 'other')
+  Object.assign(second.tab, { referrerID: pair.left.id })
+  addWindowSidebars(root, [pair, second])
+  const plan = read()
+  const choice: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [plan.profiles[0].id],
+    categories: ['blankWindows'],
+    reopen: true,
+  }
+  const { blankWindows } = prepareSwitch(plan, choice)
+  const { blank } = blankWindows[0]
+  const [unread, split] = blank.tabs
+  assert.equal(blank.active, split.id)
+  assert.equal(unread.unread, true)
+  assert.equal(unread.sleeping, true)
+  assert.equal(unread.referrerId, split.id)
+  assert.equal(unread.pages[0].referrerPageId, split.pages[1].id)
+  assert.equal(split.pages[1].referrerPageId, split.pages[0].id)
+  assert.equal(split.activePage, split.pages[1].id)
+  assert.equal(split.pages[0].pane?.name, 'Left panel')
+  assert.equal(split.name, 'Both gardens')
+  assert.equal(split.pages[1].muted, true)
+  assert.equal(split.axis, 'vertical')
+  assert.deepEqual(split.weights, [0.4, 0.6])
+  assert.ok(!split.sleeping)
+  assert.equal(blankWindows[1].blank.tabs[0].referrerId, undefined)
+  assert.equal(blankWindows[1].blank.tabs[0].pages[0].referrerPageId, undefined)
+  const closed = prepareSwitch(plan, { ...choice, reopen: false }).blankWindows[0].blank
+  assert.equal(closed.active, null)
+  assert.ok(closed.tabs.every((t) => t.sleeping))
+  assert.equal(closed.tabs[1].activePage, closed.tabs[1].pages[1].id)
+})
+
 test('open Little Arc pages remain separate from Spaces, need consent and follow only the selected source Profile', (t) => {
   const { root, hash, read, home, store, lib } = fixture(t)
-  addLittlePages(root, [
+  addWindowSidebars(root, [
     littleSnapshot('one', url + 'one'),
     littleSnapshot('two', url + 'two', business),
     littleSnapshot('unsafe', 'file:///tmp/Draft'),
@@ -4788,9 +4914,79 @@ test('open Little Arc pages remain separate from Spaces, need consent and follow
   )
 })
 
+test('Blank Window visits need all three choices and an exact window, pane and Profile match', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const { binding, write } = addWindowVisits(root, url + 'plan', url + 'step', url + 'final', 'split')
+  const before = hash()
+  const plan = read()
+  const [owner] = plan.profiles
+  assert.equal(owner.summary.blankNavigation, 1)
+  assert.equal(availableCounts(owner.summary, ['history', 'navigation']).navigation, 0)
+  assert.equal(availableCounts(owner.summary, ['blankWindows', 'navigation']).navigation, 0)
+  const copy = (...categories: SwitchChoice['categories']) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [owner.id],
+      categories,
+      reopen: false,
+    })
+  for (const stage of [
+    copy('blankWindows', 'navigation'),
+    copy('history', 'navigation'),
+    copy('blankWindows', 'history'),
+    copy('littlePages', 'history', 'navigation'),
+  ]) {
+    assert.equal(stage.report.counts.navigation, undefined)
+    assert.equal(stage.navigation.length, 0)
+    assert.equal(stage.blankWindows[0]?.pendingNavigation.size ?? 0, 0)
+  }
+  const picked = copy('blankWindows', 'history', 'navigation')
+  assert.equal(picked.report.counts.navigation, 1)
+  assert.equal(picked.navigation.length, 0)
+  const [{ blank, pendingNavigation }] = picked.blankWindows
+  const [left, right] = blank.tabs[1].pages
+  assert.equal(pendingNavigation.size, 1)
+  assert.equal(pendingNavigation.get(right.id), undefined)
+  const row = pendingNavigation.get(left.id)!
+  assert.equal(row.profile, owner.id)
+  assert.equal(row.stack.index, 1)
+  assert.deepEqual(
+    row.stack.entries.map((e) => e.url),
+    [url + 'step', url + 'plan', url + 'final'],
+  )
+  const tx = new SwitchTransaction(home, store, lib, picked)
+  tx.stage(owner.id, [...owner.history!.rows()])
+  tx.finish()
+  assert.equal(lib.navigation(owner.id, left.id, left.url), undefined)
+  assert.deepEqual(hash(), before)
+  for (const rows of [
+    [binding, 31, binding, 31],
+    [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
+    [
+      { ...binding, browser: { ...binding.browser, contextID: { profile: original, isPrivate: true } } },
+      31,
+    ],
+    [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
+    [{ ...binding, itemId: 'Travel-pair' }, 31],
+    [{ ...binding, itemId: 'Travel-right' }, 31],
+    [
+      binding,
+      31,
+      { itemId: 'parent', browser: { windowID: 'main', contextID: { profile: original } } },
+      31,
+    ],
+  ]) {
+    write(rows)
+    assert.ok(
+      read().profiles.every((p) => !p.summary.blankNavigation),
+      JSON.stringify(rows),
+    )
+  }
+})
+
 test('Little Arc icons and page history follow both category choices and the exact temporary window binding', (t) => {
   const { root, hash, read, home, store, lib } = fixture(t)
-  const { binding, write } = addLittleVisits(root)
+  const { binding, write } = addWindowVisits(root)
   const folder = join(root, 'SidebarItemsFaviconCache')
   mkdirSync(folder)
   const icon = createHash('md5').update('Travel-tab').digest('hex')

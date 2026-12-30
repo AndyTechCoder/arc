@@ -7,6 +7,7 @@ import type { ImportedVisit } from '../../shared/historyImport'
 import { availableSettings } from '../maxPolicy'
 import { combine, isStarter, type StagedSwitch } from './prepare'
 import { SwitchError } from './files'
+import { navigationSnapshot } from '../navigation'
 import { localPNG } from './extras'
 
 const pending = 'arc-switch-staging'
@@ -125,8 +126,27 @@ export class SwitchTransaction {
       throw new SwitchError('The Command Bar copy was incomplete. The import has been rolled back.')
     if (choices.size || actions.size) library.importChoices(choices, actions)
     if (downloads.length) library.stageDownloads(downloads)
+    // Only durable pages go to the Library. The remaining lists must
+    // belong to actual pages in their own temporary window.
+    let temporaryPages = 0
+    for (const { blank, pendingNavigation } of bundle.blankWindows) {
+      for (const tab of blank.tabs)
+        for (const page of tab.pages) {
+          const row = pendingNavigation.get(page.id)
+          if (
+            row &&
+            row.page === page.id &&
+            row.profile === blank.profileId &&
+            this.marker.profiles.includes(row.profile) &&
+            row.url === page.url &&
+            navigationSnapshot(row.stack, row.url)
+          )
+            temporaryPages++
+        }
+    }
     if (
-      navigation.length !== (report.counts.navigation ?? 0) ||
+      navigation.length + temporaryPages !== (report.counts.navigation ?? 0) ||
+      temporaryPages !== bundle.blankWindows.reduce((sum, w) => sum + w.pendingNavigation.size, 0) ||
       navigation.some((n) => !this.marker.profiles.includes(n.profile))
     )
       throw new SwitchError(

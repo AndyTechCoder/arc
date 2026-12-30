@@ -20,6 +20,7 @@ export interface SavedWindow {
   minimized: boolean
 }
 export interface Reopening extends SavedWindow {
+  blank?: import('../shared/standalone').BlankSidebar
   active: ID | null
   inactive: boolean
   sharedTab: boolean

@@ -4,25 +4,28 @@ import { sourcePageId } from '../../shared/importOpeners'
 import { webURL } from '../../shared/urls'
 import { itemKey, type ArcWindow } from './layout'
 import { normalBrowserContext, savedDirectory } from '../../shared/arcProfile'
-import { littleProfile, savedIdentifier, type LittlePage } from './littlePages'
+import { windowProfile, savedIdentifier, type WindowPage } from './windowSidebars'
 
 // Arc maps a sidebar item inside a specific window and Profile to
 // a local Chromium tab number. This file contains references, not the
 // addresses. Never use a number on its own or fall back to another Profile.
-type Binding = { window: string; item: string; tab: number; little?: boolean }
+type Binding = { window: string; item: string; tab: number; temporary?: boolean }
 export function readBindings(
   source: Dict,
   windows: ArcWindow[],
-  little?: ReadonlyMap<string, LittlePage[]>,
+  temporary?: ReadonlyMap<string, WindowPage[]>,
 ) {
   const profiles = new Map<string, Binding[]>()
   const records = list(dict(source.mapping).keysToValues)
   if (records.length % 2 || records.length > 200_000) return profiles
   const regular = new Set(windows.map((w) => w.id).filter(Boolean))
-  const panels = new Map<string, { directory: string; page: LittlePage }>()
-  if (little)
-    for (const [directory, pages] of little)
-      for (const page of pages) panels.set(page.window, { directory, page })
+  const panels = new Map<string, Map<string, { directory: string; machine: string }>>()
+  for (const [directory, pages] of temporary ?? [])
+    for (const page of pages) {
+      const window = panels.get(page.window) ?? new Map()
+      window.set(page.item, { directory, machine: page.machine })
+      panels.set(page.window, window)
+    }
   if (!regular.size && !panels.size) return profiles
   for (let i = 0; i < records.length; i += 2) {
     const key = dict(records[i])
@@ -53,19 +56,17 @@ export function readBindings(
     )
       continue
     const raw = context.profile
-    const owner = panel && littleProfile(raw)
+    const target = panel?.get(item)
+    const owner = panel && windowProfile(raw)
     if (
       panel &&
-      (!owner ||
-        panel.directory !== owner.name ||
-        panel.page.machine !== owner.machine ||
-        panel.page.item !== item)
+      (!owner || !target || target.directory !== owner.name || target.machine !== owner.machine)
     )
       continue
     const directory = owner?.name ?? savedDirectory(raw)
     if (!directory) continue
     const group = profiles.get(directory) ?? []
-    group.push({ window, item, tab, ...(panel && { little: true }) })
+    group.push({ window, item, tab, ...(panel && { temporary: true }) })
     profiles.set(directory, group)
   }
   return profiles
@@ -121,7 +122,7 @@ export interface TabTarget {
   address: string
   pin?: { name: string; location: string }
 }
-export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: LittlePage[] = []) {
+export function boundPages(bindings: Binding[], spaces: ImportSpace[], temporary: WindowPage[] = []) {
   const targets = new Map<number, TabTarget>()
   if (!bindings.length) return targets
   const owners = new Map<number, string>()
@@ -149,7 +150,7 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: L
     pages.add(item)
     // An ID appearing in two scopes is ambiguous. A temporary page
     // also needs an exact match to the window that owns its container.
-    if (binding.little ? binding.window !== window : window !== undefined) return
+    if (binding.temporary ? binding.window !== window : window !== undefined) return
     const address = webURL(url)?.href
     if (address && address === url) targets.set(binding.tab, { item, address, pin })
   }
@@ -167,6 +168,6 @@ export function boundPages(bindings: Binding[], spaces: ImportSpace[], little: L
       attach(sourcePageKey(row, i), page.url, undefined, pin)
     }
   })
-  for (const page of little) attach(page.item, page.url, page.window)
+  for (const page of temporary) attach(page.item, page.url, page.window)
   return targets
 }

@@ -44,6 +44,7 @@ import { profileTables } from './chromium'
 import { readDownloadHints } from './downloadHints'
 import { readMembershipCard } from './membership'
 import { readDeviceChoices } from './device'
+import { readBlankWindows } from './blankWindows'
 import { readLittlePages } from './littlePages'
 import { calendarPins } from './calendars'
 import { livePulls } from './livePulls'
@@ -143,6 +144,7 @@ function sidebarInput(
   }
   let sidebarFile: string | undefined
   let little: ReturnType<typeof readLittlePages> | undefined
+  let blank: ReturnType<typeof readBlankWindows> | undefined
   let result: Plan | undefined, alternative: Plan | undefined
   if (backup) {
     if (/\.(?:md|markdown)$/i.test(backup)) alternative = savedExport(backup)
@@ -163,6 +165,9 @@ function sidebarInput(
         sidebarFile = currentSidebar
         // Pair only current records. Backups and exports can reuse an
         // identifier that now refers to a different Profile or page.
+        blank = files.optional('Blank Windows', () =>
+          readBlankWindows(dict(raw.sidebar ?? raw), windows, sidebarIcon),
+        )
         little = files.optional('Little Arc pages', () =>
           readLittlePages(dict(raw.sidebar ?? raw), windows, sidebarIcon),
         )
@@ -273,6 +278,7 @@ function sidebarInput(
     changedSpaces,
     times,
     little,
+    blank,
     sidebarSource,
     sidebarFile,
     versions:
@@ -382,8 +388,17 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     throw new SwitchError(
       'This Archive backup is no longer available. The previous preview is still selected.',
     )
-  const { plan, privateSpaces, changedSpaces, times, little, sidebarSource, sidebarFile, versions } =
-    sidebarInput(files, available, where, windowSource, sidebars)
+  const {
+    plan,
+    privateSpaces,
+    changedSpaces,
+    times,
+    little,
+    blank,
+    sidebarSource,
+    sidebarFile,
+    versions,
+  } = sidebarInput(files, available, where, windowSource, sidebars)
   const prefs = preferences(files, where)
   const device = readDeviceChoices(files, prefs)
   const card = readMembershipCard(files)
@@ -409,13 +424,18 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       'No matching regular window layout in this backup. The previous preview is still selected.',
     )
   // A dated recovery or export can refer to an older generation of the same item.
+  const temporary = new Map(little)
+  for (const [directory, windows] of blank ?? []) {
+    const pages = windows.flatMap((w) => w.tabs.flatMap((tab) => tab.pages))
+    temporary.set(directory, [...(little?.get(directory) ?? []), ...pages])
+  }
   const bindings =
-    sidebarSource || (!currentLayout.windows.length && !little?.size)
+    sidebarSource || (!currentLayout.windows.length && !temporary.size)
       ? undefined
       : readBindings(
           files.json(['StorableSessionRestorationData.json'], 16 * MB),
           currentLayout.windows,
-          little,
+          temporary,
         )
   if (layout.count > 20)
     files.problem(
@@ -591,7 +611,8 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     })
     const mapped = bindings?.get(directory)
     const panels = little?.get(directory) ?? []
-    const linked = mapped && boundPages(mapped, spaces, panels)
+    const blanks = blank?.get(directory) ?? []
+    const linked = mapped && boundPages(mapped, spaces, temporary.get(directory))
     // The local bindings also distinguish windows sharing a Space in
     // older layouts without focusedContentID. No History read is needed.
     for (const entry of mapped ?? []) {
@@ -614,6 +635,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // history are selected. Count their icons with them, like Archive rows.
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
+    for (const w of blanks) for (const tab of w.tabs) for (const page of tab.pages) wanted.add(page.url)
     const webDataStamp = webDataFile(files, directory)?.stamp
     const tables = profileTables(
       files,
@@ -649,11 +671,20 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const choices = ranking?.choices ?? []
     const actions = ranking?.actions ?? []
     const switches = boundSwitches(ranking?.switches, spaces)
-    const littlePages = panels.map((page) => ({
+    const withIcon = (page: (typeof panels)[number]) => ({
       ...page,
       favicon: page.favicon ?? tables.icons.get(page.url),
+    })
+    const littlePages = panels.map(withIcon)
+    const blankWindows = blanks.map((w) => ({
+      ...w,
+      tabs: w.tabs.map((t) => ({ ...t, pages: t.pages.map(withIcon) })),
     }))
+    const blankTabs = blankWindows.flatMap((w) => w.tabs)
+    const blankPages = blankTabs.flatMap((tab) => tab.pages)
+    const blankIcons = blankPages.filter((p) => p.favicon).length
     const littleIcons = littlePages.filter((p) => p.favicon).length
+    const blankNavigation = blankPages.filter((p) => navigation?.has(p.item)).length
     const littleNavigation = littlePages.filter((p) => navigation?.has(p.item)).length
     const calendar = calendars?.get(directory)
     const savedPulls = pulls?.get(directory)
@@ -692,12 +723,13 @@ export function readSource(where: Location, progress: Progress = () => {}) {
         actionUsage: actions.length,
         switches: switches.size,
         ...(littlePages.length && { littlePages: littlePages.length }),
+        ...(blankWindows.length && { blankWindows: blankWindows.length }),
         ...(calendar && { calendars: calendar.size }),
         ...(savedPulls && { pulls: savedPulls.size }),
         history: history?.preview.visits ?? 0,
         navigation: navigation?.size ?? 0,
         downloads: tables.downloads.length,
-        icons: cachedIcons.size + littleIcons,
+        icons: cachedIcons.size + littleIcons + blankIcons,
         extensions: profile.extensions.length,
         ...(profile.pinNewExtensions && { pinNewExtensions: 1 }),
         ...(profile.extensionDeveloperMode && { extensionDeveloperMode: 1 }),
@@ -708,7 +740,10 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       },
       optionalIcons,
       ...(littleIcons && { littleIcons }),
+      ...(blankIcons && { blankIcons }),
+      ...(blankTabs.length && { blankTabs: blankTabs.length }),
       ...(littleNavigation && { littleNavigation }),
+      ...(blankNavigation && { blankNavigation }),
       ...(pinVisits.size && { pinVisits: pinVisits.size }),
       history: history?.preview,
     }
@@ -726,6 +761,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       actions,
       switches,
       littlePages,
+      blankWindows,
       calendar,
       savedPulls,
       profile,
@@ -763,6 +799,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     k === 'previews' ||
     k === 'pulls' ||
     k === 'littlePages' ||
+    k === 'blankWindows' ||
     k === 'globalKeyHints' ||
     k === 'extensionDeveloperMode' ||
     (k === 'archive' && archiveBackup) ||

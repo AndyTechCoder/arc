@@ -132,6 +132,17 @@ function regularWindow(row: Dict) {
   )
 }
 
+export function forEachSavedWindow(source: Dict, add: (value: unknown, key?: unknown) => void) {
+  const raw = source.windows
+  if (Array.isArray(raw)) {
+    for (let i = 0; i < raw.length; i++) {
+      const row = raw[i]
+      if (sidebarItemId(row) && i + 1 < raw.length) add(raw[++i], row)
+      else add(row)
+    }
+  } else for (const [key, row] of pairs(raw)) add(row, key)
+}
+
 // A dated sidebar can outlive the windows that created it. Unknown IDs
 // are expected there, but a known private window or conflicting records
 // can never establish ownership of a regular Space’s Today tabs.
@@ -152,14 +163,7 @@ function checkedWindows(source: Dict) {
     }
     if (valid) rows.push(keys.length ? { ...row, id: name(keys[0]) } : row)
   }
-  const raw = source.windows
-  if (Array.isArray(raw)) {
-    for (let i = 0; i < raw.length; i++) {
-      const row = raw[i]
-      if (sidebarItemId(row) && i + 1 < raw.length) add(raw[++i], row)
-      else add(row)
-    }
-  } else for (const [key, row] of pairs(raw)) add(row, key)
+  forEachSavedWindow(source, add)
   return { excluded, regular: rows.filter((row) => !row.id || !excluded.has(name(row.id))) }
 }
 
@@ -186,13 +190,7 @@ function uniqueEntries<T>(raw: unknown, read: (raw: unknown) => T) {
   return values
 }
 
-function windowData(row: Dict) {
-  const expanded = new Set<string>()
-  const folded = new Set<string>()
-  const dates = uniqueEntries(row.itemLastActiveDates, arcMillis)
-  const created = uniqueEntries(row.itemCreatedDates, arcMillis)
-  const peeked = new Map<string, string[]>()
-  const recent = uniqueEntries(row.lastActiveTabsPerSpace, name)
+export function windowAppearance(row: Dict) {
   const layout: NonNullable<SwitchReport['layout']> = {}
   const width = row.sidebarWidth
   if (typeof width === 'number' && Number.isFinite(width) && width > 0)
@@ -201,6 +199,17 @@ function windowData(row: Dict) {
   if (hidden !== undefined) layout.sidebarHidden = hidden
   const toolbar = row.toolbarVisible ?? row.isToolbarVisible ?? row.topBarDisplayedPreference
   if (typeof toolbar === 'boolean') layout.toolbar = toolbar
+  return layout
+}
+
+function windowData(row: Dict) {
+  const expanded = new Set<string>()
+  const folded = new Set<string>()
+  const dates = uniqueEntries(row.itemLastActiveDates, arcMillis)
+  const created = uniqueEntries(row.itemCreatedDates, arcMillis)
+  const peeked = new Map<string, string[]>()
+  const recent = uniqueEntries(row.lastActiveTabsPerSpace, name)
+  const layout = windowAppearance(row)
   const flat = list(row.expandedItems)
   if (flat.every((id) => typeof id === 'string' && id !== 'expanded' && id !== 'collapsed')) {
     for (const id of flat) if (name(id)) expanded.add(name(id))

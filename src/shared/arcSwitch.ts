@@ -51,6 +51,11 @@ export const switchCategories = [
     'Little Arc windows',
     'Save the last page of each matched window in its Profile’s archive. Reopen pages individually from the Library.',
   ],
+  [
+    'blankWindows',
+    'Blank Windows',
+    'Open temporary windows with their own tabs. Move the tabs to a Space to keep them before closing the window.',
+  ],
   ['commands', 'Command Bar choices', 'Addresses previously picked in the same Profile.'],
   [
     'actionUsage',
@@ -177,7 +182,10 @@ export interface SwitchProfile {
   history?: { first: number; last: number }
   archiveIcons?: number
   littleIcons?: number
+  blankIcons?: number
+  blankTabs?: number
   littleNavigation?: number
+  blankNavigation?: number
   pinVisits?: number
   archiveNotes?: number
   optionalIcons?: { sources: SwitchCategory[]; count: number }[]
@@ -439,10 +447,13 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
   const history = categories.includes('history')
   const selectable = { ...counts }
   const little = categories.includes('littlePages')
+  const blank = categories.includes('blankWindows')
   if (counts.navigation)
     selectable.navigation = !history
       ? 0
-      : counts.navigation - (little ? 0 : (profile.littleNavigation ?? 0))
+      : counts.navigation -
+        (little ? 0 : (profile.littleNavigation ?? 0)) -
+        (blank ? 0 : (profile.blankNavigation ?? 0))
   if (!categories.includes('archive') && profile.archiveNotes)
     selectable.notes = Math.max(0, (counts.notes ?? 0) - profile.archiveNotes)
   if (!counts.icons || !optionalIcons) return selectable
@@ -455,6 +466,7 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
     counts.icons -
     (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
     (little ? 0 : (profile.littleIcons ?? 0)) -
+    (blank ? 0 : (profile.blankIcons ?? 0)) -
     omitted
   return { ...selectable, icons }
 }

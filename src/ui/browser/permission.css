@@ -241,6 +241,20 @@
   font-weight: 650;
   background: var(--site-tile);
 }
+/* At 1× the Mac system face switches to synthetic bold past 500.
+   Keep the question's strokes lighter than its two actions. */
+@media (resolution < 1.5dppx) {
+  .mac .permission-anchor .permission-question h3 {
+    font-weight: 420;
+    letter-spacing: -0.045px;
+    -webkit-text-stroke-width: 0.4px;
+  }
+  .mac .permission-anchor .permission-actions button {
+    font-weight: 670;
+    letter-spacing: -0.095px;
+    -webkit-text-stroke-width: 0.225px;
+  }
+}
 .permission-anchor .permission-actions .grant {
   background: rgb(255 255 255 / 54%);
   box-shadow:

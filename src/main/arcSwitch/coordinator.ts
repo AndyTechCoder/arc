@@ -28,7 +28,7 @@ import type { Location } from './source'
 import { receipts } from './receipts'
 import { readReport, switchRecovery, SwitchTransaction } from './journal'
 import { SourceFolder, SwitchError, readRegular, MB, label } from './files'
-import { isStarter } from './prepare'
+import { isStarter, type StagedSwitch } from './prepare'
 import { availableSettings } from '../maxPolicy'
 import { reviewExtension } from './storeExtension'
 import { switchDocuments } from './reconnectFiles'
@@ -36,21 +36,33 @@ import { switchNotes, linkedHTMLNote } from './notes'
 
 type Open = (options: WindowOptions, state: Reopening) => WindowContext
 
-function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
-  if (frames.length < 2 || ctx.window.isDestroyed()) return
+function otherWindows(
+  ctx: WindowContext,
+  frames: SwitchWindow[],
+  blanks: StagedSwitch['blankWindows'],
+  open: Open,
+) {
+  if ((frames.length < 2 && !blanks.length) || ctx.window.isDestroyed()) return
   const { x, y, width, height } = ctx.window.getNormalBounds()
   const displays = screen.getAllDisplays().map((d) => d.workArea)
   const prefs = ctx.store.data.settings
   const first = frames[0]
-  const shared = new Set([first.selection[first.spaceId]])
-  for (const [i, w] of frames.slice(1).entries()) {
+  const shared = new Set(first ? [first.selection[first.spaceId]] : [])
+  const extra: (SwitchWindow & Pick<Reopening, 'blank'> & Pick<WindowContext, 'pendingNavigation'>)[] = [
+    ...frames.slice(1),
+    ...blanks,
+  ]
+  for (const [i, w] of extra.entries()) {
     const offset = 22 * (i + 1)
     const frame = restoreFrame({ x: x + offset, y: y + offset, width, height }, displays)
     if (!frame) continue
-    const active = w.selection[w.spaceId] ?? null
+    const active = w.blank ? w.blank.active : (w.selection[w.spaceId] ?? null)
     const restored = open(
-      { mode: 'browser', spaceId: w.spaceId },
+      w.blank
+        ? { mode: 'blank', profileId: w.blank.profileId }
+        : { mode: 'browser', spaceId: w.spaceId },
       {
+        blank: w.blank,
         inactive: true,
         stayOnTop: w.stayOnTop,
         spaceId: w.spaceId,
@@ -72,6 +84,7 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
         },
       },
     )
+    if (w.pendingNavigation?.size) restored.pendingNavigation = w.pendingNavigation
     // showInactive can still put a restored window above the receipt.
     // Wait for the native show event to finish. On X11 a managed window
     // needs an activation request to raise its frame, even when focused.
@@ -378,7 +391,7 @@ class Job {
               this.ctx.window.isAlwaysOnTop() !== top
             )
               this.ctx.window.setAlwaysOnTop(top, 'floating')
-            otherWindows(this.ctx, frames, this.open)
+            otherWindows(this.ctx, frames, tx.bundle.blankWindows, this.open)
           } catch {
             send(this.ctx, 'toast', 'The switch is saved. Some windows could not be opened.')
           }

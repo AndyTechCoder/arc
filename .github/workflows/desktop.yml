@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify shortcut card transforms, focus and expansion and compare Library and camera text
+      - name: Verify Blank Window recovery, temporary navigation and Library and camera text
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test littleEntrance.spec.ts littleSearch.spec.ts little.spec.ts downloadSample.spec.ts permissionSample.spec.ts -g 'Measure the Mac camera prompt|Measure the download labels|Little Arc opens with the page|the shortcut card settles|empty Little Arc is|the card closes without|Little Arc accepts a shortcut|switching windows dismisses|typing in the shortcut card|copying a calculator result|a late calculator copy|Little Arc strip, host|Little Arc remembers the latest' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts library.spec.ts libraryRail.spec.ts permissions.spec.ts downloadSample.spec.ts permissionSample.spec.ts windows.spec.ts -g 'Measure the Mac camera prompt|Measure the download labels|camera and microphone point|downloads, Archive filters|Downloads message|blank Library header space|a request in the second split|a decision made from the lock|Blank Window|Back and Forward return with the matched|open Little Arc pages|a switch can open additional regular|Switch restores each window' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

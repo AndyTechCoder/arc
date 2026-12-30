@@ -365,6 +365,26 @@ function finishDrop({
       live.push(...moving.map((p) => p.pageId))
       for (const pair of plan.copies) source.library.copyNavigation(plan.profileId, pair.from, pair.to)
     }
+    // An imported Blank Window may still have unopened pages. Keep
+    // their Back and Forward lists in memory until a move to a regular
+    // Space. Histories never follow links into another Profile.
+    if (source.pendingNavigation) {
+      for (const tab of plan.tabs)
+        for (const page of tab.pages) {
+          const row = source.pendingNavigation.get(page.id)
+          if (!row) continue
+          source.pendingNavigation.delete(page.id)
+          if (row.profile !== profileId || row.url !== page.url) continue
+          if (target.options.mode === 'blank') (target.pendingNavigation ??= new Map()).set(page.id, row)
+          else {
+            try {
+              target.library.saveNavigation(profileId, page.id, page.url, row.stack)
+            } catch {
+              send(target, 'toast', 'Tabs moved. Some Back and Forward history could not be saved.')
+            }
+          }
+        }
+    }
     broadcast(to, 'patch', { revision: to.revision, patches: added })
     if (removed.length && !from.commit(from.revision, removed))
       broadcast(from, 'patch', { revision: from.revision, patches: removed })
