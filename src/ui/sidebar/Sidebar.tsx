@@ -9,7 +9,7 @@ import { unreadBadge } from '../../shared/favoriteBadge'
 import { UnreadDot } from './UnreadDot'
 import { MusicNotes } from './MusicNotes'
 import { RecordingDot, recordingIn } from '../common/RecordingDot'
-import { FavoriteIcon } from './FavoriteIcon'
+import { FavoriteIcon, FavoriteSelection } from './FavoriteIcon'
 import { BuildBanner } from './BuildBanner'
 import { InstantRow } from './InstantRow'
 import { pasteAndGo, usePasteURLHint } from '../browser/pasteURL'
@@ -360,6 +360,7 @@ function Favorite({ item }: { item: Tab }) {
       }}
       {...itemEvents(item.id)}
     >
+      <FavoriteSelection home={split ? undefined : home} icon={item.icon} />
       {split && !item.icon ? (
         <div className={'favorite-panes ' + item.axis}>
           {item.pages.map((part) => (

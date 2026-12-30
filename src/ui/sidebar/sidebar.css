@@ -190,6 +190,14 @@
   overflow: hidden;
   transition: background 0.15s;
 }
+.light-ink .sidebar .address:not(.empty) {
+  color: rgb(255 255 255 / 65%);
+}
+@media (min-resolution: 1.5dppx) {
+  .light-ink .sidebar .url-actions :is(.confirm-url, .site-trigger) > :is(.copy-feedback, svg) {
+    opacity: 0.65;
+  }
+}
 .address:hover {
   background: var(--tile-hover);
 }
@@ -1772,12 +1780,15 @@
     opacity 0.15s ease-in-out,
     transform 0.15s var(--spring);
 }
-.address,
 .favorite,
+.drag-image.favorite-drag {
+  border-radius: 13px;
+  corner-shape: round;
+}
+.address,
 .side-row,
 .space-heading,
-.drag-image,
-.drag-image.favorite-drag {
+.drag-image {
   border-radius: var(--curve-12);
   corner-shape: var(--continuous);
 }
@@ -1796,8 +1807,43 @@
     transform 0.13s var(--spring);
 }
 .favorite.current {
-  background: #ffffff61;
-  box-shadow: inset 0 0 0 2px #0000002b;
+  background: transparent;
+}
+/* Keep a separate layer for the home artwork. Drag markers, media controls,
+   screen sharing and the two split hit regions remain independent. */
+.favorite-selection,
+.favorite-selection::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  corner-shape: inherit;
+}
+.favorite-selection {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+  background: rgb(255 255 255 / 68%);
+}
+.favorite.current .favorite-selection {
+  opacity: 1;
+}
+.favorite-selection::after {
+  content: '';
+  padding: 2px;
+  mask:
+    linear-gradient(black, black) content-box,
+    linear-gradient(black, black);
+  mask-composite: exclude;
+  background: var(--favorite-light-rim, #0000002b);
+}
+.favorite[data-sharing] .favorite-selection::after {
+  display: none;
+}
+.light-ink .favorite-selection {
+  background: var(--favorite-dark-fill, rgb(255 255 255 / 48%));
+}
+.light-ink .favorite-selection::after {
+  background: var(--favorite-dark-rim, rgb(255 255 255 / 53%));
 }
 
 .developer-outline {

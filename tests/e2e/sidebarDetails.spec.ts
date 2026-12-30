@@ -439,8 +439,10 @@ test('the last Space fills the plus from the rim on the same pull and clears it 
     [171.76, 23.96, 10.86, 0.25],
     [209.01, 23.96, 10.93, 0.25],
     [240.42, 24.31, 36.33, 0.6],
-    [208.08, 64.38, 33.83, 0.54],
-    [236.35, 64.09, 45.12, 0.54],
+    // Arc at 2× has brighter Copy and Site Controls glyphs than the
+    // standard-density 263 pt reference. Both retain their centers.
+    [208.08, 64.38, retina ? 40 : 33.83, retina ? 0.65 : 0.54],
+    [236.35, 64.09, retina ? 56 : 45.12, retina ? 0.65 : 0.54],
     [25.84, 262.57, 16.36, 0.46],
     // Four 34 pt cells center on a 263 pt sidebar. The final dot is
     // exactly 51 pt past the midpoint before whole-pixel snapping.
