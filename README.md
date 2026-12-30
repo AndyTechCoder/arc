@@ -140,7 +140,7 @@ For a Chrome Web Store extension, open **Details → Check for updates** or turn
 
 In Little Arc, right-click a link and choose **Open Link in New Tab** to keep reading while the link opens in the matching Space. If no regular window is open, Arc Rebuilt opens one.
 
-Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
+Hover over a link and hold a modifier to see where it will open. ⌘-click opens it in the background, ⇧⌘-click switches to it, and ⌥-click adds a split. When you queue video links with ⌘-click, HTML autoplay waits until you visit each tab. After playback starts, you can switch back and keep listening. ⌘F searches the current pane, ⌘G repeats the search and ⇧⌘G goes back. On macOS, ⌘J scrolls to the current text selection.
 
 Choose **Window → Stay On Top** to float just that window. **View → Appearance** changes the browser and sites that follow the system color scheme in every window. You can keep websites dark in a pastel Space. Choose **Dark**, then pick a swatch in **Edit Theme Color…**. The sun and moon buttons change the same app-wide setting as the View menu.
 

@@ -384,6 +384,8 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
+      const queuedFrom = where === 'background' && !separate ? guest : undefined
+      if (queuedFrom) prefs.additionalArguments?.push('--arc-background-tab')
       return {
         action: 'allow',
         outlivesOpener: true,
@@ -407,7 +409,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
             target.initialChildId = launch.pageId
             if (target.state.little) target.state.little.id = launch.pageId
           }
-          const native = adoptNativeChild(target, child, prefs)
+          const native = adoptNativeChild(target, child, prefs, queuedFrom)
           stageChild(target, launch, native, where === 'peek' ? source : undefined)
           launches.set(child, launch)
           if (!separate)

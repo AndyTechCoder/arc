@@ -381,8 +381,30 @@ class NativePage {
   }
 }
 
-export function adoptNativeChild(ctx: WindowContext, child: WebContents, prefs: WebPreferences) {
-  return new NativePage(ctx, prefs, child).key
+export function adoptNativeChild(
+  ctx: WindowContext,
+  child: WebContents,
+  prefs: WebPreferences,
+  queuedFrom?: WebContents,
+) {
+  const page = new NativePage(ctx, prefs, child)
+  if (queuedFrom) {
+    // A window-open child is already alive. Hiding an empty parent
+    // doesn't notify Chromium. Give the document its opener's viewport
+    // and complete one synchronous show/hide before navigation commits.
+    // The mask stays one point across and no frame can reach the screen.
+    const source = pages.get(queuedFrom.id)?.view.getBounds() ?? ctx.window.getContentBounds()
+    page.clip.setBounds({ x: 0, y: 0, width: 1, height: 1 })
+    page.view.setBounds({
+      x: 0,
+      y: 0,
+      width: Math.max(1, source.width),
+      height: Math.max(1, source.height),
+    })
+    page.clip.setVisible(true)
+    page.clip.setVisible(false)
+  }
+  return page.key
 }
 
 export function nativeView(

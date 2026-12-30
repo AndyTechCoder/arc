@@ -1,4 +1,5 @@
 import { nativeGuest, sendGuestMessage } from './guestMessage'
+import { waitForFirstVisit } from './queuedMedia'
 import { linkIn, linkBounds } from './pageLink'
 import { followLink, watchMenuLinks } from './nativeLink'
 // Runs in the guest's isolated world. Do not expose Electron, runtime state,
@@ -39,6 +40,7 @@ import { selectPlayer, type PlaybackAction } from '../shared/nowPlaying'
 import type { Events, MediaStatus } from '../shared/bridge'
 
 installPresentation()
+if (nativeGuest && process.argv.includes('--arc-background-tab')) waitForFirstVisit()
 
 let config = {
   optionLittle: true,
