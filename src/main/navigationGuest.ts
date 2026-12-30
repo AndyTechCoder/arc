@@ -1,11 +1,11 @@
 import { committedSource, loadDocument, replayableEntries } from './sourceDocument'
-import { whenMainCommit, whenMoved } from './windows'
+import { whenMainCommit, whenMoved, windows } from './windows'
 import { webContents, type WebContents } from 'electron'
 import type { Requests } from '../shared/bridge'
 import { webURL } from '../shared/urls'
 import { forgetTransfers, ownsPage, type Handoff } from './ownership'
 import { fromGuest, type WindowContext } from './windows'
-import { ReadingPositions, type ScrollOffset } from './navigation'
+import { navigationSnapshot, ReadingPositions, type ScrollOffset } from './navigation'
 
 type Launch = Requests['prepareGuest'][0]
 const live = new WeakMap<WebContents, { profileId: string; positions: ReadingPositions }>()
@@ -16,6 +16,13 @@ export function forgetNavigationEntry(guest: WebContents, index: number) {
 
 export function clearNavigation(ctx: WindowContext, profileId: string, urls?: Set<string>) {
   forgetTransfers(ctx, profileId)
+  for (const win of windows.values()) {
+    if (win.library !== ctx.library || !win.pendingNavigation) continue
+    for (const [page, row] of win.pendingNavigation) {
+      if (row.profile === profileId && (!urls || row.stack.entries.some((e) => urls.has(e.url))))
+        win.pendingNavigation.delete(page)
+    }
+  }
   for (const guest of webContents.getAllWebContents()) {
     const tracked = live.get(guest)
     if (tracked?.profileId !== profileId || fromGuest(guest)?.library !== ctx.library) continue
@@ -44,7 +51,14 @@ export function startNavigation(
   })
   const { library } = ctx
   const { pageId, profileId, url } = launch
-  const saved = !adopted && webURL(url) ? library.navigation(profileId, pageId, url) : undefined
+  const pending = ctx.pendingNavigation?.get(pageId)
+  if (pending) ctx.pendingNavigation?.delete(pageId)
+  const saved =
+    !adopted && webURL(url)
+      ? pending?.profile === profileId && pending.url === url
+        ? navigationSnapshot(pending.stack, url)
+        : library.navigation(profileId, pageId, url)
+      : undefined
   const history = guest.navigationHistory
   const positions = new ReadingPositions(saved)
   live.set(guest, { profileId, positions })

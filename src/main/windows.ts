@@ -18,6 +18,7 @@ export interface WindowContext {
   nativeFullscreen?: boolean
   inactive?: boolean
   sharedTab?: boolean
+  pendingNavigation?: Map<string, import('./navigation').ImportedNavigation>
   promoted?: boolean
   littleTarget?: string
   restoredLittle?: { pageId: string; muted?: boolean; source: number }

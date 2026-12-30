@@ -25,7 +25,7 @@ import {
   addLiveFixture,
   addSavedPulls,
   addWindowSidebars,
-  addLittleVisits,
+  addWindowVisits,
   littleSnapshot,
   blankSnapshot,
   blankSplit,
@@ -4833,12 +4833,88 @@ test('open Little Arc pages stay offline through the switch and restore muted in
   }
 })
 
+async function restoreBlankTrip(d: Desktop) {
+  const root = join(d.profile, 'Blank window trip')
+  writeArcFolder(root)
+  addWindowVisits(root, d.url, d.url + 'fr', d.url + 'elsewhere', 'blank')
+  await folderPicker(d, root)
+  await d.beginSetup()
+  const main = d.page
+  await main.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  await button(d, 'Continue').click()
+  const dialog = modal(d)
+  const navigation = dialog.getByRole('checkbox', { name: /Back and Forward/ })
+  const history = dialog.getByRole('checkbox', { name: /Browsing history/ })
+  const blanks = dialog.getByRole('checkbox', { name: /Blank Windows/ })
+  await expect(navigation).toHaveCount(0)
+  await blanks.check()
+  await expect(navigation).toBeChecked()
+  await history.uncheck()
+  await expect(navigation).toHaveCount(0)
+  await history.check()
+  await expect(navigation).toBeChecked()
+  await button(d, 'Start Switch').click()
+  const blank = await restoredBrowser(d)
+  await button(d, 'Done').click()
+  await expect(blank.locator('.blank-header')).toBeVisible()
+  await expect(blank.locator('webview')).toHaveCount(0)
+  await focusNativeWindow(d, blank)
+  d.page = blank
+  return { blank, main }
+}
+
+async function followBlankTrip(d: Desktop) {
+  await d.ready('Hotel de Russie')
+  await d.guestKey('[', [primary])
+  await d.ready('Jardin de Paris')
+  await d.guestKey(']', [primary])
+  await d.ready('Hotel de Russie')
+  await d.guestKey(']', [primary])
+  await d.ready('Around Rome')
+}
+
+test('Blank Window loads only its own Back and Forward list on first selection', async ({
+  desktop: d,
+}) => {
+  const { blank } = await restoreBlankTrip(d)
+  await blank.locator('.side-row').filter({ hasText: 'Draft Travel-tab' }).click()
+  await followBlankTrip(d)
+})
+
+test('moving an unopened Blank Window tab to a Space brings its Back and Forward list', async ({
+  desktop: d,
+}) => {
+  const { blank, main } = await restoreBlankTrip(d)
+  const closed = blank.waitForEvent('close')
+  await blank.locator('.blank-header').hover()
+  await pick(d, blank.getByRole('button', { name: 'Move to…' }), ['🍊 Fieldwork'], false, 'left')
+  await closed
+  d.page = main
+  await expect(main.locator('.space-name')).toHaveText('Fieldwork')
+  await followBlankTrip(d)
+})
+
+test('deleting a visit before opening a Blank Window tab forgets the pending history', async ({
+  desktop: d,
+}) => {
+  const { blank, main } = await restoreBlankTrip(d)
+  const boot = await blank.evaluate(() => window.arc.request('bootstrap', undefined))
+  await main.evaluate((args) => window.arc.request('forget', args), {
+    profileId: boot.options.profileId!,
+    url: d.url + 'fr',
+  })
+  await blank.locator('.side-row').filter({ hasText: 'Draft Travel-tab' }).click()
+  await d.ready('Hotel de Russie')
+  await expect.poll(() => d.guest<number>('history.length')).toBe(1)
+})
+
 test('Back and Forward return with the matched Little Arc page after relaunch', async ({
   desktop: d,
 }) => {
   const root = join(d.profile, 'Little Arc trip')
   writeArcFolder(root)
-  addLittleVisits(root, d.url, d.url + 'fr', d.url + 'elsewhere')
+  addWindowVisits(root, d.url, d.url + 'fr', d.url + 'elsewhere')
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()

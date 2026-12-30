@@ -424,13 +424,18 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       'No matching regular window layout in this backup. The previous preview is still selected.',
     )
   // A dated recovery or export can refer to an older generation of the same item.
+  const temporary = new Map(little)
+  for (const [directory, windows] of blank ?? []) {
+    const pages = windows.flatMap((w) => w.tabs.flatMap((tab) => tab.pages))
+    temporary.set(directory, [...(little?.get(directory) ?? []), ...pages])
+  }
   const bindings =
-    sidebarSource || (!currentLayout.windows.length && !little?.size)
+    sidebarSource || (!currentLayout.windows.length && !temporary.size)
       ? undefined
       : readBindings(
           files.json(['StorableSessionRestorationData.json'], 16 * MB),
           currentLayout.windows,
-          little,
+          temporary,
         )
   if (layout.count > 20)
     files.problem(
@@ -607,7 +612,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const mapped = bindings?.get(directory)
     const panels = little?.get(directory) ?? []
     const blanks = blank?.get(directory) ?? []
-    const linked = mapped && boundPages(mapped, spaces, panels)
+    const linked = mapped && boundPages(mapped, spaces, temporary.get(directory))
     // The local bindings also distinguish windows sharing a Space in
     // older layouts without focusedContentID. No History read is needed.
     for (const entry of mapped ?? []) {
@@ -679,6 +684,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const blankPages = blankTabs.flatMap((tab) => tab.pages)
     const blankIcons = blankPages.filter((p) => p.favicon).length
     const littleIcons = littlePages.filter((p) => p.favicon).length
+    const blankNavigation = blankPages.filter((p) => navigation?.has(p.item)).length
     const littleNavigation = littlePages.filter((p) => navigation?.has(p.item)).length
     const calendar = calendars?.get(directory)
     const savedPulls = pulls?.get(directory)
@@ -737,6 +743,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       ...(blankIcons && { blankIcons }),
       ...(blankTabs.length && { blankTabs: blankTabs.length }),
       ...(littleNavigation && { littleNavigation }),
+      ...(blankNavigation && { blankNavigation }),
       ...(pinVisits.size && { pinVisits: pinVisits.size }),
       history: history?.preview,
     }

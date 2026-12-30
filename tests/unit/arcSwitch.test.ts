@@ -38,7 +38,7 @@ import {
   addBookmarkManagerPages,
   addBrowserPages,
   addWindowSidebars,
-  addLittleVisits,
+  addWindowVisits,
   littleSnapshot,
   blankSnapshot,
   blankSplit,
@@ -4914,9 +4914,79 @@ test('open Little Arc pages remain separate from Spaces, need consent and follow
   )
 })
 
+test('Blank Window visits need all three choices and an exact window, pane and Profile match', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const { binding, write } = addWindowVisits(root, url + 'plan', url + 'step', url + 'final', 'split')
+  const before = hash()
+  const plan = read()
+  const [owner] = plan.profiles
+  assert.equal(owner.summary.blankNavigation, 1)
+  assert.equal(availableCounts(owner.summary, ['history', 'navigation']).navigation, 0)
+  assert.equal(availableCounts(owner.summary, ['blankWindows', 'navigation']).navigation, 0)
+  const copy = (...categories: SwitchChoice['categories']) =>
+    prepareSwitch(plan, {
+      ticket: plan.preview.ticket,
+      profiles: [owner.id],
+      categories,
+      reopen: false,
+    })
+  for (const stage of [
+    copy('blankWindows', 'navigation'),
+    copy('history', 'navigation'),
+    copy('blankWindows', 'history'),
+    copy('littlePages', 'history', 'navigation'),
+  ]) {
+    assert.equal(stage.report.counts.navigation, undefined)
+    assert.equal(stage.navigation.length, 0)
+    assert.equal(stage.blankWindows[0]?.pendingNavigation.size ?? 0, 0)
+  }
+  const picked = copy('blankWindows', 'history', 'navigation')
+  assert.equal(picked.report.counts.navigation, 1)
+  assert.equal(picked.navigation.length, 0)
+  const [{ blank, pendingNavigation }] = picked.blankWindows
+  const [left, right] = blank.tabs[1].pages
+  assert.equal(pendingNavigation.size, 1)
+  assert.equal(pendingNavigation.get(right.id), undefined)
+  const row = pendingNavigation.get(left.id)!
+  assert.equal(row.profile, owner.id)
+  assert.equal(row.stack.index, 1)
+  assert.deepEqual(
+    row.stack.entries.map((e) => e.url),
+    [url + 'step', url + 'plan', url + 'final'],
+  )
+  const tx = new SwitchTransaction(home, store, lib, picked)
+  tx.stage(owner.id, [...owner.history!.rows()])
+  tx.finish()
+  assert.equal(lib.navigation(owner.id, left.id, left.url), undefined)
+  assert.deepEqual(hash(), before)
+  for (const rows of [
+    [binding, 31, binding, 31],
+    [{ ...binding, browser: { ...binding.browser, contextID: { profile: business } } }, 31],
+    [
+      { ...binding, browser: { ...binding.browser, contextID: { profile: original, isPrivate: true } } },
+      31,
+    ],
+    [{ ...binding, browser: { ...binding.browser, windowID: 'main' } }, 31],
+    [{ ...binding, itemId: 'Travel-pair' }, 31],
+    [{ ...binding, itemId: 'Travel-right' }, 31],
+    [
+      binding,
+      31,
+      { itemId: 'parent', browser: { windowID: 'main', contextID: { profile: original } } },
+      31,
+    ],
+  ]) {
+    write(rows)
+    assert.ok(
+      read().profiles.every((p) => !p.summary.blankNavigation),
+      JSON.stringify(rows),
+    )
+  }
+})
+
 test('Little Arc icons and page history follow both category choices and the exact temporary window binding', (t) => {
   const { root, hash, read, home, store, lib } = fixture(t)
-  const { binding, write } = addLittleVisits(root)
+  const { binding, write } = addWindowVisits(root)
   const folder = join(root, 'SidebarItemsFaviconCache')
   mkdirSync(folder)
   const icon = createHash('md5').update('Travel-tab').digest('hex')

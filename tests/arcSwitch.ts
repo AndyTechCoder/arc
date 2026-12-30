@@ -1291,19 +1291,26 @@ export function addWindowSidebars(
   writeFileSync(windowsPath, JSON.stringify(windows))
 }
 
-export function addLittleVisits(
+export function addWindowVisits(
   root: string,
   current = url + 'plan',
   before = url + 'step',
   after = url + 'final',
+  kind: 'little' | 'blank' | 'split' = 'little',
 ) {
   addTabVisits(root, current, before, after)
-  // The regular tab has the same URL. Only the Little Arc binding owns
+  // The regular tab has the same URL. Only the temporary window binding owns
   // tab 31 and may receive the navigation list.
-  addWindowSidebars(root, [littleSnapshot('Travel', current)])
+  const source =
+    kind === 'little'
+      ? littleSnapshot('Travel', current)
+      : kind === 'blank'
+        ? blankSnapshot('Travel', current)
+        : blankSplit('Travel', current)
+  addWindowSidebars(root, [source])
   const path = join(root, 'StorableSessionRestorationData.json')
   const binding = {
-    itemId: 'Travel-tab',
+    itemId: kind === 'split' ? 'Travel-left' : 'Travel-tab',
     browser: { windowID: { rawValue: 'Travel' }, contextID: { profile: original } },
   }
   const write = (entries: unknown[]) =>

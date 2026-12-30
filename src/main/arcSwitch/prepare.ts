@@ -64,7 +64,10 @@ export type StagedSwitch = {
   keys?: SourcePlan['keys']
   setup: boolean
   windows: ReturnType<typeof restoreLayouts>
-  blankWindows: (SwitchWindow & { blank: BlankSidebar })[]
+  blankWindows: (SwitchWindow & {
+    blank: BlankSidebar
+    pendingNavigation: Map<ID, ImportedNavigation>
+  })[]
 }
 function only(list: string[], keys: string[]) {
   if (!Array.isArray(list) || list.length > keys.length) return false
@@ -664,6 +667,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
     for (const p of selected) {
       const spaceId = destinations.get(p.id)!.spaceId
       for (const saved of p.blankWindows) {
+        const pendingNavigation = new Map<ID, ImportedNavigation>()
         const blank: BlankSidebar = { profileId: p.id, tabs: [], active: null }
         const local = separateWorkspace(data, 'blank', p.id)
         const importer = importInto(local, local.lastSpaceId)
@@ -677,15 +681,18 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
             delete tab.sleeping
             delete tab.unread
           }
-          if (use('icons'))
-            for (const [i, page] of item.pages.entries()) {
-              if (page.favicon) tab.pages[i].favicon = page.favicon
-            }
+          for (const [i, source] of item.pages.entries()) {
+            const page = tab.pages[i]
+            if (use('icons') && source.favicon) page.favicon = source.favicon
+            const stack = use('history') && use('navigation') && p.navigation?.get(source.item)
+            if (stack && stack.entries[stack.index]?.url === page.url)
+              pendingNavigation.set(page.id, { profile: p.id, page: page.id, url: page.url, stack })
+          }
           openers.record(item, tab, p.id)
           blank.tabs.push(tab)
         }
         openers.resolve()
-        blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank })
+        blankWindows.push({ spaceId, selection: {}, layout: saved.layout, blank, pendingNavigation })
       }
     }
   }

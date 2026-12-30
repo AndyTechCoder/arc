@@ -48,7 +48,10 @@ function otherWindows(
   const prefs = ctx.store.data.settings
   const first = frames[0]
   const shared = new Set(first ? [first.selection[first.spaceId]] : [])
-  const extra: (SwitchWindow & Pick<Reopening, 'blank'>)[] = [...frames.slice(1), ...blanks]
+  const extra: (SwitchWindow & Pick<Reopening, 'blank'> & Pick<WindowContext, 'pendingNavigation'>)[] = [
+    ...frames.slice(1),
+    ...blanks,
+  ]
   for (const [i, w] of extra.entries()) {
     const offset = 22 * (i + 1)
     const frame = restoreFrame({ x: x + offset, y: y + offset, width, height }, displays)
@@ -81,6 +84,7 @@ function otherWindows(
         },
       },
     )
+    if (w.pendingNavigation?.size) restored.pendingNavigation = w.pendingNavigation
     // showInactive can still put a restored window above the receipt.
     // Wait for the native show event to finish. On X11 a managed window
     // needs an activation request to raise its frame, even when focused.

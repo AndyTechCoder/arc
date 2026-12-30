@@ -185,6 +185,7 @@ export interface SwitchProfile {
   blankIcons?: number
   blankTabs?: number
   littleNavigation?: number
+  blankNavigation?: number
   pinVisits?: number
   archiveNotes?: number
   optionalIcons?: { sources: SwitchCategory[]; count: number }[]
@@ -446,10 +447,13 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
   const history = categories.includes('history')
   const selectable = { ...counts }
   const little = categories.includes('littlePages')
+  const blank = categories.includes('blankWindows')
   if (counts.navigation)
     selectable.navigation = !history
       ? 0
-      : counts.navigation - (little ? 0 : (profile.littleNavigation ?? 0))
+      : counts.navigation -
+        (little ? 0 : (profile.littleNavigation ?? 0)) -
+        (blank ? 0 : (profile.blankNavigation ?? 0))
   if (!categories.includes('archive') && profile.archiveNotes)
     selectable.notes = Math.max(0, (counts.notes ?? 0) - profile.archiveNotes)
   if (!counts.icons || !optionalIcons) return selectable
@@ -462,7 +466,7 @@ export function availableCounts(profile: SwitchProfile, categories: SwitchCatego
     counts.icons -
     (categories.includes('archive') ? 0 : (profile.archiveIcons ?? 0)) -
     (little ? 0 : (profile.littleIcons ?? 0)) -
-    (categories.includes('blankWindows') ? 0 : (profile.blankIcons ?? 0)) -
+    (blank ? 0 : (profile.blankIcons ?? 0)) -
     omitted
   return { ...selectable, icons }
 }
