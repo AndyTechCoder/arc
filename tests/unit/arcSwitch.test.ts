@@ -2000,6 +2000,8 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   local.browser = { confirm_to_quit: true }
   writeFileSync(state, JSON.stringify(local))
   prefs.webkit.webprefs.tabs_to_links = false
+  prefs.intl = { ...prefs.intl, charset_default: 'SJIS' }
+  prefs.disable_3d_apis = true
   prefs.browser.split_view_drag_and_drop_enabled = false
   writeFileSync(path, JSON.stringify(prefs))
   const before = f.hash()
@@ -2013,12 +2015,18 @@ test('Switch reads Chromium Appearance choices within the source Profile and hon
   const bundle = prepareSwitch(plan, choice)
   const [home, studio] = bundle.data.profiles
   assert.equal(studio.tabsToLinks, false)
+  assert.equal(studio.defaultEncoding, 'shift_jis')
+  assert.equal(studio.disableWebGL, true)
+  assert.equal(home.defaultEncoding, undefined)
+  assert.equal(home.disableWebGL, undefined)
   assert.equal(studio.splitViewDragAndDrop, false)
   assert.equal(home.tabsToLinks, undefined)
   assert.equal(home.splitViewDragAndDrop, undefined)
   assert.ok(plan.preview.settings.includes('Warn before quitting · On'))
   const plain = prepareSwitch(plan, { ...choice, categories: ['preferences'] })
   assert.equal(plain.data.profiles[1].tabsToLinks, undefined)
+  assert.equal(plain.data.profiles[1].defaultEncoding, undefined)
+  assert.equal(plain.data.profiles[1].disableWebGL, undefined)
   assert.equal(plain.data.profiles[1].splitViewDragAndDrop, undefined)
   assert.deepEqual(f.hash(), before)
   prefs.webkit.webprefs.tabs_to_links = 'false'

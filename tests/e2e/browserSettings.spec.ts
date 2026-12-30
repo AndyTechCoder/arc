@@ -582,27 +582,58 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
       await web.locator('.ws-brand').click()
       await web.evaluate(() => document.fonts.ready.then(() => true))
       await p.mouse.move(70, 80)
-      await web.screenshot({
+      // The Mac comparison crop starts one point above the web view.
+      // Keep that strip in the sample. Measure the live controls from the
+      // top of the document, including the 56-point toolbar.
+      const bounds = (await web.boundingBox())!
+      await p.screenshot({
         path: info.outputPath('settings-' + route + '-dark.png'),
+        clip: { ...bounds, y: bounds.y - 1 },
         animations: 'disabled',
       })
+      const icons = await web.evaluate((el) => {
+        const area = el.getBoundingClientRect()
+        return [
+          '.ws-brand .ws-mark',
+          '.ws-search button svg',
+          '.ws-nav button svg:first-child',
+          '.ws-nav button svg:not(:first-child)',
+          '.ws-primary button.ws-row > svg:last-child',
+        ].flatMap((selector) => {
+          const icon = el.querySelector(selector)
+          if (!icon) return []
+          const { x, y, width, height } = icon.getBoundingClientRect()
+          return [[x - area.x, y - area.y, width, height].map(Math.round)]
+        })
+      })
+      expect(icons).toEqual([
+        [21, 16, 24, 24],
+        [358, 18, 20, 20],
+        [24, 74, 20, 20],
+        [152, 628, 20, 20],
+        ...(route === 'appearance'
+          ? [[998, 188, 16, 16]]
+          : route === 'help'
+            ? [[996, 265, 20, 20]]
+            : []),
+      ])
 
       if(route==='appearance'){
         test.setTimeout(110_000)
         const settings=[
-          [0,400],[.125,400],[.25,400],[.375,400],[.5,400],[.625,400],[.75,400],[.875,400],
-          [0,390],[0,410],[.5,390],[.5,410]
+          [0,400,.25,400],[.015625,400,.25,400],[.03125,400,.25,400],[.046875,400,.25,400],
+          [.0625,400,.25,400],[.078125,400,.25,400],[.09375,400,.25,400],[.109375,400,.25,400],
+          [.0625,400,.25,390],[.0625,400,.25,380],[.0625,400,.25,410],[.0625,400,.25,420],
+          [.0625,400,.25,500],[.0625,400,.2,400],[.0625,400,.22,400],[.0625,400,.27,400],
         ]
-        for (const [i,[delta,weight]] of settings.entries()){
+        for (const [i,[delta,weight,spacing,heading]] of settings.entries()){
           const style=await p.addStyleTag({content:
-            '.web-settings[data-route][data-compact="false"] .ws-column{margin-left:'+(87+delta)+'px}'+
+            '.web-settings[data-route][data-compact="false"] .ws-column{margin-left:'+(87.5+delta)+'px}'+
+            '.web-settings[data-route][data-compact="false"] .ws-search-area{margin-left:'+(81.5+delta)+'px}'+
             '.web-settings[data-route]{font-weight:'+weight+'}'+
-            '.web-settings[data-route] h2,.web-settings[data-route] .ws-primary .ws-row select{font-weight:'+weight+'}'+
-            '.web-settings[data-route] .ws-search input{padding-left:'+delta+'px; line-height:'+(i<8?'185%':'20px')+'}'+
-            '.web-settings[data-route] .ws-search {padding-left:4.5px}'+
-            '.web-settings[data-route] .ws-nav button svg:last-child:not(:first-child){margin-right:85px}'
+            '.web-settings[data-route] h2{letter-spacing:'+spacing+'px;font-weight:'+heading+'}'
           })
-          await web.screenshot({path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
+          await p.screenshot({clip:{...bounds,y:bounds.y-1},path:info.outputPath('settings-weights-'+i+'.png'),animations:'disabled'})
           await style.evaluate(el=>el.remove())
         }
       }
@@ -668,7 +699,10 @@ test('Chromium settings pages match Arc at 1266 points with the same header and 
                 [354, 251, 680, 48],
                 [354, 344, 680, 108],
               ]
-      expect(actual, route).toEqual([[348, 11, 692, 36], ...expected])
+      // Convert the measured screenshot coordinates to document coordinates.
+      expect(actual, route).toEqual(
+        [[348, 11, 692, 36], ...expected].map(([x, y, w, h]) => [x, y - 1, w, h]),
+      )
     }
     // The same pages can occupy a single narrow Split View pane.
     await session.send('Emulation.setDeviceMetricsOverride', {

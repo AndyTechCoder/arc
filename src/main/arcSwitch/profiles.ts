@@ -15,6 +15,7 @@ import { webURL } from '../../shared/urls'
 import { handlerLimit, handlerTemplate } from '../../shared/protocolHandlers'
 import { languageCode, type TranslationRules } from '../../shared/languages'
 import { languageOrder } from '../../shared/webLanguages'
+import { fallbackEncoding } from '../../shared/pageDefaults'
 import { activeSites } from '../../shared/activeSites'
 import { familyName, fontFields, fontScript, fontSize, type PageFonts } from '../../shared/pageFonts'
 import { zoomSteps } from '../../shared/pageZoom'
@@ -720,6 +721,15 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
   // The selected list omits languages added by management policy.
   // Use the effective list only for older Profiles without either key.
   const intl = dict(prefs.intl)
+  const encoding = fallbackEncoding(intl.charset_default)
+  if (encoding) {
+    changes.defaultEncoding = encoding
+    count++
+  }
+  if (prefs.disable_3d_apis === true) {
+    changes.disableWebGL = true
+    count++
+  }
   const order = languageOrder(
     Object.hasOwn(intl, 'selected_languages') || Object.hasOwn(intl, 'forced_languages')
       ? intl.selected_languages
@@ -735,6 +745,10 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     count++
   }
   const web = dict(dict(prefs.webkit).webprefs)
+  // Chromium applies these renderer preferences separately from the
+  // content settings above. Carry over explicit restrictions only.
+  if (web.javascript_enabled === false) limits.add('javascript')
+  if (web.loads_images_automatically === false) limits.add('images')
   if (typeof web.tabs_to_links === 'boolean') {
     changes.tabsToLinks = web.tabs_to_links
     count++

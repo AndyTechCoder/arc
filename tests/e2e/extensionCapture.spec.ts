@@ -280,3 +280,143 @@ test('all sites access still needs a fresh action after switching away and back'
   expect(await capture()).toBe('data:image/jpeg;base64,')
   expect(await reviews()).toHaveLength(1)
 })
+
+const archiveWorker = `
+chrome.runtime.onMessage.addListener((id, _, respond) => {
+  if(typeof chrome.pageCapture?.saveAsMHTML !== 'function'){respond('absent'); return}
+  chrome.pageCapture.saveAsMHTML({tabId:id}, async blob => {
+    const failure = chrome.runtime.lastError?.message
+    if(!blob){respond(failure); return}
+    const text=await blob.text()
+    respond({blob:blob instanceof Blob,type:blob.type,archive:text.includes('multipart/related'),content:text.includes('after-scroll')})
+  })
+  return true
+})`
+const activeId = (p: Page) =>
+  p.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+    return tab.id!
+  })
+
+test('pageCapture hands one complete MHTML Blob to a page or worker without enabling screenshots', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, archiveWorker, ['pageCapture', 'contextMenus'])
+  const reviews = await prompts(d, [1, 1])
+  await focusNativeWindow(d, d.page)
+  const id = await activeId(panel)
+  expect(typeof id).toBe('number')
+  await d.guest(
+    "const end=document.createElement('p');end.style.marginTop='250vh';end.textContent='after-scroll';document.body.append(end);true",
+  )
+  const save = (tabId: number) =>
+    panel.evaluate(async (tabId) => {
+      const blob = (await chrome.pageCapture.saveAsMHTML({ tabId }))!
+      const text = await blob.text()
+      return {
+        blob: blob instanceof Blob,
+        type: blob.type,
+        archive: text.includes('multipart/related'),
+        content: text.includes('after-scroll'),
+      }
+    }, tabId)
+  const expected = { blob: true, type: '', archive: true, content: true }
+  await expect(save(id)).rejects.toThrow(/Choose the extension/)
+  await requestCapture(d, panel)
+  await expect(save(id + 1)).rejects.toThrow(/Choose the extension/)
+  await expect(panel.evaluate(() => chrome.tabs.captureVisibleTab())).rejects.toThrow(
+    /Choose the extension/,
+  )
+  expect(await save(id)).toEqual(expected)
+  await expect(save(id)).rejects.toThrow(/Choose the extension/)
+  const prompt = (await reviews())[0]
+  expect(prompt).toMatchObject({ cancelId: 0, defaultId: 0, buttons: ['Cancel', 'Allow Once'] })
+  expect(prompt.message).toMatch(/Notebook.*save this page/)
+  expect(prompt.detail).toContain(new URL(d.url).origin)
+  expect(prompt.detail).toContain('outside the visible area')
+  const askWorker = () => panel.evaluate((id) => chrome.runtime.sendMessage(id), id)
+  await requestCapture(d, panel)
+  expect(await askWorker()).toEqual(expected)
+  expect(await askWorker()).toMatch(/Choose the extension/)
+  expect(await reviews()).toHaveLength(2)
+})
+
+test('pageCapture refuses foreign frames before asking and consumes a cancelled confirmation', async ({
+  desktop: d,
+}) => {
+  const panel = await notebook(d, false, archiveWorker, ['pageCapture', 'contextMenus'])
+  const reviews = await prompts(d, [0, 1])
+  await focusNativeWindow(d, d.page)
+  const id = await activeId(panel)
+  const ask = () => panel.evaluate((id) => chrome.runtime.sendMessage(id), id)
+  const frame = d.url.replace('127.0.0.1', 'localhost') + 'next'
+  await d.guest(`new Promise(resolve=>{
+    const f=document.createElement('iframe')
+    f.id='foreign'
+    f.src=${JSON.stringify(frame)}
+    f.onload=()=>resolve(true)
+    document.body.append(f)
+  })`)
+  await requestCapture(d, panel)
+  expect(await ask()).toMatch(/frame that cannot be shared/)
+  expect(await reviews()).toHaveLength(0)
+  await d.guest("document.querySelector('#foreign').remove();true")
+  await requestCapture(d, panel)
+  expect(await ask()).toMatch(/cancelled/)
+  expect(await ask()).toMatch(/Choose the extension/)
+  await requestCapture(d, panel)
+  expect(await ask()).toMatchObject({ blob: true, archive: true })
+  expect(await reviews()).toHaveLength(2)
+})
+
+test('pageCapture is absent until granted and revoking it invalidates a pending archive', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const panel = await installNotebook(d, {
+    search: ['contextMenus', 'activeTab'],
+    optional: ['pageCapture'],
+    worker: archiveWorker,
+    openPage: true,
+  })
+  await focusNativeWindow(d, d.page)
+  const id = await activeId(panel)
+  const ask = () => panel.evaluate((id) => chrome.runtime.sendMessage(id), id)
+  const permission = { permissions: ['pageCapture'] }
+  expect(await ask()).toBe('absent')
+  expect(await panel.evaluate(() => typeof chrome.pageCapture)).toBe('undefined')
+  const allow = async () => {
+    const result = panel.evaluate((p) => chrome.permissions.request(p), permission)
+    const sheet = d.page.getByRole('dialog', { name: 'Allow additional access for “Notebook”?' })
+    await expect(sheet).toContainText('complete active page')
+    await sheet.getByRole('button', { name: 'Allow', exact: true }).click()
+    expect(await result).toBe(true)
+    await expect
+      .poll(() => panel.evaluate(() => typeof chrome.pageCapture?.saveAsMHTML))
+      .toBe('function')
+  }
+  await requestCapture(d, panel)
+  await allow()
+  expect(await ask()).toMatch(/Choose the extension/)
+  const saved = await panel.evaluateHandle(() => chrome.pageCapture)
+  await requestCapture(d, panel)
+  await d.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = () =>
+      new Promise((resolve) =>
+        Reflect.set(globalThis, 'answerArchive', () => resolve({ response: 1, checkboxChecked: false })),
+      )
+  })
+  const waiting = ask()
+  await expect
+    .poll(() => d.app.evaluate(() => typeof Reflect.get(globalThis, 'answerArchive')))
+    .toBe('function')
+  expect(await panel.evaluate((p) => chrome.permissions.remove(p), permission)).toBe(true)
+  await expect.poll(() => panel.evaluate(() => typeof chrome.pageCapture)).toBe('undefined')
+  await expect(saved.evaluate((api, tabId) => api.saveAsMHTML({ tabId }), id)).rejects.toThrow(
+    /permission/,
+  )
+  await allow()
+  await d.app.evaluate(() => Reflect.get(globalThis, 'answerArchive')())
+  expect(await waiting).toMatch(/visible tab changed/)
+  expect(await ask()).toMatch(/Choose the extension/)
+})

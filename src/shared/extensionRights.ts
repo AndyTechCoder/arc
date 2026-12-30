@@ -33,6 +33,7 @@ export function optionalRights(manifest: Manifest) {
         'notifications',
         'downloads',
         'browsingData',
+        'pageCapture',
         'fontSettings',
         'contentSettings',
         'contextMenus',

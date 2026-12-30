@@ -61,14 +61,14 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'always keep these sites active exceptions sleep inactive tabs memory saver task manager energy battery saver mode power charging unplugged',
   editDictionary: 'spelling dictionary custom words learn learned import remove',
   languages:
-    'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs',
+    'preferred languages add websites automatically translate pages translation never offer sites spell check spelling language packs fallback text encoding charset utf-8',
   downloads: 'folder ask save location files',
   'downloads/options':
     'open folder restore default location save captures screenshots automatically library',
   accessibility:
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7 show a quick highlight on the focused object clipboard confirmations copy images videos captions swipe trackpad gestures accessibility features chrome web store',
   system:
-    'graphics hardware acceleration gpu rendering video github live folders pull requests developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
+    'graphics hardware acceleration gpu rendering webgl 3d video github live folders pull requests developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
   resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',
   help: 'version chromium build credits open source',
   'help/options': 'updates report issue privacy urls information',

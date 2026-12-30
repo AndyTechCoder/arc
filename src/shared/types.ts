@@ -242,6 +242,8 @@ export interface Profile {
   pageFonts?: import('./pageFonts').PageFonts
   activeSites?: string[]
   webLanguages?: string[]
+  defaultEncoding?: import('./pageDefaults').FallbackEncoding
+  disableWebGL?: boolean
   spellcheck?: boolean
   caretBrowsing?: boolean
   skipCaretPrompt?: boolean

@@ -16,6 +16,7 @@ import { execute, settings } from '../browser/actions'
 import { preference } from '../settings/Fields'
 import { notifyError, request, useUI } from '../store'
 import { PreferredLanguages } from './PreferredLanguages'
+import { fallbackEncoding, fallbackEncodings } from '../../shared/pageDefaults'
 import { ActiveSites } from './ActiveSites'
 import { FontOptions } from './Fonts'
 import { ProfileAvatar } from '../common/ProfileAvatar'
@@ -280,6 +281,31 @@ function Languages({ profile, go }: SectionProps) {
           </Row>
         )}
       </Group>
+      <Group title="Text encoding">
+        <Row
+          label="Fallback encoding"
+          detail="Used for new tabs when the browser can’t determine the page’s encoding."
+        >
+          <select
+            aria-label="Fallback encoding"
+            value={fallbackEncoding(profile.defaultEncoding) ?? ''}
+            onChange={(e) => {
+              const encoding = fallbackEncoding(e.currentTarget.value)
+              editProfile(profile.id, (p) => {
+                if (encoding) p.defaultEncoding = encoding
+                else delete p.defaultEncoding
+              })
+            }}
+          >
+            <option value="">Browser default</option>
+            {fallbackEncodings.map((name) => (
+              <option key={name} value={name}>
+                {name.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        </Row>
+      </Group>
     </>
   )
 }
@@ -533,6 +559,17 @@ export function Other(props: SectionProps) {
       return (
         <Group title="System">
           <GraphicsAcceleration />
+          <Switch
+            label="Allow sites to use WebGL"
+            detail="Applies to new tabs in this Profile. Some maps and 3D views need WebGL."
+            value={p.disableWebGL !== true}
+            change={(enabled) =>
+              editProfile(p.id, (profile) => {
+                if (enabled) delete profile.disableWebGL
+                else profile.disableWebGL = true
+              })
+            }
+          />
           <Setting label="Allow window dragging from the top of webpages" name="dragFromTop" />
           <Setting
             label="Suggest GitHub Live Folders"

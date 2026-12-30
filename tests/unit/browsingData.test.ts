@@ -159,6 +159,8 @@ test('a Profile reset preserves the sidebar, site search definitions and Arc-spe
   p.blockProtocolHandlers = true
   p.downloadPDFs = true
   p.webLanguages = ['fr']
+  p.defaultEncoding = 'utf-8'
+  p.disableWebGL = true
   p.translation = { never: ['fr'] }
   p.spellcheck = false
   resetBrowserSettings(p)

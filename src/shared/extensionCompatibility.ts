@@ -39,6 +39,7 @@ const explanations = new Map([
   ['management', 'See installed extensions in this Profile, including disabled ones'],
   ['notifications', 'Show desktop notifications'],
   ['offscreen', 'Run a hidden extension page in the background'],
+  ['pageCapture', 'Ask to save the complete active page, including content outside the visible area'],
   ['power', 'Keep your computer or display awake'],
   ['readingList', 'Read and change entries in the Reading List'],
   ['scripting', 'Run scripts or change styles on pages the extension can access'],

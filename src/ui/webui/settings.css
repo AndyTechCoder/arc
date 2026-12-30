@@ -1510,7 +1510,7 @@
  * At wide sizes both centre on the window. Until the rail clears
  * that centre line they move by one point per four points of width. */
 .web-settings[data-route][data-compact='false'] .ws-search-area {
-  margin-left: max(calc(50cqw - 612px), calc(25cqw - 234.5px));
+  margin-left: max(calc(50cqw - 612px), calc(25cqw - 235px));
 }
 .web-settings[data-route][data-compact='false'] .ws-column {
   /* Keep the half point from the scrollbar gutter. The card edge
@@ -1542,13 +1542,14 @@
 }
 .web-settings[data-route] .ws-header {
   min-height: 0;
-  padding-top: 2px;
-}
-.web-settings[data-route] .ws-nav {
-  padding-top: 9px;
 }
 .web-settings[data-route] .ws-search {
-  padding: 0 4px 0 5px;
+  padding: 0 6px;
+}
+.web-settings[data-route] .ws-search .ws-round {
+  flex-basis: 28px;
+  width: 28px;
+  height: 28px;
 }
 .web-settings[data-route] .ws-search input {
   -webkit-font-smoothing: antialiased;
@@ -1560,7 +1561,7 @@
   transform: translateX(10px) scale(1.5);
 }
 .ws-primary {
-  padding-top: 30px;
+  padding-top: 29px;
 }
 .ws-section-header {
   position: relative;
@@ -1592,6 +1593,11 @@
 }
 .ws-primary .ws-row > svg:last-child {
   color: var(--ws-muted);
+  position: relative;
+  top: -1px;
+}
+.ws-primary .ws-row > svg[width='20']:last-child {
+  margin-right: -2px;
 }
 .web-settings[data-route='appearance'] .ws-primary .ws-card {
   border-top: 2px solid var(--ws-line);
@@ -1661,9 +1667,18 @@
 .ws-attribution .ws-link {
   display: inline;
 }
+.web-settings[data-route] .ws-nav button {
+  padding-left: 23px;
+  gap: 0;
+}
+.web-settings[data-route] .ws-nav button svg:first-child {
+  flex: none;
+  margin-right: 20px;
+}
 .web-settings[data-route] .ws-nav button svg:last-child:not(:first-child) {
+  /* The end mark follows the label at x152, also with a scrollbar. */
   margin-left: auto;
-  margin-right: clamp(0px, 100% - 145px, 85px);
+  margin-right: clamp(0px, 100% - 148px, 80px);
   flex: none;
 }
 @container web-settings (width < 400px) {
