@@ -19,6 +19,10 @@ const explanations = new Map([
   ['activeTab', 'Read the current page or take a screenshot when you use the extension'],
   ['alarms', 'Schedule tasks to run in the background'],
   ['bookmarks', 'Request access to read and change bookmarks in this Profile'],
+  [
+    'browsingData',
+    'See browsing data settings and ask before deleting history, cached files or site data in this Profile',
+  ],
   ['clipboardRead', 'Read what you copy to the clipboard'],
   ['clipboardWrite', 'Replace the contents of the clipboard'],
   ['contentSettings', 'Request access to see and restrict site permissions'],

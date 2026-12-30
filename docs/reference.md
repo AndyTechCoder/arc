@@ -4562,3 +4562,13 @@ Six toolbar icons moved half a point on Retina displays. The largest changes wer
 The [browser test](../tests/e2e/easelArchive.spec.ts) saves an editable board as a web page, then imports a ZIP containing that page under its original filename and as a separate `index.html`. The previous reader found one board and reported one missing picture. Now both pages and the original have independent local pictures on relaunch. The test compares the original HTML and ZIP bytes after import.
 
 The [reader](../src/shared/easelArchive.ts) uses the same PNG checks for standalone files and ZIPs. The [archive tests](../tests/unit/easelArchive.test.ts) exercise a larger embedded image, unrelated pages, overlapping names, duplicate data blocks and damaged picture lists. Recognizing named pages inside a ZIP is an Arc Rebuilt convenience. Arc’s normal collection still gives priority to each board’s `easel.json`.
+
+### 0.99.0 · Extension requests to clear browsing data
+
+[Chrome’s API](https://developer.chrome.com/docs/extensions/reference/api/browsingData) separates settings from removal. In an empty Chrome for Testing 159 Profile the optional namespace is absent before approval. A required permission exposes `settings`, `remove` and individual removal methods. The [preload](../src/preload/extensionTabs.ts) follows that visibility change in both pages and workers. Arc Rebuilt reports its own Profile defaults and rejects requests for protected data, including saved passwords.
+
+The [request parser](../src/main/extensionDataRequest.ts) checks the full request before showing a confirmation. This confirmation is an Arc Rebuilt safeguard. [Electron’s cache mask](https://github.com/electron/electron/blob/v45.8.3/shell/browser/api/electron_api_session.cc) includes Cache Storage. The [browser](../src/main/extensionBrowsingData.ts) therefore calls `clearCache()` for HTTP cache alone. The [tests](../tests/e2e/extensionBrowsingData.spec.ts) compare real cache hits, offline storage, two sites, two Profiles and a downloaded file. They also revoke and restore a grant while a request waits, then retry a saved reference to the API after revocation.
+
+### 0.99.0 · Observing Little Arc as it opens
+
+The [card test](../tests/e2e/littleEntrance.spec.ts) can see a focused search field before the window opens. After applying [the first-paint rule](../src/ui/App.tsx) the native window may still need two compositor frames. The test keeps recording until the native window is visible. [Three consecutive Mac passes](https://github.com/AndyTechCoder/arc/actions/runs/52821159952) include the shortcut card, link entrance and both reduced-motion paths.

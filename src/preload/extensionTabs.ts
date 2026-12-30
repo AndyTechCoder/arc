@@ -103,6 +103,11 @@ function install(api: {
   reopen: (id?: string) => Promise<chrome.sessions.Session>
   recentChanged: Signal
   topSites: () => Promise<chrome.topSites.MostVisitedURL[]>
+  browsingSettings: () => Promise<chrome.browsingData.SettingsResult>
+  browsingRemove: (
+    options: chrome.browsingData.RemovalOptions,
+    types: chrome.browsingData.DataTypeSet,
+  ) => Promise<void>
   searchHistory: (query: chrome.history.HistoryQuery) => Promise<chrome.history.HistoryItem[]>
   getVisits: (details: chrome.history.Url) => Promise<chrome.history.VisitItem[]>
   visited: Signal
@@ -601,6 +606,66 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
+  function installPermissionAPI(key: 'search' | 'browsingData', methods: object) {
+    if (chrome[key]) Object.assign(chrome[key], methods)
+    else if (manifest.optional_permissions?.includes(key)) {
+      // Chrome hides the optional namespace while the permission is off.
+      // Saved methods still go through the main process on every call.
+      let allowed = false
+      let changed = false
+      const update =
+        (grant: boolean) =>
+        ({ permissions }: chrome.permissions.Permissions) => {
+          if (!permissions?.includes(key)) return
+          changed = true
+          allowed = grant
+        }
+      Reflect.set(chrome, key, () => (allowed ? methods : undefined))
+      chrome.permissions.onAdded.addListener(update(true))
+      chrome.permissions.onRemoved.addListener(update(false))
+      void chrome.permissions.contains({ permissions: [key] }).then(
+        (granted) => {
+          if (!changed) allowed = granted
+        },
+        () => {},
+      )
+    }
+  }
+  if (
+    !chrome.browsingData?.settings &&
+    (manifest.permissions?.includes('browsingData') ||
+      manifest.optional_permissions?.includes('browsingData'))
+  ) {
+    type Options = chrome.browsingData.RemovalOptions
+    const remove = (options: Options, types: chrome.browsingData.DataTypeSet, callback?: () => void) => {
+      if (callback !== undefined && typeof callback !== 'function')
+        throw new TypeError('Expected a function.')
+      return complete(api.browsingRemove(options, types), callback)
+    }
+    const one =
+      (key: keyof chrome.browsingData.DataTypeSet) => (options: Options, callback?: () => void) =>
+        remove(options, { [key]: true }, callback)
+    installPermissionAPI('browsingData', {
+      settings: (callback?: Listener) => invoke(api.browsingSettings(), callback),
+      remove,
+      removeCache: one('cache'),
+      removeCacheStorage: one('cacheStorage'),
+      removeCookies: one('cookies'),
+      removeDownloads: one('downloads'),
+      removeFileSystems: one('fileSystems'),
+      removeHistory: one('history'),
+      removeIndexedDB: one('indexedDB'),
+      removeLocalStorage: one('localStorage'),
+      removeServiceWorkers: one('serviceWorkers'),
+      // Reject unsupported removal requests through Chrome’s normal
+      // promise and callback channels. Never silently report success.
+      removeFormData: one('formData'),
+      removePasswords: one('passwords'),
+      removePluginData: one('pluginData'),
+      removeWebSQL: one('webSQL'),
+      removeAppcache: one('appcache'),
+    })
+  }
   if (
     chrome.downloads &&
     (manifest.permissions?.includes('downloads') || manifest.optional_permissions?.includes('downloads'))
@@ -849,29 +914,7 @@ function install(api: {
       query: (options: chrome.search.QueryInfo, callback?: () => void) =>
         invoke(api.searchQuery(options), callback),
     }
-    if (chrome.search) Object.assign(chrome.search, search)
-    else if (manifest.optional_permissions?.includes('search')) {
-      // Chrome hides the optional namespace while the permission is off.
-      // Saved methods still go through the main process on every call.
-      let allowed = false
-      let changed = false
-      const update =
-        (grant: boolean) =>
-        ({ permissions }: chrome.permissions.Permissions) => {
-          if (!permissions?.includes('search')) return
-          changed = true
-          allowed = grant
-        }
-      Reflect.set(chrome, 'search', () => (allowed ? search : undefined))
-      chrome.permissions.onAdded.addListener(update(true))
-      chrome.permissions.onRemoved.addListener(update(false))
-      void chrome.permissions.contains({ permissions: ['search'] }).then(
-        (granted) => {
-          if (!changed) allowed = granted
-        },
-        () => {},
-      )
-    }
+    installPermissionAPI('search', search)
   }
   if (manifest.manifest_version === 3 && manifest.action && chrome.action) {
     type Done = (value: unknown) => void
@@ -1343,6 +1386,11 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     reopen: (id?: string) => ipcRenderer.invoke('crx-msg', extensionId, 'sessions.restore', id),
     recentChanged: signal('sessions.onChanged'),
     topSites: () => ipcRenderer.invoke('crx-msg', extensionId, 'topSites.get'),
+    browsingSettings: () => ipcRenderer.invoke('crx-msg', extensionId, 'browsingData.settings'),
+    browsingRemove: (
+      options: chrome.browsingData.RemovalOptions,
+      types: chrome.browsingData.DataTypeSet,
+    ) => ipcRenderer.invoke('crx-msg', extensionId, 'browsingData.remove', options, types),
     searchHistory: (query: chrome.history.HistoryQuery) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'history.search', query),
     getVisits: (details: chrome.history.Url) =>
