@@ -131,6 +131,7 @@ import {
 } from './guests'
 import {
   chooseDirectory,
+  saveDialogFolder,
   controlDownload,
   profileDownloading,
   browsingCounts,
@@ -1017,6 +1018,7 @@ export function serveIPC(
       await shell.openPath(downloadsDirectory(ctx, id))
     },
     chooseDownloadPath: chooseDirectory,
+    saveDialogFolder,
     downloadPath: downloadsDirectory,
   }
   ipcMain.handle('arc:dropped-files', async (event, paths: string[], sidebarProfile?: string) => {

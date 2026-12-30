@@ -803,7 +803,12 @@ export class LibraryDB {
     for (const table of ['picks', 'actionUsage', 'navigation'])
       this.db.prepare('DELETE FROM ' + table + ' WHERE profile=?').run(id)
     const remove = this.db.prepare('DELETE FROM prefs WHERE key=?')
-    for (const prefix of ['extension-notifications-', 'extension-site-limits-', 'panel-action-'])
+    for (const prefix of [
+      'extension-notifications-',
+      'extension-site-limits-',
+      'panel-action-',
+      'webpage-format-',
+    ])
       remove.run(prefix + id)
   }
 
@@ -835,6 +840,7 @@ export class LibraryDB {
     this.put('store-updates-' + id, {})
     this.put('directory-' + id, '')
     forgetSaveDirectory(this, id)
+    this.db.prepare('DELETE FROM prefs WHERE key=?').run('webpage-format-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('tray-' + id)
     this.db.prepare('DELETE FROM prefs WHERE key=?').run('protected-data-' + id)
   }

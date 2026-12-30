@@ -14,15 +14,7 @@ import {
 import { basename, dirname, extname, isAbsolute, join, parse } from 'node:path'
 import { archiveIdentity, archiveVersion, type SavedResources } from './archiveResources'
 import { maxResources } from './archiveMime'
-
-export const pageFormats = ['HTMLComplete', 'MHTML', 'HTMLOnly'] as const
-export type PageFormat = (typeof pageFormats)[number]
-
-export const pageFilters = [
-  { name: 'Webpage, Complete', extensions: ['html'] },
-  { name: 'Webpage, Single File', extensions: ['mhtml', 'mht'] },
-  { name: 'Webpage, HTML Only', extensions: ['htm'] },
-]
+import type { PageFormat } from '../shared/pageFormats'
 
 // NSSavePanel returns the explicit format. Electron's cross-platform
 // dialog returns only the chosen filename, so keep its filters distinct.

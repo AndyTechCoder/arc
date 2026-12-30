@@ -736,6 +736,7 @@ export interface Requests {
   extensionSize: [{ profileId: ID; id: ID }, number]
   tasks: [import('./tasks').TaskAction, import('./tasks').TaskUpdate]
   showTasks: [undefined, void]
+  saveDialogFolder: [{ profileId: ID; choose?: boolean }, string | undefined]
   chooseDownloadPath: [{ profileId: ID; reset?: boolean }, string]
   downloadPath: [ID | undefined, string]
   openDownloads: [ID | undefined, void]

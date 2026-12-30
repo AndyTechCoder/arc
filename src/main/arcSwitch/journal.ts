@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { existsSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import type { WorkspaceStore, LibraryDB } from '../storage'
+import { pageFormats } from '../../shared/pageFormats'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import type { ImportedVisit } from '../../shared/historyImport'
 import { availableSettings } from '../maxPolicy'
@@ -167,6 +168,12 @@ export class SwitchTransaction {
           icons: collection.icons,
           onFolder: (source, id) => restoreBookmarkPages(collection, source, id),
         })
+      }
+      if (profile.saveFormat) {
+        const index = pageFormats.indexOf(profile.saveFormat)
+        if (index < 0 || !this.marker.profiles.includes(profile.id))
+          throw new SwitchError('Invalid webpage format. The import has been rolled back.')
+        library.put('webpage-format-' + profile.id, index)
       }
       // Apply mutes before the Profile's first Session can start a worker.
       // clearProfile removes them on rollback or Profile deletion.

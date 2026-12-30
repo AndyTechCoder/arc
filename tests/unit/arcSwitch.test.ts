@@ -6582,3 +6582,78 @@ test('a saved folder preview cannot wake an unrelated tab that is no longer in t
   assert.deepEqual(windows[0].layout.peeked?.[inner.id], [inner.children[0]])
   assert.equal(tabById(data, space.today[1])!.sleeping, true)
 })
+
+test('Save dialog hints and Chromium page formats switch by Profile without transferring source paths', (t) => {
+  const { root, read, hash, home, store, lib } = fixture(t)
+  for (const [directory, name, type] of [
+    ['Default', 'Proposals', 0],
+    ['Profile 2', 'Artwork', 2],
+  ] as const) {
+    const file = join(root, 'User Data', directory, 'Preferences')
+    const prefs = directory === 'Default' ? {} : JSON.parse(readFileSync(file, 'utf8'))
+    prefs.savefile = { default_directory: '/Users/Private Source Name/Projects/' + name, type }
+    writeFileSync(file, JSON.stringify(prefs))
+  }
+  const before = hash()
+  const plan = read()
+  const [first, second] = plan.preview.profiles
+  assert.equal(first.saveFolder, 'Proposals')
+  assert.equal(first.saveFormat, 'HTMLOnly')
+  assert.equal(second.saveFolder, 'Artwork')
+  assert.equal(second.saveFormat, 'MHTML')
+  assert.ok(!JSON.stringify(plan.preview).includes('Private Source Name'))
+  const basic: SwitchChoice = {
+    ticket: plan.preview.ticket,
+    profiles: [first.id, second.id],
+    categories: ['profile'],
+    reopen: false,
+  }
+  const without = prepareSwitch(plan, { ...basic, categories: ['downloads'] })
+  for (const p of without.report.profiles) {
+    assert.equal(p.saveFolder, undefined)
+    assert.equal(p.saveFormat, undefined)
+  }
+  const bundle = prepareSwitch(plan, basic)
+  assert.ok(!JSON.stringify(bundle).includes('Private Source Name'))
+  assert.ok(!JSON.stringify(bundle.data).includes('Proposals'))
+  const result = new SwitchTransaction(home, store, lib, bundle).finish()
+  const [a, b] = result.profiles
+  assert.equal(a.saveFolder, 'Proposals')
+  assert.equal(b.saveFolder, 'Artwork')
+  // Menu order is Complete, Single File, HTML Only. The values in
+  // Chromium Preferences use a different order.
+  assert.equal(lib.get('webpage-format-' + a.id, -1), 2)
+  assert.equal(lib.get('webpage-format-' + b.id, -1), 1)
+  assert.equal(lib.get('save-directory-' + a.id, null), null)
+  assert.equal(lib.get('save-directory-' + b.id, null), null)
+  lib.clearProfile(a.id)
+  assert.equal(lib.get('webpage-format-' + a.id, -1), -1)
+  assert.equal(lib.get('webpage-format-' + b.id, -1), 1)
+  assert.deepEqual(hash(), before)
+})
+
+test('a failed switch removes the staged webpage format on rollback', async (t) => {
+  const { root, read, home, store, lib } = fixture(t)
+  writeFileSync(join(root, 'User Data/Default/Preferences'), JSON.stringify({ savefile: { type: 1 } }))
+  const plan = read()
+  const id = plan.preview.profiles[0].id
+  const bundle = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: [id],
+    categories: ['profile'],
+    reopen: false,
+  })
+  const tx = new SwitchTransaction(home, store, lib, bundle)
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('Storage unavailable')
+  }
+  try {
+    assert.throws(() => tx.finish(), /Storage unavailable/)
+    assert.equal(lib.get('webpage-format-' + id, -1), 0)
+  } finally {
+    store.publishSwitch = publish
+    await tx.cancel()
+  }
+  assert.equal(lib.get('webpage-format-' + id, -1), -1)
+})

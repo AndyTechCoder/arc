@@ -4,6 +4,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import type { ReadableStream } from 'node:stream/web'
+import { pageFilters, pageFormats } from '../shared/pageFormats'
 import { localFile } from '../shared/localFile'
 import { webURL } from '../shared/urls'
 import { uid } from '../shared/workspace'
@@ -12,31 +13,25 @@ import { downloadsDirectory } from './downloads'
 import { saveDirectory } from './saveDirectory'
 import { readDocument } from './fileReader'
 import { viewedPDF } from './savePDF'
-import {
-  pageName,
-  pageFilters,
-  pageFormats,
-  pageFormat,
-  saveArchive,
-  saveDocumentCopy,
-} from './pageArchive'
+import { pageName, pageFormat, saveArchive, saveDocumentCopy } from './pageArchive'
 import { broadcast, fromGuest, send, type WindowContext } from './windows'
 
 const saving = new WeakSet<WindowContext>()
 
 async function choose(ctx: WindowContext, defaultPath: string, key: string) {
   const win = ctx.window
+  const saved = ctx.library.get<number>(key, 0)
+  const index = Number.isInteger(saved) && pageFormats[saved] ? saved : 0
   if (appKit) {
-    const index = ctx.library.get<number>(key, 0)
-    const selection = await appKit.savePagePanel(
-      win.getNativeWindowHandle(),
-      defaultPath,
-      Number.isInteger(index) && pageFormats[index] ? index : 0,
-    )
+    const selection = await appKit.savePagePanel(win.getNativeWindowHandle(), defaultPath, index)
     if (!selection || !pageFormats[selection.index]) return
     return { path: selection.path, format: pageFormat(selection.path, pageFormats[selection.index]) }
   }
-  const reply = await dialog.showSaveDialog(win, { defaultPath, filters: pageFilters })
+  const preferred = pageFilters[index]
+  const reply = await dialog.showSaveDialog(win, {
+    defaultPath: defaultPath.replace(/\.html$/i, '.' + preferred.extensions[0]),
+    filters: [preferred, ...pageFilters.filter((f) => f !== preferred)],
+  })
   if (!reply.canceled && reply.filePath)
     return { path: reply.filePath, format: pageFormat(reply.filePath) }
   return

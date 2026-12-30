@@ -149,6 +149,33 @@ export async function chooseDirectory(
   return downloadsDirectory(ctx, profileId)
 }
 
+// The Switch receipt can show a folder name and invite a local choice.
+// A path from the previous Mac never becomes a default or a picker argument.
+export async function saveDialogFolder(
+  ctx: WindowContext,
+  { profileId, choose }: { profileId: ID; choose?: boolean },
+) {
+  const valid = () =>
+    ctx.options.mode === 'browser' &&
+    !ctx.window.isDestroyed() &&
+    ctx.store.data.profiles.some((p) => p.id === profileId)
+  if (!valid()) return
+  const picker = () => saveDirectory(ctx, profileId, downloadsDirectory(ctx, profileId))
+  if (choose === true) {
+    const folder = picker()
+    const { canceled, filePaths } = await dialog.showOpenDialog(ctx.window, {
+      title: 'Choose Save Folder',
+      message:
+        'Save dialogs for this Profile will start here. Automatic downloads keep their current folder.',
+      defaultPath: folder.directory,
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    if (!valid()) return
+    if (!canceled && filePaths.length === 1) folder.remember(filePaths[0])
+  }
+  return basename(picker().directory) || '/'
+}
+
 export function availablePath(directory: string, filename: string) {
   return freeDownloadPath(
     directory,

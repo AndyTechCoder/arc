@@ -1,3 +1,4 @@
+import { pageFormatTitle } from '../../shared/pageFormats'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -543,10 +544,30 @@ function Options({
       {choice.categories.includes('profile') &&
         selected.map(
           (p) =>
-            p.downloadFolder && (
+            (p.downloadFolder || p.saveFolder || p.saveFormat) && (
               <p key={p.id} className="switch-fine">
-                <bdi>{p.name}</bdi> used “<bdi>{p.downloadFolder}</bdi>” for downloads. Choose the folder
-                on this Mac after switching.
+                <strong>
+                  <bdi>{p.name}</bdi>
+                </strong>
+                {p.downloadFolder && (
+                  <>
+                    {' '}
+                    · Downloads in “<bdi>{p.downloadFolder}</bdi>”
+                  </>
+                )}
+                {p.saveFolder && (
+                  <>
+                    {' '}
+                    · Save dialogs in “<bdi>{p.saveFolder}</bdi>”
+                  </>
+                )}
+                {p.saveFormat && <> · {pageFormatTitle(p.saveFormat)}</>}
+                {(p.downloadFolder || p.saveFolder) && (
+                  <>
+                    .<br />
+                    Choose the folders on this Mac after switching.
+                  </>
+                )}
               </p>
             ),
         )}
@@ -923,32 +944,39 @@ function Receipt({
     },
     [],
   )
-  const [location, setLocation] = useState<{ id: string; folder: string }>()
-  function showLocation(id: string, path: string) {
-    setLocation({ id, folder: path.split('/').at(-1) || '/' })
-  }
+  const [locations, setLocations] = useState<{ id: string; download?: string; save?: string }>()
+  const folders = locations?.id === id ? locations : undefined
   useEffect(() => {
-    if (!p.downloadFolder) return
+    if (!p.downloadFolder && !p.saveFolder) return
     let current = true
-    void request('downloadPath', id)
-      .then((path) => {
-        if (current) showLocation(id, path)
+    void Promise.all([
+      p.downloadFolder ? request('downloadPath', id) : undefined,
+      p.saveFolder ? request('saveDialogFolder', { profileId: id }) : undefined,
+    ])
+      .then(([path, save]) => {
+        if (current) setLocations({ id, download: path && (path.split('/').at(-1) || '/'), save })
       })
       .catch(() => {})
     return () => {
       current = false
     }
-  }, [p.downloadFolder, id])
-  async function chooseLocation() {
+  }, [p.downloadFolder, p.saveFolder, id])
+  async function chooseLocation(kind: 'download' | 'save') {
     if (busy) return
     working(true)
     inform('')
     warn('')
     try {
-      const path = await request('chooseDownloadPath', { profileId: id })
-      if (alive.current) showLocation(id, path)
+      if (kind === 'save') {
+        const save = await request('saveDialogFolder', { profileId: id, choose: true })
+        if (alive.current) setLocations({ ...folders, id, save })
+      } else {
+        const path = await request('chooseDownloadPath', { profileId: id })
+        const save = p.saveFolder && (await request('saveDialogFolder', { profileId: id }))
+        if (alive.current) setLocations({ id, save, download: path.split('/').at(-1) || '/' })
+      }
     } catch {
-      if (alive.current) warn('Couldn’t choose a download folder for this Profile.')
+      if (alive.current) warn('Couldn’t choose a folder for this Profile.')
     } finally {
       if (alive.current) working(false)
     }
@@ -1263,16 +1291,34 @@ function Receipt({
             <ChevronRight size={14} />
           </button>
           {p.downloadFolder && (
-            <button disabled={busy} onClick={chooseLocation}>
+            <button disabled={busy} onClick={() => chooseLocation('download')}>
               <Folder size={17} />
               <span>
                 Choose Download Folder…
                 <small>
                   Arc used “<bdi>{p.downloadFolder}</bdi>”.
-                  {location?.id === id && (
+                  {folders?.download && (
                     <>
                       {' '}
-                      This Profile uses “<bdi>{location.folder}</bdi>”.
+                      This Profile uses “<bdi>{folders.download}</bdi>”.
+                    </>
+                  )}
+                </small>
+              </span>
+              <ChevronRight size={14} />
+            </button>
+          )}
+          {p.saveFolder && (
+            <button disabled={busy} onClick={() => chooseLocation('save')}>
+              <Folder size={17} />
+              <span>
+                Choose Save Folder…
+                <small>
+                  Save dialogs in Arc opened in “<bdi>{p.saveFolder}</bdi>”.
+                  {folders?.save && (
+                    <>
+                      {' '}
+                      This Profile starts in “<bdi>{folders.save}</bdi>”.
                     </>
                   )}
                 </small>

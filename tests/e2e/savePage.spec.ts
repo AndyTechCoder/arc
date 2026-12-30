@@ -4,6 +4,7 @@ import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { test, expect, primary, fixtureArgs, type Desktop, type FixtureHost } from './browser'
 import { buildFixture } from './macFixture'
 import { applicationAction } from './nativeMenu'
+import { writeArcFolder } from '../arcSwitch'
 import { postcardPDF } from './pdfFixture'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -25,7 +26,8 @@ async function destination(d: Desktop, path: string, index = 0, hold = false) {
           .createRequire(process.cwd() + '/dist/main.cjs')
         const binding = req('./window.node')
         const original = binding.savePagePanel
-        binding.savePagePanel = async (_view: Buffer, suggestion: string) => {
+        binding.savePagePanel = async (_view: Buffer, suggestion: string, initial: number) => {
+          Reflect.set(globalThis, 'pageInitial', initial)
           binding.savePagePanel = original
           await choose(suggestion)
           return path ? { path, index } : null
@@ -260,4 +262,86 @@ test('Save Page As remembers a project folder for this Profile without changing 
     profileId,
   )
   expect(await prompt()).toBe(join(directory, 'Document rules.html'))
+})
+
+test('Switch suggests only the old folder name and restores the Save Page As format in its own Profile', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const source = join(root, 'User Data/Default/Preferences')
+  const original = JSON.stringify({
+    download: { default_directory: '/Users/Previous Mac/Client/Original PDFs' },
+    savefile: { default_directory: '/Users/Previous Mac/Client/Invoices', type: 2 },
+  })
+  await writeFile(source, original)
+  const project = join(d.profile, 'Local project · NorthStudioDesignAndPhotography2026')
+  const ordinary = join(d.profile, 'Ordinary')
+  await mkdir(project)
+  await mkdir(ordinary)
+  const picker = (path: string) =>
+    d.app.evaluate(({ dialog }, path) => {
+      dialog.showOpenDialog = async (...args: unknown[]) => {
+        const options = args.at(-1) as Electron.OpenDialogOptions
+        Reflect.set(globalThis, 'folderStart', options.defaultPath)
+        return { canceled: !path, filePaths: path ? [path] : [] }
+      }
+    }, path)
+  await picker(root)
+  await applicationAction(d, 'switchArc')
+  const modal = d.page.getByRole('dialog', { name: 'Switch from Arc' })
+  const click = (name: string) => modal.getByRole('button', { name, exact: true }).click()
+  await click('Choose Arc Folder…')
+  await click('Continue')
+  await expect(modal).toContainText('Invoices')
+  await expect(modal).toContainText('Webpage, Single File')
+  await expect(modal).not.toContainText('Previous Mac')
+  await click('Start Switch')
+  await expect(modal.getByText('Your Spaces are ready')).toBeVisible()
+  const profile = modal.getByLabel('Destination Profile')
+  const save = modal.getByRole('button', { name: /^Choose Save Folder/ })
+  await profile.selectOption({ label: 'Studio · Profile 2' })
+  await expect(save).toHaveCount(0)
+  await profile.selectOption({ label: 'Home · Default' })
+  const id = await profile.inputValue()
+  await expect(save).toContainText('Invoices')
+  await expect(modal).not.toContainText('Previous Mac')
+  await picker(ordinary)
+  await modal.getByRole('button', { name: /^Choose Download Folder/ }).click()
+  await expect(save).toContainText('Ordinary')
+  await picker('')
+  await save.click()
+  await expect(save).toContainText('Ordinary')
+  await picker(project)
+  await save.click()
+  await expect(save).toContainText('Local project · NorthStudioDesignAndPhotography2026')
+  const description = save.locator('small')
+  expect(await description.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  expect(
+    await save.evaluate((row) => {
+      const edge = row.querySelector('svg:last-child')!.getBoundingClientRect().left
+      const name = row.querySelector('small bdi:last-of-type')!
+      return Array.from(name.getClientRects()).every((box) => box.right < edge)
+    }),
+  ).toBe(true)
+  expect(await d.app.evaluate(() => Reflect.get(globalThis, 'folderStart'))).toBe(ordinary)
+  expect(await d.page.evaluate((id) => window.arc.request('downloadPath', id), id)).toBe(ordinary)
+  await d.snap(info.outputPath('switch-save-folders.png'))
+  await click('Done')
+  await d.restart()
+  await d.page.getByRole('button', { name: 'Switch to Fieldwork', exact: true }).click()
+  await d.open(d.url + 'content-sample')
+  await d.ready('Document rules')
+  await destination(d, '')
+  await d.guestKey('S', [primary, 'shift'])
+  const mac = process.platform === 'darwin'
+  await expect
+    .poll(() => suggestion(d))
+    .toBe(join(project, mac ? 'Document rules.html' : 'Document rules.mhtml'))
+  // The Mac sheet uses the selected menu index to replace the suffix as
+  // it opens. The cross-platform dialog receives the chosen suffix directly.
+  if (mac) expect(await d.app.evaluate(() => Reflect.get(globalThis, 'pageInitial'))).toBe(1)
+  expect(await readdir(project)).toEqual([])
+  expect(await readFile(source, 'utf8')).toBe(original)
 })

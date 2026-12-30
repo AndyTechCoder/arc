@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { profilePreferences } from '../../src/main/arcSwitch/profiles'
 import { LibraryDB } from '../../src/main/storage'
 import { saveDirectory, setDownloadsDirectory } from '../../src/main/saveDirectory'
 import type { WindowContext } from '../../src/main/windows'
@@ -92,4 +93,40 @@ test('clearing download history also clears a matching last Save folder, even wi
   ctx.library.forgetDownloads('one', start)
   assert.equal(picker().directory, downloads)
   assert.equal(picker('two').directory, work)
+})
+
+test('only well-formed local Save hints and known webpage formats are offered during a switch', () => {
+  const hint = (folder: unknown, type: unknown, automatic?: string) =>
+    profilePreferences(
+      {
+        savefile: { default_directory: folder, type },
+        download: { default_directory: automatic },
+      },
+      {},
+    )
+  for (const [path, value] of [
+    ['/Volumes/Work/Images', 1],
+    ['~/Projects/Images', 1],
+    ['/Users/Alex/Images/', 1],
+  ] as const) {
+    const saved = hint(path, value)
+    assert.equal(saved.saveFolder, 'Images')
+    assert.equal(saved.saveFormat, 'HTMLComplete')
+  }
+  for (const folder of [
+    '/Users/Alex/../Invoices',
+    '/Users/Alex/Download.app/Contents',
+    '/Users/Alex/.Private/Invoices',
+    '/private/Invisible',
+    '/Volumes/Work',
+    '~/Downloads',
+    'https://example.org/documents',
+    ['/Users/Alex/Bills'],
+    '/Users/Alex/Expense\u202eText',
+  ])
+    assert.equal(hint(folder, 1).saveFolder, undefined)
+  assert.equal(hint('~/Downloads', 1, '~/Invoices').saveFolder, 'Downloads')
+  assert.equal(hint('~/Projects/', 1, '~/Projects').saveFolder, undefined)
+  for (const type of [false, null, {}, '1', -1, 0.1, 3])
+    assert.equal(hint('~/Files', type).saveFormat, undefined)
 })
