@@ -1,4 +1,4 @@
-import { test, expect, mod, primary } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
 import { sampleCommandLabels } from './commandLabels'
 import { activePage, tabById } from '../../src/shared/workspace'
@@ -296,9 +296,7 @@ test('selecting the whole completion clears the Command Bar in one Delete', asyn
   }
 })
 
-test('fifteen matches cycle behind a five-row window and preview URLs without searching for the preview', async ({
-  desktop: d,
-}, info) => {
+async function cycleResults(d: Desktop) {
   await d.skip()
   const p = d.page
   const profileId = (await d.snapshot()).profiles[0].id
@@ -318,6 +316,67 @@ test('fifteen matches cycle behind a five-row window and preview URLs without se
   await field.pressSequentially('joo')
   await expect(items).toHaveCount(15)
   await expect(field).toHaveValue(/^joodaloop\.example\/art\/\d+$/)
+  return { p, field, list, items, selected }
+}
+
+test('holding Down keeps the Command Bar wrap on its original path and the wheel takes over', async ({
+  desktop: d,
+}) => {
+  const { p, field, list, selected } = await cycleResults(d)
+  const start = Date.now()
+  await p.clock.install({ time: start })
+  await p.clock.pauseAt(start + 4096)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  // Sample the renderer clock on its frame boundaries. The video frames
+  // are not uniformly spaced, so the recorded positions are tested in the unit suite.
+  const tick = async (ms: number) => {
+    await p.clock.runFor(ms)
+    return list.evaluate((el) => el.scrollTop)
+  }
+  await field.press('ArrowUp')
+  await expect(selected).toHaveAttribute('id', 'result-14')
+  await tick(192)
+  await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBe(500)
+  const path = async (held: boolean) => {
+    await field.press('ArrowDown')
+    const y: number[] = []
+    for (let i = 0; i < 5; i++) {
+      y.push(await tick(32))
+      if (held && i < 4) await field.press('ArrowDown')
+    }
+    y.push(await tick(32))
+    await expect(selected).toHaveAttribute('id', held ? 'result-4' : 'result-0')
+    return y
+  }
+  const ordinary = await path(false)
+  await field.press('ArrowUp')
+  await tick(192)
+  const held = await path(true)
+  expect(held).toEqual(ordinary)
+  expect(held.at(-1)).toBe(0)
+  expect(held[1] - held[3]).toBeGreaterThan(205)
+  await field.press('ArrowDown')
+  expect(await tick(32)).toBe(50)
+  await field.press('ArrowUp')
+  for (let i = 0; i < 5; i++) await field.press('ArrowUp')
+  const middle = await tick(64)
+  expect(middle).toBeGreaterThan(100)
+  expect(middle).toBeLessThan(400)
+  await list.evaluate((el) => {
+    el.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true }))
+    el.scrollTop = 117
+  })
+  expect(await tick(224)).toBe(117)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await field.press('ArrowDown')
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(0)
+  await p.clock.resume()
+})
+
+test('fifteen matches cycle behind a five-row window and preview URLs without searching for the preview', async ({
+  desktop: d,
+}, info) => {
+  const { p, field, list, items, selected } = await cycleResults(d)
   const texts = await items.allTextContents()
   const selection = () => field.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])
   expect(await selection()).toEqual([3, (await field.inputValue()).length])

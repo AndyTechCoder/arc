@@ -1,13 +1,27 @@
 import { useLayoutEffect, useRef } from 'react'
 
-// A 500 pt wrap in the history list takes about 160 ms. Holding an
-// arrow key advances by a row in one or two frames. In Actions a single
-// step slows down over roughly three 30 Hz frames instead.
+// In Arc the middle of a 500 pt history wrap advances by about 65 pt
+// per 60 Hz frame. The observed offsets fit a 200 ms half cosine with
+// about two frames already elapsed when the new selection is painted.
+// Interpolate from zero to the first visible frame on faster displays.
+// A single step keeps pace with key repeat. Actions has a slower ease-out.
 export function resultTravel(distance: number, elapsed: number, actions: boolean) {
-  const duration = Math.min(160, Math.max(actions ? 90 : 16, Math.abs(distance) * 0.32))
-  const t = Math.max(0, Math.min(1, elapsed / duration))
-  return distance * (actions ? 1 - (1 - t) ** 3 : t)
+  if (elapsed <= 0) return 0
+  const length = Math.abs(distance)
+  if (actions) {
+    const duration = Math.min(160, Math.max(90, length * 0.32))
+    return distance * (1 - (1 - Math.min(1, elapsed / duration)) ** 3)
+  }
+  if (length <= 50) return distance * Math.min(1, elapsed / 16)
+  const duration = Math.min(200, length * 0.4)
+  const progress = elapsed / duration + 1 / 6
+  if (progress >= 1) return distance
+  const firstFrame = 1 / 4
+  const eased = (1 - Math.cos(Math.PI * Math.max(firstFrame, progress))) / 2
+  return distance * eased * Math.min(1, elapsed / (duration / 12))
 }
+
+type Scroll = { start: number; end: number; begin: number; actions: boolean }
 
 export function useResultScroll(
   index: number,
@@ -19,6 +33,7 @@ export function useResultScroll(
 ) {
   const list = useRef<HTMLDivElement>(null)
   const target = useRef(0)
+  const scroll = useRef<Scroll | null>(null)
   const moved = useRef(false)
   const prior = useRef(query)
   useLayoutEffect(() => {
@@ -34,6 +49,7 @@ export function useResultScroll(
       moved.current = true
     }
     function wheel() {
+      scroll.current = null
       mark()
       cancelAnimationFrame(id)
       id = requestAnimationFrame(() => {
@@ -57,18 +73,27 @@ export function useResultScroll(
     const intoView = Math.max(0, Math.min(max, Math.min(y, Math.max(target.current, y + 46 - visible))))
     target.current = intoView
     moved.current = start !== 0
-    if (!motion || changed || matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (!motion || changed || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      scroll.current = null
       el.scrollTop = intoView
-    else if (Math.abs(start - intoView) > 0.5) {
-      const begin = performance.now()
-      const distance = intoView - start
+    } else if (Math.abs(start - intoView) > 0.5) {
+      // A held arrow can reach four more visible choices while wrapping.
+      // Keep the original time and distance as long as the edge is unchanged.
+      const last = scroll.current
+      const next =
+        last?.end === intoView && last.actions === actions
+          ? last
+          : { start, end: intoView, begin: performance.now(), actions }
+      scroll.current = next
+      const distance = next.end - next.start
       function frame(time: number) {
-        const step = resultTravel(distance, time - begin, actions)
-        el!.scrollTop = start + step
+        const step = resultTravel(distance, time - next.begin, actions)
+        el!.scrollTop = next.start + step
         if (step !== distance) id = requestAnimationFrame(frame)
+        else scroll.current = null
       }
       id = requestAnimationFrame(frame)
-    }
+    } else scroll.current = null
     return cleanup
   }, [index, count, notice, query, motion, actions])
   return list

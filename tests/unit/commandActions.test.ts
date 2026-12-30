@@ -8,12 +8,58 @@ import { resultTravel } from '../../src/ui/command/useResultScroll'
 test('keyboard travel keeps up with a held arrow and caps a long wrap', () => {
   assert.equal(resultTravel(50, -3, false), 0)
   assert.equal(resultTravel(50, 16, false), 50)
-  assert.equal(resultTravel(-500, 20, false), -62.5)
-  assert.equal(resultTravel(-500, 80, false), -250)
-  assert.equal(resultTravel(500, 160, false), 500)
+  assert.equal(resultTravel(-500, 0, false), 0)
+  assert.equal(resultTravel(500, 167, false), 500)
+  assert.equal(resultTravel(-13000, 167, false), -13000)
   assert.equal(resultTravel(13000, 160, true), 13000)
   assert.equal(resultTravel(-50, 45, true), -43.75)
   assert.equal(resultTravel(50, 90, true), 50)
+})
+
+test('history wraps follow the moving labels in both directions', () => {
+  // Native frame numbers relative to the first matched label. The screen
+  // recording repeats some frames and misses others. Allow a point for
+  // subpixel text and the two independent alignments to the renderer clock.
+  for (const { distance, start, samples } of [
+    {
+      distance: -500,
+      start: 23,
+      samples: [
+        [0, 91.5],
+        [2, 209.5],
+        [4, 338],
+        [5, 395.5],
+        [6, 443.5],
+        [8, 496.5],
+      ],
+    },
+    {
+      distance: 500,
+      start: 27.6,
+      samples: [
+        [0, 106],
+        [1, 164],
+        [2, 228],
+        [3, 293],
+        [4, 355],
+        [7, 485],
+      ],
+    },
+  ]) {
+    for (const [frame, position] of samples) {
+      const travel = resultTravel(distance, start + (frame * 1000) / 60, false)
+      assert.ok(Math.abs(travel - Math.sign(distance) * position) <= 1, `${frame}: ${travel}`)
+    }
+  }
+  for (const distance of [25, 50, 51, 200, 500, 13000]) {
+    let before = 0
+    for (let ms = 0; ms <= 180; ms++) {
+      const at = resultTravel(distance, ms, false)
+      assert.ok(at >= before && at <= distance)
+      before = at
+    }
+    assert.equal(before, distance)
+  }
 })
 
 function actions() {
