@@ -60,6 +60,7 @@ import {
 import { garden, base } from '../chromiumHistory'
 import { addReadingLists, savedStory, nextStory, savedTime } from '../arcReadingList'
 import { readLayout, readShortcuts } from '../../src/main/arcSwitch/layout'
+import { reviewArchiveGroup } from '../../src/main/arcSwitch/archiveReview'
 import { readSource } from '../../src/main/arcSwitch/source'
 import { prepareSwitch, combine } from '../../src/main/arcSwitch/prepare'
 import { applyMediaExclusions } from '../../src/main/arcSwitch/receipts'
@@ -1028,7 +1029,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
       assert.ok(existsSync(file))
       assert.equal(lib.history(target.id).length, 2)
     }
-    if (action === 'crash') recoverSwitch(home, store, lib)
+    if (action === 'crash') await recoverSwitch(home, store, lib)
     else {
       if (action === 'failed') {
         const original = store.publishSwitch
@@ -1057,7 +1058,7 @@ test('cancellation or interrupted staging discards only new rows and images, and
   }
 })
 
-test('after the final rename an interrupted report is recovered without removing committed visits', (t) => {
+test('after the final rename an interrupted report is recovered without removing committed visits', async (t) => {
   const { home, stage, lib, store, plan } = fixture(t)
   const { tx, copy } = stage()
   copy()
@@ -1069,7 +1070,7 @@ test('after the final rename an interrupted report is recovered without removing
   const report = tx.finish()
   lib.put = put
   const reopened = new WorkspaceStore(home)
-  recoverSwitch(home, reopened, lib)
+  await recoverSwitch(home, reopened, lib)
   assert.equal(readReport(lib, store.data)?.id, report.id)
   assert.equal(lib.history(plan.profiles[0].id).length, 2)
 })
@@ -3008,7 +3009,7 @@ test('an interrupted incremental rollback retains the marker and retries only un
   assert.throws(() => tx.finish(), /closed/)
   assert.throws(() => stage(), /previous switch/)
   lib.visit(keep, { url: garden, title: 'Recent' })
-  recoverSwitch(home, store, lib)
+  await recoverSwitch(home, store, lib)
   assert.equal(lib.get('arc-switch-staging', null), null)
   assert.equal(lib.history(target).length, 0)
   assert.equal(lib.history(keep).length, 1)
@@ -3509,7 +3510,7 @@ test('Switch restores Library and dismissed Archive education only after publica
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), null)
   const reopened = new WorkspaceStore(home)
-  recoverSwitch(home, reopened, lib)
+  await recoverSwitch(home, reopened, lib)
   assert.equal(readReport(lib, reopened.data)?.id, done.id)
   assert.equal(lib.get('library-page', null), 'documents')
   assert.equal(lib.get('auto-archive-education', null), true)
@@ -5432,7 +5433,7 @@ test('incomplete or interrupted Reading List staging cannot replace a live Profi
       }
       assert.equal(lib.readingList.query(id).length, 2)
     }
-    if (fail === 'resume') recoverSwitch(home, store, lib)
+    if (fail === 'resume') await recoverSwitch(home, store, lib)
     else await tx.cancel()
     assert.equal(lib.readingList.query(id).length, 0)
     assert.equal(lib.readingList.get(keep, savedStory)?.title, 'My copy')
@@ -5817,4 +5818,290 @@ test('Switch previews only the saved graphics choice, with a separate reminder a
     )
     assert.deepEqual(hash(), before)
   }
+})
+
+test('dated Archive files are opt-in, separate from the current Archive and assigned explicitly even for reused Space IDs', (t) => {
+  const { root, hash, read, home, store, lib } = fixture(t)
+  const file = join(root, 'StorableArchiveItems.json')
+  const current = JSON.parse(readFileSync(file, 'utf8'))
+  const newest = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  const legacy = 'StorableArchive-2025-11-01-11-14-50.json'
+  const item = current.items[0]
+  item.sidebarItem.data.tab.savedURL = 'https://journal.example/from-backup'
+  const rows = {
+    items: [
+      item,
+      current.items[2],
+      {
+        ...item,
+        source: 'incognito',
+        sidebarItem: { data: { tab: { savedURL: 'https://private.invalid/' } } },
+      },
+    ],
+  }
+  const from = (preferredArchive: string) =>
+    readSource({
+      root,
+      standard: '',
+      preferences: '',
+      ticket: uid(),
+      setup: true,
+      preferredArchive,
+    })
+  for (const name of [
+    legacy,
+    newest,
+    'StorableArchiveItems.2026-04-31-12-54-12-015.json',
+    'StorableArchiveItems.2026-12-23-14-14-20-849.json.bak',
+    'Elsewhere.json',
+  ])
+    writeFileSync(join(root, name), JSON.stringify(rows))
+  symlinkSync(join(root, legacy), join(root, 'StorableArchiveItems.2026-12-24-14-14-20-849.json'))
+  const snapshot = hash()
+  const plan = read()
+  assert.deepEqual(
+    plan.preview.archiveVersions?.map((v) => v.name),
+    [newest, legacy],
+  )
+  assert.equal(plan.preview.archiveBackup, undefined)
+  assert.ok(plan.preview.defaults.includes('archive'))
+  assert.ok(!JSON.stringify(plan.archive).includes('from-backup'))
+  assert.throws(() => from('../' + newest), /no longer available/)
+  assert.throws(() => from('Elsewhere.json'), /no longer available/)
+  const saved = from(legacy)
+  assert.equal(saved.preview.archiveBackup?.date, '2025-11-01 11:14:50.000')
+  const backup = from(newest)
+  const p = backup.preview
+  assert.deepEqual(p.archiveBackup, { name: newest, date: '2026-03-11 09:10:12.858' })
+  assert.equal(p.defaults.includes('archive'), false)
+  assert.ok(!JSON.stringify(p).includes('from-backup'))
+  assert.equal(p.counts.archive, 2)
+  assert.equal(p.archiveGroups.length, 2)
+  assert.ok(p.archiveGroups.every((group) => group.needsChoice))
+  assert.ok(!JSON.stringify(backup.archive).includes('private.invalid'))
+  const choice: SwitchChoice = {
+    ticket: p.ticket,
+    profiles: p.profiles.map((row) => row.id),
+    categories: ['archive'],
+    reopen: false,
+  }
+  const unassigned = prepareSwitch(backup, choice)
+  assert.equal(unassigned.data.archive.length, 0)
+  assert.equal(unassigned.report.archiveDate, undefined)
+  const again = from(newest)
+  const target = again.preview.profiles[0].spaces[0]
+  const dest = prepareSwitch(again, {
+    ...choice,
+    ticket: again.preview.ticket,
+    profiles: again.preview.profiles.map((row) => row.id),
+    archiveTargets: again.preview.archiveGroups.map((g) =>
+      g.label === 'Little Arc' ? null : target.id,
+    ),
+  })
+  assert.equal(dest.report.archiveDate, p.archiveBackup.date)
+  assert.deepEqual(
+    dest.data.archive.map((row) => [row.from.spaceId, row.tab.pages[0].url]),
+    [[target.id, 'https://journal.example/from-backup']],
+  )
+  const report = new SwitchTransaction(home, store, lib, dest).finish()
+  assert.equal(readReport(lib, store.data)?.archiveDate, p.archiveBackup.date)
+  lib.clearProfile(again.profiles[0].id)
+  const remaining = readReport(lib, store.data, report.id)!
+  assert.equal(remaining.profiles.length, 1)
+  assert.equal(remaining.counts.archive, undefined)
+  assert.equal(remaining.archiveDate, undefined)
+  assert.deepEqual(hash(), snapshot)
+  writeFileSync(join(root, newest), '{')
+  assert.throws(() => from(newest), /read this Archive/)
+  assert.equal(read().preview.archiveBackup, undefined)
+})
+
+test('a cleared or missing Archive stays empty even with older copies beside it', (t) => {
+  const { root, read } = fixture(t)
+  const current = join(root, 'StorableArchiveItems.json')
+  const seed = readFileSync(current)
+  const name = (n: number) =>
+    'StorableArchiveItems.2026-03-11-09-10-12-' + String(n).padStart(3, '0') + '.json'
+  for (let n = 0; n < 28; n++) writeFileSync(join(root, name(n)), seed)
+  writeFileSync(current, '{"items":[]}')
+  const empty = read()
+  assert.equal(empty.archive, undefined)
+  assert.equal(empty.preview.archiveVersions?.length, 24)
+  assert.equal(empty.preview.archiveVersions?.at(-1)?.name, name(4))
+  assert.ok(empty.preview.problems.some((message) => message.includes('24 newest dated Archive')))
+  rmSync(current)
+  const missing = read()
+  assert.equal(missing.archive, undefined)
+  assert.equal(missing.preview.archiveVersions?.[0].name, name(27))
+  assert.equal(missing.preview.archiveBackup, undefined)
+})
+
+test('dated Archive groups keep split panes and document links without reading a present-day Note with the same ID', (t) => {
+  const { root, hash } = fixture(t)
+  addArchivedDocuments(root)
+  const preferredArchive = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  writeFileSync(join(root, preferredArchive), readFileSync(join(root, 'StorableArchiveItems.json')))
+  const before = hash()
+  const plan = readSource({
+    root,
+    standard: '',
+    preferences: '',
+    ticket: uid(),
+    setup: true,
+    preferredArchive,
+  })
+  const {
+    profiles: [home],
+    ticket,
+    archiveGroups,
+  } = plan.preview
+  assert.ok(!home.archiveNotes)
+  const group = archiveGroups.find((g) => g.label.endsWith(' · Fieldwork'))!
+  const review = reviewArchiveGroup(plan, group.index, 0)
+  assert.equal(review.find((r) => r.title === 'Coast study')?.detail, 'guide.test · Note')
+  assert.equal(review.find((r) => r.title === 'Scraps')?.detail, 'Folder')
+  assert.doesNotMatch(
+    JSON.stringify(review),
+    /Private shoreline measurements|Sensitive|ambiguous\.test|file:\/\//,
+  )
+  const { data, report } = prepareSwitch(plan, {
+    ticket,
+    profiles: [home.id],
+    categories: ['archive', 'notes', 'icons'],
+    reopen: false,
+    archiveTargets: archiveGroups.map((g) =>
+      g.label.endsWith(' · Fieldwork') ? home.spaces[0].id : null,
+    ),
+  })
+  assert.doesNotMatch(
+    JSON.stringify({ data, report }),
+    /Private shoreline measurements|Sensitive|ambiguous\.test|file:\/\//,
+  )
+  const split = data.archive.find((row) => row.tab.name === 'Coast study')!
+  assert.equal(split.profileId, home.id)
+  assert.equal(split.tab.axis, 'vertical')
+  assert.deepEqual(split.tab.weights, [0.38, 0.62])
+  assert.equal(split.tab.pages[0].url, 'https://guide.test/shore')
+  const note = remainingDocuments(data, home.id).find((v) => v.source === 'dunes')!
+  assert.equal(note.where, 'Archive')
+  assert.equal(split.tab.pages[1].url, 'arc://note/' + note.id)
+  assert.equal(data.docs[note.id], undefined)
+  assert.ok(data.archiveFolders?.some((row) => row.name === 'Scraps'))
+  assert.deepEqual(hash(), before)
+})
+
+test('unmatched Archive review pages stay inside one group and omit paths, searches and private tabs', (t) => {
+  const { root, hash, read } = fixture(t)
+  const path = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(readFileSync(path, 'utf8'))
+  const little = rows.items.pop()
+  const file = 'file:///Users/june/Family%20finances/Invoices.pdf#page=42'
+  const sensitive = 'https://museum.example:8020/back-room?secret=value#notes'
+  rows.items.push(
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ...little,
+      archivedAt: little.archivedAt + i,
+      sidebarItem: {
+        data: {
+          tab: {
+            savedURL: i === 8 ? file : sensitive,
+            savedTitle: i === 9 ? sensitive : 'Gallery ' + i,
+          },
+        },
+      },
+    })),
+    {
+      ...little,
+      source: 'incognito',
+      sidebarItem: { data: { tab: { savedURL: 'https://private.invalid/' } } },
+    },
+  )
+  writeFileSync(path, JSON.stringify(rows))
+  const before = hash()
+  const plan = read()
+  const [unmatched] = plan.preview.archiveGroups
+  assert.equal(unmatched.label, 'Little Arc')
+  assert.equal(unmatched.count, 10)
+  assert.doesNotMatch(JSON.stringify(plan.preview), /museum\.example|Invoices\.pdf|Gallery [0-9]/)
+  const review = (offset: number) => reviewArchiveGroup(plan, unmatched.index, offset)
+  const first = review(0),
+    last = review(8)
+  assert.equal(first.length, 8)
+  assert.equal(first[0].title, 'museum.example:8020')
+  assert.equal(first[1].title, 'Invoices.pdf')
+  assert.equal(first[1].detail, 'Local file')
+  assert.equal(first[2].when, Math.round((little.archivedAt + 7 + 978307200) * 1000))
+  assert.deepEqual(
+    last.map((row) => row.title),
+    ['Gallery 1', 'Gallery 0'],
+  )
+  assert.doesNotMatch(
+    JSON.stringify([first, last]),
+    /back-room|secret|#page|Users|finances|invalid|https?:|file:/,
+  )
+  for (const offset of [-1, 0.25, 10, NaN, Infinity]) assert.deepEqual(review(offset), [])
+  const matched = plan.archive!.sources.findIndex((s) => s.original)
+  assert.ok(matched >= 0)
+  for (const index of [matched, -1, 0.25, 500, NaN, Infinity])
+    assert.deepEqual(reviewArchiveGroup(plan, index, 0), [])
+  assert.deepEqual(hash(), before)
+})
+
+test('restart removes unpublished records before yielding, accepts ordinary browsing and resumes after a second interruption', async (t) => {
+  const { home, lib, store, stage, plan, hash, before } = fixture(t, 4608)
+  const keep = store.data.profiles[0].id
+  const target = plan.profiles[0].id
+  const { tx, copy } = stage()
+  copy()
+  const publish = store.publishSwitch
+  store.publishSwitch = () => {
+    throw Error('interrupted')
+  }
+  try {
+    assert.throws(() => tx.finish(), /interrupted/)
+  } finally {
+    store.publishSwitch = publish
+  }
+  assert.ok(lib.downloads(target).length > 0)
+  const capture = join(home, 'Captures', plan.captures[0].data.id + '.png')
+  assert.ok(existsSync(capture))
+  const batch = lib.afterHistoryBatch
+  let calls = 0
+  lib.afterHistoryBatch = () => {
+    if (++calls === 3) throw Error('second interruption')
+    return undefined
+  }
+  try {
+    const running = recoverSwitch(home, store, lib)
+    // The failed transfer's downloads and images must disappear before a
+    // window can ask for them. History is scoped by Profile and can yield.
+    assert.equal(lib.downloads().length, 0)
+    assert.equal(existsSync(capture), false)
+    assert.equal(lib.readingList.query(target).length, 0)
+    assert.equal(lib.bookmarks.forProfile(target).read('getChildren', '1').length, 0)
+    assert.ok(lib.get('arc-switch-staging', null))
+    assert.equal(recoverSwitch(home, store, lib), running)
+    await new Promise<void>((ready) => setImmediate(ready))
+    lib.visit(keep, { url: garden, title: 'During launch' })
+    assert.throws(() => stage(), /previous switch/)
+    await assert.rejects(running, /second interruption/)
+    assert.equal(calls, 3)
+    assert.ok(lib.get('arc-switch-staging', null))
+  } finally {
+    lib.afterHistoryBatch = batch
+  }
+  await recoverSwitch(home, store, lib)
+  await recoverSwitch(home, store, lib)
+  assert.equal(lib.get('arc-switch-staging', null), null)
+  assert.equal(lib.history(target).length, 0)
+  assert.equal(lib.history(keep)[0].title, 'During launch')
+  const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
+  try {
+    for (const p of plan.profiles) {
+      assert.equal(db.prepare('SELECT count(*) n FROM prefs WHERE instr(key,?)>0').get(p.id)?.n, 0)
+    }
+  } finally {
+    db.close()
+  }
+  assert.deepEqual(hash(), before)
 })

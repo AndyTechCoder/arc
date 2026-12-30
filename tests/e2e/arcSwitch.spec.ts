@@ -56,6 +56,14 @@ export async function folderPicker(d: Desktop, path: string) {
     dialog.showOpenDialog = async () => ({ canceled: !root, filePaths: root ? [root] : [] })
   }, path)
 }
+// A change in the DOM can precede the composed frame on a busy GPU.
+async function afterPaint(d: Desktop) {
+  await d.page.evaluate(
+    () =>
+      new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready()))),
+  )
+}
+
 function modal(d: Desktop) {
   return d.page.getByRole('dialog', { name: 'Switch from Arc' })
 }
@@ -2418,10 +2426,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   expect((await calls()).requests).toEqual([missing])
   expect((await calls()).prompts).toEqual([])
   await dawn.scrollIntoViewIfNeeded()
-  await d.page.evaluate(
-    () =>
-      new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready()))),
-  )
+  await afterPaint(d)
   await d.snap(info.outputPath('switch-extension-retry.png'))
   await button(d, 'Review 2…').click()
   const morningCard = d.page.getByRole('dialog', { name: 'Add the “Morning” extension to Arc?' })
@@ -3645,10 +3650,7 @@ test('Switch narrows multiple imported ad blockers without changing other packag
   await expect(check('Travel')).not.toBeChecked()
   await expect(blockers).toHaveValue('b'.repeat(32))
   await blockers.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  await d.page.evaluate(
-    () =>
-      new Promise<void>((ready) => requestAnimationFrame(() => requestAnimationFrame(() => ready()))),
-  )
+  await afterPaint(d)
   await d.snap(info.outputPath('switch-blockers.png'))
   await blockers.selectOption('all')
   await expect(button(d, 'Review 3…')).toBeEnabled()
@@ -5772,4 +5774,127 @@ test('the graphics reminder changes the next launch only after explicit review i
   await expect(review).toContainText('Acceleration will be off after you quit and reopen')
   expect(await graphics()).toMatchObject({ active: true, enabled: false })
   expect(await readFile(file, 'utf8')).toBe(source)
+})
+
+test('Switch previews a dated Archive independently, keeps the prior preview on damage and recovers only assigned items', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const current = join(root, 'StorableArchiveItems.json')
+  const rows = JSON.parse(await readFile(current, 'utf8'))
+  rows.items[0].sidebarItem.data.tab.savedURL = d.url + 'recovered-tab'
+  const little = rows.items.pop()
+  rows.items.push(
+    ...Array.from({ length: 10 }, (_, i) => ({
+      ...little,
+      archivedAt: little.archivedAt - i,
+      sidebarItem: {
+        data: {
+          tab: {
+            savedURL: 'https://museum.example/room/' + i + '?search=collection#note',
+            savedTitle: 'Museum stop ' + (i + 1),
+          },
+        },
+      },
+    })),
+    {
+      ...little,
+      source: 'incognito',
+      sidebarItem: { data: { tab: { savedURL: 'https://private.invalid/' } } },
+    },
+  )
+  const backup = JSON.stringify(rows)
+  const empty = '{"items":[]}'
+  const saved = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
+  const broken = 'StorableArchive.2025-11-01-11-14-50.json'
+  const older = 'StorableSidebar.2026-03-12-08-32-02-111.json'
+  const sidebar = await readFile(join(root, 'StorableSidebar.json'), 'utf8')
+  await writeFile(current, empty)
+  await writeFile(join(root, saved), backup)
+  await writeFile(join(root, broken), '{')
+  await writeFile(join(root, older), sidebar.replace('Fieldwork', 'Earlier title'))
+  await folderPicker(d, root)
+  await applicationAction(d, 'switchArc')
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const archive = dialog.getByRole('combobox', { name: 'Archive version' })
+  const version = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  await expect(archive).toHaveValue('current')
+  await archive.selectOption(saved)
+  await expect(archive).toHaveValue(saved)
+  await expect(dialog.getByText(/may contain tabs you deleted/)).toBeVisible()
+  await version.selectOption(older)
+  await expect(version).toHaveValue(older)
+  await expect(archive).toHaveValue(saved)
+  await archive.selectOption('current')
+  await expect(archive).toHaveValue('current')
+  await expect(version).toHaveValue(older)
+  await archive.selectOption(saved)
+  await expect(archive).toHaveValue(saved)
+  await d.snap(info.outputPath('switch-archive-versions.png'))
+  await archive.selectOption(broken)
+  await expect(dialog.getByText(/previous preview is still selected/)).toBeVisible()
+  await expect(archive).toHaveValue(saved)
+  await expect(version).toHaveValue(older)
+  await button(d, 'Continue').click()
+  const include = dialog.getByRole('checkbox', { name: /^Archived tabs/ })
+  await expect(include).not.toBeChecked()
+  await include.check()
+  const target = dialog.getByLabel(/Archive destination for Space .*Earlier title/)
+  await expect(target).toHaveValue('')
+  await expect(dialog.getByLabel('Archive destination for Little Arc')).toHaveValue('')
+  await expect(include.locator('b')).toHaveText('0 of 12')
+  const review = dialog.locator('.switch-archive-review:has(summary[aria-label$="Little Arc"])')
+  const items = review.getByRole('listitem')
+  await expect(review.locator('li')).toHaveCount(0)
+  await review.locator('summary').press('Enter')
+  await expect(items).toHaveCount(8)
+  await expect(items.first()).toContainText('Museum stop 1')
+  await expect(items.first()).toContainText('museum.example')
+  await expect(review).not.toContainText(/collection|room\/|private\.invalid/)
+  const previous = review.getByRole('button', { name: 'Previous' })
+  const next = review.getByRole('button', { name: 'Next' })
+  await expect(previous).toBeDisabled()
+  await next.click()
+  await expect(items).toHaveCount(2)
+  await expect(items.last()).toContainText('Museum stop 10')
+  await expect(review.getByRole('list')).toBeFocused()
+  await expect(items.first()).toBeInViewport({ ratio: 1 })
+  await expect(next).toBeDisabled()
+  await expect(previous).toBeInViewport({ ratio: 1 })
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-archive-review.png'))
+  await previous.press('Enter')
+  await expect(items).toHaveCount(8)
+  await expect(items.first()).toBeInViewport({ ratio: 1 })
+  await expect(include.locator('b')).toHaveText('0 of 12')
+  await target.selectOption({ label: 'Reading · Home' })
+  await expect(include.locator('b')).toHaveText('1 of 12')
+  const first = dialog.locator('.switch-archive-review:has(summary[aria-label$="Earlier title"])')
+  await first.locator('summary').click()
+  await expect(first.getByRole('listitem')).toContainText('Journal old')
+  await expect(first).not.toContainText('recovered-tab')
+  await expect(review.locator('li')).toHaveCount(0)
+  await expect(dialog.getByLabel('Archive destination for Little Arc')).toHaveValue('')
+  await expect(target).toHaveValue(/.+/)
+  await expect(target).toBeInViewport({ ratio: 1 })
+  await expect(first.getByRole('listitem')).toBeInViewport({ ratio: 1 })
+  await afterPaint(d)
+  await d.snap(info.outputPath('switch-archive-groups.png'))
+  await expect(first.getByRole('listitem')).toBeVisible()
+  await button(d, 'Start Switch').click()
+  await expect(dialog.getByText('Recovered Archive items from 2026-03-11 09:10:12.858.')).toBeVisible()
+  await button(d, 'Done').click()
+  await expect(dialog).toHaveCount(0)
+  await d.restart()
+  const data = await d.snapshot()
+  const reading = data.spaces.find((s) => s.name === 'Reading')!
+  expect(data.archive.map((row) => [row.from.spaceId, row.profileId, row.tab.pages[0].url])).toEqual([
+    [reading.id, reading.profileId, d.url + 'recovered-tab'],
+  ])
+  expect(await readFile(current, 'utf8')).toBe(empty)
+  expect(await readFile(join(root, saved), 'utf8')).toBe(backup)
+  expect(await readFile(join(root, broken), 'utf8')).toBe('{')
 })

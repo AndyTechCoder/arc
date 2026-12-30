@@ -538,6 +538,8 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
         },
       )
       data.archive = merged.archive
+      if (plan.preview.archiveBackup && (data.archive.length || merged.archiveFolders?.length))
+        report.archiveDate = plan.preview.archiveBackup.date
       if (merged.archiveFolders?.length) {
         data.archiveFolders = merged.archiveFolders
         for (const folder of data.archiveFolders) {

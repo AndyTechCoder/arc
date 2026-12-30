@@ -1,5 +1,6 @@
 import { writeArcFolder, addOlderDownloads } from '../arcSwitch'
-import type { SwitchMessage } from '../../src/main/arcSwitch/worker'
+import { archiveReviewSize } from '../../src/shared/arcSwitch'
+import type { SwitchInput, SwitchMessage } from '../../src/main/arcSwitch/worker'
 import { Worker } from 'node:worker_threads'
 import { once } from 'node:events'
 import { historyRequest } from '../../src/main/extensionHistoryQuery'
@@ -10,7 +11,7 @@ import { writeFileSync, mkdtempSync, readFileSync, rmSync, lstatSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { randomUUID, createHash } from 'node:crypto'
 import { WorkspaceStore, LibraryDB } from '../../src/main/storage'
-import { SwitchTransaction, readReport } from '../../src/main/arcSwitch/journal'
+import { SwitchTransaction, readReport, recoverSwitch } from '../../src/main/arcSwitch/journal'
 import { produce } from 'immer'
 import { restoreArchivedFolder } from '../../src/shared/closedFolders'
 import { archiveSize, validateWorkspace } from '../../src/shared/workspace'
@@ -44,6 +45,28 @@ async function main() {
       'rss',
       Math.round(process.memoryUsage.rss() / 1048576) + 'MB',
     )
+  async function measureCleanup(work: () => Promise<void>) {
+    const pauses: number[] = []
+    let last = performance.now()
+    const sample = setInterval(() => {
+      const now = performance.now()
+      pauses.push(now - last)
+      last = now
+    }, 5)
+    try {
+      const running = work()
+      const first = performance.now() - last
+      log('started cleanup in ' + first.toFixed(1) + ' ms')
+      await running
+      pauses.push(performance.now() - last)
+    } finally {
+      clearInterval(sample)
+    }
+    pauses.sort((a, b) => a - b)
+    log(
+      `cleanup timer ran ${pauses.length - 1} times, p95 gap ${pauses[Math.floor(pauses.length * 0.95)].toFixed(1)} ms, max ${pauses.at(-1)!.toFixed(1)} ms`,
+    )
+  }
   try {
     writeArcFolder(root, nvis - 4)
     addOlderDownloads(root, ndownload)
@@ -99,6 +122,10 @@ async function main() {
     const lists = keyed || process.argv.includes('--folders')
     const review = process.argv.includes('--review')
     const cancel = process.argv.includes('--cancel')
+    const interrupt = process.argv.includes('--interrupt')
+    if (interrupt && cancel) throw Error('Choose one of --interrupt or --cancel.')
+    const dated = process.argv.includes('--review-archive')
+    const backup = 'StorableArchiveItems.2026-03-11-09-10-12-858.json'
     if (review) writeFileSync(join(root, older), JSON.stringify(sidebar))
     const archived = JSON.parse(readFileSync(a, 'utf8')).items[0]
     writeFileSync(
@@ -122,6 +149,7 @@ async function main() {
         }).flat(),
       }),
     )
+    if (dated) writeFileSync(join(root, backup), readFileSync(a))
     const hash = () =>
       readdirSync(root, { recursive: true, encoding: 'utf8' }).flatMap((name) => {
         const f = join(root, name)
@@ -132,17 +160,29 @@ async function main() {
       })
     const before = hash()
     const store = new WorkspaceStore(home)
-    if (cancel) assert(store.flush())
+    if (cancel || interrupt) assert(store.flush())
     const previous = store.data
     lib = new LibraryDB(home)
     let ticket = randomUUID()
     const versions = review ? [older, 'StorableSidebar.json', older] : []
+    let selectedArchive = false
     let expected = 'StorableSidebar.json'
     const worker = new Worker(resolve('dist/arc-switch.cjs'), {
       workerData: { root, standard: join(temp, 'live'), preferences: '', ticket, setup: true },
       resourceLimits: { maxOldGenerationSizeMb: 1200 },
     })
     thread = worker
+    async function readPage(group: number, offset: number, previewTicket: string) {
+      const review = randomUUID()
+      const next = once(worker, 'message')
+      worker.postMessage({
+        review,
+        request: { op: 'archivePage', group, offset, ticket: previewTicket },
+      } satisfies SwitchInput)
+      const [m] = (await next) as [SwitchMessage]
+      assert('review' in m && m.review === review && m.result.stage === 'archivePage')
+      return m.result.items
+    }
     let tx: SwitchTransaction | undefined,
       visitCount = 0
     const batches: number[] = []
@@ -154,15 +194,24 @@ async function main() {
       worker.on('message', async (m: SwitchMessage) => {
         try {
           if ('error' in m) throw Error(m.error)
-          if ('progress' in m) return
+          if ('progress' in m || 'review' in m) return
           if ('preview' in m) {
             const { profiles, defaults } = m.preview
             log('preview ' + JSON.stringify(profiles[0].counts))
             assert.equal(profiles[0].counts.history, nvis)
             assert.equal(profiles[0].counts.downloads, ndownload + 1)
-            assert.equal(profiles[0].counts.archive, narc)
+            assert.equal(m.preview.counts.archive, selectedArchive ? narc : 0)
+            assert.equal(profiles[0].counts.archive, selectedArchive ? undefined : narc)
+            assert.equal(m.preview.archiveBackup?.name, selectedArchive ? backup : undefined)
             assert.equal(m.preview.ticket, ticket)
             assert.equal(m.preview.sidebarFile, expected)
+            if (dated && !selectedArchive) {
+              assert(m.preview.archiveVersions?.some((v) => v.name === backup))
+              ticket = randomUUID()
+              selectedArchive = true
+              worker.postMessage({ archive: backup, ticket } satisfies SwitchInput)
+              return
+            }
             const next = versions.shift()
             if (next) {
               assert(m.preview.sidebarVersions?.some((v) => v.name === next))
@@ -171,11 +220,30 @@ async function main() {
               worker.postMessage({ sidebar: next, ticket })
               return
             }
+            if (dated) {
+              const { archiveGroups } = m.preview
+              assert.equal(archiveGroups.length, 1)
+              const [{ index: group, count, needsChoice }] = archiveGroups
+              assert.equal(count, narc)
+              assert(needsChoice)
+              assert(!defaults.includes('archive'))
+              assert.deepEqual(await readPage(group, 0, randomUUID()), [])
+              const first = await readPage(group, 0, ticket)
+              const last = await readPage(group, count - archiveReviewSize, ticket)
+              assert.equal(first.length, archiveReviewSize)
+              assert.equal(last.length, archiveReviewSize)
+              assert.equal(first[0].detail, lists ? 'Folder' : 'journal.example')
+              assert.equal(last.at(-1)!.detail, 'journal.example')
+              assert.equal(first[0].when - last.at(-1)!.when, 1000 * (narc - 1))
+              assert.deepEqual(await readPage(group, count, ticket), [])
+              log('verified first and last Archive pages and expired preview')
+            }
             worker.postMessage({
               choice: {
                 ticket,
                 profiles: profiles.map((p) => p.id),
-                categories: defaults,
+                categories: dated ? [...defaults, 'archive'] : defaults,
+                ...(dated && { archiveTargets: [profiles[0].spaces[0].id] }),
                 reopen: false,
               },
             })
@@ -204,24 +272,16 @@ async function main() {
             log(
               `staged ${visitCount} visits in ${batches.length} batches with ${checkpoints} background checkpoints (ms): p50 ${percentile(0.5)}, p95 ${percentile(0.95)}, p99 ${percentile(0.99)}, max ${percentile(1)}`,
             )
+            if (interrupt) {
+              // Close the database without cancelling or publishing. Reopen
+              // using the same recovery entry point as the next app launch.
+              assert(lib!.get('arc-switch-staging', null))
+              log('leaving the staged switch unpublished')
+              done()
+              return
+            }
             if (cancel) {
-              const pauses: number[] = []
-              let last = performance.now()
-              const sample = setInterval(() => {
-                const now = performance.now()
-                pauses.push(now - last)
-                last = now
-              }, 5)
-              try {
-                await tx!.cancel()
-                pauses.push(performance.now() - last)
-              } finally {
-                clearInterval(sample)
-              }
-              pauses.sort((a, b) => a - b)
-              log(
-                `cleanup timer ran ${pauses.length - 1} times, p95 gap ${pauses[Math.floor(pauses.length * 0.95)].toFixed(1)} ms, max ${pauses.at(-1)!.toFixed(1)} ms`,
-              )
+              await measureCleanup(() => tx!.cancel())
               assert.equal(store.data, previous)
               log('cancelled')
               done()
@@ -230,6 +290,7 @@ async function main() {
             const report = tx!.finish()
             assert.equal(report.counts.history, nvis)
             assert.equal(report.counts.archive, narc)
+            if (dated) assert.equal(report.archiveDate, '2026-03-11 09:10:12.858')
             log('committed')
             done()
             return
@@ -247,15 +308,23 @@ async function main() {
     lib = undefined
     const next = new WorkspaceStore(home)
     validateWorkspace(next.data)
-    if (cancel) {
+    if (cancel || interrupt) {
       const after = new LibraryDB(home)
       lib = after
+      if (interrupt) {
+        assert(after.get('arc-switch-staging', null))
+        log('starting interrupted switch recovery')
+        await measureCleanup(() => recoverSwitch(home, next, after))
+        log('recovered interrupted switch')
+        await recoverSwitch(home, next, after)
+      }
       assert.equal(readReport(after, next.data), undefined)
       assert.equal(after.get('arc-switch-staging', null), null)
       after.close()
       lib = undefined
       assert.deepEqual(next.data.profiles, previous.profiles)
       assert.deepEqual(next.data.spaces, previous.spaces)
+      assert.equal(archiveSize(next.data), archiveSize(previous))
       const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })
       try {
         for (const table of [
@@ -273,7 +342,7 @@ async function main() {
         db.close()
       }
       assert.deepEqual(hash(), before)
-      log('verified cancelled staging, prior sidebar, unchanged source and database after restart')
+      log('verified staging cleanup, prior sidebar, unchanged source and database after restart')
       return
     }
     assert.equal(archiveSize(next.data), narc)
@@ -305,6 +374,7 @@ async function main() {
     const after = new LibraryDB(home)
     lib = after
     assert.equal(readReport(after, next.data)?.id, ticket)
+    if (dated) assert.equal(readReport(after, next.data)?.archiveDate, '2026-03-11 09:10:12.858')
     after.close()
     lib = undefined
     const db = new DatabaseSync(join(home, 'Library.sqlite'), { readOnly: true })

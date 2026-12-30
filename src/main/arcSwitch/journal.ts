@@ -3,7 +3,6 @@ import { existsSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import type { WorkspaceStore, LibraryDB } from '../storage'
 import type { SwitchReport } from '../../shared/arcSwitch'
 import type { ImportedVisit } from '../../shared/historyImport'
-import type { Workspace } from '../../shared/types'
 import { availableSettings } from '../maxPolicy'
 import { combine, isStarter, type StagedSwitch } from './prepare'
 import { SwitchError } from './files'
@@ -16,28 +15,48 @@ export { readReport } from './receipts'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 type Pending = { profiles: string[]; assets: string[]; report?: SwitchReport; hiddenPaths?: string[] }
 
-function clearUnused(home: string, workspace: Workspace, library: LibraryDB, marker: Pending) {
-  const profileIDs = new Set(workspace.profiles.map((p) => p.id))
-  const assets = new Set(workspace.media.map((v) => v.id))
-  for (const id of marker.profiles) if (uuid.test(id) && !profileIDs.has(id)) library.clearProfile(id)
+async function discardUnused(home: string, store: WorkspaceStore, library: LibraryDB, marker: Pending) {
+  const owners = new Set(store.data.profiles.map((p) => p.id))
+  const unseen = marker.profiles.filter((id) => uuid.test(id) && !owners.has(id))
+  const assets = new Set(store.data.media.map((v) => v.id))
+  for (const id of unseen) library.discardStagedData(id)
   for (const id of marker.assets) {
     if (!uuid.test(id) || assets.has(id)) continue
     const path = join(home, 'Captures', id + '.png')
     if (existsSync(path)) unlinkSync(path)
   }
+  // The remaining visits are scoped to unpublished Profile IDs. Keep the
+  // journal until the last batch so another interruption is recoverable.
+  for (const id of unseen)
+    await library.discardStagedHistory(id, () => !store.data.profiles.some((p) => p.id === id))
+  library.put(pending, null)
+}
+
+const recovering = new WeakMap<LibraryDB, Promise<void>>()
+
+export function switchRecovery(library: LibraryDB) {
+  return recovering.get(library)
 }
 
 // New Profile IDs have no visible owners until the atomic Sidebar.json
 // rename. A crash before it discards only those IDs. A crash after it
 // preserves their visits and completes the receipt on the next launch.
-export function recoverSwitch(home: string, store: WorkspaceStore, library: LibraryDB) {
-  const marker = library.get<Pending | null>(pending, null)
-  if (!marker) return
-  const owners = new Set(store.data.profiles.map((p) => p.id))
-  if (marker.report && marker.profiles.every((id) => owners.has(id)))
-    rememberSwitch(library, marker.report, marker.hiddenPaths)
-  else clearUnused(home, store.data, library, marker)
-  library.put(pending, null)
+export function recoverSwitch(home: string, store: WorkspaceStore, library: LibraryDB): Promise<void> {
+  const running = switchRecovery(library)
+  if (running) return running
+  const task = recover().finally(() => recovering.delete(library))
+  recovering.set(library, task)
+  return task
+
+  async function recover() {
+    const marker = library.get<Pending | null>(pending, null)
+    if (!marker) return
+    const owners = new Set(store.data.profiles.map((p) => p.id))
+    if (marker.report && marker.profiles.every((id) => owners.has(id))) {
+      rememberSwitch(library, marker.report, marker.hiddenPaths)
+      library.put(pending, null)
+    } else await discardUnused(home, store, library, marker)
+  }
 }
 
 export class SwitchTransaction {
@@ -215,16 +234,6 @@ export class SwitchTransaction {
   async cancel() {
     if (!this.active) return
     this.active = false
-    // Keep the marker until all batches and assets have been discarded.
-    // If the app exits mid-cleanup, recoverSwitch finishes at launch.
-    for (const [id, count] of this.visits) {
-      if (count < 512) continue
-      await this.library.discardStagedHistory(
-        id,
-        () => !this.store.data.profiles.some((p) => p.id === id),
-      )
-    }
-    clearUnused(this.home, this.store.data, this.library, this.marker)
-    this.library.put(pending, null)
+    await discardUnused(this.home, this.store, this.library, this.marker)
   }
 }

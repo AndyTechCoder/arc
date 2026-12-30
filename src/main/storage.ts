@@ -750,14 +750,13 @@ export class LibraryDB {
     }
   }
 
-  clearProfile(id: ID) {
+  private removeProfileRows(id: ID) {
     forgetSwitch(this, id)
     this.bookmarks.clear(id)
     this.reader?.bookmarks({ profile: id })
     this.readingList.clear(id)
     this.db.prepare('DELETE FROM littleProfiles WHERE profile=?').run(id)
     this.visits.watch(id)
-    this.removeHistory(id)
     this.db.prepare('DELETE FROM documents WHERE profile=?').run(id)
     this.db.prepare('DELETE FROM savedPages WHERE profile=?').run(id)
     this.db
@@ -767,6 +766,23 @@ export class LibraryDB {
       .run(id)
     this.db.prepare('DELETE FROM downloads WHERE profile=?').run(id)
     this.transfers.delete(id)
+  }
+
+  // Remove everything that a Switch can publish outside the visit tables
+  // before the first window can query shared downloads or site choices.
+  // Never create settings records for a Profile that did not go live.
+  discardStagedData(id: ID) {
+    this.removeProfileRows(id)
+    for (const table of ['picks', 'actionUsage', 'navigation'])
+      this.db.prepare('DELETE FROM ' + table + ' WHERE profile=?').run(id)
+    const remove = this.db.prepare('DELETE FROM prefs WHERE key=?')
+    for (const prefix of ['extension-notifications-', 'extension-site-limits-', 'panel-action-'])
+      remove.run(prefix + id)
+  }
+
+  clearProfile(id: ID) {
+    this.removeProfileRows(id)
+    this.removeHistory(id)
     this.put('extensions-' + id, [])
     this.put('disabled-extensions-' + id, [])
     this.put('panel-action-' + id, {})

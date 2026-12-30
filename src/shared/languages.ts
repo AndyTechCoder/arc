@@ -1,4 +1,4 @@
-import codes from './languages.json'
+import codes from './languages.json' with { type: 'json' }
 import type { Preferences, Profile } from './types'
 
 const names = new Intl.DisplayNames('en', { type: 'language' })

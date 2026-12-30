@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check independent shortcut choices through a Mac restart and dismissal during motion, extension updates and removals
+      - name: Check Mac launch recovery, dated Archives and destination reviews through relaunch
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts settings.spec.ts extensionTabs.spec.ts extensionRemoval.spec.ts extensionOpeners.spec.ts extensionNavigation.spec.ts -g 'Switch previews Mac shortcut states|tab updates honor selected|cancelling an extension close|bulk tab removal|missing tabs and windows|closing a window needs|updates use the calling|missing, foreign|closing Air Traffic|Previews fades|Settings uses a fixed|Air Traffic Control keeps|Archive tabs after|failed Back' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts switchRecovery.spec.ts -g 'relaunch hides an interrupted|Stop during a large switch|dated Archive independently|optional partial switch|Switch keeps pin choices|Switch can resume a reviewed|reviewing saved sidebars|Switch leaves archived|a separate sidebar backup|Arc Data Export.md recovery|Archive links reconnect|Switch previews Mac shortcut states' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

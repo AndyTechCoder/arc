@@ -421,14 +421,14 @@
 .switch-notes div {
   padding: 4px 14px 6px 22px;
 }
-.switch-resume summary span {
+.switch-paged summary span {
   flex: 1;
   min-width: 0;
 }
-.switch-resume section {
+.switch-paged section {
   margin: 0 4px 8px 17px;
 }
-.switch-resume section > span {
+.switch-paged section > span {
   display: block;
   padding: 2px 6px 6px 0;
 }
@@ -458,20 +458,51 @@
 .switch-resume .checkbox small:last-child {
   font-variant-numeric: tabular-nums;
 }
-.switch-resume nav {
+.switch-paged nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-top: 7px;
 }
-.switch-resume nav button {
+.switch-paged nav button {
   border-radius: 6px;
   padding: 4px 9px;
   background: rgb(var(--rgb) / 0.065);
 }
-.switch-resume nav button:hover:not(:disabled),
+.switch-paged nav button:hover:not(:disabled),
 .switch-resume .checkbox:hover {
   background: rgb(var(--rgb) / 0.1);
+}
+.switch-archive-review {
+  margin: -9px 0 7px;
+}
+.switch-archive-review ol {
+  margin: 0;
+  padding: 0 9px;
+  list-style: none;
+  border-radius: 9px;
+  background: rgb(var(--rgb) / 0.045);
+}
+.switch-archive-review li {
+  margin: 0;
+  padding: 6px 0;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.switch-archive-review li + li {
+  border-top: 1px solid var(--switch-line);
+}
+.switch-archive-review time,
+.switch-archive-review small {
+  display: block;
+  font-size: 11px;
+  color: rgb(var(--rgb) / 0.64);
+}
+.switch-archive-review time {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 .switch-notes summary svg,
 .switch-follow summary svg:last-child {
@@ -768,6 +799,9 @@
 .switch-versions .switch-select {
   margin: 0;
   font-weight: 560;
+}
+.switch-versions .switch-select + .switch-select {
+  margin-top: 9px;
 }
 .switch-versions select {
   max-width: 70%;

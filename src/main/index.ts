@@ -621,11 +621,11 @@ if (!testing && !app.requestSingleInstanceLock()) {
       }
       library = new LibraryDB(home)
       if (!workspace.recovered) {
-        try {
-          recoverSwitch(home, workspace, library)
-        } catch {
+        // Restore a published receipt immediately. Unpublished history can
+        // be discarded in batches while the existing workspace opens.
+        void recoverSwitch(home, workspace, library).catch(() => {
           console.warn('An interrupted Arc switch still needs cleanup.')
-        }
+        })
       }
       startResolver(library)
       windowSession = new WindowSession(
