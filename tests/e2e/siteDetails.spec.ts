@@ -691,3 +691,69 @@ test('deleting site data clears origin-private files and leaves other sites and 
   await d.ready('Hotel de Russie')
   expect(await d.guest(saved)).toBe(8192)
 })
+
+test('timed site blocks expire on wake, update the open page and leave later decisions intact', async ({
+  desktop: d,
+}, info) => {
+  const data = createWorkspace()
+  data.onboarded = true
+  const p = data.profiles[0]
+  const pattern = 'http://[*.]localhost:*'
+  const url = d.url.replace('127.0.0.1', 'localhost') + 'content-sample'
+  const origin = new URL(url).origin
+  const until = Date.now() + 900_000
+  p.timedSiteBlocks = {
+    [pattern]: { javascript: until, notifications: until + 3600_000 },
+    [origin]: { images: until + 3600_000, sound: Date.now() - 1 },
+  }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
+  const profile = async () => (await d.snapshot()).profiles[0]
+  await expect
+    .poll(async () => (await profile()).timedSiteBlocks?.[origin])
+    .toEqual({ images: until + 3600_000 })
+  await d.open(url)
+  await d.ready('Document rules')
+  const scripts = () =>
+    d.guest('document.readyState === "complete" && (window.loads ?? [])').catch(() => null)
+  await expect.poll(scripts).toEqual([])
+  await d.open(siteSettingsEntry(origin).url)
+  const web = d.page.locator('.web-settings:visible')
+  const js = web.getByLabel('JavaScript', { exact: true })
+  const image = web.getByLabel('Images', { exact: true })
+  await expect(js.locator('option:checked')).toHaveText('Block (site rule)')
+  await expect(web.getByText('Blocked by ' + origin + ' · Expires', { exact: false })).toBeVisible()
+  await image.selectOption('deny')
+  await expect.poll(async () => (await profile()).timedSiteBlocks?.[origin]).toBeUndefined()
+  await d.open('arc://settings/content/javascript')
+  const row = web.getByRole('button', { name: 'Remove ' + pattern, exact: true })
+  await expect(row).toBeVisible()
+  await expect(web.getByText(/Includes subdomains.*Expires/)).toBeVisible()
+  await d.snap(info.outputPath('settings-timed-site-block.png'))
+  // Move only the isolated test app's wall clock across the first
+  // deadline. The original 15-minute timeout hasn't had time to fire.
+  await d.app.evaluate(async ({ powerMonitor }, until) => {
+    const original = Date.now
+    try {
+      Date.now = () => until + 1
+      powerMonitor.emit('resume')
+      await new Promise((resolve) => setTimeout(resolve, 30))
+    } finally {
+      Date.now = original
+      powerMonitor.emit('resume')
+    }
+  }, until)
+  await expect(row).toHaveCount(0)
+  expect((await profile()).timedSiteBlocks).toEqual({ [pattern]: { notifications: until + 3600_000 } })
+  await d.open(url)
+  await d.ready('Document rules')
+  await d.guest('location.reload()')
+  await expect.poll(scripts).toEqual(['inline', '/ordinary.js'])
+  await d.open('arc://settings/content/notifications')
+  await row.click()
+  await expect.poll(async () => (await profile()).timedSiteBlocks).toBeUndefined()
+  await d.restart()
+  expect((await profile()).timedSiteBlocks).toBeUndefined()
+  expect((await profile()).sites[origin].permissions).toEqual({ images: 'deny' })
+})

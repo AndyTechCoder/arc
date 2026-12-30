@@ -4664,3 +4664,9 @@ I also checked [leaving a split name untouched](https://github.com/crabrowser/cr
 ### 0.100.0 · Button text on Downloads
 
 [The Mac comparison](https://github.com/AndyTechCoder/arc/actions/runs/52838588040) sampled ten minimum widths against [Arc’s Change button](https://github.com/crabrowser/cra/issues/1768). At the [Chromium minimum](https://github.com/chromium/chromium/blob/156.0.8078.159/ui/webui/resources/cr_elements/cr_button/cr_button.css) of 5.14 em the system text used 47 + 35/64 points, flanked by 16 points of padding and a one-point border. Rounding the control to 82 points moved the label left by 15/64 of a point. Comparing the normalized text masks gave a difference of 0.142 before the change and 0.012 afterward. The bundled fallback font is narrower, so the 82-point minimum stays in place outside macOS. The [Settings test](../tests/e2e/browserSettings.spec.ts) checks the Mac inset before rounding the control bounds.
+
+### 0.101.0 · Time-limited site blocks
+
+Chromium’s [content setting preferences](https://github.com/chromium/chromium/blob/156.0.8078.159/components/content_settings/core/browser/content_settings_pref.cc) record expiration separately from the lifetime and session model. The switch decodes the [absolute timestamp](https://github.com/chromium/chromium/blob/156.0.8078.159/base/json/values_util.cc) in microseconds since 1601 and rounds up to the next whole millisecond when needed. It skips elapsed blocks, session-only rules, unsupported scopes and grants. Repeated old and new names for one restriction keep the longest applicable block.
+
+A browser test opens a page with two scripts blocked by a domain rule. After a simulated wake past its deadline, the rule disappears from the open Settings tab and both scripts run on reload. Later notification and image blocks remain. The import test checks the original deadline against the selected Profile and confirms a grant alongside the block stays behind.

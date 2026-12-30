@@ -22,6 +22,7 @@ export function resetSitePermissions(p: Profile) {
   // Keep the Profile defaults, display and development preferences,
   // translation rules, Boosts and extension-managed policies.
   delete p.blockedSitePatterns
+  delete p.timedSiteBlocks
   for (const [origin, site] of Object.entries(p.sites)) {
     if (!site.permissions && !site.handlers) continue
     delete site.permissions

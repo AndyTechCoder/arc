@@ -9,7 +9,16 @@ import { expectWindowTab, observeWindowPicture } from './windowPicture'
 import { startSidebarSync, syncFocusChanged } from './sync/service'
 import { nativeMode } from './nativePage'
 import { beginFrameClose, focusedHost, desktopFrame, onFrameLoad } from './desktopFrame'
-import { app, globalShortcut, nativeTheme, protocol, screen, type Rectangle } from 'electron'
+import {
+  app,
+  globalShortcut,
+  nativeTheme,
+  powerMonitor,
+  protocol,
+  screen,
+  type Rectangle,
+} from 'electron'
+import { watchSiteBlockExpiry } from './siteBlockExpiry'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
 import { archivePatches } from '../shared/archivePatches'
@@ -410,6 +419,7 @@ function open(options: WindowOptions, reopen?: Partial<Reopening>, atLaunch = fa
     },
   }
   windows.set(id, ctx)
+  if (separate) window.once('closed', watchSiteBlockExpiry(store))
   windowSession.track(ctx)
   if (little) observeLittle(ctx)
   if (mode === 'browser') observeWindowPicture(ctx)
@@ -642,6 +652,13 @@ if (!testing && !app.requestSingleInstanceLock()) {
           console.warn('An interrupted Arc switch still needs cleanup.')
         })
       }
+      app.once('will-quit', watchSiteBlockExpiry(workspace))
+      powerMonitor.on('resume', () => {
+        // setTimeout may have been suspended, but a Profile's deadline
+        // is absolute. Include private workspaces without sharing decisions.
+        const stores = new Set([workspace, ...Array.from(windows.values(), (ctx) => ctx.store)])
+        for (const store of stores) store.onSiteBlockChange?.()
+      })
       startResolver(library)
       windowSession = new WindowSession(
         library,

@@ -40,10 +40,16 @@ import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
 import { setGrant, siteGrant, permissionDefault, profileDefault } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
-import { contentPattern, matchingBlocks, patternLimit, setPatternBlock } from '../../shared/sitePatterns'
+import {
+  activeSiteBlocks,
+  contentPattern,
+  matchingBlocks,
+  patternLimit,
+  setPatternBlock,
+} from '../../shared/sitePatterns'
 import { asAddress, webURL } from '../../shared/urls'
 import { notifyError, patchWorkspace, request, toast, useUI } from '../store'
-import { siteEdit, useSiteRestrictions } from '../settings/Permissions'
+import { siteBlockDeadline, siteEdit, useSiteRestrictions } from '../settings/Permissions'
 import { editProfile, Group, Jump, Row, type SectionProps } from './Rows'
 
 type Permission = {
@@ -165,8 +171,9 @@ function exceptions(p: Profile, key: string) {
 function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permission }) {
   const blocked = profileDefault(p, item.key) === 'deny'
   const sites = exceptions(p, item.key)
-  const patterns = Object.keys(p.blockedSitePatterns ?? {})
-    .filter((site) => p.blockedSitePatterns?.[site].includes(item.key))
+  const blocks = activeSiteBlocks(p)
+  const patterns = Object.keys(blocks)
+    .filter((site) => blocks[site].includes(item.key))
     .sort()
   const [draft, add] = useState<Grant>()
   const [input, edit] = useState('')
@@ -246,10 +253,7 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
                     const scope = contentPattern(input.trim().replace(/^(https?:\/\/)?\*\./i, '$1[*.]'))
                     if (!scope || !('pattern' in scope))
                       return fail('Enter a site or a pattern such as [*.]example.com.')
-                    if (
-                      !p.blockedSitePatterns?.[scope.pattern] &&
-                      Object.keys(p.blockedSitePatterns ?? {}).length >= patternLimit
-                    )
+                    if (!blocks[scope.pattern] && Object.keys(blocks).length >= patternLimit)
                       return fail('Remove another rule before adding a site pattern.')
                     editProfile(p.id, (q) => setPatternBlock(q, scope.pattern, item.key, true))
                     add(undefined)
@@ -293,13 +297,14 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
             {!list.length && !rules.length && <span className="ws-explanation">No sites added</span>}
             {rules.map((pattern) => (
               <Row
-                key={pattern}
+                key={'rule:' + pattern}
                 label={pattern}
                 detail={
                   [
                     pattern.includes('[*.]') ? 'Includes subdomains' : '',
                     pattern.startsWith('*://') ? 'HTTP and HTTPS' : '',
                     pattern.endsWith(':*') ? 'All ports' : '',
+                    siteBlockDeadline(p, pattern, item.key),
                   ]
                     .filter(Boolean)
                     .join(' · ') || 'Site rule'
@@ -338,7 +343,7 @@ function PermissionDetail({ profile: p, item }: { profile: Profile; item: Permis
 
 export function SitePermissionRows({ profile: p, origin }: { profile: Profile; origin: string }) {
   const grants = p.sites[origin]?.permissions
-  const rules = matchingBlocks(p.blockedSitePatterns, origin)
+  const rules = matchingBlocks(p.blockedSitePatterns, origin, p.timedSiteBlocks)
   const restricted = useSiteRestrictions(p.id, origin)
   return categories.map((item) => {
     const owners = restricted?.[item.key]
@@ -352,7 +357,9 @@ export function SitePermissionRows({ profile: p, origin }: { profile: Profile; o
           owners?.length
             ? 'Blocked by ' + owners.join(', ')
             : rule && !siteGrant(grants, item.key)
-              ? 'Blocked by ' + rule[0]
+              ? ['Blocked by ' + rule[0], siteBlockDeadline(p, rule[0], item.key)]
+                  .filter(Boolean)
+                  .join(' · ')
               : undefined
         }
       >
@@ -417,9 +424,8 @@ export function AllSites({ profile: p, search }: SectionProps & { search?: strin
     map.set(origin, count)
   }
   const matches = (site: string) => site.toLowerCase().includes(query.trim().toLowerCase())
-  const patterns = Object.keys(p.blockedSitePatterns ?? {})
-    .filter(matches)
-    .sort()
+  const blocks = activeSiteBlocks(p)
+  const patterns = Object.keys(blocks).filter(matches).sort()
   const sites = Array.from(map.keys())
     .filter(matches)
     .sort((a, b) => new URL(a).host.localeCompare(new URL(b).host))
@@ -455,22 +461,28 @@ export function AllSites({ profile: p, search }: SectionProps & { search?: strin
         <Row label={query ? 'No results found' : 'No saved sites'} />
       )}
       {patterns.map((pattern) => {
-        const blocked = categories.filter(({ key }) => p.blockedSitePatterns?.[pattern].includes(key))
+        const blockId = 'rule:' + pattern
+        const blocked = categories.filter(({ key }) => blocks[pattern].includes(key))
         return (
-          <section key={pattern} className="ws-site-list">
+          <section key={blockId} className="ws-site-list">
             <Jump
               label={pattern}
               icon={SlidersHorizontal}
               detail={'Blocked · ' + blocked.map(({ route }) => settingsPages[route]).join(', ')}
               action={() => {
-                select(pattern === active ? '' : pattern)
+                select(blockId === active ? '' : blockId)
                 ask(false)
               }}
             />
-            {active === pattern && (
+            {active === blockId && (
               <div className="ws-expanded">
                 {blocked.map(({ key, route, icon }) => (
-                  <Row key={key} label={settingsPages[route]} icon={icon}>
+                  <Row
+                    key={key}
+                    label={settingsPages[route]}
+                    icon={icon}
+                    detail={siteBlockDeadline(p, pattern, key)}
+                  >
                     <button
                       className="ws-button"
                       aria-label={'Remove block for ' + settingsPages[route]}

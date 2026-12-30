@@ -68,6 +68,7 @@ export function separateWorkspace(
     if (parent.blockedPermissions) profile.blockedPermissions = [...parent.blockedPermissions]
     if (parent.blockedSitePatterns)
       profile.blockedSitePatterns = structuredClone(parent.blockedSitePatterns)
+    if (parent.timedSiteBlocks) profile.timedSiteBlocks = structuredClone(parent.timedSiteBlocks)
     profile.searches = structuredClone(parent.searches)
     profile.siteSearchSpace = parent.siteSearchSpace
     profile.askDownload = parent.askDownload

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { applicationAction, pick } from './nativeMenu'
-import { tabsIn } from '../../src/shared/workspace'
+import { createWorkspace, tabsIn } from '../../src/shared/workspace'
 
 // The window may disappear on key down before Chromium acknowledges key up.
 async function closeWith(page: Desktop['page'], key: string) {
@@ -1249,7 +1249,14 @@ test('the recording chip pulses in the accent color after a pause and restarts o
 test('Profile notification preferences remove only the selected site pattern block', async ({
   desktop: d,
 }) => {
-  await d.skip()
+  const origin = 'https://news.example'
+  const end = Date.now() + 3600_000
+  const data = createWorkspace()
+  data.onboarded = true
+  data.profiles[0].timedSiteBlocks = { [origin]: { notifications: end, javascript: end } }
+  await d.shutdown()
+  await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+  await d.launch()
   const pattern = 'https://[*.]studio.example:*'
   const web = d.page.locator('.web-settings')
   for (const page of ['notifications', 'images']) {
@@ -1264,6 +1271,16 @@ test('Profile notification preferences remove only the selected site pattern blo
   const settings = await wait
   await settings.getByRole('tab', { name: 'Profiles' }).click()
   await settings.getByRole('button', { name: 'Notifications' }).click()
+  const timed = settings.getByRole('button', { name: origin })
+  await timed.click()
+  const deadline = await settings.evaluate((date) => new Date(date).toLocaleString(), end)
+  await expect(settings.locator('.permission-expiry')).toHaveText('Expires ' + deadline)
+  await expect(settings.getByRole('button', { name: 'Remove block for JavaScript' })).toHaveCount(0)
+  await settings.getByRole('button', { name: 'Remove block for Notifications' }).click()
+  await expect(timed).toHaveCount(0)
+  await expect
+    .poll(() => d.snapshot().then((s) => s.profiles[0].timedSiteBlocks))
+    .toEqual({ [origin]: { javascript: end } })
   await settings.getByRole('button', { name: pattern }).click()
   await expect(settings.getByRole('button', { name: 'Remove block for Images' })).toHaveCount(0)
   await settings.getByRole('button', { name: 'Remove block for Notifications' }).click()
