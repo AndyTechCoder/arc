@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check sidebar press responses and secondary history menus on Mac
+      - name: Verify Profile routing, window, Peek, zoom, Capture and media changes on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test historyMenu.spec.ts dock.spec.ts libraryGlyph.spec.ts loading.spec.ts -g 'holding a toolbar arrow|holding sidebar arrows|holding the Library|Library keeps a 32|a Space’s hover fill|Developer Mode keeps its arrow|Back and Forward menus' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test pageZoom.spec.ts switcher.spec.ts incognito.spec.ts profileMove.spec.ts backgroundPage.spec.ts routing.spec.ts site.spec.ts media.spec.ts arcSwitch.spec.ts -g 'Blank Window follows|Actual Size |Recent Tabs parks|Shift-click in Incognito|Command-clicked videos|routed typed address|accepting a completed|inline completion never forwards|Little Arc captures its own|closing a full-screen film|Switch from Arc during setup' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

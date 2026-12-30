@@ -64,6 +64,11 @@ async function run() {
   ).webContents
   const throttling = shell.getBackgroundThrottling()
   const select = (id) => shell.executeJavaScript(`document.querySelector('[data-item="${id}"]').click()`)
+  if (process.env.ARC_HIDDEN_MOVIE_URL) {
+    await backgroundMovie(guest, shell, loaded, process.env.ARC_HIDDEN_MOVIE_URL)
+    app.quit()
+    return
+  }
   if (editor) {
     if (!/^[a-z0-9-]+$/.test(editor)) throw Error('Missing editor tab')
     if (!/^[a-z0-9-]+$/.test(kept)) throw Error('Missing exempt tab')
@@ -272,5 +277,74 @@ async function highCPU(guest, loaded, select, shell) {
         events: await guest.executeJavaScript('events'),
         detached: !guest.debugger.isAttached(),
       }),
+  )
+}
+
+async function backgroundMovie(guest, shell, loaded, address) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(address)) throw Error('Missing local movie')
+  const state = (child) =>
+    child.executeJavaScript('({events:surfaces,playing:starts,time:film.currentTime})')
+  async function queue(id) {
+    await until(() => guest.executeJavaScript('!document.hidden && innerWidth>40'), 'visible source')
+    await guest.executeJavaScript(
+      'new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))',
+    )
+    const { x, y } = await guest.executeJavaScript(`(()=>{
+      const a=document.getElementById('link')
+      a.href='${address}${id}'
+      const r=a.getBoundingClientRect()
+      return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}
+    })()`)
+    guest.focus()
+    const modifiers = [process.platform === 'darwin' ? 'meta' : 'control']
+    guest.sendInputEvent({ type: 'mouseMove', x, y, modifiers })
+    guest.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x, y, modifiers })
+    guest.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x, y, modifiers })
+    const child = await loaded(address + id)
+    await until(
+      () => child.executeJavaScript('document.readyState==="complete"'),
+      'loaded background movie',
+    )
+    return child
+  }
+  async function open(child, id) {
+    const find =
+      '[...document.querySelectorAll(".today .tab")].find(el=>el.textContent.includes("Background cinema ' +
+      id +
+      '"))'
+    await until(() => shell.executeJavaScript('!!' + find), 'background row')
+    await shell.executeJavaScript(find + '.click()')
+    await until(() => child.executeJavaScript('!document.hidden'), 'selected movie')
+  }
+  const firstMovie = await queue(1)
+  const secondMovie = await queue(2)
+  await pause(750)
+  const before = await state(firstMovie)
+  const pending = await state(secondMovie)
+  await open(firstMovie, 1)
+  await until(
+    () => firstMovie.executeJavaScript('film.currentTime>0.1 && starts.length>0'),
+    'movie playback',
+  )
+  const after = await state(firstMovie)
+  // Returning to the source must leave the other video waiting.
+  await shell.executeJavaScript(`document.querySelector('[data-item="${first}"]').click()`)
+  await until(() => firstMovie.executeJavaScript('document.hidden'), 'hiding the visited movie')
+  const lastMovie = await queue(3)
+  await pause(550)
+  const again = await state(secondMovie)
+  const late = await state(lastMovie)
+  const visited = await firstMovie.executeJavaScript('({paused:film.paused,time:film.currentTime})')
+  await secondMovie.executeJavaScript('film.autoplay=false')
+  await lastMovie.executeJavaScript('film.remove()')
+  await open(secondMovie, 2)
+  await pause(220)
+  const canceled = await state(secondMovie)
+  await open(lastMovie, 3)
+  await pause(220)
+  const removed = await lastMovie.executeJavaScript('window.starts')
+  console.log(
+    'ARC-VISIBILITY ' +
+      JSON.stringify({ before, pending, after, again, late, visited, canceled, removed }),
   )
 }

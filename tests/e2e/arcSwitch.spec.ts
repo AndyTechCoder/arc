@@ -96,6 +96,10 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   const preferences = join(root, 'User Data/Profile 2/Preferences')
   const former = JSON.parse(await readFile(preferences, 'utf8'))
   former.browser.clear_data = { time_period: 6, download_history: true }
+  former.partition.default_zoom_level.x417070 = 2
+  former.partition.per_host_zoom_levels.x['reading.example'] = 0
+  former.partition.per_host_zoom_levels.x417070 = { 'work.example': 2, 'embedded.example': -1 }
+  former.profile.per_host_zoom_levels = { 'work.example': -1 }
   await writeFile(preferences, JSON.stringify(former))
   const { historyIcon, saved } = addWebsiteIcons(root)
   const sidebar = join(root, 'StorableSidebar.json')
@@ -226,7 +230,13 @@ test('Switch from Arc during setup keeps the source, quiet Spaces, isolated Prof
   await checkIcon()
   await d.snap(info.outputPath('switch-result.png'))
   await d.restart()
-  expect((await d.snapshot()).items[parent.id]).toMatchObject({
+  const restored = await d.snapshot()
+  expect(restored.profiles[1].defaultZoom).toBe(0.9)
+  expect(restored.profiles[1].sites['https://work.example'].zoom).toBe(1.2)
+  expect(restored.profiles[1].sites['https://reading.example'].zoom).toBe(1)
+  expect(restored.profiles[1].sites['https://embedded.example']).toBeUndefined()
+  expect(restored.profiles[0].defaultZoom).toBeUndefined()
+  expect(restored.items[parent.id]).toMatchObject({
     pages: [{ muted: true, favicon: historyIcon }],
   })
   await checkIcon()

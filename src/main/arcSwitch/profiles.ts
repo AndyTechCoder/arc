@@ -297,17 +297,26 @@ function zoomLevel(raw: unknown) {
   return zoomSteps.find((n) => Math.abs(n - factor) < 0.00001) ?? factor
 }
 
-function importedDefault(raw: unknown) {
-  const direct = zoomLevel(raw)
-  if (direct !== undefined) return direct
-  // An old Profile can contain more than one storage partition. Do not
-  // turn conflicting partition-specific values into a global preference.
-  const factors = new Set(
-    Object.values(dict(raw))
-      .map(zoomLevel)
-      .filter((n) => n !== undefined),
-  )
-  return factors.size === 1 ? [...factors][0] : undefined
+function importedZoom(partition: Dict, profile: Dict) {
+  // A modern partition map can deliberately be empty after a reset.
+  // Never bring old Profile values back on top of it.
+  if (
+    !Object.hasOwn(partition, 'default_zoom_level') &&
+    !Object.hasOwn(partition, 'per_host_zoom_levels')
+  ) {
+    return { base: zoomLevel(profile.default_zoom_level), levels: dict(profile.per_host_zoom_levels) }
+  }
+  const raw = partition.default_zoom_level
+  const defaults = dict(raw)
+  const hosts = dict(partition.per_host_zoom_levels)
+  // Chromium uses 'x' + the hex-encoded relative path. The browser
+  // Profile has an empty path. A named storage partition belongs to an
+  // embedded app, even if it is the only one with a saved preference.
+  // Accept a single unambiguous older key shared by both dictionaries.
+  const keys = new Set([...Object.keys(defaults), ...Object.keys(hosts)])
+  const first = keys.values().next().value
+  const key = keys.size === 1 && first && !first.startsWith('x') ? first : 'x'
+  return { base: zoomLevel(typeof raw === 'number' ? raw : defaults[key]), levels: dict(hosts[key]) }
 }
 export function validHost(value: unknown) {
   const host = string(value)
@@ -702,24 +711,20 @@ export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptio
     }
   }
   if (Object.keys(fonts).length) changes.pageFonts = fonts
-  const partition = dict(prefs.partition)
-  const base = importedDefault(partition.default_zoom_level ?? profile.default_zoom_level)
+  const { base, levels } = importedZoom(dict(prefs.partition), profile)
   if (base !== undefined) {
     changes.defaultZoom = base
     count++
   }
-  const hosts = dict(partition.per_host_zoom_levels)
-  const levels = [...Object.values(hosts), profile.per_host_zoom_levels]
-  for (const raw of levels)
-    for (const [key, item] of Object.entries(dict(raw))) {
-      const host = validHost(key)
-      const zoom = zoomLevel(item)
-      if (!host || zoom === undefined) continue
-      for (const protocol of ['https://', 'http://']) {
-        const entry = site(protocol + host)
-        if (entry) entry.zoom = zoom
-      }
+  for (const [key, item] of Object.entries(levels)) {
+    const host = validHost(key)
+    const zoom = zoomLevel(item)
+    if (!host || zoom === undefined || zoom === (base ?? 1)) continue
+    for (const protocol of ['https://', 'http://']) {
+      const entry = site(protocol + host)
+      if (entry) entry.zoom = zoom
     }
+  }
   if (developer) {
     const hosts = new Map<string, boolean>()
     for (const [k, on] of [

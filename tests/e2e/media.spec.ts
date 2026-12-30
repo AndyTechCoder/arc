@@ -2111,3 +2111,50 @@ test('a same-origin frame can play its own detached audio until the frame is rem
   await read('room.remove();true')
   await expect(card).toHaveCount(0)
 })
+
+for (const fullscreen of [false, true]) {
+  test(
+    'closing a full-screen film restores the ' + (fullscreen ? 'full-screen' : 'windowed') + ' browser',
+    async ({ desktop: d }) => {
+      await film(d)
+      const p = d.page
+      const handle = await d.app.browserWindow(p)
+      const status = () =>
+        handle.evaluate((win) => ({
+          fullscreen:
+            win.isFullScreen() ||
+            (typeof win.isSimpleFullScreen === 'function' && win.isSimpleFullScreen()),
+          bounds: win.getBounds(),
+          background: win.getBackgroundColor(),
+        }))
+      try {
+        const browser = await status()
+        if (fullscreen) {
+          await d.setWindowFullScreen(true)
+          await expect(p.locator('.app')).toHaveClass(/fullscreen/)
+        }
+        const before = await status()
+        expect(before.fullscreen).toBe(fullscreen)
+        await d.guest(
+          "document.querySelector('h1').addEventListener('click',()=>movie.requestFullscreen(), {once:true});true",
+        )
+        await d.guestClick('h1')
+        await expect(p.locator('.panes.media-fullscreen')).toBeVisible()
+        await expect.poll(() => d.guest('document.fullscreenElement === movie')).toBe(true)
+        await d.guestKey('W', [primary])
+        await expect.poll(async () => (await d.snapshot()).spaces[0].today).toEqual([])
+        await expect(p.locator('.panes.media-fullscreen')).toHaveCount(0)
+        await expect(p.locator('.side-row.current')).toContainText('Getting Started')
+        await expect.poll(status).toEqual(before)
+        if (fullscreen) await d.setWindowFullScreen(false)
+        await expect.poll(status).toEqual(browser)
+        await expect(p.locator('.app')).not.toHaveClass(/fullscreen|sidebar-hidden/)
+        await p.keyboard.press(mod + '+t')
+        await d.enter(d.url + 'next')
+        await d.ready('Italian Gardens')
+      } finally {
+        await handle.dispose()
+      }
+    },
+  )
+}

@@ -11,7 +11,7 @@ import { developerTools } from './devTools'
 import { markPlayerOrigin, watchVideoPicture } from './videoPicture'
 import { updateWindowPicture } from './windowPicture'
 import { documentPictureFocus, watchDocumentPicture } from './documentPicture'
-import { adoptNativeChild, nativeEnabled, nativeView } from './nativePage'
+import { adoptNativeChild, allowPinch, nativeEnabled, nativeView } from './nativePage'
 import { whenMainCommit, whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { hostOfGuest } from './windows'
 import { limitedBody } from '../shared/linkMetadata'
@@ -384,6 +384,8 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
     ) {
       const { profileId } = source
       const prefs = nativePreferences(ctx, false, guest.session, profileId)
+      const queuedFrom = where === 'background' && !separate ? guest : undefined
+      if (queuedFrom) prefs.additionalArguments?.push('--arc-background-tab')
       return {
         action: 'allow',
         outlivesOpener: true,
@@ -407,7 +409,7 @@ function handleNewWindow(ctx: WindowContext, guest: WebContents) {
             target.initialChildId = launch.pageId
             if (target.state.little) target.state.little.id = launch.pageId
           }
-          const native = adoptNativeChild(target, child, prefs)
+          const native = adoptNativeChild(target, child, prefs, queuedFrom)
           stageChild(target, launch, native, where === 'peek' ? source : undefined)
           launches.set(child, launch)
           if (!separate)
@@ -803,7 +805,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   // Leave the browser frame at 1× and keep host-level page zoom separate.
   if (nativeEnabled(ctx))
     guest.on('dom-ready', () => {
-      void guest.setVisualZoomLevelLimits(1, 4).catch(() => {})
+      void allowPinch(guest).catch(() => {})
     })
   watchPageMedia(guest)
   watchPlayer(ctx, guest)

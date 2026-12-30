@@ -6,6 +6,7 @@ import { selectedPages } from '../../shared/sidebarSelection'
 import { setFolderOpen } from '../../shared/folderListing'
 import { defaultZoom, pageZoom, setPageZoom, zoomLabel } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
+import { resetPinch } from './nativePage'
 import { noticeFrame } from '../webui/noticeSearch'
 import { settingsURL } from '../../shared/browserSettings'
 import { extensionsURL, webUIEntry } from '../../shared/webUI'
@@ -337,6 +338,7 @@ export function zoom(delta: number) {
     if (url) setPageZoom(current(s).profile, url, level, visualBoost(s, profile.id, p))
   })
   if (!status?.tabZoom) view?.setZoomFactor(level)
+  if (view && delta === 0) void resetPinch(view)?.catch(notifyError)
   showToast({ message: zoomLabel(level), click: 'dismiss' })
 }
 
@@ -560,7 +562,7 @@ export function dockSidebar() {
 export function execute(binding: string) {
   const id = commandForBinding(binding)
   const state = get()
-  const { tab, space, page } = current()
+  const { tab, space, page, profile } = current(state)
   const settingsData = state.data.settings
   const panel = state.panel
   if (id === 'about') {
@@ -752,10 +754,12 @@ export function execute(binding: string) {
       void request('openWindow', { mode: 'browser', command: 'newTab' })
       break
     case 'blank':
-      void request('openWindow', { mode: 'blank', command: 'newTab' })
+      // Capture this window’s Profile before a pending Space change or another
+      // window taking focus can change the main process’s last active Space.
+      void request('openWindow', { mode: 'blank', command: 'newTab', profileId: profile.id })
       break
     case 'incognito':
-      void request('openWindow', { mode: 'incognito', profileId: current().profile.id })
+      void request('openWindow', { mode: 'incognito', profileId: profile.id })
       break
     case 'little':
       void request('openWindow', { mode: 'little', spaceId: space.id })

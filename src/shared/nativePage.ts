@@ -34,6 +34,7 @@ export type PageRequest = PageKey &
           | 'stop'
           | 'back'
           | 'forward'
+          | 'resetPinch'
           | 'present'
           | 'still'
       }

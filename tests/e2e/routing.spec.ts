@@ -4,7 +4,7 @@ import { createWorkspace, newProfile, uid } from '../../src/shared/workspace'
 import { test, expect, mod, primary, type Desktop } from './browser'
 import { focusNativeWindow } from './nativeMenu'
 
-async function routes(d: Desktop, separate = false) {
+async function routes(d: Desktop, separate = false, match = d.url + 'NEXT/') {
   const data = createWorkspace()
   data.onboarded = true
   const [, work] = data.spaces
@@ -18,7 +18,7 @@ async function routes(d: Desktop, separate = false) {
   data.settings.routes = [
     { id: uid(), match: 'contains', pattern: '#here', target: 'current' },
     { id: uid(), match: 'contains', pattern: '#little', target: 'little' },
-    { id: uid(), match: 'equals', pattern: d.url + 'NEXT/', target: work.id },
+    { id: uid(), match: 'equals', pattern: match, target: work.id },
   ]
   await d.shutdown()
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
@@ -164,4 +164,106 @@ test('a Peek crossing Profiles honors an unload veto and opens only the address 
   await expect.poll(() => today(d)).toEqual([[''], ['next']])
   expect(await d.guest('localStorage.getItem("test-profile")')).toBeNull()
   expect(await d.guest('document.querySelector("input").value')).toBe('Testing')
+})
+
+const routedAddress = 'https://gardens.test/next'
+
+async function routeFixture(d: Desktop) {
+  await routes(d, true, routedAddress)
+  const { spaces } = await d.snapshot()
+  await d.app.evaluate(
+    ({ session }, profiles) => {
+      for (const id of profiles) {
+        const ses = session.fromPartition('persist:arc-' + id)
+        ses.protocol.handle(
+          'https',
+          () =>
+            new Response('<!doctype html><title>Italian Gardens</title><h1>Gardens</h1>', {
+              headers: { 'Content-Type': 'text/html' },
+            }),
+        )
+      }
+    },
+    spaces.map((space) => space.profileId),
+  )
+}
+
+async function learnedVisits(d: Desktop) {
+  const { spaces } = await d.snapshot()
+  return d.page.evaluate(
+    async ({ profiles, url }) =>
+      Promise.all(
+        profiles.map(async (profileId) => {
+          const rows = await window.arc.request('history', { profileId, query: 'next', ranked: true })
+          return rows.filter((row) => row.url === url).map((row) => row.typedCount)
+        }),
+      ),
+    { profiles: spaces.map((space) => space.profileId), url: routedAddress },
+  )
+}
+
+test('a routed typed address is learned only in the Profile where it opened', async ({ desktop: d }) => {
+  await routeFixture(d)
+  const p = d.page
+  const destination = routedAddress
+  await d.open(destination)
+  await d.ready('Italian Gardens')
+  await expect(p.locator('.space-name')).toHaveText('Work')
+  await expect.poll(() => learnedVisits(d)).toEqual([[], [1]])
+  await d.guestKey('W', [primary])
+  await expect.poll(() => today(d)).toEqual([[], []])
+  const field = p.getByRole('combobox', { name: /Search or Enter URL/ })
+  await p.keyboard.press(mod + '+t')
+  await field.pressSequentially('garde')
+  await expect(field).toHaveValue('gardens.test/next')
+  await p.keyboard.press('Escape')
+  await p.getByRole('button', { name: 'Switch to Personal', exact: true }).click()
+  await expect(p.locator('.space-name')).toHaveText('Personal')
+  await p.keyboard.press(mod + '+t')
+  await field.pressSequentially('garde')
+  await expect(p.locator('.command .result.selected')).toBeVisible()
+  await expect(field).toHaveValue('garde')
+  await expect(p.locator('.command .result').filter({ hasText: /Italian Gardens|\/next/ })).toHaveCount(
+    0,
+  )
+  expect(await learnedVisits(d)).toEqual([[], [1]])
+})
+
+async function acceptCompletion(d: Desktop, destination: string) {
+  await routeFixture(d)
+  const p = d.page
+  await p.evaluate(
+    ({ profileId, url }) =>
+      window.arc.request('visit', {
+        profileId,
+        page: { url, title: 'Private garden' },
+        count: true,
+        transition: 'typed',
+      }),
+    { profileId: (await d.snapshot()).spaces[0].profileId, url: destination },
+  )
+  await p.keyboard.press(mod + '+t')
+  const field = p.getByRole('combobox', { name: /Search or Enter URL/ })
+  await field.pressSequentially('garde')
+  await expect(field).toHaveValue('gardens.test/next')
+  await field.press('Enter')
+  await d.ready('Italian Gardens')
+}
+
+test('accepting a completed address in New Tab matches its full destination rule', async ({
+  desktop: d,
+}) => {
+  await acceptCompletion(d, routedAddress)
+  await expect(d.page.locator('.space-name')).toHaveText('Work')
+  await expect.poll(() => learnedVisits(d)).toEqual([[1], [1]])
+})
+
+test('an inline completion never forwards an undisplayed query or fragment to a different Profile', async ({
+  desktop: d,
+}) => {
+  const personal = routedAddress + '?preview=1#notes'
+  await acceptCompletion(d, personal)
+  await expect(d.page.locator('.space-name')).toHaveText('Personal')
+  expect(await d.guest('location.href')).toBe(personal)
+  expect((await d.snapshot()).spaces[1].today).toEqual([])
 })

@@ -1,5 +1,6 @@
 import { test, expect, mod } from './browser'
 import { resizeSidebar } from './resizeSidebar'
+import { applicationAction } from './nativeMenu'
 
 test('Incognito places the private badge and Clear above New Tab and keeps a separate Library', async ({
   desktop: d,
@@ -127,4 +128,49 @@ test('a full-screen Incognito window keeps the empty card and floating sidebar d
   } finally {
     if (!p.isClosed()) await d.setWindowFullScreen(false, p)
   }
+})
+
+test('Shift-click in Incognito keeps Peek and its expanded tab in the private window', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const main = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("localStorage.setItem('area','public')")
+  const baseline = (await d.snapshot()).spaces[0].today
+  const created = d.app.waitForEvent('window')
+  await applicationAction(d, 'incognito')
+  const privateWindow = await created
+  d.page = privateWindow
+  await d.enter(d.url)
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("localStorage.getItem('area')")).toBeNull()
+  await d.guest("localStorage.setItem('area','private')")
+  // Electron also reports native page views, including the live Peek.
+  const windows = () => d.app.windows().filter((w) => w.url() === main.url())
+  expect(windows()).toHaveLength(2)
+  await d.guestClick('#link', ['shift'])
+  const peek = privateWindow.locator('.page-frame.visible.peek')
+  await expect(peek).toBeVisible()
+  await d.ready('Italian Gardens')
+  expect(await d.guest("localStorage.getItem('area')")).toBe('private')
+  await d.guest("document.querySelector('input').value='secret draft'")
+  await expect(privateWindow.locator('.private-badge')).toBeVisible()
+  await d.snap(info.outputPath('private-peek.png'))
+  await privateWindow.getByLabel('Expand Peek', { exact: true }).click()
+  await expect(peek).toHaveCount(0)
+  await d.ready('Italian Gardens')
+  expect(await d.guest("document.querySelector('input').value")).toBe('secret draft')
+  await expect(privateWindow.locator('.side-row.tab')).toHaveCount(2)
+  expect(windows()).toHaveLength(2)
+  d.page = main
+  const data = await d.snapshot()
+  expect(data.spaces[0].today).toEqual(baseline)
+  const visited = await main.evaluate(
+    (profileId) => window.arc.request('history', { profileId }),
+    data.profiles[0].id,
+  )
+  expect(visited.map((entry) => entry.url)).not.toContain(d.url + 'next')
+  expect(await d.guest("localStorage.getItem('area')")).toBe('public')
 })
