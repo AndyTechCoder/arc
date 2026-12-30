@@ -1,5 +1,6 @@
 import { whenDestroyed, whenMoved, whenMainNavigation } from './windows'
 import { defaultPriorityFor, switcherModifier } from '../shared/commands'
+import { pageKeyTimeout, type PageKeyProbe } from '../shared/shortcutCode'
 import { browserFullScreen } from './fullscreen'
 import type { WebContents } from 'electron'
 import { send, type WindowContext } from './windows'
@@ -88,8 +89,17 @@ export function pageShortcuts(
         cmd === 'switcher' || cmd === 'reverseSwitcher'
           ? switcherModifier(stroke, process.platform === 'darwin')
           : undefined
-      pending.set(id, { timer: setTimeout(() => finish(true), 500), finish, modifier })
-      guest.send('arc:page-key', { token: id, code: input.code, editing })
+      pending.set(id, { timer: setTimeout(() => finish(true), pageKeyTimeout), finish, modifier })
+      guest.send('arc:page-key', {
+        token: id,
+        code: input.code,
+        editing,
+        shift: input.shift,
+        control: input.control,
+        meta: input.meta,
+        alt: input.alt,
+        repeat: input.isAutoRepeat,
+      } satisfies PageKeyProbe)
       return
     }
     if (!escape || force) event.preventDefault()

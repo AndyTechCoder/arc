@@ -4474,3 +4474,9 @@ The [switch test](../tests/e2e/arcSwitch.spec.ts) checks that the imported setti
 Arc 1.178.2 includes `TopDomains.json` and `popularDomains.json`. Of the 162 new addresses, 23 occur in the named list and the remaining 139 in the popular list. That brings coverage of the named list from 362 to 385 entries. The index deliberately omits short links, advertising endpoints and obsolete destinations. Order and display labels are our own. The first 641 two-character completions retain their priority.
 
 For example, typing `medi` offers Medium with MediaFire below the search row. Adding `af` selects just the suffix of `mediafire.com`. A visit to `www.mediafire.com` takes the place of the generic result for both prefixes. Browser tests intercept requests in the active profile with online suggestions off. Typing, selecting and editing these results stays local until Return.
+
+### 0.97.0 · Undo during a sidebar rearrangement
+
+A page gets first use of ⌘Z and ⇧⌘Z. The native event and the browser’s question about it can arrive at the guest in either order. The guest used to forget an early keydown after 32 ms even though the main process allows 500 ms. A [deliberately delayed message](../tests/e2e/todayGroups.spec.ts) reproduced a missed Undo after Tidy with all three headings left in place. This reproduces a symptom seen on a Mac runner without establishing its cause on that machine.
+
+The guest now matches physical key, modifiers and repeat state. Only the two non-repeating editing shortcuts retain an early event for the full request deadline. They return a token and a handled flag. The test delays the Undo message by 120 ms and lets the site consume an interleaved Redo. The original Today order returns and a fresh Redo reapplies Tidy.
