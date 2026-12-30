@@ -1,9 +1,11 @@
 import { trackExtensionPermission } from './extensionPermissions'
-import type { Session } from 'electron'
+import { shell, type Session } from 'electron'
+import { lstat } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import type { Download } from '../shared/types'
 import { runningDownload } from '../shared/downloads'
-import { chooseHeldFile, controlDownload, downloadFile } from './downloads'
+import { chooseHeldFile, controlDownload, downloadFile, downloadsDirectory } from './downloads'
 import { extensionTypeIcon } from './fileIcons'
 import { beginExtensionDownload } from './extensionDownloadRequest'
 import {
@@ -64,6 +66,67 @@ export function bindExtensionDownloads(
       throw Error('Invalid download ID.')
     const row = library.numberedDownload(profile, id)
     return visibleTransfer(row) && row.profileId === profile ? row : undefined
+  }
+
+  // Chrome's reveal methods have no return value. Resolve the file ID or
+  // Profile preference here. Paths never cross the extension bridge.
+  let revealing = false
+  for (const action of ['show', 'showDefaultFolder'] as const) {
+    addExtensionMethod(ses, 'downloads.' + action, async (ext, ...args) => {
+      const grant = access(ext)
+      const ctx = owner()
+      if (!ctx || ctx.library !== library || revealing || args.length !== (action === 'show' ? 1 : 0))
+        return
+      const current = () =>
+        grant.current() &&
+        selectedExtensionProfile(ctx, profile) &&
+        ctx.window.isVisible() &&
+        !ctx.window.isMinimized() &&
+        extensionFocused(ctx, ses, ext.id)
+      if (!current()) return
+      revealing = true
+      try {
+        if (action === 'showDefaultFolder') {
+          const folder = downloadsDirectory(ctx, profile)
+          if (
+            !folder ||
+            !isAbsolute(folder) ||
+            /\.(app|bundle|pkg|plugin|prefpane|workflow|action|service|component|kext|xpc|saver)$/i.test(
+              resolve(folder),
+            )
+          )
+            return
+          const stat = await lstat(resolve(folder)).catch(() => undefined)
+          if (stat?.isDirectory() && current() && downloadsDirectory(ctx, profile) === folder)
+            await shell.openPath(folder)
+          return
+        }
+        const id = args[0]
+        let row = get(id)
+        // onChanged can fire just before finishDownload records the file's
+        // identity. Never reveal an unverified path, even during that gap.
+        for (let i = 0; row?.state === 'completed' && !row.fileVersion && i < 20; i++) {
+          const original = row
+          await wait(15)
+          if (!current()) return
+          row = get(id)
+          if (row?.id !== original.id || row.path !== original.path) return
+        }
+        if (!row || row.state !== 'completed' || !row.fileVersion || !isAbsolute(row.path)) return
+        const stamp = await downloadFile(row)
+        if (typeof stamp === 'string' || !current()) return
+        const latest = get(id)
+        if (
+          latest?.id === row.id &&
+          latest.state === 'completed' &&
+          latest.path === row.path &&
+          latest.fileVersion === row.fileVersion
+        )
+          shell.showItemInFolder(row.path)
+      } finally {
+        revealing = false
+      }
+    })
   }
 
   let requesting = false

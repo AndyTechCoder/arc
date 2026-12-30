@@ -4600,3 +4600,9 @@ The [Appearance, Downloads and About samples](https://github.com/crabrowser/cra/
 In two fresh test Profiles, the same extension compared the names and values available in its page and its Manifest V3 worker. The [preload](../src/preload/extensionConstants.ts) adds 32 missing names with 175 values that match Chrome for Testing 159 in both contexts. It keeps existing host definitions and leaves missing modules alone. [One integration check](../tests/e2e/extensionConstants.spec.ts) queries normal windows, creates a cyan tab group in Today and searches completed downloads using the supplied constants.
 
 The [Chrome storage limits](https://developer.chrome.com/docs/extensions/reference/api/storage#property-sync) differ. Electron accepted both a string with 8,192 characters plus its key and a batch of 513 small entries in a test extension's local `storage.sync` area. The preload leaves the host’s limits intact.
+
+### 0.100.0 · Reveal a file from a download manager
+
+[Chrome’s downloads API](https://developer.chrome.com/docs/extensions/reference/api/downloads#method-show) has two Finder commands. Both return immediately. The host resolves `show` by numeric ID within the extension’s Profile and `showDefaultFolder` using that Profile’s download preference. No directory path crosses the extension bridge.
+
+The browser checks the grant, the active window and the Profile again after looking up the file. A listener can call `show` during the completion event, before the file’s identity has been recorded. The [reveal handler](../src/main/extensionDownloads.ts) waits up to twenty short intervals for this exact transfer and still requires a matching file version. The [browser test](../tests/e2e/extensionDownloads.spec.ts) changes the file in place, tries from a second Profile and selects a custom folder for a Manifest V3 worker.

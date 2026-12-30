@@ -125,6 +125,8 @@ function install(api: {
   downloadsPause: (id: number) => Promise<void>
   downloadsResume: (id: number) => Promise<void>
   downloadsCancel: (id: number) => Promise<void>
+  downloadsShow: (id: number) => Promise<void>
+  downloadsShowFolder: () => Promise<void>
   panelGet: (options: unknown) => Promise<unknown>
   panelSet: (options: unknown) => Promise<void>
   panelBehavior: () => Promise<unknown>
@@ -703,6 +705,21 @@ function install(api: {
       pause: method(api.downloadsPause),
       resume: method(api.downloadsResume),
       cancel: method(api.downloadsCancel),
+      show(id: number) {
+        if (arguments.length !== 1 || !Number.isInteger(id) || id < -2147483648 || id > 2147483647)
+          throw new TypeError(
+            'Error in invocation of downloads.show(integer downloadId): No matching signature.',
+          )
+        if (id <= 0) return
+        void api.downloadsShow(id).catch(() => {})
+      },
+      showDefaultFolder() {
+        if (arguments.length)
+          throw new TypeError(
+            'Error in invocation of downloads.showDefaultFolder(): No matching signature.',
+          )
+        void api.downloadsShowFolder().catch(() => {})
+      },
     })
   }
   const optionalReader =
@@ -1429,6 +1446,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     downloadsPause: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.pause', id),
     downloadsResume: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.resume', id),
     downloadsCancel: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.cancel', id),
+    downloadsShow: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.show', id),
+    downloadsShowFolder: () => ipcRenderer.invoke('crx-msg', extensionId, 'downloads.showDefaultFolder'),
     panelGet: (options: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'sidePanel.getOptions', options),
     panelSet: (options: unknown) =>

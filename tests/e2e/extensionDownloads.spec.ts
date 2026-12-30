@@ -55,6 +55,7 @@ async function manager(
     chrome.runtime.onMessage.addListener((id, _, reply) => {
       if (id?.permissions) chrome.permissions.request(id).then(reply)
       else if (id === 'changes') reply(changes)
+      else if (id === 'folder') { chrome.downloads.showDefaultFolder(); reply('shown') }
       else if (id?.icon) chrome.downloads.getFileIcon(id.icon, {size:16}, reply)
       else if (id?.url) chrome.downloads.download(id, value => reply(value))
       else chrome.downloads.search({ id }, rows => reply({seen, rows}))
@@ -515,4 +516,80 @@ test('restoring optional access cannot revive a Save sheet from a previous downl
     expect(await events(options)).toEqual([])
     expect(await search(options)).toEqual([])
   })
+})
+
+test('download managers reveal only the original file and selected Profile folder', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await addStudioProfile(d)
+  const [personal, studio] = (await d.snapshot()).profiles
+  await d.app.evaluate(({ app, shell }, dir) => {
+    app.setPath('downloads', dir)
+    const actions: string[][] = []
+    Reflect.set(globalThis, 'testReveals', actions)
+    shell.showItemInFolder = (path) => {
+      actions.push(['show', path])
+    }
+    shell.openPath = async (path) => {
+      actions.push(['folder', path])
+      return ''
+    }
+  }, d.profile)
+  const actions = () => d.app.evaluate(() => Reflect.get(globalThis, 'testReveals') as string[][])
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const first = await manager(d, personal.id, true, true)
+  const other = await manager(d, studio.id)
+  await first.options.evaluate(() => {
+    chrome.downloads.onChanged.addListener((delta) => {
+      if (delta.state?.current === 'complete') chrome.downloads.show(delta.id)
+    })
+  })
+  await d.guestClick('#file')
+  const file = join(d.profile, 'Rome.txt')
+  await expect.poll(actions).toEqual([['show', file]])
+  const [row] = await search(first.options)
+  expect(JSON.stringify(row)).not.toContain(d.profile)
+  expect(
+    await first.options.evaluate(() => {
+      const show = chrome.downloads.show
+      return [[-1], [0.25], [2147483648], [1, () => {}]].map((args) => {
+        try {
+          return typeof Reflect.apply(show, chrome.downloads, args)
+        } catch (error) {
+          return error instanceof TypeError
+        }
+      })
+    }),
+  ).toEqual(['undefined', true, true, true])
+  const chosen = join(d.profile, 'City guides')
+  await mkdir(chosen)
+  await d.app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, chosen)
+  await d.page.evaluate(
+    (profileId) => window.arc.request('chooseDownloadPath', { profileId }),
+    personal.id,
+  )
+  await other.options.evaluate((id) => {
+    chrome.downloads.show(id)
+    chrome.downloads.showDefaultFolder()
+  }, row.id)
+  await writeFile(file, 'A new document')
+  await expect.poll(() => search(first.options)).toMatchObject([{ exists: false }])
+  expect(await first.options.evaluate((id) => chrome.downloads.show(id), row.id)).toBeUndefined()
+  // The reveal methods return immediately. Poll a call through the worker
+  // as a barrier and ensure neither blocked request reached the OS.
+  await expect
+    .poll(async () => {
+      if ((await actions()).length === 1)
+        await first.options.evaluate(() => chrome.runtime.sendMessage('folder'))
+      return (await actions()).length
+    })
+    .toBe(2)
+  expect(await actions()).toEqual([
+    ['show', file],
+    ['folder', chosen],
+  ])
 })
