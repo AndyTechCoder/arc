@@ -178,7 +178,7 @@ test('native close still operates after the sidebar buttons return and the other
   await d.skip()
   const path = buildFixture(d)
   const first = d.page
-  for (const toggle of [false, true]) {
+  for (const layout of ['standard', 'toggle', 'library']) {
     const opening = d.app.waitForEvent('window')
     await first.keyboard.press(mod + '+n')
     const second = await opening
@@ -188,7 +188,7 @@ test('native close still operates after the sidebar buttons return and the other
       await second.keyboard.press('Escape')
       await expect(second.getByRole('dialog', { name: 'Command Bar' })).toHaveCount(0)
       await second.mouse.move(260, 360)
-      if (toggle) {
+      if (layout === 'toggle') {
         await handle.evaluate((win) => win.maximize())
         await expect.poll(() => handle.evaluate((win) => win.isMaximized())).toBe(true)
         const chrome = second.locator('.app')
@@ -198,12 +198,19 @@ test('native close still operates after the sidebar buttons return and the other
         await second.keyboard.press(mod + '+s')
         await expect(chrome).not.toHaveClass(/sidebar-hidden|sidebar-toggling/)
       }
+      if (layout === 'library') {
+        await second.getByRole('button', { name: 'Library', exact: true }).click()
+        await expect(second.locator('.library-tools input')).toBeFocused()
+      }
       const click = () =>
-        handle.evaluate((win, path) => {
-          const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
-          const id = Number(win.getMediaSourceId().split(':')[1])
-          return fixture.clickCloseLight(id)
-        }, path)
+        handle.evaluate(
+          (win, { path, library }) => {
+            const fixture = process.getBuiltinModule('node:module')!.createRequire(path)(path)
+            const id = Number(win.getMediaSourceId().split(':')[1])
+            return fixture.clickCloseLight(id, library)
+          },
+          { path, library: layout === 'library' },
+        )
       await expect.poll(click).toBe(true)
       await expect.poll(() => second.isClosed()).toBe(true)
       expect(first.isClosed()).toBe(false)

@@ -78,7 +78,22 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
 
 @implementation ArcRestingButtons
 
-- (NSView *)hitTest:(NSPoint)point { return nil; }
+// The title bar on Tahoe can end 32 pt below the top of the window.
+// In the Library, the lower edge of a button extends past its parent's
+// hit region. Ask the button itself to hit-test that part of its frame.
+// Leave the gaps to the web view for window dragging and double-clicks.
+- (NSView *)hitTest:(NSPoint)point {
+  if (!self.library || self.window.attachedSheet || ![super hitTest:point]) return nil;
+  NSButton *buttons[] = {self.closeButton, self.miniButton, self.zoomButton};
+  for (int i = 0; i < 3; i++) {
+    NSButton *button = buttons[i];
+    if (button.window != self.window || !button.enabled || [button isHiddenOrHasHiddenAncestor]) continue;
+    NSPoint location = [button.superview convertPoint:point fromView:self.superview];
+    NSView *hit = [button hitTest:location];
+    if (hit == button || [hit isDescendantOf:button]) return hit;
+  }
+  return nil;
+}
 - (BOOL)isAccessibilityElement { return NO; }
 
 // On Tahoe the title bar can also move *after* setWindowButtonPosition,

@@ -673,19 +673,22 @@ static napi_value videoFrames(napi_env env, napi_callback_info info) {
 // Only exercise the standard button hit by the expected point in our
 // own active test window. No desktop-wide mouse movement or input.
 static napi_value clickCloseLight(napi_env env, napi_callback_info info) {
-  napi_value input, result;
+  napi_value inputs[2], result;
   napi_get_boolean(env, false, &result);
-  size_t argc = 1;
+  size_t argc = 2;
   int32_t number = 0;
+  bool library = false;
   if (!NSThread.isMainThread ||
-      napi_get_cb_info(env, info, &argc, &input, NULL, NULL) != napi_ok || argc != 1 ||
-      napi_get_value_int32(env, input, &number) != napi_ok || number < 1) return result;
+      napi_get_cb_info(env, info, &argc, inputs, NULL, NULL) != napi_ok || argc != 2 ||
+      napi_get_value_int32(env, inputs[0], &number) != napi_ok || number < 1 ||
+      napi_get_value_bool(env, inputs[1], &library) != napi_ok) return result;
   NSWindow *win = [NSApp windowWithWindowNumber:number];
   if (win != NSApp.keyWindow || !win.isVisible || win.isMiniaturized || win.attachedSheet ||
       ![NSStringFromClass(win.class) isEqualToString:@"ElectronNSWindow"]) return result;
   NSButton *button = [win standardWindowButton:NSWindowCloseButton];
   if (button.window != win || !button.enabled || button.hidden) return result;
-  NSPoint point = NSMakePoint(20, NSHeight(win.frame) - 24);
+  // Probe below the center in the Library, where the parent title bar can end.
+  NSPoint point = NSMakePoint(library ? 23 : 20, NSHeight(win.frame) - (library ? 32 : 24));
   NSView *root = win.contentView;
   while (root.superview) root = root.superview;
   NSView *hit = [root hitTest:point];
