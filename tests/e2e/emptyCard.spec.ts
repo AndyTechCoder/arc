@@ -57,13 +57,17 @@ test('an empty dark page brightens the window material evenly, including on a li
     await lift.evaluate((el) => {
       ;(el as HTMLElement).style.visibility = 'hidden'
     })
-    const base = await colors(d)
-    for (let i = 0; i < base.length; i++)
-      for (let c = 0; c < 3; c++) {
-        const delta = bright[i][c] - base[i][c]
-        expect(delta, 'Added light for swatch ' + i + ' at channel ' + c).toBeGreaterThanOrEqual(16)
-        expect(delta, 'Added light for swatch ' + i + ' at channel ' + c).toBeLessThanOrEqual(24)
-      }
+    // The first capture after a layer swap can still show the previous
+    // frame. Require all four patches to pass on the same reading.
+    await expect(async () => {
+      const base = await colors(d)
+      for (let i = 0; i < base.length; i++)
+        for (let c = 0; c < 3; c++) {
+          const delta = bright[i][c] - base[i][c]
+          expect(delta, 'Added light for swatch ' + i + ' at channel ' + c).toBeGreaterThanOrEqual(16)
+          expect(delta, 'Added light for swatch ' + i + ' at channel ' + c).toBeLessThanOrEqual(24)
+        }
+    }).toPass({ intervals: [32, 64, 100], timeout: 3000 })
     await lift.evaluate((el) => {
       ;(el as HTMLElement).style.visibility = ''
     })
@@ -80,12 +84,14 @@ test('an empty dark page brightens the window material evenly, including on a li
   await card.evaluate((el) => {
     ;(el as HTMLElement).style.visibility = 'hidden'
   })
-  const raw = await colors(d)
-  for (let i = 0; i < raw.length; i++)
-    for (let c = 0; c < 3; c++) {
-      const expected = raw[i][c] * (1 - opacity) + 255 * opacity
-      expect(Math.abs(white[i][c] - expected)).toBeLessThan(4)
-    }
+  await expect(async () => {
+    const raw = await colors(d)
+    for (let i = 0; i < raw.length; i++)
+      for (let c = 0; c < 3; c++) {
+        const expected = raw[i][c] * (1 - opacity) + 255 * opacity
+        expect(Math.abs(white[i][c] - expected)).toBeLessThan(4)
+      }
+  }).toPass({ intervals: [32, 64, 100], timeout: 3000 })
   await card.evaluate((el) => {
     ;(el as HTMLElement).style.visibility = ''
   })
