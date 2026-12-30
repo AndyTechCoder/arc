@@ -858,3 +858,75 @@ test('Developer URL keeps composition in the original field until the IME commit
     await cdp.detach()
   }
 })
+
+test('Little Arc captures its own viewport with Shift-Command-2 and Capture Image', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const main = d.page
+  const arrived = d.app.waitForEvent('window')
+  await main.keyboard.press(mod + '+Alt+n')
+  const p = (d.page = await arrived)
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  await d.guest(`(async () => {
+    const stamp = document.createElement('img')
+    stamp.id='stamp'
+    stamp.style.cssText='position:fixed;left:34px;top:44px;width:144px;height:96px;z-index:2000'
+    stamp.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="144" height="96"><rect width="100%" height="100%" fill="#197fb9"/></svg>')
+    document.body.appendChild(stamp)
+    await stamp.decode()
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  })()`)
+  await d.guestKey('2', process.platform === 'darwin' ? [primary, 'shift'] : [primary, 'alt', 'shift'])
+  const field = p.locator('.capture-field')
+  await expect(field).toBeVisible()
+  const box = (await field.boundingBox())!
+  const view = (await p.locator('.page-frame.active webview').boundingBox())!
+  expect(Math.abs(view.y - box.y)).toBeLessThan(1)
+  expect(Math.abs(view.x - box.x)).toBeLessThan(1)
+  const scale = await p
+    .locator('.cap-dim')
+    .evaluate((img: HTMLImageElement) => img.naturalWidth / img.clientWidth)
+  await p.mouse.move(box.x + 50, box.y + 55)
+  await p.mouse.down()
+  await p.mouse.move(box.x + 128, box.y + 105, { steps: 7 })
+  await p.mouse.up()
+  const menu = p.locator('.capture-menu')
+  const crop = p.getByAltText('Selected area')
+  const selection = () =>
+    crop.evaluate(async (img: HTMLImageElement) => {
+      await img.decode()
+      const ctx = document.createElement('canvas').getContext('2d')!
+      ctx.drawImage(img, 0, 0, 20, 20)
+      return {
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        pixel: [...ctx.getImageData(10, 10, 1, 1).data],
+      }
+    })
+  await expect(menu).toBeVisible()
+  await d.snap(info.outputPath('little-capture.png'))
+  expect(await selection()).toEqual({
+    width: Math.round(78 * scale),
+    height: Math.round(50 * scale),
+    pixel: [25, 127, 185, 255],
+  })
+  await menu.getByText('Retake', { exact: true }).click()
+  await expect(menu).toHaveCount(0)
+  await expect(field).toBeVisible()
+  await p.keyboard.press('Escape')
+  await expect(field).toHaveCount(0)
+  await pick(d, () => d.guestClick('#stamp', [], undefined, 'right'), ['Capture Image…'])
+  await expect(menu).toBeVisible()
+  expect(await selection()).toEqual({
+    width: Math.round(144 * scale),
+    height: Math.round(96 * scale),
+    pixel: [25, 127, 185, 255],
+  })
+  await menu.getByText('Save to Library', { exact: true }).click()
+  await expect(menu).toContainText('Saved to Library')
+  d.page = main
+  await expect.poll(async () => (await d.snapshot()).media.length).toBe(1)
+  await expect(main.locator('.capture-field')).toHaveCount(0)
+})

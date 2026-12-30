@@ -4240,3 +4240,7 @@ The [pinned tab comparison](https://github.com/crabrowser/cra/issues/1026) shows
 [The Profile comparison](https://github.com/crabrowser/cra/issues/864) checks which Profile learns a typed address. [The routing tests](../tests/e2e/routing.spec.ts) send a new URL from Personal to Work. After closing the tab, typing the prefix again completes it in Work. Personal has no history row or completion for that visit.
 
 A previously visited address can also appear with its last characters selected in ⌘T. Pressing Return used to check the prefix against Air Traffic Control and then open the full address in Personal. The [Command Bar](../src/ui/command/CommandBar.tsx) now checks the accepted address. The [new tab](../src/ui/command/run.ts) receives only the URL across Profiles, leaving the original history title behind. This extends the typed-address rule to a visible completion. A history URL with an undisplayed query or fragment stays in the source Profile.
+
+### 0.88.0 · Capture in Little Arc
+
+[The Little Arc report](https://github.com/crabrowser/cra/issues/835) covers both ⇧⌘2 and Capture Image… on the page. [The test](../tests/e2e/site.spec.ts) draws a 144 × 96 image under the Little Arc toolbar and compares the pixels and dimensions of a 78 × 50 manual selection with the same region from the full image. Retake clears the selection. Saving to the Library adds one item to the original workspace.
