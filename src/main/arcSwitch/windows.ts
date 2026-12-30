@@ -1,6 +1,6 @@
 import type { SwitchWindow } from '../../shared/arcSwitch'
 import type { ID, Workspace } from '../../shared/types'
-import { tabsIn, tabById } from '../../shared/workspace'
+import { descendants, tabsIn, tabById } from '../../shared/workspace'
 import { pruneListings } from '../../shared/folderListing'
 import type { ArcWindow } from './layout'
 
@@ -67,7 +67,12 @@ export function restoreLayouts(
       if (open !== folder.open) listing.folders[id] = open
       const peeked = frame.peeked.get(original)
       if (reopen && !open && peeked) {
-        const visible = [...new Set(peeked.flatMap((k) => tabs.get(k)?.id ?? []))]
+        // A saved reference can predate a move. Do not wake an unrelated
+        // tab before the regular listing cleanup has a chance to drop it.
+        const members = new Set(descendants(data, folder.children))
+        const visible = [...new Set(peeked.flatMap((k) => tabs.get(k)?.id ?? []))].filter((child) =>
+          members.has(child),
+        )
         for (const child of visible) {
           const tab = tabById(data, child)
           if (tab) tab.sleeping = false

@@ -117,6 +117,17 @@ If a Space belongs to a different Profile in the current sidebar, Switch uses th
 
 Open **Review items** below a destination menu to identify a group before assigning it. The list shows up to eight items at a time, newest first. It includes titles, sites or document types and the date each item was archived. Use **Previous** and **Next** to see more. Reviewing a group leaves its destination unchanged and opens no pages.
 
+### Recover an older window layout
+
+If you have dated window files such as `StorableWindows.2026-03-11-09-10-12-858.json`, use **Window layout** to inspect up to 24 copies. The date comes from the filename. The preview shows the number of matching windows, the front Space and the sidebar width when available. A damaged or incompatible file leaves the previous preview in place.
+
+1. Choose a layout. Check **Sidebar version** and **Archive version** separately. The selected sidebar supplies the Spaces and tabs.
+2. Click **Continue** and turn on **Window and Sidebar** to apply the layout. You can recover the sidebar width, visibility and folder states without opening sites.
+3. Choose **Restore other windows** if you want the additional windows. Switch supports up to 20 regular windows in all. Screen positions may differ. Turn on **Reopen active tabs** only if you want pages to load.
+4. Check the layout date on the receipt after you start the switch.
+
+The older window file cannot add pages, supply browsing history or override known private windows. A saved selection can only point to tabs that still match the imported Space and Profile.
+
 ### Recover an older Archive
 
 If your Arc folder contains dated Archive files, **Archive version** lists up to 24 beside **Current Archive**. It recognizes names such as `StorableArchiveItems.2026-03-11-09-10-12-858.json` and the older `StorableArchive` prefix. The date comes from the filename. A missing or cleared Archive stays empty until you choose a copy.

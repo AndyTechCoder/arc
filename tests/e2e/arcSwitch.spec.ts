@@ -6518,3 +6518,120 @@ test('Switch restores the built-in Profile avatar, retains default colors, and l
   expect(await readFile(file, 'utf8')).toBe(source)
   expect(await readFile(local, 'utf8')).toBe(JSON.stringify(state))
 })
+
+test('Switch previews a dated window layout independently and retains it after a damaged selection', async ({
+  desktop: d,
+}, info) => {
+  test.setTimeout(80_000)
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  multipleLayouts(root)
+  const current = join(root, 'StorableWindows.json')
+  const raw = await readFile(current, 'utf8')
+  const layout = 'StorableWindows.2026-03-11-09-10-12-858.json'
+  const broken = 'StorableWindows.2026-03-12-09-10-12-858.json'
+  const archive = 'StorableArchiveItems.2026-03-01-09-10-12-858.json'
+  const sidebar = 'StorableSidebar.2026-03-11-09-10-12-858.json'
+  await writeFile(join(root, layout), raw)
+  await writeFile(join(root, broken), '{')
+  await writeFile(current, '{')
+  await writeFile(join(root, archive), await readFile(join(root, 'StorableArchiveItems.json')))
+  await writeFile(
+    join(root, sidebar),
+    (await readFile(join(root, 'StorableSidebar.json'), 'utf8')).replace('Fieldwork', 'Older fieldwork'),
+  )
+  await folderPicker(d, root)
+  await d.beginSetup()
+  await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
+  await button(d, 'Choose Arc Folder…').click()
+  const dialog = modal(d)
+  const layouts = dialog.getByRole('combobox', { name: 'Window layout' })
+  const archives = dialog.getByRole('combobox', { name: 'Archive version' })
+  const sidebars = dialog.getByRole('combobox', { name: 'Sidebar version' })
+  await expect(layouts).toHaveValue('current')
+  await layouts.selectOption(layout)
+  await expect(dialog.locator('.switch-versions')).toContainText(
+    '2 windows · Fieldwork in front · 235 pt sidebar',
+  )
+  await expect(layouts).toHaveValue(layout)
+  await archives.selectOption(archive)
+  await expect(archives).toHaveValue(archive)
+  await sidebars.selectOption(sidebar)
+  await expect(dialog.locator('.switch-versions')).toContainText('Older fieldwork in front')
+  await expect(layouts).toHaveValue(layout)
+  await expect(archives).toHaveValue(archive)
+  await layouts.selectOption('current')
+  await expect(layouts).toHaveValue('current')
+  await expect(sidebars).toHaveValue(sidebar)
+  await expect(archives).toHaveValue(archive)
+  await layouts.selectOption(layout)
+  await expect(layouts).toHaveValue(layout)
+  await d.snap(info.outputPath('switch-window-layout.png'))
+  await layouts.selectOption(broken)
+  await expect(dialog.getByText(/previous preview is still selected/)).toBeVisible()
+  await expect(layouts).toHaveValue(layout)
+  await expect(sidebars).toHaveValue(sidebar)
+  await expect(archives).toHaveValue(archive)
+  await button(d, 'Continue').click()
+  const apply = dialog.getByRole('checkbox', { name: /^Window and Sidebar/ })
+  await expect(apply).toContainText('2026-03-11 09:10:12.858')
+  await expect(apply).not.toBeChecked()
+  const more = dialog.getByRole('checkbox', { name: /Restore other windows/ })
+  await expect(more).toHaveCount(0)
+  await apply.check()
+  await expect(more).not.toBeChecked()
+  await more.check()
+  await expect(dialog.getByRole('checkbox', { name: /^Reopen active tabs/ })).not.toBeChecked()
+  await button(d, 'Start Switch').click()
+  const other = await restoredBrowser(d)
+  await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
+  await expect(dialog).toContainText('Restored the window layout from 2026-03-11 09:10:12.858.')
+  const restored = await d.app.browserWindow(other)
+  try {
+    await expect.poll(() => restored.evaluate((w) => w.isVisible())).toBe(true)
+  } finally {
+    await restored.dispose()
+  }
+  await afterPaint(d)
+  const receipt = info.outputPath('switch-window-receipt.png')
+  if (process.platform === 'linux' && process.env.ARC_TEST_WINDOW_MANAGER === '1') {
+    // X11 masks the covered part of a captured window. A focused but obscured receipt
+    // produces a solid rectangle here, even when its DOM looks correct.
+    await expect
+      .poll(async () => {
+        await d.snap(receipt)
+        return d.app.evaluate(({ nativeImage }, file) => {
+          const image = nativeImage.createFromPath(file)
+          const { width, height } = image.getSize()
+          const pixels = image.toBitmap()
+          let lo = 255
+          let hi = 0
+          for (let y = Math.floor(height * 0.25); y < height * 0.75; y += 3) {
+            for (let x = Math.floor(width * 0.36); x < width * 0.64; x += 3) {
+              const green = pixels[(y * width + x) * 4 + 1]
+              lo = Math.min(lo, green)
+              hi = Math.max(hi, green)
+            }
+          }
+          return hi - lo
+        }, receipt)
+      })
+      .toBeGreaterThan(45)
+  } else {
+    await d.snap(receipt)
+  }
+  await button(d, 'Done').click()
+  await expect(d.page.locator('.app')).toHaveCSS('--sidebar-width', '235px')
+  await expect(other.locator('.app')).toHaveCSS('--sidebar-width', '310px')
+  await expect(d.page.getByRole('button', { name: 'Collection', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(other.getByRole('button', { name: 'Collection', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  )
+  expect((await d.snapshot()).spaces.every((s) => s.activeId === null)).toBe(true)
+  expect(await readFile(current, 'utf8')).toBe('{')
+  expect(await readFile(join(root, layout), 'utf8')).toBe(raw)
+})

@@ -707,6 +707,7 @@ export function prepareSwitch(plan: SourcePlan, choice: SwitchChoice, now = Date
   )
   if (frames.length > 0) {
     report.layout = plan.layout.layout
+    if (plan.preview.windowBackup) report.windowDate = plan.preview.windowBackup.date
     if (frames.length > windows.length)
       report.skipped.push(
         frames.length - windows.length + ' windows had no matching Space in the selected Profiles.',

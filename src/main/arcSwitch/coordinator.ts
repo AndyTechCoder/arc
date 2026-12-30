@@ -2,6 +2,7 @@ import { app, dialog, nativeImage, screen } from 'electron'
 import { join } from 'node:path'
 import type { WindowOptions } from '../../shared/bridge'
 import { restoreFrame, type Reopening } from '../windowSession'
+import { canFocusChild } from '../desktopFrame'
 import { matchedProfiles, type SwitchWindow } from '../../shared/arcSwitch'
 import { Worker } from 'node:worker_threads'
 import { selectFile, fileExtensions } from '../fileReader'
@@ -15,6 +16,7 @@ import { broadcast, send, type WindowContext } from '../windows'
 import type { WorkspaceStore } from '../storage'
 import type {
   SwitchChoice,
+  SwitchVersionAction,
   SwitchProgress,
   SwitchRequest,
   SwitchResult,
@@ -46,7 +48,7 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
     const frame = restoreFrame({ x: x + offset, y: y + offset, width, height }, displays)
     if (!frame) continue
     const active = w.selection[w.spaceId] ?? null
-    open(
+    const restored = open(
       { mode: 'browser', spaceId: w.spaceId },
       {
         inactive: true,
@@ -70,6 +72,18 @@ function otherWindows(ctx: WindowContext, frames: SwitchWindow[], open: Open) {
         },
       },
     )
+    // showInactive can still put a restored window above the receipt.
+    // Wait for the native show event to finish. On X11 a managed window
+    // needs an activation request to raise its frame, even when focused.
+    if (!w.stayOnTop)
+      restored.window.once('show', () => {
+        setImmediate(() => {
+          const front = ctx.window
+          if (!canFocusChild(front) || !front.isVisible() || front.isMinimized()) return
+          if (process.platform === 'linux') front.show()
+          else front.moveTop()
+        })
+      })
     shared.add(active)
   }
 }
@@ -203,7 +217,7 @@ class Job {
       this.pageRequest = { id, resolve }
     })
   }
-  compare(name: string, archive: boolean) {
+  compare(name: string, action: SwitchVersionAction) {
     if (
       !this.live() ||
       this.state !== 'preview' ||
@@ -218,7 +232,11 @@ class Job {
     this.expire()
     const ticket = uid()
     this.worker.postMessage(
-      (archive ? { archive: name, ticket } : { sidebar: name, ticket }) satisfies SwitchInput,
+      (action === 'archiveVersion'
+        ? { archive: name, ticket }
+        : action === 'windowVersion'
+          ? { windows: name, ticket }
+          : { sidebar: name, ticket }) satisfies SwitchInput,
     )
     return new Promise<SwitchResult>((resolve) => {
       this.done = resolve
@@ -594,7 +612,8 @@ export async function switchArc(
       (action.op === 'inspect' ||
         action.op === 'apply' ||
         action.op === 'sidebar' ||
-        action.op === 'archiveVersion') &&
+        action.op === 'archiveVersion' ||
+        action.op === 'windowVersion') &&
       new SourceFolder(job.location.root).isStandard(job.location.standard) &&
       appKit?.arcRunning?.()
     ) {
@@ -603,8 +622,8 @@ export async function switchArc(
     }
     if (action.op === 'pinVisits' || action.op === 'archivePage') return await job.reviewPage(action)
     if (action.op === 'inspect') return await job.inspect()
-    if (action.op === 'sidebar' || action.op === 'archiveVersion')
-      return await job.compare(action.name, action.op === 'archiveVersion')
+    if (action.op === 'sidebar' || action.op === 'archiveVersion' || action.op === 'windowVersion')
+      return await job.compare(action.name, action.op)
     if (action.op === 'apply') return await job.apply(action.choice)
     if (action.op === 'cancel') await job.cancel()
     return cancelled

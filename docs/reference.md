@@ -4174,3 +4174,11 @@ The [Retina captures](https://github.com/crabrowser/cra/issues/1397) put the dar
 In [the short-field comparison](https://github.com/crabrowser/cra/issues/1489) the beginning of the hostname stays in place. The last letters fade from 16 pt to 2 pt before Copy Link. In [the recording of an exceptionally long HTTP host](https://github.com/user-attachments/assets/122b2ed4-bc81-4144-abaa-19b1fbccf5f1), the rightmost label stays visible and the left edge fades with the controls both hidden and visible. The [warning measurement](https://github.com/crabrowser/cra/issues/1737) puts the lock’s center 17.5 pt inside the field and the label 34 pt inside.
 
 The [sidebar](../src/ui/browser/Toolbar.tsx) uses the space available with controls hidden to choose which edge to keep. This rule for intermediate lengths is an inference from the two captures. [Address checks](../tests/e2e/addressFade.spec.ts) resize the sidebar and test both hover states, the lock hit area, loopback and HTTPS. The edit field always opens with the beginning of the address in view.
+
+### 0.87.0 · Recovering a window layout
+
+Arc 1.178.2 includes `StorableWindows`, `sidebarViewPreferences`, `lastFocusedSpaceID` and per-window fields such as `focusedSpaceID`, `sidebarMode`, `sidebarWidth`, `expandedItems` and `spacesWithCollapsedPinnedSections`. Support for dated copies follows the sidebar filename convention when such a copy exists. Its presence and frequency depend on the source.
+
+[Window recovery](../src/main/arcSwitch/layout.ts) checks identifiers against the selected sidebar and exclusions in the current window file. Dated layouts supply presentation and matching selections. Session bindings and Little Arc still use the current file. Switch discards the dated file’s creation and activity timestamps. [A copied folder preview](../src/main/arcSwitch/windows.ts) must still point to a descendant before a tab can wake.
+
+[The switch test](../tests/e2e/arcSwitch.spec.ts) changes all three menus, tries a damaged fourth file and restores different folder states and widths in two windows. On a managed X11 display the test also checks the receipt pixels. A background window can cover the receipt even while the window manager reports focus on it.

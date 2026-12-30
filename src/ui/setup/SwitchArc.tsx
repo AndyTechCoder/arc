@@ -32,6 +32,7 @@ import {
   type NotePreview,
   type SwitchChoice,
   type SwitchPreview,
+  type SwitchVersionAction,
   type SwitchProgress,
   type SwitchProfile,
   type SwitchReport,
@@ -426,6 +427,9 @@ function Options({
                         )}
                       </strong>
                       <small>{body}</small>
+                      {id === 'layout' && preview.windowBackup && (
+                        <small>Layout from {preview.windowBackup.date}</small>
+                      )}
                       {(id === 'pinNewExtensions' || id === 'extensionDeveloperMode') && (
                         <small>
                           {selected
@@ -1093,6 +1097,9 @@ function Receipt({
           ].join(' · ')}
         </p>
       </div>
+      {report.windowDate && (
+        <p className="switch-fine">Restored the window layout from {report.windowDate}.</p>
+      )}
       {report.archiveDate && (
         <p className="switch-fine">Recovered Archive items from {report.archiveDate}.</p>
       )}
@@ -1603,9 +1610,12 @@ export function SwitchArc() {
     })
     show('profiles')
   }
-  async function compare(op: 'sidebar' | 'archiveVersion', name: string) {
+  async function compare(op: SwitchVersionAction, name: string) {
     if (!preview || busy || !name) return
-    const selected = op === 'sidebar' ? preview.sidebarFile : (preview.archiveBackup?.name ?? 'current')
+    const selected =
+      op === 'sidebar'
+        ? preview.sidebarFile
+        : ((op === 'windowVersion' ? preview.windowBackup : preview.archiveBackup)?.name ?? 'current')
     if (selected === name) return
     const ticket = preview.ticket
     warn('')

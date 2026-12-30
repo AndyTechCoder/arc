@@ -1,14 +1,49 @@
-import type { SwitchPreview } from '../../shared/arcSwitch'
+import type { SwitchPreview, SwitchVersionAction, DatedSwitchFile } from '../../shared/arcSwitch'
+
+function VersionMenu({
+  versions,
+  backup,
+  title,
+  current,
+  onChange,
+}: {
+  versions: DatedSwitchFile[]
+  backup?: DatedSwitchFile
+  title: string
+  current: string
+  onChange: (file: string) => void
+}) {
+  return (
+    <label className="switch-select">
+      <span>{title}</span>
+      <select
+        aria-label={title}
+        value={backup?.name ?? 'current'}
+        title={backup?.name}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="current">{current}</option>
+        {versions.map((v) => (
+          <option key={v.name} value={v.name}>
+            {versions.some((other) => other.date === v.date && other.name !== v.name)
+              ? v.name
+              : 'Backup · ' + v.date}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 export function SwitchVersions({
   preview,
   compare,
 }: {
   preview: SwitchPreview
-  compare: (op: 'sidebar' | 'archiveVersion', name: string) => void
+  compare: (op: SwitchVersionAction, name: string) => void
 }) {
-  const { sidebarVersions, archiveVersions, archiveBackup } = preview
-  if (!sidebarVersions && !archiveVersions) return null
+  const { sidebarVersions, archiveVersions, archiveBackup, windowVersions, windowBackup } = preview
+  if (!sidebarVersions && !archiveVersions && !windowVersions) return null
   return (
     <div className="switch-versions">
       {sidebarVersions && (
@@ -33,25 +68,23 @@ export function SwitchVersions({
           </select>
         </label>
       )}
+      {windowVersions && (
+        <VersionMenu
+          versions={windowVersions}
+          backup={windowBackup}
+          title="Window layout"
+          current="Current layout"
+          onChange={(name) => compare('windowVersion', name)}
+        />
+      )}
       {archiveVersions && (
-        <label className="switch-select">
-          <span>Archive version</span>
-          <select
-            aria-label="Archive version"
-            value={archiveBackup?.name ?? 'current'}
-            title={archiveBackup?.name}
-            onChange={(e) => compare('archiveVersion', e.target.value)}
-          >
-            <option value="current">Current Archive</option>
-            {archiveVersions.map((v) => (
-              <option key={v.name} value={v.name}>
-                {archiveVersions.some((other) => other.date === v.date && other.name !== v.name)
-                  ? v.name
-                  : 'Backup · ' + v.date}
-              </option>
-            ))}
-          </select>
-        </label>
+        <VersionMenu
+          versions={archiveVersions}
+          backup={archiveBackup}
+          title="Archive version"
+          current="Current Archive"
+          onChange={(name) => compare('archiveVersion', name)}
+        />
       )}
       <p className="switch-fine">
         Choosing another version refreshes the preview and resets import options. The original files stay
@@ -60,6 +93,24 @@ export function SwitchVersions({
       {preview.sidebarSource === 'dated' && (
         <p className="switch-fine">
           Using <strong>{preview.sidebarFile}</strong> for Spaces and tabs.
+        </p>
+      )}
+      {windowBackup && (
+        <p className="switch-fine">
+          <strong>
+            {windowBackup.count} {windowBackup.count === 1 ? 'window' : 'windows'}
+          </strong>
+          {windowBackup.focus && (
+            <>
+              {' '}
+              · <bdi>{windowBackup.focus}</bdi> in front
+            </>
+          )}
+          {windowBackup.width && <> · {windowBackup.width} pt sidebar</>}
+          {windowBackup.hidden === true && ' · Sidebar hidden'}
+          <br />
+          Select <strong>Window and Sidebar</strong> on the next screen to apply this layout. Your tabs
+          still come from the selected sidebar.
         </p>
       )}
       {archiveBackup && (
