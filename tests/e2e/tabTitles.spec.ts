@@ -108,3 +108,79 @@ test('canceling an inline rename leaves the sidebar label live even after hoveri
   await field.press('Escape')
   expect(await title()).toBe('My places')
 })
+
+test('a second click delivered to a different Sidebar row selects it without starting Rename', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const folder = p.getByRole('button', { name: 'Arc Basics', exact: true })
+  const row = p.locator('.today .side-row.current')
+  const tabField = p.getByLabel('Tab name', { exact: true })
+  const folderField = p.getByLabel('Folder name', { exact: true })
+  // Chromium can send double-click on the second target alone. Simulate
+  // a changed hit target without relying on the OS double-click interval.
+  const second = async (target: typeof row) => {
+    const box = (await target.boundingBox())!
+    await p.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5)
+    await p.mouse.down({ clickCount: 2 })
+    await p.mouse.up({ clickCount: 2 })
+  }
+  await row.click()
+  const wasOpen = await folder.getAttribute('aria-expanded')
+  await second(folder)
+  await expect(folder).toHaveAttribute('aria-expanded', wasOpen === 'true' ? 'false' : 'true')
+  await expect(folderField).toHaveCount(0)
+  await folder.click()
+  await expect(folder).toHaveAttribute('aria-expanded', wasOpen!)
+  await second(row)
+  await expect(tabField).toHaveCount(0)
+  await row.dblclick()
+  await expect(tabField).toBeFocused()
+  await tabField.press('Escape')
+  await folder.dblclick()
+  await expect(folderField).toBeFocused()
+  await folderField.press('Escape')
+})
+
+test('leaving a split name untouched and unpinning it keep both live pages and their draft', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const command = (name: string) => p.evaluate((id) => window.arc.request('command', { id }), name)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guest("document.querySelector('input').value='Leave this draft here'")
+  await command('split')
+  await d.enter(d.url + 'next')
+  await d.ready('Italian Gardens')
+  const split = p.locator('.side-row.current')
+  const panes = split.locator('.pane-chip')
+  const field = p.getByLabel('Tab name', { exact: true })
+  await expect(panes).toHaveCount(2)
+  const id = (await split.getAttribute('data-item'))!
+  const name = async () => (await d.snapshot()).items[id]?.name
+  const initial = await name()
+  await command('rename')
+  await expect(field).toBeFocused()
+  await field.press('Enter')
+  await expect(panes).toHaveCount(2)
+  expect(await name()).toBe(initial)
+  await command('rename')
+  await expect(field).toBeFocused()
+  await field.blur()
+  await expect(panes).toHaveCount(2)
+  expect(await name()).toBe(initial)
+  await command('pin')
+  await expect(p.locator('.pinned .side-row.current')).toHaveAttribute('data-item', id)
+  await command('pin')
+  await expect(p.locator('.today .side-row.current')).toHaveAttribute('data-item', id)
+  await panes.first().click()
+  await d.ready('Hotel de Russie')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Leave this draft here')
+  await expect(panes).toHaveCount(2)
+  expect(await name()).toBe(initial)
+})

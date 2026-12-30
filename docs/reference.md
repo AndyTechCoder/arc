@@ -4654,3 +4654,9 @@ The [bookmark test](../tests/e2e/bookmarks.spec.ts) cancels both the page dialog
 [One Mac run](https://github.com/AndyTechCoder/arc/actions/runs/52823967227/job/163516521687) left the browser hidden after closing Settings. I reproduced this by delivering activation in the accepted close event while the window still reported itself visible. The active window lookup now excludes a frame from the moment the close is accepted. If an unload check or another dialog prevents the close, the frame still counts. [The test](../tests/e2e/windows.spec.ts) cancels once, then closes the same Settings window and retrieves the same browser.
 
 [An Intel Mac trace](https://github.com/AndyTechCoder/arc/actions/runs/52836542370) followed the minimized shell for 36 seconds with 30 tabs in Today. The largest burst after minimizing coincided with V8 marking and compacting the heap. The renderer working set fell from 250 to 207 MiB. A separate layout pass ran later. This single synthetic run measures the shell process, excluding the tabs’ renderers.
+
+### 0.100.0 · Clicks that land on different rows
+
+[A report about a single click starting Rename](https://github.com/crabrowser/cra/issues/3139) reproduced here when the second click landed on a folder after a different row received the first. I kept Chromium’s double-click timing and checked the identity of the row or split pane and the window’s focus history. The [Sidebar tests](../tests/e2e/tabTitles.spec.ts) change the hit target in both directions. Genuine double-clicks still rename tabs and folders. [Favorites](../tests/e2e/favorites.spec.ts) still return to their saved page.
+
+I also checked [leaving a split name untouched](https://github.com/crabrowser/cra/issues/3138) and [unpinning](https://github.com/crabrowser/cra/issues/3145). Return and blur preserve the two live labels. Pinning the split and moving it back to Today preserves the selected row, both documents and an unsent draft.

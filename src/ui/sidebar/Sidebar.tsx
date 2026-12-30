@@ -178,6 +178,32 @@ function select(event: MouseEvent, id: ID, pageId?: ID) {
   focusTab(id, pageId)
 }
 
+// AppKit can continue a click count after a row moved under the pointer
+// or a different window became key. Accept Chromium's timing, but require
+// both clicks on this row (and on this pane in a split).
+function useRowDoubleClick() {
+  const first = useRef<{ target: WeakRef<Element>; focus: number } | null>(null)
+  function target(e: MouseEvent) {
+    return (e.target as Element).closest(
+      '.pane-chip,[data-part],[data-item],.row-close,.row-action,.tab-speaker,.return-pin,input',
+    )
+  }
+  return {
+    onClickCapture(e: MouseEvent) {
+      if (e.detail === 2) return
+      const hit = e.detail === 1 && target(e)
+      first.current = hit ? { target: new WeakRef(hit), focus: get().focusRevision } : null
+    },
+    onDoubleClickCapture(e: MouseEvent) {
+      const start = first.current
+      first.current = null
+      if (!(e.target as Element).closest('[data-item]')) return
+      if (!start || start.focus !== get().focusRevision || start.target.deref() !== target(e))
+        e.stopPropagation()
+    },
+  }
+}
+
 function itemEvents(id: ID) {
   return {
     onContextMenu: (e: MouseEvent) => {
@@ -1372,6 +1398,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
       { systemDark: s.systemDark, focused: s.focused },
     )
   const sidebar = useRef<HTMLElement>(null)
+  const rowClicks = useRowDoubleClick()
   useLayoutEffect(() => {
     if (!s.data.settings.animations) stopSprings()
     return stopSprings
@@ -1400,6 +1427,7 @@ export function Sidebar({ journey, movingLights }: { journey?: PageJourney; movi
   return (
     <aside
       ref={sidebar}
+      {...rowClicks}
       data-toolbar={toolbar}
       className={'sidebar' + (drafting ? ' draft-origin' : '')}
       inert={drafting || !!s.library}
