@@ -4244,3 +4244,9 @@ A previously visited address can also appear with its last characters selected i
 ### 0.88.0 · Capture in Little Arc
 
 [The Little Arc report](https://github.com/crabrowser/cra/issues/835) covers both ⇧⌘2 and Capture Image… on the page. [The test](../tests/e2e/site.spec.ts) draws a 144 × 96 image under the Little Arc toolbar and compares the pixels and dimensions of a 78 × 50 manual selection with the same region from the full image. Retake clears the selection. Saving to the Library adds one item to the original workspace.
+
+### 0.88.0 · Closing a full-screen film
+
+[The Arc comparison](https://github.com/crabrowser/cra/issues/636) describes closing a tab with ⌘W while its video fills the display. [The test](../tests/e2e/media.spec.ts) plays a local stream and checks both starting states. Closing the film restores the window frame, original backing color and previous tab. A browser already in full screen stays there.
+
+On Linux the native window entered full screen just before Chromium reported the element, and destroying the tab omitted its exit signal. The browser now remembers its geometry when it [grants the existing request](../src/main/sessions.ts). [The player](../src/main/player.ts) uses that state on cleanup. macOS keeps its separate in-place presentation.

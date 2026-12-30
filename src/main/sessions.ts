@@ -4,6 +4,7 @@ import { commandScopes } from './extensionScope'
 import { networkLanguages } from '../shared/webLanguages'
 import { browserAgent } from './browserInfo'
 import { noteCallPermission } from './documentPicture'
+import { notePlayerRequest } from './player'
 import { knownBlocker } from '../shared/contentBlocking'
 import { canRequestDevice, refreshDevices, setupDevices } from './deviceChooser'
 import { isDeviceType } from '../shared/devices'
@@ -173,6 +174,7 @@ function setupPermissions(ses: Session, ctx: WindowContext, profileId: ID) {
     if (!owner || !origin || origin !== webURL(guest.getURL())?.origin) return callback(false)
     if (isDeviceType(permission)) return callback(canRequestDevice(guest, origin, permission, details))
     if (permission === 'display-capture') return callback(false)
+    if (permission === 'fullscreen') notePlayerRequest(owner, guest)
     if (implicit.has(permission)) return callback(true)
     const keys = permissionKeys(permission, 'mediaTypes' in details ? details.mediaTypes : undefined)
     if (keys.some((k) => !Object.hasOwn(permissionNames, k))) return callback(false)
