@@ -8,7 +8,7 @@ import {
   type DownloadPage,
   type DownloadQuery,
 } from '../shared/downloads'
-import { hostOf, searchOrigin } from '../shared/urls'
+import { deviceCandidates, hostOf, searchOrigin } from '../shared/urls'
 import { webSearch } from '../shared/webUI'
 import type { ChosenFile } from './fileReader'
 import type { SavedResources } from './archiveResources'
@@ -18,7 +18,15 @@ import type { VisitKind } from '../shared/historyImport'
 import { VisitLog } from './visits'
 import { BookmarkStore } from './bookmarks'
 import { ReadingLists } from './readingList'
-import { historySearch, searchPages, prepareSearch, type SearchQuery } from './historySearch'
+import {
+  historySearch,
+  visitedDevice,
+  manyDeviceFailures,
+  type DeviceRequest,
+  searchPages,
+  prepareSearch,
+  type SearchQuery,
+} from './historySearch'
 import { historyAnswer, type HistoryRequest } from './extensionHistoryQuery'
 import { HistoryReader } from './historyReader'
 import { topSites, type TopSitesAnswer } from './topSites'
@@ -459,6 +467,24 @@ export class LibraryDB {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+
+  async commandDevice(profile: ID, query: string) {
+    const candidates = deviceCandidates(query.trim())
+    if (!candidates.length) return undefined
+    // Send only origins to the reader. A past visit can select the
+    // scheme, but the path and query come from the Command Bar.
+    const args: DeviceRequest = {
+      op: 'device',
+      profile,
+      origins: candidates.map((address) => address.origin),
+    }
+    let found: string | undefined
+    if (this.file && manyDeviceFailures(this.db, args)) {
+      this.reader ??= new HistoryReader(this.file, (q) => searchPages(this.db, q))
+      found = await this.reader.extension(args)
+    } else found = visitedDevice(this.db, args)
+    return candidates.find((address) => address.origin === found)?.href
   }
 
   commandMemory(profile: ID, query: string, now = Date.now()) {

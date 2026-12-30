@@ -10,8 +10,9 @@ import { matchingBookmarks, type BookmarkIndex } from './commandBookmarks'
 import type { CommandPages, Requests } from '../shared/bridge'
 import type { HistoryEntry } from '../shared/types'
 
-export type APIQuery = HistoryRequest | TopSitesRequest
-export type APIResult = HistoryAnswer | TopSitesAnswer
+export type DeviceRequest = { op: 'device'; profile: string; origins: string[] }
+export type APIQuery = HistoryRequest | TopSitesRequest | DeviceRequest
+export type APIResult = HistoryAnswer | TopSitesAnswer | string | undefined
 export type SearchQuery = Requests['history'][0] & {
   keywordOrigin?: string
   recent?: RecentService
@@ -145,6 +146,27 @@ function recentPages(db: DatabaseSync, profile: string, service: RecentService) 
     service,
     candidates.iterate(profile, ...patterns) as unknown as Iterable<HistoryEntry>,
   )
+}
+
+// The existing (profile, url) key answers this before a potentially large
+// ranked history search. Match the slash after the whole authority, so
+// another port or a shared prefix is never evidence for this origin.
+export function visitedDevice(db: DatabaseSync, { profile, origins }: DeviceRequest) {
+  const visit = db.prepare(
+    'SELECT 1 FROM history h WHERE profile=? AND url>=? AND url<? ' +
+      'AND visits>coalesce((SELECT sum(f.weight) FROM visitFailures f ' +
+      'WHERE f.profile=h.profile AND f.url=h.url),0) LIMIT 1',
+  )
+  return origins.find((origin) => visit.get(profile, origin + '/', origin + '0'))
+}
+
+// Each rejected URL costs at least one failure row. Bound that work
+// on the main connection even for imported histories of broken links.
+export function manyDeviceFailures(db: DatabaseSync, { profile, origins }: DeviceRequest) {
+  const rows = db.prepare(
+    'SELECT 1 FROM visitFailures WHERE profile=? AND url>=? AND url<? LIMIT 1 OFFSET 127',
+  )
+  return origins.some((origin) => rows.get(profile, origin + '/', origin + '0'))
 }
 
 export function historySearch(

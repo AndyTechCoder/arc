@@ -118,6 +118,27 @@ export function sameSite(a: string, b: string) {
 const reservedScheme =
   /^(?:javascript|vbscript|file|arc-file|data|blob|chrome|chrome-extension|chrome-untrusted|arc|about|view-source|devtools|https?):/i
 
+// An intranet label can also be a perfectly ordinary search. These are
+// probes for a previous visit, never an instruction to contact the host.
+// Retain only the scheme from History. Build the full destination from
+// visible input so a past path, fragment or query cannot be replayed.
+export function deviceCandidates(value: string) {
+  if (!value || value.length > 8192 || /[\s\\\p{Cc}]/u.test(value) || reservedScheme.test(value))
+    return []
+  const authority = value.split(/[/?#]/, 1)[0].replace(/[。．｡]/g, '.')
+  if (!/^[\p{L}\p{M}\d_.-]+(?::\d+)?$/u.test(authority)) return []
+  const secure = webURL('https://' + value)
+  if (!secure) return []
+  const host = secure.hostname.replace(/\.$/, '')
+  if (!host || host.startsWith('.') || host.includes('..') || !/[a-z_]/.test(host)) return []
+  const port = /:\d+$/.test(authority)
+  if (host.includes('.') && !host.endsWith('.local') && !(port && host.endsWith('.lan'))) return []
+  if (localhostName(host)) return []
+  if (host.includes('.') || port) return [secure]
+  const plain = webURL('http://' + value)
+  return plain ? [secure, plain] : []
+}
+
 // Classify before constructing a search. A bare port is not a scheme, and
 // pasted script/data URLs must never execute in either the shell or the guest.
 export function asAddress(input: string): string | null {
@@ -144,7 +165,12 @@ export function asAddress(input: string): string | null {
   if (!device) {
     // Match the canonical hostname, including IDNA labels and a DNS root
     // dot. Reparse the original so an explicit :443 survives the change.
-    if (localhostName(parsed.hostname)) return webURL('http://' + value)?.href ?? null
+    if (
+      localhostName(parsed.hostname) ||
+      /\.local\.?$/.test(parsed.hostname) ||
+      (/\.lan\.?$/.test(parsed.hostname) && /:\d+$/.test(authority))
+    )
+      return webURL('http://' + value)?.href ?? null
     if (!/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
   }
   // Blink expands a single numeric label into an IPv4 address. A time

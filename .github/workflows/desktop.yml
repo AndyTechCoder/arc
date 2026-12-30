@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check late extension options, receipt scrolling and split pane motion on a Mac
+      - name: Check intranet navigation, fast Return and the floating Split View card on a Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts splitDrop.spec.ts splitLayout.spec.ts -g 'only an explicitly approved publisher|Review in order|Switch keeps an enabled extension|custom search destination|Today sign-in|signing back in starts|pane edges and|inserting between|a dragged pair|dragging outside the sidebar|an interior insertion|balancing an 84 pt' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test searchProvider.spec.ts location.spec.ts splitDrop.spec.ts edgeDrag.spec.ts -g 'opens new intranet paths|opens local devices|saved intranet completion|known local address|large runs of failed intranet|cancels a pending local|accepting a local address|dragging outside the sidebar|split drag card|the original row size|a short brush|pane edges and' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

@@ -171,6 +171,17 @@ function activeRegularProfile(ctx: WindowContext, profileId: string) {
   )
 }
 
+function activeCommandProfile(ctx: WindowContext, profileId: string) {
+  if (ctx.options.mode === 'little')
+    return (
+      !ctx.window.isDestroyed() &&
+      profileId ===
+        (ctx.options.profileId ??
+          ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId)
+    )
+  return activeRegularProfile(ctx, profileId)
+}
+
 // A hint carries only an AppKit change count. No automatic clipboard
 // reads for previews, search suggestions or history.
 const pasteOffers = new WeakMap<WindowContext, number>()
@@ -643,7 +654,12 @@ export function serveIPC(
       const rows = await ctx.library.search(ctx.window.id, { profileId, keywordOrigin })
       return available() ? siteVisits(template, rows) : []
     },
-    commandMemory: (ctx, { profileId, query }) => ctx.library.commandMemory(profileId, query),
+    commandMemory: async (ctx, { profileId, query }) => {
+      const memory = ctx.library.commandMemory(profileId, query)
+      if (!activeCommandProfile(ctx, profileId)) return memory
+      const device = await ctx.library.commandDevice(profileId, query)
+      return device && activeCommandProfile(ctx, profileId) ? { ...memory, device } : memory
+    },
     recordPick: (ctx, { profileId, query, choice }) => ctx.library.recordPick(profileId, query, choice),
     commandPages,
     bookmarks: manageBookmarks,
@@ -853,14 +869,7 @@ export function serveIPC(
           fixedShortcut(profile.searches, query.trim())
         )
           return false
-        if (ctx.options.mode === 'little')
-          return (
-            !ctx.window.isDestroyed() &&
-            profileId ===
-              (ctx.options.profileId ??
-                ctx.store.data.spaces.find((s) => s.id === ctx.state.spaceId)?.profileId)
-          )
-        return activeRegularProfile(ctx, profileId)
+        return activeCommandProfile(ctx, profileId)
       }
       if (!allowed()) return []
       suggestions.get(ctx)?.abort()

@@ -282,6 +282,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     rowWidth?: number
     holding?: ID
     split?: SplitDrop
+    splitCard?: { width: number; height: number }
     easel?: ID
   }
   downloadPopup?: {

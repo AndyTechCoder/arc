@@ -18,6 +18,7 @@ import { semanticColor } from '../../shared/gamut'
 import { siteColors } from '../../shared/siteTheme'
 import { themeStops } from '../../shared/themes'
 import type { SiteSearch } from '../../shared/types'
+import { asAddress } from '../../shared/urls'
 import { actionQuery, resultKey, resultPreview, type Result } from '../../shared/ranking'
 import { siteCompletion } from '../../shared/siteHistory'
 import { chatSite, completeAddress, editableAddress, matchSite } from '../../shared/search'
@@ -198,6 +199,8 @@ export function CommandBar({ bar }: { bar: Bar }) {
     extensions,
     fixed,
     unavailable,
+    destination,
+    waitForDevice,
   } = useResults(bar, text, actions, completion, site, !!keyword, beforeComposition !== undefined)
   const extension = useKeyword(profile.id, keyword, text, beforeComposition ?? text)
   const results = keyword ? extension.results : standardResults
@@ -387,7 +390,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     selectAll.current = restoreInitial && location
     change(restoreInitial ? initial : before.current)
   }
-  function run(result?: Result, background = false, force = false) {
+  function run(result?: Result, background = false, force = false, device = destination) {
     // Pointer selection keeps focus on the field. Until the input method
     // commits, a worker still has the previous request and its revision.
     if (beforeComposition !== undefined) return
@@ -409,7 +412,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
       // Keep the bar open, without re-sending the previous search.
       setKeyword({ ...keyword, key: crypto.randomUUID() })
       change('')
-    } else runResult(bar, result, text, site, actions, background, force)
+    } else runResult(bar, result, text, site, actions, background, force, device)
     if (background) {
       input.current?.focus()
       input.current?.select()
@@ -472,7 +475,27 @@ export function CommandBar({ bar }: { bar: Bar }) {
         else run(top)
         return
       }
-      run(top, e.metaKey || e.ctrlKey, e.shiftKey)
+      const background = e.metaKey || e.ctrlKey
+      if (
+        !scope &&
+        !moving &&
+        !picked &&
+        !fixed &&
+        !e.shiftKey &&
+        ((top?.kind === 'search' && !top.chat && top.title === query) ||
+          (top?.kind === 'address' && top.url === asAddress(query))) &&
+        waitForDevice((device) => {
+          if (
+            !input.current?.isConnected ||
+            current().profile.id !== profile.id ||
+            current().space.id !== space.id
+          )
+            return
+          run(device ? { kind: 'address', title: query, url: device } : top, background, false, device)
+        })
+      )
+        return
+      run(top, background, e.shiftKey)
     } else if (
       e.key === ' ' &&
       spaceHint &&

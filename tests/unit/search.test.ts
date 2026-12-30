@@ -4,6 +4,7 @@ import { createWorkspace, hasArchive, makeFolder, newProfile, openTab } from '..
 import { calculate } from '../../src/shared/calculator'
 import {
   completeAddress,
+  devicePrefix,
   editableAddress,
   faviconColor,
   matchSite,
@@ -18,19 +19,39 @@ import { internationalHost } from '../../src/shared/searchTerms'
 import { LibraryDB } from '../../src/main/storage'
 import { navigateTo } from '../../src/shared/urls'
 
+test('online suggestions wait for typed prefixes of local destinations', () => {
+  for (const [prefix, url] of [
+    ['deMO', 'https://demohost/'],
+    ['demohost/jobs', 'http://demohost/'],
+    ['bu\u0308ch', 'https://xn--bcher-kva.local:6120/'],
+    ['cam', 'http://www.camera.local.:123/'],
+    ['lab。p', 'http://lab.private.lan/'],
+    ['test', 'https://test.localhost/'],
+    ['192.1', 'http://192.168.10.5/'],
+  ])
+    assert.equal(devicePrefix(prefix, url), true, prefix)
+  for (const [text, url] of [
+    ['demo', 'https://demo.com/'],
+    ['off', 'https://office.local.example/'],
+    ['office meeting', 'https://office/'],
+    ['username', 'http://username:secret@nas/'],
+    ['log', 'http://files/login'],
+    ['cam', 'file:///camera.local'],
+    ['#cam', 'https://camera.local'],
+    ['card', 'https://camera.local'],
+  ])
+    assert.equal(devicePrefix(text, url), false, text)
+})
+
 test('an accepted host keeps its original scheme and port without adding hidden visit details', () => {
   for (const [value, url, expected] of [
     ['demohost', 'http://demohost/?mode=demo', 'http://demohost'],
     ['demohost', 'https://demohost/', 'https://demohost'],
     ['demoHost/jobs', 'http://demohost/', 'http://demoHost/jobs'],
-    [
-      'office.lan:8090/setup',
-      'http://office.lan:8090/setup?mode=demo#panel',
-      'http://office.lan:8090/setup',
-    ],
-    ['office.local', 'https://office.local/', 'office.local'],
-    ['office.local', 'http://office.local/', 'http://office.local'],
-    ['office.local:81', 'https://office.local:81/', 'office.local:81'],
+    ['office.lan:8090/setup', 'http://office.lan:8090/setup?mode=demo#panel', 'office.lan:8090/setup'],
+    ['office.local', 'https://office.local/', 'https://office.local'],
+    ['office.local', 'http://office.local/', 'office.local'],
+    ['office.local:81', 'https://office.local:81/', 'https://office.local:81'],
     ['localhost:9090', 'https://localhost:9090/', 'https://localhost:9090'],
     ['[::1]:8000', 'http://[::1]:8000/', '[::1]:8000'],
     ['demo.test/page', 'https://www.demo.test/page', 'https://www.demo.test/page'],
@@ -936,4 +957,97 @@ test('only round-tripping domain labels supply search aliases and never inline c
   ])
     assert.equal(internationalHost(url), '', url)
   assert.equal(completeAddress('büch', 'https://xn--bcher-kva.example/'), '')
+})
+
+test('a successful visit can resolve a single-label device without sharing its path or another Profile', async () => {
+  const db = new LibraryDB()
+  try {
+    const visit = (url: string, failed = false) =>
+      db.visit('a', { url, title: 'Equipment' }, true, Date.now(), undefined, failed)
+    const resolve = (q: string) => db.commandDevice('a', q)
+    visit('http://forum/old?a=1#old')
+    visit('https://desk/previous?code=private#hidden')
+    visit('http://desk/')
+    visit('https://studio.local:8443/path')
+    visit('https://xn--bcher-kva/scan')
+    visit('https://files.local.example/')
+    visit('https://jobs:8090/')
+    visit('https://portal.example/')
+    visit('http://missing/path', true)
+    assert.equal(await resolve('forum'), 'http://forum/')
+    assert.equal(await resolve('FORUM/News?unread=1#MyLink'), 'http://forum/News?unread=1#MyLink')
+    assert.equal(await resolve('desk'), 'https://desk/')
+    assert.equal(await resolve('desk/calendar'), 'https://desk/calendar')
+    assert.equal(await resolve('studio.local:8443'), 'https://studio.local:8443/')
+    assert.equal(await resolve('jobs:8090/work'), 'https://jobs:8090/work')
+    assert.equal(await resolve('BÜCHER'), 'https://xn--bcher-kva/')
+    assert.equal(await db.commandDevice('b', 'forum/topic'), undefined)
+    for (const q of [
+      'fo',
+      'forum.test',
+      'forum@desk',
+      'https://forum',
+      'http://desk',
+      'desk:99',
+      'studio.local',
+      'studio.local:8080',
+      'files.local',
+      'portal',
+      'portal.example',
+      'jobs',
+      'missing',
+      'missing/path',
+      'desk #new',
+      'desk\\new',
+      '//desk',
+      'file:8000',
+      'javascript:80',
+      'desk:',
+      'desk:0:1',
+      'desk:99999',
+    ]) {
+      assert.equal(await resolve(q), undefined, q)
+    }
+    db.removeHistory('a', 'http://forum/old?a=1#old')
+    assert.equal(await resolve('forum/topic'), undefined)
+    db.removeHistory('a', 'https://desk/previous?code=private#hidden')
+    assert.equal(await resolve('desk/calendar'), 'http://desk/calendar')
+  } finally {
+    db.close()
+  }
+})
+
+test('a saved intranet path wins over a remembered search and respects an explicit Site Search', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const profile = data.profiles[0]
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    input: 'forum/topic',
+    recent: [],
+    actionsOnly: false,
+    suggestions: ['forum/topic 2'],
+    history: [],
+  }
+  const typed = navigateTo(args.input, profile)!
+  const device = 'http://forum/topic'
+  const memory = { device, choice: 'search', usage: {} }
+  for (const choice of ['search', typed]) {
+    const rows = matches({
+      ...args,
+      memory: { ...memory, choice },
+      history: [{ url: typed, title: args.input, visits: 20, lastVisit: Date.now() }],
+    })
+    assert.equal(rows[0].kind, 'address')
+    assert.equal('url' in rows[0] && rows[0].url, device)
+    assert.equal(rows[1].kind, 'search')
+    assert.equal('url' in rows[1] && rows[1].url, typed)
+    assert.equal(rows.filter((row) => 'url' in row && row.url === typed).length, 1)
+  }
+  const site = profile.searches.find((x) => x.template.includes('%s'))!
+  const scoped = matches({ ...args, memory, site })
+  assert.equal(scoped[0].kind, 'search')
+  assert.equal('url' in scoped[0] && scoped[0].url, navigateTo(args.input, profile, site))
 })

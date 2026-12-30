@@ -1,3 +1,4 @@
+import { internationalHost, searchText } from './searchTerms'
 import { pinQuery } from './folderSearch'
 import { fileHint } from './localFile'
 import type { Profile, SiteSearch, SearchEngine } from './types'
@@ -272,6 +273,28 @@ export function setSearchActive(profile: Profile, id: string, active: boolean) {
 
 export function removeSearch(profile: Profile, id: string) {
   if (profile.defaultSearchId !== id) profile.searches = profile.searches.filter((s) => s.id !== id)
+}
+
+// An intranet device may be the leading local completion long before
+// the typed prefix looks like an address. Match only a host prefix, never
+// a page title, an arbitrary search term or a partial URL path.
+export function devicePrefix(input: string, url: string) {
+  if (!input || /\s/.test(input)) return false
+  const label = searchText(input)
+    .split(/[/?#]/, 1)[0]
+    .replace(/[。．｡]/g, '.')
+  if (!label) return false
+  const host = webURL(url)?.hostname.replace(/\.$/, '')
+  if (
+    !host ||
+    (host.includes('.') && !/\.(?:localhost|local|lan)$|^(?:\d{1,3}\.){3}\d{1,3}$/.test(host))
+  )
+    return false
+  return (
+    host.startsWith(label) ||
+    host.replace(/^www\./, '').startsWith(label) ||
+    internationalHost(url).startsWith(label)
+  )
 }
 
 // Check at both ends of the bridge. Browser-local input must not reach

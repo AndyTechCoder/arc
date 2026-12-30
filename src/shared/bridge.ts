@@ -421,6 +421,7 @@ export interface CommandPages {
 }
 
 export interface CommandMemory {
+  device?: string
   choice?: string
   usage: Record<string, number>
   activity?: Record<string, number>

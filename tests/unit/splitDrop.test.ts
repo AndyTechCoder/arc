@@ -11,7 +11,13 @@ import {
   separatePage,
   validateWorkspace,
 } from '../../src/shared/workspace'
-import { paneDrop, previewWeights, rowDrop, rowSplitDelay } from '../../src/shared/splitDrop'
+import {
+  paneDrop,
+  previewWeights,
+  rowDrop,
+  rowSplitDelay,
+  splitDragSize,
+} from '../../src/shared/splitDrop'
 
 const area = { width: 810, height: 610 }
 function setup() {
@@ -210,4 +216,15 @@ test('individual labels follow pages through a split exchange, separation and pa
   assert.equal(data.archive[0].tab.name, 'Second')
   assert.equal(data.archive[0].tab.icon, '🌿')
   validateWorkspace(data)
+})
+test('the split drag card fits the proposed slot even while crossing a replacement target', () => {
+  const size = splitDragSize
+  assert.deepEqual(size({ width: 786, height: 620 }, 'horizontal', 2), { width: 155, height: 250 })
+  assert.deepEqual(size({ width: 1400, height: 1078 }, 'horizontal', 3), { width: 107, height: 250 })
+  assert.deepEqual(size({ width: 786, height: 620 }, 'vertical', 2), { width: 250, height: 97 })
+  assert.deepEqual(
+    size({ width: 1400, height: 1078 }, 'horizontal', 5),
+    size({ width: 1400, height: 1078 }, 'horizontal', 4),
+  )
+  assert.deepEqual(size({ width: 800, height: 380 }, 'vertical', 4), { width: 250, height: 64 })
 })

@@ -8,6 +8,7 @@ import type {
   SearchTask,
   APIQuery,
   APIResult,
+  DeviceRequest,
 } from './historySearch'
 import type { TopSitesRequest, TopSitesAnswer } from './topSites'
 import type { HistoryRequest, HistoryAnswer } from './extensionHistoryQuery'
@@ -80,6 +81,7 @@ export class HistoryReader {
   // service the user's Command Bar first between requests.
   extension(args: HistoryRequest): Promise<HistoryAnswer>
   extension(args: TopSitesRequest): Promise<TopSitesAnswer>
+  extension(args: DeviceRequest): Promise<string | undefined>
   extension(args: APIQuery) {
     this.start()
     if (this.disabled || this.apiQueue.length >= 8) throw Error('History search is unavailable.')
