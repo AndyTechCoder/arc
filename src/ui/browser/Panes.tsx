@@ -10,7 +10,16 @@ import { paneGap, paneLengths, previewPaneOrder, samePaneLayout } from '../../sh
 import { SplitDivider, type PaneSizing } from './SplitDivider'
 import { previewWeights, type SplitDrop } from '../../shared/splitDrop'
 import { MAX_PANES, tabById } from '../../shared/workspace'
-import { current, dismiss, pageById, pendingSplit, update, useUI, usesToolbar } from '../store'
+import {
+  current,
+  darkAppearance,
+  dismiss,
+  pageById,
+  pendingSplit,
+  update,
+  useUI,
+  usesToolbar,
+} from '../store'
 import { IconButton } from '../common/Controls'
 import { SystemSymbol } from '../common/SystemSymbol'
 import { springTiming } from '../../shared/spring'
@@ -153,7 +162,7 @@ export function Panes() {
   const base = current(s).primary
   const lightInk =
     s.fullscreen && s.layout.sidebarHidden && base
-      ? developer(base, s) || toolbarPalette(base.toolbarColor).dark
+      ? developer(base, s) || toolbarPalette(base.toolbarColor, darkAppearance(s)).dark
       : undefined
   const drop = s.drag?.split
   const bar = pendingSplit(s)

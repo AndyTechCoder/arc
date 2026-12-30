@@ -410,6 +410,13 @@ export function pageMenuState(s: BrowserState): PageMenu {
   }
 }
 
+// Before first paint the page and the toolbar use View → Appearance,
+// including on a Space with its own contrasting sidebar ink.
+export function darkAppearance(s: BrowserState) {
+  const appearance = s.data.settings.appearance
+  return appearance === 'auto' ? s.dark : appearance === 'dark'
+}
+
 // Window fullscreen with the Sidebar hidden keeps navigation on the
 // page. This temporary toolbar must not change the window's preference.
 export function usesToolbar(s: BrowserState) {

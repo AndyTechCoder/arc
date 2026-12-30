@@ -10,7 +10,7 @@ import { usePaging } from './sidebar/paging'
 import { SpaceBlend, useSpaceBlend } from './spaces/SpaceBlend'
 import { useSidebarArea, useSidebarToggle } from './sidebar/sidebarInput'
 import { emptyTheme, incognitoBase, themeValues } from '../shared/themes'
-import { current, dismissBarOutside, request, update, useUI } from './store'
+import { current, darkAppearance, dismissBarOutside, request, update, useUI } from './store'
 import { Sidebar, DragPreview } from './sidebar/Sidebar'
 import { LittleToolbar } from './browser/LittleArc'
 import { ReadingPanel } from './browser/ReadingPanel'
@@ -104,12 +104,11 @@ export function App() {
         if (selected?.id === newlyShown && selected.unread) delete selected.unread
       })
   }, [newlyShown])
-  const natural = state.data.settings.appearance
   const editingCard = state.panel?.kind === 'theme' && !!state.anchor?.width
   const preview =
     state.panel?.kind === 'theme' && state.panel.spaceId !== space.id ? undefined : state.themePreview
   const theme = preview ?? (state.panel?.kind === 'newSpace' ? emptyTheme : space.theme)
-  const appearanceDark = natural === 'auto' ? state.dark : natural === 'dark'
+  const appearanceDark = darkAppearance(state)
   const environment = { systemDark: state.systemDark, focused: state.focused || editingCard }
   const colors = themeValues(theme, appearanceDark, environment)
   const incognito = state.options.mode === 'incognito'

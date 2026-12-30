@@ -440,6 +440,7 @@ export async function replaceExtensionPage(
 
 function setDestination(s: BrowserState, page: Page, url: string, title?: string) {
   if (s.find?.pageId === page.id) s.find = undefined
+  if (page.url !== url) delete page.toolbarColor
   page.url = url
   page.title = title || displayURL(url)
   page.favicon = undefined

@@ -129,6 +129,9 @@ function updateLocation(view: Electron.WebviewTag, id: ID, target: string, sameD
     const runtime = s.awake[id]
     if (!p || !runtime) return
     if (!sameDocument && runtime.openingTab?.routeRedirect) routed = routeBackgroundRedirect(s, id, url)
+    // Retain a known sample through reload, history state changes and
+    // session restore. A different document starts on its own canvas.
+    if (!sameDocument && p.url !== url) delete p.toolbarColor
     if (hostOf(p.url) !== hostOf(url)) {
       p.favicon = undefined
       p.developer = undefined

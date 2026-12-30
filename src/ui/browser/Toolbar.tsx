@@ -31,6 +31,7 @@ import {
 import { activePage, backToReferrer, findPage, titleOf } from '../../shared/workspace'
 import {
   current,
+  darkAppearance,
   isMac,
   get,
   pageById,
@@ -798,8 +799,9 @@ function BarAddress({
 }
 
 export function PeekToolbar({ page }: { page: Page }) {
+  const dark = useUI(darkAppearance)
   return (
-    <div className="page-toolbar peek-toolbar" style={toolbarStyle(page.toolbarColor)}>
+    <div className="page-toolbar peek-toolbar" style={toolbarStyle(page.toolbarColor, dark)}>
       <div className="toolbar-left">
         <NavControls page={page} />
       </div>
@@ -964,7 +966,7 @@ export function PageToolbar({
   return (
     <div
       className="page-toolbar normal-toolbar"
-      style={toolbarStyle(page.toolbarColor)}
+      style={toolbarStyle(page.toolbarColor, darkAppearance(s))}
       inert={runtime?.elsewhere}
     >
       <div className="toolbar-left">
