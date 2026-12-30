@@ -1448,7 +1448,12 @@
   display: inline-block;
 }
 .side-row.split-tab .pane-archive {
-  margin: 0 -4px 0 -7px;
+  margin: var(--archive-margin, 0 -4px 0 -7px);
+}
+/* Keep the speaker's 17.5 pt slot. Its target starts 2 pt in,
+   mirroring the archive button, so both fit a 52 pt pane exactly. */
+.pane-chip > .tab-speaker {
+  margin-inline: -4px -2.5px;
 }
 /* Two-pane rows place the title 34 pt from the chip's leading edge.
    The 24 pt archive button remains anchored to the trailing edge. */
@@ -1475,12 +1480,10 @@
   justify-content: space-between;
 }
 .side-row.split-tab:has(.pane-chip:nth-of-type(4)):is(:hover, :focus-within)
-  .pane-chip:has(.pane-archive) {
+  .pane-chip:has(.pane-archive):not(:has(.tab-speaker)) {
   padding: 0 3px;
   gap: 2px;
-}
-.side-row.split-tab:where(:has(.pane-chip:nth-of-type(4))):is(:hover, :focus-within) .pane-archive {
-  margin: 0 -1px 0 0;
+  --archive-margin: 0 -1px 0 0;
 }
 /* Even in a four-way split at minimum sidebar width, all 24 points
    of the button remain usable. Let the favicon yield to the control. */
@@ -1490,17 +1493,47 @@
     > :not(.pane-archive, .tab-speaker) {
     visibility: hidden;
   }
-  .side-row.split-tab:hover .pane-chip:has(.pane-archive) > .tab-speaker {
-    visibility: hidden;
-  }
-  .side-row.split-tab:not(:hover) .pane-chip:has(.tab-speaker) > .pane-archive {
-    display: none;
-  }
   .side-row.split-tab .pane-chip :is(.pane-archive.row-close) {
     position: absolute;
     top: calc(50% - 12px);
     right: 2px;
     margin: 0;
+  }
+}
+
+/* A playing pane has 6 pt of padding per side. In the 48 pt chip
+   at default width, give that space back to the two hit regions. */
+@container tab-pane (36px <= width < 40px) {
+  .side-row.split-tab:is(:hover, :focus-within) .pane-chip:has(.pane-archive) > .tab-speaker {
+    position: absolute;
+    left: round(down, 50% - 24px, var(--pane-pixel));
+    margin: 0;
+  }
+  .side-row.split-tab .pane-chip:has(.tab-speaker) > .pane-archive.row-close {
+    right: round(down, 50% - 24px, var(--pane-pixel));
+  }
+}
+@container tab-pane (width < 36px) {
+  .side-row.split-tab:hover .pane-chip:has(.pane-archive) > .tab-speaker:not(:focus-visible) {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .side-row.split-tab:not(:hover) .pane-chip:has(.tab-speaker) > .pane-archive,
+  .side-row.split-tab .pane-chip:has(.tab-speaker:focus-visible) > .pane-archive {
+    display: none;
+  }
+}
+
+/* A pinned split shares one close button. Center the speaker when
+   its pane is just wide enough for a single target. */
+@container tab-pane (width < 18px) {
+  .pane-chip > .tab-speaker {
+    position: absolute;
+    left: round(down, 50% - 12px, var(--pane-pixel));
+    margin: 0;
+  }
+  .pane-chip:has(.tab-speaker) > .truncate {
+    display: none;
   }
 }
 
