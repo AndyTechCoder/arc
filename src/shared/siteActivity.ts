@@ -1,5 +1,6 @@
 import type { Grant, Profile, SitePreferences } from './types'
 import { siteGrant } from './permissions'
+import { reconcilePermissionAges } from './unusedPermissions'
 import { webURL } from './webURL'
 
 // Timestamps describe only the decisions that are still in force. A
@@ -8,12 +9,9 @@ export function notePermissionChanges(
   site: SitePreferences,
   before: SitePreferences['permissions'],
   now = Date.now(),
+  trackVisits = true,
 ) {
-  const changes = site.permissionChanges
-  if (changes) {
-    for (const key of Object.keys(changes)) if (!site.permissions?.[key]) delete changes[key]
-    if (!Object.keys(changes).length) delete site.permissionChanges
-  }
+  reconcilePermissionAges(site, now, trackVisits)
   for (const [key, grant] of Object.entries(site.permissions ?? {})) {
     if (grant !== siteGrant(before, key)) (site.permissionChanges ??= {})[key] = now
   }

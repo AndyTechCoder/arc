@@ -168,6 +168,7 @@ test('Site settings matches the Chromium title, empty state and list columns at 
         [0, 870, 680, 65],
         [0, 935, 680, 65],
         [0, 1000, 680, 49],
+        [0, 1049, 680, 65],
       ],
       camera: [[60, 397, 556, 40]],
       logo: [[20, 407, 20, 20]],

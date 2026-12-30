@@ -1,50 +1,15 @@
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { settingsPages, type SettingsRoute } from '../../shared/browserSettings'
 import { recentPermissions } from '../../shared/siteActivity'
 import { profileDefault } from '../../shared/permissions'
 import type { Profile } from '../../shared/types'
-import { request } from '../store'
-import { Jump } from './Rows'
+import { names, RecentIcon, ReviewHeading } from './SiteSummary'
+import { unusedSites, setPermissionCleanup } from '../../shared/unusedPermissions'
+import { Jump, Switch, editProfile } from './Rows'
 import { SiteIcon } from './SettingsIcons'
-import { categories, description, permissionCategory } from './SiteCategories'
+import { description, permissionCategory } from './SiteCategories'
 import { protocolBehavior } from './ProtocolHandlers'
 import { useCookieLabel } from './ThirdPartyCookies'
-
-const names = new Map(
-  categories.map((item) => {
-    const label = settingsPages[item.route]
-    return [
-      item.key,
-      ['javascript', 'hid', 'usb', 'midi', 'bluetooth'].includes(item.key) ? label : label.toLowerCase(),
-    ]
-  }),
-)
-
-function RecentIcon({ profileId, origin }: { profileId: string; origin: string }) {
-  const [image, show] = useState<string>()
-  useEffect(() => {
-    let active = true
-    const load = () =>
-      void request('permissionIcon', { profileId, origin })
-        .then((value) => {
-          if (active) show(value)
-        })
-        .catch(() => {})
-    load()
-    const off = window.arc.on('visitRecorded', (p) => {
-      if (p === profileId) load()
-    })
-    return () => {
-      active = false
-      off()
-    }
-  }, [profileId, origin])
-  return image ? (
-    <img className="ws-icon" src={image} alt="" draggable={false} />
-  ) : (
-    <SiteIcon name="settings:language" className="ws-icon" />
-  )
-}
 
 function More({
   label,
@@ -96,6 +61,7 @@ export function SiteIndex({
   const [permissions, togglePermissions] = useState(!!previous?.permissions)
   const [content, toggleContent] = useState(!!previous?.content)
   const recent = useMemo(() => recentPermissions(profile, names), [profile.sites])
+  const removed = useMemo(() => unusedSites(profile), [profile.sites])
   const cookies = useCookieLabel()
   const arrow = <SiteIcon name="cr:chevron-right" className="ws-site-arrow" />
   function category(route: SettingsRoute) {
@@ -130,6 +96,18 @@ export function SiteIndex({
         if (label) remember({ permissions, content, label })
       }}
     >
+      {!!removed.length && (
+        <>
+          <h3>Safety Check</h3>
+          <div className="ws-review-notice">
+            <SiteIcon name="cr:security" />
+            <ReviewHeading count={removed.length} />
+            <button className="ws-button main" onClick={() => go('safetyCheck')}>
+              Go to Safety Check
+            </button>
+          </div>
+        </>
+      )}
       <h3>Recent activity</h3>
       {recent.length ? (
         recent.map(({ origin, detail }) => {
@@ -227,6 +205,12 @@ export function SiteIndex({
         {category('content/persistentStorage')}
         {category('content/automaticFullScreen')}
       </More>
+      <Switch
+        label="Automatically remove permissions from unused sites"
+        detail="To protect your data, let Arc Rebuilt remove permissions from sites you haven’t visited recently."
+        value={profile.removeUnusedPermissions !== false}
+        change={(on) => editProfile(profile.id, (p) => setPermissionCleanup(p, on))}
+      />
     </div>
   )
 }

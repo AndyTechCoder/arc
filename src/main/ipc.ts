@@ -652,7 +652,8 @@ export function serveIPC(
     permissionIcon: (ctx, { profileId, origin }) => {
       if (ctx.options.mode !== 'browser') return
       const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
-      if (!profile?.sites[origin]?.permissionChanges) return
+      const site = profile?.sites[origin]
+      if (!site?.permissionChanges && !site?.removedPermissions) return
       return ctx.library.originIcon(profileId, origin)
     },
     siteSearchIcon: (ctx, { profileId, template }) => ctx.library.siteSearchIcon(profileId, template),

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
 import type { Profile } from '../../shared/types'
 import { webURL } from '../../shared/urls'
+import { resetSiteGrants } from '../../shared/browsingData'
 import { sitePermission } from '../../shared/permissions'
 import { closePeek, guestAction } from '../browser/navigation'
 import { current, get, notifyError, request, toast, useUI } from '../store'
@@ -61,10 +62,7 @@ export function SiteDetails({
         // The site's appearance, zoom and developer tools are separate
         // preferences. Reset just its grants and connected devices.
         await request('forgetDevices', { profileId: profile.id, origin })
-        siteEdit(profile.id, origin, (site) => {
-          delete site.permissions
-          delete site.handlers
-        })
+        siteEdit(profile.id, origin, resetSiteGrants)
         toast('Site permissions reset')
       }
       ask(undefined)

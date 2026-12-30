@@ -1,4 +1,4 @@
-import type { Profile } from './types'
+import type { Profile, SitePreferences } from './types'
 
 // Chromium stores these numbers in browser.clear_data.time_period. Five
 // was an older range with no equivalent in the current Mac time picker.
@@ -18,16 +18,29 @@ export function periodStart(value: TimePeriod, now = Date.now()) {
   return minutes ? Math.max(0, now - minutes * 60_000) : 0
 }
 
+export function resetSiteGrants(site: SitePreferences) {
+  delete site.permissions
+  delete site.permissionChanges
+  delete site.permissionVisits
+  delete site.removedPermissions
+  delete site.handlers
+}
+
 export function resetSitePermissions(p: Profile) {
   // Keep the Profile defaults, display and development preferences,
   // translation rules, Boosts and extension-managed policies.
   delete p.blockedSitePatterns
   delete p.timedSiteBlocks
   for (const [origin, site] of Object.entries(p.sites)) {
-    if (!site.permissions && !site.permissionChanges && !site.handlers) continue
-    delete site.permissions
-    delete site.permissionChanges
-    delete site.handlers
+    if (
+      !site.permissions &&
+      !site.permissionChanges &&
+      !site.handlers &&
+      !site.permissionVisits &&
+      !site.removedPermissions
+    )
+      continue
+    resetSiteGrants(site)
     if (!Object.keys(site).length) delete p.sites[origin]
   }
 }
@@ -38,6 +51,7 @@ export function resetSitePermissions(p: Profile) {
 // user's site search definitions or activating suggestions.
 export function resetBrowserSettings(p: Profile) {
   p.engine = 'Google'
+  delete p.removeUnusedPermissions
   delete p.defaultSearchId
   delete p.extensionSearch
   delete p.siteSearchSpace

@@ -18,6 +18,7 @@ import {
   screen,
   type Rectangle,
 } from 'electron'
+import { reviewUnusedPermissions, watchUnusedPermissions } from './permissionReview'
 import { watchSiteBlockExpiry } from './siteBlockExpiry'
 import { join } from 'node:path'
 import { produceWithPatches } from 'immer'
@@ -653,11 +654,13 @@ if (!testing && !app.requestSingleInstanceLock()) {
         })
       }
       app.once('will-quit', watchSiteBlockExpiry(workspace))
+      app.once('will-quit', watchUnusedPermissions(workspace))
       powerMonitor.on('resume', () => {
         // setTimeout may have been suspended, but a Profile's deadline
         // is absolute. Include private workspaces without sharing decisions.
         const stores = new Set([workspace, ...Array.from(windows.values(), (ctx) => ctx.store)])
         for (const store of stores) store.onSiteBlockChange?.()
+        reviewUnusedPermissions(workspace)
       })
       startResolver(library)
       windowSession = new WindowSession(

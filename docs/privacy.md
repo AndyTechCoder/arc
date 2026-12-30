@@ -304,6 +304,12 @@ This list stays in memory. It contains web addresses up to 8,192 characters, inc
 
 Expand **Additional permissions** for device access, keyboard override and link handling. Expand **Additional content settings** for sound, zoom, PDFs, persistent storage and automatic full screen. Returning from a setting restores the expanded sections and keyboard focus.
 
+**Automatically remove permissions from unused sites** is on by default for each Profile. For a saved grant such as camera or location access, the Profile remembers the week of the last top-level visit. At launch, on wake and once a day, Arc Rebuilt checks whether more than 60 days have passed since that week began. An old permission with no visit information starts in the current week. Turning this setting off clears the weekly visit records. Turning it back on starts a fresh interval.
+
+**Safety Check** lists removed permissions for 30 days. **Allow again** restores the listed choices for that site and keeps them until you change or reset them. **Got it** dismisses the remaining list. You can undo either action. The review leaves notification choices, blocks, cookies, device connections, handlers and content preferences alone. Resetting site permissions clears the review records too.
+
+The cards at the top of **Safety Check** show the Profile’s password filling setting, the installed browser versions and the HTTPS warning mode. They do not check for leaked passwords or certify that the installed build is up to date.
+
 **Embedded content** shows the active third-party cookie policy and links to the controls for this computer. Blocking third-party cookies keeps embedded sites from reading unpartitioned cookies in the browser tests. Arc Rebuilt can’t exempt an individual embedded site.
 
 **Window management** lets an approved website see display names, positions and dimensions so it can place windows on different screens. **Your device use** lets a website detect when you are idle or your device is locked. To block either request across a Profile, open **More Settings → Privacy and security → Site settings**. Check any sites you previously allowed, as a specific site choice takes precedence over the Profile default.

@@ -77,6 +77,7 @@ const keywords: Partial<Record<SettingsRoute, string>> = {
     'motion animate transitions sound effects keyboard shortcuts include favorites numbered tabs navigate pages text cursor caret browsing f7 show a quick highlight on the focused object clipboard confirmations copy images videos captions swipe trackpad gestures accessibility features chrome web store',
   system:
     'graphics hardware acceleration gpu rendering webgl 3d video github live folders pull requests developer mode localhost json formatter raw parsed picture in picture video window dragging data folder',
+  safetyCheck: 'safety recommendations permissions removed unused sites review granted allow again',
   resetProfileSettings: 'reset settings disable extensions site permissions search engine languages',
   help: 'version chromium build credits open source',
   'help/options': 'updates report issue privacy urls information',
@@ -89,6 +90,7 @@ function parent(route: SettingsRoute): SettingsRoute | undefined {
     route === 'onStartup'
   )
     return ''
+  if (route === 'safetyCheck') return 'privacy'
   if (route === 'appearance/options') return 'appearance'
   if (route === 'downloads/options') return 'downloads'
   if (route === 'help/options') return 'help'
@@ -174,15 +176,21 @@ export function BrowserSettings({
   const deleting = route === 'clearBrowserData'
   const resetting = route === 'resetProfileSettings'
   const up =
-    (origin || route === 'cookies') && from === settingsURL('content')
+    (origin || route === 'cookies' || route === 'safetyCheck') && from === settingsURL('content')
       ? 'content'
-      : route === 'cookies' && from === settingsURL('content/storageAccess')
-        ? 'content/storageAccess'
-        : origin
-          ? 'content/all'
-          : parent(route)
+      : (route === 'security' || route === 'passwords') && from === settingsURL('safetyCheck')
+        ? 'safetyCheck'
+        : route === 'cookies' && from === settingsURL('content/storageAccess')
+          ? 'content/storageAccess'
+          : origin
+            ? 'content/all'
+            : parent(route)
   const active =
-    origin || route === 'cookies' ? 'privacy' : up !== undefined ? (parent(up) ?? up) : route
+    origin || route === 'cookies' || route === 'safetyCheck'
+      ? 'privacy'
+      : up !== undefined
+        ? (parent(up) ?? up)
+        : route
   function go(next: SettingsRoute) {
     frame.collapseSearch()
     openSettingsRoute(page, next)
@@ -288,7 +296,7 @@ export function BrowserSettings({
                       aria-label={'Back to ' + settingsPages[up]}
                       onClick={back}
                     >
-                      {category || route === 'content' ? (
+                      {category || route === 'content' || route === 'safetyCheck' ? (
                         <SiteIcon name="cr:arrow-back" />
                       ) : (
                         <ArrowLeft size={20} />
@@ -301,7 +309,11 @@ export function BrowserSettings({
                         aria-label="Help"
                         onClick={() => execute('helpCenter')}
                       >
-                        {route === 'content' ? <SiteIcon name="cr:help" /> : <CircleHelp size={18} />}
+                        {route === 'content' || route === 'safetyCheck' ? (
+                          <SiteIcon name="cr:help" />
+                        ) : (
+                          <CircleHelp size={18} />
+                        )}
                       </button>
                     )}
                     {(route === 'cookies' || category) && (

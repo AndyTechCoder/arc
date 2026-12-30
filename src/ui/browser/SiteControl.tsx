@@ -6,6 +6,7 @@ import { defaultZoom } from '../../shared/pageZoom'
 import { requestedZoom } from '../../shared/extensionZoom'
 import { previewSource, previewApps } from '../../shared/appPreview'
 import { recentService } from '../../shared/preview'
+import { resetSiteGrants } from '../../shared/browsingData'
 import { siteSettingsEntry } from '../../shared/browserSettings'
 import { localFile } from '../../shared/localFile'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -304,10 +305,7 @@ function WebControls({ panel }: SiteProps) {
             <button
               className="menu-line"
               onClick={() => {
-                siteEdit(profile.id, origin, (v) => {
-                  delete v.permissions
-                  delete v.handlers
-                })
+                siteEdit(profile.id, origin, resetSiteGrants)
                 void request('forgetDevices', { profileId: profile.id, origin }).catch(notifyError)
                 toast('Permissions reset')
               }}

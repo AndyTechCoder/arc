@@ -144,7 +144,7 @@ export function requestSitePermission(
           const grants = (site.permissions ??= {})
           for (const k of unanswered)
             if (now.unanswered.includes(k)) setGrant(grants, k, allow ? 'allow' : 'deny')
-          notePermissionChanges(site, before)
+          notePermissionChanges(site, before, Date.now(), profile.removeUnusedPermissions)
         })
         if (changes.length && !owner.store.commit(owner.store.revision, changes)) {
           broadcast(owner.store, 'patch', { revision: owner.store.revision, patches: changes })

@@ -53,7 +53,7 @@ export function siteEdit(profileId: string, origin: string, edit: (site: SitePre
     const timed = p.timedSiteBlocks?.[origin]
     const before = { ...site.permissions }
     edit(site)
-    notePermissionChanges(site, before)
+    notePermissionChanges(site, before, Date.now(), p.removeUnusedPermissions)
     if (timed)
       for (const key of Object.keys(timed)) {
         if (siteGrant(before, key) !== siteGrant(site.permissions, key))

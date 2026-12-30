@@ -49,6 +49,7 @@ import { tabReady } from './extensionWindows'
 import { trackField } from './formFields'
 import { handleExtensionKey, pageMenu, windowAction } from './menus'
 import { watchPageMedia, picture } from './pageMedia'
+import { notePermissionVisit } from './permissionReview'
 import { watchPlayer, exitPlayer } from './player'
 import { appLinkFocus, openAppLink, watchAppLinks } from './appLinks'
 import { profileSession } from './sessions'
@@ -825,7 +826,10 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
       popupGesture(guest, 'notification')
       send(ctx, 'notificationClicked', guest.id)
     })
-    whenMainCommit(guest, () => updateGuestSound(guest))
+    whenMainCommit(guest, (url) => {
+      updateGuestSound(guest)
+      if (ctx.options.mode !== 'incognito') notePermissionVisit(ctx.store, launch.profileId, url)
+    })
     guest.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument && !event.initiator) downloadInteraction(guest)
     })
