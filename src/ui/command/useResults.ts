@@ -15,6 +15,7 @@ import {
   chatSite,
   currentSite,
   fixedShortcut,
+  devicePrefix,
   offersSuggestions,
   suggestionText,
 } from '../../shared/search'
@@ -186,27 +187,6 @@ export function useResults(
     !actions &&
     !keyword &&
     suggestionText(query)
-  useEffect(() => {
-    if (!canSuggest) {
-      // Retain a completed response while the candidate panel is open.
-      // Cancelling should restore it without repeating the request.
-      if (!composing || !remoteEnabled) suggest(undefined)
-      return
-    }
-    if (remote?.profileId === profile.id && remote.engine === profile.engine && remote.query === query)
-      return
-    let stale = false
-    const profileId = profile.id
-    const timer = setTimeout(() => {
-      void request('suggestion', { profileId, query, engine: profile.engine }).then((items) => {
-        if (!stale) suggest({ profileId, query, items, engine: profile.engine })
-      })
-    }, 175)
-    return () => {
-      stale = true
-      clearTimeout(timer)
-    }
-  }, [query, profile.id, profile.engine, canSuggest, composing, remoteEnabled, remote])
   const suggestions = useMemo(() => {
     if (!canSuggest || remote?.profileId !== profile.id || remote.engine !== profile.engine) return []
     if (remote.query === query) return remote.items
@@ -311,6 +291,48 @@ export function useResults(
     actions,
     tab?.id,
     complete,
+  ])
+  // Don't race the provider against the local lookup. Until we have
+  // results for exactly this Profile and input a name may be an intranet
+  // address, even when it contains no dots.
+  const awaitingLocal = canSuggest && (local?.profileId !== profile.id || local.query !== query)
+  const device =
+    canSuggest &&
+    !awaitingLocal &&
+    (local?.history.some((item) => devicePrefix(query, item.url)) ||
+      local?.bookmarks?.some((item) => devicePrefix(query, item.url)) ||
+      results.some((row) => row.kind === 'tab' && devicePrefix(query, row.page.url)))
+  useEffect(() => {
+    if (!canSuggest || device) {
+      // Retain a completed response while the candidate panel is open.
+      // Cancelling should restore it without repeating the request.
+      if (!composing || !remoteEnabled) suggest(undefined)
+      return
+    }
+    if (awaitingLocal) return
+    if (remote?.profileId === profile.id && remote.engine === profile.engine && remote.query === query)
+      return
+    let stale = false
+    const profileId = profile.id
+    const timer = setTimeout(() => {
+      void request('suggestion', { profileId, query, engine: profile.engine }).then((items) => {
+        if (!stale) suggest({ profileId, query, items, engine: profile.engine })
+      })
+    }, 175)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
+  }, [
+    query,
+    profile.id,
+    profile.engine,
+    canSuggest,
+    awaitingLocal,
+    device,
+    composing,
+    remoteEnabled,
+    remote,
   ])
   function forget(url: string | string[]) {
     const removed = new Set(Array.isArray(url) ? url : [url])

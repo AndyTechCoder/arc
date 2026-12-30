@@ -4,6 +4,7 @@ import { createWorkspace, hasArchive, makeFolder, newProfile, openTab } from '..
 import { calculate } from '../../src/shared/calculator'
 import {
   completeAddress,
+  devicePrefix,
   editableAddress,
   faviconColor,
   matchSite,
@@ -18,19 +19,39 @@ import { internationalHost } from '../../src/shared/searchTerms'
 import { LibraryDB } from '../../src/main/storage'
 import { navigateTo } from '../../src/shared/urls'
 
+test('online suggestions wait for typed prefixes of local destinations', () => {
+  for (const [prefix, url] of [
+    ['deMO', 'https://demohost/'],
+    ['demohost/jobs', 'http://demohost/'],
+    ['bu\u0308ch', 'https://xn--bcher-kva.local:6120/'],
+    ['cam', 'http://www.camera.local.:123/'],
+    ['lab。p', 'http://lab.private.lan/'],
+    ['test', 'https://test.localhost/'],
+    ['192.1', 'http://192.168.10.5/'],
+  ])
+    assert.equal(devicePrefix(prefix, url), true, prefix)
+  for (const [text, url] of [
+    ['demo', 'https://demo.com/'],
+    ['off', 'https://office.local.example/'],
+    ['office meeting', 'https://office/'],
+    ['username', 'http://username:secret@nas/'],
+    ['log', 'http://files/login'],
+    ['cam', 'file:///camera.local'],
+    ['#cam', 'https://camera.local'],
+    ['card', 'https://camera.local'],
+  ])
+    assert.equal(devicePrefix(text, url), false, text)
+})
+
 test('an accepted host keeps its original scheme and port without adding hidden visit details', () => {
   for (const [value, url, expected] of [
     ['demohost', 'http://demohost/?mode=demo', 'http://demohost'],
     ['demohost', 'https://demohost/', 'https://demohost'],
     ['demoHost/jobs', 'http://demohost/', 'http://demoHost/jobs'],
-    [
-      'office.lan:8090/setup',
-      'http://office.lan:8090/setup?mode=demo#panel',
-      'http://office.lan:8090/setup',
-    ],
-    ['office.local', 'https://office.local/', 'office.local'],
-    ['office.local', 'http://office.local/', 'http://office.local'],
-    ['office.local:81', 'https://office.local:81/', 'office.local:81'],
+    ['office.lan:8090/setup', 'http://office.lan:8090/setup?mode=demo#panel', 'office.lan:8090/setup'],
+    ['office.local', 'https://office.local/', 'https://office.local'],
+    ['office.local', 'http://office.local/', 'office.local'],
+    ['office.local:81', 'https://office.local:81/', 'https://office.local:81'],
     ['localhost:9090', 'https://localhost:9090/', 'https://localhost:9090'],
     ['[::1]:8000', 'http://[::1]:8000/', '[::1]:8000'],
     ['demo.test/page', 'https://www.demo.test/page', 'https://www.demo.test/page'],

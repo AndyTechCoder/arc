@@ -30,6 +30,7 @@ test('HTTPS First preserves path, port and fragment, upgrades public addresses a
     'printer',
     'intranet.corp',
     'files.local',
+    'coffee.lan:4500',
     'example.test',
     '10.5.0.1',
     '[fd00::a]',

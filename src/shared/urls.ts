@@ -144,7 +144,12 @@ export function asAddress(input: string): string | null {
   if (!device) {
     // Match the canonical hostname, including IDNA labels and a DNS root
     // dot. Reparse the original so an explicit :443 survives the change.
-    if (localhostName(parsed.hostname)) return webURL('http://' + value)?.href ?? null
+    if (
+      localhostName(parsed.hostname) ||
+      /\.local\.?$/.test(parsed.hostname) ||
+      (/\.lan\.?$/.test(parsed.hostname) && /:\d+$/.test(authority))
+    )
+      return webURL('http://' + value)?.href ?? null
     if (!/\.[\p{L}\p{M}\d-]{2,}\.?(?::\d+)?$/u.test(authority)) return null
   }
   // Blink expands a single numeric label into an IPv4 address. A time

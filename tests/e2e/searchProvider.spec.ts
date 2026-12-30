@@ -877,3 +877,122 @@ test('a stale Site Search draft stays available to copy across a rename, deletio
   await form.getByRole('button', { name: 'Cancel' }).click()
   await expect(form).toHaveCount(0)
 })
+
+test('a saved intranet completion keeps its scheme and never sends its prefix for web suggestions', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  await d.open('arc://settings/search')
+  const toggle = p.getByRole('switch', { name: 'Include search engine suggestions' })
+  if (!(await toggle.isChecked())) await toggle.click()
+  const { id } = (await d.snapshot()).profiles[0]
+  await p.evaluate(async (profileId) => {
+    for (const url of ['http://demohost/', 'https://securebox/', 'http://printer.local:8123/setup']) {
+      await window.arc.request('visit', {
+        profileId,
+        page: { url, title: 'Local equipment' },
+        count: true,
+      })
+    }
+  }, id)
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const calls: { queries: string[]; pages: string[] } = { queries: [], pages: [] }
+    Reflect.set(ses, 'localSuggestions', calls)
+    for (const protocol of ['http', 'https']) {
+      ses.protocol.handle(protocol, (req) => {
+        const url = new URL(req.url)
+        if (url.hostname === 'suggestqueries.google.com') {
+          const q = url.searchParams.get('q') ?? ''
+          calls.queries.push(q)
+          return Response.json([q, [q + ' suggestions']])
+        }
+        if (!req.url.endsWith('/favicon.ico')) calls.pages.push(req.url)
+        return new Response('<title>Device ' + url.hostname + '</title>', {
+          headers: { 'content-type': 'text/html' },
+        })
+      })
+    }
+  }, id)
+  const calls = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'localSuggestions') as {
+          queries: string[]
+          pages: string[]
+        },
+      id,
+    )
+  const field = p.locator('.command input')
+  await p.keyboard.press(mod + '+t')
+  for (const [word, suffix] of [
+    ['demoh', 'demohost'],
+    ['secureb', 'securebox'],
+    ['printe', 'printer.local:8123/setup'],
+  ]) {
+    await field.fill('')
+    await field.pressSequentially(word)
+    await expect(field).toHaveValue(suffix)
+    // Let the online provider's debounce elapse while the local match is selected.
+    await p.waitForTimeout(300)
+  }
+  expect(await calls()).toEqual({ queries: [], pages: [] })
+  await field.fill('')
+  await field.pressSequentially('demoh')
+  await expect(field).toHaveValue('demohost')
+  await field.press('Enter')
+  await d.ready('Device demohost')
+  await d.guestKey('T', [primary])
+  await field.fill('securebox')
+  await expect(p.locator('.result.selected')).toContainText('Local equipment')
+  await field.press('Enter')
+  await d.ready('Device securebox')
+  expect(await calls()).toEqual({ queries: [], pages: ['http://demohost/', 'https://securebox/'] })
+  await d.guestKey('T', [primary])
+  await field.fill('demonstration')
+  await expect.poll(async () => (await calls()).queries).toEqual(['demonstration'])
+  await expect(p.locator('.result.selected')).toHaveText('demonstration')
+})
+
+test('the Command Bar opens local devices on their port and preserves explicit HTTPS', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { id } = (await d.snapshot()).profiles[0]
+  await d.app.evaluate(({ session }, id) => {
+    const ses = session.fromPartition('persist:arc-' + id)
+    const pages: string[] = []
+    Reflect.set(ses, 'localPortVisits', pages)
+    for (const protocol of ['http', 'https']) {
+      ses.protocol.handle(protocol, (req) => {
+        if (!req.url.endsWith('/favicon.ico')) pages.push(req.url)
+        return new Response('<title>Device ' + new URL(req.url).hostname + '</title>', {
+          headers: { 'content-type': 'text/html' },
+        })
+      })
+    }
+  }, id)
+  const pages = () =>
+    d.app.evaluate(
+      ({ session }, id) =>
+        Reflect.get(session.fromPartition('persist:arc-' + id), 'localPortVisits') as string[],
+      id,
+    )
+  const field = d.page.locator('.command input')
+  const expected: string[] = []
+  for (const [text, url] of [
+    ['studio.local:8020/Status?unread=1', 'http://studio.local:8020/Status?unread=1'],
+    ['coffee.LAN:4500/admin', 'http://coffee.lan:4500/admin'],
+    ['https://records.local:8443/', 'https://records.local:8443/'],
+    ['devices.local.example:8090', 'https://devices.local.example:8090/'],
+  ]) {
+    if (expected.length) await d.guestKey('T', [primary])
+    else await d.page.keyboard.press(mod + '+t')
+    await field.fill(text)
+    await field.press('Enter')
+    await d.ready('Device ' + new URL(url).hostname)
+    expected.push(url)
+    expect(await pages()).toEqual(expected)
+  }
+})
