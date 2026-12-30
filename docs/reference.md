@@ -3932,3 +3932,9 @@ In [the Arc recording](https://github.com/crabrowser/cra/issues/805) five histor
 Those positions fit a 200 ms half cosine sampled at about 60 Hz. The middle steps measure 64–65.5 pt. The first moving frame lands about 39–61 ms into the curve. The implementation uses a two-frame lead, interpolates the first visible frame and leaves a single row at 16 ms. The timing for intermediate distances is an estimate. With a separate starting alignment for each direction the [curve test](../tests/unit/commandActions.test.ts) matches the twelve positions above within one point.
 
 Holding Down changes the active result while the list is still traveling. As long as the target stays at the same end, a selection change keeps the original animation clock. The [desktop check](../tests/e2e/commandEditing.spec.ts) samples both runs every 32 ms, interrupts a wrap with a wheel event and checks Reduce Motion.
+
+### 0.81.0 · A second close in Recent Tabs
+
+The [120 Hz recording](https://github.com/crabrowser/cra/issues/2473) shows a single close. For overlapping closes we keep the measured trajectory on a card that stays in its slot. A card moving into another slot starts the next slide at its current translation plus the distance between slots. The next preview entering from the right follows the trailing card.
+
+The [seven-tab test](../tests/e2e/switcher.spec.ts) freezes the first slide after 25 ms and closes a different card. At the standard 182 pt pitch the earlier preview still has 116.75 pt left. The later previews start with 298.75 pt left. Turning on Reduce Motion during that slide settles the images and labels immediately. The exact timing of repeated closes in Arc remains unverified.
