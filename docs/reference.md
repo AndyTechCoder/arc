@@ -4324,3 +4324,9 @@ The default key is ⌘S. The hint uses the actual binding after the switch. [The
 The [Capture walkthrough](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5127-L5135) describes the one-time message alongside the selection instructions. The hint appears when those instructions appear, including on **Retake** after **Capture Image…**. Opening an image straight into the actions menu no longer counts as seeing the tip.
 
 Arc 1.178.2 includes `captureShortcutLastSeen` and `dragToCaptureDisabled`. The first key’s storage format can vary. The importer recognizes a property list Date between 2019 and now and retains only a boolean. Unknown encodings leave the local choice alone. [The switch test](../tests/e2e/arcSwitch.spec.ts) uses a synthetic Date, then opens Capture after restarting. The [image menu](../tests/e2e/pageMenu.spec.ts) and [ordinary selection](../tests/e2e/site.spec.ts) tests exercise Retake in both cases.
+
+### 0.90.0 · Returning from a full-screen film
+
+A Mac browser resized to 876 × 552 at (23, 52) could return to its initial welcome frame of 952 × 696 at (36, 31) after leaving the enclosing Space. [The movie test](../tests/e2e/media.spec.ts) compares both frames, first after closing the movie and then after exiting full screen. [Electron’s asynchronous transition](https://github.com/electron/electron/blob/v45.8.2/shell/browser/native_window_mac.mm#L646-L681) can outlast the command that started it.
+
+The browser remembers its live, unzoomed frame on entry. If the returned frame differs on the same display and the earlier frame still fits, it reapplies that frame. [The placement tests](../tests/unit/windowSession.test.ts) cover monitor moves, changed work areas and zoomed windows where AppKit retains control.
