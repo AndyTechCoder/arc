@@ -506,7 +506,7 @@ The November 30, 2023 Mac notes describe Downloads as the next Library section a
 
 The [Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#library-rail-tiles-and-their-icons-arc-11740-20-nov-2026-arm64-disassembly-of-homebuttonpagesidebaritemswift-and-homepageview-and-a-2x-capture) put the rail divider at x 112, the tiles at x 8 and the icon center 31.5 pt below the top of a full-height tile. Pressing a tile insets its background by 2 pt. At 64 pt or less per slot, the icons keep their size and the labels give way to tooltips.
 
-The six reference clips in `ARC_HomeButton.bundle` were examined locally at frames 1, 11, 19, 24 and 30. The markers in 1.177.0 put selection at frames 1–35, or 1–45 for Boosts, at 60 fps. `RailIcon.tsx` draws new vector shapes, with approximate deformations for the brush, arrow and archive slot. `libraryMotion.ts` describes the measured offsets, rotation and timing. Transforms are applied in SVG coordinates on every repaint to keep the ink sharp on 1× and 2× displays. No Lottie files or player are bundled.
+The six reference clips in `ARC_HomeButton.bundle` were examined locally at frames 1, 11, 19, 24 and 30. The markers in 1.177.0 put selection at frames 1–35, or 1–45 for Boosts, at 60 fps. [RailIcon.tsx](../src/ui/library/RailIcon.tsx) draws new vector shapes. See [the full-frame measurements](#0810--library-icon-motion) for the later brush, arrow and archive slot work. `libraryMotion.ts` describes the measured offsets, rotation and timing. Transforms are applied in SVG coordinates on every repaint to keep the ink sharp on 1× and 2× displays. No Lottie files or player are bundled.
 
 [The latest Library measurements](https://github.com/VictorKildahl/cra/blob/main/docs/arc-reverse-engineering.md#library-arc-1170-27-oct-2026-ax-tree--window-captures--60-fps-app-only-recording--swift-metadata) put the Search text at x 164 and the first day header at y 56. A 27 pt header precedes a 56 pt row, with the trailing 32 pt action inset by 12 pt. A completed download offers More. Downloads use the system file icon on demand, and the archive draws the favicon directly on the row. The empty message uses a 360 ms rise with a 1.4 pt overshoot. The Boost switch and its knob move together over 150 ms.
 
@@ -3944,3 +3944,23 @@ The [seven-tab test](../tests/e2e/switcher.spec.ts) freezes the first slide afte
 The [tabGroups.move documentation](https://developer.chrome.com/docs/extensions/reference/api/tabGroups#method-move) describes a destination index and an optional window. In Chrome for Testing 159.0.8154.107 on Linux a two-tab group kept its numeric ID, title, color and disclosure through a round trip. The extension received removal in the first window, then creation and update in the second. Moving a background group left the destination’s active page selected. Moving a group containing the selected tab selected that same tab in the destination. Chrome rejected insertion among pins and inside a different group, including on a second move within one window.
 
 [Browser tests](../tests/e2e/extensionGroupMove.spec.ts) check those cases with live drafts. Each pane must be able to move without a reload. A group can leave a Blank Window and become a regular sidebar group. In two regular windows it stays in the same workspace. Opening one member in another window first gives each window its own extension group ID and prevents either half from moving alone. A two-pane check tries a destination using a different Profile, verifies both IDs stayed behind and retries after switching back. These transfer rules adapt Chromium’s behavior to Arc’s shared sidebar. Cross-window events in the original Arc app have not been independently measured.
+
+### 0.81.0 · Library icon motion
+
+The six Library animation resources in the two Mac downloads (1.177.0 and 1.178.2) matched. I rendered each reference with a local SVG animation player and each [independent drawing](../src/ui/library/RailIcon.tsx) with its own [motion timing](../src/shared/libraryMotion.ts). The comparison uses Chrome for Testing 159, fixed foreground and paper colors, a solid background and a 28 pt tile icon. It includes frames 1 through 35 for five selections and 1 through 45 for Boosts. A separate check renders the inactive drawings with transparent paper.
+
+Mean absolute difference per RGB channel, on a 0–255 scale, over the whole selected icon including the background
+
+| Icon           | Previous 1× | Updated 1× | Previous 2× | Updated 2× |
+| -------------- | ----------: | ---------: | ----------: | ---------: |
+| Media          |        5.11 |       4.20 |        3.40 |       2.27 |
+| Downloads      |        4.12 |       3.33 |        1.97 |       1.35 |
+| Easels         |        3.93 |       2.82 |        3.88 |       2.08 |
+| Spaces         |        4.43 |       3.30 |        3.63 |       2.11 |
+| Boosts         |       11.67 |       4.69 |       11.16 |       3.20 |
+| Archived Tabs  |        4.69 |       4.22 |        3.49 |       2.45 |
+| All 220 frames |        5.93 |       3.80 |        4.89 |       2.29 |
+
+The original photo and card corners have a smooth transition to the flat sides. In the 128-unit drawing, the rear card tilts about 18.9° at rest. The Downloads arrowhead narrows 2.5 units by frame 11 and regains its width by frame 21. The shaft continues to lengthen through frame 35. The brush turns around the hole near (18.25, 109.5). Its bristles bend from frame 22 to 27 and straighten by 43, independently of the gap in the tile. The Archive slot bends down 2.56 units at frame 11. It is a single stroke throughout.
+
+The [timeline test](../tests/unit/libraryMotion.test.ts) checks these positions. The [browser test](../tests/e2e/libraryRail.spec.ts) holds actual intermediate frames, checks the opening through the brush handle with transparent paper and enables Reduce Motion during a selection. The measurements compare isolated icons. Arc’s native compositing and antialiasing can still differ on a Mac.
