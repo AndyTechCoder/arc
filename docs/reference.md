@@ -4250,3 +4250,9 @@ A previously visited address can also appear with its last characters selected i
 [The Arc comparison](https://github.com/crabrowser/cra/issues/636) describes closing a tab with ⌘W while its video fills the display. [The test](../tests/e2e/media.spec.ts) plays a local stream and checks both starting states. Closing the film restores the window frame, original backing color and previous tab. A browser already in full screen stays there.
 
 On Linux the native window entered full screen just before Chromium reported the element, and destroying the tab omitted its exit signal. The browser now remembers its geometry when it [grants the existing request](../src/main/sessions.ts). [The player](../src/main/player.ts) uses that state on cleanup. macOS keeps its separate in-place presentation.
+
+### 0.88.0 · Zoom settings from the browser Profile
+
+[Chromium’s zoom preferences](https://github.com/chromium/chromium/blob/main/chrome/browser/ui/zoom/chrome_zoom_level_prefs.cc) use `x` followed by the relative path in hex. The main Profile has an empty relative path. The same key format appears in [Chromium 90](https://github.com/chromium/chromium/blob/90.0.4430.212/chrome/browser/ui/zoom/chrome_zoom_level_prefs.cc). An embedded app can have a different default and its own value for the same website.
+
+[Switch from Arc](../src/main/arcSwitch/profiles.ts) reads the browser partition and drops site levels equal to the default. It checks legacy Profile keys only when the newer fields are absent. An empty map after a reset stays empty. The [import tests](../tests/unit/pageZoom.test.ts) exercise both orders of conflicting records. The [setup and restart test](../tests/e2e/arcSwitch.spec.ts) restores a 90% browser default with 100% and 120% site exceptions while leaving the other Profile unchanged.

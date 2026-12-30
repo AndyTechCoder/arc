@@ -178,3 +178,49 @@ test('extension zoom modes distinguish the requested, displayed and stored site 
   ])
     assert.throws(() => readZoomMode(value))
 })
+
+test('Switch reads the main Chromium zoom partition and ignores app-specific and obsolete overrides', () => {
+  const existing = {
+    default_zoom_level: 3,
+    per_host_zoom_levels: { 'shared.example': 2, 'old.example': 2 },
+  }
+  const main = {
+    'shared.example': { zoom_level: 0 },
+    'exact.example': { zoom_level: Math.log(1.25) / Math.log(1.2) },
+    'same.example': { zoom_level: 1 },
+  }
+  const app = { 'shared.example': -1, 'app.example': 2 }
+  for (const partitions of [
+    { x: main, x4142: app },
+    { x4142: app, x: main },
+  ]) {
+    const { changes } = profilePreferences(
+      {
+        profile: existing,
+        partition: { default_zoom_level: { x4142: 2, x: 1 }, per_host_zoom_levels: partitions },
+      },
+      {},
+    )
+    assert.equal(changes.defaultZoom, 1.2)
+    assert.deepEqual(changes.sites, {
+      'https://shared.example': { zoom: 1 },
+      'http://shared.example': { zoom: 1 },
+      'https://exact.example': { zoom: 1.25 },
+      'http://exact.example': { zoom: 1.25 },
+    })
+  }
+  for (const partition of [
+    { default_zoom_level: { x4142: 2 }, per_host_zoom_levels: { x4142: app } },
+    { default_zoom_level: { x: 'bad', x4142: 1 }, per_host_zoom_levels: { x: {}, x4142: app } },
+    { default_zoom_level: {}, per_host_zoom_levels: {} },
+    { per_host_zoom_levels: { x: main } },
+  ]) {
+    const { changes } = profilePreferences({ profile: existing, partition }, {})
+    assert.equal(changes.defaultZoom, undefined)
+    assert.equal(changes.sites?.['https://old.example'], undefined)
+    assert.equal(changes.sites?.['https://app.example'], undefined)
+  }
+  const { changes } = profilePreferences({ profile: existing }, {})
+  assert.equal(changes.defaultZoom, 1.2 ** 3)
+  assert.equal(changes.sites?.['https://old.example'].zoom, 1.2 ** 2)
+})
