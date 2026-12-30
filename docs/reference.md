@@ -4288,3 +4288,9 @@ In [the comparison film](https://github.com/crabrowser/cra/issues/1928), Arc on 
 ### 0.89.0 · Cancelling the folder picker
 
 Choosing **Other…** in **Settings → Profiles → Download location** and cancelling previously turned off **Ask every time**. The picker now reports cancellation separately from a confirmed path. [A Settings check](../tests/e2e/downloadProfiles.spec.ts) cancels first, then picks a different folder ending in “Downloads” and resets it to the system location. The comparison uses the whole location. The [switch screen](../src/ui/setup/SwitchArc.tsx) and More Settings also retain the displayed choice on cancellation.
+
+### 0.89.0 · Stepping through Find results
+
+[The four Mac screenshots and key sequence](https://github.com/crabrowser/cra/issues/1812) show Arc’s 300 × 32 point panel. The arrow centers are at 226 and 252 points. Close is centered at 284 with a 26-point hover square and three points of clearance. The matched count and the red **NOT FOUND** label end just before the first available button. The arrows disappear with an empty query or no results.
+
+[The Find test](../tests/e2e/find.spec.ts) keeps a backward selection across two forward and two backward steps, including both wrap points. It checks the three control frames and leaves modified arrows and text composition to the input method. On an unsuccessful search, ↓ keeps the caret in place without issuing another search.

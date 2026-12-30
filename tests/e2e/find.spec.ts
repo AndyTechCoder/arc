@@ -35,8 +35,16 @@ test('Find waits for committed input before revealing hidden text or replacing t
       'until-found',
     ])
     await expect(count(d)).toHaveText('1/1')
-    for (const key of ['Enter', 'Escape'])
-      await input.dispatchEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true })
+    for (const key of ['Enter', 'Escape', 'ArrowDown', 'ArrowUp']) {
+      const handledByIME = await input.evaluate(
+        (el, key) =>
+          el.dispatchEvent(
+            new KeyboardEvent('keydown', { key, isComposing: true, bubbles: true, cancelable: true }),
+          ),
+        key,
+      )
+      expect(handledByIME).toBe(true)
+    }
     await expect(input).toBeFocused()
     await cdp.send('Input.insertText', { text: '東京' })
     await expect(input).toHaveValue('東京')
@@ -91,7 +99,55 @@ test('Find positions itself over the page and navigation wraps in both direction
   await input.press('Enter')
   await expect(count(d)).toHaveText('2/3')
   await expect(input).toHaveValue('Rome')
+  expect(
+    await d.page.locator('.find').evaluate((bar) => {
+      const { x, y } = bar.getBoundingClientRect()
+      return Array.from(bar.querySelectorAll('button'), (button) => {
+        const item = button.getBoundingClientRect()
+        return [item.x - x, item.y - y, item.width, item.height]
+      })
+    }),
+  ).toEqual([
+    [213, 3, 26, 26],
+    [239, 3, 26, 26],
+    [271, 3, 26, 26],
+  ])
   await d.snap(info.outputPath('find-three.png'))
+  // A match step must leave the range, including its active end, alone.
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(1, 3, 'backward'))
+  for (const [key, index] of [
+    ['ArrowDown', '3/3'],
+    ['ArrowDown', '1/3'],
+    ['ArrowUp', '3/3'],
+    ['ArrowUp', '2/3'],
+  ] as const) {
+    await input.press(key)
+    await expect(count(d)).toHaveText(index)
+    await expect(input).toBeFocused()
+    expect(
+      await input.evaluate((el: HTMLInputElement) => [
+        el.value,
+        el.selectionStart,
+        el.selectionEnd,
+        el.selectionDirection,
+      ]),
+    ).toEqual(['Rome', 1, 3, 'backward'])
+  }
+  for (const modifier of ['shiftKey', 'metaKey', 'altKey', 'ctrlKey']) {
+    const edited = await input.evaluate(
+      (el, modifier) =>
+        el.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'ArrowUp',
+            bubbles: true,
+            cancelable: true,
+            [modifier]: true,
+          }),
+        ),
+      modifier,
+    )
+    expect(edited).toBe(true)
+  }
   await input.press(mod + '+g')
   await expect(count(d)).toHaveText('3/3')
   await d.page.getByRole('button', { name: 'Next Match' }).click()
@@ -110,6 +166,11 @@ test('Find positions itself over the page and navigation wraps in both direction
   await d.guestKey('F', [primary])
   await expect(input).toHaveValue('Rome')
   await input.fill('Milan')
+  await expect(count(d)).toHaveText('NOT FOUND')
+  await expect(d.page.locator('.find button')).toHaveCount(1)
+  await input.evaluate((el: HTMLInputElement) => el.setSelectionRange(2, 2))
+  await input.press('ArrowDown')
+  expect(await input.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(2)
   await expect(count(d)).toHaveText('NOT FOUND')
   await d.snap(info.outputPath('find-none.png'))
   await input.fill('')

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ID } from '../../shared/types'
 import { current, get, liveViews, update, useUI } from '../store'
 import { clearNoticeSearch, noticeFrame, searchNotices } from '../webui/noticeSearch'
@@ -105,6 +104,27 @@ export function stopFind() {
   focusContent()
 }
 
+function FindArrow({ down = false }: { down?: boolean }) {
+  return (
+    <svg
+      aria-hidden
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.57"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path
+        d="M8 3.6V12.85M3.3 8.3 8 3.6l4.7 4.7"
+        transform={down ? 'translate(0 16.49) scale(1 -1)' : undefined}
+      />
+    </svg>
+  )
+}
+
 export function FindBar({ id }: { id: ID }) {
   const find = useUI((s) => (s.find?.pageId === id ? s.find : undefined))
   const open = !!find
@@ -161,12 +181,25 @@ export function FindBar({ id }: { id: ID }) {
         }}
         onCompositionEnd={(e) => commit(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing || e.key !== 'Enter') return
+          if (e.nativeEvent.isComposing || marked !== undefined) return
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (query) findInPage(!e.shiftKey)
+            return
+          }
+          // Keep the text selection fixed while stepping through matches.
+          // Modified arrows still belong to the system text editor.
+          if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
           e.preventDefault()
-          if (query) findInPage(!e.shiftKey)
+          if (matches) findInPage(e.key === 'ArrowDown')
         }}
       />
-      <span role="status" aria-live="polite">
+      <span
+        role="status"
+        aria-live="polite"
+        className={query && !pending && !matches ? 'no-match' : undefined}
+      >
         {query && (matches ? find.current + '/' + matches : !pending && 'NOT FOUND')}
       </span>
       {!!matches && (
@@ -177,7 +210,7 @@ export function FindBar({ id }: { id: ID }) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => findInPage(false)}
           >
-            <ArrowUp size={14} />
+            <FindArrow />
           </IconButton>
           <IconButton
             label="Next Match"
@@ -185,7 +218,7 @@ export function FindBar({ id }: { id: ID }) {
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => findInPage(true)}
           >
-            <ArrowDown size={14} />
+            <FindArrow down />
           </IconButton>
         </>
       )}
