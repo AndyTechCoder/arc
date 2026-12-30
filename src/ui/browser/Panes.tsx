@@ -4,6 +4,7 @@ import type { ID, Page, Tab } from '../../shared/types'
 import { toolbarPalette } from '../../shared/toolbar'
 import { documentURL } from '../../shared/urls'
 import { LinkPreview } from './LinkPreview'
+import { useSplitPreview } from './useSplitPreview'
 import { beginPaneDrag } from './paneDrag'
 import { paneGap, paneLengths, previewPaneOrder, samePaneLayout } from '../../shared/splitLayout'
 import { SplitDivider, type PaneSizing } from './SplitDivider'
@@ -168,6 +169,19 @@ export function Panes() {
           ),
         }
       : undefined
+  useSplitPreview(
+    surface,
+    tab,
+    drop,
+    extent,
+    s.data.settings.animations &&
+      !s.mediaFullscreen &&
+      !s.peek &&
+      !s.library &&
+      !s.panel &&
+      !s.drag?.pane &&
+      !sizing,
+  )
   const pane = s.drag?.pane
   const reorder =
     pane && target && pane.tabId === tab?.id

@@ -4028,3 +4028,9 @@ Arc Rebuilt keeps the selected tab and every visible split pane live even for ex
 [Dia’s Arc import guide](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) describes transferring cookies so users can stay signed in. Arc Rebuilt keeps sessions in the source app. **Sign in to websites** offers a local review of HTTPS homepages. Today is optional and a duplicate in Favorites or Pinned Tabs uses the saved home.
 
 The [switch tests](../tests/e2e/arcSwitch.spec.ts) record synthetic requests in two separate Profile sessions. Expanding, searching, checking and changing the destination Space make no requests. Opening two sites loads only the first selected origin. Its path, query and fragment stay out of the request. The source file and the two original Today tabs stay unchanged.
+
+### 0.83.0 · Making room for a split
+
+In the [Arc 1.177 recording](https://github.com/user-attachments/assets/d647642c-1492-41d3-b1ea-43ba5bca1b5a) linked from [the drag comparison](https://github.com/crabrowser/cra/issues/1828), the two live pages at 78.61 s have a divider at x = 960. As the pointer opens an interior slot, the left edge of that divider moves through 932, 890, 854, 828, 776, 754, 740, 728, 726 and 724 pt. Over ten openings and reversals between 77.34 and 84.63 s, 200 ms with CSS ease-out gave a mean absolute edge error of 2.23% of travel after aligning the start of each sample.
+
+The [gesture tests](../tests/e2e/splitDrop.spec.ts) freeze the transition while the web pages continue to run. They check the live viewport sizes, 10 pt gutters, two simultaneous empty slots, changing axis, Reduce Motion and reversing twice before a drop. Reopening a partly closed gap previously misplaced the outline by 84.09 pt in the 786 pt browser area. The new motion starts at the two visible page edges.
