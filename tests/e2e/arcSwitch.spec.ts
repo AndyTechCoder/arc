@@ -572,8 +572,34 @@ test('only an explicitly approved publisher-matched store package is installed, 
   await button(d, 'Review…').click()
   await expect(prompt).toBeVisible()
   await expect(prompt).not.toContainText(/Previous Copy|Design Clipper|__MSG_/)
+  // The installation response and the manager's refresh are independent.
+  // Let the confirmation paint before adding the version and options link.
+  const reviewWindow = await d.app.browserWindow(d.page)
+  await reviewWindow.evaluate((win) => {
+    const target: Electron.WebContents = win.webContents
+    const send = target.send.bind(target)
+    target.send = (name, ...args) => {
+      if (name !== 'arc:notice:extensionsChanged') send(name, ...args)
+    }
+    Reflect.set(target, 'resumeManager', (profile: string) => {
+      target.send = send
+      send('arc:notice:extensionsChanged', profile)
+    })
+  })
   await add.click()
   await expect(report.getByRole('status')).toContainText('Verified Notebook is installed')
+  // A review opened at the bottom of a short receipt has no space for
+  // extra lines of details until the updated row is brought into view.
+  await report
+    .getByRole('status')
+    .evaluate((node) => node.closest('.switch-extension-row')!.scrollIntoView({ block: 'end' }))
+  await afterPaint(d)
+  await expect(report.getByRole('status')).toBeInViewport({ ratio: 0.95 })
+  await expect(report.getByRole('button', { name: 'Options for Verified Notebook' })).toHaveCount(0)
+  await reviewWindow.evaluate(
+    (win, profile) => Reflect.get(win.webContents, 'resumeManager')(profile),
+    studio.id,
+  )
   expect(await list()).toMatchObject([{ id, version: '2.0.1' }])
   expect((await calls()).urls.every((v) => v.includes(id))).toBe(true)
   expect((await calls()).dialogs).toHaveLength(0)
