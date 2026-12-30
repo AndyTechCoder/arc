@@ -958,3 +958,96 @@ test('only round-tripping domain labels supply search aliases and never inline c
     assert.equal(internationalHost(url), '', url)
   assert.equal(completeAddress('büch', 'https://xn--bcher-kva.example/'), '')
 })
+
+test('a successful visit can resolve a single-label device without sharing its path or another Profile', async () => {
+  const db = new LibraryDB()
+  try {
+    const visit = (url: string, failed = false) =>
+      db.visit('a', { url, title: 'Equipment' }, true, Date.now(), undefined, failed)
+    const resolve = (q: string) => db.commandDevice('a', q)
+    visit('http://forum/old?a=1#old')
+    visit('https://desk/previous?code=private#hidden')
+    visit('http://desk/')
+    visit('https://studio.local:8443/path')
+    visit('https://xn--bcher-kva/scan')
+    visit('https://files.local.example/')
+    visit('https://jobs:8090/')
+    visit('https://portal.example/')
+    visit('http://missing/path', true)
+    assert.equal(await resolve('forum'), 'http://forum/')
+    assert.equal(await resolve('FORUM/News?unread=1#MyLink'), 'http://forum/News?unread=1#MyLink')
+    assert.equal(await resolve('desk'), 'https://desk/')
+    assert.equal(await resolve('desk/calendar'), 'https://desk/calendar')
+    assert.equal(await resolve('studio.local:8443'), 'https://studio.local:8443/')
+    assert.equal(await resolve('jobs:8090/work'), 'https://jobs:8090/work')
+    assert.equal(await resolve('BÜCHER'), 'https://xn--bcher-kva/')
+    assert.equal(await db.commandDevice('b', 'forum/topic'), undefined)
+    for (const q of [
+      'fo',
+      'forum.test',
+      'forum@desk',
+      'https://forum',
+      'http://desk',
+      'desk:99',
+      'studio.local',
+      'studio.local:8080',
+      'files.local',
+      'portal',
+      'portal.example',
+      'jobs',
+      'missing',
+      'missing/path',
+      'desk #new',
+      'desk\\new',
+      '//desk',
+      'file:8000',
+      'javascript:80',
+      'desk:',
+      'desk:0:1',
+      'desk:99999',
+    ]) {
+      assert.equal(await resolve(q), undefined, q)
+    }
+    db.removeHistory('a', 'http://forum/old?a=1#old')
+    assert.equal(await resolve('forum/topic'), undefined)
+    db.removeHistory('a', 'https://desk/previous?code=private#hidden')
+    assert.equal(await resolve('desk/calendar'), 'http://desk/calendar')
+  } finally {
+    db.close()
+  }
+})
+
+test('a saved intranet path wins over a remembered search and respects an explicit Site Search', () => {
+  const data = createWorkspace()
+  const space = data.spaces[0]
+  const profile = data.profiles[0]
+  const args = {
+    space,
+    data,
+    mode: 'new' as const,
+    input: 'forum/topic',
+    recent: [],
+    actionsOnly: false,
+    suggestions: ['forum/topic 2'],
+    history: [],
+  }
+  const typed = navigateTo(args.input, profile)!
+  const device = 'http://forum/topic'
+  const memory = { device, choice: 'search', usage: {} }
+  for (const choice of ['search', typed]) {
+    const rows = matches({
+      ...args,
+      memory: { ...memory, choice },
+      history: [{ url: typed, title: args.input, visits: 20, lastVisit: Date.now() }],
+    })
+    assert.equal(rows[0].kind, 'address')
+    assert.equal('url' in rows[0] && rows[0].url, device)
+    assert.equal(rows[1].kind, 'search')
+    assert.equal('url' in rows[1] && rows[1].url, typed)
+    assert.equal(rows.filter((row) => 'url' in row && row.url === typed).length, 1)
+  }
+  const site = profile.searches.find((x) => x.template.includes('%s'))!
+  const scoped = matches({ ...args, memory, site })
+  assert.equal(scoped[0].kind, 'search')
+  assert.equal('url' in scoped[0] && scoped[0].url, navigateTo(args.input, profile, site))
+})

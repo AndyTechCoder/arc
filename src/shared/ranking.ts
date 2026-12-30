@@ -1088,7 +1088,9 @@ export function matches(args: Query): Result[] {
     }
   }
   if (actionsOnly) return ranked()
-  const typed = q ? navigateTo(q, profile, site) : null
+  const shortcut = !site && fixedShortcut(profile.searches, q)
+  const device = !site && !shortcut ? memory?.device : undefined
+  const typed = device ?? (q ? navigateTo(q, profile, site) : null)
   if (site) {
     const literal: Result[] = typed
       ? [{ kind: 'search', url: typed, title: q, trailing: site.name }]
@@ -1122,7 +1124,7 @@ export function matches(args: Query): Result[] {
       ? [...literal, ...previous]
       : [...previous, ...literal]
   }
-  const address = asAddress(q)
+  const address = device ?? asAddress(q)
   const used = new Set<string>()
   const regular = !args.windowMode || args.windowMode === 'browser' || args.windowMode === 'blank'
   const saved = q && regular ? (args.bookmarks ?? []) : []
@@ -1225,9 +1227,21 @@ export function matches(args: Query): Result[] {
       trailing: 'Go to URL',
     })
   }
-  if (typed && address === typed && (!used.has(typed) || split || mode === 'location'))
-    add(150, { kind: 'address', url: typed, title: q, trailing: 'Go to URL' })
-  else if (typed && !address) {
+  if (typed && address === typed && (!used.has(typed) || split || mode === 'location')) {
+    const visit = device && history.find((item) => item.url === device)
+    add(
+      150,
+      visit
+        ? {
+            kind: 'history',
+            url: typed,
+            title: visit.title || q,
+            subtitle: suggestionAddress(typed, true),
+            favicon: visit.favicon,
+          }
+        : { kind: 'address', url: typed, title: q, trailing: 'Go to URL' },
+    )
+  } else if (typed && !address) {
     add(84, {
       kind: 'search',
       url: typed,
@@ -1257,7 +1271,6 @@ export function matches(args: Query): Result[] {
     }
   }
   const result = distinctPages(ranked(), memory?.choice)
-  const shortcut = fixedShortcut(profile.searches, q)
   if (shortcut) {
     // An exact keyword outranks a remembered result. Avoid showing a
     // second row for the very same URL in history or the open tabs.
@@ -1274,6 +1287,11 @@ export function matches(args: Query): Result[] {
       subtitle: suggestionAddress(shortcut.url, true),
       trailing: 'Go to URL',
     })
+  } else if (device) {
+    // An earlier pick for this word may be a search or a visit with
+    // extra parameters. An exact device address takes precedence.
+    const index = result.findIndex((row) => resultKey(row) === device)
+    if (index > 0) result.unshift(...result.splice(index, 1))
   }
   // A Space prefix can outrank a page title. Preserve explicit picks,
   // inline addresses, and actions the user named directly.
@@ -1341,6 +1359,16 @@ export function matches(args: Query): Result[] {
     const url = searchURL(q, profile)
     if (url && url !== address) {
       result[0] = { ...first, trailing: undefined }
+      result.splice(1, 0, { kind: 'search', title: q, url, trailing: searchProvider(profile)?.name })
+    }
+  }
+  // A single-label name can still be searched explicitly. Never turn
+  // a previous choice of that search into an automatic provider request.
+  if (device && !asAddress(q)) {
+    const url = searchURL(q, profile)
+    if (url && url !== device) {
+      const duplicate = result.findIndex((row) => resultKey(row) === url)
+      if (duplicate >= 0) result.splice(duplicate, 1)
       result.splice(1, 0, { kind: 'search', title: q, url, trailing: searchProvider(profile)?.name })
     }
   }

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { searchText } from '../../shared/searchTerms'
-import { searchProvider } from '../../shared/urls'
+import { deviceCandidates, searchProvider } from '../../shared/urls'
 import { webURL } from '../../shared/webURL'
 import { appAddress } from '../../shared/appLinks'
 import { useExtensions } from '../browser/Utility'
@@ -20,7 +20,16 @@ import {
   suggestionText,
 } from '../../shared/search'
 import type { SiteVisit } from '../../shared/siteHistory'
-import { current, editLabels, pageMenuState, promotionSpace, request, useUI, type Panel } from '../store'
+import {
+  current,
+  editLabels,
+  pageMenuState,
+  promotionSpace,
+  request,
+  toast,
+  useUI,
+  type Panel,
+} from '../store'
 
 export type Bar = Extract<Panel, { kind: 'bar' }>
 interface LocalMatches extends CommandMemory, CommandPages {
@@ -86,6 +95,9 @@ export function useResults(
   const state = useUI()
   const { tab, page, profile, space, status } = current(state)
   const [local, cache] = useState<LocalMatches>()
+  const pending = useRef<
+    { profileId: string; query: string; memory: Promise<CommandMemory | undefined> } | undefined
+  >(undefined)
   const [remote, suggest] = useState<{
     profileId: string
     query: string
@@ -146,8 +158,10 @@ export function useResults(
     let generation = 0
     async function read() {
       const current = ++generation
+      const lookup = request('commandMemory', { profileId, query }).catch(() => undefined)
+      pending.current = { profileId, query, memory: lookup }
       const [memory, pages] = await Promise.all([
-        request('commandMemory', { profileId, query }),
+        lookup,
         actions
           ? { history: [] }
           : query && savedPages
@@ -159,7 +173,7 @@ export function useResults(
                 ranked: Boolean(query),
               }).then((history) => ({ history })),
       ])
-      if (generation === current) cache({ profileId, query, ...pages, ...memory })
+      if (generation === current && memory) cache({ profileId, query, ...pages, ...memory })
     }
     void read()
     function refresh(changed: string) {
@@ -174,10 +188,35 @@ export function useResults(
         : undefined
     return () => {
       generation++
+      pending.current = undefined
       stop()
       stopBookmarks?.()
     }
   }, [query, profile.id, site, actions, moving, keyword, savedPages, searchTemplate])
+  const currentResults = local?.profileId === profile.id && local.query === query
+  const destination =
+    currentResults && !fixed && !actions && !site && !keyword && !moving ? local.device : undefined
+  // Fast Return can beat the ranked history reader. Wait only for this
+  // input's indexed origin check, without running a second lookup. Edits,
+  // dismissal and Profile changes invalidate the pending submission.
+  function waitForDevice(submit: (url?: string) => void) {
+    const active = pending.current
+    if (
+      (!savedPages && state.options.mode !== 'little') ||
+      currentResults ||
+      !active ||
+      active.query !== query ||
+      active.profileId !== profile.id ||
+      !deviceCandidates(query).length
+    )
+      return false
+    void active.memory.then((memory) => {
+      if (pending.current !== active) return
+      if (memory) submit(memory.device)
+      else toast('Couldn’t check local addresses. Try again or enter a full URL.')
+    })
+    return true
+  }
   const canSuggest =
     remoteEnabled &&
     !composing &&
@@ -186,6 +225,7 @@ export function useResults(
     !moving &&
     !actions &&
     !keyword &&
+    !destination &&
     suggestionText(query)
   const suggestions = useMemo(() => {
     if (!canSuggest || remote?.profileId !== profile.id || remote.engine !== profile.engine) return []
@@ -221,6 +261,7 @@ export function useResults(
       searches: currentProfile?.query === query ? currentProfile.searches : undefined,
       memory: currentProfile && {
         choice: currentProfile.query === query ? currentProfile.choice : undefined,
+        device: destination,
         usage: currentProfile.usage,
         activity: currentProfile.activity,
       },
@@ -256,6 +297,7 @@ export function useResults(
   }, [
     pasteChange,
     comparisons,
+    destination,
     local,
     suggestions,
     extensions,
@@ -295,7 +337,7 @@ export function useResults(
   // Don't race the provider against the local lookup. Until we have
   // results for exactly this Profile and input a name may be an intranet
   // address, even when it contains no dots.
-  const awaitingLocal = canSuggest && (local?.profileId !== profile.id || local.query !== query)
+  const awaitingLocal = canSuggest && !currentResults
   const device =
     canSuggest &&
     !awaitingLocal &&
@@ -351,6 +393,7 @@ export function useResults(
       cache({
         ...local,
         choice: undefined,
+        device: undefined,
         history: local.history.filter((row) => !removed.has(row.url)),
         searches: local.searches && {
           ...local.searches,
@@ -358,5 +401,5 @@ export function useResults(
         },
       })
   }
-  return { results, forget, remoteEnabled, extensions, fixed, unavailable }
+  return { results, forget, remoteEnabled, extensions, fixed, unavailable, destination, waitForDevice }
 }

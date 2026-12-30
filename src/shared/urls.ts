@@ -118,6 +118,27 @@ export function sameSite(a: string, b: string) {
 const reservedScheme =
   /^(?:javascript|vbscript|file|arc-file|data|blob|chrome|chrome-extension|chrome-untrusted|arc|about|view-source|devtools|https?):/i
 
+// An intranet label can also be a perfectly ordinary search. These are
+// probes for a previous visit, never an instruction to contact the host.
+// Retain only the scheme from History. Build the full destination from
+// visible input so a past path, fragment or query cannot be replayed.
+export function deviceCandidates(value: string) {
+  if (!value || value.length > 8192 || /[\s\\\p{Cc}]/u.test(value) || reservedScheme.test(value))
+    return []
+  const authority = value.split(/[/?#]/, 1)[0].replace(/[。．｡]/g, '.')
+  if (!/^[\p{L}\p{M}\d_.-]+(?::\d+)?$/u.test(authority)) return []
+  const secure = webURL('https://' + value)
+  if (!secure) return []
+  const host = secure.hostname.replace(/\.$/, '')
+  if (!host || host.startsWith('.') || host.includes('..') || !/[a-z_]/.test(host)) return []
+  const port = /:\d+$/.test(authority)
+  if (host.includes('.') && !host.endsWith('.local') && !(port && host.endsWith('.lan'))) return []
+  if (localhostName(host)) return []
+  if (host.includes('.') || port) return [secure]
+  const plain = webURL('http://' + value)
+  return plain ? [secure, plain] : []
+}
+
 // Classify before constructing a search. A bare port is not a scheme, and
 // pasted script/data URLs must never execute in either the shell or the guest.
 export function asAddress(input: string): string | null {

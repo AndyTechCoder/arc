@@ -28,6 +28,7 @@ export function runResult(
   actions: boolean,
   background: boolean,
   force: boolean,
+  device?: string,
 ) {
   const state = get()
   const { profile, tab, page } = current(state)
@@ -46,7 +47,7 @@ export function runResult(
     !site &&
     !actions &&
     !background
-      ? asAddress(text)
+      ? (!force && device) || asAddress(text)
       : null
   const match =
     typed &&

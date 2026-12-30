@@ -24,6 +24,8 @@ When you accept an address completion, the editor restores its scheme and any re
 
 New `.local` addresses and `.lan` addresses with a port use unencrypted HTTP by default. Type `https://` for a secure service. Strict HTTPS mode also attempts to upgrade these connections.
 
+The Command Bar and Little Arc check this Profile’s successful visits for a known device. For example, after a visit to `https://desk/old`, entering `desk/files` opens `https://desk/files`. HTTPS takes priority when both schemes worked. To search for a single-label name instead, select the search row. Clearing the last successful visit removes the history match. A name the browser doesn’t recognize may still go to your search engine.
+
 A fixed shortcut has no `%s`. Its complete keyword opens the saved address on Return. It cannot be the default search engine. The browser skips online suggestions for that exact keyword. If you have enabled suggestions, shorter prefixes and phrases can still go to the provider. Saved addresses and shortcut names are local to the Profile.
 
 Site Search looks up previous keyword visits in this Profile’s History, including compatible visits from Switch. The address must match the active shortcut’s search template. Following a link to a results page does not add a suggestion. The browser uses up to 512 distinct search terms per shortcut and filters them locally as you type. Deleting the visits removes them from suggestions. Incognito and Ask ChatGPT skip this lookup.

@@ -878,9 +878,7 @@ test('a stale Site Search draft stays available to copy across a rename, deletio
   await expect(form).toHaveCount(0)
 })
 
-test('a saved intranet completion keeps its scheme and never sends its prefix for web suggestions', async ({
-  desktop: d,
-}) => {
+async function deviceFixture(d: Desktop) {
   await d.skip()
   const p = d.page
   await d.open('arc://settings/search')
@@ -924,7 +922,13 @@ test('a saved intranet completion keeps its scheme and never sends its prefix fo
         },
       id,
     )
-  const field = p.locator('.command input')
+  return { p, calls, field: p.locator('.command input') }
+}
+
+test('a saved intranet completion keeps its scheme and never sends its prefix for web suggestions', async ({
+  desktop: d,
+}) => {
+  const { p, calls, field } = await deviceFixture(d)
   await p.keyboard.press(mod + '+t')
   for (const [word, suffix] of [
     ['demoh', 'demohost'],
@@ -995,4 +999,162 @@ test('the Command Bar opens local devices on their port and preserves explicit H
     expected.push(url)
     expect(await pages()).toEqual(expected)
   }
+})
+
+test('Return opens new intranet paths in the current Profile even before history can reply', async ({
+  desktop: d,
+}) => {
+  const { p, calls, field } = await deviceFixture(d)
+  const { id } = (await d.snapshot()).profiles[0]
+  await p.evaluate(async (profileId) => {
+    for (const url of [
+      'https://desk/previous?code=private#hidden',
+      'https://studio.local:8443/',
+      'http://forum/old',
+    ]) {
+      await window.arc.request('visit', {
+        profileId,
+        page: { url, title: 'Local equipment' },
+        count: true,
+      })
+    }
+  }, id)
+  const paths: string[] = []
+  await p.keyboard.press(mod + '+t')
+  for (const [text, url, immediate] of [
+    ['forum/topic', 'http://forum/topic', false],
+    ['desk', 'https://desk/', true],
+    ['studio.local:8443', 'https://studio.local:8443/', false],
+    ['DESK/News?unread=1', 'https://desk/News?unread=1', true],
+    ['http://studio.local:8443', 'http://studio.local:8443/', true],
+  ] as const) {
+    if (paths.length) await d.guestKey('T', [primary])
+    await expect(field).toBeFocused()
+    if (immediate) {
+      // Dispatch Return in the same event-loop turn as the paste. A real
+      // main-process response cannot have reached the renderer yet.
+      await field.evaluate(async (el, word) => {
+        const input = el as HTMLInputElement
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, word)
+        input.dispatchEvent(
+          new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: word }),
+        )
+        await Promise.resolve()
+        input.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }),
+        )
+      }, text)
+    } else {
+      await field.fill(text)
+      await p.waitForTimeout(320)
+      expect(await calls()).toEqual({ queries: [], pages: paths })
+      await field.press('Enter')
+    }
+    paths.push(url)
+    await expect.poll(async () => (await calls()).pages.slice()).toEqual(paths)
+    await d.ready('Device ' + new URL(url).hostname)
+  }
+  expect(await calls()).toEqual({ queries: [], pages: paths })
+})
+
+test('Little Arc uses only its current Profile to open a known local address', async ({
+  desktop: d,
+}) => {
+  const { p, calls } = await deviceFixture(d)
+  const next = d.app.waitForEvent('window')
+  await p.keyboard.press(mod + '+Alt+n')
+  d.page = await next
+  const little = d.page
+  try {
+    const field = little.getByRole('combobox', { name: /Search or Enter URL/ })
+    await expect(field).toBeFocused()
+    await field.fill('securebox/new')
+    await little.waitForTimeout(320)
+    expect(await calls()).toEqual({ queries: [], pages: [] })
+    await field.press('Enter')
+    await expect.poll(async () => (await calls()).pages.slice()).toEqual(['https://securebox/new'])
+    await d.ready('Device securebox')
+  } finally {
+    await little.close()
+    d.page = p
+  }
+})
+
+test('large runs of failed intranet visits resolve off-thread and react to clearing the working URL', async ({
+  desktop: d,
+}) => {
+  const { p, calls, field } = await deviceFixture(d)
+  const { id } = (await d.snapshot()).profiles[0]
+  const read = () =>
+    p.evaluate(
+      async (profileId) =>
+        (await window.arc.request('commandMemory', { profileId, query: 'server/topic' })).device,
+      id,
+    )
+  await p.evaluate(async (profileId) => {
+    for (let i = 0; i < 140; i++) {
+      await window.arc.request('visit', {
+        profileId,
+        page: { url: 'https://server/failed-' + i, title: 'Failed' },
+        count: true,
+        failed: true,
+      })
+    }
+  }, id)
+  expect(await read()).toBeUndefined()
+  await p.evaluate(async (profileId) => {
+    await window.arc.request('visit', {
+      profileId,
+      page: { url: 'https://server/working', title: 'Success' },
+      count: true,
+    })
+  }, id)
+  expect(await read()).toBe('https://server/topic')
+  await p.keyboard.press(mod + '+t')
+  await field.fill('server/topic')
+  const selected = p.locator('.result.selected')
+  await expect(selected).toContainText('Go to URL')
+  expect(await calls()).toEqual({ queries: [], pages: [] })
+  await p.evaluate(async (profileId) => {
+    await window.arc.request('forget', { profileId, url: 'https://server/working' })
+  }, id)
+  expect(await read()).toBeUndefined()
+  await expect(selected).not.toContainText('Go to URL')
+  await expect.poll(async () => (await calls()).queries).toEqual(['server/topic'])
+  expect((await calls()).pages).toEqual([])
+})
+
+test('closing the Command Bar cancels a pending local address and an explicit search remains a search', async ({
+  desktop: d,
+}) => {
+  const { p, calls, field } = await deviceFixture(d)
+  await p.keyboard.press(mod + '+t')
+  await expect(field).toBeFocused()
+  await field.evaluate(async (el) => {
+    const input = el as HTMLInputElement
+    const word = 'demohost/cancelled'
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, word)
+    input.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertFromPaste', data: word }),
+    )
+    for (const key of ['Enter', 'Escape']) {
+      await Promise.resolve()
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }),
+      )
+    }
+  })
+  await expect(field).toHaveCount(0)
+  await p.waitForTimeout(300)
+  expect(await calls()).toEqual({ queries: [], pages: [] })
+  await p.keyboard.press(mod + '+t')
+  await field.fill('demohost/look')
+  await expect(p.locator('.result.selected')).toContainText('Go to URL')
+  await field.press('ArrowDown')
+  await field.press('Enter')
+  await expect.poll(async () => (await calls()).pages.length).toBe(1)
+  const search = new URL((await calls()).pages[0])
+  expect(search.hostname).toContain('google.com')
+  expect(search.searchParams.get('q')).toBe('demohost/look')
+  expect((await calls()).queries).toEqual([])
 })
