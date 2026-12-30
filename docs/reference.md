@@ -3998,3 +3998,9 @@ The [desktop checks](../tests/e2e/splitLayout.spec.ts) resize the field inside t
 Arc’s `option-click-split-tab-close-button-to-unsplit-enabled` setting and [split child controls](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#closing-vs-removing-pinned-tabs-arc-1170-27-oct-2026-field-metadata--live-hover-recordings) distinguish this action from archiving. On the active Today split, hold Option over a pane’s × to see **Separate from Split View**. Release it to restore **Archive this item**.
 
 The [interaction test](../tests/e2e/splitLayout.spec.ts) changes modifiers with focus still in the page. Option-click moves the indicated page into a separate live tab, using the same focus behavior as the menu action. Its unfinished form survives, the other two pages stay together in their original order, and a subsequent plain click archives one of them.
+
+### 0.82.0 · OpenSearch shortcuts in an Arc Profile
+
+Chromium’s [TemplateURLRef parser](https://github.com/chromium/chromium/blob/156.0.8078.159/components/search_engines/template_url.cc#L791-L935) treats a trailing question mark differently across OpenSearch fields. Search terms, the application language and the input encoding still receive values. Optional count, starting index, starting page and output encoding become empty. Required values default to 10, 1, 1 and UTF-8 respectively.
+
+The switch resolves these fields consistently in Web Data and Profile preferences. The [shortcut tests](../tests/unit/searchProvider.test.ts) exercise a repeated query in the path and query string, accented text and attempts to change the receiving site. The [switch tests](../tests/e2e/arcSwitch.spec.ts) verify a single reviewed provider after restart. The preview and receipt count skipped rows by Profile without showing their private text. POST bodies stay in the source database.

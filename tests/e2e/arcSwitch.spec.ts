@@ -2730,9 +2730,16 @@ test('Switch previews the custom search destination by Profile and applies only 
   writeArcFolder(root)
   const file = join(root, 'User Data/Profile 2/Preferences')
   const prefs = JSON.parse(await readFile(file, 'utf8'))
-  prefs.default_search_provider_data.template_url_data = {
-    url: 'https://work.example/search?q={searchTerms}',
+  const url =
+    'https://work.example/search?q={searchTerms?}&lang={language}&enc={inputEncoding}&n={count}&p={startPage}'
+  prefs.default_search_provider_data.template_url_data = { url }
+  const keywords = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  try {
+    keywords.prepare("UPDATE keywords SET url=? WHERE keyword='work'").run(url)
+  } finally {
+    keywords.close()
   }
+  const locale = await d.app.evaluate(({ app }) => app.getLocale())
   const source = JSON.stringify(prefs)
   await writeFile(file, source)
   await folderPicker(d, root)
@@ -2765,7 +2772,11 @@ test('Switch previews the custom search destination by Profile and applies only 
   await d.restart()
   const [home, studio] = (await d.snapshot()).profiles
   expect(home.defaultSearchId).toBeUndefined()
-  expect(studio.searches.find((s) => s.id === studio.defaultSearchId)?.keyword).toBe('work')
+  expect(studio.searches.filter((s) => s.template.includes('work.example'))).toHaveLength(1)
+  expect(studio.searches.find((s) => s.id === studio.defaultSearchId)).toMatchObject({
+    keyword: 'work',
+    template: 'https://work.example/search?q=%s&lang=' + locale + '&enc=UTF-8&n=10&p=1',
+  })
   expect(await readFile(file, 'utf8')).toBe(source)
 })
 

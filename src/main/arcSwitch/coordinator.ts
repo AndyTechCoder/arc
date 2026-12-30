@@ -483,6 +483,7 @@ export async function switchArc(
         ctx,
         {
           root: folder.root,
+          locale: app.getLocale(),
           standard,
           preferences,
           boostCache: action.boostCache === true,

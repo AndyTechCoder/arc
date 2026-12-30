@@ -5,12 +5,34 @@ import { fixedAddress, SEARCH_TEMPLATE_LIMIT, searchOrigin } from '../../shared/
 import { uid } from '../../shared/workspace'
 import { label } from './files'
 
-// A portable shortcut is a single HTTPS GET with a fixed origin. Do not copy
-// another browser's suggestion endpoint or try to interpret vendor macros.
-export function searchTemplate(raw: unknown) {
+// Resolve the standard OpenSearch fields used by Chromium once at import.
+// The resulting shortcut is an ordinary HTTPS GET. Keep the entire
+// authority literal, even for a locale or an optional numeric field.
+export function searchTemplate(raw: unknown, locale?: string) {
   if (typeof raw !== 'string' || raw.length > SEARCH_TEMPLATE_LIMIT) return
-  const template = raw.replaceAll('{searchTerms}', '%s')
-  if (/[{}]/.test(template)) return
+  const authority = /^https:\/\/([^/?#\\]+)/i.exec(raw)?.[1]
+  if (!authority || /[{}@]|%s/.test(authority)) return
+  let terms = 0
+  const template = raw.replace(
+    /%s|\{(searchTerms|inputEncoding|outputEncoding|language|count|startIndex|startPage)(\?)?\}/g,
+    (field, name, optional) => {
+      if (field === '%s' || name === 'searchTerms') {
+        terms++
+        return '%s'
+      }
+      if (name === 'inputEncoding') return 'UTF-8'
+      if (name === 'language')
+        return locale && locale.length <= 64 && /^[a-z]{2,8}(-[a-z0-9]{1,8})*$/i.test(locale)
+          ? locale
+          : field
+      if (optional) return ''
+      if (name === 'outputEncoding') return 'UTF-8'
+      return name === 'count' ? '10' : '1'
+    },
+  )
+  // Removing an optional value must not join two fragments into another
+  // search slot. Leave unsupported and vendor-specific expressions out.
+  if (!terms || /[{}]/.test(template) || template.split('%s').length !== terms + 1) return
   const origin = searchOrigin(template)
   if (!origin?.startsWith('https://')) return
   return { origin, template }
@@ -18,17 +40,17 @@ export function searchTemplate(raw: unknown) {
 
 // Only an explicit keyword can open a fixed destination. The Profile's
 // default provider still needs a term slot and a stable HTTPS origin.
-export function shortcutTemplate(raw: unknown, keyword: string) {
+export function shortcutTemplate(raw: unknown, keyword: string, locale?: string) {
   if (typeof raw !== 'string') return
-  const search = searchTemplate(raw)
+  const search = searchTemplate(raw, locale)
   if (search) return search.template
   const fixed = fixedAddress(raw)
   return fixed?.startsWith('https://') && fixedKeyword(keyword) ? fixed : undefined
 }
 
-export function customSearch(provider: Dict) {
+export function customSearch(provider: Dict, locale?: string) {
   if (provider.search_url_post_params) return
-  const endpoint = searchTemplate(provider.url)
+  const endpoint = searchTemplate(provider.url, locale)
   if (!endpoint) return
   const host = new URL(endpoint.origin).hostname
   const name = label(provider.short_name, 80) || host.slice(0, 80)

@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { siteSearches } from '../../src/main/arcSwitch/chromium'
+import { searchTemplate, shortcutTemplate, customSearch } from '../../src/main/arcSwitch/engines'
 import { separateWorkspace } from '../../src/shared/standalone'
 import { resetBrowserSettings } from '../../src/shared/browsingData'
 import { matches } from '../../src/shared/ranking'
@@ -284,4 +285,40 @@ test('Site Search accepts the full import range and rejects long edits without t
   const link = { ...draft, template: template + 'c'.repeat(4096 - template.length) }
   assert.deepEqual(validateSearch(p, link), link)
   assert.equal(typeof validateSearch(p, { ...link, template: link.template + 'q' }), 'string')
+})
+
+test('Switch resolves standard OpenSearch fields without changing the shortcut recipient', () => {
+  const raw =
+    'https://catalog.example/find/{searchTerms?}?n={count}&p={startPage}&i={startIndex}&in={inputEncoding?}&out={outputEncoding}&lang={language?}&q={searchTerms}'
+  const template = 'https://catalog.example/find/%s?n=10&p=1&i=1&in=UTF-8&out=UTF-8&lang=fr-CA&q=%s'
+  assert.deepEqual(searchTemplate(raw, 'fr-CA'), { origin: 'https://catalog.example', template })
+  assert.equal(shortcutTemplate(raw, 'catalog', 'fr-CA'), template)
+  assert.equal(customSearch({ url: raw, short_name: 'Catalog' }, 'fr-CA')?.template, template)
+  assert.equal(
+    searchURL('café/lait + crème', newProfile(), { ...site, template }),
+    'https://catalog.example/find/caf%C3%A9/lait%20+%20cr%C3%A8me?n=10&p=1&i=1&in=UTF-8&out=UTF-8&lang=fr-CA&q=caf%C3%A9%2Flait%20%2B%20cr%C3%A8me',
+  )
+  const optional =
+    'https://books.example/?q=%s&a={count?}&b={startPage?}&c={startIndex?}&d={outputEncoding?}&e={inputEncoding}&f={language}'
+  assert.equal(
+    searchTemplate(optional, 'en-US')?.template,
+    'https://books.example/?q=%s&a=&b=&c=&d=&e=UTF-8&f=en-US',
+  )
+  assert.equal(customSearch({ url: raw, search_url_post_params: 'q={searchTerms}' }, 'fr-CA'), undefined)
+  assert.equal(searchTemplate(raw, 'de&send=outside'), undefined)
+  for (const entry of [
+    'https://{language}.example/find?q={searchTerms}',
+    'https://books.example:{count}00/?q=%s',
+    'https://bo{count?}oks.example/?q=%s',
+    'https://books.example/?q=%{count?}s',
+    'https://books.example/?q={searchTerms}&other=%{startPage?}s',
+    'https://books.example/?q={searchTerms}&dynamic={vendor:tracking?}',
+    'https://books.example/?q={searchTerms?}&lang={{language}}',
+    'https://books.example/{inputEncoding}',
+    'https://@books.example/?q={searchTerms}',
+    'https:///books.example/?q={searchTerms}',
+  ]) {
+    assert.equal(searchTemplate(entry, 'en'), undefined, entry)
+    assert.equal(shortcutTemplate(entry, 'b', 'en'), undefined, entry)
+  }
 })

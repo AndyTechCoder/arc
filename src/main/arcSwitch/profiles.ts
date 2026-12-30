@@ -422,12 +422,14 @@ function reviewCookies(profile: Dict): SwitchCookieReview | undefined {
   return rules ? 'rules' : undefined
 }
 
-export function profilePreferences(
-  prefs: Dict,
-  secure: Dict,
-  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
-  developer?: Dict,
-) {
+interface ProfileOptions {
+  hours?: number
+  icon?: string
+  languages?: LanguageChoices
+  locale?: string
+}
+
+export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptions, developer?: Dict) {
   const changes: Partial<Profile> = {}
   let count = 0
   if (arc?.icon && /\p{Extended_Pictographic}/u.test(arc.icon)) {
@@ -667,14 +669,14 @@ export function profilePreferences(
     skippedRestrictions,
     cookieReview: reviewCookies(profile),
     downloadFolder,
-    defaultSearch: engine ? undefined : customSearch(provider),
+    defaultSearch: engine ? undefined : customSearch(provider, arc?.locale),
   }
 }
 
 export function readProfile(
   files: SourceFolder,
   directory: string,
-  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
+  arc?: ProfileOptions,
   developer?: Dict,
 ) {
   const p = files.json(
