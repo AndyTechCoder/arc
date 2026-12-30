@@ -145,6 +145,33 @@ test('all three quiet buttons keep their hit areas while the window fills the de
   }
 })
 
+test('Library window buttons follow the search row and return to the sidebar with and without motion', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const path = buildFixture(d)
+  const p = d.page
+  const win = await d.app.browserWindow(p)
+  try {
+    const { targets, expected } = await buttonTargets(d, win, path)
+    const library = [23, 46, 69].map((x) => ({ x, y: 28, hits: Array(5).fill('button') }))
+    await expect.poll(targets).toMatchObject(expected)
+    for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+      await p.emulateMedia({ reducedMotion })
+      await p.getByRole('button', { name: 'Library', exact: true }).click()
+      await expect(p.locator('.library-tools input')).toBeFocused()
+      await expect.poll(targets).toMatchObject(library)
+      await p.mouse.move(46, 28)
+      await expect.poll(targets).toMatchObject(library)
+      await p.keyboard.press('Escape')
+      await expect(p.locator('.library')).toHaveCount(0)
+      await expect.poll(targets).toMatchObject(expected)
+    }
+  } finally {
+    await win.dispose()
+  }
+})
+
 test('native close still operates after the sidebar buttons return and the other window stays open', async ({
   desktop: d,
 }) => {

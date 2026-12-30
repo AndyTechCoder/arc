@@ -32,7 +32,7 @@
   app-region: no-drag;
 }
 .library-titlebar {
-  height: 48px;
+  height: 56px;
   width: 100%;
   display: flex;
   align-items: center;
@@ -40,7 +40,6 @@
 }
 .rail-controls {
   display: grid;
-  margin-top: 8px;
   align-items: start;
   grid-auto-rows: minmax(0, 1fr);
   flex: 1;

@@ -5,9 +5,10 @@ import type { Requests } from '../shared/bridge'
 
 // The sidebar aligns to button centers. AppKit measures the inset to
 // the edge of a 14 pt button on Tahoe and a 12 pt button on older systems.
-export function browserLightPosition() {
+export function browserLightPosition(library = false) {
   const radius = process.platform === 'darwin' && parseInt(process.getSystemVersion(), 10) >= 26 ? 7 : 6
-  return { x: 20 - radius, y: 24 - radius }
+  // Library aligns these controls with the 36 pt search field.
+  return { x: (library ? 23 : 20) - radius, y: (library ? 28 : 24) - radius }
 }
 
 type WindowAddon = {
@@ -45,7 +46,7 @@ type WindowAddon = {
     path: string,
     index: number,
   ) => Promise<{ path: string; index: number } | null> | undefined
-  windowButtons: (view: Buffer, visible: boolean, lightInk: boolean) => void
+  windowButtons: (view: Buffer, visible: boolean, lightInk: boolean, library: boolean) => void
   editMenu: () => void
   writingToolsAvailable?: () => boolean
   hasSpaces: () => boolean

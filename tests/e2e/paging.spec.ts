@@ -496,7 +496,21 @@ test('button reveal keeps the old Space behind the Library, and Escape can rever
   expect(mid.page).toBeCloseTo(228 + 189 * mid.fraction, 1)
   expect(mid.width).toBe(786)
   await expect(p.getByRole('complementary', { name: 'Sidebar' })).toHaveCount(0)
-  await expect(p.locator('.library-titlebar .lights button')).toHaveCount(3)
+  const controls = p.locator('.library-titlebar .lights button')
+  await expect(controls).toHaveCount(3)
+  expect(
+    await controls.evaluateAll((list) => {
+      const rail = list[0].closest('.library-rail')!.getBoundingClientRect()
+      return list.map((button) => {
+        const box = button.getBoundingClientRect()
+        return [Math.round(box.x + box.width / 2 - rail.x), box.y + box.height / 2 - rail.y]
+      })
+    }),
+  ).toEqual([
+    [23, 28],
+    [46, 28],
+    [69, 28],
+  ])
   await expect(p.locator('.window-header .lights button')).toHaveCount(3)
   await d.snap(info.outputPath('library-reveal.png'))
   await holdSlide(p, 0)

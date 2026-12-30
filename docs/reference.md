@@ -4492,3 +4492,9 @@ Any current finding in [Chromium’s three blocklist fields](https://github.com/
 The [Intel Mac sample run](https://github.com/AndyTechCoder/arc/actions/runs/52787996389) captured the [camera prompt](https://github.com/crabrowser/cra/issues/943) and [Downloads labels](https://github.com/crabrowser/cra/issues/898) at 1×. For each fixed region, estimate foreground coverage after subtracting the local background. Sum absolute differences in coverage, divided by the summed pixelwise maximum. Lower values indicate closer glyphs in those particular captures. These results do not measure the whole window or Retina output.
 
 The permission question went from 0.301 to 0.174 and its actions from 0.291 to 0.176. The search, date, filename and source text in Downloads ranged from 0.122 to 0.195. Filter still measured 0.450. Its center of mass was 0.71 px to the right of the reference. The next adjustment fixes its text box at 34 pt and applies opacity after rendering the outline and fill. The dark camera question also composites its strokes together.
+
+### 0.98.0 · Window controls in the Library
+
+The [Downloads capture](https://github.com/crabrowser/cra/issues/898), the [recording at five seconds](https://github.com/crabrowser/cra/issues/1172) and [item 17](https://github.com/crabrowser/cra/issues/2320) place the three window controls at x = 23, 46 and 69 pt. They line up with the search field at y = 28 pt. The standard sidebar uses x = 20, 43 and 66 pt at y = 24 pt.
+
+The 56 pt high rail header absorbs the previous 8 pt gap above the first tile. [The moving group](../tests/e2e/paging.spec.ts) and AppKit settle at the same centers. On older versions of macOS, AppKit keeps the system button spacing. [The native test](../tests/e2e/windowButtons.spec.ts) checks hit targets inside all three buttons before, during and after a Library visit, with and without motion.

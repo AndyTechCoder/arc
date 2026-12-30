@@ -70,6 +70,7 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
 @property(nonatomic, weak) NSButton *miniButton;
 @property(nonatomic, weak) NSButton *zoomButton;
 @property(nonatomic) BOOL lightInk;
+@property(nonatomic) BOOL library;
 @property(nonatomic) BOOL tracking;
 @property(nonatomic) BOOL positioning;
 - (void)alignButtons;
@@ -100,8 +101,11 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
   if (fabs(pitch) < 14 || fabs(pitch) > 30) return;
   BOOL mirrored = pitch < 0;
   BOOL tahoe = NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26;
-  CGFloat origin = mirrored ? NSMaxX(host.bounds) - 20 : NSMinX(host.bounds) + 20;
-  CGFloat cy = host.isFlipped ? NSMinY(host.bounds) + 24 : NSMaxY(host.bounds) - 24;
+  // Match browserLightPosition and the moving controls on the Library rail.
+  CGFloat leading = self.library ? 23 : 20;
+  CGFloat top = self.library ? 28 : 24;
+  CGFloat origin = mirrored ? NSMaxX(host.bounds) - leading : NSMinX(host.bounds) + leading;
+  CGFloat cy = host.isFlipped ? NSMinY(host.bounds) + top : NSMaxY(host.bounds) - top;
   if (tahoe) pitch = mirrored ? -23 : 23;
 
   self.positioning = YES;
@@ -175,7 +179,7 @@ static void drawQuietButton(CGContextRef context, CGPoint center, int index,
 
 @end
 
-static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
+static void install(NSWindow *window, BOOL visible, BOOL lightInk, BOOL library) {
   NSView *host = window.contentView;
   if (!host) return;
   for (NSView *child in host.subviews) {
@@ -201,6 +205,7 @@ static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
   group.miniButton = mini;
   group.zoomButton = zoom;
   group.lightInk = lightInk;
+  group.library = library;
   [host addSubview:group];
   [group alignButtons];
   [NSNotificationCenter.defaultCenter addObserver:group selector:@selector(windowUpdated:)
@@ -219,18 +224,19 @@ static void install(NSWindow *window, BOOL visible, BOOL lightInk) {
 }
 
 static napi_value windowButtons(napi_env env, napi_callback_info info) {
-  size_t argc = 3, length = 0;
-  napi_value args[3], result;
+  size_t argc = 4, length = 0;
+  napi_value args[4], result;
   void *bytes = NULL, *pointer = NULL;
-  bool visible, light;
+  bool visible, light, library;
   if (NSThread.isMainThread && napi_get_cb_info(env, info, &argc, args, NULL, NULL) == napi_ok &&
-      argc == 3 && napi_get_buffer_info(env, args[0], &bytes, &length) == napi_ok &&
+      argc == 4 && napi_get_buffer_info(env, args[0], &bytes, &length) == napi_ok &&
       length == sizeof(void *) && bytes && napi_get_value_bool(env, args[1], &visible) == napi_ok &&
-      napi_get_value_bool(env, args[2], &light) == napi_ok) {
+      napi_get_value_bool(env, args[2], &light) == napi_ok &&
+      napi_get_value_bool(env, args[3], &library) == napi_ok) {
     memcpy(&pointer, bytes, sizeof(pointer));
     for (NSWindow *window in NSApp.windows) {
       if (pointer && (__bridge void *)window.contentView == pointer) {
-        install(window, visible, light);
+        install(window, visible, light, library);
         break;
       }
     }
