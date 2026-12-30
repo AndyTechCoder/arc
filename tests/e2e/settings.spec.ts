@@ -659,6 +659,22 @@ test('the recorder previews held modifiers, names Spaces and can clear two compe
   await expect.poll(async () => (await d.snapshot()).settings.shortcuts).toEqual({ 'space:2': '' })
 })
 
+test('dragging the Sidebar closed with no shortcut leaves the first-use hint available', async ({
+  desktop: d,
+}) => {
+  const settings = await open(d)
+  await settings.getByRole('tab', { name: 'Shortcuts' }).click()
+  await settings.getByRole('searchbox').fill('Show/Hide Sidebar')
+  const cap = settings.getByRole('button', { name: 'Record Show/Hide Sidebar' })
+  await pick(d, cap, ['Remove Shortcut'])
+  await expect(cap).toHaveText('---')
+  await closeWith(settings, mod + '+w')
+  const p = d.page
+  await d.dragSidebarClosed()
+  await expect(p.locator('.sidebar-notice')).toHaveCount(0)
+  expect((await d.snapshot()).settings.sidebarHintSeen).toBeFalsy()
+})
+
 test('the browser and application menu use the explicit binding while a duplicate stays visible', async ({
   desktop: d,
 }) => {

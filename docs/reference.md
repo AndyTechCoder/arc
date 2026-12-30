@@ -4312,3 +4312,9 @@ Choosing **Other…** in **Settings → Profiles → Download location** and can
 [The 48-second Arc recording](https://github.com/crabrowser/cra/issues/1773) shows a stationary pointer at 0.608 s and a title at 2.243 s. The next two appear 152 and 114 ms after the last movement on their respective rows. The title stays in place during movement within a row. At 2.4 s its left edge is about 13 points to the right of the pointer, and the corner facing the pointer has a smaller radius. A two-line title plus the rename hint occupies 58 points. The hover delays here are 1,600 and 130 ms. The allowance of 300 ms to reach the next row is an estimate.
 
 Tabs without a custom name show **Double-click to rename** under the title. The recording shows the hint on repeated visits. The three-line limit on very long titles is an estimate. [The tests](../tests/e2e/tooltip.spec.ts) freeze the browser clock, change rows, pause, cross the gap to Archive, leave for a page and press Escape. The embedded page renderer can receive a mouse move without delivering a matching pointer exit to the shell. In that case the first mouse move in the page dismisses the tooltip. The page still receives Escape.
+
+### 0.90.0 · First Sidebar drag
+
+[Arc’s drag behavior](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#L5946-L5949) includes a one-time notice at the top right. Arc 1.178.2 retains the `hasHiddenSidebarWithGesture` preference. Switch accepts only a boolean true with **Arc preferences** selected. A missing or false value leaves any existing dismissal intact.
+
+The default key is ⌘S. The hint uses the actual binding after the switch. [The gesture tests](../tests/e2e/arcSwitch.spec.ts) import a previously dismissed hint and a custom ⇧⌘U shortcut in separate sessions, relaunch and drag the divider closed. [The Settings test](../tests/e2e/settings.spec.ts) removes the shortcut before dragging.

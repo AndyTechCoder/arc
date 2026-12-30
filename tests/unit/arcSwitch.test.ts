@@ -3038,6 +3038,17 @@ test('the browser accepts writes to an existing Profile between cancellation bat
   assert.equal(lib.history(target).length, 2)
 })
 
+test('Switch carries a seen Sidebar shortcut hint without rearming a dismissed hint', () => {
+  const read = (value: string) =>
+    decodePreferences(
+      Buffer.from('<plist><dict><key>hasHiddenSidebarWithGesture</key>' + value + '</dict></plist>'),
+    ).settings
+  assert.deepEqual(read('<true/>'), { sidebarHintSeen: true })
+  assert.deepEqual(preferenceLabels(read('<true/>')), ['Sidebar shortcut hint · Already shown'])
+  for (const other of ['<false/>', '<string>true</string>', '<integer>1</integer>'])
+    assert.equal(Object.hasOwn(read(other), 'sidebarHintSeen'), false)
+})
+
 test('only the current Arc Dock choice selects one of the seven built-in icons', () => {
   const read = (value: string) =>
     decodePreferences(

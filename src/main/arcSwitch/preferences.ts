@@ -66,6 +66,7 @@ const keys = new Set<string>([
   ...previewToggles.map(([, key]) => key),
   ...toggles.map(([, key]) => key),
   'eligibleToSeeAutoArchiveEducationBanner',
+  'hasHiddenSidebarWithGesture',
   'autoArchiveTimeThresholdsPerProfile',
   'autoArchiveTimeThreshold',
   'autoArchiveLittleArcTimeThreshold',
@@ -174,6 +175,7 @@ function portraitChoices(extra: Map<string, unknown>) {
 export function preferenceLabels(settings: SwitchPreferences) {
   return Object.entries(settings).map(([k, value]) => {
     const name = names[k as keyof Preferences] ?? k
+    if (k === 'sidebarHintSeen') return 'Sidebar shortcut hint · Already shown'
     if (k === 'icon' && typeof value === 'number' && appIcons[value])
       return name + ' · ' + appIcons[value].title
     if (k === 'portrait' && settings.portrait) {
@@ -357,6 +359,8 @@ export function decodePreferences(bytes?: Buffer, now = Date.now()) {
     const enabled = extra.get(name)
     if (typeof enabled === 'boolean') settings[key] = negative ? !enabled : enabled
   }
+  // An old sidebar backup should never rearm a hint the user has seen here.
+  if (extra.get('hasHiddenSidebarWithGesture') === true) settings.sidebarHintSeen = true
   const icon = appIconIndex(extra.get('currentAppIconName'))
   if (icon !== undefined) settings.icon = icon
   const width = extra.get('extensionSidePanelPreferredWidth')

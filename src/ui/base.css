@@ -1095,6 +1095,7 @@ body.grabbing * {
 .toast.shortcut-hint.deep {
   background: linear-gradient(#222, #1b1b1b);
 }
+.toast.sidebar-notice,
 .toast.undo-notice {
   padding: 9px 12px;
 }
@@ -1103,6 +1104,7 @@ body.grabbing * {
   align-items: center;
   gap: 6px;
 }
+.toast.sidebar-notice kbd,
 .toast.undo-notice kbd,
 .toast.shortcut-hint kbd {
   display: grid;
@@ -1117,6 +1119,13 @@ body.grabbing * {
   font-size: 13px;
   letter-spacing: 0;
 }
+.toast.sidebar-notice kbd {
+  display: inline-grid;
+  vertical-align: middle;
+  margin-inline: 2px;
+  white-space: nowrap;
+}
+.toast.sidebar-notice.deep kbd,
 .toast.undo-notice.deep kbd,
 .toast.shortcut-hint.deep kbd {
   background: rgb(255 255 255 / 0.08);

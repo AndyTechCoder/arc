@@ -255,6 +255,7 @@ export interface BrowserState extends Omit<Bootstrap, 'revision'> {
     restored?: ID
     deletedFolder?: ID
     undoHint?: boolean
+    sidebarKey?: string
     fullscreenPage?: ID
     retry?: { pageId: ID; stroke: string }
     sequence: number
@@ -1214,9 +1215,7 @@ export function showToast(
   })
   timer = setTimeout(
     () => dismissToast(next),
-    content.action || content.click || content.shareURL || content.message.startsWith('You can use')
-      ? 4850
-      : 2600,
+    content.action || content.click || content.shareURL || content.sidebarKey ? 4850 : 2600,
   )
 }
 

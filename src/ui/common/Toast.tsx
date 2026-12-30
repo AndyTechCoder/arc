@@ -126,6 +126,7 @@ export function Toast({
       className={
         'toast' +
         (note.undoHint ? ' undo-notice' : '') +
+        (note.sidebarKey ? ' sidebar-notice' : '') +
         (note.fullscreenPage ? ' fullscreen-reminder' : '') +
         (dark ? ' deep' : '') +
         exit +
@@ -134,7 +135,11 @@ export function Toast({
       aria-label={note.fullscreenPage ? note.message : undefined}
       style={{ top, '--toast': rgb } as CSSProperties}
     >
-      {note.undoHint ? (
+      {note.sidebarKey ? (
+        <span>
+          {note.message} <kbd>{note.sidebarKey}</kbd> to easily show and hide your Sidebar!
+        </span>
+      ) : note.undoHint ? (
         <span>
           {note.message} Use <kbd>{shortcutText('Mod+Z', state.platform === 'darwin')}</kbd> to undo.
         </span>

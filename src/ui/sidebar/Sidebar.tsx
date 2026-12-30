@@ -4,6 +4,7 @@ import { clickFolder } from '../../shared/folderListing'
 import { webURL } from '../../shared/urls'
 import { localMedia } from '../../shared/localFile'
 import { selectRow } from '../../shared/sidebarSelection'
+import { keyFor, shortcutText } from '../../shared/commands'
 import { savingPower } from '../../shared/battery'
 import { unreadBadge } from '../../shared/favoriteBadge'
 import { UnreadDot } from './UnreadDot'
@@ -65,6 +66,7 @@ import {
   peekOn,
   pendingSplit,
   present,
+  showToast,
   toast,
   update,
   useUI,
@@ -1339,16 +1341,15 @@ function resize(e: PointerEvent) {
     window.removeEventListener('pointercancel', up)
     window.removeEventListener('blur', up)
     document.body.classList.remove('resizing-sidebar')
-    if (get().layout.sidebarHidden && !get().data.settings.sidebarHintSeen) {
-      update((s) => {
-        s.data.settings.sidebarHintSeen = true
-      })
-      toast(
-        'You can use ' +
-          (get().platform === 'darwin' ? '⌘S' : 'Ctrl+S') +
-          ' to easily show and hide your Sidebar!',
-      )
-    }
+    const { layout, data, platform } = get()
+    if (!layout.sidebarHidden || data.settings.sidebarHintSeen) return
+    const mac = platform === 'darwin'
+    const key = shortcutText(keyFor('sidebar', data.settings.shortcuts, mac), mac)
+    if (!key) return
+    update((s) => {
+      s.data.settings.sidebarHintSeen = true
+    })
+    showToast({ message: 'You can use', sidebarKey: key })
   }
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
