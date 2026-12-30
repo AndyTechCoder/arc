@@ -4456,3 +4456,9 @@ The Mac reference bundle pairs “Automatically update my Arc” with `automatic
 Arc stores [a group title and its children](https://github.com/crabrowser/cra/blob/main/docs/arc-reverse-engineering.md#tidy-tabs-arc-1171-4-nov-2026-swift-metadata--strings-victors-arc-with-arc-max-on-offline-arc-at-2x-120-fps) in the unpinned section. The temporary importer walks each group once, gives it a new ID in that window, and checks its own expansion list. The most recent valid activity or creation time for a tab or any of its panes determines the last visit. Repeated dates for the same key are ignored.
 
 The [switch fixture](../tests/arcSwitch.ts) includes a closed group with an unread page and a two-pane Split View. In the [desktop test](../tests/e2e/arcSwitch.spec.ts) expanding the group reveals the selected pane and moving the whole window to a Space preserves both memberships. A second window in the [unit test](../tests/unit/arcSwitch.test.ts) reuses the same source ID with a different fold state.
+
+### 0.96.0 · Returning to a pin after Add To Split
+
+In [the Arc comparison](https://github.com/crabrowser/cra/issues/2004), the remaining pane after closing the new one looks like the original pin. It is now a Today tab. The [desktop regression](../tests/e2e/peek.spec.ts) checks that the original pin keeps its place, a live draft in Peek stays in the split, a new-window link on the remaining Today tab opens a tab and following that link from the pin still opens Peek.
+
+[Two Arc users saw different launch behavior](https://github.com/crabrowser/cra/issues/2283) on the same version. The current light sweep follows the repeated cold launch on Arc 1.178.2. The reference app has a `software-update-relaunch-animation-enabled` flag. This build does not query Arc’s flag service.
