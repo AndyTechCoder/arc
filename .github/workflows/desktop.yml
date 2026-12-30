@@ -112,6 +112,10 @@ jobs:
           done
           xprop -root _NET_SUPPORTING_WM_CHECK | grep 'window id'
           node_modules/.bin/playwright test windows.spec.ts --output=test-windows
+          # A background window can cover the switch receipt even when the
+          # browser retains focus. Only a managed X11 capture can detect it.
+          node_modules/.bin/playwright test arcSwitch.spec.ts \
+            -g 'Switch previews a dated window layout' --reporter=list --output=test-windows/restore
           # A webview enters Chromium's top layer separately from the page event.
           ARC_NATIVE_PAGES=0 node_modules/.bin/playwright test media.spec.ts \
             -g 'the full-screen video keeps advancing' --reporter=list --output=test-windows/webview
@@ -120,6 +124,16 @@ jobs:
           ARC_TEST_VIRTUAL_SCREEN: '1'
           ARC_TEST_WINDOW_MANAGER: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-windows
+      - name: Check page crops, toolbar alignment and sidebar colors at double display scale
+        if: matrix.shard == 1
+        env:
+          ARC_TEST_RETINA: '1'
+          ARC_TEST_VIRTUAL_SCREEN: '1'
+        run: |
+          xvfb-run -a -s '-screen 0 3200x2000x24' node_modules/.bin/playwright test \
+            toolbarColor.spec.ts favoriteTint.spec.ts emptyCard.spec.ts peek.spec.ts \
+            -g 'the toolbar centers|the bar waits for load|selected Favorites borrow their rim|Easels and Notes let the Space|Peek follows the measured' \
+            --reporter=list --output=test-windows/scaled
       # Only the shards that exercise translation need the two real packs.
       # Use the same assignment as the browser run even when files move.
       - &find-language-tests
