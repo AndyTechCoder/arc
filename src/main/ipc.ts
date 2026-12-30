@@ -1019,7 +1019,8 @@ export function serveIPC(
     },
     chooseDownloadPath: chooseDirectory,
     saveDialogFolder,
-    downloadPath: downloadsDirectory,
+    downloadPath: (ctx, id) =>
+      id === undefined ? app.getPath('downloads') : downloadsDirectory(ctx, id),
   }
   ipcMain.handle('arc:dropped-files', async (event, paths: string[], sidebarProfile?: string) => {
     const ctx = trustedContext(event)

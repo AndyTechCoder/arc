@@ -327,6 +327,8 @@ test('Switch suggests only the old folder name and restores the Save Page As for
   ).toBe(true)
   expect(await d.app.evaluate(() => Reflect.get(globalThis, 'folderStart'))).toBe(ordinary)
   expect(await d.page.evaluate((id) => window.arc.request('downloadPath', id), id)).toBe(ordinary)
+  await save.scrollIntoViewIfNeeded()
+  await expect(save).toBeInViewport()
   await d.snap(info.outputPath('switch-save-folders.png'))
   await click('Done')
   await d.restart()

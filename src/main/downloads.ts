@@ -136,6 +136,9 @@ export async function chooseDirectory(
   ctx: WindowContext,
   { profileId, reset }: { profileId: ID; reset?: boolean },
 ) {
+  const current = () =>
+    !ctx.window.isDestroyed() && ctx.store.data.profiles.some((p) => p.id === profileId)
+  if (!current()) return
   if (reset) {
     setDownloadsDirectory(ctx.library, profileId, app.getPath('downloads'))
     return app.getPath('downloads')
@@ -145,8 +148,9 @@ export async function chooseDirectory(
     defaultPath: downloadsDirectory(ctx, profileId),
     properties: ['openDirectory', 'createDirectory'],
   })
-  if (!canceled && filePaths[0]) setDownloadsDirectory(ctx.library, profileId, filePaths[0])
-  return downloadsDirectory(ctx, profileId)
+  if (canceled || !filePaths[0] || !current()) return
+  setDownloadsDirectory(ctx.library, profileId, filePaths[0])
+  return filePaths[0]
 }
 
 // The Switch receipt can show a folder name and invite a local choice.

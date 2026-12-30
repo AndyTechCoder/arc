@@ -972,6 +972,7 @@ function Receipt({
         if (alive.current) setLocations({ ...folders, id, save })
       } else {
         const path = await request('chooseDownloadPath', { profileId: id })
+        if (!path) return
         const save = p.saveFolder && (await request('saveDialogFolder', { profileId: id }))
         if (alive.current) setLocations({ id, save, download: path.split('/').at(-1) || '/' })
       }

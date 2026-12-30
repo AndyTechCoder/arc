@@ -4284,3 +4284,7 @@ In [the comparison film](https://github.com/crabrowser/cra/issues/1928), Arc on 
 ### 0.89.0 · Save preferences from Arc
 
 [Chromium’s preference names](https://github.com/chromium/chromium/blob/main/chrome/common/pref_names.h) distinguish `download.default_directory` from `savefile.default_directory`. The [Save page type](https://github.com/chromium/chromium/blob/main/content/public/browser/save_page_type.h) uses 0 for HTML Only, 1 for Complete and 2 for Single File. The Mac menu uses indices 2, 0 and 1 respectively. The switch records the menu choice with the imported Profile and removes it if publication fails. It keeps only the last component of an eligible custom folder path as a hint. [The browser test](../tests/e2e/savePage.spec.ts) switches two Profiles, picks two different local folders, reopens the browser and checks what reaches the Save sheet when a page in the imported Space is saved.
+
+### 0.89.0 · Cancelling the folder picker
+
+Choosing **Other…** in **Settings → Profiles → Download location** and cancelling previously turned off **Ask every time**. The picker now reports cancellation separately from a confirmed path. [A Settings check](../tests/e2e/downloadProfiles.spec.ts) cancels first, then picks a different folder ending in “Downloads” and resets it to the system location. The comparison uses the whole location. The [switch screen](../src/ui/setup/SwitchArc.tsx) and More Settings also retain the displayed choice on cancellation.

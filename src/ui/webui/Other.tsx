@@ -88,7 +88,9 @@ function Downloads({ profile: p }: SectionProps) {
     }
   }, [p.id, focused])
   const choose = (reset = false) =>
-    void request('chooseDownloadPath', { profileId: p.id, reset }).then(setFolder, notifyError)
+    void request('chooseDownloadPath', { profileId: p.id, reset }).then((path) => {
+      if (path) setFolder(path)
+    }, notifyError)
   return (
     <Group title="Downloads">
       <Row label="Location" detail={folder}>
