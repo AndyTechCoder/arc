@@ -82,6 +82,7 @@ import { GithubMark, ArchiveIcon, Favicon, FolderIcon, PlusIcon } from '../commo
 import { useSidebarPins } from '../browser/ExtensionPins'
 import { Address, WindowHeader } from '../browser/Toolbar'
 import {
+  closeFolderPins,
   closePeek,
   closeTabs,
   editItem,
@@ -939,18 +940,43 @@ function Row({
         {!editing && (
           <>
             {folder ? (
-              <FolderAction id={item.id} live={!!item.github}>
+              !open && childCount > 0 ? (
                 <button
-                  aria-label="Preview Folder"
-                  className="row-action"
+                  className="row-close"
+                  aria-label="Close This Folder"
+                  data-tip="Close This Folder"
                   onClick={(e) => {
                     e.stopPropagation()
-                    present({ kind: 'folder', id: item.id }, e.currentTarget.closest('.side-row'))
+                    void closeFolderPins(item.id)
                   }}
                 >
-                  <Search size={14} />
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 14 14"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    aria-hidden
+                  >
+                    <path d="M2 7h10" />
+                  </svg>
                 </button>
-              </FolderAction>
+              ) : (
+                <FolderAction id={item.id} live={!!item.github}>
+                  <button
+                    aria-label="Preview Folder"
+                    className="row-action"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      present({ kind: 'folder', id: item.id }, e.currentTarget.closest('.side-row'))
+                    }}
+                  >
+                    <Search size={14} />
+                  </button>
+                </FolderAction>
+              )
             ) : (
               <>
                 {selected && page && developer(s.peekOwner === item.id && s.peek ? s.peek : page, s) && (

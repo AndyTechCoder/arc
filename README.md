@@ -88,6 +88,8 @@ On Mac, copy a web address and hold ⌘ over **New Tab**. Choose **Paste and Go*
 
 Right-click a folder and choose **Copy All Links**. In the destination folder, **Paste as New Tab** accepts up to 32 web addresses, one per line. It opens the first link and keeps the others asleep. ⌘Z removes the whole batch.
 
+When a collapsed folder shows three dots, hover over its row and click **−** (**Close This Folder**). This closes every open tab inside, including tabs in nested folders. Your pins stay where they are. Cancelling a page’s request to leave keeps the whole group open.
+
 After **Delete Folder**, press ⌘Z to bring back the folder and all its tabs together. To bring them back one at a time, press ⇧⌘T in the same window. The first press restores the empty folders in place. Each later press restores one tab or split. You can also restore individual tabs in **Library → Archived Tabs**.
 
 Open **Extensions → Manage Extensions…** to search, disable, pin or remove extensions for the current Profile. Right-click an icon in the toolbar or Site Control Center to see its own commands and requested site access. Hold ⌘ and tap E to cycle through extensions, then release ⌘ to open the selected one. You can also find extensions by name with ⌘T. To close an extension popup, press Escape, use the extension’s shortcut again or click outside it. If you were typing in Peek, the selection stays in place. Choose **Options** to open the extension’s settings. If it uses a tab, opening Options again takes you back to that tab in its original Space. Extensions can also open their own bundled HTML pages as separate tabs or windows. For example, you can pin a setup guide and return to it later.

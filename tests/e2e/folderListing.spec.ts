@@ -26,8 +26,8 @@ async function nested(d: Desktop) {
   await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
   await d.launch()
   const row = (id: string) => d.page.locator('.side-row[data-item="' + id + '"]')
-  const monitor = async () =>
-    d.page.evaluate(() => {
+  const monitor = async (hold = false) =>
+    d.page.evaluate((hold) => {
       const times: number[] = []
       Reflect.set(window, 'folderDurations', times)
       const animate = Element.prototype.animate
@@ -35,9 +35,13 @@ async function nested(d: Desktop) {
         const a = animate.call(this, frames, timing)
         if (this.classList.contains('folder-contents'))
           times.push(Number(a.effect?.getTiming().duration))
+        if (hold && this.matches('.folder-contents:not(.open),.leaving-pin')) {
+          a.pause()
+          a.currentTime = 50
+        }
         return a
       }
-    })
+    }, hold)
   const durations = () => d.page.evaluate(() => Reflect.get(window, 'folderDurations') as number[])
   return {
     trip: row(trip.id),
@@ -160,4 +164,123 @@ test('Paste as New Tab opens only the first copied link in the chosen nested fol
   await expect.poll(children).toEqual(before)
   await p.keyboard.press(mod + '+Shift+z')
   await expect.poll(children).toEqual([...before, ...links])
+})
+
+test('Close This Folder closes hidden pins and the retained row together, preserving the folded tree', async ({
+  desktop: d,
+}, info) => {
+  const { trip, inner, hotel, gardens, home, monitor, durations } = await nested(d)
+  const p = d.page
+  const close = trip.getByRole('button', { name: 'Close This Folder', exact: true })
+  await trip.hover()
+  await expect(close).toHaveCount(0)
+  await trip.click()
+  await inner.click()
+  await hotel.click()
+  await d.ready('Hotel de Russie')
+  await gardens.click()
+  await d.ready('Italian Gardens')
+  const a = (await hotel.getAttribute('data-item'))!
+  const b = (await gardens.getAttribute('data-item'))!
+  const before = await d.snapshot()
+  await trip.hover()
+  await expect(close).toHaveCount(0)
+  await trip.click()
+  await expect(hotel).toHaveCount(0)
+  await expect(gardens).toBeVisible()
+  await expect(close).toBeVisible()
+  await close.hover()
+  await expect(p.getByRole('tooltip')).toHaveText('Close This Folder')
+  await expect(p.getByRole('dialog', { name: 'Preview Folder' })).toHaveCount(0)
+  const box = (await close.boundingBox())!
+  const row = (await trip.boundingBox())!
+  expect(box).toMatchObject({ width: 24, height: 24, y: row.y + 6 })
+  await d.snap(info.outputPath('folder-close.png'))
+  await monitor(true)
+  await close.click()
+  await expect(trip.locator('.folder-dots')).toHaveCount(0)
+  await expect(trip).toHaveAttribute('aria-expanded', 'false')
+  await expect(gardens).toHaveCount(0)
+  await expect(hotel).toHaveCount(0)
+  await expect(home).toHaveClass(/current/)
+  await expect.poll(durations).toContain(250)
+  // At 50 ms the following row has travelled 36% of its 41 pt step.
+  // Only an inert fill and favicon are still sliding behind the folder.
+  const leaving = p.locator('.leaving-pin')
+  await expect(leaving).toHaveAttribute('aria-hidden', 'true')
+  await expect(leaving.locator('.row-icon')).toHaveCount(1)
+  await expect(leaving).toHaveText('')
+  const remaining = await trip.evaluate((el) => {
+    const rows = el.nextElementSibling!
+    const h = rows.getBoundingClientRect().height
+    for (const a of rows.getAnimations({ subtree: true })) a.finish()
+    return h
+  })
+  expect(remaining).toBeCloseTo(26.24, 1)
+  await expect(leaving).toHaveCount(0)
+  const after = await d.snapshot()
+  expect(after.archive).toEqual(before.archive)
+  expect(after.spaces[0].pinned).toEqual(before.spaces[0].pinned)
+  for (const id of [a, b]) expect(after.items[id]).toMatchObject({ kind: 'tab', sleeping: true })
+  await trip.hover()
+  await expect(close).toHaveCount(0)
+  await trip.click()
+  await expect(inner).toHaveAttribute('aria-expanded', 'true')
+  await expect(hotel).toBeVisible()
+  await expect(gardens).toBeVisible()
+  await gardens.click()
+  await d.ready('Italian Gardens')
+})
+
+test('a hidden draft can cancel Close This Folder before any pin sleeps', async ({ desktop: d }) => {
+  const { trip, inner, hotel, gardens } = await nested(d)
+  await d.page.emulateMedia({ reducedMotion: 'reduce' })
+  await trip.click()
+  await inner.click()
+  await hotel.click()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('input')
+  await d.guest(
+    "document.querySelector('input').value='Keep this draft'; window.onbeforeunload=()=> 'stay';true",
+  )
+  const a = (await hotel.getAttribute('data-item'))!
+  const b = (await gardens.getAttribute('data-item'))!
+  await gardens.click()
+  await d.ready('Italian Gardens')
+  await trip.click()
+  await expect(hotel).toHaveCount(0)
+  const original = await d.app.evaluateHandle(({ dialog }) => dialog.showMessageBoxSync)
+  try {
+    await d.app.evaluate(({ dialog }) => {
+      dialog.showMessageBoxSync = function keepFolderDraft() {
+        Reflect.set(dialog, 'keptFolderDraft', true)
+        return 0
+      }
+    })
+    await trip.hover()
+    await trip.getByLabel('Close This Folder').click()
+    await expect
+      .poll(() => d.app.evaluate(({ dialog }) => Reflect.get(dialog, 'keptFolderDraft')))
+      .toBe(true)
+    await expect(gardens).toHaveClass(/current/)
+    await expect(trip).toHaveAttribute('aria-expanded', 'false')
+    await expect(trip.locator('.folder-dots')).toHaveCount(1)
+    const stay = await d.snapshot()
+    expect(stay.items[a]).not.toMatchObject({ sleeping: true })
+    expect(stay.items[b]).not.toMatchObject({ sleeping: true })
+    expect(stay.archive).toHaveLength(0)
+    // Dismiss the retained list, expand and switch back to the original page.
+    await d.page.locator('.side-row.tab').filter({ hasText: 'Getting Started' }).click()
+    await trip.click()
+    await trip.click()
+    await hotel.click()
+    await d.ready('Hotel de Russie')
+    expect(await d.guest("document.querySelector('input').value")).toBe('Keep this draft')
+  } finally {
+    await d.guest('window.onbeforeunload=null;true').catch(() => {})
+    await d.app.evaluate(({ dialog }, restore) => {
+      dialog.showMessageBoxSync = restore
+    }, original)
+    await original.dispose()
+  }
 })

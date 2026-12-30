@@ -13,6 +13,22 @@ export function listedChildren(data: Workspace, folder: Folder, layout: FolderLa
   return descendants(data, folder.children).includes(active) ? [...shown, active] : shown
 }
 
+// The dots tell us which folder offers Close This Folder, not which
+// documents to close. A collapsed subtree can keep just one tab in sight
+// while several more are open inside it.
+export function openFolderPins(data: Workspace, layout: FolderLayout, spaceId: ID, id: ID, active?: ID) {
+  const folder = data.items[id]
+  if (folder?.kind !== 'folder' || (layout.folders[id] ?? folder.open)) return []
+  const pos = locate(data, id, spaceId)
+  if (pos?.spaceId !== spaceId || pos.zone !== 'pinned') return []
+  const pins = descendants(data, folder.children).filter((key) => {
+    const tab = tabById(data, key)
+    return tab && !tab.sleeping
+  })
+  const held = new Set(layout.peeked?.[id])
+  return pins.some((key) => key === active || held.has(key)) ? pins : []
+}
+
 export function setFolderOpen(
   data: Workspace,
   folder: Folder,

@@ -143,7 +143,11 @@ export function usePreviewHover() {
         cancelExit(true)
         return
       }
-      const next = el?.closest<HTMLElement>('.sidebar [data-item]') ?? undefined
+      // The minus has its own tooltip. Moving from the folder title to
+      // this control also cancels a preview that has not opened yet.
+      const next = el?.closest('.folder > .row-close')
+        ? undefined
+        : (el?.closest<HTMLElement>('.sidebar [data-item]') ?? undefined)
       const active = preview()
       if (active && next?.dataset.item === active.id) {
         cancelEnter()

@@ -12,7 +12,7 @@ import {
 import { shortcutText } from '../../shared/commands'
 import { forgetVisit } from '../../shared/tabTimes'
 import { readArchive } from '../../shared/archivePatches'
-import { listCommandTab } from '../../shared/folderListing'
+import { listCommandTab, openFolderPins } from '../../shared/folderListing'
 import { TabHistory } from '../../shared/tabHistory'
 import { settingsURL, type SettingsRoute } from '../../shared/browserSettings'
 import { webDocumentURL, webUIEntry, visitWebUI } from '../../shared/webUI'
@@ -1203,7 +1203,24 @@ export async function closeTabs(ids: ID[], remove = false, clearing = false, ret
     if (!page || tab?.id !== ids[0] || backToReferrer(s.data, page.id, spaceId)?.id !== returnTo)
       return false
   }
-  return closeConfirmed(ids, spaceId, remove, clearing, returnTo)
+  return closeConfirmed(ids, spaceId, remove, clearing, { returnTo })
+}
+
+// Closing the folder itself would delete its tree. Send only the live
+// tab IDs through the normal unload and pin-reset path, in one edit.
+export async function closeFolderPins(id: ID) {
+  const start = get()
+  const { spaceId } = start
+  const pins = (s: BrowserState) => openFolderPins(s.data, s.layout, spaceId, id, current(s).tab?.id)
+  const ids = pins(start)
+  if (!ids.length || !(await canCloseTabs(ids))) return
+  const s = get()
+  if (s.spaceId !== spaceId || current(s).profile.id !== current(start).profile.id) return
+  // A Leave dialog may outlive a move to Today. Never archive a moved
+  // pin or include a new tab that did not take part in the leave check.
+  const remaining = new Set(pins(s))
+  if (remaining.size !== ids.length || ids.some((key) => !remaining.has(key))) return
+  closeConfirmed(ids, spaceId, false, false, { folder: true })
 }
 
 // A card belongs to its own Space. Recheck both the row and its action
@@ -1237,7 +1254,7 @@ export async function closeCardTab(id: ID, pos: Position) {
     !sameTabPages(original, now)
   )
     return
-  closeConfirmed([id], pos.spaceId, action === 'remove', false, undefined, true)
+  closeConfirmed([id], pos.spaceId, action === 'remove', false, { card: true })
 }
 
 const pendingClear = new Set<ID>()
@@ -1278,7 +1295,7 @@ export async function clearToday(spaceId: ID, card = false) {
     // A leave prompt can remain open while another window selects,
     // moves, navigates or splits a tab. Never broaden the approved list.
     const approved = await eligible(ids)
-    if (approved.length) closeConfirmed(approved, spaceId, false, true, undefined, card)
+    if (approved.length) closeConfirmed(approved, spaceId, false, true, { card })
   } catch (error) {
     notifyError(error)
   } finally {
@@ -1291,8 +1308,7 @@ function closeConfirmed(
   spaceId: ID,
   remove: boolean,
   clearing: boolean,
-  returnTo?: ID,
-  card = false,
+  { returnTo, card = false, folder = false }: { returnTo?: ID; card?: boolean; folder?: boolean } = {},
 ) {
   const active = current().tab?.id
   const affected = new Set(selectionContents(get().data, ids))
@@ -1300,15 +1316,17 @@ function closeConfirmed(
   const singleFolder = ids.length === 1 && confirmedData.items[ids[0]]?.kind === 'folder'
   let superseded = false
   organize(
-    singleFolder
-      ? 'Delete Folder'
-      : clearing
-        ? 'Clear Unpinned Tabs'
-        : ids.length > 1
-          ? 'Archive Tabs'
-          : remove
-            ? 'Remove Pin'
-            : 'Close Tab',
+    folder
+      ? 'Close This Folder'
+      : singleFolder
+        ? 'Delete Folder'
+        : clearing
+          ? 'Clear Unpinned Tabs'
+          : ids.length > 1
+            ? 'Archive Tabs'
+            : remove
+              ? 'Remove Pin'
+              : 'Close Tab',
     (s) => {
       // A revision conflict can replay this edit on a newer sidebar. A
       // confirmed batch must never follow a tab into a different Space.
