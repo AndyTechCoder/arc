@@ -54,6 +54,7 @@ function decide(entry: Document, timeout = false, context = entry.context) {
 export function watchDocument(context: WindowContext, guest: WebContents, pageId: string) {
   const entry: Document = { context, guest, pageId, interactive: false, edited: false, generation: 0 }
   whenMoved(guest, (next) => {
+    if (context !== next) entry.generation++
     context = next
     entry.context = next
   })
@@ -66,12 +67,14 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
     entry.generation++
   })
   guest.on('before-mouse-event', (_, input) => {
-    if (input.type === 'mouseDown') entry.interactive = true
+    if (input.type !== 'mouseDown') return
+    entry.interactive = true
+    if (checking) entry.generation++
   })
   guest.on('before-input-event', (_, input) => {
     if (input.type !== 'keyDown') return
     entry.interactive = true
-    if (entry.edited) return
+    if (entry.edited && !checking) return
     // A cross-origin or opaque child has no preload and cannot report a
     // trusted input to the top document. Keep the tab on a possible edit
     // in that frame. Do not retain the keystroke or inspect its contents.
@@ -85,6 +88,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
           input.code === 'Enter' ||
           input.code === 'NumpadEnter')
     if (!possibleEdit) return
+    if (checking) entry.generation++
     const focused = guest.focusedFrame
     if (!focused || focused === guest.mainFrame || focused.detached) return
     const origin = focused.origin
@@ -115,6 +119,7 @@ export function watchDocument(context: WindowContext, guest: WebContents, pageId
 export function resumeEdit(guest: WebContents) {
   const entry = documents.get(guest)
   if (entry) {
+    entry.generation++
     entry.edited = true
     void resumeBackgroundPage(guest)
   }
@@ -181,23 +186,31 @@ async function inspect(entry: Document) {
   }
 }
 
-function candidates(match: (e: Document) => boolean) {
+type Scope = (entry: Document) => boolean
+function candidates(match: Scope) {
   return [...documents.values()].filter(
     (entry) => entry.interactive && match(entry) && !entry.guest.isDestroyed(),
   )
 }
 
-async function confirm(entries: Document[], parent?: WindowContext) {
+async function confirm(scope: Scope, parent?: WindowContext) {
   if (checking) return false
+  const entries = candidates(scope)
   if (!entries.length) return true
   checking = true
   try {
-    const generations = entries.map((e) => e.generation)
+    // All pages answer in parallel. A clean answer from one tab must not
+    // approve a later edit while another page is still deciding. Also
+    // account for new interactive pages and documents that moved windows.
+    const versions = new Map(entries.map((entry) => [entry, entry.generation]))
+    const unchanged = () =>
+      entries.every((entry) => !entry.guest.isDestroyed() && versions.get(entry) === entry.generation) &&
+      candidates(scope).every((entry) => versions.has(entry))
     const answers = await Promise.all(entries.map(inspect))
+    if (!unchanged()) return false
     for (const [i, entry] of entries.entries()) {
-      if (entry.guest.isDestroyed()) continue
-      if (entry.generation !== generations[i]) return false
-      if (answers[i] !== false && !decide(entry, answers[i] === null, parent)) return false
+      if (answers[i] === false) continue
+      if (!decide(entry, answers[i] === null, parent) || !unchanged()) return false
     }
     return true
   } finally {
@@ -208,7 +221,7 @@ async function confirm(entries: Document[], parent?: WindowContext) {
 export async function confirmHandoff(guest: WebContents, target: WindowContext) {
   const entry = documents.get(guest)
   if (!entry?.interactive || !entry.edited) return true
-  const allowed = await confirm([entry], target)
+  const allowed = await confirm((candidate) => candidate === entry, target)
   if (
     !allowed &&
     !entry.context.window.isDestroyed() &&
@@ -223,9 +236,7 @@ export async function confirmHandoff(guest: WebContents, target: WindowContext) 
 
 export function confirmSidebarRestore(context: WindowContext) {
   return confirm(
-    candidates(
-      (entry) => entry.context.store === context.store && entry.context.options.mode === 'browser',
-    ),
+    (entry) => entry.context.store === context.store && entry.context.options.mode === 'browser',
     context,
   )
 }
@@ -242,11 +253,7 @@ export async function confirmPages(context: WindowContext, target: Requests['con
     const owner = entry.context.state.peekOwners?.[entry.pageId]
     return !!(owner && tabs?.has(owner))
   }
-  const entries = candidates(matches)
-  if (!(await confirm(entries))) return false
-  if (!tabs?.size) return true
-  const approved = new Set(entries)
-  return candidates(matches).every((entry) => approved.has(entry))
+  return confirm(matches)
 }
 
 const closingGroup = new WeakSet<WindowContext>()
@@ -273,10 +280,7 @@ export async function closeLittleWindows(batch: WindowContext[]) {
     return
   }
   const inGroup = (entry: Document) => targets.has(entry.context)
-  const pending = candidates(inGroup)
-  const approved = new Map(pending.map((entry) => [entry, entry.generation]))
-  if (!(await confirm(pending)) || quitting) return
-  if (candidates(inGroup).some((entry) => approved.get(entry) !== entry.generation)) return
+  if (!(await confirm(inGroup)) || quitting) return
   if ([...targets].some((ctx) => ctx.promoted || sheetActive(ctx))) return
   for (const ctx of targets) {
     if (ctx.window.isDestroyed()) continue
@@ -319,8 +323,8 @@ export function guardWindow(context: WindowContext) {
       event.preventDefault()
       return
     }
-    const targets = candidates((e) => e.context === context)
-    if (!targets.length) return
+    const targets = (e: Document) => e.context === context
+    if (!candidates(targets).length) return
     event.preventDefault()
     void confirm(targets).then((allow) => {
       if (!allow || win.isDestroyed() || checkDownloads?.() === false) return
@@ -387,7 +391,7 @@ export function guardQuit(warn: (relaunch: boolean) => boolean | Promise<boolean
     // Re-read the documents after the browser sheet. Other windows can
     // still receive edits while the quit question is being answered.
     void Promise.resolve(response)
-      .then((allow) => allow && confirm(candidates(() => true)))
+      .then((allow) => allow && confirm(() => true))
       .then((allow) => {
         if (!allow || checkDownloads() === false) return
         accept()

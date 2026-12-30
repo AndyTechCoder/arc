@@ -547,6 +547,33 @@ function addressDrag(page?: Page) {
   }
 }
 
+// A host that fits at rest keeps its first character when the URL buttons
+// appear. If even the whole field is too short, keep the end of the host in
+// view instead. A change in the buttons must never flip the clipped edge.
+function useAddressFade(label: string, host: boolean) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const text = ref.current!
+    const field = text.parentElement!.parentElement!
+    function place() {
+      const clipped = text.scrollWidth > text.clientWidth
+      const end =
+        clipped &&
+        host &&
+        text.scrollWidth > field.clientWidth - text.offsetLeft - text.parentElement!.offsetLeft
+      text.scrollLeft = end ? text.scrollWidth : 0
+      const fade = !clipped ? '' : end ? 'start' : 'end'
+      if (text.dataset.fade !== fade) text.dataset.fade = fade
+    }
+    const observer = new ResizeObserver(place)
+    observer.observe(text)
+    observer.observe(field)
+    place()
+    return () => observer.disconnect()
+  }, [label, host])
+  return ref
+}
+
 export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNode; count?: number }) {
   const s = useUI()
   const status = page && s.awake[page.id]
@@ -560,6 +587,7 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
       : internal
         ? page.title
         : displayURL(page.url)
+  const addressText = useAddressFade(label, !!page && /^https?:/.test(page.url))
   function edit() {
     activate(page)
     openBar(page ? 'location' : 'new', undefined, { compact: true })
@@ -594,7 +622,9 @@ export function Address({ page, pins, count = 0 }: { page?: Page; pins?: ReactNo
         onClick={edit}
       >
         <SearchMark />
-        <span dir="ltr">{label}</span>
+        <span dir="ltr" ref={addressText}>
+          {label}
+        </span>
       </button>
       {page && !quoting && <TranslationButton sidebar activate={() => activate(page)} page={page} />}
       {page && quoting && <QuoteButton page={page} />}

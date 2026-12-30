@@ -1,8 +1,58 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, useMemo, type CSSProperties } from 'react'
 import type { Bookmark } from '../../shared/types'
 import { hostOf, webURL } from '../../shared/urls'
+import { favoriteImageTint, favoriteMark, type FavoriteTint } from '../../shared/favoriteColor'
+import { sitePixels } from '../common/sitePixels'
 import { ChatGlyph } from '../common/ChatGlyph'
 import { Favicon, GithubMark } from '../common/Icons'
+
+function emojiTint(icon: string) {
+  if (icon.length > 32 || !/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(icon)) return
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 32
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.font = '26px "Apple Color Emoji","Noto Color Emoji",sans-serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.fillText(icon, 16, 16, 32)
+  return favoriteImageTint(context.getImageData(0, 0, 32, 32).data)
+}
+
+export function FavoriteSelection({ home, icon }: { home?: Bookmark; icon?: string }) {
+  const mark = home && !icon ? favoriteMark(hostOf(home.url)) : undefined
+  const image = icon ? undefined : mark === undefined ? home?.favicon : undefined
+  const emoji = useMemo(() => (icon ? emojiTint(icon) : undefined), [icon])
+  const [sample, update] = useState<{ src: string; tint?: FavoriteTint }>()
+  useEffect(() => {
+    let live = true
+    if (image)
+      void sitePixels(image)
+        .then((pixels) => {
+          if (live && pixels) update({ src: image, tint: favoriteImageTint(pixels) })
+        })
+        .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [image])
+  const tint = emoji ?? mark ?? (image && sample?.src === image ? sample.tint : undefined)
+  return (
+    <span
+      aria-hidden
+      className="favorite-selection"
+      style={
+        tint
+          ? ({
+              '--favorite-light-rim': tint.lightRim,
+              '--favorite-dark-rim': tint.darkRim,
+              '--favorite-dark-fill': tint.darkFill,
+            } as CSSProperties)
+          : undefined
+      }
+    />
+  )
+}
 
 // Favorites have a small set of service-specific drawings. A pinned tab,
 // the address field and the library continue to show the site's favicon.
@@ -23,6 +73,15 @@ function TrayMark({ home, host }: { home: Bookmark; host: string }) {
         <span data-tray-icon="chatgpt" style={{ display: 'grid', color: 'rgb(var(--rgb))' }}>
           <ChatGlyph size={14} />
         </span>
+      )
+    case 'claude.ai':
+      return (
+        <svg data-tray-icon="claude" width="16" height="16" viewBox="0 0 280 280">
+          <path
+            fill="#d97757"
+            d="M96 126 25 73 Q13 62 24 52 Q30 46 39 52 L112 103 66 19 Q60 7 73 2 Q85-2 91 9 L140 103 148 15 Q149 6 157 6 Q167 6 165 17 L158 96 217 27 Q225 17 235 25 Q245 34 235 44 L176 113 251 99 Q265 97 267 108 Q268 118 256 120 L185 136 265 151 Q277 153 276 163 Q274 173 262 171 L184 157 242 214 Q248 221 242 227 Q236 232 229 226 L173 173 208 234 Q215 244 206 249 Q196 256 189 244 L148 175 139 264 Q138 277 126 276 Q115 275 117 261 L128 176 73 245 Q67 252 59 246 Q52 240 59 231 L112 164 43 210 Q34 215 28 207 Q22 197 32 191 L103 147 11 141 Q1 141 1 133 Q1 125 11 125Z"
+          />
+        </svg>
       )
     case 'github.com':
       return (

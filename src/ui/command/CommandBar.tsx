@@ -139,6 +139,14 @@ function identity(result: Result) {
   )
 }
 
+function selectFromStart(field: HTMLInputElement) {
+  // Native selection reveals its end. On a long address the origin would
+  // be off screen even before the field's first paint. Keep the usual
+  // selection direction for the next arrow key or Shift gesture.
+  field.select()
+  field.scrollLeft = 0
+}
+
 export function CommandBar({ bar }: { bar: Bar }) {
   const state = useUI()
   const { page, profile, space, tab } = current(state)
@@ -324,7 +332,7 @@ export function CommandBar({ bar }: { bar: Bar }) {
     if (edit && !suffix) {
       field.setSelectionRange(edit.start, edit.end)
     } else if (selectAll.current) {
-      field.select()
+      selectFromStart(field)
       selectAll.current = false
     } else if (preview !== undefined || suffix) {
       // Anchor the highlight at the end of the suggestion. Extending to the
@@ -414,9 +422,9 @@ export function CommandBar({ bar }: { bar: Bar }) {
       setKeyword({ ...keyword, key: crypto.randomUUID() })
       change('')
     } else runResult(bar, result, text, site, actions, background, force, device)
-    if (background) {
-      input.current?.focus()
-      input.current?.select()
+    if (background && input.current) {
+      input.current.focus()
+      selectFromStart(input.current)
     }
   }
   function step(direction: number) {

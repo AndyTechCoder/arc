@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check light and dark Profile colors including the custom hue control on Mac
+      - name: Check selected Favorites, address overflow and late draft protection through the Dock on Mac
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test arcSwitch.spec.ts browserSettings.spec.ts -g 'Switch restores the built-in|Customize profile edits|Profile colors reproduce|The dark Profile picker|More Settings opens an addressable|Reset settings is reachable' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test unload.spec.ts sidebarDetails.spec.ts favoriteTint.spec.ts commandFrame.spec.ts addressFade.spec.ts -g 'a live edit after|closing a window cannot discard|the macOS Dock restores|the last Space fills|Favorite artwork honors|selected Favorites borrow their rim|long addresses show the origin|the sidebar fades only clipped' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
