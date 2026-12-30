@@ -279,7 +279,7 @@ function parseDocument(
 // Arc 1.178.2's EaselExportViewer.html includes a second copy of the
 // document. Read only the non-executable JSON element. Never instantiate
 // a DOM, interpret JS or CSS, or fetch anything named in the markup.
-export function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
+function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
   const tag = '<script id="' + id + '" type="application/json">'
   const start = html.indexOf(tag)
   if (start < 0 || html.indexOf(tag, start + tag.length) !== -1) return
@@ -288,6 +288,62 @@ export function viewerData(html: string, id: 'easel-data' | 'easel-pictures') {
   const text = html.slice(start + tag.length, end).trim()
   if (!text.startsWith('{') || !text.endsWith('}')) return
   return text
+}
+
+// Single-page exports contain a separate, inert map of the local PNGs.
+// Only decode images the validated document actually uses. A standalone
+// export must never resolve a missing image against a neighboring folder.
+export function bundledPictures(body: string, names: Set<string>) {
+  const selected: [string, Uint8Array][] = []
+  let raw: unknown
+  try {
+    raw = JSON.parse(body)
+  } catch {
+    return selected
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return selected
+  if (names.size >= MAX_FILES) throw Error('Too many pictures in this Easel.')
+  const members: string[] = []
+  let count = 0
+  for (const key in raw) {
+    if (!Object.hasOwn(raw, key)) continue
+    if (++count > MAX_FILES) throw Error('Too many pictures in this Easel.')
+    if (imagePath(key) === key) members.push(key)
+  }
+  const lookup = siblingLookup(members)
+  for (const name of names) {
+    const key = lookup(name)
+    if (!key) continue
+    const encoded = (raw as Record<string, unknown>)[key]
+    if (
+      typeof encoded !== 'string' ||
+      encoded.length > 4 * Math.ceil(MAX_IMAGE / 3) ||
+      encoded.length % 4 !== 0 ||
+      !encoded.startsWith('iVBORw0KGgo') ||
+      !/^[a-zA-Z0-9+/]+={0,2}$/.test(encoded)
+    )
+      continue
+    // Chromium and newer Node runtimes decode directly into the typed
+    // array. Node 24, used by the command-line importer tests, has atob.
+    let bytes: Uint8Array
+    if (typeof Uint8Array.fromBase64 === 'function') bytes = Uint8Array.fromBase64(encoded)
+    else {
+      const binary = atob(encoded)
+      bytes = new Uint8Array(binary.length)
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    }
+    if (bytes.length <= MAX_IMAGE && [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v))
+      selected.push([name, bytes])
+  }
+  return selected
+}
+
+// A broken picture map is still a self-contained export. Missing or
+// ambiguous entries should leave placeholders, never borrow nearby art.
+export function pictureBundle(html: string) {
+  return html.includes('<script id="easel-pictures"') || html.includes(' data-picture="')
+    ? (viewerData(html, 'easel-pictures') ?? '')
+    : undefined
 }
 
 export function embeddedEasel(bytes: Uint8Array | string) {
@@ -307,7 +363,10 @@ export function readableEasel(data: Uint8Array | undefined) {
   }
 }
 
-function files(input: EaselInput, recovered: Set<string>, labels: Map<string, BoardMetadata>) {
+function files(input: EaselInput) {
+  const recovered = new Set<string>()
+  const labels = new Map<string, BoardMetadata>()
+  const bundles = new Map<string, string>()
   if ('boards' in input || !input.zip) {
     const boards = 'boards' in input ? input.boards : [input]
     const entries = new Map<string, Uint8Array>()
@@ -329,10 +388,11 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
       if (size > MAX_ARCHIVE || entries.size > MAX_FILES)
         throw Error('Choose a smaller collection of Easels.')
     }
-    return entries
+    return { entries, recovered, labels, bundles }
   }
   if (input.data.byteLength > MAX_ARCHIVE) throw Error('Choose an Easel archive smaller than 128 MB.')
   const viewers = new Map<string, string>()
+  const pages = new Set<string>()
   const boards = new Map<string, string>()
   let decoded = 0,
     count = 0
@@ -362,7 +422,15 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
       if (/(?:^|\/)index\.html$/i.test(name)) {
         if (viewers.has(dir)) throw Error('Duplicate viewers in this Easel archive.')
         viewers.set(dir, name)
-        if (viewers.size > MAX_FILES) throw Error('Too many files in this Easel archive.')
+        if (viewers.size + pages.size > MAX_FILES) throw Error('Too many files in this Easel archive.')
+        return false
+      }
+      // Finder can compress several individual Web Page exports together.
+      // Only a page carrying both of our JSON blocks can add a board here.
+      if (/\.html?$/i.test(name) && !/(?:^|\/)(?:images\/|\.)/.test(name)) {
+        if (pages.has(name)) throw Error('Duplicate viewers in this Easel archive.')
+        pages.add(name)
+        if (viewers.size + pages.size > MAX_FILES) throw Error('Too many files in this Easel archive.')
         return false
       }
       const json = /(?:^|\/)easel\.json$/i.test(name)
@@ -389,13 +457,15 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
     const key = boards.get(dir) ?? dir + 'easel.json'
     if (!readableEasel(entries.get(key))) needed.set(viewer, key)
   }
-  if (needed.size) {
+  if (needed.size || pages.size) {
     const folderFor = siblingLookup([...boards.keys(), ...viewers.keys()])
     const copies = unzipSync(input.data, {
       filter({ name, originalSize, size, compression }) {
-        if (!needed.has(name)) return false
+        if (!needed.has(name) && !pages.has(name)) return false
         const bytes = Math.max(originalSize, size)
-        if (bytes > MAX_VIEWER || (compression !== 0 && compression !== 8)) return false
+        // Standalone pages also carry base64 artwork. Charge the whole
+        // page to the archive, then bound its JSON and each PNG separately.
+        if (bytes > MAX_ARCHIVE || (compression !== 0 && compression !== 8)) return false
         decoded += bytes
         if (++count > MAX_FILES || decoded > MAX_ARCHIVE)
           throw Error('Choose a smaller collection of Easels.')
@@ -404,8 +474,13 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
     })
     for (const [viewer, markup] of Object.entries(copies)) {
       const raw = strFromU8(markup)
+      const bundle = pictureBundle(raw)
+      const page = pages.has(viewer)
+      if (page && !raw.includes('<script id="easel-pictures"')) continue
+      if (bundle === undefined && markup.byteLength > MAX_VIEWER) continue
       const body = embeddedEasel(raw)
       if (!body) {
+        if (page) continue
         const base = viewer.slice(0, viewer.lastIndexOf('/') + 1)
         for (const [folder, metadata] of galleryMetadata(raw)) {
           const dir = folderFor(base + folder + '/')
@@ -415,33 +490,48 @@ function files(input: EaselInput, recovered: Set<string>, labels: Map<string, Bo
         }
         continue
       }
-      const key = needed.get(viewer)!
+      const key = needed.get(viewer) ?? viewer
+      if (bundle !== undefined) bundles.set(key, bundle)
       entries.set(key, body)
       recovered.add(key)
     }
   }
-  return entries
+  return { entries, recovered, labels, bundles }
 }
 export function readCollection(input: EaselInput, profileId: ID): ImportedEasels {
-  const recovered = new Set<string>()
-  const labels = new Map<string, BoardMetadata>()
-  const entries = files(input, recovered, labels)
+  const { entries, recovered, labels, bundles } = files(input)
   const pictureFor = siblingLookup(entries.keys())
   const stats: ImportedEasels = { documents: [], images: [], missing: 0, skipped: 0, flattened: 0 }
-  const seen = new Map<string, string>()
+  let count = entries.size
   let total = 0,
     jsonBytes = 0
   for (const [name, bytes] of entries) {
-    if (!/(?:^|\/)easel\.json$/i.test(name)) continue
+    const bundle = bundles.get(name)
+    const manifest = /(?:^|\/)easel\.json$/i.test(name)
+    if (!manifest && bundle === undefined) continue
     jsonBytes += bytes.byteLength
     if (jsonBytes > MAX_COLLECTION_JSON || stats.documents.length >= MAX_BOARDS)
       throw Error('Choose a smaller collection of Easels.')
     const dir = name.slice(0, name.lastIndexOf('/') + 1)
+    let raw: unknown
+    try {
+      raw = JSON.parse(strFromU8(bytes).replace(/^\uFEFF/, ''))
+    } catch {
+      stats.skipped++
+      continue
+    }
+    const pictures =
+      bundle === undefined ? undefined : new Map(bundledPictures(bundle, namedPictures(raw)))
+    count += pictures?.size ?? 0
+    if (count > MAX_FILES) throw Error('Choose a smaller collection of Easels.')
+    // Deduplicate repeated references inside a board only. Two HTML
+    // exports in one folder may use the same name for unrelated images.
+    const seen = new Map<string, string>()
     const asset = (value: unknown) => {
       if (!value) return
       const relative = imagePath(value)
-      const path = relative && pictureFor(dir + relative)
-      const data = path ? entries.get(path) : undefined
+      const path = relative && (pictures ? relative.normalize('NFC') : pictureFor(dir + relative))
+      const data = path ? (pictures ?? entries).get(path) : undefined
       if (!path || !data || !data.byteLength || data.byteLength > MAX_IMAGE) {
         stats.missing++
         return
@@ -454,14 +544,9 @@ export function readCollection(input: EaselInput, profileId: ID): ImportedEasels
       }
       return key
     }
-    let raw: unknown
-    try {
-      raw = JSON.parse(strFromU8(bytes).replace(/^\uFEFF/, ''))
-    } catch {
-      stats.skipped++
-      continue
-    }
-    const fallback = dir.split('/').at(-2) ?? input.name.replace(/\.(?:zip|json)$/i, '')
+    const fallback = manifest
+      ? (dir.split('/').at(-2) ?? input.name.replace(/\.(?:zip|json)$/i, ''))
+      : name.slice(dir.length).replace(/\.html?$/i, '')
     const meta = labels.get(name)
     if (meta) raw = { ...meta, ...dict(raw) }
     const doc = parseDocument(raw, fallback, profileId, asset, stats)

@@ -14,53 +14,11 @@ import {
   imagePath,
   namedPictures,
   readableEasel,
-  viewerData,
+  pictureBundle,
+  bundledPictures,
   type EaselInput,
   type LooseBoard,
 } from '../shared/easelArchive'
-
-// Single-page exports contain a separate, inert map of the local PNGs.
-// Only decode images the validated document actually uses. A standalone
-// export must never resolve a missing image against a neighboring folder.
-function bundledPictures(body: string, names: Set<string>) {
-  const selected: [string, Uint8Array][] = []
-  let raw: unknown
-  try {
-    raw = JSON.parse(body)
-  } catch {
-    return selected
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return selected
-  if (names.size >= MAX_FILES) throw Error('Too many pictures in this Easel.')
-  const members: string[] = []
-  let count = 0
-  for (const key in raw) {
-    if (!Object.hasOwn(raw, key)) continue
-    if (++count > MAX_FILES) throw Error('Too many pictures in this Easel.')
-    if (imagePath(key) === key) members.push(key)
-  }
-  const lookup = siblingLookup(members)
-  for (const name of names) {
-    const key = lookup(name)
-    if (!key) continue
-    const encoded = (raw as Record<string, unknown>)[key]
-    if (
-      typeof encoded !== 'string' ||
-      encoded.length > 4 * Math.ceil(MAX_IMAGE / 3) ||
-      !encoded.startsWith('iVBORw0KGgo') ||
-      !/^[a-zA-Z0-9+/]+=*$/.test(encoded)
-    )
-      continue
-    const bytes = Buffer.from(encoded, 'base64')
-    if (
-      bytes.byteLength <= MAX_IMAGE &&
-      bytes.byteLength >= 8 &&
-      bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
-    )
-      selected.push([name, new Uint8Array(bytes)])
-  }
-  return selected
-}
 
 // The chosen root can live under a macOS alias such as /var. Resolve its
 // ancestors once. Never follow links within it or read a file that was
@@ -157,7 +115,7 @@ class Collection {
       const copy = source && embeddedEasel(source)
       if (collectionRoot && source && !copy) this.labels = galleryMetadata(source)
       if (copy && source) {
-        bundle = viewerData(source, 'easel-pictures')
+        bundle = pictureBundle(source)
         data = copy
         recovered = true
       }

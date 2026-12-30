@@ -434,3 +434,92 @@ test('Easel lookup rejects ambiguous Unicode names, compatibility lookalikes and
   }
   assert.equal(imagePath('im%61ges/icon.png'), undefined)
 })
+
+const picturePage = (title: string, contents: string, repeated = false) => {
+  const board = {
+    title,
+    objects: ['images/Caf%C3%A9.png', 'images/Café.png'].map((src) => ({
+      frame,
+      content: { type: 'image', src },
+    })),
+  }
+  const block = '<script id="easel-pictures" type="application/json">' + contents + '</script>'
+  return strToU8(
+    '<script id="easel-data" type="application/json">' +
+      JSON.stringify(board) +
+      '</script>' +
+      block +
+      (repeated ? block : '') +
+      '<script>throw Error("do not run")</script>',
+  )
+}
+const inlinePicture = (last: number) =>
+  JSON.stringify({
+    ['images/Café.png'.normalize('NFD')]: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, last]).toString(
+      'base64',
+    ),
+  })
+test('zipped web page exports keep their own pictures when boards share filenames and directories', () => {
+  const owned = picturePage('Blue', inlinePicture(11))
+  const result = zip({
+    'Trip/index.html': owned,
+    'Trip/images/Café.png': new Uint8Array([99]),
+    'Trip/Second.htm': picturePage('Green', inlinePicture(15)),
+    'Trip/Second.htm/easel.json': encoded({
+      title: 'Original',
+      objects: [{ frame, content: { type: 'image', src: 'images/Café.png' } }],
+    }),
+    'Trip/Second.htm/images/Café.png': new Uint8Array([25]),
+    'First trip.html': picturePage('Orange', inlinePicture(20)),
+    'Trip/Misc.html': strToU8('<title>Help</title>'),
+    'Trip/.Hidden.html': owned,
+    '.Hidden/Page.html': owned,
+    'Other/index.html': picturePage('Stale', inlinePicture(66)),
+    'Other/easel.json': encoded({ title: 'Current', objects: [] }),
+  })
+  assert.equal(result.skipped, 0)
+  assert.equal(result.missing, 0)
+  assert.equal(result.documents.length, 5)
+  assert.equal(result.recovered?.length, 3)
+  assert.equal(result.images.length, 4)
+  for (const [title, byte] of Object.entries({ Blue: 11, Green: 15, Orange: 20, Original: 25 })) {
+    const doc = result.documents.find((d) => d.title === title)!
+    assert.equal(doc.objects.length, title === 'Original' ? 1 : 2)
+    for (const o of doc.objects) assert.equal(result.images[Number(o.href?.split(':')[1])].at(-1), byte)
+  }
+})
+test('damaged, ambiguous or incomplete picture maps never use adjacent images', () => {
+  const good = inlinePicture(12)
+  const pages = [
+    '{}',
+    '{not json}',
+    '[]',
+    good.replace('iVBOR', 'xVBOR'),
+    good.slice(0, -2) + '#$"}',
+    good,
+    JSON.stringify({
+      ...JSON.parse(good),
+      'images/Café.png': JSON.parse(good)['images/Café.png'.normalize('NFD')],
+    }),
+  ]
+  for (const [i, raw] of pages.entries()) {
+    const result = zip({
+      'One/index.html': picturePage('Damaged', raw, i === 5),
+      'One/images/Café.png': new Uint8Array([22]),
+    })
+    assert.equal(result.missing, 2, 'damaged block ' + i)
+    assert.equal(result.images.length, 0)
+  }
+})
+
+test('a bundled PNG can make a ZIP viewer larger than the JSON limit', () => {
+  const size = 6_100_000
+  const png = Buffer.alloc(size)
+  png.set([137, 80, 78, 71, 13, 10, 26, 10])
+  const result = zip({
+    'Large.html': picturePage('Trip', JSON.stringify({ 'images/Café.png': png.toString('base64') })),
+  })
+  assert.equal(result.images.length, 1)
+  assert.equal(result.images[0].byteLength, size)
+  assert.equal(result.missing, 0)
+})

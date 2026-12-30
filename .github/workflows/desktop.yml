@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Verify Mac keyboard focus, profile Appearance and per Profile bookmark recovery
+      - name: Check Mac type in More Settings and zipped web page exports with independent pictures
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts switcher.spec.ts splitDrop.spec.ts paging.spec.ts arcSwitch.spec.ts easelArchive.spec.ts -g 'Chromium settings pages match Arc|steps back from a focused page|Appearance lets Tab|the Appearance switch blocks|a hidden Sidebar confirms|only explicitly chosen bookmark backups|settings search reaches additional options|an accented Easel folder' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test browserSettings.spec.ts easelArchive.spec.ts extensionIdle.spec.ts -g 'Chromium settings pages match Arc|Finder can ZIP|standalone Easel web pages|device activity extension|tabs permission alone|requests power' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

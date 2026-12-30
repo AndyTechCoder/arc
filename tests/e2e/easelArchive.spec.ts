@@ -1011,3 +1011,56 @@ test('an accented Easel folder restores the date, badge and shared picture when 
   expect(await readFile(local)).toEqual(bytes)
   expect(await readFile(join(dir, 'easel.json'), 'utf8')).toBe(file)
 })
+
+test('Finder can ZIP individual Web Page exports and each board still owns its artwork after restart', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  const input = join(d.profile, 'Trip.zip')
+  const out = join(d.profile, 'May in Venice.html')
+  const compressed = join(d.profile, 'Web Pages.zip')
+  const data = board(d.url)
+  await writeFile(
+    input,
+    zipSync({
+      'Trip/easel.json': strToU8(JSON.stringify(data)),
+      'Trip/images/postcard.png': await picture(d),
+    }),
+  )
+  await choose(d, input, out)
+  const tiles = d.page.locator('.document-tile')
+  await expect(tiles).toHaveCount(1)
+  await pick(d, tiles, ['Export as Web Page…'])
+  await expect
+    .poll(async () => (await readFile(out, 'utf8').catch(() => '')).endsWith('</html>'))
+    .toBe(true)
+  const file = await readFile(out)
+  const archive = zipSync({
+    'Web Pages/May in Venice.html': file,
+    'Web Pages/Second/index.html': file,
+    'Web Pages/Second/images/1.png': strToU8('not a picture'),
+  })
+  await writeFile(compressed, archive)
+  await choose(d, compressed, '')
+  await expect(d.page.getByRole('status')).toHaveText('2 Easels imported · 2 recovered from HTML')
+  await expect(tiles).toHaveCount(3)
+  const inspectCopies = async () => {
+    const docs = await saved(d)
+    expect(docs).toHaveLength(3)
+    const pictures = docs.map((doc) => {
+      expect(doc.title).toBe(data.title)
+      const ref = doc.objects.find((o) => o.kind === 'image')?.href
+      expect(ref).toMatch(/^arc-media:\/\//)
+      expect(doc.objects.find((o) => o.kind === 'link')?.image).toBe(ref)
+      return ref
+    })
+    expect(new Set(pictures).size).toBe(3)
+    return pictures.sort()
+  }
+  const pictures = await inspectCopies()
+  await d.snap(info.outputPath('packed-pages.png'))
+  await d.restart()
+  expect(await inspectCopies()).toEqual(pictures)
+  expect((await readFile(compressed)).equals(archive)).toBe(true)
+  expect((await readFile(out)).equals(file)).toBe(true)
+})
