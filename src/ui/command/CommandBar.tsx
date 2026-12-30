@@ -421,7 +421,14 @@ export function CommandBar({ bar }: { bar: Bar }) {
       // Keep the bar open, without re-sending the previous search.
       setKeyword({ ...keyword, key: crypto.randomUUID() })
       change('')
-    } else runResult(bar, result, text, site, actions, background, force, device)
+    } else {
+      // Return accepts the address shown in the field. Inline completion
+      // omits queries and fragments. Never route those hidden values to
+      // another Profile on the strength of the displayed prefix.
+      const completed = result === top && suffix && address && !/[?#]/.test(address)
+      const resolved = completed ? address : device
+      runResult(bar, result, text, site, actions, background, force, resolved)
+    }
     if (background && input.current) {
       input.current.focus()
       selectFromStart(input.current)

@@ -28,7 +28,7 @@ export function runResult(
   actions: boolean,
   background: boolean,
   force: boolean,
-  device?: string,
+  resolvedAddress?: string,
 ) {
   const state = get()
   const { profile, tab, page } = current(state)
@@ -47,7 +47,7 @@ export function runResult(
     !site &&
     !actions &&
     !background
-      ? (!force && device) || asAddress(text)
+      ? (!force && resolvedAddress) || asAddress(text)
       : null
   const match =
     typed &&
@@ -74,6 +74,7 @@ export function runResult(
   }
   const routed =
     route && route !== 'current' ? state.data.spaces.find((space) => space.id === route) : undefined
+  const crossProfile = routed && routed.profileId !== profile.id
   const options = {
     background: shouldKeep,
     replace: bar.mode === 'location' && !shouldKeep,
@@ -140,7 +141,7 @@ export function runResult(
   const choice = resultKey(result)
   if (
     choice &&
-    (!routed || routed.profileId === profile.id) &&
+    !crossProfile &&
     !site &&
     state.options.mode !== 'incognito' &&
     !isShareURL(choice) &&
@@ -206,7 +207,7 @@ export function runResult(
       }).catch(() => {})
       openURL(result.url, {
         ...options,
-        title: result.title,
+        title: crossProfile ? '' : result.title,
         transition: 'auto_bookmark',
       })
       break
@@ -215,7 +216,7 @@ export function runResult(
     case 'search':
       openURL(result.url, {
         ...options,
-        title: result.kind === 'history' ? result.title : '',
+        title: result.kind === 'history' && !crossProfile ? result.title : '',
         transition: result.kind === 'search' ? (site ? 'keyword' : 'generated') : 'typed',
       })
   }
