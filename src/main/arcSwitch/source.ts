@@ -56,6 +56,7 @@ import { currentSidebar, exportedLinks, savedVersions } from './versions'
 
 export interface Location {
   root: string
+  locale?: string
   standard: string
   preferences: string
   boostCache?: boolean
@@ -481,7 +482,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     const profile = readProfile(
       files,
       directory,
-      { ...original, hours, languages: prefs.languages },
+      { ...original, hours, languages: prefs.languages, locale: where.locale },
       developer,
     )
     if (profile.skippedRestrictions)
@@ -581,7 +582,15 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // history are selected. Count their icons with them, like Archive rows.
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
-    const tables = profileTables(files, directory, id, wanted, history?.hasPage, downloadHints)
+    const tables = profileTables(
+      files,
+      directory,
+      id,
+      wanted,
+      history?.hasPage,
+      downloadHints,
+      where.locale,
+    )
     includeDefaultSearch(tables.searches, profile.defaultSearch, tables.hasSearchList)
     // One cached URL may belong to any combination of the optional
     // categories. Send counts by combination to the review, never the URLs.

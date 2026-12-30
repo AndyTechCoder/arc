@@ -2314,7 +2314,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       search_provider: {
         name: 'Evening Search',
         keyword: host,
-        search_url: 'https://' + host + '/?q={searchTerms}',
+        search_url: 'https://' + host + '/?q={searchTerms?}&lang={language}&page={startPage}&n={count}',
         is_default: true,
       },
     },
@@ -2472,7 +2472,11 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await expect(restore()).toBeVisible()
   expect((await calls()).prompts[0]).toContain('https://fresh.example')
   expect((await calls()).prompts[0]).toContain('Studio')
-  expect(await searchForStudio()).toMatchObject({ id: on, template: 'https://fresh.example/?q=%s' })
+  const language = await d.app.evaluate(({ app }) => app.getLocale())
+  expect(await searchForStudio()).toMatchObject({
+    id: on,
+    template: 'https://fresh.example/?q=%s&lang=' + language + '&page=1&n=10',
+  })
   expect(
     (await d.snapshot()).profiles.filter((p) => p.id !== studio.id).every((p) => !p.extensionSearch),
   ).toBe(true)
@@ -2730,9 +2734,16 @@ test('Switch previews the custom search destination by Profile and applies only 
   writeArcFolder(root)
   const file = join(root, 'User Data/Profile 2/Preferences')
   const prefs = JSON.parse(await readFile(file, 'utf8'))
-  prefs.default_search_provider_data.template_url_data = {
-    url: 'https://work.example/search?q={searchTerms}',
+  const url =
+    'https://work.example/search?q={searchTerms?}&lang={language}&enc={inputEncoding}&n={count}&p={startPage}'
+  prefs.default_search_provider_data.template_url_data = { url }
+  const keywords = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  try {
+    keywords.prepare("UPDATE keywords SET url=? WHERE keyword='work'").run(url)
+  } finally {
+    keywords.close()
   }
+  const locale = await d.app.evaluate(({ app }) => app.getLocale())
   const source = JSON.stringify(prefs)
   await writeFile(file, source)
   await folderPicker(d, root)
@@ -2765,7 +2776,11 @@ test('Switch previews the custom search destination by Profile and applies only 
   await d.restart()
   const [home, studio] = (await d.snapshot()).profiles
   expect(home.defaultSearchId).toBeUndefined()
-  expect(studio.searches.find((s) => s.id === studio.defaultSearchId)?.keyword).toBe('work')
+  expect(studio.searches.filter((s) => s.template.includes('work.example'))).toHaveLength(1)
+  expect(studio.searches.find((s) => s.id === studio.defaultSearchId)).toMatchObject({
+    keyword: 'work',
+    template: 'https://work.example/search?q=%s&lang=' + locale + '&enc=UTF-8&n=10&p=1',
+  })
   expect(await readFile(file, 'utf8')).toBe(source)
 })
 
@@ -4923,32 +4938,7 @@ for (const mode of ['secure', 'off', 'custom']) {
   )
 }
 
-test('signing back in starts only selected HTTPS homepages in the chosen Profile', async ({
-  desktop: d,
-}, info) => {
-  const root = join(d.profile, 'Arc Fixture')
-  writeArcFolder(root)
-  const file = join(root, 'StorableSidebar.json')
-  const original = JSON.parse(await readFile(file, 'utf8'))
-  const items = original.sidebar.containers[1].items
-  original.sidebar.containers[1].spaces[5].customInfo.iconType = { icon: { _0: 'linear' } }
-  original.sidebar.containers[1].spaces[1].customInfo.iconType = { icon: 'figma' }
-  const diary = 'https://journal.example:8443'
-  const drawing = 'https://sketch.example'
-  const studio = 'https://office.example'
-  items.favorite.data.tab.savedURL = diary + '/inbox?folder=private'
-  items.left.data.tab.savedURL = drawing + '/board/one#notes'
-  items.right.data.tab.savedURL = diary + '/account/another'
-  items.book.data.tab.savedURL = 'http://cleartext.example/ignored'
-  items.studio.data.tab.savedURL = studio + '/studio'
-  items.project.data.tab.savedURL = studio + '/team'
-  for (let n = 1; n <= 10; n++) {
-    const id = 'team-' + n
-    items.board.childrenIds.push(id)
-    items[id] = { data: { tab: { savedURL: 'https://team-' + n + '.example/board' } } }
-  }
-  await writeFile(file, JSON.stringify(original))
-  const before = await readFile(file)
+async function reviewSignIn(d: Desktop, root: string) {
   await folderPicker(d, root)
   await d.beginSetup()
   await d.page.getByRole('button', { name: 'Switch from Arc…' }).click()
@@ -4956,7 +4946,7 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
   await button(d, 'Continue').click()
   await button(d, 'Start Switch').click()
   const dialog = modal(d)
-  const summary = dialog.locator('summary').filter({ hasText: 'Sign in to pinned sites' })
+  const summary = dialog.locator('summary').filter({ hasText: 'Sign in to websites' })
   await expect(summary).toBeVisible()
   const data = await d.snapshot()
   const [home, work] = data.profiles
@@ -4984,11 +4974,41 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
     )
   const site = (name: string) => dialog.getByRole('checkbox', { name, exact: true })
   const picker = dialog.getByLabel('Destination Profile')
+  return { dialog, summary, data, home, work, pages, site, picker }
+}
+
+test('signing back in starts only selected HTTPS homepages in the chosen Profile', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const original = JSON.parse(await readFile(file, 'utf8'))
+  const items = original.sidebar.containers[1].items
+  original.sidebar.containers[1].spaces[5].customInfo.iconType = { icon: { _0: 'linear' } }
+  original.sidebar.containers[1].spaces[1].customInfo.iconType = { icon: 'figma' }
+  const diary = 'https://journal.example:8443'
+  const drawing = 'https://sketch.example'
+  const studio = 'https://office.example'
+  items.favorite.data.tab.savedURL = diary + '/inbox?folder=private'
+  items.left.data.tab.savedURL = drawing + '/board/one#notes'
+  items.right.data.tab.savedURL = diary + '/account/another'
+  items.book.data.tab.savedURL = 'http://cleartext.example/ignored'
+  items.studio.data.tab.savedURL = studio + '/studio'
+  items.project.data.tab.savedURL = studio + '/team'
+  for (let n = 1; n <= 10; n++) {
+    const id = 'team-' + n
+    items.board.childrenIds.push(id)
+    items[id] = { data: { tab: { savedURL: 'https://team-' + n + '.example/board' } } }
+  }
+  await writeFile(file, JSON.stringify(original))
+  const before = await readFile(file)
+  const { dialog, summary, data, home, work, pages, site, picker } = await reviewSignIn(d, root)
   await picker.selectOption(work.id)
   await summary.click()
   await expect(button(d, 'Open Sites')).toBeDisabled()
   await expect(dialog.locator('.switch-site')).toHaveCount(11)
-  const filter = dialog.getByRole('searchbox', { name: 'Find a pinned site' })
+  const filter = dialog.getByRole('searchbox', { name: 'Find a site' })
   await filter.fill('office')
   await site(studio).click()
   await filter.fill('TEAM-9')
@@ -5029,6 +5049,98 @@ test('signing back in starts only selected HTTPS homepages in the chosen Profile
   expect(after.items[first.today[1]]).toMatchObject({ kind: 'tab', pages: [{ url: drawing + '/' }] })
   expect(after.spaces[1].today).toEqual(data.spaces[1].today)
   expect(after.items[home.favorites[0]]).toEqual(data.items[home.favorites[0]])
+  expect(await readFile(file)).toEqual(before)
+})
+
+test('Today sign-in is opt in, stays in one Profile and opens only the chosen Space', async ({
+  desktop: d,
+}, info) => {
+  const root = join(d.profile, 'Arc Fixture')
+  writeArcFolder(root)
+  const file = join(root, 'StorableSidebar.json')
+  const original = JSON.parse(await readFile(file, 'utf8'))
+  const items = original.sidebar.containers[1].items
+  const diary = 'https://diary.example:8443'
+  const pin = 'https://sketch.example'
+  const client = 'https://client.example'
+  items.favorite.data.tab.savedURL = pin + '/album'
+  items.child.data.tab.savedURL = pin + '/another/album'
+  items.parent.data.tab.savedURL = diary + '/inbox?folder=private#read'
+  items.task.data.tab.savedURL = client + '/private'
+  await writeFile(file, JSON.stringify(original))
+  const before = await readFile(file)
+  const { dialog, summary, data, home, work, pages, site, picker } = await reviewSignIn(d, root)
+  const [fieldwork, clientWork, reading] = data.spaces
+  expect(fieldwork.profileId).toBe(home.id)
+  expect(clientWork.profileId).toBe(work.id)
+  const destination = dialog.getByRole('combobox', { name: 'Open sites in Space' })
+  const today = site('Include Today tabs')
+  await picker.selectOption(work.id)
+  await summary.click()
+  await expect(destination).toHaveCount(0)
+  await expect(today).not.toBeChecked()
+  await expect(site(client)).toHaveCount(0)
+  await today.click()
+  await expect(site(diary)).toHaveCount(0)
+  await site(client).click()
+  await picker.selectOption(home.id)
+  await summary.click()
+  await expect(today).not.toBeChecked()
+  await expect(site(client)).toHaveCount(0)
+  await expect(site(diary)).toHaveCount(0)
+  await expect(button(d, 'Open Sites')).toBeDisabled()
+  await expect(destination).toHaveValue(fieldwork.id)
+  expect(
+    await destination.evaluate((el) => {
+      const row = el.closest('label')!
+      const body = row.parentElement!
+      const caption = body.querySelector('.switch-extension-info')!.getBoundingClientRect()
+      const { left, right } = row.getBoundingClientRect()
+      return [left - caption.left, right - caption.right]
+    }),
+  ).toEqual([0, 0])
+  await expect(destination.locator('option')).toHaveText([fieldwork.name, reading.name])
+  await destination.selectOption(reading.id)
+  await today.click()
+  await expect(site(pin)).toHaveCount(1)
+  await expect(site(client)).toHaveCount(0)
+  await expect(dialog.locator('.switch-site').filter({ hasText: diary })).toHaveCount(1)
+  await expect(dialog.locator('.switch-site').filter({ hasText: 'folder=private' })).toHaveCount(0)
+  await site(pin).click()
+  await site(diary).click()
+  await today.click()
+  await expect(site(pin)).toBeChecked()
+  await expect(site(diary)).toHaveCount(0)
+  await expect(button(d, 'Open Site')).toBeEnabled()
+  await today.click()
+  await expect(site(diary)).not.toBeChecked()
+  await summary.click()
+  await summary.click()
+  await expect(today).not.toBeChecked()
+  await expect(site(pin)).not.toBeChecked()
+  await expect(destination).toHaveValue(fieldwork.id)
+  await destination.selectOption(reading.id)
+  await today.click()
+  await site(diary).click()
+  await site(pin).click()
+  await button(d, 'Open Sites').scrollIntoViewIfNeeded()
+  await afterPaint(d)
+  await expect(dialog.getByText('Today · Opens first')).toBeVisible()
+  await d.snap(info.outputPath('switch-sites-today.png'))
+  expect(await pages()).toEqual([[], []])
+  await button(d, 'Open Sites').click()
+  await expect(dialog).toHaveCount(0)
+  await d.ready('Home homepage')
+  expect(await pages()).toEqual([[diary + '/'], []])
+  const after = await d.snapshot()
+  const opened = after.spaces.find((s) => s.id === reading.id)!
+  expect(opened.activeId).toBe(opened.today[0])
+  expect(after.items[opened.today[0]]).toMatchObject({ kind: 'tab', pages: [{ url: diary + '/' }] })
+  expect(after.items[opened.today[1]]).toMatchObject({ kind: 'tab', pages: [{ url: pin + '/' }] })
+  expect(opened.today.slice(2)).toEqual(reading.today)
+  expect(after.spaces[0].today).toEqual(fieldwork.today)
+  for (const id of fieldwork.today) expect(after.items[id]).toEqual(data.items[id])
+  expect(after.spaces[1].today).toEqual(clientWork.today)
   expect(await readFile(file)).toEqual(before)
 })
 

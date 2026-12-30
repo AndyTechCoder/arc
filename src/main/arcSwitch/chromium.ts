@@ -177,7 +177,7 @@ export function readDownloads(path: string, profileId: string, now = Date.now(),
 
 // A missing table and a valid table with no shortcuts mean different things.
 // Only the latter should replace this Profile's default Site Search list.
-function siteSearchList(path: string, truncated?: () => void) {
+function siteSearchList(path: string, locale?: string, report?: (message: string) => void) {
   return fromTables(
     path,
     { keywords: ['short_name', 'keyword', 'url', 'prepopulate_id'] },
@@ -188,6 +188,16 @@ function siteSearchList(path: string, truncated?: () => void) {
       const onlyGet = available('keywords', 'search_url_post_params')
         ? " AND (search_url_post_params IS NULL OR search_url_post_params='')"
         : ''
+      // Count omitted POST rows separately. Their bodies never leave
+      // SQLite and they do not consume the 2,048 usable GET slots.
+      let omitted =
+        onlyGet && report
+          ? db
+              .prepare(
+                "SELECT 1 FROM main.keywords NOT INDEXED WHERE prepopulate_id=0 AND search_url_post_params<>'' LIMIT 2049",
+              )
+              .all().length
+          : 0
       const entries: SiteSearch[] = []
       const seen = new Map<string, number>()
       let count = 0
@@ -201,13 +211,16 @@ function siteSearchList(path: string, truncated?: () => void) {
         )
         .iterate()) {
         if (++count > 2048) {
-          truncated?.()
+          report?.('Site Search exceeded the 2,048 row limit. Some shortcuts were left out.')
           break
         }
         const name = label(row.title, 80)
         const keyword = label(row.word, 81).toLowerCase()
-        const template = shortcutTemplate(row.template, keyword)
-        if (!name || !keyword || keyword.length > 80 || /\s/.test(keyword) || !template) continue
+        const template = shortcutTemplate(row.template, keyword, locale)
+        if (!name || !keyword || keyword.length > 80 || /\s/.test(keyword) || !template) {
+          omitted++
+          continue
+        }
         // An inactive auto-discovered row must not shadow the user's
         // active shortcut, even when it occurs earlier in Web Data.
         const index = seen.get(keyword)
@@ -222,6 +235,12 @@ function siteSearchList(path: string, truncated?: () => void) {
           ...(row.active === 1 ? {} : { inactive: true }),
         }
       }
+      if (omitted)
+        report?.(
+          (omitted > 2048 ? 'Over 2,048' : String(omitted)) +
+            (omitted === 1 ? ' Site Search shortcut was' : ' Site Search shortcuts were') +
+            ' left out. Switch supports shortcuts with valid names and keywords, HTTPS addresses and compatible GET searches.',
+        )
       return entries
     },
     { keywords: ['is_active', 'search_url_post_params'] },
@@ -345,6 +364,7 @@ export function profileTables(
   pages: Set<string>,
   visited?: (url: string) => boolean,
   hints?: DownloadHints,
+  locale?: string,
 ) {
   function read<T>(label: string, base: string, load: (p: string) => T) {
     return files.optional(dir + ' · ' + label, () => {
@@ -353,9 +373,7 @@ export function profileTables(
     })
   }
   const searches = read('Site Search', 'Web Data', (p) =>
-    siteSearchList(p, () =>
-      files.problem(dir + ' · Site Search exceeded the 2,048 row limit. Some shortcuts were left out.'),
-    ),
+    siteSearchList(p, locale, (message) => files.problem(dir + ' · ' + message)),
   )
   return {
     downloads: read('Download history', 'History', (p) => readDownloads(p, id, Date.now(), hints)) ?? [],

@@ -64,6 +64,7 @@ import {
   toast,
   update,
   wake,
+  guestState,
 } from './store'
 import { closePanel, execute, finishSwitcher, handleKey } from './browser/actions'
 import { nativeSwipe } from './browser/historySwipe'
@@ -217,7 +218,10 @@ async function maintain() {
   let archived: string | undefined
   update((s) => {
     if (autoArchive(s.data, now, protectedIds).length) archived = s.data.archive[0]?.id
-    for (const id of idle) delete s.awake[id]
+    for (const id of idle) {
+      const guest = s.awake[id]
+      if (!guest?.discardKey || guest.hasDocument) delete s.awake[id]
+    }
   })
   if (archived) void request('archivedAutomatically', archived).catch(notifyError)
 }
@@ -490,6 +494,39 @@ async function start() {
     const { tab } = current()
     if (!tab || get().awake[activePage(tab).id]?.ticket !== key)
       void request('cancelTabRequest', key).catch(notifyError)
+  })
+  on('discardTab', ({ key, pageId, profileId, guestId, url }) => {
+    const eligible = () => {
+      const s = get()
+      const live = s.awake[pageId]
+      const entry = findPage(s.data, pageId)
+      return (
+        live?.guestId === guestId &&
+        live.profileId === profileId &&
+        !live.loading &&
+        live.hasDocument &&
+        !live.elsewhere &&
+        entry?.page.url === url &&
+        !protectedHere(s).has(entry.tab.id)
+      )
+    }
+    const replace = async () => {
+      if (!eligible() || !(await request('authorizeDiscard', key)) || !eligible()) return false
+      update((s) => {
+        const page = pageById(s, pageId)!
+        const runtime = guestState(page, profileId)
+        runtime.discardKey = key
+        runtime.ticket = key
+        runtime.loading = false
+        delete runtime.loadStart
+        s.awake[pageId] = runtime
+      })
+      return get().awake[pageId]?.discardKey === key
+    }
+    const cancel = () => request('cancelTabRequest', key)
+    void replace()
+      .then((ok) => (ok ? undefined : cancel()), cancel)
+      .catch(notifyError)
   })
   on('extensionTab', (details) => {
     const { url, profileId, active, pinned, index, key, duplicate, optionsTitle, split, openerTabId } =

@@ -157,6 +157,8 @@ export interface GuestState {
   elsewhere?: boolean
   waitingForFrame?: boolean
   retryOptions?: number
+  // Keep the new mount key after waking so the replacement id remains valid.
+  discardKey?: string
   resuming?: boolean
   ticket?: string
   back: boolean

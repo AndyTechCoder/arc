@@ -176,3 +176,105 @@ test('a split speaker mutes the playing pane and keeps the other pane focused, i
   await expect.poll(muted).toEqual({ 'Music test': false, 'Hotel de Russie': false })
   await d.ready('Hotel de Russie')
 })
+
+test('split audio and archive buttons have separate 24 pt targets at every sidebar width', async ({
+  desktop: d,
+}, info) => {
+  await d.skip()
+  await prepare(d)
+  const p = d.page
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await d.open(site)
+  await d.ready('Music test')
+  await d.guest(play)
+  const row = p.locator('.today .side-row.current')
+  await expect(row.locator('.tab-speaker')).toBeVisible()
+  await command(d, 'splitRight')
+  await d.enter(d.url)
+  await d.ready('Hotel de Russie')
+  const first = row.locator('.pane-chip').first()
+  const speaker = first.locator('.tab-speaker')
+  const close = first.locator('.pane-archive')
+  for (const count of [2, 3, 4]) {
+    if (count > 2) {
+      await d.guestClick(count === 3 ? '#link' : '#new', ['alt'])
+      await d.ready(count === 3 ? 'Italian Gardens' : 'Around Rome')
+    }
+    await expect(row.locator('.pane-chip')).toHaveCount(count)
+    await row.hover({ position: { x: 8, y: 12 } })
+    await expect(close).toBeVisible()
+    await expect(speaker).toBeVisible()
+    const result = await row.evaluate((row) => {
+      const first = row.querySelector('.pane-chip')!
+      const speaker = first.querySelector('.tab-speaker')!
+      const close = first.querySelector('.pane-archive')!
+      const errors = []
+      const previous = row.style.width
+      try {
+        for (let width = 164; width <= 500; width++) {
+          row.style.width = width - 16 + 'px'
+          const r = first.getBoundingClientRect()
+          const a = speaker.getBoundingClientRect()
+          const b = close.getBoundingClientRect()
+          const style = getComputedStyle(speaker)
+          const visible = style.visibility === 'visible' && style.opacity !== '0'
+          const inset =
+            r.width >= 48 && r.width < 52
+              ? Math.floor((r.width / 2 - 24) * devicePixelRatio) / devicePixelRatio
+              : 2
+          if (
+            b.height !== 24 ||
+            b.width !== 24 ||
+            b.right !== r.right - inset ||
+            visible !== r.width >= 48 ||
+            visible !== (style.pointerEvents !== 'none') ||
+            (visible && (a.width !== 24 || a.height !== 24 || a.left < r.left || a.right > b.left))
+          )
+            errors.push([width, r.width, a.left - r.left, a.right - b.left, b.right - r.right])
+        }
+      } finally {
+        row.style.width = previous
+      }
+      return { missed: errors.length, first: errors[0] }
+    })
+    expect.soft(result, count + ' panes').toEqual({ missed: 0, first: undefined })
+  }
+  await expect(speaker).toHaveCSS('opacity', '1')
+  await d.snap(info.outputPath('split-speaker-four.png'))
+  await speaker.click()
+  await expect(speaker).toHaveAccessibleName('Unmute Tab')
+  await expect(first).not.toHaveClass(/active/)
+  const handle = p.getByRole('separator', { name: 'Resize Sidebar' })
+  for (let i = 0; i < 7; i++) await handle.press('Shift+ArrowLeft')
+  await expect(handle).toHaveAttribute('aria-valuenow', '164')
+  await first.hover()
+  await expect(close).toBeVisible()
+  await expect(speaker).toHaveCSS('pointer-events', 'none')
+  await first.focus()
+  await p.keyboard.press('Tab')
+  await expect(speaker).toBeFocused()
+  await expect(speaker).toHaveCSS('opacity', '1')
+  await expect(close).not.toBeVisible()
+  await d.snap(info.outputPath('split-speaker-narrow.png'))
+  await p.keyboard.press('Space')
+  await expect(speaker).toHaveAccessibleName('Mute Tab')
+  await expect(first).not.toHaveClass(/active/)
+  await d.ready('Around Rome')
+
+  await command(d, 'pin')
+  const pin = p.locator('.pinned .split-tab.current')
+  await pin.hover()
+  await expect(pin.locator('.row-close')).toBeVisible()
+  const pinnedSound = pin.locator('.tab-speaker')
+  await d.snap(info.outputPath('split-speaker-pinned.png'))
+  expect(
+    await pinnedSound.evaluate((button) => {
+      const r = button.getBoundingClientRect()
+      const pane = button.closest('.pane-chip')!.getBoundingClientRect()
+      return [r.width, r.height, r.left >= pane.left, r.right <= pane.right]
+    }),
+  ).toEqual([24, 24, true, true])
+  await pinnedSound.click()
+  await expect(pinnedSound).toHaveAccessibleName('Unmute Tab')
+  await d.ready('Around Rome')
+})

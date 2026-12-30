@@ -6221,3 +6221,57 @@ test('restart removes unpublished records before yielding, accepts ordinary brow
   }
   assert.deepEqual(hash(), before)
 })
+
+test('Switch reports unsupported Site Search fields and POST requests without disclosing their contents', (t) => {
+  const { root, read, hash } = fixture(t)
+  const db = new DatabaseSync(join(root, 'User Data/Profile 2/Web Data'))
+  try {
+    db.exec('ALTER TABLE keywords ADD COLUMN search_url_post_params TEXT')
+    const add = db.prepare('INSERT INTO keywords VALUES(?,?,?,?,?)')
+    add.run('Not in preview', 'n1', 'https://rejected.example/?q={searchTerms}&x={custom?}', 0, '')
+    add.run(
+      'Another skipped row',
+      'n2',
+      'https://dropped.example/?q={searchTerms}',
+      0,
+      'body_marker={searchTerms}',
+    )
+    add.run('One bundled preset', 'n3', 'https://builtin.example/?q={searchTerms}', 1, 'body_marker')
+    add.run(
+      'Accepted library',
+      'collection',
+      'https://shelves.example/?q={searchTerms?}&n={count}',
+      0,
+      '',
+    )
+  } finally {
+    db.close()
+  }
+  const before = hash()
+  const plan = read()
+  const problems = plan.preview.problems.filter((line) => line.includes('Site Search'))
+  assert.match(problems.join(' '), /Profile 2 · 2 Site Search shortcuts/)
+  assert.doesNotMatch(
+    JSON.stringify(plan.preview),
+    /rejected\.example|dropped\.example|body_marker|Not in preview/,
+  )
+  const { data, report } = prepareSwitch(plan, {
+    ticket: plan.preview.ticket,
+    profiles: plan.profiles.map((p) => p.id),
+    categories: ['profile'],
+    reopen: false,
+  })
+  assert.deepEqual(
+    data.profiles[1].searches.map((s) => s.keyword),
+    ['work', 'collection'],
+  )
+  assert.deepEqual(
+    report.skipped.filter((line) => line.includes('Site Search')),
+    problems,
+  )
+  assert.doesNotMatch(
+    JSON.stringify({ data, report }),
+    /rejected\.example|dropped\.example|body_marker|Not in preview/,
+  )
+  assert.deepEqual(hash(), before)
+})

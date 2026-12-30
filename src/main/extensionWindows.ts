@@ -9,6 +9,8 @@ import { uid } from '../shared/workspace'
 import { changeTabWindow, createWithOpener, extensionInsertion, tabOpenerId } from './extensionTabs'
 import { splitForNewTab, type TabCreate } from './extensionSplits'
 import { hasExtensionPermission } from './extensionPermissions'
+import { bindDiscard } from './extensionDiscard'
+import { discardedURL, resumeDiscarded } from './discardedPage'
 import { bindTabMethods } from './extensionTabMethods'
 import { bindWindowQueries, callingTab, callingWindow, markPopup } from './extensionWindowQueries'
 import { bindWindowState } from './extensionWindowState'
@@ -313,6 +315,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
   function bind() {
     const store = extensionHost(ses)?.ctx?.store
     if (!store) return
+    bindDiscard(ses, profileId, candidates, requestTab)
     const highlight = bindTabMethods(ses, candidates, owner, change, async (context, guest, caller) => {
       const openerTabId = tabOpenerId(guest)
       const current = currentExtensionDocument(guest)
@@ -321,7 +324,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
           context,
           ses,
           profileId,
-          { url: guest.getURL(), active: true, openerTabId },
+          { url: discardedURL(guest) ?? guest.getURL(), active: true, openerTabId },
           guest.id,
         )
       if (packageId(current.address) !== caller.id) throw Error('This tab cannot be duplicated.')
@@ -497,6 +500,7 @@ export function extensionWindows(ctx: WindowContext, ses: Session, profileId: st
         const next = await replaceExtension(tab, url)
         return original(event, next.id, { active })
       }
+      if (url || active) resumeDiscarded(tab, !!url)
       return original(event, tab.id, { url, active })
     })
     handleBrowserRequest(ses, 'tabs.remove', (_original, _event, ids) => {

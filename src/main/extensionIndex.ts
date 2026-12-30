@@ -1,4 +1,4 @@
-import type { Extension, Session } from 'electron'
+import { app, type Extension, type Session } from 'electron'
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import type { ExtensionInfo } from '../shared/bridge'
@@ -19,7 +19,7 @@ async function extensionInfo(ext: Extension): Promise<ExtensionInfo> {
   const result: ExtensionInfo = { id, name, version, path, action: !!action, popup, options }
   Object.assign(result, manifestAccess(manifest))
   result.keyword = extensionKeyword(manifest.omnibox?.keyword)
-  result.searchOverride = searchOverride(manifest)
+  result.searchOverride = searchOverride(manifest, app.getLocale())
   if (typeof manifest.description === 'string') result.description = manifest.description
   if (typeof manifest.background?.service_worker === 'string')
     result.worker = manifest.background.service_worker

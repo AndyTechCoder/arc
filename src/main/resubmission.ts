@@ -13,6 +13,12 @@ const offlineEntries = new WeakMap<WebContents, { url: string; index: number }>(
 const submittedDocuments = new WeakMap<WebContents, { failed: boolean }>()
 const offered = new WeakSet<WebContents>()
 
+// Closing a response to POST loses the result. A normal wake would
+// request the same address with GET and could not recreate the document.
+export function isSubmittedDocument(guest: WebContents) {
+  return submittedDocuments.has(guest) || offered.has(guest)
+}
+
 export function mainRequest(guest: WebContents, method: string) {
   pending.set(guest, {
     last: method,

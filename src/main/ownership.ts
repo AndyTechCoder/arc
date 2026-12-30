@@ -7,6 +7,7 @@ import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
 import { replayableEntries } from './sourceDocument'
 import { tabZoom } from './extensionZoom'
+import { discardedURL } from './discardedPage'
 import { autoDiscardable } from './extensionRetention'
 import { findPage, locate, spaceById } from '../shared/workspace'
 import { whenMainCommit, send, type WindowContext } from './windows'
@@ -195,7 +196,7 @@ function announcePage(context: WindowContext, source: Source, guest: WebContents
 
 function resumeNative(context: WindowContext, source: Source, guest: WebContents, native: PageKey) {
   announcePage(context, source, guest)
-  return { resumed: true, native }
+  return { resumed: true, native, unloaded: !!discardedURL(guest) }
 }
 
 // Chromium creates a child synchronously, before the sidebar can select
@@ -258,7 +259,7 @@ export async function reservePage(context: WindowContext, source: Source) {
       prior.guest &&
       !prior.guest.isDestroyed() &&
       prior.source.profileId === source.profileId &&
-      prior.guest.getURL() === source.url
+      (prior.guest.getURL() === source.url || discardedURL(prior.guest) === source.url)
     ) {
       const native = moveNativePage(prior.guest, context)
       if (native) {

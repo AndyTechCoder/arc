@@ -1,3 +1,4 @@
+import { authorizeDiscard } from './extensionDiscard'
 import { siteUsage } from './siteUsage'
 import { fetchSuggestions } from './searchSuggestions'
 import { askApplication } from './browserQuestions'
@@ -55,7 +56,7 @@ import { easelLink } from './easelLink'
 import { easelPreview } from './easelPreview'
 import { copyAnnotation, copyEaselItem, pasteAnnotation, pasteEaselItem } from './easelClipboard'
 import { answerSheet, checkSheetOwner, confirmProfileMove, shieldPages } from './sheets'
-import { activeEdits, confirmPages, confirmSidebarRestore, relaunchBrowser } from './unload'
+import { protectedTabs, confirmPages, confirmSidebarRestore, relaunchBrowser } from './unload'
 import { feedback, appKit, browserLightPosition } from './appKit'
 import { themePanel } from './themePanel'
 import { boostPanel, floatingBoost } from './boostPanel'
@@ -352,14 +353,7 @@ export function serveIPC(
       ctx.library.put(key, true)
       send(target, 'archiveEducation', { profileId: profile.id, hours: profile.archiveHours })
     },
-    protectedTabs: (ctx, scope) =>
-      [...windows.values()]
-        .flatMap((win) =>
-          win.store === ctx.store && (scope !== 'otherWindows' || win !== ctx)
-            ? win.state.protectedIds
-            : [],
-        )
-        .concat(activeEdits(ctx)),
+    protectedTabs: (ctx, scope) => [...protectedTabs(ctx, scope)],
     window: async (ctx, op) => {
       const win = ctx.window
       switch (op) {
@@ -809,6 +803,7 @@ export function serveIPC(
     chooseDocument,
     revealDocument,
     documentLocation,
+    authorizeDiscard,
     prepareGuest,
     cloneHistory: (ctx, { profileId, pages }) => {
       if (!ctx.store.data.profiles.some((p) => p.id === profileId)) return

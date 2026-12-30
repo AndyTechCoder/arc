@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChevronRight, Globe } from 'lucide-react'
 import type { SwitchDestination } from '../../shared/arcSwitch'
-import { pinnedOrigins } from '../../shared/switchSites'
+import { signInSites } from '../../shared/switchSites'
 import { openTab } from '../../shared/workspace'
 import { focusContent } from '../browser/navigation'
 import { CheckBox } from '../common/Controls'
@@ -12,26 +12,46 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
   const [query, search] = useState('')
   const [limit, more] = useState(40)
   const [checked, check] = useState<string[]>([])
+  const [includeToday, showToday] = useState(false)
+  const [destination, chooseSpace] = useState('')
   const data = useUI((s) => s.data)
   const id = profile.id
-  const space =
-    data.spaces.find((s) => s.id === profile.spaceId && s.profileId === id) ??
-    data.spaces.find((s) => s.profileId === id)
-  const sites = useMemo(() => (expanded ? pinnedOrigins(data, id) : undefined), [expanded, data, id])
-  const owner = data.profiles.find((item) => item.id === id)
-  if (!space || !owner) return null
+  const spaces = data.spaces.filter((s) => s.profileId === id)
+  const initial = spaces.find((s) => s.id === profile.spaceId) ?? spaces[0]
+  const space = destination ? spaces.find((s) => s.id === destination) : initial
+  const sites = useMemo(
+    () => (expanded ? signInSites(data, id, includeToday) : undefined),
+    [expanded, data, id, includeToday],
+  )
   const needle = query.trim().toLowerCase()
-  const matches = [...(sites ?? [])].filter((site) => site.includes(needle))
+  const matches = useMemo(
+    () => [...(sites?.keys() ?? [])].filter((site) => site.includes(needle)),
+    [sites, needle],
+  )
+  const owner = data.profiles.find((item) => item.id === id)
+  if (!initial || !owner) return null
   const selected = checked.filter((site) => sites?.has(site))
+  const checkedSites = new Set(selected)
   const visible = matches.slice(0, limit)
   // Never open a checked address hidden by search or pagination. Keep it
   // on screen with its checkbox so it can still be removed before opening.
   const shown = new Set(visible)
   const retained = selected.filter((site) => !shown.has(site))
+  function label(site: string) {
+    const source = sites?.get(site) === 'today' ? 'Today' : ''
+    const first = selected.length > 1 && selected[0] === site
+    const hint = [source, first && 'Opens first'].filter(Boolean).join(' · ')
+    return (
+      <>
+        <bdi dir="ltr">{site}</bdi>
+        {hint && <small aria-hidden="true">{hint}</small>}
+      </>
+    )
+  }
   function open(spaceId: string) {
     if (busy || !selected.length || get().options.mode !== 'browser') return
-    const origins = pinnedOrigins(get().data, id)
-    if (!selected.every((site) => origins.has(site))) return
+    const origins = signInSites(get().data, id, includeToday)
+    if (!selected.every((site) => origins.has(site) && origins.get(site) === sites?.get(site))) return
     // Keep the entire batch in this Profile, even if another window
     // deletes a Space while the receipt is open. Leave other tabs asleep.
     organize('Open Sites', (s) => {
@@ -54,7 +74,9 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
     <details
       onToggle={(e) => {
         expand(e.currentTarget.open)
-        if (!e.currentTarget.open) {
+        if (e.currentTarget.open) chooseSpace(initial.id)
+        else {
+          showToday(false)
           check([])
           search('')
           more(40)
@@ -64,8 +86,8 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
       <summary>
         <Globe size={17} />
         <span>
-          Sign in to pinned sites
-          <small>Choose homepages from Favorites and Pinned Tabs</small>
+          Sign in to websites
+          <small>Choose homepages from Favorites, Pinned Tabs or Today</small>
         </span>
         <ChevronRight size={14} />
       </summary>
@@ -74,16 +96,58 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
           <p className="switch-extension-info">
             Open new tabs in{' '}
             <strong>
-              <bdi>{owner.name}</bdi> → <bdi>{space.name}</bdi>
+              <bdi>{owner.name}</bdi>
+              {spaces.length === 1 && space && (
+                <>
+                  {' '}
+                  → <bdi>{space.name}</bdi>
+                </>
+              )}
             </strong>
-            . Check each address before signing in.
+            . Check each address. Only the first site you choose loads right away.
           </p>
+          {(spaces.length > 1 || !space) && (
+            <label className="switch-select switch-site-space">
+              Open sites in Space
+              <select
+                aria-label="Open sites in Space"
+                disabled={busy}
+                value={space?.id ?? ''}
+                onChange={(e) => chooseSpace(e.target.value)}
+              >
+                {!space && (
+                  <option value="" disabled>
+                    Choose a Space
+                  </option>
+                )}
+                {spaces.map((s) => (
+                  <option value={s.id} key={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {(includeToday || spaces.some((s) => s.today.length > 0)) && (
+            <div className="switch-site-scope">
+              <CheckBox
+                label="Include Today tabs"
+                checked={includeToday}
+                disabled={busy}
+                onChange={(on) => {
+                  if (!on) check((list) => list.filter((site) => sites?.get(site) === 'pinned'))
+                  showToday(on)
+                  more(40)
+                }}
+              />
+            </div>
+          )}
           {(query || matches.length > 8) && (
             <div className="switch-filter">
               <input
                 type="search"
-                aria-label="Find a pinned site"
-                placeholder="Find a pinned site"
+                aria-label="Find a site"
+                placeholder="Find a site"
                 value={query}
                 onChange={(e) => {
                   search(e.target.value)
@@ -95,9 +159,9 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
           {[...visible, ...retained].map((site) => (
             <div className="switch-site" key={site}>
               <CheckBox
-                label={<bdi dir="ltr">{site}</bdi>}
+                label={label(site)}
                 disabled={busy}
-                checked={checked.includes(site)}
+                checked={checkedSites.has(site)}
                 onChange={(on) =>
                   check((list) => (on ? [...list, site] : list.filter((other) => other !== site)))
                 }
@@ -105,7 +169,13 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
             </div>
           ))}
           {!matches.length && (
-            <div>{query ? 'No matching sites' : 'No pinned HTTPS sites in this Profile'}</div>
+            <div>
+              {query
+                ? 'No matching sites'
+                : includeToday
+                  ? 'No HTTPS sites in these tabs'
+                  : 'No pinned HTTPS sites in this Profile'}
+            </div>
           )}
           {matches.length > limit && (
             <div>
@@ -124,8 +194,8 @@ export function ReviewSites({ profile, busy }: { profile: SwitchDestination; bus
               )}
               <button
                 className="secondary"
-                disabled={busy || !selected.length}
-                onClick={() => open(space.id)}
+                disabled={busy || !selected.length || !space}
+                onClick={() => space && open(space.id)}
               >
                 {selected.length === 1 ? 'Open Site' : 'Open Sites'}
               </button>

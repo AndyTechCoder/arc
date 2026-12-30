@@ -132,7 +132,7 @@ export function localProfiles(files: SourceFolder, localState: Dict) {
 // Retain the identity and order for the installation checklist. A source
 // manifest, extension path, service worker, storage or permission is never
 // installed. A fresh signed store package must be reviewed separately.
-function extensions(files: SourceFolder, directory: string, prefs: Dict, secure: Dict) {
+function extensions(files: SourceFolder, directory: string, prefs: Dict, secure: Dict, locale?: string) {
   const settings = {
     ...dict(dict(prefs.extensions).settings),
     ...dict(dict(secure.extensions).settings),
@@ -194,7 +194,7 @@ function extensions(files: SourceFolder, directory: string, prefs: Dict, secure:
       ...(limitedSites && { limitedSites }),
       // Record only the presence of the offer. An approval always comes
       // from the freshly installed package, never from this manifest.
-      ...(searchOverride(manifest) && { offeredSearch: true }),
+      ...(searchOverride(manifest, locale) && { offeredSearch: true }),
       ...(requestsNativeMessaging(manifest) && { nativeMessaging: true }),
     })
     if (result.length >= 256) {
@@ -422,12 +422,14 @@ function reviewCookies(profile: Dict): SwitchCookieReview | undefined {
   return rules ? 'rules' : undefined
 }
 
-export function profilePreferences(
-  prefs: Dict,
-  secure: Dict,
-  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
-  developer?: Dict,
-) {
+interface ProfileOptions {
+  hours?: number
+  icon?: string
+  languages?: LanguageChoices
+  locale?: string
+}
+
+export function profilePreferences(prefs: Dict, secure: Dict, arc?: ProfileOptions, developer?: Dict) {
   const changes: Partial<Profile> = {}
   let count = 0
   if (arc?.icon && /\p{Extended_Pictographic}/u.test(arc.icon)) {
@@ -667,14 +669,14 @@ export function profilePreferences(
     skippedRestrictions,
     cookieReview: reviewCookies(profile),
     downloadFolder,
-    defaultSearch: engine ? undefined : customSearch(provider),
+    defaultSearch: engine ? undefined : customSearch(provider, arc?.locale),
   }
 }
 
 export function readProfile(
   files: SourceFolder,
   directory: string,
-  arc?: { hours?: number; icon?: string; languages?: LanguageChoices },
+  arc?: ProfileOptions,
   developer?: Dict,
 ) {
   const p = files.json(
@@ -687,7 +689,7 @@ export function readProfile(
     32 * 1024 * 1024,
     directory + ' extension list',
   )
-  const list = extensions(files, directory, p, s)
+  const list = extensions(files, directory, p, s, arc?.locale)
   const pin = dict(p.extensions).pinned_by_default ?? dict(s.extensions).pinned_by_default
   return {
     ...profilePreferences(p, s, arc, developer),

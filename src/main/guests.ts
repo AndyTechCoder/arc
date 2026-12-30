@@ -62,6 +62,8 @@ import { watchPasskeys } from './passkeys'
 import { watchDocument } from './unload'
 import { paintedFrame } from './paint'
 import { handleWindowDrag } from './windowDrag'
+import { autoDiscardable } from './extensionRetention'
+import { attachDiscard, deferNavigation, reserveDiscard, resumeDiscarded } from './discardedPage'
 import { startNavigation, forgetNavigationEntry } from './navigationGuest'
 import { reservePage, attachPage, ownsPage, stageChild } from './ownership'
 import { setPreviewVisible, watchPreview } from './previews'
@@ -112,6 +114,7 @@ export function configureGuest(ctx: WindowContext, settings: Requests['guestInfo
   const guest = guestIfOwned(ctx, settings.id)
   if (!guest) return
   const prior = guestPreferences.get(settings.id)
+  if (settings.visible || settings.active) resumeDiscarded(guest)
   if (settings.active && !prior?.active) selectGuest(guest)
   if (settings.caretBrowsing !== prior?.caretBrowsing)
     guest.setCaretBrowsingEnabled(settings.caretBrowsing)
@@ -512,6 +515,7 @@ export async function prepareGuest(ctx: WindowContext, launch: Launch) {
     (!['browser', 'blank'].includes(ctx.options.mode) || !extensionDocumentURL(session, launch.url))
   )
     throw Error('This extension is unavailable in this Profile.')
+  if (!reserveDiscard(ctx, launch, session)) return null
   const slot = await reservePage(ctx, launch)
   if (!slot) return null
   if ('native' in slot && slot.native) return { source: '', ...slot }
@@ -749,6 +753,7 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
   })
   const file = localFile(launch.url)
   const extension = extensionDocumentId(launch.url)
+  attachDiscard(launch, guest)
   if (!file) trackGuest(ctx, guest, launch.pageId, launch.profileId)
   observeKeys(ctx, guest)
   watchBluetooth(guest)
@@ -887,9 +892,12 @@ function bindPage(ctx: WindowContext, guest: WebContents, launch: Launch, adopte
     profileId: launch.profileId,
     id,
     fileURL: documentLocation(ctx, launch.url, launch.profileId),
+    ...(launch.discard && { autoDiscardable: autoDiscardable(guest) }),
   })
   if (!file) watchPreview(ctx, guest, launch, !!handoff)
   return () => {
+    if (deferNavigation(guest, (override) => startNavigation(ctx, guest, launch, handoff, override)))
+      return
     if (!launchExtensionDocument(guest, launch.url))
       startNavigation(ctx, guest, launch, handoff, adopted)
   }

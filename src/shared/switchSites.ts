@@ -2,23 +2,28 @@ import type { ID, Workspace } from './types'
 import { webURL } from './webURL'
 import { descendants, tabById } from './workspace'
 
-// Build the list only from the destination Profile's current pins. A pin
-// may have navigated away from home, including to a sign-in redirect.
-// Never offer the redirect or replay a private path, query or fragment.
-export function pinnedOrigins(data: Workspace, profileId: ID) {
+// Pins use their saved homes, even after a redirect. Optionally add the
+// current HTTPS origins of Today tabs, with pins taking precedence. Never
+// replay a private path, query or fragment or consult cookies or history.
+export function signInSites(data: Workspace, profileId: ID, includeToday = false) {
+  const sites = new Map<string, 'pinned' | 'today'>()
   const profile = data.profiles.find((item) => item.id === profileId)
-  const sites = new Set<string>()
   if (!profile) return sites
-  const visit = (id: ID) => {
+  const visit = (id: ID, source: 'pinned' | 'today') => {
     for (const page of tabById(data, id)?.pages ?? []) {
-      const url = webURL((page.home ?? page).url)
-      if (url?.protocol === 'https:') sites.add(url.origin)
+      const url = webURL(source === 'pinned' && page.home ? page.home.url : page.url)
+      if (url?.protocol === 'https:' && !sites.has(url.origin)) sites.set(url.origin, source)
     }
   }
-  profile.favorites.forEach(visit)
-  for (const space of data.spaces) {
-    if (space.profileId !== profileId) continue
-    descendants(data, space.pinned).forEach(visit)
+  const spaces = data.spaces.filter((space) => space.profileId === profileId)
+  for (const id of profile.favorites) visit(id, 'pinned')
+  for (const space of spaces) {
+    for (const id of descendants(data, space.pinned)) visit(id, 'pinned')
+  }
+  if (includeToday) {
+    for (const space of spaces) {
+      for (const id of space.today) visit(id, 'today')
+    }
   }
   return sites
 }

@@ -579,9 +579,15 @@ export interface Requests {
     string | null,
   ]
   nativePage: [import('./nativePage').PageRequest, unknown]
+  authorizeDiscard: [string, boolean]
   prepareGuest: [
-    { pageId: ID; profileId: ID; url: string },
-    { source: string; resumed: boolean; native?: import('./nativePage').PageKey } | null,
+    { pageId: ID; profileId: ID; url: string; discard?: string },
+    {
+      source: string
+      resumed: boolean
+      unloaded?: boolean
+      native?: import('./nativePage').PageKey
+    } | null,
   ]
   canReclaim: [Requests['prepareGuest'][0], boolean]
   sharedTabFrame: [Requests['prepareGuest'][0], string | undefined]
@@ -787,6 +793,7 @@ export interface Events {
   extensionsChanged: ID
   extensionDismissed: number
   extensionRestore: { key: string; profileId: ID; entryId: ID; when: number; pages: string[] }
+  discardTab: { key: string; guestId: number; pageId: ID; profileId: ID; url: string }
   extensionTab: {
     key: string
     pageId?: ID
