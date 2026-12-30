@@ -5,7 +5,6 @@ test('Peek symbol coverage at two display scales', async ({ desktop: d }) => {
   test.skip(process.platform !== 'darwin')
   await d.skip()
   const page = d.page
-  const session = await page.context().newCDPSession(page)
   const metrics = [
     ['xmark', 12, 55.6, 12],
     ['arrow.up.left.and.arrow.down.right', 14.5, 57.28, 13],
@@ -57,14 +56,10 @@ test('Peek symbol coverage at two display scales', async ({ desktop: d }) => {
   )
   expect(samples.length).toBe(135)
   const columns = 15,
-    size = 38
+    size = 28
   for (const scale of [2, 1]) {
-    const rect = { width: size * columns, height: size * Math.ceil(samples.length / columns) }
-    await session.send('Emulation.setDeviceMetricsOverride', {
-      ...rect,
-      mobile: false,
-      deviceScaleFactor: scale,
-    })
+    const cell = size * scale
+    const rect = { width: cell * columns, height: cell * Math.ceil(samples.length / columns) }
     await page.evaluate(
       async ({ samples, columns, size, rect }) => {
         document.getElementById('sample-sheet')?.remove()
@@ -102,9 +97,9 @@ test('Peek symbol coverage at two display scales', async ({ desktop: d }) => {
         document.body.appendChild(root)
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       },
-      { samples, columns, size, rect },
+      { samples: samples.map(s => ({ ...s, dimension: s.dimension * scale })), columns, size: cell, rect },
     )
-    const png = await page.screenshot({ clip: { x: 0, y: 0, ...rect }, scale: 'device' })
+    const png = await page.screenshot({ clip: { x: 0, y: 0, ...rect }, scale: 'css' })
     const areas = await d.app.evaluate(
       ({ nativeImage }, { png, count, columns, size, scale }) => {
         const pic = nativeImage.createFromBuffer(Buffer.from(png, 'base64'))

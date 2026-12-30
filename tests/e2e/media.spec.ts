@@ -2128,6 +2128,19 @@ for (const fullscreen of [false, true]) {
           background: win.getBackgroundColor(),
         }))
       try {
+        // The default 1024 pt fixture can extend beyond the work area on
+        // small Mac displays. AppKit fits that frame back on screen on exit
+        // from a Space. Start with a deliberately non-maximized window and
+        // require the exact origin as well as size through both transitions.
+        const area = await d.app.evaluate(({ screen }) => screen.getPrimaryDisplay().workArea)
+        const frame = {
+          x: area.x + 23,
+          y: area.y + 21,
+          width: Math.min(area.width - 46, 876),
+          height: Math.min(area.height - 42, 552),
+        }
+        await handle.evaluate((win, frame) => win.setBounds(frame), frame)
+        await expect.poll(async () => (await status()).bounds).toEqual(frame)
         const browser = await status()
         if (fullscreen) {
           await d.setWindowFullScreen(true)

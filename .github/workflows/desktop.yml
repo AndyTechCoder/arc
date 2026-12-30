@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check full-screen edge timing and Peek palette, press and symbol coverage
+      - name: Verify restored film frame and native symbol coverage on the Mac display
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test windows.spec.ts peek.spec.ts peekSample.spec.ts -g 'the floating rail|window full screen|element full screen|Show Sidebar over a full-screen|in full screen the floating sidebar|Peek buttons use the browser|Peek controls lift|Peek symbol coverage' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test media.spec.ts peekSample.spec.ts favicon.spec.ts -g 'closing a full-screen film|Peek symbol coverage|broken and oversized icons' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6
