@@ -5416,7 +5416,8 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   const dialog = modal(d)
   await button(d, 'Choose Arc Folder…').click()
   await button(d, 'Continue').click()
-  const option = dialog.getByRole('checkbox', { name: /Keyboard shortcuts/ })
+  const option = dialog.getByRole('checkbox', { name: /^Keyboard shortcuts\b/ })
+  const reminders = dialog.getByRole('checkbox', { name: /^Global shortcut reminders\b/ })
   await expect(option).not.toBeChecked()
   await expect(
     dialog.getByText('Includes 1 removed shortcut. Only default keys can be cleared.'),
@@ -5434,6 +5435,8 @@ test('Switch previews Mac shortcut states and keeps the chosen keys and removals
   await expect(option).not.toBeChecked()
   await d.snap(info.outputPath('switch-keys.png'))
   await option.click()
+  await expect(option).toBeChecked()
+  await expect(reminders).not.toBeChecked()
   await button(d, 'Start Switch').click()
   await expect(dialog.getByText('Your Spaces are ready')).toBeVisible()
   await button(d, 'Done').click()
