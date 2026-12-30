@@ -1,7 +1,7 @@
 import type { Extension } from 'electron'
 import { requestsNativeMessaging, permissionLabel } from '../shared/extensionCompatibility'
 import { extensionKeyword } from '../shared/extensionOmnibox'
-import { searchOrigin } from '../shared/urls'
+import { searchTemplate } from './openSearch'
 
 type Manifest = Extension['manifest']
 function strings(value: unknown): string[] {
@@ -31,25 +31,22 @@ export function extensionLabel(value: unknown) {
 
 // A manifest may offer a destination. It cannot grant itself access to
 // searches, change the Profile's home page or subscribe to keystrokes.
-export function searchOverride(manifest: Manifest) {
+export function searchOverride(manifest: Manifest, locale?: string) {
   const provider = manifest.chrome_settings_overrides?.search_provider
   const raw = provider?.search_url
   if (
     typeof raw !== 'string' ||
     raw.length > 4096 ||
-    !raw.includes('{searchTerms}') ||
+    /\s/.test(raw) ||
     raw.includes('%s') ||
     provider.search_url_post_params ||
     (provider.encoding !== undefined &&
       (typeof provider.encoding !== 'string' || !/^utf-?8$/i.test(provider.encoding)))
   )
     return
-  const template = raw.replaceAll('{searchTerms}', '%s')
-  if (/[{}\s]/.test(template)) return
-  const authority = /^https:\/\/([^/?#\\]+)/i.exec(template)?.[1]
-  if (!authority || authority.includes('@') || authority.includes('%s')) return
-  const origin = searchOrigin(template)
-  if (!origin?.startsWith('https://')) return
+  const endpoint = searchTemplate(raw, locale)
+  if (!endpoint) return
+  const { origin, template } = endpoint
   const name = extensionLabel(provider.name)
   return {
     name: name && !/^__MSG_/i.test(name) ? name : new URL(origin).hostname,

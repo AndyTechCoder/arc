@@ -2314,7 +2314,7 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
       search_provider: {
         name: 'Evening Search',
         keyword: host,
-        search_url: 'https://' + host + '/?q={searchTerms}',
+        search_url: 'https://' + host + '/?q={searchTerms?}&lang={language}&page={startPage}&n={count}',
         is_default: true,
       },
     },
@@ -2472,7 +2472,11 @@ test('Review in order stops at Cancel and installs a previously disabled extensi
   await expect(restore()).toBeVisible()
   expect((await calls()).prompts[0]).toContain('https://fresh.example')
   expect((await calls()).prompts[0]).toContain('Studio')
-  expect(await searchForStudio()).toMatchObject({ id: on, template: 'https://fresh.example/?q=%s' })
+  const language = await d.app.evaluate(({ app }) => app.getLocale())
+  expect(await searchForStudio()).toMatchObject({
+    id: on,
+    template: 'https://fresh.example/?q=%s&lang=' + language + '&page=1&n=10',
+  })
   expect(
     (await d.snapshot()).profiles.filter((p) => p.id !== studio.id).every((p) => !p.extensionSearch),
   ).toBe(true)

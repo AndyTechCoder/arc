@@ -95,23 +95,35 @@ test('native messaging warnings match only exact required or optional API declar
 
 test('only a fixed HTTPS GET can be offered as an extension search engine', () => {
   const read = (url: unknown, extra = {}) =>
-    searchOverride({
-      chrome_settings_overrides: {
-        homepage: 'https://home.example/',
-        search_provider: {
-          name: 'Search\nGarden\u202e',
-          search_url: url,
-          is_default: true,
-          suggest_url: 'https://other.example/?q={searchTerms}',
-          ...extra,
+    searchOverride(
+      {
+        chrome_settings_overrides: {
+          homepage: 'https://home.example/',
+          search_provider: {
+            name: 'Search\nGarden\u202e',
+            search_url: url,
+            is_default: true,
+            suggest_url: 'https://other.example/?q={searchTerms}',
+            ...extra,
+          },
         },
       },
-    })
+      'fr-CA',
+    )
   const valid = 'https://find.example/web/{searchTerms}?q={searchTerms}&hl=en'
   assert.deepEqual(read(valid), {
     name: 'Search Garden',
     template: 'https://find.example/web/%s?q=%s&hl=en',
   })
+  assert.deepEqual(
+    read(
+      'https://find.example/{searchTerms?}?hl={language?}&n={count}&p={startPage}&i={startIndex?}&c={inputEncoding}&o={outputEncoding}',
+    ),
+    {
+      name: 'Search Garden',
+      template: 'https://find.example/%s?hl=fr-CA&n=10&p=1&i=&c=UTF-8&o=UTF-8',
+    },
+  )
   assert.equal(read(valid, { name: '__MSG_missing__' })?.name, 'find.example')
   assert.equal(read(valid, { encoding: 'utf-8' })?.name, 'Search Garden')
   for (const raw of [
@@ -127,6 +139,10 @@ test('only a fixed HTTPS GET can be offered as an extension search engine', () =
     'http://find.example/?q={searchTerms}',
     'javascript:{searchTerms}',
     'https://find.example/{searchTerms}/{locale}',
+    'https://{language}.example/{searchTerms?}',
+    'https://find.example/{count?}/%{startPage?}s?q={searchTerms}',
+    'https://find.example/{searchTerms}?x=a b',
+    'https://find.example/{installParameter}?q={searchTerms}',
     valid + '\u202e',
     valid + '&other=%s',
     valid + 'a'.repeat(4096),

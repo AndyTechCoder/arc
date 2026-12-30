@@ -114,7 +114,7 @@ export async function reviewExtension(
       disabled: !item.enabled,
       limitedSites: item.limitedSites,
       nativeMessaging: accessInfo.nativeMessaging,
-      search: !!searchOverride(next.manifest),
+      search: !!searchOverride(next.manifest, app.getLocale()),
       bindings,
       clearedShortcuts,
       globalKeyHints,

@@ -1,4 +1,4 @@
-import type { Session } from 'electron'
+import { app, type Session } from 'electron'
 import { produceWithPatches } from 'immer'
 import { chooseEngine, defaultChoice } from '../shared/search'
 import { searchOrigin, searchProvider } from '../shared/urls'
@@ -14,7 +14,7 @@ const stale = () =>
 
 function offer(session: Session, id: string): ExtensionSearch | undefined {
   const ext = session.extensions.getExtension(id)
-  const provider = ext && searchOverride(ext.manifest)
+  const provider = ext && searchOverride(ext.manifest, app.getLocale())
   if (!ext || !provider) return
   return { ...provider, id, extensionName: extensionLabel(ext.name) || id }
 }

@@ -242,3 +242,31 @@ test('reloading a provider while a search change is open invalidates the approva
   expect((await d.snapshot()).profiles[0].extensionSearch).toBeUndefined()
   expect((await run('list'))[0].searchOverride?.template).toBe('https://new-site.example/?q=%s')
 })
+
+test('an extension can offer a localized GET and changing its fields cancels the old approval', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const { id, run, save } = await install(d)
+  const binding = async () => (await d.snapshot()).profiles[0].extensionSearch
+  const language = await d.app.evaluate(({ app }) => app.getLocale())
+  const localized =
+    'https://find.example/web?hl={language?}&q={searchTerms?}&n={count}&p={startPage?}&enc={inputEncoding}'
+  const expected = 'https://find.example/web?hl=' + language + '&q=%s&n=10&p=&enc=UTF-8'
+  await save(localized)
+  await run('reload')
+  expect((await run('list')).find((e) => e.id === id)?.searchOverride?.template).toBe(expected)
+  expect(await binding()).toBeUndefined()
+  const prompts = await reviewer(d, [1])
+  await run('grantSearch')
+  expect((await prompts())[0].detail).toContain('https://find.example')
+  expect((await binding())?.template).toBe(expected)
+  await d.restart()
+  expect((await binding())?.template).toBe(expected)
+  await save(localized.replace('{count}', '{count?}'))
+  await run('reload')
+  expect(await binding()).toBeUndefined()
+  expect((await run('list')).find((e) => e.id === id)?.searchOverride?.template).toBe(
+    expected.replace('n=10', 'n='),
+  )
+})
