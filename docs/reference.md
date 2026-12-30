@@ -4418,3 +4418,7 @@ For MP4, M4V and MOV files on Mac, the visible [Downloads](../src/main/downloads
 ### 0.94.0 · New Tab under the pointer
 
 [The 1.174.1 measurements](https://github.com/crabrowser/cra/issues/788) give the sidebar color as RGB 242, 224, 155 and the hovered New Tab row as 233, 216, 149. In [the same color fixture](../tests/e2e/sidebarDetails.spec.ts) the previous white wash gave 248, 239, 203. The new black fill measures 233, 216, 149 at 1×. The plus uses 50% black and the label 30% while the pointer is over the row. Its raised tile appears when the Command Bar opens. In a dark Space the row follows the ordinary hover fill and keeps its normal label.
+
+### 0.94.0 · The last page frame behind Zap
+
+With the software compositor, a page can finish changing while Arc Rebuilt copies its previous frame for a floating control. The [Zap test](../tests/e2e/boosts.spec.ts) holds that copy on orange, lets the live surface go blue, then stops further frame notifications. The old canvas stayed orange. [The renderer](../src/ui/browser/softwarePage.ts) now subscribes before the copy and takes the newest frame if a notification arrived in the meantime. It reuses one buffer. The test samples both the corrected canvas and the browser window.

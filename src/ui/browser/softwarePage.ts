@@ -41,10 +41,15 @@ export function softwarePage(
     storage = undefined
     signal.removeEventListener('abort', stop)
   }
+  let copying = false
   const draw = async () => {
     pending = undefined
-    if (signal.aborted) return
+    if (signal.aborted || copying) return
+    copying = true
     try {
+      // Listen before copying. A newer frame can arrive while copyTo is
+      // reading the shared buffer and be the final one on a static page.
+      pending = video.requestVideoFrameCallback(draw)
       const frame = new VideoFrame(video)
       try {
         const { format, visibleRect, colorSpace, timestamp } = frame
@@ -85,11 +90,15 @@ export function softwarePage(
       } finally {
         frame.close()
       }
-      pending = video.requestVideoFrameCallback(draw)
     } catch {
       // Keep playing the original surface if a frame becomes unavailable.
-      stop()
+      return stop()
+    } finally {
+      copying = false
     }
+    // A callback during the copy cleared pending. Take the newest frame
+    // now, without racing two conversions or queuing intermediate ones.
+    if (pending === undefined) void draw()
   }
   signal.addEventListener('abort', stop, { once: true })
   void draw()
