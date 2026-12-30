@@ -1060,3 +1060,90 @@ test('a late tab in the Space is never swept into an earlier Delete confirmation
   await expect.poll(async () => (await d.snapshot()).spaces.length).toBe(1)
   expect(await questions(d)).toHaveLength(2)
 })
+
+async function editWhileClosing(d: Desktop, sourceId: number, targetId = sourceId) {
+  // Keep the real page, Chromium user activation and preload. Deliver the
+  // edit after a clean answer but before the batch of answers is used.
+  await d.app.evaluate(
+    ({ webContents }, { sourceId, targetId }) => {
+      const guest = webContents.fromId(sourceId)!
+      const target = webContents.fromId(targetId)!
+      const original = guest.executeJavaScriptInIsolatedWorld.bind(guest)
+      guest.executeJavaScriptInIsolatedWorld = async (...args) => {
+        if (args[0] !== 218) return original(...args)
+        guest.executeJavaScriptInIsolatedWorld = original
+        const result = await original(...args)
+        const seen = new Promise<void>((resolve) => target.ipc.once('arc:edited', () => resolve()))
+        await target.insertText('Late draft')
+        await seen
+        return result
+      }
+    },
+    { sourceId, targetId },
+  )
+}
+
+async function currentGuestId(d: Desktop) {
+  return d.page
+    .locator('.page-frame.active webview')
+    .evaluate((node) => (node as Electron.WebviewTag).getWebContentsId())
+}
+
+test('closing a window cannot discard the first edit in a different page while another tab answers', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open(d.url + 'postcard')
+  await d.ready('A postcard from Rome')
+  await d.guestClick('header')
+  const original = await currentGuestId(d)
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await answer(d, [0, 1])
+  await d.guest(`const field=document.querySelector('input')
+    field.value=''
+    field.focus()
+    window.addEventListener('beforeunload',event=>{
+      if(field.value){event.preventDefault();event.returnValue=true}
+    })
+    true`)
+  await editWhileClosing(d, original, await currentGuestId(d))
+  const close = () => d.page.evaluate(() => window.arc.request('window', 'close'))
+  await close()
+  await expect.poll(() => d.guest("document.querySelector('input').value")).toBe('Late draft')
+  await d.guestClick('input')
+  expect(await questions(d)).toHaveLength(0)
+  await close()
+  await expect.poll(() => questions(d)).toHaveLength(1)
+  expect((await questions(d))[0].message).toBe('Leave site?')
+  expect(await d.guest("document.querySelector('input').value")).toBe('Late draft')
+  expect((await d.snapshot()).spaces[0].today).toHaveLength(2)
+})
+
+test('a live edit after the page answered a close check cannot inherit the earlier answer', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  await d.guestClick('input')
+  await answer(d, [0, 1])
+  await d.guest(`const field=document.querySelector('input')
+    field.value=''
+    window.addEventListener('beforeunload',event=>{
+      if(field.value){event.preventDefault();event.returnValue=true}
+    })
+    true`)
+  const data = await d.snapshot()
+  const tab = data.items[data.spaces[0].today[0]]
+  if (tab.kind !== 'tab') throw Error('Missing fixture tab')
+  await editWhileClosing(d, await currentGuestId(d))
+  const check = () => d.page.evaluate((id) => window.arc.request('confirmPages', [id]), tab.pages[0].id)
+  const original = await check()
+  expect(await d.guest("document.querySelector('input').value")).toBe('Late draft')
+  expect(await questions(d)).toHaveLength(0)
+  expect(original).toBe(false)
+  expect(await check()).toBe(false)
+  expect(await check()).toBe(true)
+  expect((await questions(d)).map((q) => q.message)).toEqual(['Leave site?', 'Leave site?'])
+})

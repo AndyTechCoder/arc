@@ -461,7 +461,8 @@ document.addEventListener('arc-audio-start', () => {
 // Only report that a trusted edit occurred. Field contents, names and
 // even the frame URL stay in the document. An input may be retargeted to
 // a custom element, and controls in a child frame have distinct prototypes.
-let lastEdit = 0
+// Each trusted edit invalidates an outstanding close check, even when two
+// edits occur in the same frame. Only the signal goes to the main process.
 function noteEdit(e: Event) {
   if (!e.isTrusted) return
   const target = e.composedPath()[0] as HTMLElement | undefined
@@ -475,9 +476,6 @@ function noteEdit(e: Event) {
       !(Input && e instanceof Input && e.inputType))
   )
     return
-  const now = Date.now()
-  if (now - lastEdit < 100) return
-  lastEdit = now
   ipcRenderer.send('arc:edited')
 }
 
