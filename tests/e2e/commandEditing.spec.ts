@@ -486,6 +486,21 @@ test('offline host suggestions send no requests before Return and leave the type
   const p = d.page
   await p.keyboard.press(mod + '+t')
   const field = p.locator('.command input')
+  await field.pressSequentially('medi')
+  await expect(field).toHaveValue('medium.com')
+  await expect(p.locator('.result').nth(2)).toContainText('MediaFire')
+  await field.pressSequentially('af')
+  await expect(field).toHaveValue('mediafire.com')
+  expect(await field.evaluate((e: HTMLInputElement) => [e.selectionStart, e.selectionEnd])).toEqual([
+    6, 13,
+  ])
+  await field.press(mod + '+a')
+  await field.pressSequentially('xk')
+  await expect(field).toHaveValue('xk')
+  await field.press('c')
+  await expect(field).toHaveValue('xkcd.com')
+  expect(await requests()).toEqual([])
+  await field.press(mod + '+a')
   await field.pressSequentially('ga')
   await expect(field).toHaveValue('ga')
   await field.pressSequentially('llica')

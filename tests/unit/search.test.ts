@@ -454,6 +454,15 @@ test('local domain completion covers longer prefixes and leaves full URLs, text 
     'google.co.j': 'google.co.jp',
     heise: 'heise.de',
     gallica: 'gallica.bnf.fr',
+    myacco: 'myaccount.google.com',
+    mediaf: 'mediafire.com',
+    'getty.e': 'getty.edu',
+    nobelpri: 'nobelprize.org',
+    xkc: 'xkcd.com',
+    'science.n': 'science.nasa.gov',
+    'abc.c': 'abc.com',
+    'uscis.': 'uscis.gov',
+    rambl: 'rambler.ru',
   }))
     assert.deepEqual(popularAddress(input), { host: expected, url: 'https://' + expected + '/' }, input)
   for (const s of [
@@ -469,6 +478,10 @@ test('local domain completion covers longer prefixes and leaves full URLs, text 
     'ads.doublecli',
     'googleads.g.',
     'plus.goog',
+    'goo.g',
+    'xk',
+    'mega.nz',
+    'feedburn',
     'tinyur',
     'NASA climate',
     'nasa..g',
@@ -844,6 +857,14 @@ test('local site alternatives follow the search row and yield to open tabs, visi
     .filter((r) => r.kind === 'address')
     .map(resultPreview)
   assert.deepEqual(shorter, ['twitch.tv'])
+  const stored = { url: 'https://www.mediafire.com/', title: 'A visit', visits: 20, lastVisit: 200 }
+  for (const input of ['medi', 'mediaf']) {
+    const results = matches({ ...args, input, history: [stored] })
+    const matching = results.filter((r) => resultPreview(r) === 'mediafire.com')
+    assert.equal(matching.length, 1)
+    assert.equal(matching[0].kind, 'history')
+    assert.equal(matching[0].url, stored.url)
+  }
 })
 
 test('each offline alternative is reachable by its own prefix and only points to its HTTPS root', () => {
@@ -865,6 +886,10 @@ test('overlapping named sites are alternatives to the same primary completion, w
     ['linE', 'linear.app', 'LINE'],
     ['cla', 'classroom.google.com', 'Claude', 'Clarín'],
     ['nas', 'nasdaq.com', 'NASA'],
+    ['mys', 'mysql.com', 'Myspace'],
+    ['acc', 'accuweather.com', 'Google Accounts'],
+    ['med', 'medium.com', 'MediaFire', 'Stanford Medicine'],
+    ['time', 'time.com', 'The Times of India', 'Time and Date'],
     ['dee', 'deepl.com', 'Deezer'],
     ['fed', 'fedoraproject.org', 'FedEx', 'Federal Register'],
     ['git', 'github.com', 'GitLab', 'Git', 'The GitHub Blog'],
