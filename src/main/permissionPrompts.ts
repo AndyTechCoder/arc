@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import type { PermissionRequest, Requests } from '../shared/bridge'
 import { uid } from '../shared/workspace'
 import { webURL } from '../shared/urls'
+import { noteRequestChoice } from './quietRequests'
 import { fromGuest, send, whenMoved, type WindowContext } from './windows'
 
 type Question = Omit<PermissionRequest, 'id' | 'guestId'>
@@ -25,6 +26,7 @@ export function answerPermission(ctx: WindowContext, { id, allow, save }: Reques
   if (!request || request.guest.isDestroyed() || fromGuest(request.guest) !== ctx) return
   if (!ctx.window.isFocused() || webURL(request.guest.getURL())?.origin !== request.question.origin)
     return request.finish(false)
+  noteRequestChoice(request.guest.session, request.question.permission, allow)
   request.finish(allow, save)
 }
 

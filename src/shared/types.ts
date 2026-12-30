@@ -257,6 +257,7 @@ export interface Profile {
   translation?: import('./languages').TranslationRules
   httpsFirst?: 'balanced' | 'strict'
   httpsPrivate?: boolean
+  requestPresentation?: import('./requestPresentation').RequestPresentation
   blockedPermissions?: string[]
   blockedSitePatterns?: import('./sitePatterns').PatternBlocks
   timedSiteBlocks?: import('./sitePatterns').TimedSiteBlocks

@@ -8,6 +8,12 @@ import { settingsPages } from '../../shared/browserSettings'
 import { activeBoost } from '../../shared/boost'
 import { removeZoom, zoomExceptions, zoomLabel } from '../../shared/pageZoom'
 import { isDeviceType } from '../../shared/devices'
+import {
+  changePresentation,
+  hasPresentation,
+  presentationFor,
+  type RequestKind,
+} from '../../shared/requestPresentation'
 import { setGrant, siteGrant, profileDefault, secureControlOrigin } from '../../shared/permissions'
 import type { Grant, Profile } from '../../shared/types'
 import {
@@ -30,6 +36,34 @@ function exceptions(p: Profile, key: string) {
 
 function ChoiceIcon({ icon: Icon }: { icon: Permission['icon'] }) {
   return typeof Icon === 'string' ? <SiteIcon name={Icon} /> : <Icon size={20} aria-hidden="true" />
+}
+
+function RequestDisplay({ profile, kind }: { profile: Profile; kind: RequestKind }) {
+  const selected = presentationFor(profile, kind)
+  return (
+    <>
+      <h3>How to show requests</h3>
+      <div className="ws-radios ws-presentation" role="radiogroup" aria-label="How to show requests">
+        {(
+          [
+            ['quiet', 'Collapse all requests in the address bar'],
+            ['adaptive', 'Collapse unwanted requests (recommended)'],
+            ['expand', 'Expand all requests'],
+          ] as const
+        ).map(([mode, text]) => (
+          <label className="ws-row" key={mode}>
+            <input
+              type="radio"
+              name={'display-' + kind}
+              checked={selected === mode}
+              onChange={() => editProfile(profile.id, (p) => changePresentation(p, kind, mode))}
+            />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
+    </>
+  )
 }
 
 function PermissionDetail({
@@ -100,6 +134,7 @@ function PermissionDetail({
           </div>
         </>
       )}
+      {!blocked && hasPresentation(item.key) && <RequestDisplay profile={p} kind={item.key} />}
       {isDeviceType(item.key) && (
         <span className="ws-explanation">
           You choose which devices to share with each site. Sites can never pick one for you.

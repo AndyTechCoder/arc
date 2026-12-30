@@ -45,6 +45,8 @@ A Space can have different colors for Light and Dark. Its swatch uses the appear
 
 The switch copies each Profile’s explicit **Automatically remove permissions from unused sites** setting when **Profile preferences** is checked. Review it under **More Settings → Privacy and security → Site settings**. Previously removed permissions in Arc stay there, so they cannot be reactivated from the new browser’s Safety Check.
 
+The switch also keeps how you show **Location** and **Notifications** requests. Check **How to show requests** under each category in **More Settings → Privacy and security → Site settings**. If the category is blocked, that choice stays hidden until you let sites ask. The recommended mode uses [local dismissal counts](privacy.md#site-access). Neither those counts nor a site’s permission to use your location or send notifications come across.
+
 **Profile preferences** also keeps a supported text encoding and an explicit WebGL block. If an older page shows garbled text, review **More Settings → Languages → Fallback encoding**. To review 3D access, open **More Settings → System → Allow sites to use WebGL**. Open a new tab in that Profile to try either change.
 
 With **Profile preferences** checked, the switch keeps each Profile’s choices for tabbing to links on webpages and dragging tabs to window edges for Split View. Check them in **More Settings → Appearance**. The warning before quitting applies across Profiles. If Arc’s own setting is missing, the switch checks Chromium’s saved choice.

@@ -292,6 +292,8 @@ Open **Settings → Advanced → More Settings…** or type `arc://settings` in 
 
 Open `arc://about` for the directory of internal pages. Choose `arc://version` to check the running build, engine versions and architecture. Its copy button copies only the version string. Find and Print work inside both pages.
 
+In **More Settings → Privacy and security → Site settings**, open **Notifications** or **Location**. Under **How to show requests**, choose **Collapse all requests in the address bar** to get a bell or location symbol. Click it to review the request. **Expand all requests** opens the prompt directly. The recommended choice collapses requests after three dismissals for that kind of access in this Profile’s current session.
+
 Open **More Settings → Reset settings** or `arc://settings/reset` to restore one Profile’s search, site permissions, link handlers, PDF, zoom and language defaults. Check the Profile name before confirming. You can leave extensions enabled. Deleting site data is optional and may sign you out or remove offline work. Your Spaces, pinned tabs, bookmarks, custom search shortcuts, history and saved passwords stay.
 
 In **More Settings → System**, turn off **Use graphics acceleration when available** to try software rendering if videos or pages display incorrectly. Choose **Relaunch** or quit and reopen the browser. The setting applies to all Profiles and Incognito on this device. You can turn it back on the same way.

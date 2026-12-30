@@ -233,7 +233,7 @@
 .address-warning + .address-body {
   padding-left: 0;
 }
-.address > .blocked-popups {
+.address > :is(.blocked-popups, .quiet-request) {
   width: 28px;
   height: 28px;
   margin-right: 4px;
@@ -407,9 +407,12 @@
   opacity: 0;
   pointer-events: none;
 }
-.sidebar .address:has(> .blocked-popups) .url-actions {
+.sidebar .address:has(> :is(.blocked-popups, .quiet-request)) .url-actions {
   right: 32px;
   padding-right: 0;
+}
+.sidebar .address:has(> .quiet-request):has(> .blocked-popups) .url-actions {
+  right: 64px;
 }
 .extension-grid {
   display: grid;

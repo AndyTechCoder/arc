@@ -250,6 +250,7 @@ export interface PermissionRequest {
   origin: string
   permission: string
   label: string
+  quiet?: boolean
   device?: import('./devices').DeviceQuestion
   protocol?: { scheme: string; previous?: string }
   application?: { scheme: import('./appLinks').AppScheme; remember: boolean }
