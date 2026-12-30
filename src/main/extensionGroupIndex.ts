@@ -120,8 +120,8 @@ export function scanGroups(ses: Session, context: WindowContext, moved?: Set<str
         const previous = old?.get(key)
         if (!previous) {
           send(ses, 'onCreated', entry)
-          if (transfer?.target === context && entry.info.id === transfer.source.info.id)
-            send(ses, 'onUpdated', entry)
+          // Chromium reports initial visual data just after the header.
+          send(ses, 'onUpdated', entry)
         } else {
           const a = previous.info,
             b = entry.info

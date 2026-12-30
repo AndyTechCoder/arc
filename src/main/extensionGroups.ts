@@ -6,7 +6,7 @@ import {
   sameGroup,
   type GroupRequest,
 } from '../shared/extensionGroups'
-import { groupColor } from '../shared/groupColors'
+import { groupColor, nextGroupColor } from '../shared/groupColors'
 import { tabById, uid } from '../shared/workspace'
 import type { TabChange } from '../shared/bridge'
 import { addExtensionMethod, extensionHost } from './extensionHost'
@@ -138,7 +138,12 @@ export function bindGroups(
       const existing = groupId === undefined ? undefined : lookup(groupId)
       if (existing && (existing.context !== context || spaceId !== existing.spaceId))
         throw Error('Choose a group in the same Space.')
-      const group = existing?.group ?? { id: uid(), title: 'Tab Group', unnamed: true as const }
+      const group = existing?.group ?? {
+        id: uid(),
+        title: 'Tab Group',
+        unnamed: true as const,
+        color: nextGroupColor(Array.from(listedGroups(ses, context), (g) => g.info.color)),
+      }
       const result = await commit(context, guest, spaceId, {
         action: 'Group Tabs',
         group,

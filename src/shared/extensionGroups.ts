@@ -88,8 +88,8 @@ export function planGroup(data: Workspace, space: Space, input: GroupRequest): G
   }
   let after: ID[] = []
   if (input.action === 'Ungroup Tabs') {
-    // Preserve the order of loose rows and edge removals. A member taken
-    // out of the middle goes just after the remaining contiguous group.
+    // Chromium divides the group by its visual children. A split is one
+    // child, and an odd group's middle tab leaves through the right edge.
     let start = 0
     while (start < list.length) {
       const key = at(list[start])?.id
@@ -99,9 +99,10 @@ export function planGroup(data: Workspace, space: Space, input: GroupRequest): G
       }
       let end = start + 1
       while (end < list.length && at(list[end])?.id === key) end++
-      while (start < end && picked.has(list[start])) after.push(list[start++])
+      const middle = start + Math.floor((end - start) / 2)
+      for (let i = start; i < middle; i++) if (picked.has(list[i])) after.push(list[i])
       for (let i = start; i < end; i++) if (!picked.has(list[i])) after.push(list[i])
-      for (let i = start; i < end; i++) if (picked.has(list[i])) after.push(list[i])
+      for (let i = middle; i < end; i++) if (picked.has(list[i])) after.push(list[i])
       start = end
     }
   } else {
@@ -123,18 +124,20 @@ export function planGroup(data: Workspace, space: Space, input: GroupRequest): G
       )
         offset++
     } else {
-      for (const id of list) {
-        if (id === anchor) break
-        if (!picked.has(id) && !already.has(id)) offset++
+      // A new header cannot split the first tab's previous group. Put
+      // the new block immediately after the rest of that group.
+      let start = list.indexOf(anchor)
+      const previous = !old && at(anchor)?.id
+      if (previous) while (start < list.length && at(list[start])?.id === previous) start++
+      for (let i = 0; i < start; i++) {
+        if (!picked.has(list[i]) && !already.has(list[i])) offset++
       }
     }
     const neighbor = at(keep[offset])
     if (neighbor) while (offset > 0 && at(keep[offset - 1])?.id === neighbor.id) offset--
-    after = keep.slice(0, offset).concat(
-      current,
-      rows.filter((id) => !already.has(id)),
-      keep.slice(offset),
-    )
+    // Members added on the left stay on the left, in sidebar order.
+    const members = list.filter((id) => picked.has(id) || already.has(id))
+    after = keep.slice(0, offset).concat(members, keep.slice(offset))
   }
   let start = 0,
     end = list.length
