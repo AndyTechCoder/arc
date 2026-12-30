@@ -104,6 +104,7 @@ function SettingsCard({
 
 function About({ go }: SectionProps) {
   const icon = useUI((s) => s.data.settings.icon)
+  const animate = useUI((s) => s.data.settings.animations)
   const version = useUI((s) => s.version)
   const chromium = useUI((s) => s.chromium)
   const [arch, setArch] = useState('')
@@ -120,14 +121,29 @@ function About({ go }: SectionProps) {
     <>
       <SettingsCard section="help" go={go}>
         <div className="ws-row ws-product">
-          <img
-            draggable={false}
-            width="68"
-            height="64"
-            className={icon ? undefined : 'ws-product-mark'}
-            src={icon ? appIconFile(icon) : './icon-mark.png'}
-            alt=""
-          />
+          <button
+            type="button"
+            className="ws-product-logo"
+            aria-label="Spin the Arc Rebuilt logo"
+            onClick={(e) => {
+              if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+              const logo = e.currentTarget
+              for (const spin of logo.getAnimations()) spin.cancel()
+              logo.animate(
+                { transform: ['none', 'rotate(-10turn)'] },
+                { duration: 500, easing: 'cubic-bezier(1, 0, 0, 1)' },
+              )
+            }}
+          >
+            <img
+              draggable={false}
+              width="68"
+              height="64"
+              className={icon ? undefined : 'ws-product-mark'}
+              src={icon ? appIconFile(icon) : './icon-mark.png'}
+              alt=""
+            />
+          </button>
           Arc Rebuilt
         </div>
         <div className="ws-row ws-version">

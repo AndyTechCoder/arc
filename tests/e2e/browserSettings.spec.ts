@@ -833,3 +833,33 @@ test('Settings switches track a five-point drag and reversals without a second c
   await setting.click()
   await expect(setting).toBeChecked()
 })
+
+test('About logo follows the 500 ms Chromium rotation and respects reduced motion', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open('arc://settings/help')
+  const p = d.page
+  const product = p.locator('.web-settings:visible .ws-product')
+  const logo = product.getByRole('button', { name: 'Spin the Arc Rebuilt logo' })
+  await expect(product).toHaveCSS('font-weight', '400')
+  expect(await product.evaluate((el) => Math.round(parseFloat(getComputedStyle(el).fontSize)))).toBe(20)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const spin = await logo.evaluate((el) => {
+    if (!(el instanceof HTMLButtonElement)) throw new Error('Logo button unavailable')
+    el.click()
+    el.click()
+    return el.getAnimations().map((anim) => {
+      const effect = anim.effect as KeyframeEffect
+      const { duration, easing } = effect.getTiming()
+      return { duration, easing, frames: effect.getKeyframes().map((f) => f.transform) }
+    })
+  })
+  expect(spin).toEqual([
+    { duration: 500, easing: 'cubic-bezier(1, 0, 0, 1)', frames: ['none', 'rotate(-10turn)'] },
+  ])
+  await expect.poll(() => logo.evaluate((el) => el.getAnimations().length)).toBe(0)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await logo.press('Enter')
+  expect(await logo.evaluate((el) => el.getAnimations().length)).toBe(0)
+})
