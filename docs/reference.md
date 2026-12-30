@@ -4022,3 +4022,9 @@ The [switch test](../tests/e2e/arcSwitch.spec.ts) changes the destination betwee
 Chromium’s [tabs.discard implementation](https://github.com/chromium/chromium/blob/156.0.8078.159/chrome/browser/extensions/api/tabs/tabs_api.cc#L4346-L4414) can choose an inactive page or target a particular ID. In a local Chrome for Testing 159 window the replacement had a new ID, the same index, URL, group, title and pin state, and an unloaded status. The extension received `tabs.onReplaced` followed by `tabs.onUpdated`. Selecting it kept that replacement ID. An explicit request could override `autoDiscardable: false`.
 
 Arc Rebuilt keeps the selected tab and every visible split pane live even for explicit requests. It also checks the same edited forms and POST responses that Memory Saver protects, plus the Profile’s site exceptions. The [desktop checks](../tests/e2e/extensionDiscard.spec.ts) verify that the old document closes and the replacement has no URL loaded. They exercise worker callbacks with restricted metadata, duplicate requests, the last tab in a group, direct searches, window transfers, reload, Back, audio, user input and Profile boundaries.
+
+### 0.83.0 · Returning to Today sites after switching
+
+[Dia’s Arc import guide](https://resources.arc.net/hc/en-us/articles/44413129117591-Move-from-Arc-to-Dia) describes transferring cookies so users can stay signed in. Arc Rebuilt keeps sessions in the source app. **Sign in to websites** offers a local review of HTTPS homepages. Today is optional and a duplicate in Favorites or Pinned Tabs uses the saved home.
+
+The [switch tests](../tests/e2e/arcSwitch.spec.ts) record synthetic requests in two separate Profile sessions. Expanding, searching, checking and changing the destination Space make no requests. Opening two sites loads only the first selected origin. Its path, query and fragment stay out of the request. The source file and the two original Today tabs stay unchanged.

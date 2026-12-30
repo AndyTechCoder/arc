@@ -622,6 +622,20 @@
 .switch-follow .switch-extension-info strong {
   display: inline;
 }
+.switch-follow details > .switch-site-space {
+  margin: 0 12px 12px 40px;
+  font-size: 12px;
+}
+.switch-follow .switch-site-scope .checkbox {
+  font-size: 12px;
+}
+.switch-site > .checkbox bdi {
+  min-width: 0;
+}
+.switch-site > .checkbox small {
+  margin: 0 0 0 auto;
+  flex: none;
+}
 .switch-follow details > .switch-site {
   padding: 0;
 }
