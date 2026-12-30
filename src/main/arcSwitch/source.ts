@@ -6,6 +6,7 @@ import type {
   SwitchCategory,
 } from '../../shared/arcSwitch'
 import { switchCategories } from '../../shared/arcSwitch'
+import { webDataFile } from './webData'
 import { sidebarRecords, windowSidebar } from '../../shared/arcContainers'
 import { savedOwner } from '../../shared/arcProfile'
 import { dict, sidebarDetail, string, type Dict } from '../../shared/arcFormat'
@@ -582,6 +583,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
     // history are selected. Count their icons with them, like Archive rows.
     const articleURLs = new Set(readingList.map((item) => item.url))
     const wanted = new Set([...urls, ...articleURLs, ...panels.map((p) => p.url)])
+    const webDataStamp = webDataFile(files, directory)?.stamp
     const tables = profileTables(
       files,
       directory,
@@ -679,6 +681,7 @@ export function readSource(where: Location, progress: Progress = () => {}) {
       readingList,
       documents,
       summary,
+      webDataStamp,
       choices,
       actions,
       switches,

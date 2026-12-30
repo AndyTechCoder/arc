@@ -266,6 +266,7 @@ dialog h2 {
   letter-spacing: 0;
 }
 dialog p {
+  overflow-wrap: anywhere;
   margin-top: 14px;
   color: var(--sub);
 }
@@ -351,6 +352,7 @@ textarea:focus {
 }
 dialog footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   justify-content: flex-end;

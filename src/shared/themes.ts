@@ -194,6 +194,13 @@ export function themeGround(
   return { floor: 63, transmission: 0.529 }
 }
 
+function blankGround(dark: boolean, focused = true) {
+  // At 80% in Dark, 37% of this level shows through. On Light
+  // half of it shows through. Keep the extra blue until compositing.
+  if (dark) return flat(focused ? 96 : 24)
+  return flat(focused ? 233 : 258)
+}
+
 function darkKey(key: string) {
   const channels = rgb(key)
   return Math.max(...channels) + Math.min(...channels) < 255
@@ -275,8 +282,10 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
   const basic = theme.basicColor === true && raw.length === 1
   const preset = !basic && !empty && !theme.wheel && theme.vibrant === undefined && !theme.material
   const glass = themeGround(mode, raw.length === 1, dark, env)
-  const base = empty ? flat(dark ? 94 : 241) : glass
-  const alpha = basic ? theme.intensity : solidAlpha(theme.intensity)
+  // The unpicked backdrop is opaque. Arc's two halves change luminance
+  // together with the window, without adding desktop transmission.
+  const base = empty ? blankGround(dark, env.focused) : glass
+  const alpha = basic || (empty && !dark) ? theme.intensity : solidAlpha(theme.intensity)
   // Keep the launch palettes' illustrated stops. Custom picks, including
   // pale colors on Dark, retain their own hue in either appearance.
   const samples = keys.map((c) => materialChannels(c, alpha, base, 127.5))
@@ -305,7 +314,7 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       const channels = rgb(value)
       return sum + (Math.min(...channels) + Math.max(...channels)) / 510
     }, 0) / colors.length
-  const veil = Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
+  const veil = empty && !dark ? 0.66 : Math.max(0.69, Math.min(0.8, 0.645 + 0.18 * lightness))
   const inkBase = colors[0]
   const lightInk = preset ? darkKey(inkBase) : (theme.contentAppearance ?? inferred(raw)) === 'dark'
   function fill(surface: Material, backdrop: number, opacity = 1, stops?: string[]) {
@@ -315,6 +324,11 @@ export function themeValues(source: Theme, isDark: boolean, env: Environment = {
       const draw = keys.length === 3 ? threeColorGradient : twoColorGradient
       return draw(keys, theme.angle, alpha / opacity, ground)
     }
+    if (empty)
+      return gradient(
+        samples.map((v) => cssRGB(v)),
+        theme.angle,
+      )
     const ink =
       stops ??
       keys.map((c, i) => {

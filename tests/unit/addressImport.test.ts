@@ -2,7 +2,21 @@ import { test, type TestContext } from 'node:test'
 import { strict as assert } from 'node:assert'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { mkdtempSync, readFileSync, rmSync, readdirSync } from 'node:fs'
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  readdirSync,
+  copyFileSync,
+  writeFileSync,
+  utimesSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  mkdirSync,
+} from 'node:fs'
+import { SourceFolder } from '../../src/main/arcSwitch/files'
+import { unchangedWebData, webDataFile } from '../../src/main/arcSwitch/webData'
 import { Vault } from '../../src/main/vault'
 import { fieldContent } from '../../src/shared/formFields'
 import { prepareAddresses } from '../../src/main/addressImport'
@@ -99,4 +113,54 @@ test('legacy local address tables map street lines and do not supply passwords o
   assert.equal(fieldContent({ origin, field: 'username' }, entry), undefined)
   assert.equal(fieldContent({ origin, field: 'password' }, entry), undefined)
   verify()
+})
+
+test('only the unchanged Web Data from the scanned Profile can be offered again', (t) => {
+  const { root, path } = fixture(t)
+  const source = readSource({
+    root,
+    standard: join(root, 'unused'),
+    preferences: '',
+    ticket: 'test',
+    setup: true,
+  })
+  const stamp = source.profiles.find((p) => p.directory === 'Profile 2')!.webDataStamp
+  assert.ok(stamp)
+  assert.ok(!JSON.stringify(source.preview).includes(stamp))
+  assert.ok(!JSON.stringify(source.preview).includes(path))
+  const files = new SourceFolder(root)
+  const original = realpathSync(path)
+  assert.equal(unchangedWebData(files.root, 'Profile 2', stamp), original)
+  for (const name of ['Default', 'System Profile', 'Guest Profile', '../Profile 2'])
+    assert.equal(unchangedWebData(files.root, name, stamp), undefined)
+  const copy = path + '.backup'
+  renameSync(path, copy)
+  copyFileSync(copy, path)
+  // Even an identical new copy needs a fresh manual choice.
+  assert.equal(unchangedWebData(files.root, 'Profile 2', stamp), undefined)
+  const current = webDataFile(files, 'Profile 2')!
+  assert.ok(current)
+  writeFileSync(path + '-wal', 'pending')
+  assert.equal(unchangedWebData(files.root, 'Profile 2', current.stamp), undefined)
+  renameSync(path + '-wal', path + '-journal')
+  assert.equal(unchangedWebData(files.root, 'Profile 2', current.stamp), undefined)
+  renameSync(path + '-journal', path + '.pending')
+  writeFileSync(path, readFileSync(path))
+  utimesSync(path, 1000, 1000)
+  assert.equal(unchangedWebData(files.root, 'Profile 2', current.stamp), undefined)
+})
+
+test('links inside a switched folder cannot select another Web Data for the address manager', (t) => {
+  const { root, path } = fixture(t)
+  const files = new SourceFolder(root)
+  const stamp = webDataFile(files, 'Profile 2')!.stamp
+  const dir = join(root, 'User Data', 'Profile 2')
+  renameSync(dir, dir + ' moved')
+  symlinkSync(dir + ' moved', dir, 'dir')
+  assert.equal(unchangedWebData(files.root, 'Profile 2', stamp), undefined)
+  assert.equal(webDataFile(files, 'Profile 2'), undefined)
+  const copy = join(root, 'User Data', 'Other')
+  mkdirSync(copy)
+  symlinkSync(path, join(copy, 'Web Data'))
+  assert.equal(webDataFile(files, 'Other'), undefined)
 })

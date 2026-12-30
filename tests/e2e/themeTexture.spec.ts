@@ -1,4 +1,4 @@
-import { test, expect, primary, type Desktop } from './browser'
+import { test, expect, mod, primary, type Desktop } from './browser'
 import { applicationAction as menu, pick } from './nativeMenu'
 import { join } from 'node:path'
 import { writeFile } from 'node:fs/promises'
@@ -828,3 +828,107 @@ test('changing a Space swatch never overrides the website appearance or flashes 
   const system = await d.app.evaluate(({ nativeTheme }) => nativeTheme.shouldUseDarkColors)
   await expect.poll(dark).toBe(system)
 })
+
+for (const dark of [false, true])
+  test(
+    'the default ' +
+      (dark ? 'Dark' : 'Light') +
+      ' Space follows window focus even without wallpaper showing',
+    async ({ desktop: d }, info) => {
+      const data = createWorkspace()
+      data.onboarded = true
+      data.settings.appearance = dark ? 'dark' : 'light'
+      const color = (r: number, g: number, b: number) => ({
+        red: r / 255,
+        green: g / 255,
+        blue: b / 255,
+        alpha: 1,
+        colorSpace: 'extendedSRGB',
+      })
+      const half = (light: boolean) => ({
+        isVibrant: false,
+        blendedGradient: {
+          baseColors: light
+            ? [color(200, 202, 255), color(255, 229, 229)]
+            : [color(1, 2, 31), color(26, 0, 31)],
+          modifiers: { intensityFactor: light ? 0.5 : 0.8, noiseFactor: 0 },
+        },
+      })
+      const space = data.spaces[1]
+      data.lastSpaceId = space.id
+      space.theme = readArcTheme({
+        background: { appearanceBased: { light: half(true), dark: half(false) } },
+      })!
+      await d.shutdown()
+      await writeFile(join(d.profile, 'Sidebar.json'), JSON.stringify(data))
+      await d.launch()
+      const p = d.page
+      const root = p.locator('.app')
+      const main = await d.app.browserWindow(p)
+      await main.evaluate((w) => w.setContentSize(1280, 800))
+      await expect(p.locator('.empty-page')).toBeVisible()
+      await p.mouse.move(640, 420)
+      const capture = async (name: string) => {
+        const file = info.outputPath((dark ? 'dark-' : 'light-') + name + '.png')
+        // No embedded page on an empty Space. Capture only this renderer,
+        // including the part obscured by Settings on the desktop.
+        await p.screenshot({ path: file, animations: 'disabled' })
+        return d.app.evaluate(({ nativeImage }, file) => {
+          const image = nativeImage.createFromPath(file)
+          const scale = image.getSize().width / 1280
+          function patch(x: number, y: number) {
+            const pixels = image
+              .crop({ x: Math.round(x * scale) - 2, y: Math.round(y * scale) - 2, width: 5, height: 5 })
+              .toBitmap()
+            return [2, 1, 0].map((ch) => {
+              let sum = 0
+              for (let i = ch; i < pixels.length; i += 4) sum += pixels[i]
+              return Math.round(sum / (pixels.length / 4))
+            })
+          }
+          return [20, 320, 500, 740]
+            .map((y) => patch(150, y))
+            .concat([patch(375, 275), patch(257, 397), patch(1050, 638)])
+        }, file)
+      }
+      await d.waitForWindowFocus(p)
+      await expect(root).not.toHaveClass(/inactive/)
+      const active = await capture('front')
+      const opened = d.app.waitForEvent('window')
+      await p.keyboard.press(mod + '+Comma')
+      const settings = await opened
+      await expect(root).toHaveClass(/inactive/)
+      const inactive = await capture('behind')
+      await settings.close()
+      await main.evaluate((w) => w.focus())
+      await main.dispose()
+      await expect(root).not.toHaveClass(/inactive/)
+      const returned = await capture('again')
+      const details = JSON.stringify({ dark, active, inactive, returned })
+      expect(returned).toEqual(active)
+      // Arc 1.177, 1280 × 800, sRGB. Each Light patch was measured
+      // twice (within one level). The published Dark sample is near the top.
+      const reference = dark
+        ? [[37, 37, 55]]
+        : [
+            [220, 219, 243],
+            [225, 222, 241],
+            [228, 223, 239],
+            [232, 224, 237],
+          ]
+      for (const [row, expected] of reference.entries())
+        for (const [ch, value] of expected.entries())
+          expect(Math.abs(active[row][ch] - value), details).toBeLessThan(3)
+      // These two patches have the same x + y. Only the empty card differs.
+      for (const [ch, value] of active[2].entries()) {
+        const card = dark ? value + 20 : value * 0.34 + 255 * 0.66
+        expect(Math.abs(active[4][ch] - card), details).toBeLessThan(2)
+      }
+      const amount = dark ? -27 : 12.5
+      for (const [index, rgb] of active.entries())
+        for (const [ch, c] of rgb.entries()) {
+          const shift = index >= 4 && !dark ? 4 : amount
+          expect(Math.abs(inactive[index][ch] - Math.min(c + shift, 255)), details).toBeLessThan(3)
+        }
+    },
+  )

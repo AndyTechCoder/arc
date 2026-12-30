@@ -50,6 +50,8 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
   const [search, find] = useState(false)
   const epoch = useRef(0)
   const addresses = section === 'addresses'
+  const [directory, setDirectory] = useState(start.addressDirectory)
+  const source = addresses ? directory : undefined
   const passwords = section === 'passwords'
   const title = passwords ? 'Password Manager' : 'Settings'
   const empty = view.status === 'empty'
@@ -122,7 +124,7 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
     return () => window.removeEventListener('keydown', keys)
   }, [panel, search, unlocked, passwords, addresses, start.profile])
 
-  async function chooseSource() {
+  async function chooseSource(useSwitch = false) {
     if (busy) return
     setBusy(true)
     type('')
@@ -132,8 +134,10 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
     try {
       // The native picker may lock this window as it takes focus. This
       // response has no entries or file contents. Unlock only afterwards.
-      const result = await manager.request({ op: addresses ? 'chooseAddresses' : 'choosePasswords' })
+      const op = useSwitch ? 'useSwitchAddresses' : addresses ? 'chooseAddresses' : 'choosePasswords'
+      const result = await manager.request({ op })
       if (result.status === 'unlocked') return manager.close()
+      if (result.switchCopyUnavailable) setDirectory(undefined)
       setView(result)
       select(!!result.chosen)
       if (result.chosen) show(result.status === 'empty' ? 'create' : 'unlock')
@@ -152,6 +156,7 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
     try {
       const { entry: edit, ...data } = await manager.request(request)
       if (gen !== epoch.current) return
+      if (data.switchCopyUnavailable) setDirectory(undefined)
       setView(data)
       if (picked && data.status === 'unlocked') {
         select(false)
@@ -391,10 +396,17 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
           <p className="profile-line">Save to {start.profile}</p>
           {addresses ? (
             <>
-              <p>
-                Quit Arc. Choose the file named Web Data inside the matching Profile folder under Arc →
-                User Data.
-              </p>
+              {source ? (
+                <p>
+                  Quit Arc. Use <bdi>{source}</bdi> → Web Data from the folder you chose during the
+                  switch, or choose another copy of this Profile’s file.
+                </p>
+              ) : (
+                <p>
+                  Quit Arc. Choose the file named Web Data inside the matching Profile folder under Arc →
+                  User Data.
+                </p>
+              )}
               <p>
                 Unlock this Profile to preview the number of local addresses. Only contact and postal
                 fields will be included. Payment details and general form history are excluded.
@@ -417,9 +429,18 @@ function Manager({ start, initial }: { start: ManagerInfo; initial: ManagerView 
             <button className="outline" disabled={busy} onClick={close}>
               Cancel
             </button>
-            <button className="positive" disabled={busy} onClick={chooseSource}>
+            <button
+              className={source ? 'outline' : 'positive'}
+              disabled={busy}
+              onClick={() => chooseSource()}
+            >
               {addresses ? 'Choose Web Data…' : 'Choose CSV…'}
             </button>
+            {source && (
+              <button className="positive" disabled={busy} onClick={() => chooseSource(true)}>
+                Use Switch Copy
+              </button>
+            )}
           </footer>
         </Dialog>
       )}

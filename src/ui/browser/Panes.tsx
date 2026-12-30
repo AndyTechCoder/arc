@@ -19,7 +19,7 @@ import { LoadingBar } from './LoadingBar'
 import { watchPeekSwipe } from './peekSwipe'
 import { WebPage } from './WebPage'
 import { animatePeek, expandPeek, measureBackdrop, stopPeekMotion } from './peekMotion'
-import { NavControls, PageToolbar, PeekToolbar } from './Toolbar'
+import { EmptyToolbar, NavControls, PageToolbar, PeekToolbar } from './Toolbar'
 import { InternalPage } from './InternalPage'
 
 const peekControls = {
@@ -254,13 +254,7 @@ export function Panes() {
       )}
       {!pages.length && (
         <div className="empty-page" onDoubleClick={() => openBar()}>
-          {usesToolbar(s) && !['little', 'settings'].includes(s.options.mode) && (
-            <div className="page-toolbar empty-toolbar">
-              <button type="button" className="toolbar-url" onClick={() => openBar()}>
-                Search or Enter URL…
-              </button>
-            </div>
-          )}
+          {usesToolbar(s) && !['little', 'settings'].includes(s.options.mode) && <EmptyToolbar />}
           {s.options.mode === 'incognito' && (
             <div className="private-page">
               <h1>Incognito</h1>

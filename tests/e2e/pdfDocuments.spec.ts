@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { readFile, readdir, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { postcardPDF } from './pdfFixture'
 import { test, expect, primary, type Desktop } from './browser'
 import { applicationAction } from './nativeMenu'
@@ -305,19 +305,25 @@ test('Save Page As keeps the inline PDF returned by a form, without repeating th
 })
 async function viewerReady(d: Desktop) {
   await expect.poll(() => d.guest('document.contentType').catch(() => undefined)).toBe('application/pdf')
+  const id = await d.page
+    .locator('.page-frame.active webview')
+    .first()
+    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
   await expect
     .poll(() =>
-      d.app.evaluate(async ({ webContents }) => {
+      d.app.evaluate(async ({ webContents }, id) => {
         const frame = webContents
-          .getAllWebContents()
-          .flatMap((w) => w.mainFrame.frames)
-          .find((f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html')
+          .fromId(id)
+          ?.mainFrame.frames.find(
+            (f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
+          )
         return frame
           ?.executeJavaScript('document.querySelector("pdf-viewer")?.loadProgress_')
           .catch(() => 0)
-      }),
+      }, id),
     )
     .toBe(100)
+  return id
 }
 
 async function choosePDF(d: Desktop, path: string, hold = false) {
@@ -395,14 +401,16 @@ test('cancelling Save Page As or leaving an inline PDF protects the existing fil
 
 // Use Chromium's hit testing so input reaches the PDF plugin in a child
 // process. Leave the insertion point in the field while choosing Save.
-async function fillRecipient(d: Desktop) {
-  await viewerReady(d)
+async function fillRecipient(d: Desktop, recipient = 'Roma') {
+  const id = await viewerReady(d)
+  await d.readyForPageInput()
   const field = () =>
-    d.app.evaluate(async ({ webContents }) => {
+    d.app.evaluate(async ({ webContents }, id) => {
       const viewer = webContents
-        .getAllWebContents()
-        .flatMap((w) => w.mainFrame.frames)
-        .find((f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html')!
+        .fromId(id)!
+        .mainFrame.frames.find(
+          (f) => f.url === 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html',
+        )!
       return (await viewer.executeJavaScript(`(()=>{
       const pdf=document.querySelector('pdf-viewer')
       const r=pdf.viewport.getPageScreenRect(0)
@@ -411,15 +419,11 @@ async function fillRecipient(d: Desktop) {
         x:Math.round(box.x+r.x+r.width*250/612),
         y:Math.round(box.y+r.y+r.height*(792-453)/792)}
     })()`)) as { x: number; y: number; focus: string }
-    })
+    }, id)
   const { x, y } = await field()
-  const id = await d.page
-    .locator('.page-frame.active webview')
-    .first()
-    .evaluate((node: Electron.WebviewTag) => node.getWebContentsId())
   const input = (typing: boolean) =>
     d.app.evaluate(
-      async ({ webContents }, { id, x, y, typing }) => {
+      async ({ webContents }, { id, x, y, typing, recipient }) => {
         const w = webContents.fromId(id)!
         if (!typing) w.focus()
         const protocol = w.debugger
@@ -427,30 +431,30 @@ async function fillRecipient(d: Desktop) {
         if (attach) protocol.attach()
         try {
           if (!typing)
-            for (const type of ['mousePressed', 'mouseReleased']) {
+            for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
               await protocol.sendCommand('Input.dispatchMouseEvent', {
                 type,
                 x,
                 y,
-                button: 'left',
-                clickCount: 1,
+                button: type === 'mouseMoved' ? 'none' : 'left',
+                clickCount: type === 'mouseMoved' ? 0 : 1,
               })
             }
           else
-            for (const text of 'Roma') {
+            for (const text of recipient) {
               await protocol.sendCommand('Input.dispatchKeyEvent', { type: 'char', text })
             }
         } finally {
           if (attach) protocol.detach()
         }
       },
-      { id, x, y, typing },
+      { id, x, y, typing, recipient },
     )
   await input(false)
   await expect.poll(async () => (await field()).focus).toBe('text')
   await input(true)
 }
-async function expectRecipient(path: string) {
+async function expectRecipient(path: string, recipient = 'Roma') {
   await expect
     .poll(() =>
       readFile(path, 'latin1').then(
@@ -458,7 +462,7 @@ async function expectRecipient(path: string) {
         () => undefined,
       ),
     )
-    .toBe('Roma')
+    .toBe(recipient)
 }
 
 test('Save Page As preserves text typed into a filled PDF', async ({ desktop: d }, info) => {
@@ -479,14 +483,7 @@ test('Save Page As preserves text typed into a filled PDF', async ({ desktop: d 
   }
 })
 
-test('saving a filled PDF from Finder preserves the original and respects its file grant', async ({
-  desktop: d,
-}) => {
-  await d.skip()
-  const bytes = postcardPDF({ field: true })
-  const original = join(d.profile, 'Downloads', 'Roma – 入場.pdf')
-  const copy = join(d.profile, 'Downloads', 'Filled.pdf')
-  await writeFile(original, bytes)
+async function openLocalForm(d: Desktop, original: string) {
   await d.app.evaluate(({ dialog }, path) => {
     const choose = dialog.showOpenDialog
     dialog.showOpenDialog = async () => {
@@ -495,7 +492,51 @@ test('saving a filled PDF from Finder preserves the original and respects its fi
     }
   }, original)
   await d.open('Open File')
-  await expect(d.page.locator('.side-row.current')).toContainText('Roma – 入場.pdf')
+  await expect(d.page.locator('.side-row.current')).toContainText(basename(original))
+}
+
+test('two live PDF tabs keep each filled form with its own file', async ({ desktop: d }) => {
+  await d.skip()
+  const folder = join(d.profile, 'Downloads')
+  const sources = [join(folder, 'Itinerary one.pdf'), join(folder, 'Itinerary two.pdf')]
+  const names = ['Roma', 'Lisboa']
+  const blank = postcardPDF({ field: true })
+  for (const path of sources) {
+    await writeFile(path, blank)
+    await openLocalForm(d, path)
+    await viewerReady(d)
+  }
+  await expect(d.page.locator('.side-row').filter({ hasText: 'Itinerary' })).toHaveCount(2)
+  const chooseTab = async (path: string) => {
+    const row = d.page.locator('.side-row').filter({ hasText: basename(path) })
+    await row.click()
+    await expect(row).toHaveClass(/current/)
+  }
+  for (const [i, path] of sources.entries()) {
+    await chooseTab(path)
+    await fillRecipient(d, names[i])
+  }
+  for (const i of [1, 0]) {
+    const path = sources[i]
+    if (!i) await chooseTab(path)
+    await expect(d.page.locator('.side-row.current')).toContainText(basename(path))
+    const copy = join(folder, 'Filled-' + i + '.pdf')
+    await choosePDF(d, copy)
+    await applicationAction(d, 'save')
+    await expectRecipient(copy, names[i])
+    expect((await readFile(path)).equals(blank)).toBe(true)
+  }
+})
+
+test('saving a filled PDF from Finder preserves the original and respects its file grant', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const bytes = postcardPDF({ field: true })
+  const original = join(d.profile, 'Downloads', 'Roma – 入場.pdf')
+  const copy = join(d.profile, 'Downloads', 'Filled.pdf')
+  await writeFile(original, bytes)
+  await openLocalForm(d, original)
   await fillRecipient(d)
   await choosePDF(d, copy)
   await applicationAction(d, 'save')

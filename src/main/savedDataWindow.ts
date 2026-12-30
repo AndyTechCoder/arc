@@ -1,8 +1,9 @@
 import { shortcutCode } from '../shared/shortcutCode'
-import { lstatSync } from 'node:fs'
+import { lstatSync, realpathSync } from 'node:fs'
 import { invalidAddressFile } from './addressImport'
 import { appKit } from './appKit'
 import { readRegular, directoryName } from './arcSwitch/files'
+import { selectedFileStamp } from './arcSwitch/webData'
 import { csvLimit, invalidCsv } from './passwordExport'
 import { app, BrowserWindow, nativeTheme, powerMonitor, session, dialog } from 'electron'
 import { join, basename, dirname, resolve } from 'node:path'
@@ -71,14 +72,62 @@ export function openSettingsManager(ctx: WindowContext, pageId: string) {
   return !!input && !!openTrustedManager(ctx, input, undefined, 'page')
 }
 
+type ImportSource = {
+  directory: string
+  root?: string
+  addressFile?: () => string | undefined
+}
+
 export function openImportedManager(
   ctx: WindowContext,
   profileId: string,
   section: 'passwords' | 'addresses',
-  directory: string,
-  sourceRoot?: string,
+  origin: ImportSource,
 ) {
-  return openTrustedManager(ctx, { profileId, section }, undefined, 'switch', directory, sourceRoot)
+  return openTrustedManager(ctx, { profileId, section }, undefined, 'switch', origin)
+}
+
+async function pickDataFile(
+  win: BrowserWindow,
+  addresses: boolean,
+  profileName: string,
+  origin?: ImportSource,
+) {
+  const directory = origin?.directory
+  const { canceled, filePaths } = await dialog.showOpenDialog(
+    win,
+    addresses
+      ? {
+          title: 'Choose address data for ' + profileName,
+          buttonLabel: 'Choose Web Data',
+          properties: ['openFile', 'showHiddenFiles'],
+          defaultPath: join(
+            origin?.root ?? join(app.getPath('appData'), 'Arc'),
+            'User Data',
+            directory && directoryName(directory) ? directory : 'Default',
+            'Web Data',
+          ),
+          message:
+            'Quit Arc, then select Web Data from the Profile’s User Data folder. Only saved local addresses are eligible.',
+        }
+      : {
+          title: 'Choose a password export for ' + profileName,
+          buttonLabel: 'Choose CSV',
+          properties: ['openFile'],
+          filters: [{ name: 'Password export', extensions: ['csv'] }],
+          message:
+            'Choose a password CSV you exported yourself. After unlocking this Profile, review the number of passwords to import.',
+        },
+  )
+  return canceled ? undefined : filePaths[0]
+}
+
+function liveAddressFile(path: string) {
+  if (!appKit?.arcRunning?.()) return false
+  const root = join(app.getPath('appData'), 'Arc', 'User Data')
+  if (resolve(path).startsWith(root + '/')) return true
+  if (!lstatSync(root, { throwIfNoEntry: false })) return false
+  return realpathSync(path).startsWith(realpathSync(root) + '/')
 }
 
 function chosenFile(path: string, addresses: boolean) {
@@ -87,7 +136,7 @@ function chosenFile(path: string, addresses: boolean) {
     ? !/^Web Data(?:\.sqlite)?$/i.test(basename(path)) || stat.size > 1024 * 1024 * 1024
     : !/\.csv$/i.test(path) || stat.size > csvLimit
   if (invalid || !stat.isFile() || !stat.size) throw Error('Choose a regular file.')
-  return [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join('/')
+  return selectedFileStamp(stat)
 }
 
 // No site code, sidebar preload, browser history, disk cache or extensions
@@ -97,8 +146,7 @@ function openTrustedManager(
   { profileId, section }: Requests['openManager'][0],
   fill?: FillTarget | SignInTarget,
   source: 'preferences' | 'switch' | 'page' = 'preferences',
-  directory?: string,
-  sourceRoot?: string,
+  origin?: ImportSource,
 ) {
   const profile = ctx.store.data.profiles.find((p) => p.id === profileId)
   if (
@@ -130,11 +178,14 @@ function openTrustedManager(
     fill?.destination,
   )
   const dark = nativeTheme.shouldUseDarkColors
+  const directory = origin?.directory
+  const addressFile = source === 'switch' && section === 'addresses' ? origin?.addressFile : undefined
   const info: ManagerInfo = {
     section,
     profile: profile.name,
     dark,
     fromSwitch: source === 'switch',
+    addressDirectory: addressFile?.() ? directory : undefined,
     destination: fill?.destination,
   }
   const partition = 'local-data-' + randomUUID()
@@ -200,7 +251,9 @@ function openTrustedManager(
       e.preventDefault()
   })
 
-  let selected: { path: string; addresses: boolean; signature: string; until: number } | undefined
+  let selected:
+    | { path: string; addresses: boolean; signature: string; until: number; switchCopy: boolean }
+    | undefined
   let confirmed: SignIn | 'manual' | undefined
   let picker = false
   let deadline: NodeJS.Timeout | undefined
@@ -246,42 +299,32 @@ function openTrustedManager(
     }
     if (!win.isFocused()) vault.lock()
     reset()
-    if (!fill && (command?.op === 'choosePasswords' || command?.op === 'chooseAddresses')) {
-      const addresses = command.op === 'chooseAddresses'
+    const switchCopy = command?.op === 'useSwitchAddresses'
+    if (
+      !fill &&
+      (switchCopy || command?.op === 'choosePasswords' || command?.op === 'chooseAddresses')
+    ) {
+      const addresses = switchCopy || command.op === 'chooseAddresses'
       if (picker) return locked
       vault.lock()
       selected = undefined
       picker = true
       try {
-        const { canceled, filePaths } = await dialog.showOpenDialog(
-          win,
-          addresses
-            ? {
-                title: 'Choose address data for ' + profile.name,
-                buttonLabel: 'Choose Web Data',
-                properties: ['openFile', 'showHiddenFiles'],
-                defaultPath: join(
-                  sourceRoot ?? join(app.getPath('appData'), 'Arc'),
-                  'User Data',
-                  directory && directoryName(directory) ? directory : 'Default',
-                  'Web Data',
-                ),
-                message:
-                  'Quit Arc, then select Web Data from the Profile’s User Data folder. Only saved local addresses are eligible.',
-              }
-            : {
-                title: 'Choose a password export for ' + profile.name,
-                buttonLabel: 'Choose CSV',
-                properties: ['openFile'],
-                filters: [{ name: 'Password export', extensions: ['csv'] }],
-                message:
-                  'Choose a password CSV you exported yourself. After unlocking this Profile, review the number of passwords to import.',
-              },
-        )
+        const path = switchCopy
+          ? addressFile?.()
+          : await pickDataFile(win, addresses, profile.name, origin)
         if (!valid(event)) return locked
         const base = await vault.request({ op: 'state' })
-        if (canceled || !filePaths[0]) return base
-        const path = filePaths[0]
+        if (!path)
+          return switchCopy
+            ? {
+                ...base,
+                switchCopyUnavailable: true,
+                error:
+                  'The original Web Data file changed or is unavailable. Choose a copy from the matching Profile.',
+              }
+            : base
+        if (switchCopy && !win.isFocused()) return locked
         if (addresses) {
           if (
             directory &&
@@ -292,15 +335,13 @@ function openTrustedManager(
               ...base,
               error: 'Choose Web Data from the matching Profile folder (' + directory + ').',
             }
-          if (
-            resolve(path).startsWith(join(app.getPath('appData'), 'Arc', 'User Data') + '/') &&
-            appKit?.arcRunning?.()
-          )
+          if (liveAddressFile(path))
             return { ...base, error: 'Quit Arc before choosing its live Web Data file.' }
         }
         selected = {
           path,
           addresses,
+          switchCopy,
           signature: chosenFile(path, addresses),
           until: Date.now() + 3 * 60_000,
         }
@@ -358,12 +399,21 @@ function openTrustedManager(
       const file = selected
       selected = undefined
       try {
-        if (file.until < Date.now() || chosenFile(file.path, file.addresses) !== file.signature)
+        if (
+          file.until < Date.now() ||
+          (file.switchCopy && addressFile?.() !== file.path) ||
+          chosenFile(file.path, file.addresses) !== file.signature
+        )
           return {
             ...result,
+            switchCopyUnavailable: file.switchCopy,
             error: 'The selection expired or the file changed. Choose the file again.',
           }
-        if (file.addresses) return vault.previewAddresses(file.path)
+        if (file.addresses) {
+          if (liveAddressFile(file.path))
+            return { ...result, error: 'Quit Arc before choosing its live Web Data file.' }
+          return vault.previewAddresses(file.path)
+        }
         const bytes = readRegular(file.path, csvLimit)
         if (!bytes) return { ...result, error: invalidCsv }
         return vault.previewPasswords(bytes)

@@ -4,7 +4,7 @@ import { release } from 'node:os'
 import { join } from 'node:path'
 import { createWorkspace, openTab } from '../../src/shared/workspace'
 import { emptyTheme } from '../../src/shared/themes'
-import { expect, mod, test } from './browser'
+import { expect, mod, test, type Desktop } from './browser'
 import { captureNative, nativeCaptureAvailable } from './windowCapture'
 
 test.skip(
@@ -98,14 +98,11 @@ test('the quiet window buttons lose their colored edges when another window take
   }
 })
 
-test('all three quiet buttons keep their hit areas while the window fills the desktop', async ({
-  desktop: d,
-}) => {
-  await d.skip()
-  await d.open()
-  await d.ready('Hotel de Russie')
-  const path = buildFixture(d)
-  const win = await d.app.browserWindow(d.page)
+async function buttonTargets(
+  d: Desktop,
+  win: Awaited<ReturnType<Desktop['app']['browserWindow']>>,
+  path: string,
+) {
   const id = await win.evaluate((w) => Number(w.getMediaSourceId().split(':')[1]))
   const targets = () =>
     d.app.evaluate(
@@ -119,6 +116,18 @@ test('all three quiet buttons keep their hit areas while the window fills the de
       { path, id },
     )
   const expected = [20, 43, 66].map((x) => ({ x, y: 24, hits: Array(5).fill('button') }))
+  return { targets, expected }
+}
+
+test('all three quiet buttons keep their hit areas while the window fills the desktop', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  await d.open()
+  await d.ready('Hotel de Russie')
+  const path = buildFixture(d)
+  const win = await d.app.browserWindow(d.page)
+  const { targets, expected } = await buttonTargets(d, win, path)
   try {
     await d.page.mouse.move(260, 360)
     await expect.poll(targets).toMatchObject(expected)
@@ -180,5 +189,71 @@ test('native close still operates after the sidebar buttons return and the other
     } finally {
       await handle.dispose()
     }
+  }
+})
+
+test('window controls wait for the full-screen sidebar button to move out of their way', async ({
+  desktop: d,
+}) => {
+  await d.skip()
+  const p = d.page
+  const path = buildFixture(d)
+  const handle = await d.app.browserWindow(p)
+  try {
+    await d.setWindowFullScreen(true)
+    const toggle = p.locator('.window-header .sidebar-button')
+    await expect(p.locator('.app')).toHaveClass(/fullscreen/)
+    await expect.poll(async () => (await toggle.boundingBox())!.x).toBeLessThan(30)
+    // Timestamp the native request in the same process as AppKit. A
+    // renderer-only DOM check can pass before a frame has been painted.
+    const shown = await handle.evaluateHandle((win) => {
+      const original = win.setWindowButtonVisibility
+      const probe = {
+        at: 0,
+        reset: () => {
+          win.setWindowButtonVisibility = original
+        },
+      }
+      win.setWindowButtonVisibility = function (visible: boolean) {
+        if (visible) {
+          probe.at = Date.now()
+          probe.reset()
+        }
+        original.call(win, visible)
+      }
+      return probe
+    })
+    const frames = await toggle.evaluateHandle((button) => {
+      const state = { first: 0, prior: false, stop: false }
+      function sample() {
+        if (state.stop || !button.isConnected) return
+        if (button.getBoundingClientRect().x < 73) state.prior = true
+        else if (state.prior) {
+          state.first = Date.now()
+          return
+        }
+        requestAnimationFrame(sample)
+      }
+      sample()
+      return state
+    })
+    try {
+      await d.setWindowFullScreen(false)
+      await expect.poll(() => shown.evaluate((s) => s.at)).toBeGreaterThan(0)
+      const first = await frames.evaluate((s) => s.first)
+      expect(first).toBeGreaterThan(0)
+      expect(first).toBeLessThanOrEqual(await shown.evaluate((s) => s.at))
+      const { targets, expected } = await buttonTargets(d, handle, path)
+      await expect.poll(targets).toMatchObject(expected)
+    } finally {
+      await frames.evaluate((s) => {
+        s.stop = true
+      })
+      await frames.dispose()
+      await shown.evaluate((s) => s.reset())
+      await shown.dispose()
+    }
+  } finally {
+    await handle.dispose()
   }
 })

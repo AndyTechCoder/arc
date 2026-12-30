@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check private windows, empty pages, navigation history and scrolling with Mac controls
+      - name: Check Mac window controls, the default sidebar, address review and filling two PDFs
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test incognito.spec.ts historyMenu.spec.ts historySwipe.spec.ts emptyCard.spec.ts windows.spec.ts commandPaint.spec.ts settings.spec.ts -g 'Incognito (places|window keeps)|historyMenu.spec.ts|historySwipe.spec.ts|an empty dark page|window full screen removes|Command Bar shadow|Air Traffic Control keeps' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test windowButtons.spec.ts incognito.spec.ts arcSwitch.spec.ts savedData.spec.ts themeTexture.spec.ts emptyCard.spec.ts pdfDocuments.spec.ts -g 'window controls wait|quiet window buttons|three quiet buttons|native close still|full-screen Incognito|separate address review|replaced address|address shortcut|switch receipt opens only|locked import discards|without wallpaper|an empty toolbar|an empty dark page|two live PDF tabs|saving a filled PDF from Finder|preserves text typed' --retries=0 --output=test-detail
       - name: Save sidebar samples
         id: samples
         uses: actions/upload-artifact@v6

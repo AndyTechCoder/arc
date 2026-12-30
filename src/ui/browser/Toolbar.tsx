@@ -781,6 +781,33 @@ export function PeekToolbar({ page }: { page: Page }) {
   )
 }
 
+export function EmptyToolbar() {
+  const hidden = useUI((s) => s.layout.sidebarHidden)
+  return (
+    <div className="page-toolbar empty-toolbar">
+      <div className="toolbar-left">
+        {hidden && (
+          <IconButton label="Show Sidebar" onClick={() => execute('sidebar')}>
+            <SidebarIcon size={19} />
+          </IconButton>
+        )}
+        <NavControls />
+      </div>
+      <button type="button" className="toolbar-url" onClick={() => openBar()}>
+        <span className="truncate">Search or Enter URL…</span>
+      </button>
+      <div className="toolbar-right">
+        <IconButton label="Site Control Center" className="site-trigger" disabled>
+          <SiteIcon size={20} />
+        </IconButton>
+        <IconButton label="Split View Menu" className="bar-split" disabled>
+          <Columns2 size={17} strokeWidth={2.1} />
+        </IconButton>
+      </div>
+    </div>
+  )
+}
+
 export function PageToolbar({
   page,
   dev = false,

@@ -289,7 +289,13 @@ test('the appearance-based default stores paint for both backdrops but no editab
     assert.equal(fill.intensity, dark ? 0.8 : 0.5)
     assert.equal(fill.intensity, fallback.theme.intensity)
     assert.equal(fill.extended?.length, 2)
-    assert.equal(themeValues(saved, dark).style['--window-opacity'], 1)
+    for (const focused of [true, false]) {
+      const style = themeValues(saved, dark, { focused }).style
+      assert.equal(style['--window-opacity'], 1)
+      const implicit = themeValues(emptyTheme, dark, { focused }).style
+      for (const key of ['--gradient', '--floating-gradient', '--window-fill', '--empty-veil'] as const)
+        assert.equal(style[key], implicit[key])
+    }
   }
   assert.deepEqual(saved.colors, ['#c8caff', '#ffe5e5'])
   assert.deepEqual(saved.darkFill?.colors, ['#01021f', '#1a001f'])

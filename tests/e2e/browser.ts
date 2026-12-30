@@ -432,6 +432,9 @@ export class Desktop {
         message: 'Waiting for web page ' + title,
       })
       .toBe(title)
+    await this.readyForPageInput()
+  }
+  async readyForPageInput() {
     // A script or the parser can set the title while a new document is
     // still behind the first-paint curtain. Wait for its viewport before
     // sending physical keys and clicks. Do not wait for network idle.
