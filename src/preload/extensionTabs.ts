@@ -29,6 +29,7 @@ function install(api: {
   buttonChanged: Signal
   editMenu: (op: string, id?: string | number, settings?: unknown) => Promise<void>
   captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) => Promise<string>
+  saveAsMHTML: (details: chrome.pageCapture.SaveDetails) => Promise<string>
   detectLanguage: (id?: number) => Promise<string>
   getTab: (id: number) => Promise<chrome.tabs.Tab>
   removeTabs: (ids: number | number[]) => Promise<void>
@@ -606,7 +607,7 @@ function install(api: {
     })
   }
   const manifest = chrome.runtime.getManifest()
-  function installPermissionAPI(key: 'search' | 'browsingData', methods: object) {
+  function installPermissionAPI(key: 'search' | 'browsingData' | 'pageCapture', methods: object) {
     if (chrome[key]) Object.assign(chrome[key], methods)
     else if (manifest.optional_permissions?.includes(key)) {
       // Chrome hides the optional namespace while the permission is off.
@@ -630,6 +631,22 @@ function install(api: {
         () => {},
       )
     }
+  }
+  if (
+    !chrome.pageCapture?.saveAsMHTML &&
+    (manifest.permissions?.includes('pageCapture') ||
+      manifest.optional_permissions?.includes('pageCapture'))
+  ) {
+    // Chrome returns a Blob with no declared type. Create it inside the
+    // requesting extension page or worker, never in a web page.
+    installPermissionAPI('pageCapture', {
+      saveAsMHTML(details: chrome.pageCapture.SaveDetails, callback?: (archive?: Blob) => void) {
+        return invoke(
+          api.saveAsMHTML(details).then((data) => new Blob([data])),
+          callback,
+        )
+      },
+    })
   }
   if (
     !chrome.browsingData?.settings &&
@@ -1274,6 +1291,8 @@ if (extensionId && /^[a-p]{32}$/.test(extensionId)) {
     buttonChanged: signal('action.onUserSettingsChanged'),
     editMenu: (op: string, id?: string | number, settings?: unknown) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'contextMenus.change', op, id, settings),
+    saveAsMHTML: (details: chrome.pageCapture.SaveDetails) =>
+      ipcRenderer.invoke('crx-msg', extensionId, 'pageCapture.saveAsMHTML', details),
     captureVisibleTab: (id?: number, options?: chrome.tabs.CaptureVisibleTabOptions) =>
       ipcRenderer.invoke('crx-msg', extensionId, 'tabs.captureVisibleTab', id, options),
     getTab: (id: number) => ipcRenderer.invoke('crx-msg', extensionId, 'tabs.get', id),

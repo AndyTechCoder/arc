@@ -25,7 +25,7 @@ function reserve() {
   )
     Object.assign(api, { tabGroups: {} })
   if (!api.omnibox && manifest.omnibox?.keyword) Object.assign(api, { omnibox: {} })
-  for (const key of ['search', 'browsingData'] as const) {
+  for (const key of ['search', 'browsingData', 'pageCapture'] as const) {
     if (!api[key] && manifest.permissions?.includes(key)) Object.assign(api, { [key]: {} })
     else if (!api[key] && manifest.optional_permissions?.includes(key)) {
       // The host freezes chrome before the API preload runs. Reserve an
