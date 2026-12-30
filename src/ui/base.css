@@ -1064,6 +1064,7 @@ body.grabbing * {
    the pointer at the edges. Keep the target still and scale the label. */
 .toast:has(> .toast-link) {
   padding: 0;
+  letter-spacing: -0.01em;
 }
 .toast .toast-link {
   flex: 1;
