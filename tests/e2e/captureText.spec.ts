@@ -342,3 +342,116 @@ test('drawing colors flip below a top line and leave the Capture tools clickable
   await bar.getByLabel('Ellipse', { exact: true }).click()
   await expect(colors).toHaveCount(0)
 })
+
+test('resizing a Capture keeps the draft, its original pixels and Undo through a second Edit', async ({
+  desktop: d,
+}, info) => {
+  const { p, editor, canvas, art, note, frame } = await editorOnBlue(d)
+  const main = await d.app.browserWindow(p)
+  const image = p.getByAltText('Selected area')
+  const menu = p.getByRole('menu', { name: 'Capture actions' })
+  const original = await image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])
+  await canvas.click({ position: { x: 217, y: 105 } })
+  await note.fill('Orto Botanico')
+  const start = (await note.boundingBox())!
+  const resize = async (w: number, h: number) => {
+    await main.evaluate((win, { w, h }) => win.setContentSize(w, h), { w, h })
+    await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([w, h])
+  }
+  await resize(700, 452)
+  await expect(note).toBeFocused()
+  await expect(note).toHaveValue('Orto Botanico')
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBeLessThan(art.width - 12)
+  const small = (await canvas.boundingBox())!
+  const scaled = (await note.boundingBox())!
+  const zoom = small.width / art.width
+  expect(Math.abs(scaled.width - start.width * zoom)).toBeLessThan(0.25)
+  expect(Math.abs(scaled.x - small.x - (start.x - art.x) * zoom)).toBeLessThan(0.25)
+  await expect(editor.getByRole('toolbar')).toBeInViewport({ ratio: 1 })
+  await note.press('End')
+  await note.pressSequentially(' di Roma')
+  await note.press('Enter')
+  await expect(frame).toBeVisible()
+  await d.snap(info.outputPath('capture-resized.png'))
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await expect(menu).toBeVisible()
+  await expect(image).toBeInViewport({ ratio: 1 })
+  const result = async () =>
+    image.evaluate(async (img: HTMLImageElement) => {
+      await img.decode()
+      return { size: [img.naturalWidth, img.naturalHeight], png: img.src }
+    })
+  const edited = await result()
+  expect(edited.size).toEqual(original)
+  await resize(875, 560)
+  await expect(menu).toBeVisible()
+  await menu.getByText('Edit', { exact: true }).click()
+  await expect(canvas).toBeFocused()
+  await p.keyboard.press(mod + '+z')
+  await p.keyboard.press(mod + '+Shift+z')
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  const reopened = await result()
+  expect(reopened.size).toEqual(original)
+  expect(reopened.png === edited.png).toBe(true)
+  await menu.getByText('Edit', { exact: true }).click()
+  await expect(canvas).toBeFocused()
+  await resize(1024, 640)
+  await expect.poll(() => canvas.boundingBox()).toEqual(art)
+  await editor.getByRole('button', { name: 'Pointer' }).click()
+  await p.mouse.dblclick(start.x + start.width / 2, start.y + start.height / 2)
+  await expect(note).toHaveValue('Orto Botanico di Roma')
+  await main.dispose()
+})
+
+test('closing Edit after resize flies back to the fitted Capture without replaying the entrance', async ({
+  desktop: d,
+}) => {
+  const { p, editor, canvas } = await editorOnBlue(d)
+  await p.keyboard.press(mod + '+Enter')
+  await expect(editor).toHaveCount(0)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  const main = await d.app.browserWindow(p)
+  await p.getByRole('menu', { name: 'Capture actions' }).getByText('Edit', { exact: true }).click()
+  await expect(canvas).toBeFocused()
+  const card = editor.locator('.capture-edit-card')
+  await card.evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished))
+  })
+  await main.evaluate((w) => w.setContentSize(719, 480))
+  await main.dispose()
+  await expect.poll(() => p.evaluate(() => [innerWidth, innerHeight])).toEqual([719, 480])
+  await expect.poll(async () => (await canvas.boundingBox())?.width).toBeLessThan(640)
+  const lens = (await p.locator('.cap-lens').boundingBox())!
+  const rest = (await card.boundingBox())!
+  // The opening motion is complete. Pause just the next card movement
+  // so both endpoints of the return path can be checked on a busy Mac.
+  await card.evaluate((el) => {
+    const animate = el.animate.bind(el)
+    el.animate = (frames, timing) => {
+      const a = animate(frames, timing)
+      a.pause()
+      a.currentTime = 0
+      return a
+    }
+  })
+  await p.keyboard.press(mod + '+Enter')
+  const end = await card.evaluate((el) => {
+    const a = el.getAnimations()[0]
+    const read = () => {
+      const { x, y, width, height } = el.getBoundingClientRect()
+      return { x, y, width, height }
+    }
+    const first = read()
+    a.currentTime = Number(a.effect!.getTiming().duration) - 0.01
+    const last = read()
+    a.finish()
+    return { first, last }
+  })
+  for (const key of ['x', 'y', 'width', 'height'] as const) {
+    expect(end.first[key]).toBeCloseTo(rest[key], 1)
+    expect(end.last[key]).toBeCloseTo(lens[key], 1)
+  }
+  await expect(editor).toHaveCount(0)
+})

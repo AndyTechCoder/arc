@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { captureLayout, liveFrame, validLayout } from '../../src/shared/capture'
+import { captureLayout, fitCapture, liveFrame, validLayout } from '../../src/shared/capture'
 
 test('capture requests preserve CSS coordinates across zoom, centered image lifts and window sizes', () => {
   const viewport = { width: 800, height: 500 }
@@ -49,4 +49,25 @@ test('a large viewport has a bounded bitmap and malformed rectangles cannot star
   assert.equal(validLayout({ ...layout, viewport: { width: 25600, height: 720 } }), false)
   assert.equal(validLayout({ ...layout, rect: { ...layout.rect, x: 3610 } }), false)
   assert.equal(validLayout({ ...layout, rect: { ...layout.rect, width: -1 } }), false)
+})
+
+test('a resized Capture fits the frozen page and crop together without changing the saved coordinates', () => {
+  const page = { x: 248, y: 66, width: 800, height: 600 }
+  const crop = { x: 70, y: 140, width: 640, height: 220 }
+  const live = { viewport: { width: 1600, height: 1200 }, scroll: { x: 0, y: 81 } }
+  const saved = captureLayout(live, page, crop)
+  assert.deepEqual(fitCapture(page, page, crop), {
+    image: { x: 0, y: 0, width: 800, height: 600 },
+    lens: crop,
+  })
+  assert.deepEqual(fitCapture(page, { x: 10, y: 15, width: 400, height: 500 }, crop), {
+    image: { x: 0, y: 100, width: 400, height: 300 },
+    lens: { x: 35, y: 170, width: 320, height: 110 },
+  })
+  assert.deepEqual(fitCapture(page, { x: 291, y: 33, width: 800, height: 300 }, crop), {
+    image: { x: 200, y: 0, width: 400, height: 300 },
+    lens: { x: 235, y: 70, width: 320, height: 110 },
+  })
+  assert.deepEqual(captureLayout(live, page, crop), saved)
+  assert.deepEqual(saved?.rect, { x: 140, y: 280, width: 1280, height: 440 })
 })

@@ -4124,3 +4124,11 @@ In the [Mac recording](https://github.com/crabrowser/cra/issues/1493#issuecommen
 Between 3.60 and 3.89 seconds the next folder moves up 81 pixels at 2×. Its leading edge is at y = 188, 160, 134, 113 and 107 along that path. The title vanishes on release. The highlight and icon remain behind the folder for about five frames at 60 Hz. The [motion check](../tests/e2e/folderListing.spec.ts) samples the remaining gap 50 ms into a 250 ms slide and verifies that the departing fill has no title or interactive content. Reduced motion skips the slide.
 
 The [close action](../src/ui/browser/navigation.ts) checks the full subtree for awake pins, including nested splits, before presenting any leave prompt. It checks membership again afterwards. A moved pin cannot be archived as a Today tab, and a new arrival cannot inherit the earlier confirmation. The browser test uses a draft in a hidden pin to check that cancelling leaves the whole set intact.
+
+### 0.86.0 · Resizing an edited Capture
+
+I could not verify Arc’s behavior when you resize a window during an edit. Here the choice is to protect unsaved work. Before you select a region, resizing dismisses the picker because the live page may have reflowed. Once you have a crop, [Capture](../src/ui/tools/Capture.tsx) fits the frozen page and crop together and covers any unfilled margins. Only Retake goes back to the live page.
+
+[Edit](../src/ui/tools/CaptureEdit.tsx) keeps text, shapes and Undo in the original coordinates. The preview follows the window, including the text insertion point and handles. The [opening animation](../src/ui/tools/captureMotion.ts) runs once for 220 ms. The 255 ms return travels from the current card to the refitted selection.
+
+The [editing tests](../tests/e2e/captureText.spec.ts) change the window while typing, compare the PNG bytes across Undo and Redo and sample both ends of the return. The [Library test](../tests/e2e/captureLibrary.spec.ts) changes the live page behind the crop and checks which image is saved after Retake.

@@ -33,6 +33,7 @@ function put(items: EaselObject[], item: EaselObject) {
 // window. Only explicit user actions write the clipboard or save the result.
 export type CaptureLayers = {
   original: string
+  scale: number
   items: EaselObject[]
   images: Map<string, HTMLImageElement>
   undo: EaselObject[][]
@@ -71,15 +72,24 @@ export function CaptureEdit({
   const latest = useRef(items)
   const undo = useRef<EaselObject[][]>(layers?.undo ?? [])
   const redo = useRef<EaselObject[][]>(layers?.redo ?? [])
-  const scale = base
-    ? Math.min(1, (innerWidth - 84) / base.naturalWidth, (innerHeight - 100) / base.naturalHeight)
-    : 1
+  // Keep the drawing, text wraps, pasted layers and Undo stack in the
+  // coordinate space of the first Edit. Only the presentation can resize.
+  const [initial] = useState(() => ({ width: innerWidth, height: innerHeight }))
+  const fit = (width: number, height: number) =>
+    base ? Math.min(1, (width - 84) / base.naturalWidth, (height - 100) / base.naturalHeight) : 1
+  const scale = layers?.scale ?? fit(initial.width, initial.height)
+  const displayScale = fit(innerWidth, innerHeight)
+  const zoom = displayScale / scale
   const size = { width: (base?.naturalWidth ?? 1) * scale, height: (base?.naturalHeight ?? 1) * scale }
-  const toolbar = captureToolbar(size)
-  const density = Math.min(devicePixelRatio, 1 / scale)
+  const display = {
+    width: (base?.naturalWidth ?? 1) * displayScale,
+    height: (base?.naturalHeight ?? 1) * displayScale,
+  }
+  const toolbar = captureToolbar(display)
+  const density = Math.min(devicePixelRatio, 1 / displayScale)
   const picked = draft ?? writing ?? items.find((item) => item.id === selected)
   const focus = () => ref.current?.focus({ preventScroll: true })
-  const hit = (p: Point) => latest.current.findLast((o) => contains(o, p, 1))
+  const hit = (p: Point) => latest.current.findLast((o) => contains(o, p, zoom))
   const point = (e: { clientX: number; clientY: number }) => {
     const rect = ref.current!.getBoundingClientRect()
     return {
@@ -120,7 +130,7 @@ export function CaptureEdit({
     if (!ctx || !base) return
     const overlay = draft ?? writing
     render(ctx, overlay ? put(items, overlay) : items, true)
-  }, [items, draft, base, writing, hovered, tool, selected])
+  }, [items, draft, base, writing, hovered, tool, selected, displayScale, density])
   useLayoutEffect(() => {
     if (!base || !card.current) return
     focus()
@@ -129,7 +139,7 @@ export function CaptureEdit({
       motion.current?.cancel()
       motion.current = undefined
     }
-  }, [base, origin.x, origin.y, origin.width, origin.height])
+  }, [base])
   function commit(next: EaselObject[]) {
     undo.current.push(latest.current)
     if (undo.current.length > 120) undo.current.shift()
@@ -193,13 +203,14 @@ export function CaptureEdit({
     const complete = () =>
       done(result, {
         original: src,
+        scale,
         items: latest.current,
         images: images.current,
         undo: undo.current,
         redo: redo.current,
         copied: copied.current,
       })
-    if (motion.current) motion.current.leave(complete)
+    if (motion.current) motion.current.leave(complete, origin)
     else complete()
   }
   function locate(item: EaselObject, at?: Point) {
@@ -415,14 +426,14 @@ export function CaptureEdit({
     }
     if (!g) {
       if (tool === 'select') {
-        const handle = picked && cornerAt(picked, p, 1)
+        const handle = picked && cornerAt(picked, p, zoom)
         const under = handle ? undefined : hit(p)
         e.currentTarget.style.cursor = handle ? cursor(handle) : under ? 'grab' : 'default'
         hover(under?.id)
       }
       return
     }
-    const item = dragObject(g, p, 1, e.shiftKey)
+    const item = dragObject(g, p, zoom, e.shiftKey)
     if (item) {
       g.next = reflow(item)
       preview(g.next)
@@ -451,19 +462,19 @@ export function CaptureEdit({
       }}
     >
       {base && (
-        <div ref={card} style={size} className="capture-edit-card">
+        <div ref={card} style={display} className="capture-edit-card">
           <canvas
-            width={Math.max(1, Math.round(size.width * density))}
-            height={Math.max(1, Math.round(size.height * density))}
+            width={Math.max(1, Math.round(display.width * density))}
+            height={Math.max(1, Math.round(display.height * density))}
             ref={ref}
             tabIndex={0}
             aria-label="Capture canvas"
             style={{
-              ...size,
+              ...display,
               cursor: tool === 'text' ? 'text' : tool === 'select' ? 'default' : 'crosshair',
             }}
             onPointerDown={(e) =>
-              start(e, tool === 'select' && picked ? cornerAt(picked, point(e), 1) : undefined)
+              start(e, tool === 'select' && picked ? cornerAt(picked, point(e), zoom) : undefined)
             }
             onPointerMove={move}
             onPointerLeave={() => hover(undefined)}
@@ -503,7 +514,7 @@ export function CaptureEdit({
               value={writing.text}
               aria-label="Annotation"
               maxLength={10000}
-              style={captionStyle(writing)}
+              style={captionStyle(writing, zoom)}
               onFocus={(e) => {
                 if (writing.id === placeholder.current) e.currentTarget.select()
               }}
@@ -523,7 +534,7 @@ export function CaptureEdit({
           {picked && tool === 'select' && (
             <SelectionFrame
               item={picked}
-              view={{ ...size, scale: 1, offset: { x: 0, y: 0 } }}
+              view={{ ...display, scale: zoom, offset: { x: 0, y: 0 } }}
               floating
               captionAction={(action) => restyleCaption(picked, action, size.width)}
               doc={{ palette: 'vibrant' }}
