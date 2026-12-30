@@ -14,6 +14,7 @@ import {
   tabById,
   validateWorkspace,
 } from '../../src/shared/workspace'
+import { nextGroupColor } from '../../src/shared/groupColors'
 import { parseImport, importPlan } from '../../src/shared/transfer'
 import type { WindowLayout } from '../../src/shared/bridge'
 import { sidebarIndex } from '../../src/shared/sidebarRows'
@@ -69,14 +70,44 @@ test('group moves use live pane positions, keep other groups together and carry 
     undefined,
   )
   edit({ action: 'Group Tabs', group, rows: [a, e], create: false })
-  assert.deepEqual(space.today, [b, c, e, f, a, d])
+  assert.deepEqual(space.today, [b, c, a, e, f, d])
   edit({ action: 'Ungroup Tabs', rows: [f] })
-  assert.deepEqual(space.today, [b, c, e, a, f, d])
+  assert.deepEqual(space.today, [b, c, a, e, f, d])
   edit({ action: 'Ungroup Tabs', rows: [b, a] })
-  assert.deepEqual(space.today, [b, c, e, a, f, d])
+  assert.deepEqual(space.today, [b, c, a, e, f, d])
   assert.equal(tabs[0].todayGroup, undefined)
   assert.deepEqual(tabs[2].todayGroup, second)
   assert.deepEqual(tabs[4].todayGroup, group)
+})
+
+test('removing tabs from a group takes them out at the nearer edge, counting a split only once', () => {
+  for (const count of [5, 6])
+    for (let mask = 1; mask < 1 << count; mask++) {
+      const { ids, edit, tabs, space } = setup()
+      const first = tabs[0]
+      first.pages.push(pageFor('https://split.test', 'Another pane'))
+      first.weights = [0.5, 0.5]
+      const all = ids.slice(0, count)
+      edit({ action: 'Group Tabs', group, rows: all, create: true })
+      const removed = (id: string) => !!(mask & (1 << all.indexOf(id)))
+      const rows = all.filter(removed)
+      edit({ action: 'Ungroup Tabs', rows: rows.slice().reverse() })
+      const half = Math.floor(count / 2)
+      assert.deepEqual(space.today, [
+        ...all.slice(0, half).filter(removed),
+        ...all.filter((id) => !removed(id)),
+        ...all.slice(half).filter(removed),
+        ...ids.slice(count),
+      ])
+    }
+})
+
+test('joining an existing group keeps each side in strip order, even with repeated members', () => {
+  const { ids, edit, space } = setup()
+  const [a, b, c, d, e, f] = ids
+  edit({ action: 'Group Tabs', group, rows: [d, c], create: true })
+  edit({ action: 'Group Tabs', group, rows: [f, d, a, a], create: false })
+  assert.deepEqual(space.today, [b, a, c, d, f, e])
 })
 
 test('inserting a header at every subset of an existing group preserves one run per ID', () => {
@@ -85,6 +116,7 @@ test('inserting a header at every subset of an existing group preserves one run 
     edit({ action: 'Group Tabs', group, rows: ids, create: true })
     const rows = ids.filter((_, idx) => subset & (1 << idx))
     edit({ action: 'Group Tabs', group: { id: 'b', title: 'New' }, rows, create: true })
+    assert.deepEqual(space.today, [...ids.filter((id) => !rows.includes(id)), ...rows])
     const keys = space.today.map((id) => tabById(data, id)!.todayGroup?.id)
     assert.ok(keys.every((key) => key === 'a' || key === 'b'))
     assert.ok(keys.filter((k, i) => keys[i - 1] !== k).length <= 2)
@@ -165,4 +197,25 @@ test('group labels use bounded Chromium patterns and reject invalid display prop
   assert.equal(groupTitleMatches('ABC', 'A\\*B'), false)
   assert.equal(groupTitleMatches('abc', 'A*'), false)
   assert.equal(groupTitleMatches('a'.repeat(160), '*?'.repeat(150) + 'b'), false)
+})
+
+test('organizers reuse the least frequent color in Chromium order', () => {
+  const colors: chrome.tabGroups.ColorEnum[] = []
+  for (let i = 0; i < 11; i++) colors.push(nextGroupColor(colors))
+  assert.deepEqual(colors, [
+    'blue',
+    'purple',
+    'pink',
+    'red',
+    'orange',
+    'yellow',
+    'green',
+    'cyan',
+    'grey',
+    'blue',
+    'purple',
+  ])
+  colors.splice(5, 1)
+  assert.equal(nextGroupColor(colors), 'yellow')
+  assert.equal(nextGroupColor(['purple', 'pink', 'red']), 'blue')
 })

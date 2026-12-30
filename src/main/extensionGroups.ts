@@ -6,14 +6,15 @@ import {
   sameGroup,
   type GroupRequest,
 } from '../shared/extensionGroups'
-import { groupColor } from '../shared/groupColors'
+import { groupColor, nextGroupColor } from '../shared/groupColors'
 import { tabById, uid } from '../shared/workspace'
 import type { TabChange } from '../shared/bridge'
-import { addExtensionMethod, extensionHost } from './extensionHost'
+import { addExtensionMethod } from './extensionHost'
 import type { WindowMethod } from './extensionTabMethods'
 import { listedGroups } from './extensionGroupIndex'
+import { groupMoveOrder, moveGroupToWindow } from './extensionGroupMove'
 import { trackExtensionPermission } from './extensionPermissions'
-import { extensionRows } from './extensionTabs'
+import { groupRows, sameSpace, gatherGroup } from './extensionGroupRows'
 import type { WindowContext } from './windows'
 
 export function bindGroups(
@@ -44,45 +45,6 @@ export function bindGroups(
       check()
       return run(check)
     })
-  }
-  function checkTarget(context: WindowContext, current: WindowContext | undefined, value: unknown) {
-    if (value !== undefined && (value === -2 ? current !== context : value !== context.window.id))
-      throw Error('A tab group must stay in the same window.')
-  }
-  function liveRows(ids: unknown) {
-    const requested = Array.isArray(ids) ? ids : [ids]
-    const store = extensionHost(ses)?.ctx?.store
-    if (
-      !store ||
-      !requested.length ||
-      requested.length > store.tabs.size ||
-      requested.some((id) => !Number.isSafeInteger(id) || id < 0) ||
-      new Set(requested).size !== requested.length
-    )
-      throw Error('Invalid group selection.')
-    const selected = new Set(requested)
-    for (const context of candidates()) {
-      const rows = extensionRows(ses, context).filter((s) => selected.has(s.guest.id))
-      if (!rows.length) continue
-      const { guest, position, profileId } = rows[0]
-      const data = context.store.data
-      const space = data.spaces.find((s) => s.id === position?.spaceId && s.profileId === profileId)
-      if (
-        !space ||
-        rows.length !== requested.length ||
-        rows.some((s) => s.pinned || s.position?.spaceId !== space.id)
-      )
-        break
-      const tabs = new Set<string>()
-      for (const row of rows) {
-        const id = space.today[row.position!.index]
-        const tab = tabById(data, id)
-        if (!tab?.pages.some((p) => p.id === row.pageId)) throw Error('The tab moved.')
-        tabs.add(id)
-      }
-      return { context, guest, spaceId: space.id, rows: [...tabs] }
-    }
-    throw Error('Choose live Today tabs from a single Space and window.')
   }
   async function commit(
     context: WindowContext,
@@ -124,20 +86,41 @@ export function bindGroups(
     enqueue(async () => {
       registered(ext)
       const { groupId, tabIds, createProperties } = (raw ?? {}) as chrome.tabs.GroupOptions
+      if (groupId !== undefined && createProperties !== undefined)
+        throw Error("Cannot specify 'createProperties' along with a 'groupId'.")
       if (
         createProperties !== undefined &&
-        (!createProperties ||
-          typeof createProperties !== 'object' ||
-          Array.isArray(createProperties) ||
-          groupId !== undefined)
+        (!createProperties || typeof createProperties !== 'object' || Array.isArray(createProperties))
       )
-        throw Error('Choose an existing group or create a new group.')
-      const { guest, spaceId, context, rows } = liveRows(tabIds)
-      checkTarget(context, current, createProperties?.windowId)
-      const existing = groupId === undefined ? undefined : lookup(groupId)
-      if (existing && (existing.context !== context || spaceId !== existing.spaceId))
-        throw Error('Choose a group in the same Space.')
-      const group = existing?.group ?? { id: uid(), title: 'Tab Group', unnamed: true as const }
+        throw Error('Invalid group options.')
+      const windowId = createProperties?.windowId
+      const available = candidates()
+      if (groupId !== undefined && !Number.isSafeInteger(groupId)) throw Error('Invalid group ID.')
+      const existing = groupId === undefined ? undefined : all().find((g) => g.info.id === groupId)
+      if (groupId !== undefined && !existing) throw Error('No group with id: ' + groupId + '.')
+      if (windowId !== undefined && !Number.isSafeInteger(windowId)) throw Error('Invalid window ID.')
+      const context =
+        existing?.context ??
+        (windowId === undefined || windowId === -2
+          ? current
+          : available.find((c) => c.window.id === windowId))
+      if (!context || !available.includes(context))
+        throw Error(
+          windowId === undefined || windowId === -2
+            ? 'No current window.'
+            : 'No window with id: ' + windowId + '.',
+        )
+      const selection = groupRows(ses, available, tabIds)
+      const group = existing?.group ?? {
+        id: uid(),
+        title: 'Tab Group',
+        unnamed: true as const,
+        color: nextGroupColor(Array.from(listedGroups(ses, context), (g) => g.info.color)),
+      }
+      if (selection.some((r) => r.source !== context))
+        return gatherGroup(ses, context, selection, group, existing)
+      const { guest, spaceId, rows } = sameSpace(selection)
+      if (existing && existing.spaceId !== spaceId) throw Error('Choose a group in the same Space.')
       const result = await commit(context, guest, spaceId, {
         action: 'Group Tabs',
         group,
@@ -149,9 +132,17 @@ export function bindGroups(
   )
   addExtensionMethod(ses, 'tabs.ungroup', (ext, ids) =>
     enqueue(async () => {
-      registered(ext)
-      const { context, guest, spaceId, rows } = liveRows(ids)
-      await commit(context, guest, spaceId, { action: 'Ungroup Tabs', rows })
+      const requested = Array.isArray(ids) ? ids : [ids]
+      if (!requested.length || !requested.every(Number.isSafeInteger))
+        throw Error('Invalid group selection.')
+      // Chrome removes one tab at a time. The next ID can be in a
+      // different window, and the previous removal can change its edge.
+      for (const id of requested) {
+        registered(ext)
+        const [row] = groupRows(ses, candidates(), id, 'ungroup')
+        if (!row) continue
+        await commit(row.source, row.guest, row.spaceId, { action: 'Ungroup Tabs', rows: [row.id] })
+      }
     }),
   )
   addExtensionMethod(ses, 'tabGroups.get', (ext, id) => {
@@ -197,10 +188,18 @@ export function bindGroups(
   )
   inWindow('tabGroups.move', (ext, current, id, raw) =>
     edit(ext, async (check) => {
-      const { group, spaceId, context, first } = lookup(id)
+      const entry = lookup(id)
+      const { group, spaceId, context, first } = entry
       const { index, windowId } = (raw ?? {}) as chrome.tabGroups.MoveProperties
-      checkTarget(context, current, windowId)
-      const ordered = extensionRows(ses, context).map((s) => s.pageId)
+      const target =
+        windowId === undefined
+          ? context
+          : windowId === -2
+            ? current
+            : candidates().find((c) => c.window.id === windowId)
+      if (!target) throw Error('No window with id: ' + windowId + '.')
+      const ordered = groupMoveOrder(ses, target, entry.info.id, index)
+      if (target !== context) return moveGroupToWindow(ses, entry, target, index)
       return commit(context, first, spaceId, { action: 'Move Tab Group', group, ordered, index }, check)
     }),
   )

@@ -407,12 +407,12 @@ jobs:
       - run: npm run build
         id: build-checks
       - *switch-fixture
-      - name: Check continuous Command Bar scrolling and overlapping Recent Tabs slides on Mac
+      - name: Check live tab organizers, address pastes and Library motion on macOS
         env:
           ARC_DETAIL_SAMPLES: '1'
           ARC_TYPE_SAMPLES: '1'
         run: |
-          /usr/bin/caffeinate -d node_modules/.bin/playwright test commandEditing.spec.ts switcher.spec.ts -g 'holding Down keeps|fifteen matches cycle|closing again mid-slide|closing a highlighted card|recent tab previews|a split has one thumbnail|hovered card|arrow keys|Escape cancels' --retries=0 --output=test-detail
+          /usr/bin/caffeinate -d node_modules/.bin/playwright test extensionGroupMove.spec.ts extensionGroups.spec.ts pastedAddresses.spec.ts libraryRail.spec.ts commandEditing.spec.ts switcher.spec.ts -g 'extensionGroupMove.spec.ts|extensionGroups.spec.ts|pasting spaces in a path|libraryRail.spec.ts|holding Down keeps|closing again mid-slide' --retries=0 --output=test-detail
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:

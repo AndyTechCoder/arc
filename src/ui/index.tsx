@@ -5,6 +5,7 @@ import { readArchive } from '../shared/archivePatches'
 import { recentEntries } from '../shared/extensionSessions'
 import { editExtensionSplit } from './browser/extensionSplits'
 import { applyGroup } from '../shared/extensionGroups'
+import { setGroupFolded } from '../shared/folderListing'
 import { highlightedPages, extensionHighlight } from '../shared/extensionHighlight'
 import { defaultZoom, setPageZoom } from '../shared/pageZoom'
 import { requestedZoom } from '../shared/extensionZoom'
@@ -450,11 +451,13 @@ async function start() {
       Object.values(s.parked).forEach(set)
     })
   })
-  on('arrivedTabs', ({ focus, live, profileId, spaceId }) => {
-    focusTab(focus, undefined, spaceId)
+  on('arrivedTabs', ({ focus, live, profileId, spaceId, group }) => {
+    if (focus) focusTab(focus, undefined, spaceId)
     if (live.length)
       update((s) => {
+        if (group) setGroupFolded(s.layout, group.id, group.collapsed)
         for (const id of live) {
+          if (s.awake[id]?.elsewhere) delete s.awake[id]
           const page = findPage(s.data, id)?.page
           if (page) wake(s, page, profileId)
         }

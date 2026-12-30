@@ -270,3 +270,65 @@ test('The last Library page belongs to this Mac, with independent regular window
   await open(main)
   await expect(tile(main, 'Spaces')).toHaveAttribute('aria-pressed', 'true')
 })
+test('Library redraws the arrow, brush and Archive slot and settles in place with Reduce Motion', async ({
+  desktop: d,
+}) => {
+  const p = d.page
+  await d.skip()
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await p.getByRole('button', { name: 'Library', exact: true }).click()
+  const rail = p.locator('.library-rail')
+  const brush = rail.getByRole('button', { name: 'Boosts', exact: true })
+  const archive = rail.getByRole('button', { name: 'Archived Tabs', exact: true })
+  const hair = brush.locator('[data-piece="hair"] path').first()
+  const resting = await hair.getAttribute('d')
+  const slot = archive.locator('[data-piece="slot"]')
+  const height = () => slot.evaluate((el) => (el as SVGGraphicsElement).getBBox().height)
+  const freeze = async (button: typeof brush, frame: number) => {
+    await button.evaluate((el, frame) => {
+      const observer = new MutationObserver(() => {
+        const [motion] = el.querySelector('svg')!.getAnimations()
+        if (!motion) return
+        motion.pause()
+        motion.currentTime = ((frame - 1) * 1000) / 60
+        observer.disconnect()
+      })
+      observer.observe(el, { attributes: true, attributeFilter: ['aria-pressed'] })
+    }, frame)
+    await button.click()
+  }
+  expect(await height()).toBe(0)
+  // The inactive button has transparent paper. The band still needs
+  // a real opening rather than a light swatch over a solid shape.
+  const band = brush.locator('[data-piece="brush"] path[fill-rule="evenodd"]')
+  expect(
+    await band.evaluate((el) =>
+      [0, 15].map((y) => (el as SVGGeometryElement).isPointInFill(new DOMPoint(24, y))),
+    ),
+  ).toEqual([false, true])
+  const downloads = rail.getByRole('button', { name: 'Downloads', exact: true })
+  const width = () =>
+    downloads.locator('[data-piece="tip"]').evaluate((el) => (el as SVGGraphicsElement).getBBox().width)
+  expect(await width()).toBeCloseTo(31.62, 2)
+  await freeze(downloads, 11)
+  await expect.poll(width).toBeCloseTo(29.12, 2)
+  await freeze(brush, 27)
+  expect(await width()).toBeCloseTo(31.62, 2)
+  await expect(hair).not.toHaveAttribute('d', resting!)
+  await freeze(archive, 11)
+  await expect(hair).toHaveAttribute('d', resting!)
+  await expect.poll(height).toBeCloseTo(2.562, 2)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(height).toBe(0)
+  await expect(archive.locator('[data-piece="lid"]')).not.toHaveAttribute('transform', /rotate/)
+  await p.emulateMedia({ reducedMotion: 'no-preference' })
+  await freeze(brush, 29)
+  await expect(hair).not.toHaveAttribute('d', resting!)
+  await p.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(hair).toHaveAttribute('d', resting!)
+  expect(
+    await rail.evaluate(
+      (el) => el.querySelectorAll('.rail-icon [transform*="scale("][data-piece]').length,
+    ),
+  ).toBe(0)
+})

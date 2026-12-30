@@ -2,6 +2,7 @@ import type { NavigationEntry, WebContents } from 'electron'
 import { setTimeout as delay } from 'node:timers/promises'
 import { readPlayback, resumePlayback, type PlaybackPoint } from './playbackHandoff'
 import type { Requests } from '../shared/bridge'
+import type { Workspace } from '../shared/types'
 import type { PageKey } from '../shared/nativePage'
 import { webURL } from '../shared/urls'
 import { replayableEntries } from './sourceDocument'
@@ -38,11 +39,11 @@ interface Seat {
 // windows have their own stores, even when they share a Profile.
 const owners = new WeakMap<WorkspaceStore, Map<string, Seat>>()
 
-function sameDocument(ctx: WindowContext, source: Source) {
-  const item = findPage(ctx.store.data, source.pageId)
+function sameDocument(ctx: WindowContext, source: Source, data = ctx.store.data) {
+  const item = findPage(data, source.pageId)
   if (!item || item.tab.sleeping || item.page.url !== source.url) return false
-  const pos = locate(ctx.store.data, item.tab.id, ctx.state.spaceId)
-  return !!pos && spaceById(ctx.store.data, pos.spaceId).profileId === source.profileId
+  const pos = locate(data, item.tab.id, ctx.state.spaceId)
+  return !!pos && spaceById(data, pos.spaceId).profileId === source.profileId
 }
 
 // A renderer may receive a delayed yield immediately after the next focus
@@ -125,31 +126,58 @@ export function canMovePage(ctx: WindowContext, page: Source) {
   )
 }
 export function stagePages(ctx: WindowContext, target: WindowContext, pages: Source[]) {
-  if (!pages.length) return true
-  const group = owners.get(ctx.store)
-  if (!group) return false
-  const incoming = seats(target.store)
-  // Validate the entire group before removing even one split pane. The
-  // destination had to commit the new sidebar for sameDocument to check it.
-  const moves = new Map<string, () => void>()
-  for (const page of pages) {
-    const seat = group.get(page.pageId)
-    if (!seat?.guest || !canMovePage(ctx, page) || !sameDocument(target, page)) return false
-    if (incoming !== group && incoming.has(page.pageId)) return false
-    const attach = prepareNativeMove(seat.guest, target)
-    if (!attach || moves.has(page.pageId)) return false
-    moves.set(page.pageId, () => {
-      const native = attach()
-      group.delete(page.pageId)
-      seat.context = target
-      seat.arriving = { native, url: page.url }
-      incoming.set(page.pageId, seat)
-    })
-  }
-  for (const move of moves.values()) move()
+  const move = preparePageMoves(target, target.store.data, [{ source: ctx, pages }])
+  if (!move) return false
+  move()
   return true
 }
-function resumeNative(context: WindowContext, source: Source, guest: WebContents, native: PageKey) {
+
+// Prepare every native view before detaching one. A multi-window edit
+// can validate against the proposed destination before publishing it.
+export function preparePageMoves(
+  target: WindowContext,
+  arrived: Workspace,
+  batches: { source: WindowContext; pages: Source[] }[],
+) {
+  const incoming = seats(target.store)
+  const moves = new Map<string, () => void>()
+  for (const { source, pages } of batches) {
+    if (!pages.length) continue
+    const group = owners.get(source.store)
+    if (!group) return
+    for (const page of pages) {
+      const seat = group.get(page.pageId)
+      if (!seat?.guest || !canMovePage(source, page) || !sameDocument(target, page, arrived)) return
+      if (incoming !== group && incoming.has(page.pageId)) return
+      const attach = prepareNativeMove(seat.guest, target)
+      if (!attach || moves.has(page.pageId)) return
+      moves.set(page.pageId, () => {
+        const native = attach()
+        group.delete(page.pageId)
+        seat.context = target
+        seat.arriving = { native, url: page.url }
+        incoming.set(page.pageId, seat)
+      })
+    }
+  }
+  return () => {
+    for (const move of moves.values()) move()
+  }
+}
+
+// A tabs API call can target an arriving view before React has asked to
+// mount it. Publish its identity immediately after the destination wakes
+// the row. The private control token still goes only to reservePage.
+export function announceArrivals(context: WindowContext, ids: string[]) {
+  const group = owners.get(context.store)
+  for (const id of ids) {
+    const seat = group?.get(id)
+    if (seat?.context === context && seat.arriving && seat.guest && !seat.guest.isDestroyed())
+      announcePage(context, { ...seat.source, url: seat.arriving.url }, seat.guest)
+  }
+}
+
+function announcePage(context: WindowContext, source: Source, guest: WebContents) {
   send(context, 'guestReady', {
     pageId: source.pageId,
     profileId: source.profileId,
@@ -163,6 +191,10 @@ function resumeNative(context: WindowContext, source: Source, guest: WebContents
     id: guest.id,
     audible: guest.isCurrentlyAudible(),
   })
+}
+
+function resumeNative(context: WindowContext, source: Source, guest: WebContents, native: PageKey) {
+  announcePage(context, source, guest)
   return { resumed: true, native }
 }
 

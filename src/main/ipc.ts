@@ -77,9 +77,9 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron'
-import { produceWithPatches, type Patch } from 'immer'
+import { produceWithPatches } from 'immer'
 import { resetBrowserSettings, resetSitePermissions } from '../shared/browsingData'
-import type { Requests, WindowOptions } from '../shared/bridge'
+import type { ArcBridge, Requests, WindowOptions } from '../shared/bridge'
 import { quoteHTML, quoteURL } from '../shared/quotes'
 import { asAddress, webURL, searchOrigin } from '../shared/urls'
 import { cardPrint } from '../shared/cardDesign'
@@ -1032,7 +1032,8 @@ export function serveIPC(
       event.returnValue = -1
     }
   })
-  ipcMain.on('arc:commit', (event, revision: number, patches: Patch[], moved?: string[]) => {
+  ipcMain.on('arc:commit', (event, ...args: Parameters<ArcBridge['commit']>) => {
+    const [revision, patches, moved, folded] = args
     // A title, colour or visit update can be queued before the close
     // event and reach us after it. Always complete synchronous IPC, even
     // when there is no longer an authorized sender. Return no state.
@@ -1045,7 +1046,9 @@ export function serveIPC(
     event.returnValue = response
     if (!response) {
       broadcast(ctx.store, 'patch', { revision: ctx.store.revision, patches }, ctx)
+      if (folded !== undefined) ctx.state.layout.foldedGroups = folded ?? undefined
       extensionMembershipChanged(ctx, patches, moved)
+      if (folded !== undefined) groupLayoutChanged(ctx)
       const trackingEdits = new Set<number>()
       const languageEdits = new Set<number>()
       const spellingEdits = new Set<number>()

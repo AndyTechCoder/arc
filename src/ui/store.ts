@@ -776,7 +776,13 @@ function commit(edit: Edit, label?: string, moved?: ID[]) {
     if (!patches.length) return
     const changes = archivePatches(state.data, next.data, dataOnly(patches))
     if (changes.length) {
-      const conflict = window.arc.commit(revision, changes, moved)
+      // A header's title and color live in the workspace, its disclosure
+      // in this window. Report them together to extension listeners.
+      const folded =
+        state.layout.foldedGroups === next.layout.foldedGroups
+          ? undefined
+          : (next.layout.foldedGroups ?? null)
+      const conflict = window.arc.commit(revision, changes, moved, folded)
       if (conflict) {
         state = reconciled({ ...state, data: conflict.data })
         revision = conflict.revision

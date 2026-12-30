@@ -5,7 +5,6 @@ import { produceWithPatches } from 'immer'
 import type { Requests, WindowOptions } from '../shared/bridge'
 import {
   acceptsDrop,
-  dropGap,
   type DropGap,
   transferPlan,
   receiveTabs,
@@ -299,57 +298,6 @@ export async function transferTabs(
   return moved
 }
 
-// A Chrome window-to-window move promises to keep the very same tab
-// IDs. Only commit if every document can be attached without reloading.
-// In particular a sidebar pin would make a copy on tear-off.
-export function moveLiveTabs(
-  source: WindowContext,
-  target: WindowContext,
-  ids: string[],
-  profileId: string,
-  index: number,
-) {
-  const sourceId = source.state.spaceId,
-    targetId = target.state.spaceId
-  if (
-    !sourceId ||
-    !targetId ||
-    source === target ||
-    !ids.length ||
-    source.shared !== target.shared ||
-    source.window.isDestroyed() ||
-    target.window.isDestroyed()
-  )
-    return false
-  const from = source.store.data.spaces.find((s) => s.id === sourceId)
-  const to = target.store.data.spaces.find((s) => s.id === targetId)
-  if (
-    from?.profileId !== profileId ||
-    to?.profileId !== profileId ||
-    !ids.every((id) => from.today.includes(id))
-  )
-    return false
-  const plan = transferPlan(source.store.data, sourceId, ids)
-  if (plan.tabs.length !== ids.length || plan.copies.length) return false
-  const gap = dropGap(target.store.data, { spaceId: targetId, zone: 'today', index })
-  if (!gap || !acceptsDrop(target.store.data, gap, ids)) return false
-  const moving = plan.tabs.flatMap((tab) =>
-    tab.pages.map((page) => ({ pageId: page.id, url: page.url, profileId })),
-  )
-  if (!moving.every((page) => canMovePage(source, page))) return false
-  return finishDrop({
-    source,
-    target,
-    plan,
-    sourceId,
-    targetId,
-    profileId,
-    gap,
-    moving,
-    adoptShared: true,
-  })
-}
-
 function finishDrop({
   source,
   target,
@@ -361,7 +309,6 @@ function finishDrop({
   gap,
   moving,
   freshWindow,
-  adoptShared,
 }: {
   source: WindowContext
   target: WindowContext
@@ -373,7 +320,6 @@ function finishDrop({
   gap?: DropGap
   moving: Requests['prepareGuest'][0][]
   freshWindow?: boolean
-  adoptShared?: boolean
 }) {
   const from = source.store
   const to = target.store
@@ -388,23 +334,13 @@ function finishDrop({
   let focus = active && ids.includes(active) ? active : ids[0]
   if (to === from) {
     let moved = true
-    const [, changes, undo] = produceWithPatches(to.data, (d) => {
+    const [, changes] = produceWithPatches(to.data, (d) => {
       if (gap) moved = moveItems(d, ids, gap.position, false)
       else if (sourceId !== targetId) moved = moveItems(d, ids, { spaceId: targetId, zone: 'today' })
       if (moved) selectTab(d, focus, targetId)
     })
     if (!moved) return false
     if (changes.length && to.commit(to.revision, changes)) return false
-    if (adoptShared) {
-      if (!stagePages(source, target, moving)) {
-        if (changes.length) to.commit(to.revision, undo)
-        return false
-      }
-      for (const page of moving) {
-        live.push(page.pageId)
-        send(source, 'yieldPage', { id: page.pageId, profileId })
-      }
-    }
     if (changes.length) broadcast(to, 'patch', { revision: to.revision, patches: changes })
   } else {
     const [arrived, added, undo] = produceWithPatches(to.data, (d) => {
@@ -434,7 +370,12 @@ function finishDrop({
       broadcast(from, 'patch', { revision: from.revision, patches: removed })
     focus = arrived.spaces.find((v) => v.id === targetId)?.activeId ?? plan.tabs[0].id
   }
-  send(target, 'arrivedTabs', { focus, live, profileId, spaceId: targetId })
+  send(target, 'arrivedTabs', {
+    focus,
+    live,
+    profileId,
+    spaceId: targetId,
+  })
   if (target.ready) {
     expectWindowTab(target)
     target.window.show()

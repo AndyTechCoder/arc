@@ -11,8 +11,8 @@ type Motion = {
   y?: Track
   angle?: Track
   size?: Track
-  stretch?: Track
   opacity?: Track
+  bend?: Track
 }
 const smooth: Curve = [0.333, 0, 0.667, 1]
 const linear: Curve = [0, 0, 1, 1]
@@ -20,7 +20,7 @@ const linear: Curve = [0, 0, 1, 1]
 export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
   media: {
     print: {
-      origin: [55, 58],
+      origin: [54.8, 57.74],
       x: [
         [1, 0, [0.2, 0, 0.83, 1]],
         [11, 2.5],
@@ -43,7 +43,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     landscape: {
-      origin: [79, 78],
+      origin: [78.83, 77.74],
       x: [
         [11, 0, [0.2, 0.96, 0.66, 1]],
         [20, -3, [0.43, 0, 0.64, 1]],
@@ -63,7 +63,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     sun: {
-      origin: [65, 68],
+      origin: [64.76, 67.89],
       x: [
         [13, 0, [0.14, 0.36, 0.61, 0.92]],
         [20, -3.1, [0.14, -0.06, 0.35, 1]],
@@ -100,18 +100,26 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     shaft: {
-      origin: [64, 81],
-      stretch: [
-        [1, 1],
-        [11, 0.69],
-        [19, 1.06],
-        [27, 1],
+      origin: [0, 0],
+      bend: [
+        [1, 0, linear],
+        [11, 1, linear],
+        [21, 1.89 / 12.03, linear],
+        [35, 0],
+      ],
+    },
+    tip: {
+      origin: [0, 0],
+      bend: [
+        [1, 0, linear],
+        [11, 1, linear],
+        [21, 0],
       ],
     },
   },
   documents: {
     board: {
-      origin: [64, 66],
+      origin: [63.98, 66.23],
       y: [
         [1, 0],
         [11, 5],
@@ -136,7 +144,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
   },
   spaces: {
     rear: {
-      origin: [51.5, 61.5],
+      origin: [51.59, 61.39],
       x: [
         [1, 0],
         [13, 5],
@@ -156,7 +164,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     front: {
-      origin: [77, 76],
+      origin: [76.91, 75.98],
       y: [
         [1, 0],
         [11, 2.25],
@@ -173,7 +181,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
   },
   boosts: {
     tile: {
-      origin: [62, 63],
+      origin: [61.89, 63.14],
       y: [
         [6, 0, [0.35, 0, 0.69, 1]],
         [17, 5, [0.32, 0, 0.59, 1]],
@@ -188,7 +196,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     brush: {
-      origin: [18, 109],
+      origin: [18.25, 109.5],
       y: [
         [1, 0, [0.6, 0.94, 0.83, 1.29]],
         [15, 2.5, [0.33, 0.05, 0.67, 1]],
@@ -203,25 +211,15 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     hair: {
-      origin: [56, 78],
-      angle: [
+      origin: [0, 0],
+      bend: [
         [22, 0, linear],
-        [27, -11.5, linear],
-        [43, 0],
-      ],
-      x: [
-        [22, 0, linear],
-        [27, -5.5, linear],
-        [43, 0],
-      ],
-      y: [
-        [22, 0, linear],
-        [27, -1, linear],
+        [27, 1, linear],
         [43, 0],
       ],
     },
     large: {
-      origin: [85, 50],
+      origin: [85, 50.17],
       size: [
         [15, 1, linear],
         [19, 0],
@@ -236,7 +234,7 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     small: {
-      origin: [68, 37],
+      origin: [68, 37.07],
       size: [
         [25, 1, linear],
         [29, 0],
@@ -270,11 +268,11 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
       ],
     },
     lid: {
-      origin: [64, 37],
+      origin: [63.98, 37.15],
       y: [
         [1, 0, [0.21, 0, 0.56, 1]],
-        [11, 8.3, [0.38, 0, 0.55, 1]],
-        [22, -20, [0.73, 0, 0.63, 1]],
+        [11, 8.29, [0.38, 0, 0.55, 1]],
+        [22, -20.07, [0.73, 0, 0.63, 1]],
         [35, 0],
       ],
       angle: [
@@ -286,28 +284,17 @@ export const railMotion: Record<LibraryPage, Record<string, Motion>> = {
     },
     slot: {
       origin: [64, 65],
+      bend: [
+        [1, 0],
+        [11, 1],
+        [21, 0],
+      ],
       y: [
         [1, 0, [0.38, 0, 0.44, 1]],
         [11, 9, [0.43, 0, 0.73, -0.57]],
         [16, 7.4, [0.34, 0.28, 0.7, 0.79]],
         [21, -4, [0.22, -1.27, 0.34, 1.22]],
         [35, 0],
-      ],
-    },
-    sag: {
-      origin: [64, 65],
-      opacity: [
-        [1, 0],
-        [11, 1],
-        [21, 0],
-      ],
-    },
-    straight: {
-      origin: [64, 65],
-      opacity: [
-        [1, 1],
-        [11, 0],
-        [21, 1],
       ],
     },
   },
@@ -344,8 +331,9 @@ export function railPose(motion: Motion, frame: number) {
     y: position(motion.y, frame),
     angle: position(motion.angle, frame),
     scaleX: size,
-    scaleY: size * position(motion.stretch, frame, 1),
+    scaleY: size,
     opacity: position(motion.opacity, frame, 1),
+    bend: position(motion.bend, frame),
   }
 }
 export function railEnd(page: LibraryPage) {

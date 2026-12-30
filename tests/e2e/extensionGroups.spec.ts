@@ -63,7 +63,7 @@ test('extension groups use real Today headers, keep indexes and events in sync, 
       ids: (await chrome.tabs.query({ groupId: id })).map((tab) => tab.id),
     }
   }, id)
-  expect(state.initial).toMatchObject({ title: '', collapsed: false, color: 'grey' })
+  expect(state.initial).toMatchObject({ title: '', collapsed: false, color: 'blue' })
   expect(state.result).toMatchObject({ id, title: 'Research', color: 'purple', collapsed: true })
   expect(state.called).toEqual(state.result)
   expect(state.worker).toEqual(state.result)
@@ -91,14 +91,14 @@ test('extension groups use real Today headers, keep indexes and events in sync, 
     await options.evaluate(({ b, id }) => chrome.tabs.group({ tabIds: b, groupId: id }), { b, id }),
   ).toBe(id)
   expect(await order()).toEqual([
-    [a, 0, id],
-    [c, 1, id],
-    [b, 2, id],
+    [b, 0, id],
+    [a, 1, id],
+    [c, 2, id],
   ])
   await options.evaluate((c) => chrome.tabs.ungroup(c), c)
   expect(await order()).toEqual([
-    [a, 0, id],
-    [b, 1, id],
+    [b, 0, id],
+    [a, 1, id],
     [c, 2, -1],
   ])
   await options.evaluate((ids) => chrome.tabs.ungroup(ids), [a, b])
@@ -119,6 +119,7 @@ test('extension groups use real Today headers, keep indexes and events in sync, 
         ['tab', a, id],
         ['tab', b, -1],
         ['onCreated', id, '', false],
+        ['onUpdated', id, '', false],
         ['onUpdated', id, 'Research', true],
         ['onUpdated', id, 'Research', false],
         ['onMoved', id, 'Research', false],
